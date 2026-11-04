@@ -7,7 +7,7 @@ The Virtual Office is a separate organization-scoped spatial workspace. It does 
 - `virtual_offices` stores one durable office per organization.
 - `virtual_office_desks` stores each active member's desk, grid position, optional workflow assignment, and optimistic revision.
 - `ensure_virtual_office_desks` provisions missing desks while holding the office row lock, so concurrent first visits cannot allocate the same grid cell.
-- `update_virtual_office_desk` serializes updates on the office row, validates organization ownership of assigned workflows, rejects stale revisions, and relies on a unique grid-cell constraint to reject collisions.
+- `update_virtual_office_desk` locks only the desk being edited, validates organization ownership of assigned workflows, rejects stale revisions, and relies on a unique grid-cell constraint to reject collisions. Different desks can update concurrently without an office-wide write lock.
 - API routes derive organization identity from the authenticated request context. Browser clients do not receive direct table CRUD grants.
 - Supabase Realtime private channels use the `virtual-office:<org-id>` topic. RLS on `realtime.messages` checks current active organization membership. Presence, cursor positions, and drag previews are ephemeral; desk placement remains database-backed.
 
