@@ -1,4 +1,5 @@
 import type { IntegrationCategory } from '@/lib/types'
+import { listOperations as listRuntimeOperations } from './connectors/registry'
 
 interface InputField {
   name: string
@@ -16,6 +17,8 @@ interface OperationDef {
   description: string
   inputs: InputField[]
   outputs: Record<string, string>
+  /** True only when a runtime connector or explicit inline adapter can execute this operation. */
+  runtimeAvailable?: boolean
 }
 
 interface TriggerDef {
@@ -301,17 +304,40 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
   },
 ]
 
+// Inline operations are implemented in integration-manager.ts, not the registry.
+const INLINE_OPERATIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+  slack: new Set(['send_message']),
+  openai: new Set(['chat_completion']),
+  anthropic: new Set(['message']),
+}
+
+function isOperationRuntimeAvailable(integrationKey: string, operationKey: string): boolean {
+  return listRuntimeOperations(integrationKey).includes(operationKey)
+    || INLINE_OPERATIONS[integrationKey]?.has(operationKey) === true
+}
+
+function withRuntimeCapabilities(manifest: IntegrationManifest): IntegrationManifest {
+  return {
+    ...manifest,
+    operations: manifest.operations.map(operation => ({
+      ...operation,
+      runtimeAvailable: isOperationRuntimeAvailable(manifest.key, operation.key),
+    })),
+  }
+}
+
 // Initialize
 for (const m of BUILTIN_MANIFESTS) {
   manifests.set(m.key, m)
 }
 
 export function loadIntegrationManifest(key: string): IntegrationManifest | null {
-  return manifests.get(key) || null
+  const manifest = manifests.get(key)
+  return manifest ? withRuntimeCapabilities(manifest) : null
 }
 
 export function list(): IntegrationManifest[] {
-  return Array.from(manifests.values())
+  return Array.from(manifests.values(), withRuntimeCapabilities)
 }
 
 export function listByCategory(category: IntegrationCategory): IntegrationManifest[] {

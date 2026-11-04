@@ -142,12 +142,23 @@ export type IntegrationCategory =
   | 'developer'
   | 'communication'
 
+export interface IntegrationInputField {
+  name: string
+  type: string
+  label: string
+  required?: boolean
+  options?: string[]
+  placeholder?: string
+  description?: string
+}
+
 export interface IntegrationOperation {
   key: string
   name: string
   description: string
-  inputs: Record<string, string>
+  inputs: IntegrationInputField[] | Record<string, string>
   outputs: Record<string, string>
+  runtimeAvailable?: boolean
 }
 
 export interface IntegrationTrigger {

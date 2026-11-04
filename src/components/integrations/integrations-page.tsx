@@ -146,7 +146,7 @@ function IntegrationDetailDialog({
             <div>
               <h4 className="text-sm font-semibold mb-2 flex items-center gap-2">
                 <Zap className="size-4 text-emerald-500" />
-                Operations ({integration.operations.length})
+                Operations ({integration.operations.filter((operation) => operation.runtimeAvailable !== false).length} ready / {integration.operations.length} listed)
               </h4>
               <div className="space-y-2">
                 {integration.operations.map((op) => (
@@ -154,14 +154,21 @@ function IntegrationDetailDialog({
                     key={op.key}
                     className="rounded-md border bg-slate-50/50 dark:bg-slate-900/50 p-3"
                   >
-                    <p className="text-sm font-medium">{op.name}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-medium">{op.name}</p>
+                      {op.runtimeAvailable === false ? (
+                        <Badge variant="destructive">Not executable yet</Badge>
+                      ) : (
+                        <Badge variant="secondary">Executable</Badge>
+                      )}
+                    </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {op.description}
                     </p>
                     <div className="flex flex-wrap gap-3 mt-2 text-xs text-muted-foreground">
                       <span>
                         <strong className="text-foreground/70">In:</strong>{' '}
-                        {Object.keys(op.inputs).join(', ')}
+                        {(Array.isArray(op.inputs) ? op.inputs.map((field) => field.name) : Object.keys(op.inputs)).join(', ')}
                       </span>
                       <span>
                         <strong className="text-foreground/70">Out:</strong>{' '}

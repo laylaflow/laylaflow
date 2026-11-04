@@ -1,4 +1,4 @@
-import { createHandlers, ok, notFound, AuthContext } from '@/lib/api-handler'
+import { createHandlers, ok, notFound } from '@/lib/api-handler'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
 
 const handlers = createHandlers({
@@ -8,6 +8,7 @@ const handlers = createHandlers({
 
     const op = manifest.operations.find(o => o.key === params.opId)
     if (!op) return notFound('Operation not found')
+    if (!op.runtimeAvailable) return notFound('Operation is not executable by the current runtime')
 
     return ok({
       key: op.key,
@@ -15,6 +16,7 @@ const handlers = createHandlers({
       description: op.description,
       inputs: op.inputs,
       outputs: op.outputs,
+      runtimeAvailable: op.runtimeAvailable,
     })
   },
 })
