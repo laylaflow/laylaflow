@@ -34,6 +34,7 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
   const channelRef = useRef<RealtimeChannel | null>(null)
   const statusRef = useRef<'online' | 'busy'>('online')
   const lastCursorAt = useRef(0)
+  const lastNodePositionAt = useRef(0)
   const refreshRef = useRef(onDeskUpdate)
   const nodePositionRef = useRef(onWorkflowNodePosition)
 
@@ -112,7 +113,7 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
       setPresence([])
       setCursors({})
     }
-  }, [officeId, user?.id, user?.orgId, user?.displayName, user?.email])
+  }, [officeId, workflowId, user?.id, user?.orgId, user?.displayName, user?.email])
 
   const broadcastCursor = useCallback((x: number, y: number) => {
     const now = Date.now()
@@ -141,6 +142,9 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
   const broadcastWorkflowNodePosition = useCallback((targetWorkflowId: string, nodeId: string, position: { x: number; y: number }, committed = false) => {
     const channel = channelRef.current
     if (!channel || !user?.id) return
+    const now = Date.now()
+    if (!committed && now - lastNodePositionAt.current < 60) return
+    lastNodePositionAt.current = now
     void channel.send({
       type: 'broadcast',
       event: 'workflow-node-position',
