@@ -22,7 +22,7 @@ type Options = {
   officeId: string | null
   workflowId?: string | null
   onDeskUpdate: () => void
-  onWorkflowNodePosition?: (nodeId: string, position: { x: number; y: number }) => void
+  onWorkflowNodePosition?: (nodeId: string, position: { x: number; y: number }, committed: boolean) => void
 }
 
 export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflowNodePosition }: Options) {
@@ -72,12 +72,12 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
         })
         .on('broadcast', { event: 'desk-updated' }, () => refreshRef.current())
         .on('broadcast', { event: 'workflow-node-position' }, ({ payload }) => {
-          const update = payload as { userId?: string; workflowId?: string; nodeId?: string; position?: { x: number; y: number } }
+          const update = payload as { userId?: string; workflowId?: string; nodeId?: string; position?: { x: number; y: number }; committed?: boolean }
           if (!workflowId || update.workflowId !== workflowId || !update.nodeId ||
               !Number.isFinite(update.position?.x) || !Number.isFinite(update.position?.y)) return
           const state = channel!.presenceState()
           if (!update.userId || !Object.prototype.hasOwnProperty.call(state, update.userId)) return
-          nodePositionRef.current?.(update.nodeId, { x: update.position!.x, y: update.position!.y })
+          nodePositionRef.current?.(update.nodeId, { x: update.position!.x, y: update.position!.y }, Boolean(update.committed))
         })
         .on('broadcast', { event: 'cursor' }, ({ payload }) => {
           const cursor = payload as OfficeCursor
@@ -138,13 +138,13 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
     void channel.send({ type: 'broadcast', event: 'desk-updated', payload: { at: Date.now() } })
   }, [])
 
-  const broadcastWorkflowNodePosition = useCallback((targetWorkflowId: string, nodeId: string, position: { x: number; y: number }) => {
+  const broadcastWorkflowNodePosition = useCallback((targetWorkflowId: string, nodeId: string, position: { x: number; y: number }, committed = false) => {
     const channel = channelRef.current
     if (!channel || !user?.id) return
     void channel.send({
       type: 'broadcast',
       event: 'workflow-node-position',
-      payload: { userId: user.id, workflowId: targetWorkflowId, nodeId, position },
+      payload: { userId: user.id, workflowId: targetWorkflowId, nodeId, position, committed },
     })
   }, [user?.id])
 
