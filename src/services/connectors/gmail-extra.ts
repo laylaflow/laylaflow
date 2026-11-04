@@ -51,6 +51,23 @@ export function buildGmailRawMessage(input: Record<string, unknown>): string {
   return Buffer.from(mime, 'utf8').toString('base64url')
 }
 
+export async function testGmailConnection(
+  ctx: ConnectorContext,
+  fetcher: GmailFetch = fetchWithoutRedirects,
+): Promise<boolean> {
+  if (!ctx.auth.accessToken) return false
+  try {
+    const response = await fetcher('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + ctx.auth.accessToken },
+      signal: ctx.signal ?? AbortSignal.timeout(10000),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
 export async function sendGmailMessage(
   ctx: ConnectorContext,
   input: Record<string, unknown>,
@@ -181,6 +198,9 @@ const gmailExtraConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    return testGmailConnection(ctx)
   },
 }
 

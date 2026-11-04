@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buildGmailRawMessage, sendGmailMessage } from '@/services/connectors/gmail-extra'
+import { buildGmailRawMessage, sendGmailMessage, testGmailConnection } from '@/services/connectors/gmail-extra'
 import type { ConnectorContext } from '@/services/connectors/types'
 
 const context: ConnectorContext = {
@@ -69,4 +69,21 @@ describe('Gmail send_email operation', () => {
     expect(called).toBe(false)
     expect(result.code).toBe('INVALID_INPUT')
   })
+  it('tests the Gmail OAuth credential against the authenticated profile endpoint', async () => {
+    let url = ''
+    const connected = await testGmailConnection(context, async (input, init) => {
+      url = String(input)
+      expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer test-access-token')
+      return new Response('{}', { status: 200 })
+    })
+    expect(connected).toBe(true)
+    expect(url).toBe('https://gmail.googleapis.com/gmail/v1/users/me/profile')
+  })
+
+  it('marks invalid Gmail OAuth credentials as disconnected', async () => {
+    const connected = await testGmailConnection(context, async () => new Response('{}', { status: 403 }))
+    expect(connected).toBe(false)
+    expect(await testGmailConnection({ ...context, auth: { type: 'oauth2' } }, async () => new Response('{}'))).toBe(false)
+  })
+
 })
