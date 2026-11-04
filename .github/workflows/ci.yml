@@ -29,6 +29,9 @@ jobs:
         with:
           bun-version: 1.3.4
       - run: bun install --frozen-lockfile
+      - run: bun run openapi:generate
+      - name: Show generated OpenAPI delta for review
+        run: git diff --no-color -- src/app/api/v1/docs/openapi.generated.json
       - run: bun run verifyProduction
       - run: bun run lint
       - run: bun run typecheck
