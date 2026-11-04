@@ -162,7 +162,7 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
         status: next,
       })
     }
-  }, [user?.id, user?.displayName, user?.email])
+  }, [user])
 
   return { connected, presence, cursors, status, changeStatus, broadcastCursor, broadcastDeskUpdate, broadcastWorkflowNodePosition }
 }
