@@ -12,7 +12,7 @@ type Desk = {
   id: string; memberId: string; userId: string; memberName: string; role: string
   positionX: number; positionY: number; revision: number; assignedWorkflowId: string | null
 }
-type OfficeResponse = { office: { id: string; org_id: string; name: string; revision: number }; desks: Desk[] }
+type OfficeResponse = { office: { id: string; org_id: string; name: string }; desks: Desk[] }
 
 export default function VirtualOfficePage() {
   const user = useAppStore(s => s.user)
