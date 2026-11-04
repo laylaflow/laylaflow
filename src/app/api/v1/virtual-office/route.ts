@@ -2,6 +2,18 @@ import { createHandlers, ok, serverError } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import logger from '@/lib/logger'
 
+type OfficeDeskRow = {
+  id: string
+  member_id: string
+  position_x: number
+  position_y: number
+  revision: number
+  assigned_workflow_id: string | null
+  organization_members: { id: string; user_id: string | null; email: string | null; role: string | null } | null
+}
+
+type OfficeProfileRow = { id: string; display_name: string | null; avatar_url: string | null }
+
 const handlers = createHandlers({
   async GET(_req, ctx) {
     try {
@@ -40,17 +52,20 @@ const handlers = createHandlers({
         .order('position_x', { ascending: true })
       if (desksError) throw desksError
 
-      const userIds = [...new Set((rows || [])
-        .map(row => (row.organization_members as unknown as Record<string, unknown> | null)?.user_id)
+      const typedRows = (rows || []) as unknown as OfficeDeskRow[]
+      const userIds = [...new Set(typedRows
+        .map(row => row.organization_members?.user_id)
         .filter((id): id is string => typeof id === 'string' && id.length > 0))]
-      const { data: profiles, error: profilesError } = userIds.length
+      const { data: rawProfiles, error: profilesError } = userIds.length
         ? await supabaseAdmin.from('profiles').select('id, display_name, avatar_url').in('id', userIds)
         : { data: [], error: null }
       if (profilesError) throw profilesError
-      const profilesByUser = new Map((profiles || []).map(profile => [profile.id, profile]))
+      const profiles = (rawProfiles || []) as unknown as OfficeProfileRow[]
+      const profilesByUser = new Map<string, OfficeProfileRow>()
+      for (const profile of profiles) profilesByUser.set(profile.id, profile)
 
-      const desks = (rows || []).map(row => {
-        const member = row.organization_members as unknown as Record<string, unknown> | null
+      const desks = typedRows.map(row => {
+        const member = row.organization_members
         const profile = profilesByUser.get(String(member?.user_id || ''))
         return {
           id: String(row.id),
