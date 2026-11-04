@@ -21,7 +21,7 @@ const handlers = createHandlers({
       const { data: inserted, error: insertError } = await supabaseAdmin
         .from('virtual_offices')
         .upsert({ org_id: ctx.orgId, name: 'Virtual Office' }, { onConflict: 'org_id', ignoreDuplicates: true })
-        .select('id, org_id, name, revision')
+        .select('id, org_id, name')
         .maybeSingle()
       if (insertError) throw insertError
 
