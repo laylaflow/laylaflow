@@ -1056,7 +1056,7 @@ console.log('Workflow test runner execution, assertion, access-control and histo
 // Recorded execution replay (v54) is an inspection player over persisted node checkpoints,
 // never an automatic side-effect replay.
 const executionReplayV54 = read('src/components/executions/execution-detail-page.tsx')
-for (const marker of ['Recorded execution replay', 'Choose recorded execution step', 'Recorded input', 'Recorded output', 'Play steps', 'Keyboard: ← / → step · Space play/pause', 'Run again']) {
+for (const marker of ['Recorded execution replay', 'Choose recorded execution step', 'Recorded input', 'Recorded output', 'Play steps', 'Keyboard: ← / → step · Space play/pause', 'Replay snapshot']) {
   if (!executionReplayV54.includes(marker)) throw new Error(`Execution replay is missing ${marker}`)
 }
 if (executionReplayV54.includes('Replay</Button>')) throw new Error('Execution replay must not label a new workflow execution as a recorded replay')
