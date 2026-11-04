@@ -793,6 +793,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
   useEffect(() => {
     if (data.__nodeType !== 'custom_connector') return
     let active = true
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- expose the pending connector fetch state to the panel
     setConnectorsLoading(true)
     api.get<Array<{ id: string; name: string; status: string; auth_type: string; operations: Array<{ key: string; name: string; method: string; path: string }> }>>('/api/v1/custom-connectors')
       .then(response => { if (active && response.success && Array.isArray(response.data)) setCustomConnectors(response.data) })
