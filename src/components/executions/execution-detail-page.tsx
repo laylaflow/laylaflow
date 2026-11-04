@@ -447,6 +447,7 @@ export default function ExecutionDetailPage() {
   }, [selectedExecutionId, execution?.status])
 
   const handleReconciliation = async (node: AmbiguousAction, decision: 'confirmed_succeeded' | 'confirmed_not_performed' | 'still_unknown') => {
+    if (!execution) return
     let providerReference: string | undefined
     if (decision !== 'still_unknown') {
       const promptText = decision === 'confirmed_succeeded'
