@@ -5,7 +5,6 @@ create table if not exists public.virtual_offices (
   id uuid primary key default gen_random_uuid(),
   org_id text not null unique references public.organizations(id) on delete cascade,
   name text not null default 'Virtual Office',
-  revision bigint not null default 1 check (revision > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -128,7 +127,7 @@ begin
     raise exception 'Desk position is outside the supported workspace grid' using errcode = '22023';
   end if;
 
-  select * into v_office from public.virtual_offices where org_id = p_org_id for update;
+  select * into v_office from public.virtual_offices where org_id = p_org_id;
   if not found then raise exception 'Virtual office not found' using errcode = 'P0002'; end if;
 
   select * into v_desk
@@ -154,13 +153,11 @@ begin
       assigned_workflow_id = p_assigned_workflow_id, revision = revision + 1
   where id = p_desk_id returning * into v_desk;
 
-  update public.virtual_offices set revision = revision + 1 where id = v_office.id;
 
   return jsonb_build_object(
     'id', v_desk.id, 'memberId', v_desk.member_id,
     'positionX', v_desk.position_x, 'positionY', v_desk.position_y,
-    'revision', v_desk.revision, 'assignedWorkflowId', v_desk.assigned_workflow_id,
-    'officeRevision', v_office.revision + 1
+    'revision', v_desk.revision, 'assignedWorkflowId', v_desk.assigned_workflow_id
   );
 end;
 $$;
