@@ -49,7 +49,7 @@ returns integer
 language plpgsql
 security definer
 set search_path = public
-as $
+as $ensure$
 declare
   v_office public.virtual_offices%rowtype;
   v_member record;
@@ -102,7 +102,7 @@ begin
 
   return v_created;
 end;
-$;
+$ensure$;
 
 revoke all on function public.ensure_virtual_office_desks(text) from public, anon, authenticated;
 grant execute on function public.ensure_virtual_office_desks(text) to service_role;
