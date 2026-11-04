@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 
 // Queue manager: BullMQ (Redis) with in-memory fallback
 import { Queue, Worker, Job as BullJob } from 'bullmq'
-import type { IoredisInterface } from 'ioredis'
+import type Redis from 'ioredis'
 
 // ── Types ───────────────────────────────────────────────
 
@@ -149,7 +149,7 @@ function createMemoryManager(): QueueManager {
 
 // ── BullMQ (Redis) implementation ────────────────────────
 
-let redisConnection: IoredisInterface | null = null
+let redisConnection: Redis | null = null
 const bullQueues = new Map<string, Queue>()
 const bullWorkers = new Map<string, Worker>()
 
@@ -171,6 +171,7 @@ function createRedisManager(redisUrl: string): QueueManager {
     return createMemoryManager()
   }
 
+  if (!IoRedis) return createMemoryManager()
   redisConnection = new IoRedis(redisUrl, {
     maxRetriesPerRequest: null,
     enableReadyCheck: true,
