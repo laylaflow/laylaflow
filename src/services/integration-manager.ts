@@ -94,7 +94,13 @@ export async function executeIntegrationOperation(
     const expiresAt = decryptedData.expires_at ? Number(decryptedData.expires_at) : null
     if (isTokenExpiringSoon(expiresAt, 300)) {
       const provider = getOAuthProvider(manifest.key)
-      if (provider && decryptedData.refresh_token) {
+      if (!provider) {
+        return { data: null, error: 'OAuth provider cannot refresh this credential; reconnect it before execution', code: 'OAUTH_REFRESH_UNSUPPORTED', retryable: false }
+      }
+      if (!decryptedData.refresh_token || typeof decryptedData.refresh_token !== 'string' || !decryptedData.refresh_token.trim()) {
+        return { data: null, error: 'OAuth credential is expired or expiring and has no refresh token; reconnect it before execution', code: 'OAUTH_REFRESH_REQUIRED', retryable: false }
+      }
+      {
         const ownerId = crypto.randomUUID()
         let acquired = false
         try {
@@ -138,7 +144,7 @@ export async function executeIntegrationOperation(
               const result = await ensureValidToken(
                 provider,
                 String(decryptedData.access_token || decryptedData.token || ''),
-                String(decryptedData.refresh_token),
+                typeof decryptedData.refresh_token === 'string' ? decryptedData.refresh_token : null,
                 Number.isFinite(latestExpiresAt) ? latestExpiresAt : null,
               )
               decryptedData.access_token = result.accessToken
