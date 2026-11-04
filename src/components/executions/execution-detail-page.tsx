@@ -521,8 +521,9 @@ export default function ExecutionDetailPage() {
       if (!response.success) {
         throw new Error(response.error || 'Unable to replay the recorded workflow snapshot')
       }
-      const replayedExecutionId = response.data.executionId
-      if (!replayedExecutionId) throw new Error('Replay request returned no execution ID')
+      const replayPayload = response.data
+      if (!replayPayload?.executionId) throw new Error('Replay request returned no execution ID')
+      const replayedExecutionId = replayPayload.executionId
       await fetchExecutions()
       selectExecution(replayedExecutionId)
       await Promise.all([
