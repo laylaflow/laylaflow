@@ -82,6 +82,28 @@ describe('Replay Non-Duplicate (Idempotency) — real replayExecution()', () => 
     expect(id1).not.toBe(id2)
   })
 
+  it('replays the original persisted workflow snapshot and version, not the latest workflow definition', async () => {
+    const originalSnapshot = {
+      nodes: [{ id: 'snapshot-trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: { marker: 'original' } }],
+      edges: [],
+      variables: [],
+    }
+    rowsByTable[TABLES.executions][0].workflow_definition = originalSnapshot
+    rowsByTable[TABLES.executions][0].workflow_version = 4
+    rowsByTable[TABLES.workflows][0].version = 9
+    rowsByTable[TABLES.workflows][0].definition = {
+      nodes: [{ id: 'latest-trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: { marker: 'latest' } }],
+      edges: [],
+      variables: [],
+    }
+
+    const replayId = await replayExecution('exec-orig-1', 'user-1')
+    const replay = rowsByTable[TABLES.executions].find(row => row.id === replayId)!
+
+    expect(replay.workflow_definition).toEqual(originalSnapshot)
+    expect(replay.workflow_version).toBe(4)
+  })
+
   it('throws when replaying an execution that does not exist', async () => {
     await expect(replayExecution('exec-does-not-exist', 'user-1')).rejects.toThrow('Execution not found')
   })

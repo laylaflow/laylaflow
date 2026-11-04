@@ -626,9 +626,26 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   fetchNodeExecutions: async (executionId) => {
     try {
-      const res = await api.get<{ data: Record<string, unknown>[] }>(`/api/v1/executions/${encodeURIComponent(executionId)}/logs?limit=200`)
-      if (res.success && res.data) {
-        const mapped: NodeExecution[] = (res.data.data || []).map((row) => ({
+      // The logs endpoint is paginated. Load every recorded node checkpoint so
+      // long workflows do not silently truncate the replay timeline at 200 steps.
+      const rows: Record<string, unknown>[] = []
+      const pageSize = 200
+      let offset = 0
+      let hasMore = true
+      while (hasMore) {
+        const res = await api.get<{ data: Record<string, unknown>[]; pagination?: { hasMore: boolean } }>(
+          `/api/v1/executions/${encodeURIComponent(executionId)}/logs?limit=${pageSize}&offset=${offset}`,
+        )
+        if (!res.success || !res.data) return
+        const page = res.data.data || []
+        rows.push(...page)
+        hasMore = Boolean(res.data.pagination?.hasMore)
+        if (!hasMore || page.length === 0) break
+        offset += page.length
+        if (offset > 100000) throw new Error('Execution node history exceeds the supported pagination range')
+      }
+      {
+        const mapped: NodeExecution[] = rows.map((row) => ({
           id: String(row.id || ''),
           executionId: String(row.execution_id || executionId),
           nodeId: String(row.node_id || ''),
