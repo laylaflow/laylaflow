@@ -63,17 +63,21 @@ export default function VirtualOfficePage() {
     event.preventDefault()
     const id = event.dataTransfer.getData('application/flowpilot-desk') || dragged
     const desk = desks.find(item => item.id === id)
-    const rect = event.currentTarget.getBoundingClientRect()
-    if (!desk || !rect.width || !rect.height) return
-    const x = Math.max(0, Math.min(11, Math.floor((event.clientX - rect.left) / rect.width * 12)))
-    const y = Math.max(0, Math.min(99, Math.floor((event.clientY - rect.top) / 150)))
+    const grid = event.currentTarget
+    const rect = grid.getBoundingClientRect()
+    if (!desk || !grid.scrollWidth || !rect.height) return
+    const x = Math.max(0, Math.min(11, Math.floor((event.clientX - rect.left + grid.scrollLeft) / grid.scrollWidth * 12)))
+    const y = Math.max(0, Math.min(99, Math.floor((event.clientY - rect.top + grid.scrollTop) / 150)))
     void updateDesk(desk, x, y)
     setDragged(null)
   }
 
   const moveCursor = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    if (rect.width && rect.height) broadcastCursor((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height)
+    const grid = event.currentTarget
+    const rect = grid.getBoundingClientRect()
+    if (grid.scrollWidth && grid.scrollHeight) {
+      broadcastCursor((event.clientX - rect.left + grid.scrollLeft) / grid.scrollWidth, (event.clientY - rect.top + grid.scrollTop) / grid.scrollHeight)
+    }
   }
 
   const openWorkflow = (id: string | null) => {
