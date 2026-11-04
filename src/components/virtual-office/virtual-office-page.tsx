@@ -104,7 +104,7 @@ export default function VirtualOfficePage() {
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
           desks.length === 0 ? <p className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-slate-400">No active team members found.</p> :
           <div className="relative grid min-h-[560px] gap-3 overflow-auto rounded-2xl border border-white/10 bg-slate-900/40 p-4"
-            style={{ gridTemplateColumns: 'repeat(6,minmax(120px,1fr))', gridTemplateRows: `repeat(${rows},140px)` }}
+            style={{ gridTemplateColumns: 'repeat(12,minmax(120px,1fr))', gridTemplateRows: `repeat(${rows},140px)` }}
             onDragOver={event => event.preventDefault()} onDrop={dropDesk} onPointerMove={moveCursor}>
             {desks.map(desk => {
               const member = presenceByUser.get(desk.userId)
