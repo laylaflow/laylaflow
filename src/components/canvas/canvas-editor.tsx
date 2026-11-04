@@ -15,6 +15,7 @@ import {
   type Edge,
   type EdgeChange,
   type Node,
+  type OnNodeDrag,
   BackgroundVariant,
   MarkerType,
   SelectionMode,
@@ -554,15 +555,15 @@ function CanvasArea() {
     }
   }, [onEdgesChange, removeEdge])
 
-  const onNodeDrag = useCallback(
-    (_event: React.MouseEvent | TouchEvent, node: Node) => {
+  const onNodeDrag = useCallback<OnNodeDrag>(
+    (_event, node) => {
       if (selectedWorkflowId) broadcastWorkflowNodePosition(selectedWorkflowId, node.id, node.position, false)
     },
     [selectedWorkflowId, broadcastWorkflowNodePosition]
   )
 
-  const onNodeDragStop = useCallback(
-    (_: React.MouseEvent, node: Node) => {
+  const onNodeDragStop = useCallback<OnNodeDrag>(
+    (_, node) => {
       const store = useAppStore.getState()
       const updatedNodes = store.workflowDefinition.nodes.map(n =>
         n.id === node.id ? { ...n, position: node.position } : n
