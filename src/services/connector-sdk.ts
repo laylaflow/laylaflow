@@ -101,7 +101,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     isPremium: false,
     authTypes: ['oauth2'],
     operations: [
-      { key: 'send_email', name: 'Send Email', description: 'Send an email', inputs: [{ name: 'to', type: 'string', label: 'To', required: true }, { name: 'subject', type: 'string', label: 'Subject', required: true }, { name: 'body', type: 'string', label: 'Body', required: true }], outputs: { messageId: 'string' } },
+      { key: 'send_email', name: 'Send Email', description: 'Send an email', inputs: [{ name: 'to', type: 'string', label: 'To', required: true }, { name: 'cc', type: 'string', label: 'Cc' }, { name: 'bcc', type: 'string', label: 'Bcc' }, { name: 'subject', type: 'string', label: 'Subject', required: true }, { name: 'body', type: 'string', label: 'Body', required: true }], outputs: { messageId: 'string', threadId: 'string', sent: 'boolean' } },
       { key: 'read_emails', name: 'Read Emails', description: 'Read inbox', inputs: [{ name: 'query', type: 'string', label: 'Query' }, { name: 'max_results', type: 'number', label: 'Max Results' }], outputs: { emails: 'array' } },
     ],
     triggers: [

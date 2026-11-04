@@ -20,10 +20,10 @@ describe('integration marketplace runtime contract', () => {
     }
   })
 
-  it('does not advertise Gmail send_email as executable without an adapter', () => {
+  it('advertises Gmail send_email after its provider adapter is registered', () => {
     const gmail = listIntegrationManifests().find(manifest => manifest.key === 'gmail')
     expect(gmail).toBeDefined()
-    expect(gmail?.operations.find(operation => operation.key === 'send_email')?.runtimeAvailable).toBe(false)
+    expect(gmail?.operations.find(operation => operation.key === 'send_email')?.runtimeAvailable).toBe(true)
     expect(gmail?.operations.find(operation => operation.key === 'read_emails')?.runtimeAvailable).toBe(true)
   })
 
