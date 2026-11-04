@@ -59,10 +59,9 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
   const navigate = useAppStore(s => s.navigate)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const user = useAppStore(s => s.user)
-  if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'ai-governance') && user?.role !== 'owner' && user?.role !== 'admin') return null
-
   const stats = useAppStore(s => s.stats)
   const integrations = useAppStore(s => s.integrations)
+  if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'ai-governance') && user?.role !== 'owner' && user?.role !== 'admin') return null
   const dynamicBadge = item.page === 'execution-history' ? (stats.totalExecutions || undefined) : item.page === 'integrations' ? (integrations.length || undefined) : item.badge
   const isActive = currentPage === item.page
   const Icon = item.icon
