@@ -150,8 +150,8 @@ function createMemoryManager(): QueueManager {
 // ── BullMQ (Redis) implementation ────────────────────────
 
 let redisConnection: IoredisInterface | null = null
-let bullQueues = new Map<string, Queue>()
-let bullWorkers = new Map<string, Worker>()
+const bullQueues = new Map<string, Queue>()
+const bullWorkers = new Map<string, Worker>()
 
 function createRedisManager(redisUrl: string): QueueManager {
   // Lazy import ioredis to avoid hard-failing when Redis is unavailable
