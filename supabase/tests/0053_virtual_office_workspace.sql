@@ -27,6 +27,20 @@ begin
      or to_regprocedure('public.update_virtual_office_desk(text,text,integer,integer,integer,text)') is null then
     raise exception 'Virtual Office transactional functions are missing';
   end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.virtual_office_desks'::regclass
+      and contype = 'u'
+      and pg_get_constraintdef(oid) ilike '%office_id, position_x, position_y%'
+  ) then
+    raise exception 'Desk positions must be unique within an office';
+  end if;
+
+  if lower(pg_get_functiondef('public.update_virtual_office_desk(text,text,integer,integer,integer,text)'::regprocedure))
+       ~ 'from public[.]virtual_offices[^;]*for update' then
+    raise exception 'Independent desk updates must not serialize on the office row';
+  end if;
   if has_function_privilege('authenticated', 'public.ensure_virtual_office_desks(text)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.update_virtual_office_desk(text,text,integer,integer,integer,text)', 'EXECUTE') then
     raise exception 'Authenticated clients must not call privileged Virtual Office functions directly';
