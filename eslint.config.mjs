@@ -1,10 +1,11 @@
 import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
 import nextTypescript from "eslint-config-next/typescript";
-import { dirname } from "path";
-import { fileURLToPath } from "url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+const nodeGlobals = {
+  __dirname: "readonly", require: "readonly", module: "readonly", exports: "readonly",
+  process: "readonly", console: "readonly", Buffer: "readonly", setTimeout: "readonly",
+  clearTimeout: "readonly", AbortController: "readonly", TextDecoder: "readonly",
+  Request: "readonly", URL: "readonly", URLSearchParams: "readonly",
+};
 
 const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
   rules: {
@@ -39,6 +40,16 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-mixed-spaces-and-tabs": "off",
     "no-useless-escape": "off",
   },
+}, {
+  files: ["**/*.{ts,tsx}"],
+  rules: { "no-undef": "off" },
+}, {
+  files: ["**/*.cjs"],
+  languageOptions: { sourceType: "commonjs", globals: nodeGlobals },
+  rules: { "@typescript-eslint/no-require-imports": "off" },
+}, {
+  files: ["scripts/**/*.{js,mjs}"],
+  languageOptions: { globals: nodeGlobals },
 }, {
   ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills"]
 }];
