@@ -399,7 +399,7 @@ function CanvasArea() {
     if (committed) {
       const current = useAppStore.getState().workflowDefinition
       const updatedNodes = current.nodes.map(node => node.id === nodeId ? { ...node, position } : node)
-      useAppStore.getState().applyWorkflowDraft({ ...current, nodes: updatedNodes })
+      useAppStore.setState({ workflowDefinition: { ...current, nodes: updatedNodes }, isDirty: true })
     }
   }, [setNodes])
   const { broadcastWorkflowNodePosition } = useCanvasSocket({
