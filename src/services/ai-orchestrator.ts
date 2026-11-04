@@ -307,7 +307,7 @@ export async function runReActLoop(params: {
 
   const iterations: ReActResult['iterations'] = []
   const allToolCalls: ToolCall[] = []
-  let totalTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, usageReported: true }
+  const totalTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, usageReported: true }
 
   for (let i = 0; i < maxIterations; i++) {
     const response = await callLLM(config, messages, tools)
