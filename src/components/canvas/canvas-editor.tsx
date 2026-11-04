@@ -394,8 +394,13 @@ function CanvasArea() {
   const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
   const [edges, setEdges, onEdgesChange] = useEdgesState(workflowDefinition.edges.map(toFlowEdge))
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
-  const applyRemoteNodePosition = useCallback((nodeId: string, position: { x: number; y: number }) => {
+  const applyRemoteNodePosition = useCallback((nodeId: string, position: { x: number; y: number }, committed: boolean) => {
     setNodes(current => current.map(node => node.id === nodeId ? { ...node, position } : node))
+    if (committed) {
+      const current = useAppStore.getState().workflowDefinition
+      const updatedNodes = current.nodes.map(node => node.id === nodeId ? { ...node, position } : node)
+      useAppStore.getState().applyWorkflowDraft({ ...current, nodes: updatedNodes })
+    }
   }, [setNodes])
   const { broadcastWorkflowNodePosition } = useCanvasSocket({
     officeId: selectedWorkflowId,
@@ -551,7 +556,7 @@ function CanvasArea() {
 
   const onNodeDrag = useCallback(
     (_event: React.MouseEvent | TouchEvent, node: Node) => {
-      if (selectedWorkflowId) broadcastWorkflowNodePosition(selectedWorkflowId, node.id, node.position)
+      if (selectedWorkflowId) broadcastWorkflowNodePosition(selectedWorkflowId, node.id, node.position, false)
     },
     [selectedWorkflowId, broadcastWorkflowNodePosition]
   )
@@ -566,7 +571,7 @@ function CanvasArea() {
         workflowDefinition: { ...store.workflowDefinition, nodes: updatedNodes },
         isDirty: true,
       })
-      if (selectedWorkflowId) broadcastWorkflowNodePosition(selectedWorkflowId, node.id, node.position)
+      if (selectedWorkflowId) broadcastWorkflowNodePosition(selectedWorkflowId, node.id, node.position, true)
     },
     [selectedWorkflowId, broadcastWorkflowNodePosition]
   )
