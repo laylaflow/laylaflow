@@ -25,6 +25,17 @@ describe('OAuth refresh safety', () => {
     expect(result.expiresIn).toBeGreaterThan(0)
   })
 
+  it('surfaces provider invalid_grant responses as a typed reauthorization failure', async () => {
+    const provider = getOAuthProvider('gmail')
+    expect(provider).toBeDefined()
+    let requestedUrl = ''
+    await expect(ensureValidToken(provider!, 'expired-access-token', 'revoked-refresh-token', Date.now() - 60_000, async (url) => {
+      requestedUrl = String(url)
+      return new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'Token has been revoked' }), { status: 400, headers: { 'Content-Type': 'application/json' } })
+    })).rejects.toMatchObject({ name: 'OAuthProviderError', providerCode: 'invalid_grant', status: 400 })
+    expect(requestedUrl).toBe('https://oauth2.googleapis.com/token')
+  })
+
   it('requests only Gmail send and read scopes rather than full mailbox access', () => {
     const provider = getOAuthProvider('gmail')
     expect(provider?.config.scopes).toContain('https://www.googleapis.com/auth/gmail.send')

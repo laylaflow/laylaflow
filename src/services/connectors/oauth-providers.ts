@@ -2,6 +2,15 @@ import { fetchWithoutRedirects } from './http-client'
 import type { OAuthProviderConfig } from './types'
 
 import { readBoundedJson } from '@/services/http-utils'
+
+export class OAuthProviderError extends Error {
+  constructor(message: string, public readonly providerCode: string | null, public readonly status: number) {
+    super(message)
+    this.name = 'OAuthProviderError'
+  }
+}
+
+type OAuthFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 /**
  * OAuth provider configurations for all integrations that support OAuth2.
  * Client IDs and secrets are read from environment variables at runtime,
@@ -211,6 +220,7 @@ export async function exchangeCodeForTokens(
 export async function refreshAccessToken(
   provider: OAuthProviderConfig,
   refreshToken: string,
+  fetcher: OAuthFetch = fetchWithoutRedirects,
 ): Promise<{
   accessToken: string
   refreshToken: string | null
@@ -246,7 +256,7 @@ export async function refreshAccessToken(
     body = new URLSearchParams(params).toString()
   }
 
-  const response = await fetchWithoutRedirects(provider.config.tokenUrl, {
+  const response = await fetcher(provider.config.tokenUrl, {
     method: 'POST',
     headers,
     body,
@@ -254,7 +264,16 @@ export async function refreshAccessToken(
   })
 
   if (!response.ok) {
-    throw new Error(`OAuth token refresh failed (${response.status})`)
+    let providerCode: string | null = null
+    let description = 'OAuth token refresh failed'
+    try {
+      const errorData = await readBoundedJson(response) as Record<string, unknown>
+      if (typeof errorData.error === 'string') providerCode = errorData.error
+      if (typeof errorData.error_description === 'string') description = errorData.error_description
+    } catch {
+      // Preserve the HTTP status when a provider returns a non-JSON error body.
+    }
+    throw new OAuthProviderError(`OAuth token refresh failed (${response.status}): ${description}`, providerCode, response.status)
   }
 
   const data = await readBoundedJson(response) as Record<string, unknown>
@@ -280,6 +299,7 @@ export async function ensureValidToken(
   accessToken: string,
   refreshToken: string | null,
   expiresAt: number | null,
+  fetcher: OAuthFetch = fetchWithoutRedirects,
 ): Promise<{ accessToken: string; refreshToken: string | null; expiresIn: number }> {
   const buffer = 300_000 // 5 minutes
   if (expiresAt && Date.now() < expiresAt - buffer) {
@@ -290,7 +310,7 @@ export async function ensureValidToken(
     throw new Error('OAuth credential cannot be refreshed without a refresh token')
   }
 
-  const result = await refreshAccessToken(provider, refreshToken)
+  const result = await refreshAccessToken(provider, refreshToken, fetcher)
   return {
     accessToken: result.accessToken,
     refreshToken: result.refreshToken || refreshToken,

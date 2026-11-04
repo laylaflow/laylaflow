@@ -6,7 +6,7 @@ import { loadIntegrationManifest } from './connector-sdk'
 import { safeSingle } from '@/lib/safe-single'
 import { executeOperation, testConnection } from './connectors/registry'
 import type { ConnectorContext } from './connectors/types'
-import { getOAuthProvider, ensureValidToken } from './connectors/oauth-providers'
+import { getOAuthProvider, ensureValidToken, OAuthProviderError } from './connectors/oauth-providers'
 import { getCircuitBreaker } from './circuit-breaker'
 import logger from '@/lib/logger'
 import { reserveAiRunBudget, finalizeAiRunBudget, extractAiUsageDetails, type AiUsageDetails } from './ai-budget'
@@ -161,7 +161,20 @@ export async function executeIntegrationOperation(
             }
           }
         } catch (err) {
-          return { data: null, error: 'Token refresh failed', retryable: false }
+          if (err instanceof OAuthProviderError && err.providerCode === 'invalid_grant') {
+            const reconnectMessage = 'OAuth refresh token was rejected or revoked; reconnect this integration'
+            const { error: invalidationError } = await supabaseAdmin
+              .from(TABLES.credentials)
+              .update({ is_valid: false, last_error: reconnectMessage })
+              .eq('id', cred.id)
+            if (invalidationError) {
+              logger.error({ credentialId: cred.id, error: invalidationError }, 'Failed to persist revoked OAuth credential state')
+              return { data: null, error: 'OAuth refresh token was rejected; credential state could not be updated', code: 'OAUTH_CREDENTIAL_STATE_UPDATE_FAILED', retryable: false }
+            }
+            return { data: null, error: reconnectMessage, code: 'OAUTH_REAUTH_REQUIRED', retryable: false }
+          }
+          logger.warn({ credentialId: cred.id, provider: manifest.key, error: err }, 'OAuth token refresh failed')
+          return { data: null, error: 'Token refresh failed', code: 'OAUTH_REFRESH_FAILED', retryable: false }
         } finally {
           if (acquired) {
             await supabaseAdmin.rpc('release_credential_refresh_lock', { p_credential_id: String(cred.id), p_owner_id: ownerId })
