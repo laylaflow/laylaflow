@@ -1,0 +1,175 @@
+import { NodeTypeConfig, NodeCategory } from './types'
+
+/**
+ * The palette intentionally exposes only node types with a registered executor.
+ * Deprecated generic node types remain available as hidden configurations so
+ * previously saved workflows can still be rendered and edited.
+ */
+export const NODE_CATEGORIES: NodeCategory[] = [
+  {
+    label: 'Triggers',
+    icon: 'Zap',
+    nodeTypes: [
+      {
+        type: 'webhook_trigger', editor: 'trigger', label: 'Webhook Trigger', description: 'Start a workflow from a verified webhook', icon: 'Webhook', color: '#10b981',
+        defaultData: { label: 'Webhook Trigger', method: 'POST', path: '' }, inputs: [], outputs: ['trigger'],
+      },
+      {
+        type: 'manual_trigger', editor: 'trigger', label: 'Manual Trigger', description: 'Start a workflow manually or through the API', icon: 'Play', color: '#10b981',
+        defaultData: { label: 'Manual Trigger' }, inputs: [], outputs: ['trigger'],
+      },
+      {
+        type: 'trigger', editor: 'trigger', label: 'Legacy Trigger', description: 'Legacy saved workflow trigger', icon: 'Play', color: '#10b981', hidden: true,
+        defaultData: { label: 'Trigger' }, inputs: [], outputs: ['trigger'],
+      },
+      { type: 'action', editor: 'action', label: 'Legacy Action', description: 'Legacy saved workflow action', icon: 'ArrowRight', color: '#3b82f6', hidden: true, defaultData: { label: 'Action' }, inputs: [], outputs: ['result'] },
+    ],
+  },
+  {
+    label: 'Actions', icon: 'ArrowRight', nodeTypes: [
+      {
+        type: 'http_request', editor: 'action', label: 'HTTP Request', description: 'Call a public HTTP API', icon: 'Globe', color: '#3b82f6',
+        defaultData: { label: 'HTTP Request', method: 'GET', url: '', headers: {}, body: '' }, inputs: ['url', 'method', 'headers', 'body'], outputs: ['status', 'data', 'headers'],
+      },
+      {
+        type: 'gmail_send', editor: 'action', label: 'Send Email (Gmail)', description: 'Send email using a connected Gmail credential', icon: 'Mail', color: '#3b82f6',
+        defaultData: { label: 'Send Email', to: '', subject: '', body: '', credentialId: '' }, inputs: ['to', 'subject', 'body'], outputs: ['messageId', 'status'],
+      },
+      {
+        type: 'slack_message', editor: 'action', label: 'Slack Message', description: 'Send a message using a connected Slack credential', icon: 'MessageSquare', color: '#3b82f6',
+        defaultData: { label: 'Slack Message', channel: '', text: '', credentialId: '' }, inputs: ['channel', 'text'], outputs: ['messageTs', 'channelId'],
+      },
+      {
+        type: 'custom_connector', editor: 'advanced', label: 'Custom Connector', description: 'Call an organization-owned REST connector', icon: 'Puzzle', color: '#6366f1',
+        defaultData: { label: 'Custom Connector', connectorId: '', operation: '', credentialId: '', input: {} }, inputs: ['connectorId', 'operation', 'input'], outputs: ['data', 'status'],
+      },
+    ],
+  },
+  {
+    label: 'AI & LLM', icon: 'Brain', nodeTypes: [
+      {
+        type: 'ai_agent', editor: 'ai', label: 'AI Completion', description: 'Generate a response with a configured model', icon: 'Sparkles', color: '#8b5cf6',
+        defaultData: { label: 'AI Completion', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a helpful assistant.', userMessage: '', maxTokens: 2048, temperature: 0.2, credentialId: '' },
+        inputs: ['userMessage', 'context'], outputs: ['response', 'usage'],
+      },
+      {
+        type: 'openai_completion', editor: 'ai', label: 'OpenAI Completion', description: 'Call OpenAI using the platform or workflow credential', icon: 'Brain', color: '#8b5cf6',
+        defaultData: { label: 'OpenAI Completion', model: 'gpt-4o-mini', prompt: '', maxTokens: 2048, temperature: 0.2 }, inputs: ['prompt'], outputs: ['text', 'usage'],
+      },
+      {
+        type: 'rag_query', editor: 'ai', label: 'Knowledge Base Query', description: 'Retrieve relevant project knowledge and answer with source context', icon: 'Search', color: '#8b5cf6',
+        defaultData: { label: 'Knowledge Base Query', query: '', topK: 5, minScore: 0.5, model: 'gpt-4o-mini' }, inputs: ['query'], outputs: ['answer', 'sources', 'usage'],
+      },
+    ],
+  },
+  {
+    label: 'Logic & Flow', icon: 'GitBranch', nodeTypes: [
+      {
+        type: 'condition', editor: 'condition', label: 'If / Else', description: 'Branch using a safe expression', icon: 'GitBranch', color: '#f59e0b',
+        defaultData: { label: 'If / Else', condition: 'true' }, inputs: ['condition'], outputs: ['true', 'false'],
+      },
+      {
+        type: 'router', editor: 'advanced', label: 'Router', description: 'Route execution using a safe expression', icon: 'GitBranch', color: '#f59e0b',
+        defaultData: { label: 'Router', expression: "'primary'", defaultRoute: 'primary', routes: 'primary,secondary' }, inputs: ['expression'], outputs: ['primary', 'secondary'],
+      },
+      {
+        type: 'merge', editor: 'merge', label: 'Legacy Merge', description: 'Legacy saved workflow merge node', icon: 'Merge', color: '#f59e0b', hidden: true,
+        defaultData: { label: 'Merge', mode: 'append' }, inputs: ['branch1', 'branch2'], outputs: ['merged'],
+      },
+      {
+        type: 'iterator', editor: 'advanced', label: 'Iterator', description: 'Normalize an array for downstream processing', icon: 'Repeat', color: '#f59e0b',
+        defaultData: { label: 'Iterator', items: '[]' }, inputs: ['items'], outputs: ['items', 'count'],
+      },
+      {
+        type: 'aggregator', editor: 'advanced', label: 'Aggregator', description: 'Group and aggregate items', icon: 'Merge', color: '#f59e0b',
+        defaultData: { label: 'Aggregator', source: '', groupBy: '' }, inputs: ['source', 'groupBy'], outputs: ['items', 'groups'],
+      },
+      {
+        type: 'human_approval', editor: 'advanced', label: 'Human Approval', description: 'Pause execution until an authorized reviewer approves or rejects', icon: 'Hourglass', color: '#ef4444',
+        defaultData: { label: 'Human Approval', message: 'Please review this action.', expiresInMinutes: 1440 }, inputs: ['message'], outputs: ['status', 'response'],
+      },
+      { type: 'loop', editor: 'loop', label: 'Legacy Loop', description: 'Legacy workflow node', icon: 'Repeat', color: '#f59e0b', hidden: true, defaultData: { label: 'Loop' }, inputs: [], outputs: [] },
+      { type: 'wait', editor: 'wait', label: 'Legacy Wait', description: 'Legacy workflow node', icon: 'Timer', color: '#f59e0b', hidden: true, defaultData: { label: 'Wait' }, inputs: [], outputs: [] },
+      { type: 'sub_workflow', editor: 'advanced', label: 'Sub-workflow', description: 'Run another active workflow in the same project', icon: 'Puzzle', color: '#6366f1', defaultData: { label: 'Sub-workflow', workflowId: '' }, inputs: ['workflowId'], outputs: ['childOutput'] },
+    ],
+  },
+  {
+    label: 'Transform', icon: 'Wand2', nodeTypes: [
+      {
+        type: 'set_variable', editor: 'transform', label: 'Set Variable', description: 'Set or update a workflow context variable', icon: 'Variable', color: '#ec4899',
+        defaultData: { label: 'Set Variable', variableName: 'result', value: '' }, inputs: ['variableName', 'value'], outputs: ['value', 'context'],
+      },
+      {
+        type: 'transform', editor: 'transform', label: 'Legacy Transform', description: 'Legacy saved workflow transform', icon: 'Wand2', color: '#ec4899', hidden: true,
+        defaultData: { label: 'Transform', variableName: 'result', value: '' }, inputs: ['variableName', 'value'], outputs: ['value'],
+      },
+      {
+        type: 'formula', editor: 'advanced', label: 'Formula', description: 'Evaluate a safe expression against workflow data', icon: 'Braces', color: '#ec4899',
+        defaultData: { label: 'Formula', expression: 'true' }, inputs: ['expression'], outputs: ['result'],
+      },
+      {
+        type: 'mapper', editor: 'advanced', label: 'Field Mapper', description: 'Map and rename structured fields', icon: 'Wand2', color: '#ec4899',
+        defaultData: { label: 'Field Mapper', mapping: '{}' }, inputs: ['input', 'mapping'], outputs: ['result'],
+      },
+      {
+        type: 'code', editor: 'code', label: 'Safe Expression', description: 'Transform data with the restricted expression evaluator', icon: 'Code', color: '#ec4899',
+        defaultData: { label: 'Safe Expression', language: 'javascript', code: 'triggerData' }, inputs: ['input', 'code'], outputs: ['result'],
+      },
+      {
+        type: 'delay', editor: 'delay', label: 'Delay', description: 'Delay execution by a bounded number of seconds', icon: 'Hourglass', color: '#ec4899',
+        defaultData: { label: 'Delay', seconds: 5 }, inputs: ['seconds'], outputs: ['delayedOutput'],
+      },
+    ],
+  },
+]
+
+export function getNodeTypeConfig(type: string): NodeTypeConfig | undefined {
+  for (const category of NODE_CATEGORIES) {
+    const found = category.nodeTypes.find(node => node.type === type)
+    if (found) return found
+  }
+  return undefined
+}
+
+
+/**
+ * Runtime support is part of the node-definition contract, not implied by a
+ * palette entry. `executor` nodes dispatch directly, `adapter` nodes are
+ * normalized by execution-engine before dispatch, `orchestrated` nodes are
+ * handled by the execution engine itself, and `unsupported` nodes are retained
+ * only so old workflows can be inspected/migrated safely.
+ */
+export type NodeRuntimeSupport = 'executor' | 'adapter' | 'orchestrated' | 'unsupported'
+
+const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
+  webhook_trigger: 'executor',
+  manual_trigger: 'executor',
+  trigger: 'adapter',
+  action: 'adapter',
+  http_request: 'executor',
+  gmail_send: 'executor',
+  slack_message: 'executor',
+  custom_connector: 'executor',
+  ai_agent: 'executor',
+  openai_completion: 'executor',
+  rag_query: 'executor',
+  condition: 'executor',
+  router: 'executor',
+  merge: 'executor',
+  iterator: 'executor',
+  aggregator: 'executor',
+  human_approval: 'orchestrated',
+  loop: 'unsupported',
+  wait: 'adapter',
+  sub_workflow: 'orchestrated',
+  set_variable: 'executor',
+  transform: 'adapter',
+  formula: 'executor',
+  mapper: 'executor',
+  code: 'executor',
+  delay: 'executor',
+}
+
+export function getNodeRuntimeSupport(type: string): NodeRuntimeSupport | undefined {
+  return NODE_RUNTIME_SUPPORT[type]
+}

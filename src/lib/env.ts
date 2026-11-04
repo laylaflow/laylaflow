@@ -1,0 +1,58 @@
+interface EnvSpec {
+  key: string
+  required: boolean
+  description: string
+}
+
+const envSpecs: EnvSpec[] = [
+  { key: 'NEXT_PUBLIC_SUPABASE_URL', required: true, description: 'Supabase project URL' },
+  { key: 'NEXT_PUBLIC_SUPABASE_ANON_KEY', required: true, description: 'Supabase anon/public key' },
+  { key: 'SUPABASE_SERVICE_ROLE_KEY', required: true, description: 'Supabase service role key' },
+  { key: 'CREDENTIAL_ENCRYPTION_KEY', required: true, description: '32-byte hex key for AES-256-GCM credential encryption' },
+  { key: 'JWT_SECRET', required: false, description: 'Not currently used: tokens are verified only against the Supabase JWKS endpoint' },
+  { key: 'REDIS_URL', required: process.env.NODE_ENV === 'production', description: 'Redis URL for durable BullMQ queues and distributed rate limiting' },
+  { key: 'NEXT_PUBLIC_APP_URL', required: process.env.NODE_ENV === 'production', description: 'Canonical public application URL' },
+  { key: 'TRUSTED_PROXY_HOPS', required: false, description: 'Number of trusted reverse proxies in front of the app (default 1). Controls which X-Forwarded-For entry is believed' },
+  { key: 'RATE_LIMIT_PER_MIN', required: false, description: 'Rate limit per user per minute (default: 100)' },
+] as const
+
+let _validated = false
+
+export function validateEnv(): { valid: boolean; missing: string[] } {
+  if (_validated) return { valid: true, missing: [] }
+
+  const missing: string[] = []
+  for (const spec of envSpecs) {
+    if (spec.required && !process.env[spec.key]) {
+      missing.push(spec.key)
+    }
+  }
+
+  if (missing.length === 0) {
+    const key = process.env.CREDENTIAL_ENCRYPTION_KEY || ''
+    if (!/^[0-9a-fA-F]{64}$/.test(key)) missing.push('CREDENTIAL_ENCRYPTION_KEY(64 hex characters)')
+    if (process.env.NODE_ENV === 'production' && !/^https:\/\/[^\s]+$/.test(process.env.NEXT_PUBLIC_APP_URL || '')) {
+      missing.push('NEXT_PUBLIC_APP_URL(https URL)')
+    }
+    if (missing.length === 0) _validated = true
+  }
+
+  return { valid: missing.length === 0, missing }
+}
+
+/**
+ * Validate required env vars and throw if any are missing.
+ * Call this once at application startup (e.g. instrumentation.ts).
+ */
+export function requireValidEnv(): void {
+  const { valid, missing } = validateEnv()
+  if (!valid) {
+    throw new Error(
+      `Missing required environment variables: ${missing.join(', ')}\n` +
+      `Set these in your .env.local or deployment environment before starting the server.`,
+    )
+  }
+}
+
+export { envSpecs }
+export type { EnvSpec }

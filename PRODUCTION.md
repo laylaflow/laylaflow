@@ -1,0 +1,143 @@
+# FlowPilot Production Deployment
+
+## Required runtime
+
+- Bun 1.3.4
+- Redis for BullMQ (`REDIS_URL`)
+- Supabase project with the migrations in `supabase/migrations/`
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `CREDENTIAL_ENCRYPTION_KEY` (32-byte hex)
+- `NEXT_PUBLIC_APP_URL`
+- `OPENAI_API_KEY` when the knowledge-base/RAG feature is enabled
+
+## Deployment model
+
+The production deployment consists of a Next.js standalone server and a BullMQ execution worker. The worker is required for workflow execution; production startup fails if Redis is missing. Prefer separate web and worker processes/replicas so execution lifecycle remains isolated from web deploys. The bundled `.zscripts/start.sh` is supported for single-process platforms and starts one worker alongside the web server.
+
+For multi-container deployments, run the same worker bundle as one or more dedicated worker replicas instead of using the bundled start script. BullMQ provides durable job delivery and worker concurrency through Redis.
+
+## Database
+
+Supabase/Postgres is the sole production database. SQLite/Prisma preview artifacts are not packaged or used by the application.
+
+Apply every migration in filename order before serving traffic. The deployment must not start with a database behind the application migration version.
+
+Apply the migrations before serving traffic:
+
+```bash
+supabase db push
+```
+
+Database deployment is owned by the Supabase migration pipeline; do not reintroduce a local SQLite/Prisma push step.
+
+## Verification gate
+
+```bash
+bun install --frozen-lockfile
+bun run lint
+bun run typecheck
+bun test
+bun run build
+```
+
+A deployment is considered failed if any command exits non-zero.
+
+## Migration order
+
+Apply every migration in `supabase/migrations/` in filename order. The production schema and hardening are composed of migrations 0001 through 0037; apply every migration in order. Migrations 0008-0036 add refresh locks, actor-bound/server-only RPC permissions, atomic workflow/member state transitions, encrypted webhook-secret support, invitation-aware auth bootstrap, integrity indexes, execution checkpoints/leases, webhook idempotency/recovery, the application-table data-plane lockdown, server-side dashboard execution aggregation, webhook delivery reconciliation, platform expansion, advanced workflow capabilities, conversation delivery, idempotent execution retries, fenced/idempotent scheduled occurrences, transactional human-approval lifecycle handling, provider-aware webhook signatures/event filters, metadata-only durable AI agent run/tool audit records, immutable proposal-only agent action approvals, one-time approved action execution, and metadata-only durable execution event history.
+
+## AI workflow drafts and knowledge-base queries
+
+Set `OPENAI_API_KEY` to enable server-side AI workflow draft generation and the default OpenAI provider. `FLOWPILOT_WORKFLOW_GENERATION_MODEL` optionally selects the draft-generation model. Users may instead select a project-scoped OpenAI API-key credential for RAG and AI workflow nodes where supported. The workflow-draft endpoint validates the generated schema and DAG, adds a manual start node when needed, and inserts human-approval gates before email, Slack, custom-connector, and HTTP actions. Drafts are returned to the editor but are not saved or executed automatically. Configure `ANTHROPIC_API_KEY` only if using Anthropic-backed AI nodes with server-managed credentials.
+
+## Security model
+
+API authorization uses the live `organization_members` row tied to the user's `profiles.org_id`. JWT `app_metadata` is not trusted for authorization decisions. Supabase RLS remains enabled as defense in depth. Direct PostgREST table privileges for anon/authenticated clients are revoked for application tables; application routes perform explicit tenant/resource and role checks before service-role operations, and sensitive SECURITY DEFINER RPCs are restricted to service_role.
+
+## Execution integrity
+
+Each execution persists the exact workflow definition and version used for that run. Later workflow edits do not mutate already queued executions. Workflow revisions and version history are committed atomically through `save_workflow_revision`. Workers periodically reconcile durable `pending` executions so a crash between database insertion and queue publication cannot strand an execution permanently.
+
+## Auditability
+
+Authenticated successful mutating API calls are recorded in `audit_logs` with organization, user, route, resource id, IP address, user agent, and timestamp. Audit write failures are logged operationally without failing the business mutation.
+
+
+## AI-assisted workflow explanation and execution diagnosis
+
+- `POST /api/v1/ai/workflows/explain` explains a saved workflow using its organization-scoped definition and reports structural/configuration warnings. It does not modify the workflow.
+- `POST /api/v1/ai/executions/debug` diagnoses an organization-scoped execution using redacted workflow and node-execution evidence. Suggestions are advisory; the endpoint never edits or retries an execution.
+- Both endpoints require `OPENAI_API_KEY`, use the configured workflow generation model, apply per-user rate limits, bound request/context sizes, and fail closed when the AI provider is unavailable.
+
+### Migration 0030 — idempotent execution retries
+
+Apply `supabase/migrations/0030_idempotent_execution_retries.sql` before deploying this version. It adds retry-request deduplication and preserves the original execution link; retries require the saved execution workflow snapshot.
+
+
+### Migration 0031 — idempotent schedule claims
+
+Apply `supabase/migrations/0031_idempotent_schedule_claims.sql` before deploying this version. It leases due schedules with a fencing token and stable occurrence timestamp, and uniquely keys each scheduled execution so a crash after enqueue cannot execute the same cron occurrence twice.
+
+### Worker authorization and queue recovery
+
+Workers treat the persisted execution row as authoritative: queued workflow/project identifiers must match the execution record, and credential resolution uses the persisted project scope. Transient execution-claim RPC errors leave durable state intact for retry/recovery. Scheduled executions remain `pending` if Redis publication fails after the database insert, allowing the pending-execution recovery loop to publish the same idempotent job later. The worker's pre-claim error handling only marks still-pending rows failed; updates to running executions require the current worker lease. Heartbeat RPC results are checked for both resolved errors and a `false` lease result. If ownership cannot be confirmed, the worker aborts the execution and only marks it failed when its lease still matches. An operation returning after an abort is recorded as `EXECUTION_OUTCOME_UNKNOWN`; operators must verify the external provider before retrying. Full live failure-injection testing is still required before production certification.
+
+### Migration 0032 — transactional human approvals
+
+Apply `supabase/migrations/0032_transactional_human_approvals.sql` before deploying this version. Approval pause creation now atomically persists the waiting node, approval request, and execution waiting state. Approval decisions are transactional and organization-scoped; an approval rejection cancels the execution so downstream nodes cannot run. Overdue approvals are expired by the worker reconciliation loop. If Redis publication fails after an approval is accepted, the durable pending execution remains eligible for recovery; recovery can republish an execution whose previous BullMQ job is completed.
+
+The approval inbox is visible to organization owners/admins, matching the server-side role checks. The API records decision notes and reviewer identity. Apply the migration before deploying the application code; a code-only rollout against an older schema will fail closed. Live PostgreSQL/RLS/Redis concurrency tests are still required before production certification.
+
+
+### Migration 0033 — provider-aware webhook triggers
+
+Apply `supabase/migrations/0033_provider_webhook_triggers.sql` before deploying this version. Existing generic HMAC endpoints remain compatible. Stripe endpoints can now verify Stripe's timestamped `stripe-signature` header, reject stale signatures, filter configured event types, and use Stripe event IDs for durable delivery deduplication. Configure the Stripe endpoint signing secret in FlowPilot and set Stripe's destination URL to the generated webhook endpoint. Provider-supplied secrets are encrypted at rest and never echoed by the create API.
+
+## AI agent playground and tool safety
+
+The AI Agent Playground uses bring-your-own provider keys for OpenAI/Anthropic, or a server-configured local model. Provider keys entered in the playground are used for the request and are not saved as credentials. To enable integration tools, select valid project credentials. The broker exposes reviewed read operations for Airtable, Stripe, Google Sheets, Gmail, Notion, and GitHub. For Google Sheets append-row, Notion create-page, and GitHub create-issue, the agent can create an immutable proposal only; no provider call is made. Proposals are tenant/project/credential scoped, hashed in PostgreSQL, and reviewed by organization owners/admins. Approval records authorization only and does not execute the action; direct writes remain disabled until an idempotent executor with recovery semantics is implemented.
+
+
+### Migration 0034 — durable AI agent audit history
+
+Apply `supabase/migrations/0034_durable_agent_run_audit.sql` before deploying this version. Agent runs and individual tool attempts now persist status, model/provider, token counts, tool names, operation identifiers, timings and coarse error codes. The schema intentionally does not store prompts, model reasoning, provider API keys, tool arguments, or tool result payloads. Tool audit rows are created before provider operations; if the audit store cannot accept the row, the tool operation is blocked. The history API scopes reads to the active organization and limits member visibility to their own runs; owners/admins can inspect organization history. Direct browser-role table access is revoked.
+
+
+### Migration 0035 — immutable agent action proposals
+
+Migration `0035_agent_action_proposals.sql` adds private, tenant-scoped proposals for a small allowlist of agent write operations. The operation arguments and digest are immutable; proposal listing never returns the private payload. Owner/admin approval or rejection is an atomic status transition bound to the expected digest.
+
+### Migration 0036 — one-time approved agent action execution
+
+Migration `0036_agent_action_execution_once.sql` adds an explicit owner/admin execution endpoint for approved Google Sheets append-row, Notion create-page, and GitHub create-issue proposals. The database atomically claims an approved, unexpired proposal after rechecking its digest, project tenant, and credential validity. The server revalidates the provider operation and argument schema before calling the connector. A claim can be consumed only once.
+
+This is **at-most-once invocation**, not a guarantee of provider-side idempotency: if a process crashes or a transport/provider response is ambiguous, the execution is marked `unknown` and is never retried automatically. Stale `running` claims are reconciled to `unknown` after two minutes when the proposal inbox is loaded. Owners/admins must reconcile ambiguous outcomes with the provider before taking further action. Live migration, provider, and concurrency testing remains required before production rollout.
+
+
+### Migration 0037 — durable agent action execution ledger
+
+Migration `0037_agent_action_execution_ledger.sql` adds an append-only metadata ledger for execution claims, success/failure, ambiguous outcomes, and interrupted executions. Claim/finalize/reconcile database functions append ledger events in the same transaction as their state changes. The owner/admin proposal inbox can display a bounded event timeline. The ledger stores only status codes, digests, durations, actor IDs, and timestamps; it does not store action arguments or provider response bodies. RLS is enabled and direct `anon`/`authenticated` access is revoked. This migration has not been applied to any live database in this implementation workflow.
+
+## Webhook replay protection
+
+Generic webhooks accept two signature forms. The recommended form sends the Unix time in seconds in `x-webhook-timestamp` and signs `{timestamp}.{raw body}` with HMAC-SHA256 (hex digest in `x-webhook-signature`); requests more than 5 minutes from server time are rejected, and duplicate deliveries are detected from the signature itself rather than from unsigned headers. The legacy form signs the body only and never expires. After all senders have migrated, set `WEBHOOK_REQUIRE_TIMESTAMP=true` to reject the legacy form. Stripe, GitHub and Shopify webhooks use their own provider schemes and are unaffected.
+
+## Platform provider keys in workflow nodes
+
+Slack, OpenAI, AI Agent and Knowledge-base nodes use only the credential attached to the node. They do not fall back to the platform's `SLACK_BOT_TOKEN`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`, so one tenant cannot post to the operator's Slack workspace or spend the operator's AI quota. For a single-company self-hosted install, set `ALLOW_PLATFORM_ENV_CREDENTIALS=true` to restore the fallback. Platform features that intentionally use the server key (AI workflow generation, explanations, knowledge-base ingestion) are separate and are governed by the per-organization AI budget.
+
+## Outbound request safety (SSRF and DNS rebinding)
+
+User-controlled URLs (HTTP node, custom connector node, custom connector execute route) are sent through `safeFetch` (`src/lib/safe-fetch.ts`). It resolves the hostname once, rejects the request if any answer is private, loopback, link-local or otherwise internal, and connects to that exact IP with the original `Host` header and TLS server name. The destination therefore cannot change between the check and the request. Redirects are never followed automatically. Egress firewall rules that block private ranges remain a good second layer.
+
+## Client IP trust
+
+Per-IP rate limits (login, public webhooks) and audit log IP addresses come from `src/lib/client-ip.ts`. `X-Forwarded-For` is read from the right, counting `TRUSTED_PROXY_HOPS` proxies (default 1, matching the bundled Caddy, which overwrites the header). Behind an extra proxy or CDN, set the real number of hops. Set 0 only when the app has no proxy in front; forwarding headers are then ignored.
+
+## Google Gemini in AI Agent nodes
+
+The AI Agent node can use Google Gemini (text generation only) through a project credential for the `gemini` integration (API-key auth). The key is sent in the `x-goog-api-key` header to the fixed `generativelanguage.googleapis.com` host. Gemini runs through the same per-organization AI budget reservation as the other providers, and thinking tokens are counted as output tokens.
+
+Supported, priced models: `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.1-pro-preview` (with the over-200k prompt tier). Gemini models whose published price changes on a scheduled date are deliberately unpriced in the catalog until reviewed (usage is still budgeted, cost shows as unpriced). Gemini is not yet available in the agent playground or for tool calling, and RAG still uses OpenAI embeddings. Review `src/services/ai-pricing.ts` against https://ai.google.dev/gemini-api/docs/pricing before relying on cost figures.

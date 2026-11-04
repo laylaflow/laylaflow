@@ -1,0 +1,290 @@
+import { z } from 'zod'
+
+// ─── Reusable primitives ───────────────────────────────────
+
+export const IdSchema = z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'Invalid identifier')
+export const UuidSchema = z.string().uuid()
+export const NameSchema = z.string().min(1).max(200).trim()
+export const DescriptionSchema = z.string().max(5000).default('')
+
+// ─── Auth ──────────────────────────────────────────────────
+
+export const LoginSchema = z.object({
+  email: z.string().email('Invalid email address'),
+  password: z.string().min(6, 'Password must be at least 6 characters'),
+})
+
+export const RegisterSchema = z.object({
+  email: z.string().email('Invalid email address'),
+  password: z.string().min(6, 'Password must be at least 6 characters'),
+  orgName: z.string().min(1, 'Organization name is required').max(200),
+})
+
+export const ChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(6, 'New password must be at least 6 characters'),
+})
+
+// ─── Projects ──────────────────────────────────────────────
+
+export const CreateProjectSchema = z.object({
+  name: NameSchema,
+  description: DescriptionSchema,
+})
+
+export const UpdateProjectSchema = z.object({
+  name: NameSchema.optional(),
+  description: z.string().max(5000).optional(),
+})
+
+// ─── Workflows ─────────────────────────────────────────────
+
+export const WorkflowNodeSchema: z.ZodTypeAny = z.lazy(() => z.object({
+  id: z.string().min(1).max(100),
+  type: z.enum([
+    'trigger', 'action', 'condition', 'loop', 'ai_agent',
+    'wait', 'merge', 'sub_workflow', 'transform', 'set_variable', 'http_request', 'code', 'delay',
+    'webhook_trigger', 'manual_trigger', 'slack_message', 'openai_completion', 'rag_query',
+    'gmail_send', 'router', 'iterator', 'aggregator', 'formula', 'mapper', 'human_approval', 'custom_connector',
+  ]),
+  position: z.object({ x: z.number().finite(), y: z.number().finite() }),
+  data: z.record(z.unknown()).default({}).refine((value) => JSON.stringify(value).length <= 200_000, { message: 'Node data exceeds 200 KB' }),
+}))
+
+export const WorkflowEdgeSchema: z.ZodTypeAny = z.lazy(() => z.object({
+  id: z.string().min(1).max(100),
+  source: z.string().min(1).max(100),
+  target: z.string().min(1).max(100),
+  sourceHandle: z.string().optional(),
+  targetHandle: z.string().optional(),
+  label: z.string().max(200).optional(),
+}))
+
+export const WorkflowVariableSchema = z.object({
+  id: z.string().min(1).max(100),
+  name: z.string().min(1).max(100),
+  type: z.enum(['string', 'number', 'boolean', 'object', 'array']),
+  defaultValue: z.unknown().optional(),
+})
+
+export const WorkflowDefinitionSchema = z.object({
+  nodes: z.array(WorkflowNodeSchema).max(500, 'A workflow may contain at most 500 nodes').default([]),
+  edges: z.array(WorkflowEdgeSchema).max(2000, 'A workflow may contain at most 2000 edges').default([]),
+  variables: z.array(WorkflowVariableSchema).max(200, 'A workflow may contain at most 200 variables').default([]),
+}).superRefine((definition, ctx) => {
+  const bytes = JSON.stringify(definition).length * 2
+  if (bytes > 2 * 1024 * 1024) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Workflow definition exceeds the 2 MiB production limit' })
+  }
+})
+
+export const CreateWorkflowSchema = z.object({
+  projectId: IdSchema,
+  name: NameSchema,
+  description: DescriptionSchema,
+})
+
+export const UpdateWorkflowSchema = z.object({
+  name: NameSchema.optional(),
+  description: z.string().max(5000).optional(),
+  definition: WorkflowDefinitionSchema.optional(),
+  isActive: z.boolean().optional(),
+})
+
+export const ExecuteWorkflowSchema = z.object({
+  triggerData: z.record(z.unknown()).default({}).refine((value) => JSON.stringify(value).length <= 500_000, { message: 'Trigger data exceeds 500 KB' }),
+  triggerType: z.enum(['manual', 'webhook', 'schedule', 'api']).default('manual'),
+})
+
+// ─── Credentials ───────────────────────────────────────────
+
+export const CreateCredentialSchema = z.object({
+  projectId: IdSchema,
+  integrationId: z.string().min(1, 'Integration ID is required').max(100),
+  name: z.string().min(1, 'Credential name is required').max(200),
+  authType: z.enum(['oauth2', 'api_key', 'basic_auth', 'bearer_token']),
+  data: z.record(z.unknown()).refine((value) => JSON.stringify(value).length <= 64_000, { message: 'Credential data exceeds 64 KB' }).refine(
+    (val) => Object.keys(val).length > 0,
+    { message: 'Credential data must not be empty' },
+  ),
+})
+
+// ─── Webhooks ──────────────────────────────────────────────
+
+export const CreateWebhookSchema = z.object({
+  projectId: IdSchema,
+  workflowId: IdSchema,
+  path: z.string()
+    .min(1, 'Path is required')
+    .max(200, 'Path too long')
+    .regex(/^[a-zA-Z0-9_-]+$/, 'Path must contain only letters, numbers, hyphens, underscores'),
+  provider: z.enum(['generic', 'stripe', 'github', 'shopify']).default('generic'),
+  signingSecret: z.string().min(1).max(500).optional(),
+  eventTypes: z.array(z.string().trim().min(1).max(200)).max(100).default([]),
+}).superRefine((value, ctx) => {
+  if (value.provider !== 'generic' && !value.signingSecret) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['signingSecret'], message: 'Provider webhooks require the signing secret configured by the provider' })
+  }
+  if (value.provider === 'generic' && value.signingSecret) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['signingSecret'], message: 'Generic webhooks use the generated FlowPilot secret' })
+  }
+})
+
+// ─── Environments ──────────────────────────────────────────
+
+export const CreateEnvironmentSchema = z.object({
+  projectId: IdSchema,
+  name: z.string().trim().min(1).max(100).optional(),
+  key: z.string()
+    .min(1, 'Key is required')
+    .max(100, 'Key too long')
+    .regex(/^[A-Z][A-Z0-9_]*$/, 'Key must be UPPER_SNAKE_CASE'),
+  value: z.string().min(1, 'Value is required'),
+  isSecret: z.boolean().default(false),
+})
+
+export const UpdateEnvironmentSchema = z.object({
+  value: z.string().min(1, 'Value is required').optional(),
+  isSecret: z.boolean().optional(),
+})
+
+// ─── Knowledge Base ────────────────────────────────────────
+
+export const CreateKnowledgeBaseSchema = z.object({
+  projectId: IdSchema,
+  source: z.enum(['upload', 'url', 'text']),
+  sourcePath: z.string().min(1, 'Source path is required').max(500),
+  content: z.string().min(1, 'Content is required').max(200_000),
+})
+
+// ─── Organizations ─────────────────────────────────────────
+
+export const UpdateOrgSchema = z.object({
+  name: z.string().min(1).max(200).optional(),
+  settings: z.record(z.unknown()).optional().refine((value) => JSON.stringify(value).length <= 64_000, { message: 'Organization settings exceed 64 KB' }),
+})
+
+export const InviteMemberSchema = z.object({
+  email: z.string().email('Invalid email address'),
+  role: z.enum(['admin', 'member']),
+})
+
+export const UpdateMemberRoleSchema = z.object({
+  role: z.enum(['admin', 'member', 'owner']),
+})
+
+// ─── Profile ───────────────────────────────────────────────
+
+export const UpdateProfileSchema = z.object({
+  displayName: z.string().min(1).max(100).optional(),
+  avatarUrl: z.string().url().max(500).optional().or(z.literal('')),
+})
+
+// ─── Integrations ──────────────────────────────────────────
+
+export const ExecuteIntegrationSchema = z.object({
+  credentialId: IdSchema,
+  operation: z.string().min(1, 'Operation is required'),
+  input: z.record(z.unknown()).default({}),
+})
+
+export const ExecuteCustomConnectorSchema = z.object({
+  credentialId: IdSchema.optional(),
+  operation: z.string().min(1, 'Operation is required').max(100),
+  input: z.record(z.unknown()).default({}).refine(value => JSON.stringify(value).length <= 256_000, { message: 'Connector input exceeds 256 KB' }),
+})
+
+// ─── OAuth ─────────────────────────────────────────────────
+
+export const OAuthAuthorizeSchema = z.object({
+  integration: z.string().min(1, 'Integration key is required'),
+  project_id: IdSchema,
+})
+
+// ─── Pagination helpers ────────────────────────────────────
+
+
+
+export const CustomConnectorOperationSchema = z.object({
+  key: z.string().regex(/^[a-z0-9][a-z0-9_-]{1,79}$/),
+  name: NameSchema,
+  method: z.enum(['GET','POST','PUT','PATCH','DELETE']),
+  path: z.string().min(1).max(300).regex(/^\/[A-Za-z0-9_\-.:?=&{}\/]*$/).refine(value => !value.startsWith('//'), 'Operation path must not change the configured origin'),
+  inputSchema: z.record(z.string()).default({}),
+})
+
+export const CreateCustomConnectorSchema = z.object({
+  name: NameSchema,
+  key: z.string().regex(/^[a-z0-9][a-z0-9_-]{1,79}$/),
+  description: z.string().max(2000).default(''),
+  baseUrl: z.string().url().max(500),
+  authType: z.enum(['none','api_key','bearer_token','basic_auth']),
+  operations: z.array(CustomConnectorOperationSchema).min(1).max(50),
+})
+
+export const CreateScheduleSchema = z.object({
+  workflowId: IdSchema,
+  cron: z.string().min(5).max(120).refine((value) => value.trim().split(/\s+/).length === 5, 'Cron must contain exactly 5 fields'),
+  timezone: z.string().min(1).max(80),
+  enabled: z.boolean().default(true),
+})
+
+export const UpdateScheduleSchema = CreateScheduleSchema.pick({ cron: true, timezone: true, enabled: true })
+
+export const ResolveApprovalSchema = z.object({
+  status: z.enum(['approved','rejected']),
+  responseData: z.record(z.unknown()).default({}),
+})
+
+export const CreateContactSchema = z.object({
+  name: z.string().max(200).default(''),
+  email: z.string().email().max(320).optional().or(z.literal('')),
+  phone: z.string().max(40).default(''),
+  metadata: z.record(z.unknown()).default({}),
+})
+
+export const CreateConversationSchema = z.object({
+  contactId: IdSchema,
+  channel: z.enum(['internal','whatsapp','instagram','messenger','sms','email','telegram']),
+  projectId: IdSchema.optional(),
+  credentialId: IdSchema.optional(),
+}).superRefine((value, ctx) => {
+  if (value.channel !== 'internal' && (!value.projectId || !value.credentialId)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['credentialId'], message: 'projectId and credentialId are required for external channels' })
+  }
+})
+
+export const CreateConversationMessageSchema = z.object({
+  content: z.string().min(1).max(20_000),
+})
+
+export const PaginationSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  sort: z.enum(['asc', 'desc']).default('desc'),
+  sortBy: z.string().min(1).max(100).default('created_at'),
+  search: z.string().max(200).optional(),
+  status: z.string().max(50).optional(),
+})
+
+export type PaginationInput = z.infer<typeof PaginationSchema>
+
+// ─── Validation helper ─────────────────────────────────────
+
+/**
+ * Parse and validate input. Returns { data } on success or { error, status } on failure.
+ * Safe to use in route handlers — returns a Response-ready object.
+ */
+export function validateInput<S extends z.ZodType>(schema: S, body: unknown):
+  | { data: z.output<S> }
+  | { error: string; issues: z.ZodIssue[] } {
+  const result = schema.safeParse(body)
+  if (result.success) {
+    return { data: result.data }
+  }
+  const firstIssue = result.error.issues[0]
+  const message = firstIssue
+    ? `${firstIssue.path.join('.')}: ${firstIssue.message}`
+    : 'Invalid input'
+  return { error: message, issues: result.error.issues }
+}

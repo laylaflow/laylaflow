@@ -1,0 +1,1095 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
+const root = process.cwd()
+const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8')
+const required = [
+  'supabase/migrations/0001_production_schema.sql',
+  'supabase/migrations/0008_credential_refresh_locks.sql',
+  'src/services/execution-worker.ts',
+  'src/worker.ts',
+  '.github/workflows/ci.yml',
+]
+
+const forbidden = [
+  ['.zscripts/dev.sh', 'db:push'],
+  ['.zscripts/database-runtime-build.sh', 'db:push'],
+]
+
+for (const relative of required) {
+  if (!fs.existsSync(path.join(root, relative))) {
+    throw new Error(`Missing production-critical file: ${relative}`)
+  }
+}
+
+const nextConfig = fs.readFileSync(path.join(root, 'next.config.ts'), 'utf8')
+if (nextConfig.includes('ignoreBuildErrors')) {
+  throw new Error('TypeScript build errors are still ignored')
+}
+
+const source = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
+if (!source.includes("createWorker(QUEUE_NAME")) {
+  throw new Error('Execution worker registration is missing')
+}
+
+const startScript = fs.readFileSync(path.join(root, '.zscripts/start.sh'), 'utf8')
+if (!startScript.includes('REDIS_URL') || !startScript.includes('worker.js')) {
+  throw new Error('Production startup does not enforce/start the durable worker')
+}
+
+for (const [file, needle] of forbidden) {
+  const filePath = path.join(root, file)
+  if (fs.existsSync(filePath) && fs.readFileSync(filePath, 'utf8').includes(needle)) {
+    throw new Error(`Forbidden production configuration remains: ${file}:${needle}`)
+  }
+}
+
+if (fs.existsSync(path.join(root, '.env'))) {
+  throw new Error('A .env file must not be included in the production source archive')
+}
+if (fs.existsSync(path.join(root, 'db/custom.db'))) {
+  throw new Error('Legacy SQLite database must not be packaged')
+}
+
+const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+if (packageJson.dependencies?.next !== '16.3.3') throw new Error(`Next.js must be pinned to patched 16.3.3; found ${packageJson.dependencies?.next || 'missing'}`)
+const lockfile = fs.readFileSync(path.join(root, 'bun.lock'), 'utf8')
+if (!lockfile.includes('next@16.3.3')) throw new Error('bun.lock does not resolve Next.js 16.3.3')
+if (lockfile.includes('\"next\": [\"next@16.1.3')) throw new Error('bun.lock still resolves vulnerable Next.js 16.1.3')
+if (!lockfile.includes('@swc/helpers@0.5.23')) throw new Error('bun.lock is missing the Next.js 16.3.3 SWC helper version')
+const caddyfile = fs.readFileSync(path.join(root, 'Caddyfile'), 'utf8')
+if (caddyfile.includes('XTransformPort') || /reverse_proxy\s+localhost:\{query\./.test(caddyfile)) {
+  throw new Error('Production Caddyfile must not proxy to a user-controlled localhost port')
+}
+if (!caddyfile.includes('localhost:{$PORT}')) throw new Error('Caddy must route to the deployment-controlled PORT')
+if (!caddyfile.includes('max_size 2MB')) throw new Error('Caddy request-body limit is missing')
+const loggerSource = fs.readFileSync(path.join(root, 'src/lib/logger.ts'), 'utf8')
+if (!loggerSource.includes("from 'node:crypto'")) throw new Error('Logger must import node:crypto for request trace IDs')
+if (packageJson.scripts?.verifyProduction !== 'node scripts/verify-production.mjs') throw new Error('verifyProduction script is missing')
+const sourceFiles = []
+function collect(dir) {
+  if (!fs.existsSync(dir)) return
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) collect(full)
+    else if (/\.(ts|tsx|js|mjs)$/.test(entry.name)) sourceFiles.push(full)
+  }
+}
+collect(path.join(root, 'src'))
+if (sourceFiles.some(file => fs.readFileSync(file, 'utf8').includes('postgres_query'))) {
+  throw new Error('Unsupported PostgreSQL node remains advertised or executable')
+}
+for (const file of sourceFiles) {
+  if (file.includes(`${path.sep}__tests__${path.sep}`)) continue
+  const text = fs.readFileSync(file, 'utf8')
+  if (text.includes("'proj-1'") || text.includes('"proj-1"') || text.includes("'wf-1'") || text.includes('"wf-1"')) {
+    throw new Error(`Placeholder production identifier remains: ${path.relative(root, file)}`)
+  }
+}
+
+
+const loggerSourceV7 = fs.readFileSync(path.join(root, 'src/lib/logger.ts'), 'utf8')
+if (!loggerSourceV7.includes("from 'node:crypto'")) throw new Error('Logger must use node:crypto for request trace IDs')
+const migrationSourceV7 = fs.readFileSync(path.join(root, 'supabase/migrations/0009_security_and_atomic_workflows.sql'), 'utf8')
+for (const required of [
+  'revoke all on function public.try_acquire_credential_refresh_lock',
+  'revoke all on function public.consume_oauth_state',
+  'create or replace function public.create_workflow_with_version',
+  'create or replace function public.update_workflow_metadata',
+]) if (!migrationSourceV7.includes(required)) throw new Error(`Missing production security primitive: ${required}`)
+if (!fs.readFileSync(path.join(root, 'src/app/api/v1/workflows/route.ts'), 'utf8').includes("rpc('create_workflow_with_version'")) throw new Error('Workflow creation is not atomic')
+if (!fs.readFileSync(path.join(root, 'src/app/api/v1/workflows/[id]/route.ts'), 'utf8').includes("rpc('update_workflow_metadata'")) throw new Error('Workflow metadata updates are not atomic')
+if (fs.readFileSync(path.join(root, 'Caddyfile'), 'utf8').includes('XTransformPort')) throw new Error('Unsafe dynamic Caddy proxy remains')
+const caddySourceV8 = fs.readFileSync(path.join(root, 'Caddyfile'), 'utf8')
+if (!caddySourceV8.includes('max_size 2MB')) throw new Error('Production Caddyfile must enforce a request-body limit')
+const validatorSource = read('src/services/execution-validator.ts')
+if (!validatorSource.includes('const serialized = JSON.stringify(ctx)')) throw new Error('Execution validator must enforce a global serialized payload limit')
+const nodeExecutorSource = read('src/services/node-executor-registry.ts')
+if (!nodeExecutorSource.includes("code: 'INVALID_CONDITION'")) throw new Error('Conditions must fail closed on evaluator errors')
+if (!nodeExecutorSource.includes("'set-cookie'")) throw new Error('HTTP node must filter sensitive response headers')
+if (!nodeExecutorSource.includes("'proxy-authorization'")) throw new Error('HTTP node must filter authentication response headers')
+const oauthSource = read('src/services/connectors/oauth-providers.ts')
+if (!oauthSource.includes("clientAuthMethod: 'basic'")) throw new Error('OAuth providers must support provider-specific client authentication')
+if (!oauthSource.includes("tokenContentType: 'json'")) throw new Error('OAuth providers must support JSON token requests')
+if (!oauthSource.includes("Notion-Version': '2026-03-11'")) throw new Error('Notion OAuth must target the current supported API version')
+if (!oauthSource.includes("authorizeUrl: 'https://api.notion.com/v1/oauth/authorize'")) throw new Error('Notion OAuth must use the documented public authorization endpoint')
+if (!oauthSource.includes("extraParams: { owner: 'user' }")) throw new Error('Notion OAuth must request the required user owner mode')
+if (!oauthSource.includes('includeScope: false')) throw new Error('Notion OAuth must not send an unsupported generic scope parameter')
+if (!oauthSource.includes('headers.Authorization = `Basic')) throw new Error('Basic-auth OAuth providers must send credentials in Authorization')
+if (!oauthSource.includes("body = JSON.stringify(params)")) throw new Error('JSON OAuth providers must send JSON token requests')
+const environmentSource = read('src/services/environment-service.ts')
+if (!environmentSource.includes("select('id, project_id, name, key, is_secret, created_at, updated_at')")) throw new Error('Environment persistence must use an explicit non-secret projection')
+
+if (!caddySourceV8.includes('reverse_proxy localhost:{$PORT}')) throw new Error('Production Caddyfile must route only to the deployment-controlled web process')
+
+const membershipMigrationV8 = fs.readFileSync(path.join(root, 'supabase/migrations/0010_invitation_and_membership_integrity.sql'), 'utf8')
+for (const required of [
+  "raw_user_meta_data->>'invited_org_id'",
+  'update_organization_member_role',
+  'remove_organization_member',
+  'revoke all on function public.handle_new_user()',
+]) if (!membershipMigrationV8.includes(required)) throw new Error(`Missing membership hardening primitive: ${required}`)
+
+const hardeningIndexMigrationV8 = fs.readFileSync(path.join(root, 'supabase/migrations/0011_hardening_indexes.sql'), 'utf8')
+if (!hardeningIndexMigrationV8.includes('idx_org_members_pending_invite_email')) throw new Error('Pending invitation uniqueness guard is missing')
+
+const webhookHandlerV8 = fs.readFileSync(path.join(root, 'src/services/webhook-handler.ts'), 'utf8')
+if (webhookHandlerV8.includes(".select('*')")) throw new Error('Webhook handler must use an explicit least-privilege column projection')
+
+if (!fs.readFileSync(path.join(root, 'scripts/migrate-webhook-secrets.mjs'), 'utf8').includes('Query only still-plaintext rows')) throw new Error('Webhook secret migration must use mutation-safe pagination')
+
+
+if (!fs.readFileSync(path.join(root, 'src/app/api/v1/webhooks/route.ts'), 'utf8').includes("secret: null")) throw new Error('Webhook creation must not persist plaintext secrets')
+const webhookCrudSourceV11 = fs.readFileSync(path.join(root, 'src/app/api/v1/webhooks/route.ts'), 'utf8')
+if (!webhookCrudSourceV11.includes("return created(externalProvider ? { ...data, secretConfigured: true } : { ...data, secret })")) throw new Error('Provider-supplied webhook secrets must never be echoed; only generated generic secrets may be returned')
+if (!webhookCrudSourceV11.includes("signature_type: provider === 'generic' ? 'hmac_sha256' : provider")) throw new Error('Provider webhook signature strategy must be persisted')
+const providerWebhookMigrationV11 = fs.readFileSync(path.join(root, 'supabase/migrations/0033_provider_webhook_triggers.sql'), 'utf8')
+for (const required of ['signature_type', 'event_types', 'webhooks_signature_type_check']) if (!providerWebhookMigrationV11.includes(required)) throw new Error(`Provider webhook trigger migration missing ${required}`)
+const providerExpansionMigrationV12 = fs.readFileSync(path.join(root, 'supabase/migrations/0050_github_shopify_webhook_signatures.sql'), 'utf8')
+for (const required of ["'github'", "'shopify'", 'webhooks_signature_type_check']) if (!providerExpansionMigrationV12.includes(required)) throw new Error(`GitHub/Shopify webhook migration missing ${required}`)
+const webhookEventTypeSourceV12 = fs.readFileSync(path.join(root, 'src/services/webhook-event-type.ts'), 'utf8')
+for (const required of ['x-github-event', 'x-shopify-topic']) if (!webhookEventTypeSourceV12.includes(required)) throw new Error(`Native provider event filtering missing ${required}`)
+const webhookSignatureSourceV11 = fs.readFileSync(path.join(root, 'src/services/webhook-signatures.ts'), 'utf8')
+for (const required of ['verifyFlowPilotHmac', 'verifyStripeWebhookSignature', 'verifyGitHubWebhookSignature', 'verifyShopifyWebhookSignature', 'STRIPE_SIGNATURE_TOLERANCE_MS', 'timingSafeEqual']) if (!webhookSignatureSourceV11.includes(required)) throw new Error(`Provider webhook signature verification missing ${required}`)
+const webhookUpdateRouteV12 = fs.readFileSync(path.join(root, 'src/app/api/v1/webhooks/[id]/route.ts'), 'utf8')
+for (const required of ['async PATCH', 'verifyOrgAccess', 'encryptCredential', 'signingSecret']) if (!webhookUpdateRouteV12.includes(required)) throw new Error(`Provider webhook secret update contract missing ${required}`)
+const webhookUiSourceV11 = read('src/components/webhooks/webhooks-page.tsx')
+for (const required of ['Create endpoint', 'Stripe endpoint signing secret', 'GitHub webhook secret', 'Shopify webhook secret', 'Update secret', 'Rotate secret', '/api/v1/webhooks', 'owner/admin']) if (!webhookUiSourceV11.includes(required)) throw new Error(`Webhook management UI missing ${required}`)
+if (!read('src/components/layout/app-shell.tsx').includes("case 'webhooks': return <WebhooksPage />")) throw new Error('Webhook management page is not routed in the app shell')
+if (!read('src/components/layout/sidebar.tsx').includes("label: 'Webhook Triggers'")) throw new Error('Webhook management page is not reachable from navigation')
+if (!fs.existsSync(path.join(root, 'src/app/api/webhooks/[path]/route.ts'))) throw new Error('Dynamic webhook endpoint route is missing')
+if (!read('src/app/api/webhooks/[path]/route.ts').includes("export { POST } from '../route'")) throw new Error('Dynamic webhook endpoint must share the secured ingress implementation')
+if (!fs.readFileSync(path.join(root, 'src/app/api/webhooks/route.ts'), 'utf8').includes("url.pathname.replace(/^\\/api\\/webhooks\\/?/, '').replace(/\\/$/, '')")) throw new Error('Webhook ingress path must be normalized before endpoint lookup')
+if (!fs.readFileSync(path.join(root, 'scripts/migrate-webhook-secrets.mjs'), 'utf8').includes('secret_encrypted')) throw new Error('Legacy webhook-secret migration is missing')
+if (!fs.readFileSync(path.join(root, 'src/services/webhook-handler.ts'), 'utf8').includes('deliveryAttached')) throw new Error('Webhook delivery finalization must preserve attached idempotency reservations')
+if (!fs.readFileSync(path.join(root, 'src/services/stuck-execution-cleanup.ts'), 'utf8').includes("reconcile_webhook_deliveries")) throw new Error('Webhook delivery reconciliation watchdog is missing')
+if (!fs.readFileSync(path.join(root, 'supabase/migrations/0026_webhook_delivery_reconciliation.sql'), 'utf8').includes('reconcile_webhook_deliveries')) throw new Error('Webhook delivery reconciliation migration is missing')
+if (!fs.existsSync(path.join(root, 'src/lib/redaction.ts'))) throw new Error('Sensitive execution-output redaction utility is missing')
+const webhookRecoveryMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0020_webhook_reservation_recovery.sql'), 'utf8')
+for (const required of [
+  'attached_at timestamptz',
+  "created_at < now() - interval '2 minutes'",
+  'attached_at is null',
+]) {
+  if (!webhookRecoveryMigration.includes(required)) throw new Error(`Webhook reservation recovery is missing: ${required}`)
+}
+
+
+
+
+if (!nodeExecutorSource.includes("import crypto from 'node:crypto'")) throw new Error('Node executor registry must import node:crypto')
+const engineSource = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+for (const needle of ['executionAbortControllers', 'checkpoint_node_success', 'selectedBranch']) {
+  if (!engineSource.includes(needle)) throw new Error(`Execution engine hardening missing: ${needle}`)
+}
+const workerSource = fs.readFileSync(path.join(root, 'src/worker.ts'), 'utf8')
+if (!workerSource.includes('startStuckExecutionCleanup()')) throw new Error('Stuck execution watchdog is not started by the worker')
+const memberSql = fs.readFileSync(path.join(root, 'supabase/migrations/0010_invitation_and_membership_integrity.sql'), 'utf8')
+if (!memberSql.includes('The invitation row is authoritative')) throw new Error('Invitation role must be database-authoritative')
+if (!fs.readFileSync(path.join(root, 'supabase/migrations/0012_atomic_member_invites.sql'), 'utf8').includes('activate_existing_organization_member')) throw new Error('Atomic existing-user invitation primitive is missing')
+
+
+for (const migration of ['0015_authorize_workflow_rpcs.sql', '0016_webhook_idempotency.sql', '0017_execution_checkpoint_and_webhook_fix.sql', '0018_rls_lockdown.sql', '0019_workflow_rpc_role_enforcement.sql']) {
+  if (!fs.existsSync(path.join(root, 'supabase/migrations', migration))) throw new Error(`Missing production migration: ${migration}`)
+}
+const workflowRpcRole = fs.readFileSync(path.join(root, 'supabase/migrations/0019_workflow_rpc_role_enforcement.sql'), 'utf8')
+for (const required of [
+  "actor_role not in ('owner','admin')",
+  'actor is not authorized to create workflows',
+  'actor is not authorized to update workflows',
+]) {
+  if (!workflowRpcRole.includes(required)) throw new Error(`Workflow RPC role enforcement is missing: ${required}`)
+}
+const workflowRpc = fs.readFileSync(path.join(root, 'supabase/migrations/0015_authorize_workflow_rpcs.sql'), 'utf8')
+for (const required of ['p_actor_user_id uuid', 'create or replace function public.save_workflow_revision', 'create or replace function public.update_workflow_metadata']) {
+  if (!workflowRpc.includes(required)) throw new Error(`Missing workflow RPC authorization primitive: ${required}`)
+}
+const webhookIdempotency = fs.readFileSync(path.join(root, 'supabase/migrations/0016_webhook_idempotency.sql'), 'utf8')
+for (const required of ['webhook_deliveries', 'reserve_webhook_delivery', 'finish_webhook_delivery', 'release_webhook_delivery']) {
+  if (!webhookIdempotency.includes(required)) throw new Error(`Missing webhook idempotency primitive: ${required}`)
+}
+const validationSource = fs.readFileSync(path.join(root, 'src/lib/validations.ts'), 'utf8')
+for (const required of ['at most 500 nodes', 'at most 2000 edges', '2 MiB production limit', 'Trigger data exceeds 500 KB']) {
+  if (!validationSource.includes(required)) throw new Error(`Missing input-size guard: ${required}`)
+}
+const urlSafetySource = fs.readFileSync(path.join(root, 'src/lib/url-safety.ts'), 'utf8')
+if (!urlSafetySource.includes('::ffff:')) throw new Error('IPv4-mapped IPv6 SSRF guard is missing')
+const aiSource = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+if (aiSource.includes('toolRegistryMap')) throw new Error('AI tool registry must not use process-global mutable state')
+if (aiSource.includes('localTool || toolRegistry')) throw new Error('AI execution must remain request-scoped')
+if (!aiSource.includes('MAX_LLM_RESPONSE_BYTES')) throw new Error('LLM response size guard is missing')
+const safeEvaluatorSource = fs.readFileSync(path.join(root, 'src/services/safe-evaluator.ts'), 'utf8')
+for (const required of ['MAX_CALLBACK_ITERATIONS', 'MAX_EVALUATION_STEPS', 'Expression evaluation exceeds the maximum execution budget']) if (!safeEvaluatorSource.includes(required)) throw new Error(`Safe evaluator execution budget missing: ${required}`)
+
+const startSource = fs.readFileSync(path.join(root, '.zscripts/start.sh'), 'utf8')
+if (!startSource.includes('FLOWPILOT_HOSTNAME:-127.0.0.1')) throw new Error('Web process must bind localhost by default behind Caddy')
+const breakerSource = fs.readFileSync(path.join(root, 'src/services/circuit-breaker.ts'), 'utf8')
+if (!breakerSource.includes('halfOpenProbes >= this.config.halfOpenMaxProbes')) throw new Error('Circuit breaker half-open probe limit is missing')
+
+const loggerSourceV9 = fs.readFileSync(path.join(root, 'src/lib/logger.ts'), 'utf8')
+if (!loggerSourceV9.includes("from 'node:crypto'")) throw new Error('Logger must import node:crypto')
+const migration17 = fs.readFileSync(path.join(root, 'supabase/migrations/0017_execution_checkpoint_and_webhook_fix.sql'), 'utf8')
+if (!migration17.includes('attach_webhook_delivery')) throw new Error('Webhook idempotency attachment migration missing')
+if (!migration17.includes('checkpoint_node_success')) throw new Error('Execution checkpoint migration missing')
+
+const workerRecoverySource = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
+for (const required of ['recoverPendingExecutions', 'PENDING_EXECUTION_RECOVERY_INTERVAL_MS', 'requeue']) {
+  if (!workerRecoverySource.includes(required)) throw new Error(`Durable pending-execution recovery is missing: ${required}`)
+}
+for (const required of ['STALE_RUNNING_EXECUTION_LEASE_MS', 'stale running execution', "rpc('reconcile_stale_execution'", 'recovery-${executionId}-']) {
+  if (!workerRecoverySource.includes(required)) throw new Error(`Stale running-execution recovery is missing: ${required}`)
+}
+const staleRecoveryMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0046_atomic_stale_execution_reconciliation.sql'), 'utf8')
+for (const required of ['reconcile_stale_execution', 'begin_node_execution', "return 'safe_to_resume'", "return 'ambiguous_failed'", "return 'lease_lost'", "'outcome', 'unknown'"]) {
+  if (!staleRecoveryMigration.includes(required)) throw new Error(`Atomic stale-execution reconciliation is missing: ${required}`)
+}
+if (!fs.existsSync(path.join(root, 'supabase/tests/0046_stale_execution_recovery.sql'))) throw new Error('Stale execution recovery SQL regression test is missing')
+const safeRetrySource = fs.readFileSync(path.join(root, 'src/services/safe-node-retry.ts'), 'utf8')
+for (const required of ['safeToRetry', 'retryable !== true', 'Math.min(3', 'EXECUTION_ABORTED']) {
+  if (!safeRetrySource.includes(required)) throw new Error(`Safe node retry policy is missing: ${required}`)
+}
+const engineRetrySource = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+for (const required of ['executeNodeWithSafeRetries', "['GET', 'HEAD', 'OPTIONS']", 'retry_count: result.retryCount']) {
+  if (!engineRetrySource.includes(required)) throw new Error(`Workflow safe retry integration is missing: ${required}`)
+}
+if (!fs.existsSync(path.join(root, 'scripts/test-execution-lease-concurrency.sh'))) throw new Error('Concurrent execution lease regression test is missing')
+const engineRecoverySource = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+if (!engineRecoverySource.includes("rpc('begin_node_execution'")) throw new Error('Workflow node starts are not fenced by an atomic worker lease check')
+const webhookRecovery = fs.readFileSync(path.join(root, 'supabase/migrations/0020_webhook_reservation_recovery.sql'), 'utf8')
+for (const required of [
+  'attached_at',
+  'reservation_token',
+  "created_at < now() - interval '2 minutes'",
+  'reservation_token = p_execution_id',
+  'grant execute on function public.reserve_webhook_delivery(text,text,text) to service_role',
+]) {
+  if (!webhookRecovery.includes(required)) throw new Error(`Webhook reservation recovery is missing: ${required}`)
+}
+const streamSource = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+if (!streamSource.includes("{ error: 'Stream error' }")) throw new Error('SSE stream error payload must be sanitized')
+const redactionSource = fs.readFileSync(path.join(root, 'src/lib/redaction.ts'), 'utf8')
+if (!redactionSource.includes('sanitizeErrorMessage')) throw new Error('Error message sanitization utility is missing')
+const executionDetail = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/route.ts'), 'utf8')
+if (!executionDetail.includes('error: redactSensitive(resource.error)')) throw new Error('Execution detail error payload must be redacted')
+const apiHandler = fs.readFileSync(path.join(root, 'src/lib/api-handler.ts'), 'utf8')
+if (apiHandler.includes('logger.error({ err, method, url: req.url }')) throw new Error('API error logs must not include raw request URLs/query strings')
+
+if (!fs.readFileSync(path.join(root, 'src/services/connectors/registry.ts'), 'utf8').includes('onParentAbort')) throw new Error('Connector cancellation propagation is missing')
+const rlsLockdown = fs.readFileSync(path.join(root, 'supabase/migrations/0018_rls_lockdown.sql'), 'utf8')
+for (const required of [
+  'revoke all on table %I from public, anon, authenticated',
+  'revoke all on function public.create_workflow_with_version',
+  'grant execute on function public.create_workflow_with_version(text, text, text, text, jsonb, boolean, jsonb, uuid, uuid) to service_role',
+  'grant execute on function public.match_knowledge_base(text, extensions.vector(1536), integer, real) to authenticated',
+]) {
+  if (!rlsLockdown.includes(required)) throw new Error(`RLS lockdown is missing: ${required}`)
+}
+const workflowUpdateRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/workflows/[id]/route.ts'), 'utf8')
+if (!workflowUpdateRoute.includes("const denial = requireOrgRole(ctx, ['owner', 'admin'])")) throw new Error('Workflow updates must be restricted to owners/admins')
+const aiOrchestratorSourceV10 = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+if (!aiOrchestratorSourceV10.includes('input_schema')) throw new Error('Anthropic tool schema mapping is missing')
+if (!aiOrchestratorSourceV10.includes('tool_result')) throw new Error('Anthropic tool result mapping is missing')
+if (!aiOrchestratorSourceV10.includes("messages.push({ role: 'assistant', content: response.content, tool_calls: response.toolCalls })")) throw new Error('Agent tool transcript is not emitted atomically')
+const httpNodeSourceV10 = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+if (!httpNodeSourceV10.includes("'content-length'") || !httpNodeSourceV10.includes("'transfer-encoding'")) throw new Error('HTTP hop-by-hop header filtering is missing')
+const knowledgeRouteSourceV10 = fs.readFileSync(path.join(root, 'src/app/api/v1/knowledge-base/route.ts'), 'utf8')
+if (!knowledgeRouteSourceV10.includes("Insufficient organization permissions")) throw new Error('Knowledge-base mutation authorization is missing')
+const paginationSourceV10 = fs.readFileSync(path.join(root, 'src/lib/api-handler.ts'), 'utf8')
+if (!paginationSourceV10.includes('allowedSortBy')) throw new Error('Resource-scoped pagination sort allowlist is missing')
+
+if (!fs.readFileSync(path.join(root, 'src/services/dag-validator.ts'), 'utf8').includes('sourceHandle=true or false')) throw new Error('Condition branch validation is missing')
+
+if (!fs.readFileSync(path.join(root, 'scripts/e2e-smoke.mjs'), 'utf8').includes('/execute')) throw new Error('E2E smoke must exercise real execution')
+
+
+const executeWorkflowRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/workflows/[id]/execute/route.ts'), 'utf8')
+if (!executeWorkflowRoute.includes('requireActive: true')) throw new Error('Manual workflow execution must reject inactive/invalid workflows')
+const invitationAuthMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0021_invitation_actor_authorization.sql'), 'utf8')
+for (const required of ['p_actor_user_id uuid', 'only owner may grant owner role', 'invited_by uuid', 'create_organization_invitation']) {
+  if (!invitationAuthMigration.includes(required)) throw new Error(`Owner invitation authorization is missing: ${required}`)
+}
+const invitationService = fs.readFileSync(path.join(root, 'src/lib/supabase-service.ts'), 'utf8')
+if (!invitationService.includes("rpc('create_organization_invitation'")) throw new Error('Invitation creation must use the actor-bound database function')
+const projectDeleteSource = fs.readFileSync(path.join(root, 'src/app/api/v1/projects/[id]/route.ts'), 'utf8')
+if (!projectDeleteSource.includes("requireOrgRole(ctx, ['owner', 'admin'])")) throw new Error('Project deletion must be restricted to owners/admins')
+const workflowRollbackSource = fs.readFileSync(path.join(root, 'src/app/api/v1/workflows/[id]/rollback/route.ts'), 'utf8')
+if (!workflowRollbackSource.includes("requireOrgRole(ctx, ['owner', 'admin'])")) throw new Error('Workflow rollback must be restricted to owners/admins')
+const environmentRouteSource = fs.readFileSync(path.join(root, 'src/app/api/v1/environments/route.ts'), 'utf8')
+if (!environmentRouteSource.includes("async DELETE(req, ctx, _params) {\n    const denial = requireOrgRole(ctx, ['owner', 'admin'])")) throw new Error('Environment deletion must be restricted to owners/admins')
+const integrationExecuteSource = fs.readFileSync(path.join(root, 'src/app/api/v1/integrations/[key]/execute/route.ts'), 'utf8')
+if (!integrationExecuteSource.includes("requireOrgRole(ctx, ['owner', 'admin'])")) throw new Error('Direct credential-backed integration execution must be restricted to owners/admins')
+const paginationHandlerSource = fs.readFileSync(path.join(root, 'src/lib/api-handler.ts'), 'utf8')
+if (!paginationHandlerSource.includes('pageSize')) throw new Error('Validated pagination must preserve pageSize client compatibility')
+if (!paginationHandlerSource.includes("'Invalid sortBy parameter'")) throw new Error('Pagination sortBy allowlist is missing')
+const workerFailureSource = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
+if (!workerFailureSource.includes('markExecutionFailed(executionId, message, WORKER_ID)')) throw new Error('Worker failure fencing is missing')
+const safeEvalFinal = fs.readFileSync(path.join(root, 'src/services/safe-evaluator.ts'), 'utf8')
+for (const required of ['MAX_CALLBACK_ITERATIONS', 'MAX_EVALUATION_STEPS', 'Expression evaluation exceeds the maximum execution budget']) {
+  if (!safeEvalFinal.includes(required)) throw new Error(`Safe evaluator execution budget missing: ${required}`)
+}
+const credentialVaultFinal = fs.readFileSync(path.join(root, 'src/services/credential-vault.ts'), 'utf8')
+if (!credentialVaultFinal.includes('if (!Number.isFinite(expiresMs)) return true')) throw new Error('Malformed OAuth expiry values must fail safe')
+
+const apiHandlerFinal = fs.readFileSync(path.join(root, 'src/lib/api-handler.ts'), 'utf8')
+if (!apiHandlerFinal.includes("response.headers.set('Cache-Control', 'no-store, private')")) throw new Error('Authenticated API responses must be non-cacheable')
+if (!apiHandlerFinal.includes("headers['Cache-Control'] = 'no-store, private'")) throw new Error('Rate-limit responses must be non-cacheable')
+if (apiHandlerFinal.includes(".select('*')")) throw new Error('Organization access helper must use explicit column projections')
+const aiFinal = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+if (!aiFinal.includes('sanitizeErrorMessage(typeof error?.message ===')) throw new Error('LLM provider errors must be sanitized before propagation')
+if (aiFinal.includes('registerTool(') || aiFinal.includes('unregisterTool(')) throw new Error('Global AI tool registration API must remain removed')
+const supabaseServiceFinal = fs.readFileSync(path.join(root, 'src/lib/supabase-service.ts'), 'utf8')
+for (const forbiddenHelper of ['getProjects(', 'getWorkflows(', 'createExecution(', 'getExecutions(', 'getCredentials(', 'addCredential(', 'getKnowledgeBase(', 'deleteKnowledgeItem(']) {
+  if (supabaseServiceFinal.includes(`export async function ${forbiddenHelper}`)) throw new Error(`Dead service-role helper remains: ${forbiddenHelper}`)
+}
+const membershipIntegrity22 = fs.readFileSync(path.join(root, 'supabase/migrations/0022_membership_integrity_constraints.sql'), 'utf8')
+for (const required of ['idx_org_members_org_lower_email', 'idx_org_members_one_active_user', 'organization_members_status_user_consistency']) {
+  if (!membershipIntegrity22.includes(required)) throw new Error(`Membership integrity constraint missing: ${required}`)
+}
+const invitationSql21 = fs.readFileSync(path.join(root, 'supabase/migrations/0021_invitation_actor_authorization.sql'), 'utf8')
+if (!invitationSql21.includes('p_role = \'owner\' and actor_role <> \'owner\'')) throw new Error('Owner invitation actor restriction missing')
+const agentTest = fs.readFileSync(path.join(root, 'src/__tests__/06-agent-iteration-limit.test.ts'), 'utf8')
+if (agentTest.includes('registerTool') || agentTest.includes('unregisterTool')) throw new Error('Agent regression test still depends on global tool state')
+if (!agentTest.includes('new Response(JSON.stringify')) throw new Error('Agent regression test must exercise real Response bodies')
+console.log('Production static verification passed.')
+const leaseAndWebhookIntegrity = fs.readFileSync(path.join(root, 'supabase/migrations/0024_webhook_and_node_lease_integrity.sql'), 'utf8')
+for (const required of [
+  'add column if not exists worker_lease_id uuid',
+  'get diagnostics inserted = row_count',
+  "finish_webhook_delivery(text,text,text,text)",
+  'p_reservation_token',
+  'grant execute on function public.finish_webhook_delivery(text,text,text,text) to service_role',
+]) {
+  if (!leaseAndWebhookIntegrity.includes(required)) throw new Error(`Execution/webhook integrity migration is missing: ${required}`)
+}
+const executionEngineQueueRecovery = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+if (!executionEngineQueueRecovery.includes('Execution persisted but queue publication failed; durable recovery will retry')) throw new Error('Persisted executions must survive transient queue publication failures')
+const enqueueFailureAt = executionEngineQueueRecovery.indexOf("'Execution persisted but queue publication failed; durable recovery will retry'")
+const enqueueCatchStart = executionEngineQueueRecovery.lastIndexOf('} catch (error) {', enqueueFailureAt)
+const enqueueCatchBody = executionEngineQueueRecovery.slice(enqueueCatchStart, executionEngineQueueRecovery.indexOf('\n    }', enqueueFailureAt))
+if (enqueueCatchBody.includes("status: 'failed'") || enqueueCatchBody.includes('throw error')) throw new Error('Queue publication failure must preserve the durable execution for recovery')
+const webhookHandlerFinal = fs.readFileSync(path.join(root, 'src/services/webhook-handler.ts'), 'utf8')
+if (!webhookHandlerFinal.includes('p_reservation_token: executionId')) throw new Error('Webhook delivery finalization must be reservation-token fenced')
+if (!webhookHandlerFinal.includes('background: false')) throw new Error('Webhook execution must not be published before idempotency finalization')
+if (webhookHandlerFinal.indexOf("rpc('finish_webhook_delivery'") > webhookHandlerFinal.indexOf("await enqueue('executions'")) throw new Error('Webhook execution queue publication must follow delivery finalization')
+if (!webhookHandlerFinal.includes('queue recovery will publish it')) throw new Error('Webhook queue failures must preserve pending execution for recovery')
+const apiClientFinal = fs.readFileSync(path.join(root, 'src/lib/api-client.ts'), 'utf8')
+for (const required of ['DEFAULT_REQUEST_TIMEOUT_MS', 'AbortController', 'Request timed out after']) {
+  if (!apiClientFinal.includes(required)) throw new Error(`API client timeout protection is missing: ${required}`)
+}
+const storeFinal = fs.readFileSync(path.join(root, 'src/lib/store.ts'), 'utf8')
+if (!storeFinal.includes("fetchWithTimeout('/api/auth'")) throw new Error('Store authentication calls must use bounded requests')
+const forgotPasswordFinal = fs.readFileSync(path.join(root, 'src/components/auth/forgot-password-page.tsx'), 'utf8')
+if (!forgotPasswordFinal.includes("fetchWithTimeout('/api/auth'")) throw new Error('Password recovery call must use bounded requests')
+const healthFinal = fs.readFileSync(path.join(root, 'src/app/api/v1/health/route.ts'), 'utf8')
+for (const required of ['CACHE_MS', 'inFlight', 'cached']) {
+  if (!healthFinal.includes(required)) throw new Error(`Health check anti-storm protection is missing: ${required}`)
+}
+const profileServiceFinal = fs.readFileSync(path.join(root, 'src/lib/supabase-service.ts'), 'utf8')
+if (profileServiceFinal.includes(".select('*')")) throw new Error('Profile service must not use wildcard projection')
+if (!profileServiceFinal.includes("'id, email, display_name, avatar_url, org_id, role'")) throw new Error('Profile service explicit projection is missing')
+const environmentServiceFinal = fs.readFileSync(path.join(root, 'src/services/environment-service.ts'), 'utf8')
+if (environmentServiceFinal.includes('getDecryptedEnvironments') || environmentServiceFinal.includes('decryptEnvironmentValue')) throw new Error('Unused secret-decryption environment APIs must not remain exposed')
+const dashboardStatsMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0025_dashboard_execution_aggregation.sql'), 'utf8')
+for (const required of ['get_org_execution_stats', 'all_scoped', 'daily_volume', 'grant execute on function public.get_org_execution_stats(text, timestamptz, timestamptz) to service_role']) {
+  if (!dashboardStatsMigration.includes(required)) throw new Error(`Dashboard execution aggregation is missing: ${required}`)
+}
+const statsRouteFinal = fs.readFileSync(path.join(root, 'src/app/api/v1/stats/route.ts'), 'utf8')
+if (!statsRouteFinal.includes("rpc('get_org_execution_stats'")) throw new Error('Dashboard stats must use the server-side aggregation RPC')
+if (statsRouteFinal.includes(".from(TABLES.executions)")) throw new Error('Dashboard stats must not transfer raw execution rows into application memory')
+if (statsRouteFinal.includes('failed_open')) throw new Error('Dashboard stats contains an invalid execution-status field')
+console.log('Extended production invariants passed.')
+
+const invitationFinalV13 = fs.readFileSync(path.join(root, 'supabase/migrations/0021_invitation_actor_authorization.sql'), 'utf8')
+if (invitationFinalV13.includes('for share;') && invitationFinalV13.includes('into inviter_role')) throw new Error('Invitation trigger contains invalid FOR SHARE syntax')
+if (!invitationFinalV13.includes("for update;")) throw new Error('Invitation trigger must lock the inviter membership row')
+if (!invitationFinalV13.includes("raise exception 'invalid or expired organization invitation'")) throw new Error('Invitation bootstrap must fail closed on invalid invitation markers')
+const projectMutationProjectionV13 = fs.readFileSync(path.join(root, 'src/app/api/v1/projects/[id]/route.ts'), 'utf8')
+if (projectMutationProjectionV13.includes(".eq('id', params.id).select(),")) throw new Error('Project mutation must use an explicit response projection')
+const projectCreateProjectionV13 = fs.readFileSync(path.join(root, 'src/app/api/v1/projects/route.ts'), 'utf8')
+if (projectCreateProjectionV13.includes('.select(),')) throw new Error('Project creation must use an explicit response projection')
+const orgMutationProjectionV13 = fs.readFileSync(path.join(root, 'src/app/api/v1/organizations/[id]/route.ts'), 'utf8')
+if (orgMutationProjectionV13.includes('.select(),')) throw new Error('Organization mutation must use an explicit response projection')
+console.log('Final release invariants passed.')
+
+
+// FlowPilot AI draft, request-boundary, and connector-origin regression guards.
+const customConnectorRoute = read('src/app/api/v1/custom-connectors/[id]/execute/route.ts')
+if (!customConnectorRoute.includes("from '@/lib/api-handler'") || customConnectorRoute.includes("from '@/services/url-safety'")) throw new Error('Custom connector route must use the canonical URL safety module path')
+if (!customConnectorRoute.includes("redirect:'manual'") && !customConnectorRoute.includes("redirect: 'manual'")) throw new Error('Custom connector route must not follow authenticated redirects')
+const customConnectorTarget = read('src/services/custom-connector-url.ts')
+for (const required of ['resolved.origin !== baseUrl.origin', 'assertSafeOutboundUrl']) if (!customConnectorTarget.includes(required)) throw new Error(`Custom connector origin protection is missing: ${required}`)
+const requestBoundaries = read('src/services/http-utils.ts')
+if (!requestBoundaries.includes('readBoundedRequestJson') || !requestBoundaries.includes('Request body exceeds configured size limit')) throw new Error('Streaming request-body size guard is missing')
+const aiWorkflowRoute = read('src/app/api/v1/ai/workflows/generate/route.ts')
+for (const required of ['getOrgProjectIds(ctx.orgId)', 'WorkflowDefinitionSchema.safeParse(raw)', 'validateWorkflowDAG(definition, { allowIncompleteConfig: true })', "type: 'human_approval'", 'saved: false', 'executed: false']) if (!aiWorkflowRoute.includes(required)) throw new Error(`AI workflow generation safety contract is missing: ${required}`)
+const ragRouteFinal = read('src/app/api/v1/ai/rag/query/route.ts')
+if (ragRouteFinal.includes('const { projectId, query, provider, model, apiKey, baseUrl')) throw new Error('RAG endpoint must not accept caller-controlled provider API keys or URLs')
+if (!ragRouteFinal.includes("credential.integration_id !== 'openai'")) throw new Error('RAG must validate the selected project credential provider')
+const nodeConfigFinal = read('src/lib/node-config.ts')
+if (!nodeConfigFinal.includes('hidden: true') || !nodeConfigFinal.includes("type: 'http_request'") || !nodeConfigFinal.includes("type: 'set_variable'")) throw new Error('Workflow palette must expose real executor types and hide legacy generic types')
+const scheduleApiContract = read('src/app/api/v1/schedules/route.ts')
+if (!scheduleApiContract.includes('wf.is_active !== true || wf.is_valid !== true')) throw new Error('Schedule creation must reject inactive or invalid workflows')
+const scheduleUpdateContract = read('src/app/api/v1/schedules/[id]/route.ts')
+if (!scheduleUpdateContract.includes('Schedules can only be enabled for active, valid workflows.')) throw new Error('Schedule re-enabling must reject inactive or invalid workflows')
+const scheduleUiContract = read('src/components/automation/automation-hub-page.tsx')
+if (!scheduleUiContract.includes('Create a workflow schedule') || !scheduleUiContract.includes('normalizeSchedule') || !scheduleUiContract.includes('Create schedule')) throw new Error('Automation Hub must provide real schedule creation and normalize the API schedule contract')
+const migrationDocFinal = read('PRODUCTION.md')
+if (!migrationDocFinal.includes('migrations 0001 through 0037')) throw new Error('Production migration documentation is stale')
+if (!fs.existsSync(path.join(root, 'supabase/migrations/0029_conversation_delivery.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0030_idempotent_execution_retries.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0031_idempotent_schedule_claims.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0032_transactional_human_approvals.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0033_provider_webhook_triggers.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0034_durable_agent_run_audit.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0035_agent_action_proposals.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0036_agent_action_execution_once.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0037_agent_action_execution_ledger.sql'))) throw new Error('Latest production migrations are missing')
+console.log('AI, request-boundary, and integration safety invariants passed.')
+
+const workflowTemplateFinal = read('src/services/workflow-template.ts')
+for (const required of ['lookupPath', 'NEVER_INTERPOLATE_KEYS', 'BLOCKED_PATH_SEGMENT']) if (!workflowTemplateFinal.includes(required)) throw new Error(`Safe workflow template resolution is missing: ${required}`)
+const executionTemplateFinal = read('src/services/execution-engine.ts')
+if (!executionTemplateFinal.includes('resolveWorkflowTemplates(node.data, context)')) throw new Error('Workflow node inputs are not template-resolved at execution time')
+const ragExecutorFinal = read('src/services/node-executor-registry.ts')
+if (!ragExecutorFinal.includes("type: 'rag_query'") || !ragExecutorFinal.includes('runRAGPipeline({')) throw new Error('RAG node must call the real retrieval pipeline')
+if (!ragExecutorFinal.includes("vault?.__integrationId !== 'openai'")) throw new Error('AI nodes must enforce provider-specific credential isolation')
+if (!fs.existsSync(path.join(root, 'src/__tests__/30-workflow-template.test.ts'))) throw new Error('Workflow template regression tests are missing')
+console.log('Workflow execution and AI credential invariants passed.')
+
+const connectorHttpClient = read('src/services/connectors/http-client.ts')
+if (!connectorHttpClient.includes("redirect: 'manual'")) throw new Error('Provider connector HTTP client must block authenticated redirects')
+const nodeExecutorRedirects = read('src/services/node-executor-registry.ts')
+if (!nodeExecutorRedirects.includes("fetchWithoutRedirects('https://slack.com/api/chat.postMessage'")) throw new Error('Slack workflow actions must use the redirect-safe provider HTTP client')
+for (const entry of fs.readdirSync(path.join(root, 'src/services/connectors'), { withFileTypes: true })) {
+  if (!entry.isFile() || !entry.name.endsWith('.ts') || entry.name === 'http-client.ts') continue
+  const connectorSource = fs.readFileSync(path.join(root, 'src/services/connectors', entry.name), 'utf8')
+  if (/\bfetch\s*\(/.test(connectorSource)) throw new Error(`Connector bypasses redirect-safe HTTP client: ${entry.name}`)
+}
+console.log('Connector credential redirect invariants passed.')
+
+const customConnectorCreateFinal = read('src/app/api/v1/custom-connectors/route.ts')
+if (!customConnectorCreateFinal.includes('base_url: normalizedBaseUrl') || !customConnectorCreateFinal.includes('auth_type: authType')) throw new Error('Custom connector creation must map validated API fields to database column names explicitly')
+const customConnectorUpdateFinal = read('src/app/api/v1/custom-connectors/[id]/route.ts')
+if (!customConnectorUpdateFinal.includes('readBoundedRequestJson') || !customConnectorUpdateFinal.includes('validated.map(result')) throw new Error('Custom connector updates must be size-bounded and persist validated operation definitions')
+console.log('Custom connector CRUD validation invariants passed.')
+
+const httpRequestSecurity = read('src/services/node-executor-registry.ts')
+if (!httpRequestSecurity.includes('SECRET_HEADER_IN_WORKFLOW') || !httpRequestSecurity.includes("redirect: 'manual'")) throw new Error('Generic HTTP requests must reject plaintext auth headers and block redirects')
+const dagConfigSecurity = read('src/services/dag-validator.ts')
+if (!dagConfigSecurity.includes('allowIncompleteConfig') || !dagConfigSecurity.includes('sensitive headers')) throw new Error('Workflow validation must distinguish draft warnings from activation errors and reject plaintext secrets')
+console.log('Workflow configuration safety invariants passed.')
+
+// AI-assisted explanation and execution diagnosis must remain advisory-only and tenant-scoped.
+const aiWorkflowExplain = read('src/app/api/v1/ai/workflows/explain/route.ts')
+for (const required of ['getOrgProjectIds(ctx.orgId)', "eq('id', workflowId).eq('project_id', projectId)", 'redactSensitive', 'validateWorkflowDAG', 'changed: false']) {
+  if (!aiWorkflowExplain.includes(required)) throw new Error(`AI workflow explanation safety contract is missing: ${required}`)
+}
+const aiAgentRouteValidation = read('src/app/api/v1/ai/agent/run/route.ts')
+if (!aiAgentRouteValidation.includes("providerValue !== 'local' && (typeof apiKey !== 'string' || !apiKey.trim())")) throw new Error('AI agent endpoint must reject empty API keys for remote providers')
+const agentToolBrokerV12 = read('src/services/agent-tool-broker.ts')
+for (const required of ['SAFE_AGENT_READ_OPERATIONS', 'MAX_TOOL_OUTPUT_BYTES', "eq('project_id', projectId)", "eq('integration_id', integrationId)", "eq('is_valid', true)", 'executeIntegrationOperation']) if (!agentToolBrokerV12.includes(required)) throw new Error(`AI agent tool broker is missing ${required}`)
+if (!aiAgentRouteValidation.includes('buildReadOnlyAgentTools') || !aiAgentRouteValidation.includes('Client-supplied tool definitions are not supported')) throw new Error('AI agent route must build server-scoped tools and reject client-defined tools')
+if (!read('src/services/ai-orchestrator.ts').includes('MAX_TOOL_CALLS_PER_RUN = 20')) throw new Error('AI agent tool-call budget is missing')
+if (!read('src/services/integration-manager.ts').includes('expectedScope.requireValid && cred.is_valid !== true')) throw new Error('Agent integration execution must re-check expected credential scope')
+if (!fs.existsSync(path.join(root, 'src/__tests__/37-agent-tool-broker.test.ts'))) throw new Error('AI agent tool-broker regression tests are missing')
+if (!read('src/components/agents/agent-playground-page.tsx').includes("'/api/v1/ai/agent/run'")) throw new Error('AI agent playground is not connected to the execution endpoint')
+if (!read('src/components/layout/sidebar.tsx').includes("label: 'AI Agent'")) throw new Error('AI agent playground is not reachable from navigation')
+const aiExecutionDebug = read('src/app/api/v1/ai/executions/debug/route.ts')
+for (const required of ['verifyOrgAccess(TABLES.executions, executionId, ctx.orgId)', 'redactSensitive', 'readBoundedRequestJson', 'checkRateLimit', 'applied: false', 'executionChanged: false']) {
+  if (!aiExecutionDebug.includes(required)) throw new Error(`AI execution diagnosis safety contract is missing: ${required}`)
+}
+const executionDetailUi = read('src/components/executions/execution-detail-page.tsx')
+if (!executionDetailUi.includes("'/api/v1/ai/executions/debug'")) throw new Error('Execution detail UI must expose AI diagnosis')
+const canvasUi = read('src/components/canvas/canvas-editor.tsx')
+if (!canvasUi.includes("'/api/v1/ai/workflows/explain'")) throw new Error('Workflow editor must expose AI explanation')
+console.log('AI explanation and debugging safety invariants passed.')
+const dashboardOnboarding = read('src/components/dashboard/dashboard-page.tsx')
+for (const required of ['Get your first automation running', 'Connect an integration credential', 'Complete a successful execution']) {
+  if (!dashboardOnboarding.includes(required)) throw new Error(`Guided onboarding step is missing: ${required}`)
+}
+console.log('Guided onboarding invariants passed.')
+
+
+const retryRouteSource = read('src/app/api/v1/executions/[id]/retry/route.ts')
+const executionAccessSource = read('src/lib/api-handler.ts')
+const retryMigration = read('supabase/migrations/0030_idempotent_execution_retries.sql')
+if (!retryRouteSource.includes('workflowDefinition') || !retryRouteSource.includes('retryRequestKey')) throw new Error('Execution retries must use the immutable workflow snapshot and idempotency key')
+if (!executionAccessSource.includes('workflow_version, workflow_definition')) throw new Error('Execution authorization projection must expose the immutable workflow snapshot')
+if (!retryMigration.includes('idx_executions_retry_idempotency') || !retryMigration.includes('unique index')) throw new Error('Execution retry idempotency migration is missing')
+if (!fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8').includes(".eq('retry_request_key', params.retryRequestKey)")) throw new Error('Concurrent execution retries must resolve to the existing idempotent retry')
+
+const scheduleMigration = read('supabase/migrations/0031_idempotent_schedule_claims.sql')
+const scheduleWorker = read('src/services/execution-worker.ts')
+const executionEngineScheduleKey = read('src/services/execution-engine.ts')
+if (!scheduleMigration.includes('idx_executions_schedule_run_key') || !scheduleMigration.includes('schedule_claim_token') || !scheduleMigration.includes('schedule_claimed_for')) throw new Error('Idempotent and fenced schedule claims are missing')
+if (!scheduleWorker.includes('scheduleRunKey') || !scheduleWorker.includes(`.eq('schedule_claim_token', claimToken)`)) throw new Error('Scheduler must use an occurrence idempotency key and fence stale claims')
+if (!executionEngineScheduleKey.includes(`.eq('schedule_run_key', params.scheduleRunKey)`)) throw new Error('Duplicate schedule occurrences must resolve to the existing execution')
+console.log('Scheduler idempotency and claim-fencing invariants passed.')
+
+
+const queueManagerReliability = read('src/services/queue-manager.ts')
+const memoryQueueStart = queueManagerReliability.indexOf('function createMemoryManager()')
+const memoryQueueEnd = queueManagerReliability.indexOf('function createRedisManager()')
+const memoryQueue = queueManagerReliability.slice(memoryQueueStart, memoryQueueEnd)
+if (!memoryQueue.includes('memoryJobKey(queueName, id)') || !memoryQueue.includes('memoryJobKey(queueName, jobId)') || !memoryQueue.includes('if (existing) return existing.id')) throw new Error('In-memory queue must deduplicate by queue-scoped job identity')
+const executionWorkerReliability = read('src/services/execution-worker.ts')
+const executionEngineReliability = read('src/services/execution-engine.ts')
+if (!executionEngineReliability.includes(".select('id, project_id, definition, version, is_active, is_valid')")) throw new Error('Active workflow checks must select the is_active field')
+if (!executionEngineReliability.includes('Execution persisted but queue publication failed; durable recovery will retry') || !executionEngineReliability.includes('return id')) throw new Error('All persisted executions must remain recoverable after queue publication failures')
+if (!executionWorkerReliability.includes('does not match the queued workflow/project scope')) throw new Error('Worker must validate queued workflow/project scope against the execution record')
+if (!executionWorkerReliability.includes("else query = query.eq('status', 'pending')")) throw new Error('Unclaimed worker failures must not overwrite running executions')
+if (!executionWorkerReliability.includes('Leave durable state intact so the queue/recovery path can retry safely')) throw new Error('Transient execution-claim errors must not mark executions failed')
+if (!executionWorkerReliability.includes(".eq('org_id', orgId)")) throw new Error('Scheduled workflows must be scoped to the schedule organization')
+if (!executionWorkerReliability.includes('if (error || data !== true)')) throw new Error('Heartbeat handler must inspect resolved RPC errors and lost-lease results')
+if (!executionWorkerReliability.includes('requestExecutionAbort(executionId)')) throw new Error('Worker must abort node execution when lease ownership cannot be confirmed')
+if (!executionWorkerReliability.includes('if (heartbeatLost)')) throw new Error('Worker must persist a guarded failure after a heartbeat loss')
+if (!executionEngineReliability.includes("code: 'EXECUTION_OUTCOME_UNKNOWN'")) throw new Error('Interrupted in-flight side effects must remain visibly ambiguous, not silently skipped')
+if (!executionEngineReliability.includes('if (executionAbortController.signal.aborted)')) throw new Error('Execution engine must stop scheduling nodes after cancellation or lease loss')
+console.log('Worker authorization and crash-recovery invariants passed.')
+
+const webhookStableDeliveryIds = read('src/services/webhook-handler.ts')
+for (const required of ["'x-github-delivery'", "'x-shopify-webhook-id'", "'svix-id'", 'payloadRecord?.event_id', 'Do not deduplicate on a payload hash']) {
+  if (!webhookStableDeliveryIds.includes(required)) throw new Error(`Webhook provider idempotency support is missing ${required}`)
+}
+const cancelExecutionLease = executionEngineReliability.slice(executionEngineReliability.indexOf('export async function cancelExecution('), executionEngineReliability.indexOf('type NodeExecutionResult'))
+if (!cancelExecutionLease.includes('worker_lease_id: null') || !cancelExecutionLease.includes('worker_heartbeat_at: null')) throw new Error('Cancellation must clear the execution lease and heartbeat')
+console.log('Provider delivery identity and cancellation lease invariants passed.')
+
+
+const approvalMigration = read('supabase/migrations/0032_transactional_human_approvals.sql')
+for (const required of ['pause_execution_for_approval', 'resolve_human_approval', 'expire_human_approvals', "set status = 'cancelled'", "'APPROVAL_REJECTED'", 'for update skip locked', 'grant execute on function public.resolve_human_approval']) if (!approvalMigration.includes(required)) throw new Error(`Transactional human approval invariant is missing: ${required}`)
+const approvalEngine = read('src/services/execution-engine.ts')
+if (!approvalEngine.includes("rpc('pause_execution_for_approval'")) throw new Error('Human approval pause must be atomic')
+const approvalRoute = read('src/app/api/v1/approvals/[id]/route.ts')
+if (!approvalRoute.includes("rpc('resolve_human_approval'") || !approvalRoute.includes("requireOrgRole(ctx, ['owner', 'admin'])")) throw new Error('Human approval resolution must be transactional and role-restricted')
+const approvalUi = read('src/components/approvals/approval-inbox-page.tsx')
+if (!approvalUi.includes('Approve & resume') || !approvalUi.includes('Reject & stop') || !approvalUi.includes('/api/v1/approvals')) throw new Error('Approval inbox is not wired to the real API')
+const queueSource = read('src/services/queue-manager.ts')
+if (!queueSource.includes('await existing.remove()')) throw new Error('Queue recovery must replace completed BullMQ jobs')
+if (!read('src/services/stuck-execution-cleanup.ts').includes("rpc('expire_human_approvals'")) throw new Error('Overdue human approvals must be reconciled by the worker')
+console.log('Transactional human approval lifecycle invariants passed.')
+
+
+const executionLogsRouteV12 = read('src/app/api/v1/executions/[id]/logs/route.ts')
+for (const required of ["rawLimit > 200", "rawOffset > 100000", 'allowedStatuses.has(status)', ".eq('execution_id', id)", 'hasMore:']) {
+  if (!executionLogsRouteV12.includes(required)) throw new Error(`Execution observability pagination guard is missing: ${required}`)
+}
+const executionStoreV12 = read('src/lib/store.ts')
+for (const required of ['fetchExecutionById: async', 'executionId: String(row.execution_id || executionId)', 'startedAt: row.started_at == null ? null : String(row.started_at)']) {
+  if (!executionStoreV12.includes(required)) throw new Error(`Execution observability mapping is missing: ${required}`)
+}
+const executionDetailV12 = read('src/components/executions/execution-detail-page.tsx')
+for (const required of ['window.setInterval', 'window.clearInterval(timer)', 'aria-label="Refresh execution details"']) {
+  if (!executionDetailV12.includes(required)) throw new Error(`Execution detail refresh lifecycle is missing: ${required}`)
+}
+console.log('Execution observability and bounded-log invariants passed.')
+
+
+const agentAuditMigrationFinal = read('supabase/migrations/0034_durable_agent_run_audit.sql')
+for (const required of ['agent_runs', 'agent_tool_actions', 'revoke all on public.agent_runs from anon, authenticated', 'revoke all on public.agent_tool_actions from anon, authenticated', 'Prompts, model reasoning, tool arguments, tool results, and API keys are not stored']) if (!agentAuditMigrationFinal.includes(required)) throw new Error(`Durable agent audit migration is missing ${required}`)
+const agentAuditServiceFinal = read('src/services/agent-run-audit.ts')
+for (const required of ['startAgentRunAudit', 'finishAgentRunAudit', 'startAgentToolAction', 'finishAgentToolAction']) if (!agentAuditServiceFinal.includes(required)) throw new Error(`Durable agent audit service is missing ${required}`)
+const agentBrokerAuditFinal = read('src/services/agent-tool-broker.ts')
+if (agentBrokerAuditFinal.indexOf('startAgentToolAction({') > agentBrokerAuditFinal.indexOf('executeIntegrationOperation(credentialId')) throw new Error('Agent tool audit must be recorded before provider invocation')
+const agentHistoryFinal = read('src/app/api/v1/ai/agent/runs/route.ts')
+for (const required of [".eq('org_id', ctx.orgId)", ".eq('user_id', ctx.userId)", '.limit(25)', '.limit(500)']) if (!agentHistoryFinal.includes(required)) throw new Error(`Agent run history boundary is missing ${required}`)
+if (!read('src/components/agents/agent-playground-page.tsx').includes('Recent agent runs')) throw new Error('Agent playground must expose durable run history')
+console.log('Durable AI agent audit and history invariants passed.')
+
+
+const agentProposalMigration = read('supabase/migrations/0035_agent_action_proposals.sql')
+for (const required of ['agent_action_proposals', 'extensions.digest', 'idx_agent_action_proposals_idempotency', 'on conflict (run_id, credential_id, operation, payload_sha256) do nothing', 'prevent_agent_action_payload_mutation', 'resolve_agent_action_proposal', 'Intentionally no provider call or queue publication here', 'revoke all on public.agent_action_proposals from public, anon, authenticated']) {
+  if (!agentProposalMigration.includes(required)) throw new Error(`Agent action proposal safety invariant is missing: ${required}`)
+}
+const agentProposalBroker = read('src/services/agent-tool-broker.ts')
+for (const required of ['SAFE_AGENT_PROPOSAL_OPERATIONS', "google_sheets: ['append_row']", "notion: ['create_page']", "github: ['create_issue']", "rpc('create_agent_action_proposal'"]) {
+  if (!agentProposalBroker.includes(required)) throw new Error(`Agent action proposal broker is missing ${required}`)
+}
+const proposalBuilderSource = agentProposalBroker.slice(agentProposalBroker.indexOf('export async function buildAgentActionProposalTools'))
+if (proposalBuilderSource.includes('executeIntegrationOperation(')) throw new Error('Proposal-only agent tools must never invoke providers')
+const proposalListRoute = read('src/app/api/v1/ai/agent/proposals/route.ts')
+const proposalDecisionRoute = read('src/app/api/v1/ai/agent/proposals/[id]/route.ts')
+if (!proposalListRoute.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !proposalListRoute.includes('redactSensitive(action_payload)')) throw new Error('Agent proposal inbox must be role-restricted and expose only redacted action previews')
+if (!proposalDecisionRoute.includes('p_expected_payload_sha256: input.payloadSha256') || !proposalDecisionRoute.includes('executionStarted: false')) throw new Error('Agent proposal decisions must verify immutable payload hash and never execute')
+const proposalUiSource = read('src/components/agents/agent-playground-page.tsx')
+for (const required of ['Pending agent action proposals', 'Approved action proposals', 'Approve', 'Inspect redacted action arguments']) if (!proposalUiSource.includes(required)) throw new Error(`Agent proposal UI safety copy is missing ${required}`)
+if (!fs.existsSync(path.join(root, 'src/__tests__/39-agent-action-proposals.test.ts'))) throw new Error('Agent action proposal regression tests are missing')
+console.log('Agent action proposal lifecycle invariants passed.')
+
+
+const agentExecutionMigration = read('supabase/migrations/0036_agent_action_execution_once.sql')
+for (const required of ['claim_agent_action_proposal_execution', 'finish_agent_action_proposal_execution', 'reconcile_stale_agent_action_proposal_executions', "execution_status <> 'not_started'", "execution_status='unknown'", "interval '2 minutes'", 'payload_integrity_failure', 'credential_scope_mismatch']) {
+  if (!agentExecutionMigration.includes(required)) throw new Error(`One-time agent action execution invariant is missing: ${required}`)
+}
+const agentExecutionRoute = read('src/app/api/v1/ai/agent/proposals/[id]/execute/route.ts')
+for (const required of ["requireOrgRole(ctx, ['owner', 'admin'])", "rpc('claim_agent_action_proposal_execution'", 'SAFE_AGENT_PROPOSAL_OPERATIONS', 'assertAgentToolArguments', 'executeIntegrationOperation(', 'AbortSignal.timeout(30_000)', "'unknown'", 'Do not retry']) {
+  if (!agentExecutionRoute.includes(required)) throw new Error(`Approved agent action execution guard is missing ${required}`)
+}
+if (!read('src/app/api/v1/ai/agent/proposals/route.ts').includes("rpc('reconcile_stale_agent_action_proposal_executions'")) throw new Error('Stale agent action claims are not reconciled')
+const agentExecutionUi = read('src/components/agents/agent-playground-page.tsx')
+for (const required of ['Approved action proposals', 'Execute once', "execution_status !== 'not_started'", 'ambiguous outcomes are never retried automatically']) if (!agentExecutionUi.includes(required)) throw new Error(`Agent action execution UI is missing ${required}`)
+if (!fs.existsSync(path.join(root, 'src/__tests__/40-agent-action-execution.test.ts'))) throw new Error('Agent action execution regression tests are missing')
+console.log('One-time approved agent action execution invariants passed.')
+
+const agentExecutionLedger = read('supabase/migrations/0037_agent_action_execution_ledger.sql')
+for (const required of ['agent_action_execution_events', 'create or replace function public.claim_agent_action_proposal_execution', 'create or replace function public.finish_agent_action_proposal_execution', 'create or replace function public.reconcile_stale_agent_action_proposal_executions', 'revoke all on public.agent_action_execution_events from public, anon, authenticated', 'EXECUTION_INTERRUPTED_OUTCOME_UNKNOWN', 'agent_action_execution_events_append_only', 'agent_action_execution_events_no_truncate', 'before truncate on public.agent_action_execution_events', 'agent action execution events are append-only']) {
+  if (!agentExecutionLedger.includes(required)) throw new Error(`Agent execution ledger invariant is missing ${required}`)
+}
+const proposalHistoryRoute = read('src/app/api/v1/ai/agent/proposals/route.ts')
+for (const required of ["from('agent_action_execution_events')", ".eq('org_id', ctx.orgId)", '.limit(500)', 'execution_events: eventsByProposal']) {
+  if (!proposalHistoryRoute.includes(required)) throw new Error(`Agent execution event history is missing ${required}`)
+}
+const proposalHistoryUi = read('src/components/agents/agent-playground-page.tsx')
+for (const required of ['Execution audit timeline', 'Metadata only; no arguments or provider response bodies are stored.']) {
+  if (!proposalHistoryUi.includes(required)) throw new Error(`Agent execution timeline UI is missing ${required}`)
+}
+if (!fs.existsSync(path.join(root, 'src/__tests__/41-agent-action-execution-ledger.test.ts'))) throw new Error('Agent action execution ledger regression tests are missing')
+console.log('Durable agent action execution ledger invariants passed.')
+
+const agentRecoveryContracts = read('src/__tests__/42-agent-action-recovery-contracts.test.ts')
+for (const required of ['claim is committed before provider invocation', 'provider timeout and thrown errors are ambiguous', 'durable finalization fails', 'stale running claims transition to unknown', 'reconciliation is organization scoped', 'ledger cannot be mutated or truncated']) {
+  if (!agentRecoveryContracts.includes(required)) throw new Error(`Agent action recovery regression coverage is missing: ${required}`)
+}
+console.log('Agent action crash/recovery regression contract coverage passed.')
+
+// API documentation must inventory every implemented route and stay generated from source.
+import { spawnSync } from 'node:child_process'
+const openApiCheck = spawnSync(process.execPath, ['scripts/generate-openapi.mjs', '--check'], { cwd: root, encoding: 'utf8' })
+if (openApiCheck.status !== 0) throw new Error(`OpenAPI inventory is stale or incomplete: ${openApiCheck.stderr || openApiCheck.stdout}`)
+const openApiSpec = JSON.parse(read('src/app/api/v1/docs/openapi.generated.json'))
+const documentedOperations = Object.values(openApiSpec.paths).reduce((total, operations) => total + Object.keys(operations).length, 0)
+if (Object.keys(openApiSpec.paths).length < 50 || documentedOperations < 70) throw new Error('OpenAPI inventory unexpectedly omits implemented API routes')
+if (!openApiSpec.paths['/api/v1/ai/agent/proposals/{id}/execute']?.post) throw new Error('OpenAPI inventory omits approved agent action execution')
+if (!openApiSpec.paths['/api/v1/approvals']?.get) throw new Error('OpenAPI inventory omits the approval inbox API')
+console.log(`Generated OpenAPI route inventory passed (${Object.keys(openApiSpec.paths).length} paths, ${documentedOperations} operations).`)
+
+// Scoped service API tokens: hashed-at-rest secrets, live membership checks,
+// explicit resource scopes, admin-only management, and deny-by-default routing.
+const apiTokenMigration = read('supabase/migrations/0038_scoped_service_api_tokens.sql')
+for (const required of ['public.api_tokens', 'token_hash text NOT NULL UNIQUE', 'ENABLE ROW LEVEL SECURITY', 'REVOKE ALL ON TABLE public.api_tokens FROM anon, authenticated', 'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.api_tokens TO service_role']) {
+  if (!apiTokenMigration.includes(required)) throw new Error(`Service API token migration is missing ${required}`)
+}
+const apiTokenAuth = read('src/lib/api-handler.ts')
+for (const required of ['function verifyApiToken', "createHash('sha256')", "startsWith('fp_live_')", "eq('status', 'active')", 'requiredApiTokenScope', 'tokenHasScope']) {
+  if (!apiTokenAuth.includes(required)) throw new Error(`Service API token authentication is missing ${required}`)
+}
+const apiTokenManagement = read('src/app/api/v1/api-tokens/route.ts')
+const apiTokenRevoke = read('src/app/api/v1/api-tokens/[id]/route.ts')
+if (!apiTokenManagement.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !apiTokenManagement.includes('randomBytes(32)') || !apiTokenManagement.includes('token_hash: tokenHash')) throw new Error('Service token issuance must be admin-only and persist only a token digest')
+if (!apiTokenRevoke.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !apiTokenRevoke.includes(".is('revoked_at', null)")) throw new Error('Service token revocation must be admin-only and scoped to active tokens')
+const tokenScopes = read('src/lib/api-token-scopes.ts')
+if (!tokenScopes.includes('Unknown endpoints are denied for service tokens by default.') || !tokenScopes.includes("return required !== null && scopes.includes(required)")) throw new Error('Service API tokens must deny unmapped endpoints and missing scopes')
+const tokenUi = read('src/components/settings/api-tokens-page.tsx')
+for (const required of ['Service API tokens', 'Create service token', 'Copy token', 'Revoke service token', 'owner', 'admin']) if (!tokenUi.includes(required)) throw new Error(`Service token UI is missing ${required}`)
+if (!read('src/components/layout/app-shell.tsx').includes("case 'api-tokens': return <ApiTokensPage />") || !read('src/components/layout/sidebar.tsx').includes("page: 'api-tokens'")) throw new Error('Service API token UI is not reachable from application navigation')
+if (!fs.existsSync(path.join(root, 'src/__tests__/42-api-token-scopes.test.ts'))) throw new Error('Service API token scope regression tests are missing')
+console.log('Scoped service API token lifecycle invariants passed.')
+
+// AI governance: atomic organization token reservations and admin-only controls.
+const aiBudgetMigration = read('supabase/migrations/0039_ai_usage_budgets.sql')
+for (const required of [
+  'public.org_ai_budgets', 'public.ai_budget_reservations',
+  'select b.daily_token_limit into v_limit from public.org_ai_budgets b where b.org_id = p_org_id for update',
+  'v_used + p_requested_tokens > v_limit',
+  'revoke all on public.ai_budget_reservations from anon, authenticated',
+  'public.get_ai_budget_usage',
+]) if (!aiBudgetMigration.includes(required)) throw new Error(`AI usage budget migration is missing ${required}`)
+const aiAgentRunRoute = read('src/app/api/v1/ai/agent/run/route.ts')
+if (aiAgentRunRoute.indexOf('reserveAiRunBudget(') > aiAgentRunRoute.indexOf('const result = await createAgentRun(')) throw new Error('AI agent run must reserve budget before model execution')
+if (!aiAgentRunRoute.includes('maxTokensValue * maxIterationsValue') || !aiAgentRunRoute.includes("errorCode: 'AI_DAILY_BUDGET_EXCEEDED'")) throw new Error('AI agent run budget reservation or exhaustion handling is missing')
+const aiGovernanceRoute = read('src/app/api/v1/ai/governance/route.ts')
+if (!aiGovernanceRoute.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !aiGovernanceRoute.includes('1_000_000_000')) throw new Error('AI governance controls must be bounded and admin-only')
+if (!read('src/components/layout/app-shell.tsx').includes("case 'ai-governance': return <AiGovernancePage />") || !read('src/components/layout/sidebar.tsx').includes("page: 'ai-governance'")) throw new Error('AI governance page is not reachable from application navigation')
+if (!fs.existsSync(path.join(root, 'src/__tests__/43-ai-governance-budget.test.ts'))) throw new Error('AI governance budget regression tests are missing')
+for (const required of ["rpc('get_ai_budget_recent_usage'", 'p_org_id: ctx.orgId', 'recentUsage']) if (!aiGovernanceRoute.includes(required)) throw new Error(`AI governance recent usage history is missing ${required}`)
+if (!read('supabase/migrations/0045_ai_budget_money_text_rpc.sql').includes('limit 25')) throw new Error('AI governance recent usage RPC must bound history to 25 rows')
+const aiGovernanceUi = read('src/components/settings/ai-governance-page.tsx')
+for (const required of ['Recent AI usage', 'data.recentUsage.map', 'supported AI workflow nodes']) if (!aiGovernanceUi.includes(required)) throw new Error(`AI governance usage UI is missing ${required}`)
+console.log('AI governance and atomic token budget invariants passed.')
+
+// Every synchronous server-side AI feature must reserve organization budget before provider work.
+for (const [routePath, providerCall] of [
+  ['src/app/api/v1/ai/rag/query/route.ts', 'runRAGPipeline('],
+  ['src/app/api/v1/ai/workflows/generate/route.ts', 'completeText('],
+  ['src/app/api/v1/ai/workflows/explain/route.ts', 'completeText('],
+  ['src/app/api/v1/ai/executions/debug/route.ts', 'completeText('],
+]) {
+  const source = read(routePath)
+  if (!source.includes('reserveAiRunBudget(') || !source.includes('finalizeAiRunBudget(')) throw new Error(`AI route lacks budget reservation/finalization: ${routePath}`)
+  if (source.indexOf('reserveAiRunBudget(') > source.indexOf(providerCall)) throw new Error(`AI budget must be reserved before provider call: ${routePath}`)
+}
+if (!aiAgentRunRoute.includes('estimatedInputTokens + maxTokensValue * maxIterationsValue')) throw new Error('Agent budget must include an input-token estimate as well as output allowance')
+console.log('Cross-route AI usage budget coverage invariants passed.')
+
+
+// Workflow execution AI nodes share the organization-level token budget.
+const workflowAiBudgetService = read('src/services/ai-budget.ts')
+for (const required of ['estimateWorkflowAiNodeBudget', 'reportedWorkflowAiUsageTokens', "['ai_agent', 'openai_completion', 'rag_query']", 'return reservedTokens']) {
+  if (!workflowAiBudgetService.includes(required)) throw new Error(`Workflow AI budget helper is missing ${required}`)
+}
+const workflowExecutionEngine = read('src/services/execution-engine.ts')
+for (const required of ['reserveAiRunBudget(executionOrgId, aiReservationId, aiReservationTokens, { operation:', "code: 'AI_DAILY_BUDGET_EXCEEDED'", "code: 'AI_BUDGET_UNAVAILABLE'", 'reportedWorkflowAiUsageTokens(result.output, aiReservationTokens)', 'await finalizeAiRunBudget(executionOrgId, aiReservationId, chargedTokens, budgetStatus, extractAiUsageDetails(result.output))']) {
+  if (!workflowExecutionEngine.includes(required)) throw new Error(`Workflow execution AI budget enforcement is missing ${required}`)
+}
+if (!fs.existsSync(path.join(root, 'src/__tests__/43-ai-governance-budget.test.ts'))) throw new Error('Workflow AI budget regression tests are missing')
+console.log('Workflow execution AI token budget enforcement invariants passed.')
+
+
+const aiAttributionMigrationV22 = read('supabase/migrations/0040_ai_usage_attribution.sql')
+for (const required of ['add column if not exists operation text', 'add column if not exists provider text', 'add column if not exists model text', 'ai_budget_reservations_operation_length_check']) {
+  if (!aiAttributionMigrationV22.includes(required)) throw new Error(`AI usage attribution migration missing: ${required}`)
+}
+const aiBudgetServiceV22 = read('src/services/ai-budget.ts')
+for (const required of ['safeAttribution(attribution.operation, 80)', 'AI usage attribution is unavailable; the run was blocked', ".eq('org_id', orgId).eq('run_id', runId)"]) {
+  if (!aiBudgetServiceV22.includes(required)) throw new Error(`AI usage attribution safety invariant missing: ${required}`)
+}
+const aiGovernanceRouteV22 = read('src/app/api/v1/ai/governance/route.ts')
+if (!aiGovernanceRouteV22.includes("rpc('get_ai_budget_recent_usage'")) throw new Error('AI usage history must use the exact-text usage RPC')
+const aiRecentUsageMigrationV27 = read('supabase/migrations/0045_ai_budget_money_text_rpc.sql')
+if (!aiRecentUsageMigrationV27.includes('where r.org_id = p_org_id and r.created_at >= p_since') || !aiRecentUsageMigrationV27.includes('r.operation::text, r.provider::text, r.model::text')) throw new Error('AI usage history attribution must remain organization-scoped and preserve provider/model metadata')
+if (!read('src/components/settings/ai-governance-page.tsx').includes('Operation / model')) throw new Error('AI governance UI must display usage attribution')
+
+
+// Versioned AI cost accounting: provider-reported usage, exact model pricing,
+// integer micro-USD persistence, and explicit unknown-cost states.
+const aiCostMigration = read('supabase/migrations/0041_ai_cost_accounting.sql')
+for (const required of ['estimated_cost_microusd bigint', 'pricing_catalog_version text', 'cost_status text', 'public.finalize_ai_run_cost', 'revoke all on function public.finalize_ai_run_cost', 'public.get_ai_budget_usage']) {
+  if (!aiCostMigration.includes(required)) throw new Error(`AI cost-accounting migration is missing ${required}`)
+}
+const aiPricing = read('src/services/ai-pricing.ts')
+for (const required of ['AI_PRICING_CATALOG_VERSION', 'AI_PRICING_CATALOG_REVIEWED_AT', 'estimateAiCostMicrousd', 'unpriced_model', 'usage_incomplete', 'developers.openai.com/api/docs/pricing', 'platform.claude.com/docs/en/about-claude/pricing']) {
+  if (!aiPricing.includes(required)) throw new Error(`Versioned AI pricing catalog is missing ${required}`)
+}
+const aiCostService = read('src/services/ai-budget.ts')
+for (const required of ["rpc('finalize_ai_run_cost_v2'", 'estimateAiCostMicrousd', 'inputTokens', 'embeddingTokens', 'costStatus']) {
+  if (!aiCostService.includes(required)) throw new Error(`AI cost finalization is missing ${required}`)
+}
+if (!aiGovernanceRoute.includes('estimated_cost_microusd') || !aiGovernanceRoute.includes('unpricedRuns')) throw new Error('AI governance API must expose priced costs and unpriced run counts')
+const aiGovernanceUiCost = read('src/components/settings/ai-governance-page.tsx')
+for (const required of ['Estimated AI cost today', 'Model not priced', 'Usage incomplete', 'pricingCatalogVersion']) {
+  if (!aiGovernanceUiCost.includes(required)) throw new Error(`AI governance cost UI is missing ${required}`)
+}
+if (!fs.existsSync(path.join(root, 'src/__tests__/45-ai-cost-accounting.test.ts'))) throw new Error('AI cost-accounting regression tests are missing')
+console.log('Versioned AI USD cost-accounting invariants passed.')
+const cachePricingSource = read('src/services/ai-pricing.ts')
+const cacheBudgetSource = read('src/services/ai-budget.ts')
+const cacheMigrationSource = read('supabase/migrations/0042_ai_cache_cost_accounting.sql')
+if (!cachePricingSource.includes('cacheReadInputTokens') || !cachePricingSource.includes('cacheWrite5mInputTokens')) throw new Error('cache-aware cost pricing missing')
+if (!cacheBudgetSource.includes('p_cache_read_input_tokens') || !cacheBudgetSource.includes("rpc('finalize_ai_run_cost_v2'")) throw new Error('cache usage is not persisted by the finalizer')
+if (!cacheMigrationSource.includes('cache_write_1h_input_tokens') || !cacheMigrationSource.includes('finalize_ai_run_cost_v2')) throw new Error('cache accounting migration incomplete')
+console.log('Provider cache token pricing and persistence invariants passed.')
+
+
+// AI provider calls hidden behind knowledge-base ingestion and native connectors
+// must share the same organization budget; no connector may silently bypass it.
+const knowledgeIngestionRoute = read('src/app/api/v1/knowledge-base/route.ts')
+if (knowledgeIngestionRoute.indexOf('reserveAiRunBudget(') > knowledgeIngestionRoute.indexOf('ingestKnowledgeBaseDocument(')) throw new Error('Knowledge-base embeddings must reserve AI budget before provider execution')
+const integrationManagerAi = read('src/services/integration-manager.ts')
+for (const required of ['getMeteredAiOperation', 'AI_BUDGET_CONTEXT_REQUIRED', "operation === 'chat_completion'", "operation === 'message'", "operation === 'embedding'", 'finalizeAiRunBudget']) {
+  if (!integrationManagerAi.includes(required)) throw new Error(`Native connector AI metering is missing ${required}`)
+}
+if (integrationManagerAi.indexOf('reserveAiRunBudget(') > integrationManagerAi.indexOf('const result = await executeOperation(')) throw new Error('Native connector AI budget must be reserved before connector/provider execution')
+for (const relative of ['src/app/api/v1/integrations/[key]/execute/route.ts', 'src/services/agent-tool-broker.ts', 'src/app/api/v1/ai/agent/proposals/[id]/execute/route.ts']) {
+  if (!read(relative).includes('orgId:')) throw new Error(`AI connector execution must pass organization budget context: ${relative}`)
+}
+const customConnectorAiMetering = read('src/services/node-executor-registry.ts')
+for (const required of ['executeCustomConnectorAiAware', 'AI_BUDGET_CONTEXT_REQUIRED', 'AI_DAILY_BUDGET_EXCEEDED', 'AI_USAGE_FINALIZATION_FAILED']) {
+  if (!customConnectorAiMetering.includes(required)) throw new Error(`Custom connector AI metering is missing ${required}`)
+}
+console.log('Knowledge-base ingestion, native connectors, and known AI custom-connector budget coverage invariants passed.')
+
+
+const aiModelCompatibility = read('src/services/ai-models.ts')
+for (const required of ['normalizeAiModelId', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gpt-4o']) {
+  if (!aiModelCompatibility.includes(required)) throw new Error(`AI model lifecycle compatibility is missing ${required}`)
+}
+const orchestratorModelRouting = read('src/services/ai-orchestrator.ts')
+if (!orchestratorModelRouting.includes('normalizeAiModelId(provider, config.model)')) throw new Error('Central LLM calls must normalize retired model IDs before provider execution')
+const connectorSdkModels = read('src/services/connector-sdk.ts')
+if (connectorSdkModels.includes("options: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo']") || connectorSdkModels.includes("options: ['claude-sonnet-4-20250514', 'claude-3-5-sonnet-20241022', 'claude-3-haiku-20240307']")) throw new Error('Provider connector UI still advertises retired model IDs')
+if (!fs.existsSync(path.join(root, 'scripts/test-ai-pricing.cjs'))) throw new Error('Standalone AI pricing runtime tests are missing')
+console.log('AI model lifecycle and repeatable runtime pricing test invariants passed.')
+
+// Actual provider invoice reconciliation must be separate from standard-rate estimates.
+const invoiceMigration = read('supabase/migrations/0043_ai_provider_invoice_reconciliation.sql')
+for (const required of ['public.ai_provider_invoice_lines', 'unique (org_id, provider, invoice_id, line_item_id)', 'public.import_ai_provider_invoice_lines', 'public.get_ai_invoice_reconciliation', 'on conflict (org_id, provider, invoice_id, line_item_id) do nothing', 'revoke all on public.ai_provider_invoice_lines from anon, authenticated']) {
+  if (!invoiceMigration.includes(required)) throw new Error(`Provider invoice reconciliation migration is missing ${required}`)
+}
+const invoiceParser = read('src/lib/ai-invoice-csv.ts')
+for (const required of ['parseAiInvoiceCsv', 'MAX_LINES = 5000', '2_000_000', 'Only USD invoices are accepted', 'amount_microusd']) {
+  if (!invoiceParser.includes(required)) throw new Error(`Provider invoice CSV validation is missing ${required}`)
+}
+const invoiceRoute = read('src/app/api/v1/ai/governance/invoices/route.ts')
+if (!invoiceRoute.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !invoiceRoute.includes('p_org_id: ctx.orgId')) throw new Error('Provider invoice API must be admin-only and tenant scoped')
+const invoiceUi = read('src/components/settings/ai-governance-page.tsx')
+for (const required of ['Provider invoice reconciliation', 'Actual billed (USD)', 'Estimated (USD)', 'Variance (USD)', 'Validate and import invoice']) {
+  if (!invoiceUi.includes(required)) throw new Error(`AI governance invoice reconciliation UI is missing ${required}`)
+}
+if (!fs.existsSync(path.join(root, 'scripts/test-ai-invoice-csv.cjs'))) throw new Error('Provider invoice CSV runtime tests are missing')
+console.log('Actual provider invoice reconciliation invariants passed.')
+
+// Keep monetary micro-dollar amounts exact across PostgreSQL bigint -> JSON -> UI.
+const moneySource = read('src/lib/money.ts')
+for (const required of ['BigInt(value)', 'formatUsdMicrousd', 'compareMicrousd', 'Number.isSafeInteger']) if (!moneySource.includes(required)) throw new Error(`Exact money handling is missing ${required}`)
+for (const file of ['src/app/api/v1/ai/governance/route.ts', 'src/app/api/v1/ai/governance/invoices/route.ts']) { const source = read(file); if (source.includes('Number(row.estimated_cost_microusd') || source.includes('Number(row.actual_cost_microusd') || source.includes('Number(row.variance_microusd')) throw new Error(`Money bigint must not be converted to Number in ${file}`) }
+if (!fs.existsSync(path.join(root, 'scripts/test-ai-money.cjs'))) throw new Error('Exact money runtime tests are missing')
+console.log('Exact USD micro-dollar serialization and formatting invariants passed.')
+
+const invoiceNumericMigration = read('supabase/migrations/0044_ai_invoice_numeric_aggregates.sql')
+for (const required of ['actual_cost_microusd text', 'estimated_cost_microusd text', 'variance_microusd text', 'sum(l.amount_microusd::numeric)', '::text as variance_microusd', 'grant execute on function public.get_ai_invoice_reconciliation(text) to service_role']) if (!invoiceNumericMigration.includes(required)) throw new Error(`Exact invoice aggregate migration is missing ${required}`)
+if (!fs.existsSync(path.join(root, 'supabase/config.toml'))) throw new Error('Local Supabase config is required for reproducible migration validation')
+if (!read('supabase/tests/0043_ai_provider_invoice_reconciliation.sql').includes('10000000000000000000::numeric')) throw new Error('Invoice database test must cover aggregate totals beyond bigint range')
+const budgetMoneyMigration = read('supabase/migrations/0045_ai_budget_money_text_rpc.sql')
+for (const required of ['estimated_cost_microusd text', 'v_cost numeric', 'v_cost::text', 'get_ai_budget_recent_usage', 'r.estimated_cost_microusd::text']) if (!budgetMoneyMigration.includes(required)) throw new Error(`Exact AI budget money RPC is missing ${required}`)
+if (!read('src/app/api/v1/ai/governance/route.ts').includes("rpc('get_ai_budget_recent_usage'")) throw new Error('AI governance recent usage must use the exact-text RPC rather than raw bigint JSON')
+console.log('Exact invoice aggregate and local database-test invariants passed.')
+
+const boundedBodySource = read('src/lib/request-body.ts')
+for (const required of ['readTextBodyLimited', 'request.body.getReader()', 'total > maxBytes', "new TextDecoder('utf-8', { fatal: true })"]) if (!boundedBodySource.includes(required)) throw new Error(`Bounded request-body validation is missing ${required}`)
+const invoiceApiSource = read('src/app/api/v1/ai/governance/invoices/route.ts')
+if (!invoiceApiSource.includes('readTextBodyLimited(req, 4_200_000)')) throw new Error('Invoice CSV endpoint must enforce a streaming request-body limit before JSON parsing')
+if (!fs.existsSync(path.join(root, 'scripts/test-ai-request-body.cjs'))) throw new Error('Bounded request-body runtime regression tests are missing')
+console.log('Streaming request-size and UTF-8 validation invariants passed.')
+
+// Stale execution reconciliation must release the newly reclaimed lease when
+// it fails an ambiguous in-flight node; this worker path returns before the
+// normal finally/release RPC can run.
+const schedulerRetrySource = read('src/services/execution-worker.ts')
+const schedulerErrorCatchStart = schedulerRetrySource.indexOf('} catch (scheduleError) {')
+const schedulerErrorCatchEnd = schedulerRetrySource.indexOf("'Scheduled workflow failed; preserving occurrence for claim-timeout retry'", schedulerErrorCatchStart)
+if (schedulerErrorCatchStart < 0 || schedulerErrorCatchEnd < 0) throw new Error('Scheduled occurrence failures must preserve retry diagnostics')
+const schedulerErrorCatchBody = schedulerRetrySource.slice(schedulerErrorCatchStart, schedulerErrorCatchEnd)
+if (schedulerErrorCatchBody.includes('next_run_at: next.toISOString()') || schedulerErrorCatchBody.includes('schedule_claim_token: null')) {
+  throw new Error('Transient schedule errors must not consume the due occurrence or clear its claim')
+}
+if (!fs.existsSync(path.join(root, 'src/__tests__/49-schedule-retry-contract.test.ts'))) throw new Error('Scheduled occurrence retry contract test is missing')
+
+const executionWorkerLeaseValidation = read('src/services/execution-worker.ts')
+const workerClaimPosition = executionWorkerLeaseValidation.indexOf("rpc('claim_execution'")
+const workerReconcilePosition = executionWorkerLeaseValidation.indexOf("rpc('reconcile_stale_execution'")
+const workerSnapshotValidationPosition = executionWorkerLeaseValidation.indexOf('WorkflowDefinitionSchema.safeParse(workflowDefinition)')
+if (workerClaimPosition < 0 || workerReconcilePosition <= workerClaimPosition || workerSnapshotValidationPosition <= workerReconcilePosition) {
+  throw new Error('Execution snapshot validation must follow lease claim and stale-state reconciliation')
+}
+for (const required of ['worker_lease_id: null', 'worker_heartbeat_at: null', "markExecutionFailed(executionId, 'Stored workflow definition is invalid', WORKER_ID)"]) {
+  if (!executionWorkerLeaseValidation.includes(required)) throw new Error(`Worker failure handling must fence and clear terminal lease state: ${required}`)
+}
+
+const staleRecoveryMigrationV30 = read('supabase/migrations/0046_atomic_stale_execution_reconciliation.sql')
+const staleRecoverySqlTestV30 = read('supabase/tests/0046_stale_execution_recovery.sql')
+for (const required of ['worker_lease_id = null', 'worker_heartbeat_at = null', "return 'ambiguous_failed'"]) {
+  if (!staleRecoveryMigrationV30.includes(required)) throw new Error(`Stale execution recovery must clean up failed lease state: ${required}`)
+}
+for (const required of ['public.claim_execution(v_safe_exec, v_safe_recovery_worker, 90)', 'public.claim_execution(v_ambiguous_exec, v_ambiguous_recovery_worker, 90)', 'old worker lease must be rejected after reclaim', 'ambiguous failed execution must release its reclaimed worker lease']) {
+  if (!staleRecoverySqlTestV30.includes(required)) throw new Error(`Stale execution SQL test must cover actual lease reclaim lifecycle: ${required}`)
+}
+console.log('Stale execution reclaimed-lease cleanup and crash-recovery lifecycle invariants passed.')
+
+// API-trigger idempotency must be backed by a database uniqueness constraint,
+// request-digest binding, and a conflict response for key reuse with new input.
+const triggerIdempotencySource = read('src/services/execution-engine.ts')
+const manualExecuteRoute = read('src/app/api/v1/workflows/[id]/execute/route.ts')
+const triggerIdempotencyMigration = read('supabase/migrations/0047_trigger_request_idempotency.sql')
+for (const required of ['triggerIdempotencyKey', 'trigger_request_hash', 'IdempotencyConflictError', '23505']) {
+  if (!triggerIdempotencySource.includes(required)) throw new Error(`Execution request idempotency is missing ${required}`)
+}
+for (const required of ['idempotency-key', 'triggerIdempotencyKey: suppliedKey', 'IdempotencyConflictError', 'status: 409']) {
+  if (!manualExecuteRoute.includes(required)) throw new Error(`Manual execute API idempotency contract is missing ${required}`)
+}
+for (const required of ['add column if not exists trigger_idempotency_key', 'add column if not exists trigger_request_hash', 'create unique index if not exists idx_executions_trigger_idempotency']) {
+  if (!triggerIdempotencyMigration.includes(required)) throw new Error(`Trigger idempotency migration is missing ${required}`)
+}
+if (!fs.existsSync(path.join(root, 'src/__tests__/54-trigger-request-idempotency.test.ts'))) throw new Error('API trigger request idempotency regression tests are missing')
+console.log('API trigger request idempotency and key-reuse conflict invariants passed.')
+
+// A full-workflow retry must not replay completed side effects or nodes whose
+// provider outcome is unknown. The retry API currently creates a fresh run,
+// so it blocks unsafe retries until checkpoint-aware resume exists.
+const retryRouteSafety = read('src/app/api/v1/executions/[id]/retry/route.ts')
+for (const required of ['TABLES.node_executions', 'EXECUTION_OUTCOME_UNKNOWN', 'WORKER_CRASH_DURING_NODE', 'RETRY_MAY_DUPLICATE_SIDE_EFFECT', 'status: 409']) {
+  if (!retryRouteSafety.includes(required)) throw new Error(`Unsafe full-workflow retry protection is missing ${required}`)
+}
+console.log('Unsafe workflow retry side-effect protection invariants passed.')
+
+
+const executionEngineSourceV39 = read('src/services/execution-engine.ts')
+const nodeRegistrySourceV39 = read('src/services/node-executor-registry.ts')
+const skippedCheckpointMigrationV39 = read('supabase/migrations/0048_fenced_skipped_node_checkpoints.sql')
+if (!executionEngineSourceV39.includes("rpc('checkpoint_node_skipped'")) throw new Error('Skipped-node checkpoints must be persisted through the lease-fenced RPC')
+if (!executionEngineSourceV39.includes('if (skippedInsertError) throw skippedInsertError')) throw new Error('Skipped-node persistence errors must stop DAG completion')
+if (!skippedCheckpointMigrationV39.includes("execution_row.status <> 'running'")) throw new Error('Skipped-node checkpoint RPC must require a running execution')
+if (!skippedCheckpointMigrationV39.includes('execution_row.worker_lease_id is distinct from p_worker_id')) throw new Error('Skipped-node checkpoint RPC must fence stale workers')
+if (!nodeRegistrySourceV39.includes('stableActionKey(executionId, node.id, `http:${normalizedMethod}`)')) throw new Error('HTTP write idempotency must be stable across node-execution row IDs')
+if (!nodeRegistrySourceV39.includes('flowpilot-action:v1:${provider}:${executionId}:${nodeId}')) throw new Error('Provider action identity helper is missing')
+if (!nodeRegistrySourceV39.includes("stableActionUuid(executionId, node.id, 'slack.chat.postMessage')")) throw new Error('Slack client_msg_id idempotency is missing')
+if (!nodeRegistrySourceV39.includes("stableActionKey(executionId, node.id, 'gmail.messages.send')")) throw new Error('Gmail stable reconciliation identity is missing')
+if (!nodeRegistrySourceV39.includes("code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false")) throw new Error('Ambiguous provider write outcomes must not auto-retry')
+if (!read('src/app/api/v1/executions/[id]/retry/route.ts').includes("error.code === 'PROVIDER_OUTCOME_UNKNOWN'")) throw new Error('Full-workflow retry must be blocked after an ambiguous provider outcome')
+if (!fs.existsSync(path.join(root, 'supabase/tests/0048_fenced_skipped_node_checkpoints.sql'))) throw new Error('PostgreSQL regression test for skipped-node lease fencing is missing')
+console.log('Fenced skipped-node checkpoints and stable provider action identity invariants passed.')
+
+const providerReconciliationMigrationV40 = read('supabase/migrations/0049_provider_action_reconciliation.sql')
+const providerReconciliationRouteV40 = read('src/app/api/v1/executions/[id]/reconcile/route.ts')
+if (!providerReconciliationMigrationV40.includes('record_provider_action_reconciliation')) throw new Error('Ambiguous provider outcomes must have a durable reconciliation RPC')
+if (!providerReconciliationMigrationV40.includes('idx_provider_action_reconciliation_final_once')) throw new Error('Final provider reconciliation decisions must be single-write')
+if (!providerReconciliationRouteV40.includes("requireOrgRole(ctx, ['owner', 'admin'])")) throw new Error('Provider reconciliation must be restricted to organization owners/admins')
+if (!providerReconciliationRouteV40.includes('automaticResume: false')) throw new Error('Provider reconciliation must not silently replay an execution')
+console.log('Provider action reconciliation invariants passed')
+const providerReconciliationUiV41 = read('src/components/executions/execution-detail-page.tsx')
+if (!providerReconciliationUiV41.includes('Provider outcome reconciliation')) throw new Error('Execution detail UI must expose ambiguous provider reconciliation')
+if (!providerReconciliationUiV41.includes('Confirmed not performed')) throw new Error('Execution detail UI must support explicit negative provider reconciliation')
+if (!providerReconciliationUiV41.includes('does not resume or replay this workflow')) throw new Error('Execution detail UI must make non-resuming reconciliation explicit')
+console.log('Provider reconciliation UI invariants passed')
+
+// Canvas persistence and drag/drop safety contracts (v42).
+const canvasSourceV42 = read('src/components/canvas/canvas-editor.tsx')
+const canvasGraphSourceV42 = read('src/lib/canvas-graph.ts')
+const storeSourceV42 = read('src/lib/store.ts')
+if (!canvasSourceV42.includes('onEdgesChange={handleEdgesChange}')) throw new Error('Canvas edge changes are not wired to the persisted workflow draft')
+if (!canvasSourceV42.includes('resolveCanvasDropConfig(dataStr)')) throw new Error('Canvas drop handler does not validate node payloads against the canonical catalog')
+if (!canvasSourceV42.includes('validateCanvasConnection(connection')) throw new Error('Canvas connections are not validated before insertion')
+if (!canvasGraphSourceV42.includes('would create a cycle')) throw new Error('Canvas graph does not prevent cyclic connections')
+if (!canvasGraphSourceV42.includes('config.hidden')) throw new Error('Canvas drag/drop may expose hidden legacy nodes')
+if (!storeSourceV42.includes('state.workflowDefinition === submittedDefinition')) throw new Error('Workflow save can incorrectly clear dirty state after concurrent edits')
+
+
+// Trigger editor contract: expose only behavior implemented by the actual ingress APIs.
+const triggerPanelV43 = read('src/components/canvas/property-panel.tsx')
+const canvasGraphV43 = read('src/lib/canvas-graph.ts')
+if (!triggerPanelV43.includes("effectiveNodeType === 'webhook_trigger'")) throw new Error('Webhook-only settings must not appear on manual trigger nodes')
+if (!triggerPanelV43.includes('Webhook ingress currently accepts POST requests')) throw new Error('Webhook trigger must disclose the actual POST-only ingress contract')
+if (!triggerPanelV43.includes('does not provision an endpoint or secret')) throw new Error('Webhook trigger must disclose separate endpoint provisioning')
+if (!canvasGraphV43.includes('validateWebhookNodePath')) throw new Error('Canvas must validate webhook paths against ingress path rules')
+console.log('Trigger editor contract invariants passed')
+
+// Node-definition/runtime contract: fail publication for unknown node types instead of deferring to runtime failure.
+const dagValidatorV45 = read('src/services/dag-validator.ts')
+const nodeConfigV45 = read('src/lib/node-config.ts')
+if (!dagValidatorV45.includes('getNodeTypeConfig(node.type)')) throw new Error('Workflow DAG validation does not enforce the registered node type catalog')
+if (!dagValidatorV45.includes('Unsupported node type')) throw new Error('Unknown node types must fail validation before activation')
+if (!nodeConfigV45.includes("type: 'sub_workflow'")) throw new Error('Registered sub-workflow node configuration is missing')
+console.log('Node type publication contract invariants passed')
+
+// Runtime support contract: every catalogued node must declare how it is executed.
+const nodeRuntimeContractV46 = read('src/lib/node-config.ts')
+const dagValidatorV46 = read('src/services/dag-validator.ts')
+if (!nodeRuntimeContractV46.includes('export function getNodeRuntimeSupport')) throw new Error('Node catalog does not expose its runtime-support contract')
+if (!dagValidatorV46.includes('getNodeRuntimeSupport(node.type)')) throw new Error('Workflow validator does not enforce runtime support')
+if (!dagValidatorV46.includes('is registered for legacy compatibility but is not executable')) throw new Error('Non-executable registered nodes are not rejected before activation')
+const catalogSectionV46 = nodeRuntimeContractV46.split('/**\n * Runtime support')[0]
+const supportSectionV46 = nodeRuntimeContractV46.split('const NODE_RUNTIME_SUPPORT:')[1]?.split('export function getNodeRuntimeSupport')[0] || ''
+const catalogTypesV46 = new Set([...catalogSectionV46.matchAll(/type: '([^']+)'/g)].map(match => match[1]))
+const supportTypesV46 = new Set([...supportSectionV46.matchAll(/^\s{2}([a-zA-Z0-9_]+): '(?:executor|adapter|orchestrated|unsupported)'/gm)].map(match => match[1]))
+for (const type of catalogTypesV46) if (!supportTypesV46.has(type)) throw new Error(`Node '${type}' has no runtime-support contract entry`)
+for (const type of supportTypesV46) if (!catalogTypesV46.has(type)) throw new Error(`Runtime-support contract references missing node '${type}'`)
+console.log(`Node runtime-support contract passed (${catalogTypesV46.size} catalog types)`)
+
+// Security-critical validation must not be downgraded for incomplete AI drafts.
+const dagValidatorV47 = read('src/services/dag-validator.ts')
+const dagTestsV47 = read('src/__tests__/29-manual-trigger-dag.test.ts')
+if (!dagValidatorV47.includes('if (sensitiveHeaders.length) errors.push')) throw new Error('Plaintext HTTP credentials can be downgraded to draft warnings')
+if (!dagTestsV47.includes('never downgrades plaintext HTTP credentials to draft warnings')) throw new Error('Missing regression test for draft-mode credential validation')
+console.log('Security-critical draft validation invariants passed')
+
+// Shared node-definition contract: the property editor consumes canonical metadata.
+const nodeConfigV49 = read('src/lib/node-config.ts')
+const nodeTypesV49 = read('src/lib/types.ts')
+const propertyPanelV49 = read('src/components/canvas/property-panel.tsx')
+const nodeContractTestV49 = read('src/__tests__/57-dag-node-type-contract.test.ts')
+if (!nodeTypesV49.includes("editor: 'trigger' | 'action'")) throw new Error('Node definitions do not type the property-editor contract')
+if (!propertyPanelV49.includes('fieldsByEditor[config.editor]')) throw new Error('Property panel still chooses fields from a separate node-type map')
+if (propertyPanelV49.includes('fieldsByType[selectedNode.type]')) throw new Error('Legacy per-node property editor mapping remains')
+const catalogV49 = nodeConfigV49.split('/**\n * Runtime support')[0]
+const nodesV49 = [...catalogV49.matchAll(/type: '([^']+)'[^\n]*editor: '([^']+)'/g)]
+if (nodesV49.length !== 26) throw new Error(`Expected editor metadata for all 26 catalog nodes, found ${nodesV49.length}`)
+if (!nodeContractTestV49.includes('requires every catalogued node to declare a property editor')) throw new Error('Missing canonical property editor contract regression test')
+console.log(`Shared node-definition/editor contract passed (${nodesV49.length} nodes)`)
+
+
+// Nested field mapping is executed by a shared safe mapper, not shallow key lookup.
+const fieldMapperV50 = read('src/lib/field-mapper.ts')
+const mapperExecutorV50 = read('src/services/node-executor-registry.ts')
+const mapperUiV50 = read('src/components/canvas/property-panel.tsx')
+const mapperTestsV50 = read('src/__tests__/58-field-mapper.test.ts')
+if (!mapperExecutorV50.includes('applyFieldMapping(input, mapping)')) throw new Error('Mapper executor does not use the shared nested field-mapping implementation')
+if (!fieldMapperV50.includes('FORBIDDEN_PATH_SEGMENTS')) throw new Error('Field mapping does not block prototype-polluting paths')
+if (!fieldMapperV50.includes('function writeMappedValue')) throw new Error('Field mapping does not support nested destination paths')
+if (!mapperUiV50.includes('Sample input (preview only)')) throw new Error('Mapper editor is missing its explicit sample-input preview')
+if (!mapperUiV50.includes('Add field')) throw new Error('Mapper editor is missing its structured field-row editor')
+if (!mapperTestsV50.includes('reads nested object and array paths')) throw new Error('Missing nested source-path regression coverage')
+if (!mapperTestsV50.includes('prototype-polluting source and destination paths')) throw new Error('Missing mapper prototype-pollution regression coverage')
+console.log('Nested field mapper and visual editor invariants passed')
+
+
+// Real execution output discovery for the visual field mapper (v51).
+const mapperDiscoveryV51 = read('src/lib/mapper-field-discovery.ts')
+const mapperUiV51 = read('src/components/canvas/property-panel.tsx')
+const mapperDiscoveryTestsV51 = read('src/__tests__/59-mapper-field-discovery.test.ts')
+if (!mapperUiV51.includes('fetchExecutions(selectedWorkflowId)')) throw new Error('Mapper does not load completed executions for the selected workflow')
+if (!mapperUiV51.includes('fetchNodeExecutions(executionId)')) throw new Error('Mapper does not load recorded node outputs for the selected execution')
+if (!mapperUiV51.includes('discoverMapperFields(nodeId, workflowDefinition.edges, sourceExecutionNodes)')) throw new Error('Mapper field picker does not filter real outputs to upstream nodes')
+if (!mapperDiscoveryV51.includes("item.status !== 'success'")) throw new Error('Mapper field picker may expose failed node outputs')
+if (!mapperDiscoveryV51.includes('BLOCKED_KEYS')) throw new Error('Mapper field discovery does not filter unsafe object keys')
+if (!mapperDiscoveryTestsV51.includes('disconnected nodes') || !mapperDiscoveryTestsV51.includes('prototype-pollution keys')) throw new Error('Mapper field discovery regression coverage is incomplete')
+console.log('Real execution-backed mapper field discovery invariants passed')
+
+if (!mapperUiV51.includes('Clear the custom input expression to use upstream execution paths')) throw new Error('Mapper field picker does not guard against source-expression/path mismatch')
+
+
+// Execution debugger filtering (v52) operates on the selected execution's loaded node records.
+const executionDebuggerV52 = read('src/components/executions/execution-detail-page.tsx')
+if (!executionDebuggerV52.includes("const [nodeSearch, setNodeSearch] = useState('')")) throw new Error('Execution debugger is missing node search state')
+if (!executionDebuggerV52.includes("const [nodeStatusFilter, setNodeStatusFilter]")) throw new Error('Execution debugger is missing node status filtering')
+if (!executionDebuggerV52.includes('filteredNodeExecs')) throw new Error('Execution debugger does not render the filtered node timeline')
+if (!executionDebuggerV52.includes('Clear filters')) throw new Error('Execution debugger is missing its filter reset action')
+console.log('Execution debugger search and status-filter invariants passed')
+
+// Workflow test runner (v53) persists real execution-linked fixtures and evaluates recorded node outputs.
+const workflowTestRouteV53 = read('src/app/api/v1/workflows/[id]/tests/route.ts')
+const workflowTestUiV53 = read('src/components/canvas/workflow-test-runner.tsx')
+const workflowTestMigrationV53 = read('supabase/migrations/0051_workflow_test_runs.sql')
+const canvasTestTabsV53 = read('src/components/canvas/canvas-editor.tsx')
+if (!workflowTestRouteV53.includes("triggeredBy: 'test'")) throw new Error('Workflow tests must create real execution records marked as tests')
+if (!workflowTestRouteV53.includes('startExecution(')) throw new Error('Workflow test runner must invoke the real execution engine')
+if (!workflowTestRouteV53.includes("from('node_executions')")) throw new Error('Workflow test assertions must inspect persisted node execution outputs')
+if (!workflowTestRouteV53.includes("eq('status', 'pending')")) throw new Error('Test result finalization must be conditional to avoid overwriting completed results')
+if (!workflowTestRouteV53.includes('verifyOrgAccess')) throw new Error('Workflow test endpoints must enforce organization ownership')
+if (!workflowTestRouteV53.includes('greater_than') || !workflowTestRouteV53.includes('contains')) throw new Error('Workflow test assertion operators are incomplete')
+if (!workflowTestMigrationV53.includes('enable row level security') || !workflowTestMigrationV53.includes('revoke all')) throw new Error('Workflow test history table must be protected by RLS and revoked client grants')
+if (!workflowTestUiV53.includes('/tests`')) throw new Error('Workflow test UI does not call its persisted test-run API')
+if (!workflowTestUiV53.includes('Test history') || !workflowTestUiV53.includes('Run workflow test')) throw new Error('Workflow test UI is missing execution and history controls')
+if (!canvasTestTabsV53.includes('<WorkflowTestRunner />')) throw new Error('Workflow test runner is not mounted in the canvas bottom panel')
+console.log('Workflow test runner execution, assertion, access-control and history invariants passed')
+
+// Recorded execution replay (v54) is an inspection player over persisted node checkpoints,
+// never an automatic side-effect replay.
+const executionReplayV54 = read('src/components/executions/execution-detail-page.tsx')
+for (const marker of ['Recorded execution replay', 'Choose recorded execution step', 'Recorded input', 'Recorded output', 'Play steps', 'Keyboard: ← / → step · Space play/pause', 'Run again']) {
+  if (!executionReplayV54.includes(marker)) throw new Error(`Execution replay is missing ${marker}`)
+}
+if (executionReplayV54.includes('Replay</Button>')) throw new Error('Execution replay must not label a new workflow execution as a recorded replay')
+console.log('Recorded execution replay and step-inspection invariants passed')
+
+// Canvas editing (v55): history is bounded, multi-select is enabled, clipboard operations
+// remap node/edge identities, and auto-layout preserves graph topology.
+const canvasEditingV55 = read('src/components/canvas/canvas-editor.tsx')
+const canvasEditingHelpersV55 = read('src/lib/canvas-editing.ts')
+const canvasEditingTestsV55 = read('src/__tests__/60-canvas-editing.test.ts')
+for (const marker of ['Undo2', 'Redo2', 'copySelection', 'pasteSelection', 'autoLayoutWorkflow', 'selectionOnDrag', 'multiSelectionKeyCode']) {
+  if (!canvasEditingV55.includes(marker)) throw new Error(`Canvas editor is missing ${marker}`)
+}
+for (const marker of ['MAX_CANVAS_HISTORY', 'cloneCanvasSelection', 'autoLayoutWorkflow', 'crypto.randomUUID']) {
+  if (!canvasEditingHelpersV55.includes(marker)) throw new Error(`Canvas editing helper is missing ${marker}`)
+}
+if (!canvasEditingTestsV55.includes('auto layout') || !canvasEditingTestsV55.includes('remaps all IDs')) throw new Error('Canvas editing regression coverage is incomplete')
+console.log('Canvas undo/redo, multi-select, copy/paste and auto-layout invariants passed')
+
+// Provider invoice facts (v56): exact duplicate imports are safe, conflicting
+// reuse of a provider invoice line identity is rejected, and source rows cannot
+// be edited in place.
+const invoiceIntegrityV56 = read('supabase/migrations/0052_ai_invoice_import_integrity.sql')
+const invoiceIntegrityTestsV56 = read('src/__tests__/46-ai-invoice-reconciliation.test.ts')
+for (const marker of [
+  'invoice line identity conflict',
+  'v_existing.amount_microusd is distinct from v_amount',
+  'v_existing.period_start is distinct from v_period_start',
+  'on conflict (org_id, provider, invoice_id, line_item_id) do nothing',
+  'before update on public.ai_provider_invoice_lines',
+  'grant execute on function public.import_ai_provider_invoice_lines(text, uuid, jsonb) to service_role',
+]) {
+  if (!invoiceIntegrityV56.includes(marker)) throw new Error(`Provider invoice integrity migration is missing ${marker}`)
+}
+if (!invoiceIntegrityTestsV56.includes('makes imported invoice facts append-only and rejects conflicting idempotency keys')) throw new Error('Missing provider invoice conflict/immutability regression test')
+console.log('Provider invoice idempotency-conflict and immutable-source invariants passed')

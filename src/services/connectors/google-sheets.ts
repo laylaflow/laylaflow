@@ -1,0 +1,173 @@
+import { fetchWithoutRedirects } from './http-client'
+import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+
+import { readBoundedJson } from '@/services/http-utils'
+/**
+ * Google Sheets connector — OAuth2 required.
+ * Sheets API v4: https://developers.google.com/sheets/api/reference/rest
+ */
+const googleSheetsConnector: ConnectorDefinition = {
+  key: 'google_sheets',
+  name: 'Google Sheets',
+  operations: {
+    read_rows: {
+      name: 'Read Rows',
+      description: 'Read rows from a spreadsheet range',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.accessToken
+        if (!token) return { data: null, error: 'Google OAuth2 access token is required' }
+
+        const { spreadsheet_id, range, major_dimension } = input
+        if (!spreadsheet_id || !range) return { data: null, error: 'spreadsheet_id and range are required' }
+
+        const params = new URLSearchParams({ range: String(range) })
+        if (major_dimension) params.set('majorDimension', String(major_dimension))
+
+        try {
+          const response = await fetchWithoutRedirects(
+            `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheet_id}/values/${encodeURIComponent(String(range))}?${params.toString()}`,
+            {
+              method: 'GET',
+              headers: { Authorization: `Bearer ${token}` },
+              signal: ctx.signal ?? AbortSignal.timeout(30000),
+            },
+          )
+          const data = await readBoundedJson(response) as Record<string, unknown>
+          if (!response.ok) {
+            const errObj = data.error as Record<string, unknown> | undefined
+            const msg = errObj?.message as string | undefined
+            return { data, error: msg || `Google Sheets API error ${response.status}` }
+          }
+          return { data: { rows: data.values || [], range: data.range, majorDimension: data.majorDimension } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Google Sheets request failed' }
+        }
+      },
+    },
+    append_row: {
+      name: 'Append Row',
+      description: 'Append rows to a spreadsheet',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.accessToken
+        if (!token) return { data: null, error: 'Google OAuth2 access token is required' }
+
+        const { spreadsheet_id, range, values, insert_data_option } = input
+        if (!spreadsheet_id || !range) return { data: null, error: 'spreadsheet_id and range are required' }
+        if (!values || !Array.isArray(values)) return { data: null, error: 'values array is required' }
+
+        const params = new URLSearchParams({
+          valueInputOption: 'USER_ENTERED',
+          insertDataOption: String(insert_data_option || 'INSERT_ROWS'),
+          ...(range ? { range: String(range) } : {}),
+        })
+
+        try {
+          const response = await fetchWithoutRedirects(
+            `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheet_id}/values/${encodeURIComponent(String(range))}:append?${params.toString()}`,
+            {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ values }),
+              signal: ctx.signal ?? AbortSignal.timeout(30000),
+            },
+          )
+          const data = await readBoundedJson(response) as Record<string, unknown>
+          if (!response.ok) {
+            const errObj = data.error as Record<string, unknown> | undefined
+            const msg = errObj?.message as string | undefined
+            return { data, error: msg || `Google Sheets API error ${response.status}` }
+          }
+          return { data: { updatedRange: (data.updates as Record<string, unknown>)?.updatedRange, updatedRows: (data.updates as Record<string, unknown>)?.updatedRows } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Google Sheets request failed' }
+        }
+      },
+    },
+    update_cells: {
+      name: 'Update Cells',
+      description: 'Update values in a range',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.accessToken
+        if (!token) return { data: null, error: 'Google OAuth2 access token is required' }
+
+        const { spreadsheet_id, range, values } = input
+        if (!spreadsheet_id || !range) return { data: null, error: 'spreadsheet_id and range are required' }
+
+        try {
+          const response = await fetchWithoutRedirects(
+            `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheet_id}/values/${encodeURIComponent(String(range))}?valueInputOption=USER_ENTERED`,
+            {
+              method: 'PUT',
+              headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ values }),
+              signal: ctx.signal ?? AbortSignal.timeout(30000),
+            },
+          )
+          const data = await readBoundedJson(response) as Record<string, unknown>
+          if (!response.ok) {
+            const errObj = data.error as Record<string, unknown> | undefined
+            const msg = errObj?.message as string | undefined
+            return { data, error: msg || `Google Sheets API error ${response.status}` }
+          }
+          return { data: { updatedRange: data.updatedRange, updatedRows: data.updatedRows } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Google Sheets request failed' }
+        }
+      },
+    },
+    get_sheet_info: {
+      name: 'Get Sheet Info',
+      description: 'Get spreadsheet metadata and sheet names',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.accessToken
+        if (!token) return { data: null, error: 'Google OAuth2 access token is required' }
+
+        const { spreadsheet_id } = input
+        if (!spreadsheet_id) return { data: null, error: 'spreadsheet_id is required' }
+
+        try {
+          const response = await fetchWithoutRedirects(
+            `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheet_id}`,
+            {
+              method: 'GET',
+              headers: { Authorization: `Bearer ${token}` },
+              signal: ctx.signal ?? AbortSignal.timeout(30000),
+            },
+          )
+          const data = await readBoundedJson(response) as Record<string, unknown>
+          if (!response.ok) {
+            return { data, error: `Google Sheets API error ${response.status}` }
+          }
+          const sheets = ((data.sheets || []) as Record<string, unknown>[]).map((s) => {
+            const props = s.properties as Record<string, unknown> | undefined
+            const grid = props?.gridProperties as Record<string, unknown> | undefined
+            return {
+              sheetId: props?.sheetId,
+              title: props?.title,
+              rowCount: grid?.rowCount,
+              colCount: grid?.columnCount,
+            }
+          })
+          const dataProps = data.properties as Record<string, unknown> | undefined
+          return { data: { title: dataProps?.title, sheets, locale: dataProps?.locale } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Google Sheets request failed' }
+        }
+      },
+    },
+  },
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    if (!ctx.auth.accessToken) return false
+    try {
+      const response = await fetchWithoutRedirects('https://www.googleapis.com/drive/v3/about?fields=user', {
+        headers: { Authorization: `Bearer ${ctx.auth.accessToken}` },
+        signal: ctx.signal ?? AbortSignal.timeout(10000),
+      })
+      return response.ok
+    } catch {
+      return false
+    }
+  },
+}
+
+export default googleSheetsConnector

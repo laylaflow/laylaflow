@@ -1,0 +1,107 @@
+-- Run against a disposable local Supabase/PostgreSQL database after migrations.
+-- This test creates only transactional fixtures and rolls them back.
+begin;
+do $$
+declare
+  v_org text := 'test-ai-invoice-' || replace(gen_random_uuid()::text, '-', '');
+  v_first record;
+  v_repeat record;
+  v_recon record;
+  v_large_recon record;
+  v_usage_summary record;
+  v_recent_usage record;
+  v_lines jsonb;
+begin
+  insert into public.organizations (id, name, slug)
+  values (v_org, 'AI invoice reconciliation test', v_org);
+
+  v_lines := jsonb_build_array(
+    jsonb_build_object('provider','openai','invoice_id','invoice-test-1','line_item_id','usage-1','period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z','currency','USD','amount_microusd','1250000','model','gpt-4o-mini','usage_type','input_tokens','quantity','1000000','unit','tokens'),
+    jsonb_build_object('provider','openai','invoice_id','invoice-test-1','line_item_id','credit-1','period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z','currency','USD','amount_microusd','-250000','model',null,'usage_type','credit','quantity',null,'unit',null)
+  );
+
+  select * into v_first from public.import_ai_provider_invoice_lines(v_org, null, v_lines);
+  if v_first.imported_count <> 2 or v_first.duplicate_count <> 0 then
+    raise exception 'first invoice import expected 2 inserted/0 duplicate, got %/%', v_first.imported_count, v_first.duplicate_count;
+  end if;
+  select * into v_repeat from public.import_ai_provider_invoice_lines(v_org, null, v_lines);
+  if v_repeat.imported_count <> 0 or v_repeat.duplicate_count <> 2 then
+    raise exception 'repeat invoice import expected 0 inserted/2 duplicate, got %/%', v_repeat.imported_count, v_repeat.duplicate_count;
+  end if;
+  if (select count(*) from public.ai_provider_invoice_lines where org_id = v_org) <> 2 then
+    raise exception 'idempotent import must leave exactly two invoice lines';
+  end if;
+
+  insert into public.ai_budget_reservations (
+    run_id, org_id, reserved_tokens, actual_tokens, status, created_at,
+    provider, model, input_tokens, output_tokens, estimated_cost_microusd,
+    pricing_catalog_version, cost_status, finalized_at
+  ) values (
+    'invoice-test-priced-' || v_org, v_org, 1000, 1000, 'completed',
+    '2026-10-15T12:00:00Z', 'openai', 'gpt-4o-mini', 800, 200, 750,
+    'test-pricing-version', 'priced', '2026-10-15T12:00:01Z'
+  );
+  insert into public.ai_budget_reservations (
+    run_id, org_id, reserved_tokens, actual_tokens, status, created_at,
+    provider, model, cost_status, finalized_at
+  ) values (
+    'invoice-test-unpriced-' || v_org, v_org, 500, 500, 'completed',
+    '2026-10-16T12:00:00Z', 'openai', 'unknown-model', 'unpriced_model', '2026-10-16T12:00:01Z'
+  );
+
+  select * into v_recon from public.get_ai_invoice_reconciliation(v_org);
+  if v_recon.actual_cost_microusd::numeric <> 1000000 then
+    raise exception 'actual invoice sum should include credits and equal 1000000 micro-USD, got %', v_recon.actual_cost_microusd;
+  end if;
+  if v_recon.estimated_cost_microusd::numeric <> 750 then
+    raise exception 'catalog estimate should remain separate from invoice actuals, got %', v_recon.estimated_cost_microusd;
+  end if;
+  if v_recon.variance_microusd::numeric <> 999250 then
+    raise exception 'variance expected 999250 micro-USD, got %', v_recon.variance_microusd;
+  end if;
+  if v_recon.unpriced_runs <> 1 then
+    raise exception 'expected exactly one unpriced run, got %', v_recon.unpriced_runs;
+  end if;
+  if exists (select 1 from public.ai_provider_invoice_lines where org_id <> v_org and invoice_id = 'invoice-test-1') then
+    raise exception 'invoice records must be tenant scoped';
+  end if;
+
+  -- A valid aggregate can exceed bigint even when every individual line is bounded.
+  -- Numeric aggregation must preserve the total instead of overflowing.
+  insert into public.ai_provider_invoice_lines (
+    org_id, provider, invoice_id, line_item_id, period_start, period_end, currency, amount_microusd
+  )
+  select v_org, 'test_gateway', 'large-invoice', 'line-' || n,
+    '2026-10-01T00:00:00Z'::timestamptz, '2026-11-01T00:00:00Z'::timestamptz,
+    'USD', 1000000000000000::bigint
+  from generate_series(1, 10000) as n;
+
+  select * into v_large_recon
+  from public.get_ai_invoice_reconciliation(v_org)
+  where provider = 'test_gateway';
+  if v_large_recon.actual_cost_microusd::numeric <> 10000000000000000000::numeric then
+    raise exception 'large invoice aggregate must remain exact beyond bigint: %', v_large_recon.actual_cost_microusd;
+  end if;
+
+  -- PostgREST must return per-run and aggregate costs as text, never JSON numbers.
+  insert into public.ai_budget_reservations (
+    run_id, org_id, reserved_tokens, actual_tokens, status, created_at,
+    provider, model, input_tokens, output_tokens, estimated_cost_microusd,
+    pricing_catalog_version, cost_status, finalized_at
+  ) values (
+    'invoice-test-large-cost-' || v_org, v_org, 1, 1, 'completed', now(),
+    'openai', 'test-large-cost', 1, 0, 9007199254740993::bigint,
+    'test-pricing-version', 'priced', now()
+  );
+  select * into v_usage_summary from public.get_ai_budget_usage(v_org);
+  if v_usage_summary.estimated_cost_microusd <> '9007199254740993' then
+    raise exception 'usage summary must preserve exact micro-USD as text: %', v_usage_summary.estimated_cost_microusd;
+  end if;
+  select * into v_recent_usage
+  from public.get_ai_budget_recent_usage(v_org, date_trunc('day', now() at time zone 'utc') at time zone 'utc')
+  where run_id = 'invoice-test-large-cost-' || v_org;
+  if v_recent_usage.estimated_cost_microusd <> '9007199254740993' then
+    raise exception 'recent usage must preserve exact micro-USD as text: %', v_recent_usage.estimated_cost_microusd;
+  end if;
+end $$;
+rollback;

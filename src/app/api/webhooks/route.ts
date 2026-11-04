@@ -1,0 +1,98 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { getClientIp as resolveClientIp } from '@/lib/client-ip'
+import logger from '@/lib/logger'
+import { handleIncomingWebhook } from '@/services/webhook-handler'
+import { checkIpRateLimit } from '@/services/rate-limiter'
+
+// AUDIT-006 fix: this endpoint is intentionally unauthenticated (it's the
+// public ingress for third-party webhooks), which means it previously had
+// no throttling of any kind — `checkIpRateLimit` existed but was never
+// called anywhere in the codebase. Get the caller's IP from the headers
+// Caddy sets (see Caddyfile: X-Real-IP / X-Forwarded-For) and fall back to
+// a fixed key if neither is present, so at least a single bucket is still
+// rate limited rather than bypassing the check entirely.
+function getClientIp(req: NextRequest): string {
+  return resolveClientIp(req.headers)
+}
+
+
+const MAX_WEBHOOK_BODY_BYTES = 2 * 1024 * 1024
+
+async function readBodyWithLimit(req: Request, maxBytes: number): Promise<string> {
+  const contentLength = req.headers.get('content-length')
+  if (contentLength) {
+    const length = Number(contentLength)
+    if (!Number.isFinite(length) || length > maxBytes) throw new Error('PAYLOAD_TOO_LARGE')
+  }
+  if (!req.body) return ''
+  const reader = req.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) throw new Error('PAYLOAD_TOO_LARGE')
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.byteLength }
+  return new TextDecoder().decode(merged)
+}
+export async function POST(req: NextRequest) {
+  try {
+    const ip = getClientIp(req)
+    let rateLimit
+    try {
+      rateLimit = await checkIpRateLimit(ip)
+    } catch (err) {
+      logger.error({ err }, 'Webhook rate limiter unavailable')
+      return NextResponse.json({ success: false, message: 'Webhook service temporarily unavailable' }, { status: 503 })
+    }
+    if (!rateLimit.allowed) {
+      logger.warn({ ip }, 'Webhook ingress rate limit exceeded')
+      const retryAfterSec = Math.max(1, Math.ceil((rateLimit.resetAt - Date.now()) / 1000))
+      return NextResponse.json(
+        { success: false, message: 'Too many requests' },
+        { status: 429, headers: { 'Retry-After': String(retryAfterSec) } },
+      )
+    }
+
+    const url = new URL(req.url)
+    // Stored webhook paths are single path segments without a leading slash.
+    // Normalize the route path to match the create API's validated `path` value.
+    const path = url.pathname.replace(/^\/api\/webhooks\/?/, '').replace(/\/$/, '')
+    let body: string
+    try {
+      body = await readBodyWithLimit(req, MAX_WEBHOOK_BODY_BYTES)
+    } catch (err) {
+      if (err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE') {
+        return NextResponse.json({ success: false, message: 'Payload too large' }, { status: 413 })
+      }
+      throw err
+    }
+
+    const result = await handleIncomingWebhook(path, body, req.headers)
+
+    return NextResponse.json(
+      { success: result.success, message: result.message, executionId: result.executionId },
+      { status: result.statusCode || 200 },
+    )
+  } catch (err) {
+    logger.error({
+      err,
+      message: err instanceof Error ? err.message : 'Unknown error',
+      path: new URL(req.url).pathname,
+      method: 'POST',
+    }, 'Webhook structured error')
+    return NextResponse.json(
+      { success: false, message: 'Internal server error' },
+      { status: 500 },
+    )
+  }
+}

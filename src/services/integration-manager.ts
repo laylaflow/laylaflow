@@ -1,0 +1,495 @@
+import { fetchWithoutRedirects } from './connectors/http-client'
+import crypto from 'node:crypto'
+import { decryptCredentialAsync, isTokenExpiringSoon, encryptCredential } from './credential-vault'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { loadIntegrationManifest } from './connector-sdk'
+import { safeSingle } from '@/lib/safe-single'
+import { executeOperation, testConnection } from './connectors/registry'
+import type { ConnectorContext } from './connectors/types'
+import { getOAuthProvider, ensureValidToken } from './connectors/oauth-providers'
+import { getCircuitBreaker } from './circuit-breaker'
+import logger from '@/lib/logger'
+import { reserveAiRunBudget, finalizeAiRunBudget, extractAiUsageDetails, type AiUsageDetails } from './ai-budget'
+import { normalizeAiModelId } from './ai-models'
+
+import { readBoundedJson } from '@/services/http-utils'
+/**
+ * Unified integration execution manager.
+ * 
+ * Flow:
+ *   1. Load credential → decrypt
+ *   2. If OAuth2, auto-refresh if expiring
+ *   3. Build ConnectorContext
+ *   4. Dispatch to connector registry (or inline handlers for Slack/OpenAI/Anthropic)
+ *   5. Return result
+ */
+
+export async function executeIntegrationOperation(
+  credentialId: string,
+  operation: string,
+  input: Record<string, unknown>,
+  signal?: AbortSignal,
+  expectedScope?: { projectId: string; integrationId: string; requireValid?: boolean; orgId?: string },
+): Promise<{ data: unknown; error?: string; code?: string; retryable?: boolean }> {
+  let credentialQuery = supabaseAdmin
+    .from(TABLES.credentials)
+    .select('id, integration_id, auth_type, encrypted_data, project_id, is_valid, projects!inner(org_id)')
+    .eq('id', credentialId)
+  if (expectedScope?.projectId) credentialQuery = credentialQuery.eq('project_id', expectedScope.projectId)
+  if (expectedScope?.orgId) credentialQuery = credentialQuery.eq('projects.org_id', expectedScope.orgId)
+  const { data: credential } = await safeSingle(credentialQuery)
+
+  if (!credential) {
+    return { data: null, error: 'Credential not found' }
+  }
+
+  const cred = credential as Record<string, unknown>
+  if (expectedScope && (String(cred.project_id) !== expectedScope.projectId || String(cred.integration_id) !== expectedScope.integrationId || (expectedScope.requireValid && cred.is_valid !== true))) {
+    return { data: null, error: 'Credential scope or validity changed before execution', code: 'CREDENTIAL_SCOPE_CHANGED', retryable: false }
+  }
+  const manifest = loadIntegrationManifest(cred.integration_id as string)
+  if (!manifest) {
+    return { data: null, error: 'Integration not found' }
+  }
+
+  const opDef = manifest.operations.find(o => o.key === operation)
+  if (!opDef) {
+    return { data: null, error: `Operation '${operation}' not found for ${manifest.name}` }
+  }
+
+  const inputRecord = input || {}
+  if (manifest.key === 'openai' && operation === 'chat_completion' && typeof inputRecord.model === 'string') inputRecord.model = normalizeAiModelId('openai', inputRecord.model)
+  if (manifest.key === 'anthropic' && operation === 'message' && typeof inputRecord.model === 'string') inputRecord.model = normalizeAiModelId('anthropic', inputRecord.model)
+  for (const field of opDef.inputs) {
+    const value = inputRecord[field.name]
+    if (field.required && (value === undefined || value === null || value === '')) {
+      return { data: null, error: `Missing required input: ${field.name}`, code: 'INVALID_INPUT', retryable: false }
+    }
+    if (value === undefined || value === null) continue
+    const matchesType =
+      (field.type === 'string' && typeof value === 'string') ||
+      (field.type === 'number' && typeof value === 'number' && Number.isFinite(value)) ||
+      (field.type === 'boolean' && typeof value === 'boolean') ||
+      (field.type === 'object' && typeof value === 'object' && !Array.isArray(value)) ||
+      (field.type === 'array' && Array.isArray(value)) ||
+      field.type === 'select'
+    if (!matchesType) return { data: null, error: `Invalid input type for ${field.name}`, code: 'INVALID_INPUT', retryable: false }
+    if (field.options && !field.options.includes(String(value))) {
+      return { data: null, error: `Invalid value for ${field.name}`, code: 'INVALID_INPUT', retryable: false }
+    }
+    if (field.type === 'number' && /^(amount|max_tokens|max_results|max_keys|limit)$/.test(field.name) && (Number(value) < 0 || Number(value) > 1_000_000)) {
+      return { data: null, error: `Invalid numeric range for ${field.name}`, code: 'INVALID_INPUT', retryable: false }
+    }
+  }
+
+  let decryptedData: Record<string, unknown>
+  try {
+    decryptedData = await decryptCredentialAsync(cred.encrypted_data as string)
+  } catch {
+    return { data: null, error: 'Failed to decrypt credential' }
+  }
+
+  // Auto-refresh OAuth2 tokens before execution
+  if (cred.auth_type === 'oauth2') {
+    const expiresAt = decryptedData.expires_at ? Number(decryptedData.expires_at) : null
+    if (isTokenExpiringSoon(expiresAt, 300)) {
+      const provider = getOAuthProvider(manifest.key)
+      if (provider && decryptedData.refresh_token) {
+        const ownerId = crypto.randomUUID()
+        let acquired = false
+        try {
+          const { data: lockAcquired } = await supabaseAdmin.rpc('try_acquire_credential_refresh_lock', {
+            p_credential_id: String(cred.id),
+            p_owner_id: ownerId,
+            p_ttl_seconds: 90,
+          })
+          acquired = Boolean(lockAcquired)
+          if (!acquired) {
+            // Another worker owns the provider refresh. Poll briefly until the
+            // durable credential reflects the rotated token; never send a
+            // known-expiring token merely because another worker is slow.
+            let refreshedByPeer = false
+            for (let attempt = 0; attempt < 12; attempt++) {
+              await new Promise(resolve => setTimeout(resolve, 250))
+              const { data: current } = await supabaseAdmin
+                .from(TABLES.credentials)
+                .select('encrypted_data')
+                .eq('id', cred.id)
+                .single()
+              if (!current?.encrypted_data) continue
+              decryptedData = await decryptCredentialAsync(String(current.encrypted_data))
+              const peerExpiry = Number(decryptedData.expires_at)
+              if (!isTokenExpiringSoon(Number.isFinite(peerExpiry) ? peerExpiry : null, 300)) {
+                refreshedByPeer = true
+                break
+              }
+            }
+            if (!refreshedByPeer) return { data: null, error: 'Token refresh is already in progress', code: 'REFRESH_IN_PROGRESS', retryable: true }
+          } else {
+            const { data: current } = await supabaseAdmin
+              .from(TABLES.credentials)
+              .select('encrypted_data')
+              .eq('id', cred.id)
+              .single()
+            if (current?.encrypted_data) decryptedData = await decryptCredentialAsync(String(current.encrypted_data))
+
+            const latestExpiresAt = Number(decryptedData.expires_at)
+            if (isTokenExpiringSoon(Number.isFinite(latestExpiresAt) ? latestExpiresAt : null, 300)) {
+              const result = await ensureValidToken(
+                provider,
+                String(decryptedData.access_token || decryptedData.token || ''),
+                String(decryptedData.refresh_token),
+                Number.isFinite(latestExpiresAt) ? latestExpiresAt : null,
+              )
+              decryptedData.access_token = result.accessToken
+              decryptedData.token = result.accessToken
+              decryptedData.refresh_token = result.refreshToken || decryptedData.refresh_token
+              decryptedData.expires_at = Date.now() + result.expiresIn * 1000
+
+              const encrypted = encryptCredential(decryptedData)
+              const { error: persistError } = await supabaseAdmin
+                .from(TABLES.credentials)
+                .update({ encrypted_data: encrypted, is_valid: true, last_tested_at: new Date().toISOString(), last_error: null })
+                .eq('id', cred.id)
+              if (persistError) throw persistError
+            }
+          }
+        } catch (err) {
+          return { data: null, error: 'Token refresh failed', retryable: false }
+        } finally {
+          if (acquired) {
+            await supabaseAdmin.rpc('release_credential_refresh_lock', { p_credential_id: String(cred.id), p_owner_id: ownerId })
+          }
+        }
+      }
+    }
+  }
+
+  // Build connector context
+  const ctx: ConnectorContext = {
+    auth: {
+      type: (cred.auth_type as 'oauth2' | 'api_key' | 'basic_auth' | 'bearer_token') || 'api_key',
+      accessToken: String(decryptedData.access_token || decryptedData.token || ''),
+      apiKey: String(decryptedData.api_key || decryptedData.apiKey || ''),
+      botToken: String(decryptedData.bot_token || ''),
+      username: String(decryptedData.username || ''),
+      password: String(decryptedData.password || ''),
+    },
+    env: { SALESFORCE_INSTANCE_URL: process.env.SALESFORCE_INSTANCE_URL, S3_TEST_BUCKET: process.env.S3_TEST_BUCKET },
+    signal,
+  }
+
+  const aiOperation = getMeteredAiOperation(manifest.key, operation, inputRecord)
+  if (aiOperation && !expectedScope?.orgId) {
+    return { data: null, error: 'AI operation requires organization budget context; request was blocked', code: 'AI_BUDGET_CONTEXT_REQUIRED', retryable: false }
+  }
+
+  let budgetRunId: string | null = null
+  let reservedTokens = 0
+  if (aiOperation) {
+    if (aiOperation.requestedTokens > 327680) {
+      return { data: null, error: 'AI operation exceeds the maximum metered request size; split the input or lower max_tokens', code: 'AI_BUDGET_REQUEST_TOO_LARGE', retryable: false }
+    }
+    budgetRunId = `integration-ai:${crypto.randomUUID()}`
+    reservedTokens = aiOperation.requestedTokens
+    try {
+      const reservation = await reserveAiRunBudget(expectedScope!.orgId!, budgetRunId, reservedTokens, {
+        operation: `integration:${manifest.key}.${operation}`,
+        provider: aiOperation.provider,
+        model: aiOperation.model,
+      })
+      if (!reservation.allowed) {
+        return { data: null, error: `Daily AI token budget reached (${reservation.used_tokens} of ${reservation.daily_limit} tokens reserved or used)`, code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }
+      }
+    } catch (error) {
+      logger.error({ orgId: expectedScope!.orgId, operation: `${manifest.key}.${operation}`, error }, 'AI integration budget reservation failed')
+      return { data: null, error: 'AI usage budget is unavailable; the provider request was blocked', code: 'AI_BUDGET_UNAVAILABLE', retryable: false }
+    }
+  }
+
+  const execute = async (): Promise<{ data: unknown; error?: string; code?: string; retryable?: boolean }> => {
+    // Try the connector registry first.
+    const result = await executeOperation(manifest.key, operation, ctx, input)
+    if (result.error && result.error.includes('No connector implementation')) {
+      // Fall back to inline handlers for Slack send_message, OpenAI chat_completion, and Anthropic message.
+      return await getCircuitBreaker(`integration:${manifest.key}`).execute(
+        `integration:${manifest.key}`,
+        async () => {
+          const response = await executeInline(manifest.key, operation, ctx, input, decryptedData)
+          if (response.error && response.retryable) throw new Error(response.error)
+          return response
+        },
+      ).catch((error) => ({
+        data: null,
+        error: error instanceof Error ? error.message : 'Integration operation failed',
+        code: 'INTEGRATION_PROVIDER_ERROR',
+        retryable: true,
+      }))
+    }
+    return { data: result.data, error: result.error, code: result.code, retryable: result.retryable }
+  }
+
+  if (!aiOperation || !budgetRunId || !expectedScope?.orgId) return execute()
+  try {
+    const result = await execute()
+    if (result.error) {
+      await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, reservedTokens, 'failed')
+      return result
+    }
+    const usage = extractMeteredAiUsage(manifest.key, operation, result.data)
+    await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, usage.actualTokens, 'completed', usage.details)
+    return result
+  } catch (error) {
+    try { await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, reservedTokens, 'failed') }
+    catch (finalizeError) { logger.error({ orgId: expectedScope.orgId, budgetRunId, finalizeError }, 'Could not preserve AI integration reservation after failure') }
+    logger.error({ orgId: expectedScope.orgId, budgetRunId, error }, 'Metered AI integration operation failed')
+    return { data: null, error: 'AI provider operation or usage finalization failed; do not retry automatically', code: 'AI_USAGE_FINALIZATION_FAILED', retryable: false }
+  }
+}
+
+interface MeteredAiOperation { provider: 'openai' | 'anthropic'; model: string; requestedTokens: number; kind: 'completion' | 'embedding' }
+
+function getMeteredAiOperation(integrationKey: string, operation: string, input: Record<string, unknown>): MeteredAiOperation | null {
+  if (integrationKey === 'openai' && operation === 'embedding') {
+    const text = typeof input.input === 'string' ? input.input : ''
+    const model = String(input.model || 'text-embedding-3-small')
+    if (!text || text.length > 200_000) return { provider: 'openai', model, kind: 'embedding', requestedTokens: 327681 }
+    return { provider: 'openai', model, kind: 'embedding', requestedTokens: Math.max(1, Math.ceil(text.length * 1.5)) }
+  }
+  if ((integrationKey === 'openai' && operation === 'chat_completion') || (integrationKey === 'anthropic' && operation === 'message')) {
+    const provider = integrationKey as 'openai' | 'anthropic'
+    const model = normalizeAiModelId(provider, String(input.model || (provider === 'openai' ? 'gpt-4o' : 'claude-sonnet-5-5')))
+    const messages = Array.isArray(input.messages) ? input.messages : []
+    const serializedChars = JSON.stringify(messages).length
+    const maxTokens = input.max_tokens === undefined ? 2048 : Number(input.max_tokens)
+    if (!Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > 128_000) return { provider, model, kind: 'completion', requestedTokens: 327681 }
+    if (input.max_tokens === undefined) input.max_tokens = maxTokens
+    return { provider, model, kind: 'completion', requestedTokens: Math.max(1, Math.ceil(serializedChars / 3) + maxTokens) }
+  }
+  return null
+}
+
+function extractMeteredAiUsage(
+  integrationKey: string,
+  operation: string,
+  data: unknown,
+): { actualTokens: number; details: AiUsageDetails } {
+  const record = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : {}
+  const usage = record.usage && typeof record.usage === 'object' && !Array.isArray(record.usage) ? record.usage as Record<string, unknown> : {}
+  const isEmbedding = integrationKey === 'openai' && operation === 'embedding'
+  const inputValue = isEmbedding ? (usage.total_tokens ?? usage.prompt_tokens) : integrationKey === 'anthropic' ? usage.input_tokens : usage.prompt_tokens
+  const outputValue = isEmbedding ? 0 : integrationKey === 'anthropic' ? usage.output_tokens : usage.completion_tokens
+  const inputTokens = Number(inputValue)
+  const outputTokens = Number(outputValue)
+  const cacheDetails = extractAiUsageDetails({ usage })
+  const usageReported = Number.isSafeInteger(inputTokens) && inputTokens >= 0 && Number.isSafeInteger(outputTokens) && outputTokens >= 0 && (inputValue !== undefined && inputValue !== null) && cacheDetails.usageReported !== false
+  const cacheRead = cacheDetails.cacheReadInputTokens || 0
+  const cacheWrite5m = cacheDetails.cacheWrite5mInputTokens || 0
+  const cacheWrite1h = cacheDetails.cacheWrite1hInputTokens || 0
+  const actualTokens = usageReported ? inputTokens + outputTokens + (integrationKey === 'anthropic' ? cacheRead + cacheWrite5m + cacheWrite1h : 0) : 0
+  return {
+    actualTokens,
+    details: { inputTokens: usageReported ? inputTokens : null, outputTokens: usageReported ? outputTokens : null, cacheReadInputTokens: cacheRead, cacheWrite5mInputTokens: cacheWrite5m, cacheWrite1hInputTokens: cacheWrite1h, usageReported },
+  }
+}
+
+async function refreshOAuthCredentialForTest(credentialId: string, cred: Record<string, unknown>, decryptedData: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (cred.auth_type !== 'oauth2') return decryptedData
+  const provider = getOAuthProvider(String(cred.integration_id || ''))
+  const refreshToken = String(decryptedData.refresh_token || '')
+  if (!provider || !refreshToken) return decryptedData
+  const rawExpiry = Number(decryptedData.expires_at)
+  if (!isTokenExpiringSoon(Number.isFinite(rawExpiry) ? rawExpiry : null, 300)) return decryptedData
+
+  const ownerId = crypto.randomUUID()
+  const { data: acquired } = await supabaseAdmin.rpc('try_acquire_credential_refresh_lock', { p_credential_id: credentialId, p_owner_id: ownerId, p_ttl_seconds: 90 })
+  if (!acquired) {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    const { data: current } = await supabaseAdmin.from(TABLES.credentials).select('encrypted_data').eq('id', credentialId).single()
+    return current?.encrypted_data ? decryptCredentialAsync(String(current.encrypted_data)) : decryptedData
+  }
+
+  try {
+    const { data: current } = await supabaseAdmin.from(TABLES.credentials).select('encrypted_data').eq('id', credentialId).single()
+    const latest = current?.encrypted_data ? await decryptCredentialAsync(String(current.encrypted_data)) : decryptedData
+    const latestExpiry = Number(latest.expires_at)
+    if (!isTokenExpiringSoon(Number.isFinite(latestExpiry) ? latestExpiry : null, 300)) return latest
+    const result = await ensureValidToken(provider, String(latest.access_token || latest.token || ''), String(latest.refresh_token || ''), Number.isFinite(latestExpiry) ? latestExpiry : null)
+    const updated = { ...latest, access_token: result.accessToken, token: result.accessToken, refresh_token: result.refreshToken || latest.refresh_token, expires_at: Date.now() + result.expiresIn * 1000 }
+    const { error } = await supabaseAdmin.from(TABLES.credentials).update({ encrypted_data: encryptCredential(updated), is_valid: true, last_tested_at: new Date().toISOString(), last_error: null }).eq('id', credentialId)
+    if (error) throw error
+    return updated
+  } finally {
+    await supabaseAdmin.rpc('release_credential_refresh_lock', { p_credential_id: credentialId, p_owner_id: ownerId })
+  }
+}
+
+/**
+ * Test a credential by calling the connector's testConnection method.
+ */
+export async function testCredential(
+  credentialId: string,
+): Promise<{ success: boolean; error?: string }> {
+  const { data: credential } = await safeSingle(
+    supabaseAdmin.from(TABLES.credentials)
+      .select('id, integration_id, auth_type, encrypted_data, project_id, is_valid')
+      .eq('id', credentialId),
+  )
+
+  if (!credential) {
+    return { success: false, error: 'Credential not found' }
+  }
+
+  const cred = credential as Record<string, unknown>
+  let decryptedData: Record<string, unknown>
+  try {
+    decryptedData = await decryptCredentialAsync(cred.encrypted_data as string)
+  } catch {
+    return { success: false, error: 'Failed to decrypt credential' }
+  }
+
+  try {
+    decryptedData = await refreshOAuthCredentialForTest(String(cred.id), cred, decryptedData)
+  } catch {
+    return { success: false, error: 'OAuth credential refresh failed' }
+  }
+
+  const ctx: ConnectorContext = {
+    auth: {
+      type: (cred.auth_type as 'oauth2' | 'api_key' | 'basic_auth' | 'bearer_token') || 'api_key',
+      accessToken: String(decryptedData.access_token || decryptedData.token || ''),
+      apiKey: String(decryptedData.api_key || decryptedData.apiKey || ''),
+      botToken: String(decryptedData.bot_token || ''),
+      username: String(decryptedData.username || ''),
+      password: String(decryptedData.password || ''),
+    },
+    env: { SALESFORCE_INSTANCE_URL: process.env.SALESFORCE_INSTANCE_URL, S3_TEST_BUCKET: process.env.S3_TEST_BUCKET },
+  }
+
+  const success = await testConnection(cred.integration_id as string, ctx)
+  if (success) {
+    await supabaseAdmin
+      .from(TABLES.credentials)
+      .update({ is_valid: true, last_tested_at: new Date().toISOString(), last_error: null })
+      .eq('id', cred.id)
+    return { success: true }
+  }
+
+  // Fallback test for inline-only connectors (Slack, OpenAI, Anthropic)
+  const inlineTest = await getCircuitBreaker(`integration-test:${String(cred.integration_id)}`).execute(
+    `integration-test:${String(cred.integration_id)}`,
+    async () => {
+      const ok = await testInline(cred.integration_id as string, ctx)
+      if (!ok) throw new Error('Integration credential test failed')
+      return true
+    },
+  ).catch(() => false)
+  if (inlineTest) {
+    await supabaseAdmin
+      .from(TABLES.credentials)
+      .update({ is_valid: true, last_tested_at: new Date().toISOString(), last_error: null })
+      .eq('id', cred.id)
+    return { success: true }
+  }
+
+  await supabaseAdmin
+    .from(TABLES.credentials)
+    .update({ is_valid: false, last_error: 'Connection test failed' })
+    .eq('id', cred.id)
+  return { success: false, error: 'Connection test failed' }
+}
+
+// ─── Inline handlers for Slack, OpenAI, Anthropic ───
+
+async function executeInline(
+  integrationKey: string,
+  operation: string,
+  ctx: ConnectorContext,
+  input: Record<string, unknown>,
+  decryptedData: Record<string, unknown>,
+): Promise<{ data: unknown; error?: string; code?: string; retryable?: boolean }> {
+  try {
+    if (integrationKey === 'slack' && operation === 'send_message') {
+      const token = ctx.auth.botToken || ctx.auth.accessToken
+      if (!token) return { data: null, error: 'Slack bot token not configured', code: 'MISSING_CREDENTIALS' }
+      const response = await fetchWithoutRedirects('https://slack.com/api/chat.postMessage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ channel: input.channel, text: input.text, blocks: input.blocks }),
+        signal: ctx.signal ?? AbortSignal.timeout(15000),
+      })
+      const data = await readBoundedJson(response) as Record<string, unknown>
+      if (!data.ok) return { data: null, error: 'Slack API error', code: 'SLACK_API_ERROR', retryable: response.status === 429 || response.status >= 500 }
+      return { data: { messageId: data.ts, channelId: data.channel, sent: true } }
+    }
+
+    if (integrationKey === 'openai' && operation === 'chat_completion') {
+      const token = ctx.auth.apiKey
+      if (!token) return { data: null, error: 'OpenAI API key not configured', code: 'MISSING_CREDENTIALS' }
+      const baseUrl = 'https://api.openai.com'
+      const response = await fetchWithoutRedirects(`${baseUrl}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ model: input.model || 'gpt-4o', messages: input.messages, temperature: input.temperature, max_tokens: input.max_tokens }),
+        signal: ctx.signal ?? AbortSignal.timeout(300000)
+      })
+      const data = await readBoundedJson(response) as Record<string, unknown>
+      if (!response.ok) {
+        const errMsg = (data.error as Record<string, unknown>)?.message || response.statusText
+        return { data: null, error: 'OpenAI API request failed', code: 'OPENAI_API_ERROR', retryable: response.status === 429 || response.status >= 500 }
+      }
+      const choice = (data.choices as unknown[])?.[0] as Record<string, unknown> | undefined
+      const msg = choice?.message as Record<string, unknown> | undefined
+      return { data: { text: msg?.content || '', usage: data.usage } }
+    }
+
+    if (integrationKey === 'anthropic' && operation === 'message') {
+      const token = ctx.auth.apiKey
+      if (!token) return { data: null, error: 'Anthropic API key not configured', code: 'MISSING_CREDENTIALS' }
+      const baseUrl = 'https://api.anthropic.com'
+      const response = await fetchWithoutRedirects(`${baseUrl}/v1/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': token, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: input.model || 'claude-sonnet-5-5', max_tokens: input.max_tokens || 2048, messages: input.messages }),
+        signal: ctx.signal ?? AbortSignal.timeout(300000)
+      })
+      const data = await readBoundedJson(response) as Record<string, unknown>
+      if (!response.ok) {
+        const errMsg = (data.error as Record<string, unknown>)?.message || response.statusText
+        return { data: null, error: 'Anthropic API request failed', code: 'ANTHROPIC_API_ERROR', retryable: response.status === 429 || response.status >= 500 }
+      }
+      const content = data.content as Array<Record<string, unknown>> || []
+      return { data: { text: content.map(c => c.text || '').join(''), usage: data.usage } }
+    }
+
+    return { data: null, error: `No implementation for ${integrationKey}.${operation}` }
+  } catch (err) {
+    return { data: null, error: err instanceof Error ? err.message : 'Operation failed', retryable: true }
+  }
+}
+
+async function testInline(
+  integrationKey: string,
+  ctx: ConnectorContext,
+): Promise<boolean> {
+  try {
+    if (integrationKey === 'slack') {
+      const token = ctx.auth.botToken || ctx.auth.accessToken
+      if (!token) return false
+      const r = await fetchWithoutRedirects('https://slack.com/api/auth.test', { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) })
+      const data = await readBoundedJson(r) as Record<string, unknown>
+      return !!data.ok
+    }
+    if (integrationKey === 'openai') {
+      if (!ctx.auth.apiKey) return false
+      const r = await fetchWithoutRedirects('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${ctx.auth.apiKey}` }, signal: AbortSignal.timeout(10000) })
+      return r.ok
+    }
+    if (integrationKey === 'anthropic') {
+      return !!ctx.auth.apiKey
+    }
+    return false
+  } catch {
+    return false
+  }
+}

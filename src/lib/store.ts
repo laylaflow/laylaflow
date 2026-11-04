@@ -1,0 +1,830 @@
+import { create } from 'zustand'
+import { AppPage, WorkflowDefinition, Execution, WorkflowSummary, ProjectSummary, DashboardStats, KnowledgeBaseItem, Credential, Integration, OrgMember, Organization } from './types'
+import { NodeExecution } from './types'
+import { api, fetchWithTimeout, setTokens, clearTokens } from './api-client'
+
+// ─── Types ──────────────────────────────────────────────
+
+interface UserState {
+  id: string
+  email: string
+  displayName: string
+  avatarUrl: string
+  role: string
+  orgId: string
+}
+
+interface AppState {
+  // Loading / initialisation
+  isInitialized: boolean
+  isLoading: boolean
+  initError: string | null
+
+  // Auth
+  isAuthenticated: boolean
+  user: UserState | null
+  org: Organization | null
+  members: OrgMember[]
+  login: (email: string, password: string) => Promise<boolean>
+  register: (email: string, password: string, orgName: string) => Promise<boolean>
+  logout: () => Promise<void>
+  restoreSession: () => Promise<void>
+
+  // Navigation (stays client-side, no backend needed)
+  currentPage: AppPage
+  currentPageParams: Record<string, string>
+  navigate: (page: AppPage, params?: Record<string, string>) => void
+  previousPages: { page: AppPage; params: Record<string, string> }[]
+  goBack: () => void
+
+  // Projects
+  projects: ProjectSummary[]
+  selectedProjectId: string | null
+  selectProject: (id: string) => void
+  fetchProjects: () => Promise<void>
+  createProject: (name: string, description?: string) => Promise<ProjectSummary | null>
+  updateProject: (id: string, updates: { name?: string; description?: string }) => Promise<boolean>
+  deleteProject: (id: string) => Promise<boolean>
+
+  // Workflows
+  workflows: WorkflowSummary[]
+  selectedWorkflowId: string | null
+  selectWorkflow: (id: string) => void
+  fetchWorkflows: (projectId?: string) => Promise<void>
+  createWorkflow: (projectId: string, name: string, description?: string) => Promise<WorkflowSummary | null>
+  updateWorkflow: (id: string, updates: { name?: string; description?: string; isActive?: boolean }) => Promise<boolean>
+
+  // Canvas (editor state stays local — only save hits the API)
+  workflowDefinition: WorkflowDefinition
+  selectedNodeId: string | null
+  isDirty: boolean
+  isSaving: boolean
+  setSelectedNode: (id: string | null) => void
+  updateNodeData: (nodeId: string, data: Record<string, unknown>) => void
+  addNode: (node: WorkflowDefinition['nodes'][0]) => void
+  removeNode: (nodeId: string) => void
+  addEdge: (edge: WorkflowDefinition['edges'][0]) => void
+  removeEdge: (edgeId: string) => void
+  setWorkflowDefinition: (def: WorkflowDefinition) => void
+  applyWorkflowDraft: (def: WorkflowDefinition) => void
+  saveWorkflow: () => Promise<boolean>
+  fetchWorkflowDefinition: (workflowId: string) => Promise<void>
+
+  // Executions
+  executions: Execution[]
+  selectedExecutionId: string | null
+  nodeExecutions: Record<string, NodeExecution[]>
+  selectExecution: (id: string) => void
+  runWorkflow: (workflowId: string, triggerData?: Record<string, unknown>) => Promise<boolean>
+  fetchExecutions: (workflowId?: string) => Promise<void>
+  fetchExecutionById: (executionId: string) => Promise<void>
+  fetchNodeExecutions: (executionId: string) => Promise<void>
+  workflowVersions: Record<string, Array<{ version: number; createdAt: string; createdBy: string | null; definition: WorkflowDefinition }>>
+  fetchWorkflowVersions: (workflowId: string) => Promise<void>
+
+  // Stats
+  stats: DashboardStats
+  fetchStats: () => Promise<void>
+
+  // Integrations (still loaded from the connector-sdk manifest — not user data)
+  integrations: Integration[]
+  fetchIntegrations: () => Promise<void>
+
+  // Credentials
+  credentials: Credential[]
+  fetchCredentials: (projectId?: string) => Promise<void>
+  addCredential: (params: { projectId: string; integrationId: string; name: string; authType: string; data: Record<string, unknown> }) => Promise<boolean>
+  removeCredential: (id: string) => Promise<boolean>
+  testCredential: (id: string) => Promise<boolean>
+
+  // Knowledge Base
+  knowledgeBaseItems: KnowledgeBaseItem[]
+  fetchKnowledgeBase: (projectId?: string) => Promise<void>
+  uploadDocument: (projectId: string, name: string, content: string) => Promise<boolean>
+  removeDocument: (id: string) => Promise<boolean>
+
+  // Sidebar
+  sidebarOpen: boolean
+  toggleSidebar: () => void
+
+  // Canvas bottom panel
+  canvasBottomPanelOpen: boolean
+  toggleCanvasBottomPanel: () => void
+}
+
+// ─── Helpers ────────────────────────────────────────────
+
+/** Map a raw Supabase workflow row to WorkflowSummary */
+function mapWorkflowRow(w: Record<string, unknown>): WorkflowSummary {
+  return {
+    id: w.id as string,
+    name: w.name as string,
+    description: (w.description as string) || '',
+    projectId: w.project_id as string,
+    isActive: Boolean(w.is_active),
+    isValid: Boolean(w.is_valid),
+    version: (w.version as number) || 1,
+    updatedAt: w.updated_at as string,
+  }
+}
+
+function mapExecutionRow(e: Record<string, unknown>): Execution {
+  return {
+    id: e.id as string,
+    workflowId: e.workflow_id as string,
+    triggeredBy: (e.triggered_by as string) || 'manual',
+    triggerData: (e.trigger_data as Record<string, unknown>) || {},
+    status: (e.status as Execution['status']) || 'pending',
+    context: (e.context as Record<string, unknown>) || {},
+    currentNodeId: e.current_node_id as string | null,
+    startedAt: e.started_at as string | null,
+    finishedAt: e.finished_at as string | null,
+    durationMs: e.duration_ms as number | null,
+    createdAt: e.created_at as string,
+  }
+}
+
+function mapCredentialRow(c: Record<string, unknown>): Credential {
+  return {
+    id: c.id as string,
+    projectId: c.project_id as string,
+    integrationId: c.integration_id as string,
+    name: c.name as string,
+    authType: c.auth_type as Credential['authType'],
+    isValid: Boolean(c.is_valid),
+    lastTestedAt: c.last_tested_at as string | null,
+    lastError: c.last_error as string | null,
+    createdAt: c.created_at as string,
+  }
+}
+
+function mapKbRow(kb: Record<string, unknown>): KnowledgeBaseItem {
+  return {
+    id: kb.id as string,
+    projectId: kb.project_id as string,
+    source: (kb.source as string) || '',
+    sourcePath: (kb.source_path as string) || '',
+    chunkIndex: (kb.chunk_index as number) || 0,
+    chunkCount: (kb.chunk_count as number) || 0,
+    content: (kb.content as string) || '',
+    status: (kb.status as KnowledgeBaseItem['status']) || 'processing',
+    createdAt: kb.created_at as string,
+  }
+}
+
+// ─── Empty Defaults ─────────────────────────────────────
+
+const EMPTY_WORKFLOW_DEF: WorkflowDefinition = { nodes: [], edges: [], variables: [] }
+const EMPTY_STATS: DashboardStats = {
+  totalWorkflows: 0, totalExecutions: 0, successRate: 100,
+  failuresToday: 0, activeWorkflows: 0, totalIntegrations: 0, executionVolume: [],
+}
+
+// ─── Store ──────────────────────────────────────────────
+
+export const useAppStore = create<AppState>((set, get) => ({
+  // Loading / init
+  isInitialized: false,
+  isLoading: false,
+  initError: null,
+
+  // Auth — starts unauthenticated
+  isAuthenticated: false,
+  user: null,
+  org: null,
+  members: [],
+
+  login: async (email, password) => {
+    set({ isLoading: true })
+    try {
+      const res = await fetchWithTimeout('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        set({ isLoading: false })
+        return false
+      }
+
+      const { session, user: authUser } = json.data
+      setTokens(session.access_token)
+
+      // Fetch user profile, org, members
+      await get().restoreSession()
+      set({ isLoading: false })
+      return true
+    } catch {
+      set({ isLoading: false })
+      return false
+    }
+  },
+
+  register: async (email, password, orgName) => {
+    set({ isLoading: true })
+    try {
+      const res = await fetchWithTimeout('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'register', email, password, orgName }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        set({ isLoading: false })
+        return false
+      }
+
+      const { session } = json.data
+      if (session?.access_token) {
+        setTokens(session.access_token)
+        await get().restoreSession()
+        set({ isLoading: false })
+        return get().isAuthenticated
+      }
+      // Supabase may require email confirmation. Do not navigate into the
+      // authenticated shell without a real session; keep the user on auth.
+      set({ isLoading: false, isInitialized: true, isAuthenticated: false, currentPage: 'login' })
+      return true
+    } catch {
+      set({ isLoading: false })
+      return false
+    }
+  },
+
+  logout: async () => {
+    try {
+      await fetchWithTimeout('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ action: 'logout' }),
+      })
+    } catch { /* local session still cleared below */ }
+    clearTokens()
+    set({
+      isAuthenticated: false,
+      user: null,
+      org: null,
+      members: [],
+      projects: [],
+      workflows: [],
+      executions: [],
+      nodeExecutions: {},
+      stats: EMPTY_STATS,
+      credentials: [],
+      knowledgeBaseItems: [],
+      currentPage: 'login',
+      isInitialized: true,
+    })
+  },
+
+  restoreSession: async () => {
+    let token = (await import('./api-client')).getAccessToken()
+    if (!token) {
+      try {
+        const refreshRes = await api.post<{ session?: { access_token?: string }}>('/api/auth', { action: 'refresh' })
+        if (refreshRes.success && refreshRes.data?.session?.access_token) {
+          setTokens(refreshRes.data.session.access_token)
+          token = refreshRes.data.session.access_token
+        }
+      } catch {
+        // No active server session. The store remains unauthenticated.
+      }
+    }
+    if (!token) {
+      set({ isInitialized: true, isAuthenticated: false })
+      return
+    }
+
+    set({ isLoading: true, initError: null })
+    try {
+      // Fetch profile
+      const profileRes = await api.get('/api/v1/profile')
+      if (!profileRes.success) throw new Error('Failed to fetch profile')
+      const profile = profileRes.data as Record<string, unknown>
+
+      // Build user state
+      const user: UserState = {
+        id: profile.id as string,
+        email: (profile.email as string) || '',
+        displayName: (profile.display_name as string) || profile.email as string,
+        avatarUrl: (profile.avatar_url as string) || '',
+        role: (profile.role as string) || 'member',
+        orgId: (profile.org_id as string) || '',
+      }
+
+      // Fetch org
+      const orgRes = await api.get(`/api/v1/organizations/${user.orgId}`)
+      const org = orgRes.success ? (orgRes.data as Organization) : null
+
+      // Fetch members in parallel with data
+      const membersRes = await api.get<{ data: OrgMember[] }>('/api/v1/organizations/members?pageSize=100')
+      const members = (membersRes.success && membersRes.data ? membersRes.data.data : []) as OrgMember[]
+
+      set({
+        isAuthenticated: true,
+        user,
+        org,
+        members,
+        isInitialized: true,
+        isLoading: false,
+        initError: null,
+      })
+
+      // Fire-and-forget data loading
+      get().fetchProjects()
+      get().fetchStats()
+      get().fetchIntegrations()
+    } catch (err) {
+      clearTokens()
+      set({
+        isInitialized: true,
+        isAuthenticated: false,
+        user: null,
+        isLoading: false,
+        initError: err instanceof Error ? err.message : 'Session restore failed',
+      })
+    }
+  },
+
+  // Navigation (unchanged — pure client-side)
+  currentPage: 'login',
+  currentPageParams: {},
+  previousPages: [],
+  navigate: (page, params = {}) => {
+    const { currentPage, currentPageParams, previousPages } = get()
+    set({
+      previousPages: [...previousPages.slice(-10), { page: currentPage, params: currentPageParams }],
+      currentPage: page,
+      currentPageParams: params,
+    })
+  },
+  goBack: () => {
+    const { previousPages } = get()
+    if (previousPages.length > 0) {
+      const last = previousPages[previousPages.length - 1]
+      set({
+        previousPages: previousPages.slice(0, -1),
+        currentPage: last.page,
+        currentPageParams: last.params,
+      })
+    }
+  },
+
+  // Projects
+  projects: [],
+  selectedProjectId: null,
+  selectProject: (id) => {
+    const project = get().projects.find((p) => p.id === id)
+    if (!project) return
+    set({ selectedProjectId: id, selectedWorkflowId: null, workflowDefinition: EMPTY_WORKFLOW_DEF })
+    get().fetchWorkflows(id)
+    get().fetchCredentials(id)
+    get().fetchKnowledgeBase(id)
+  },
+  fetchProjects: async () => {
+    try {
+      const res = await api.get<{ data: ProjectSummary[] }>('/api/v1/projects?pageSize=100')
+      if (res.success && res.data) {
+        const projects = res.data.data || []
+        const currentId = get().selectedProjectId
+        const selectedProjectId = currentId && projects.some((p) => p.id === currentId)
+          ? currentId
+          : projects[0]?.id ?? null
+        set({ projects, selectedProjectId })
+        if (selectedProjectId) {
+          await Promise.all([get().fetchWorkflows(selectedProjectId), get().fetchCredentials(selectedProjectId), get().fetchKnowledgeBase(selectedProjectId)])
+        } else {
+          set({ workflows: [], credentials: [], knowledgeBaseItems: [], selectedWorkflowId: null, workflowDefinition: EMPTY_WORKFLOW_DEF })
+        }
+      }
+    } catch {
+      set({ initError: 'Failed to load projects' })
+    }
+  },
+
+  createProject: async (name, description = '') => {
+    try {
+      const res = await api.post<ProjectSummary>('/api/v1/projects', { name, description })
+      if (!res.success || !res.data) return null
+      const project = res.data
+      set((state) => ({ projects: [project, ...state.projects], selectedProjectId: project.id, workflows: [], credentials: [], knowledgeBaseItems: [], selectedWorkflowId: null, workflowDefinition: EMPTY_WORKFLOW_DEF }))
+      return project
+    } catch {
+      return null
+    }
+  },
+
+  updateProject: async (id, updates) => {
+    try {
+      const res = await api.put<ProjectSummary>(`/api/v1/projects/${id}`, updates)
+      if (!res.success || !res.data) return false
+      set((state) => ({ projects: state.projects.map((p) => p.id === id ? { ...p, ...res.data } : p) }))
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  deleteProject: async (id) => {
+    try {
+      const res = await api.delete(`/api/v1/projects/${id}`)
+      if (!res.success) return false
+      const remaining = get().projects.filter((p) => p.id !== id)
+      const nextId = remaining[0]?.id ?? null
+      set({ projects: remaining, selectedProjectId: nextId, workflows: [], credentials: [], knowledgeBaseItems: [], selectedWorkflowId: null, workflowDefinition: EMPTY_WORKFLOW_DEF })
+      if (nextId) {
+        await Promise.all([get().fetchWorkflows(nextId), get().fetchCredentials(nextId), get().fetchKnowledgeBase(nextId)])
+      }
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  // Workflows
+  workflows: [],
+  selectedWorkflowId: null,
+  selectWorkflow: (id) => {
+    const workflow = get().workflows.find((item) => item.id === id)
+    if (!workflow) return
+    set({ selectedWorkflowId: id })
+    get().fetchWorkflowDefinition(id)
+    get().fetchExecutions(id)
+    get().fetchWorkflowVersions(id)
+  },
+  fetchWorkflows: async (projectId) => {
+    try {
+      const pid = projectId || get().selectedProjectId
+      const query = pid ? `?projectId=${pid}` : ''
+      const res = await api.get<{ data: Record<string, unknown>[] }>(`/api/v1/workflows${query}`)
+      if (res.success && res.data) {
+        set({ workflows: (res.data.data || []).map(mapWorkflowRow) })
+      }
+    } catch { /* non-critical */ }
+  },
+  createWorkflow: async (projectId, name, description = '') => {
+    try {
+      const res = await api.post<Record<string, unknown>>('/api/v1/workflows', { projectId, name, description })
+      if (!res.success || !res.data) return null
+      const workflow = mapWorkflowRow(res.data)
+      set((state) => ({ workflows: [workflow, ...state.workflows], selectedWorkflowId: workflow.id, workflowDefinition: EMPTY_WORKFLOW_DEF, isDirty: false }))
+      return workflow
+    } catch {
+      return null
+    }
+  },
+  updateWorkflow: async (id, updates) => {
+    try {
+      const res = await api.put<Record<string, unknown>>(`/api/v1/workflows/${id}`, updates)
+      if (!res.success || !res.data) return false
+      const workflow = mapWorkflowRow(res.data)
+      set((state) => ({ workflows: state.workflows.map((item) => item.id === id ? { ...item, ...workflow } : item) }))
+      return true
+    } catch {
+      return false
+    }
+  },
+
+
+  // Canvas — editor state stays local, only save() hits the API
+  workflowDefinition: EMPTY_WORKFLOW_DEF,
+  selectedNodeId: null,
+  isDirty: false,
+  isSaving: false,
+  setSelectedNode: (id) => set({ selectedNodeId: id }),
+  updateNodeData: (nodeId, data) => {
+    const { workflowDefinition } = get()
+    const nodes = workflowDefinition.nodes.map(n =>
+      n.id === nodeId ? { ...n, data: { ...n.data, ...data } } : n
+    )
+    set({ workflowDefinition: { ...workflowDefinition, nodes }, isDirty: true })
+  },
+  addNode: (node) => {
+    const { workflowDefinition } = get()
+    set({
+      workflowDefinition: { ...workflowDefinition, nodes: [...workflowDefinition.nodes, node] },
+      isDirty: true,
+    })
+  },
+  removeNode: (nodeId) => {
+    const { workflowDefinition, selectedNodeId } = get()
+    set({
+      workflowDefinition: {
+        ...workflowDefinition,
+        nodes: workflowDefinition.nodes.filter(n => n.id !== nodeId),
+        edges: workflowDefinition.edges.filter(e => e.source !== nodeId && e.target !== nodeId),
+      },
+      isDirty: true,
+      selectedNodeId: selectedNodeId === nodeId ? null : selectedNodeId,
+    })
+  },
+  addEdge: (edge) => {
+    const { workflowDefinition } = get()
+    set({
+      workflowDefinition: { ...workflowDefinition, edges: [...workflowDefinition.edges, edge] },
+      isDirty: true,
+    })
+  },
+  removeEdge: (edgeId) => {
+    const { workflowDefinition } = get()
+    set({
+      workflowDefinition: { ...workflowDefinition, edges: workflowDefinition.edges.filter(e => e.id !== edgeId) },
+      isDirty: true,
+    })
+  },
+  setWorkflowDefinition: (def) => set({ workflowDefinition: def, isDirty: false }),
+  applyWorkflowDraft: (def) => set({ workflowDefinition: def, selectedNodeId: null, isDirty: true }),
+
+  saveWorkflow: async () => {
+    const { selectedWorkflowId, workflowDefinition } = get()
+    if (!selectedWorkflowId) return false
+    // Keep the exact immutable draft reference submitted to the API. If the
+    // user edits the canvas while the request is in flight, those newer edits
+    // must remain dirty after the older snapshot has been saved.
+    const submittedDefinition = workflowDefinition
+    set({ isSaving: true })
+    try {
+      const res = await api.put(`/api/v1/workflows/${selectedWorkflowId}`, {
+        definition: submittedDefinition,
+      })
+      if (!res.success) {
+        set({ isSaving: false })
+        return false
+      }
+      set((state) => ({
+        isSaving: false,
+        isDirty: state.selectedWorkflowId === selectedWorkflowId &&
+          state.workflowDefinition === submittedDefinition ? false : state.isDirty,
+      }))
+      return true
+    } catch {
+      // A failed save must never clear the dirty indicator.
+      set({ isSaving: false })
+      return false
+    }
+  },
+
+  fetchWorkflowDefinition: async (workflowId) => {
+    try {
+      const res = await api.get<Record<string, unknown>>(`/api/v1/workflows/${workflowId}`)
+      if (res.success && res.data) {
+        const raw = res.data as Record<string, unknown>
+        const def = raw.definition as WorkflowDefinition || EMPTY_WORKFLOW_DEF
+        set({ workflowDefinition: def, isDirty: false })
+      }
+    } catch { /* non-critical */ }
+  },
+
+  // Executions
+  executions: [],
+  selectedExecutionId: null,
+  nodeExecutions: {},
+  workflowVersions: {},
+  fetchWorkflowVersions: async (workflowId) => {
+    try {
+      const res = await api.get<{ data: Record<string, unknown>[] }>(`/api/v1/workflows/${workflowId}/versions?pageSize=100`)
+      if (res.success && res.data) {
+        const versions = (res.data.data || []).map((row) => ({
+          version: Number(row.version),
+          createdAt: String(row.created_at || ''),
+          createdBy: row.created_by ? String(row.created_by) : null,
+          definition: (row.definition as WorkflowDefinition) || EMPTY_WORKFLOW_DEF,
+        }))
+        set((state) => ({ workflowVersions: { ...state.workflowVersions, [workflowId]: versions } }))
+      }
+    } catch { /* non-critical */ }
+  },
+  selectExecution: (id) => set({ selectedExecutionId: id }),
+
+  fetchExecutions: async (workflowId) => {
+    try {
+      const query = workflowId ? `?workflowId=${workflowId}` : ''
+      const res = await api.get<{ data: Record<string, unknown>[] }>(`/api/v1/executions${query}`)
+      if (res.success && res.data) {
+        set({ executions: (res.data.data || []).map(mapExecutionRow) })
+      }
+    } catch { /* non-critical */ }
+  },
+
+  fetchExecutionById: async (executionId) => {
+    try {
+      const res = await api.get<Record<string, unknown>>(`/api/v1/executions/${encodeURIComponent(executionId)}`)
+      if (res.success && res.data) {
+        const refreshed = mapExecutionRow(res.data)
+        set((state) => {
+          const existingIndex = state.executions.findIndex((item) => item.id === executionId)
+          if (existingIndex < 0) return { executions: [...state.executions, refreshed] }
+          const executions = [...state.executions]
+          executions[existingIndex] = { ...executions[existingIndex], ...refreshed, workflow: executions[existingIndex].workflow }
+          return { executions }
+        })
+      }
+    } catch { /* transient refresh failures are retried by the detail page */ }
+  },
+
+  fetchNodeExecutions: async (executionId) => {
+    try {
+      const res = await api.get<{ data: Record<string, unknown>[] }>(`/api/v1/executions/${encodeURIComponent(executionId)}/logs?limit=200`)
+      if (res.success && res.data) {
+        const mapped: NodeExecution[] = (res.data.data || []).map((row) => ({
+          id: String(row.id || ''),
+          executionId: String(row.execution_id || executionId),
+          nodeId: String(row.node_id || ''),
+          nodeType: String(row.node_type || 'action') as NodeExecution['nodeType'],
+          integrationId: row.integration_id == null ? null : String(row.integration_id),
+          status: String(row.status || 'pending') as NodeExecution['status'],
+          input: (row.input && typeof row.input === 'object' ? row.input : {}) as Record<string, unknown>,
+          output: (row.output && typeof row.output === 'object' ? row.output : {}) as Record<string, unknown>,
+          error: (row.error && typeof row.error === 'object' ? row.error : null) as NodeExecution['error'],
+          startedAt: row.started_at == null ? null : String(row.started_at),
+          finishedAt: row.finished_at == null ? null : String(row.finished_at),
+          durationMs: row.duration_ms == null ? null : Number(row.duration_ms),
+          retryCount: Number(row.retry_count || 0),
+          maxRetries: Number(row.max_retries || 0),
+        }))
+        set((state) => ({ nodeExecutions: { ...state.nodeExecutions, [executionId]: mapped } }))
+      }
+    } catch { /* transient refresh failures are retried by the detail page */ }
+  },
+
+  runWorkflow: async (workflowId, triggerData = {}) => {
+    try {
+      const res = await api.post<{ executionId: string }>(`/api/v1/workflows/${workflowId}/execute`, {
+        triggerType: 'manual',
+        triggerData,
+      })
+      if (res.success && res.data) {
+        // Poll for status after a short delay
+        const execId = res.data.executionId
+        // Add a pending execution to the list optimistically
+        const newExec: Execution = {
+          id: execId,
+          workflowId,
+          triggeredBy: 'manual',
+          triggerData,
+          status: 'pending',
+          context: {},
+          currentNodeId: null,
+          startedAt: new Date().toISOString(),
+          finishedAt: null,
+          durationMs: null,
+          createdAt: new Date().toISOString(),
+        }
+        set((state) => ({ executions: [newExec, ...state.executions] }))
+
+        // Refresh executions after a delay to pick up status changes
+        setTimeout(() => get().fetchExecutions(), 5000)
+        return true
+      }
+      return false
+    } catch {
+      return false
+    }
+  },
+
+  // Stats
+  stats: EMPTY_STATS,
+  fetchStats: async () => {
+    try {
+      const res = await api.get<DashboardStats>('/api/v1/stats')
+      if (res.success && res.data) {
+        set({ stats: res.data as DashboardStats })
+      }
+    } catch { /* non-critical */ }
+  },
+
+  // Integrations (loaded from the connector-sdk manifest)
+  integrations: [],
+  fetchIntegrations: async () => {
+    try {
+      const res = await api.get<Integration[]>('/api/v1/integrations')
+      if (res.success && res.data) {
+        set({ integrations: res.data })
+      }
+    } catch { /* non-critical */ }
+  },
+
+  // Credentials
+  credentials: [],
+  fetchCredentials: async (projectId) => {
+    try {
+      const pid = projectId || get().selectedProjectId
+      const query = pid ? `?projectId=${pid}` : ''
+      const res = await api.get<{ data: Record<string, unknown>[] }>(`/api/v1/credentials${query}${query ? '&' : '?'}pageSize=100`)
+      if (res.success && res.data) {
+        set({ credentials: (res.data.data || []).map(mapCredentialRow) })
+      }
+    } catch { /* non-critical */ }
+  },
+  addCredential: async (params) => {
+    try {
+      const res = await api.post<Record<string, unknown>>('/api/v1/credentials', {
+        projectId: params.projectId,
+        integrationId: params.integrationId,
+        name: params.name,
+        authType: params.authType,
+        data: params.data,
+      })
+      if (res.success && res.data) {
+        const newCred = mapCredentialRow(res.data as Record<string, unknown>)
+        set((state) => ({ credentials: [newCred, ...state.credentials] }))
+        return true
+      }
+      return false
+    } catch {
+      return false
+    }
+  },
+  removeCredential: async (id) => {
+    try {
+      const res = await api.delete(`/api/v1/credentials/${id}`)
+      if (res.success) {
+        set((state) => ({ credentials: state.credentials.filter(c => c.id !== id) }))
+        return true
+      }
+      return false
+    } catch {
+      return false
+    }
+  },
+  testCredential: async (id) => {
+    try {
+      const res = await api.post<{ valid: boolean; error?: string }>(`/api/v1/credentials/${id}/test`)
+      if (res.success && res.data?.valid) {
+        set((state) => ({
+          credentials: state.credentials.map(c => c.id === id ? { ...c, isValid: true, lastTestedAt: new Date().toISOString(), lastError: null } : c),
+        }))
+        return true
+      }
+      if (res.success && res.data && !res.data.valid) {
+        set((state) => ({ credentials: state.credentials.map(c => c.id === id ? { ...c, isValid: false, lastTestedAt: new Date().toISOString(), lastError: res.data?.error || 'Credential test failed' } : c) }))
+      }
+      return false
+    } catch {
+      return false
+    }
+  },
+
+  // Knowledge Base
+  knowledgeBaseItems: [],
+  fetchKnowledgeBase: async (projectId) => {
+    try {
+      const pid = projectId || get().selectedProjectId
+      const query = pid ? `?projectId=${pid}` : ''
+      const res = await api.get<{ data: Record<string, unknown>[] }>(`/api/v1/knowledge-base${query}${query ? '&' : '?'}pageSize=100`)
+      if (res.success && res.data) {
+        set({ knowledgeBaseItems: (res.data.data || []).map(mapKbRow) })
+      }
+    } catch { /* non-critical */ }
+  },
+  uploadDocument: async (projectId, name, content) => {
+    try {
+      const res = await api.post<Record<string, unknown>>('/api/v1/knowledge-base', {
+        projectId,
+        source: 'upload',
+        sourcePath: name,
+        content,
+        chunkIndex: 0,
+        chunkCount: 0,
+      })
+      if (res.success && res.data) {
+        const rows = Array.isArray(res.data) ? res.data : [res.data]
+        const newItems = rows.map((row) => mapKbRow(row as Record<string, unknown>))
+        set((state) => ({ knowledgeBaseItems: [...newItems, ...state.knowledgeBaseItems] }))
+        return newItems.length > 0
+      }
+      return false
+    } catch {
+      return false
+    }
+  },
+  removeDocument: async (id) => {
+    try {
+      const res = await api.delete(`/api/v1/knowledge-base/${id}`)
+      if (res.success) {
+        set((state) => ({ knowledgeBaseItems: state.knowledgeBaseItems.filter(kb => kb.id !== id) }))
+        return true
+      }
+      return false
+    } catch {
+      return false
+    }
+  },
+
+  // Sidebar
+  sidebarOpen: true,
+  toggleSidebar: () => set({ sidebarOpen: !get().sidebarOpen }),
+
+  // Canvas bottom panel
+  canvasBottomPanelOpen: false,
+  toggleCanvasBottomPanel: () => set({ canvasBottomPanelOpen: !get().canvasBottomPanelOpen }),
+}))
+
+// ─── Session expiry listener ───────────────────────────
+if (typeof window !== 'undefined') {
+  window.addEventListener('auth:session-expired', () => {
+    useAppStore.getState().logout()
+  })
+}

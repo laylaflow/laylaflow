@@ -1,0 +1,389 @@
+'use client'
+
+import { Fragment, memo } from 'react'
+import { Handle, Position, type NodeProps } from '@xyflow/react'
+import { type NodeType } from '@/lib/types'
+import { getNodeTypeConfig } from '@/lib/node-config'
+import {
+  Zap,
+  ArrowRight,
+  GitBranch,
+  Brain,
+  Wand2,
+  Code,
+  Repeat,
+  Timer,
+  Merge,
+  Hourglass,
+  Webhook,
+  Clock,
+  Play,
+  Globe,
+  Mail,
+  MessageSquare,
+  Database,
+  FileEdit,
+  Bot,
+  Sparkles,
+  Search,
+  Braces,
+  Puzzle,
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+type CustomNodeData = {
+  label?: string
+  [key: string]: unknown
+}
+
+const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  Zap,
+  Webhook,
+  Clock,
+  Play,
+  ArrowRight,
+  Globe,
+  Mail,
+  MessageSquare,
+  Database,
+  FileEdit,
+  Brain,
+  Bot,
+  Sparkles,
+  Search,
+  GitBranch,
+  Repeat,
+  Merge,
+  Timer,
+  Wand2,
+  Code,
+  Braces,
+  Hourglass,
+  Variable: Puzzle,
+}
+
+function NodeIcon({ name, className, style }: { name: string; className: string; style?: React.CSSProperties }) {
+  const Comp = ICON_MAP[name] || Puzzle
+  return <Comp className={className} style={style} />
+}
+
+function getNodeIconName(nodeType: string, iconHint?: string): string {
+  switch (nodeType) {
+    case 'trigger': return 'Zap'
+    case 'webhook_trigger': return 'Webhook'
+    case 'manual_trigger': return 'Play'
+    case 'http_request': return 'Globe'
+    case 'gmail_send': return 'Mail'
+    case 'slack_message': return 'MessageSquare'
+    case 'openai_completion': return 'Brain'
+    case 'rag_query': return 'Search'
+    case 'set_variable': return 'Variable'
+    case 'action': return 'ArrowRight'
+    case 'condition': return 'GitBranch'
+    case 'ai_agent': return 'Brain'
+    case 'transform': return 'Wand2'
+    case 'code': return 'Code'
+    case 'loop': return 'Repeat'
+    case 'wait': return 'Timer'
+    case 'merge': return 'Merge'
+    case 'router': return 'GitBranch'
+    case 'iterator': return 'Repeat'
+    case 'aggregator': return 'Merge'
+    case 'formula': return 'Braces'
+    case 'mapper': return 'Wand2'
+    case 'human_approval': return 'Hourglass'
+    case 'custom_connector': return 'Puzzle'
+    case 'sub_workflow': return 'Puzzle'
+    case 'delay': return 'Hourglass'
+    default: return iconHint || 'Puzzle'
+  }
+}
+
+function getNodePreview(nodeType: string, data: CustomNodeData): string {
+  switch (nodeType) {
+    case 'trigger':
+    case 'webhook_trigger':
+    case 'manual_trigger': {
+      const method = (data.method as string) || ''
+      const path = (data.path as string) || ''
+      const cron = (data.cron as string) || ''
+      if (path) return `${method} ${path}`
+      if (cron) return `Cron: ${cron}`
+      return nodeType === 'manual_trigger' ? 'Manual start' : 'Webhook endpoint'
+    }
+    case 'action':
+    case 'http_request':
+    case 'gmail_send':
+    case 'slack_message': {
+      if (nodeType === 'gmail_send') return `To: ${String(data.to || 'recipient')}`
+      if (nodeType === 'slack_message') return `#${String(data.channel || 'channel')}`
+      if (nodeType === 'http_request') return `${String(data.method || 'GET')} ${String(data.url || 'URL not set')}`
+      const channel = (data.channel as string) || ''
+      const query = (data.query as string) || ''
+      const table = (data.table as string) || ''
+      if (channel) return `#${channel}`
+      if (query) return query.length > 30 ? query.slice(0, 30) + '…' : query
+      if (table) return `Table: ${table}`
+      return 'HTTP Request'
+    }
+    case 'condition': {
+      const condition = (data.condition as string) || ''
+      if (!condition) return 'No condition set'
+      return condition.length > 35 ? condition.slice(0, 35) + '…' : condition
+    }
+    case 'ai_agent':
+    case 'openai_completion':
+    case 'rag_query': {
+      if (nodeType === 'rag_query') return String(data.query || 'Query not set')
+      const model = (data.model as string) || ''
+      return model || 'No model selected'
+    }
+    case 'transform':
+    case 'set_variable': {
+      const varName = (data.variableName as string) || ''
+      const expr = (data.expression as string) || ''
+      if (varName) return `Set: ${varName}`
+      if (expr) return expr.length > 30 ? expr.slice(0, 30) + '…' : expr
+      return 'Transform'
+    }
+    case 'code': {
+      const lang = (data.language as string) || 'js'
+      return lang.toUpperCase()
+    }
+    case 'loop': {
+      const items = (data.items as string) || ''
+      const conc = data.concurrency as number
+      if (items) return `Over: ${items.length > 25 ? items.slice(0, 25) + '…' : items}`
+      return conc > 1 ? `Concurrent (${conc})` : 'Sequential'
+    }
+    case 'wait':
+    case 'delay': {
+      const dur = data.duration ?? data.seconds
+      const unit = (data.unit as string) || 'ms'
+      if (nodeType === 'delay') return `${dur}s delay`
+      return `${dur}${unit}`
+    }
+    case 'router': return (data.routes as string) ? `Routes: ${String(data.routes).slice(0, 24)}` : 'Multi-route'
+    case 'iterator': return (data.items as string) ? `Items: ${String(data.items).slice(0, 24)}` : 'Iterate items'
+    case 'aggregator': return `Group: ${String(data.groupBy || 'none')}`
+    case 'formula': return String(data.expression || 'Formula')
+    case 'mapper': return String(data.mapping || 'Field mapping')
+    case 'human_approval': return String(data.approvers || 'Human approval')
+    case 'custom_connector': return String(data.operation || data.connectorKey || 'Custom connector')
+    case 'sub_workflow': return String(data.workflowId || 'Select workflow')
+    case 'merge': {
+      const mode = (data.mode as string) || 'append'
+      return `Mode: ${mode}`
+    }
+    default:
+      return ''
+  }
+}
+
+function BaseCustomNode({ data, selected, type }: NodeProps & { type: string }) {
+  const config = getNodeTypeConfig(type)
+  const color = config?.color || '#6b7280'
+  const label = (data.label as string) || config?.label || 'Unknown Node'
+  const preview = getNodePreview(type, data as CustomNodeData)
+  const iconName = getNodeIconName(type, config?.icon)
+
+  const isCondition = type === 'condition'
+  const isRouter = type === 'router'
+  const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
+  const isMerge = type === 'merge'
+
+  return (
+    <div
+      className={cn(
+        'relative min-w-[180px] max-w-[220px] rounded-lg border border-slate-200 bg-white shadow-sm transition-shadow',
+        'hover:shadow-md',
+        selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
+      )}
+    >
+      {/* Colored left border */}
+      <div
+        className="absolute left-0 top-0 bottom-0 w-1 rounded-l-lg"
+        style={{ backgroundColor: color }}
+      />
+
+      {/* Input handles */}
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="target-1"
+        className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors"
+      />
+      {isMerge && (
+        <Handle
+          type="target"
+          position={Position.Left}
+          id="target-2"
+          style={{ top: '75%' }}
+          className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors"
+        />
+      )}
+
+      {/* Node content */}
+      <div className="pl-4 pr-3 py-2.5">
+        {/* Header */}
+        <div className="flex items-center gap-2 mb-1">
+          <div
+            className="flex items-center justify-center w-6 h-6 rounded-md"
+            style={{ backgroundColor: `${color}15` }}
+          >
+            <NodeIcon name={iconName} className="w-3.5 h-3.5" style={{ color }} />
+          </div>
+          <span className="text-xs font-semibold text-slate-800 truncate flex-1">
+            {label}
+          </span>
+        </div>
+
+        {/* Preview body */}
+        {preview && (
+          <div className="text-[10px] text-slate-500 truncate mt-0.5 pl-8">
+            {preview}
+          </div>
+        )}
+      </div>
+
+      {/* Output handles */}
+      {!isCondition && !isRouter && <Handle
+        type="source"
+        position={Position.Right}
+        id="source-1"
+        className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors"
+      />}
+      {isRouter && routerRoutes.map((route, index) => (
+        <Fragment key={route}>
+          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors" />
+          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
+        </Fragment>
+      ))}
+      {isCondition && (
+        <>
+          <div
+            className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
+            style={{ top: 'calc(50% - 12px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+          >
+            true
+          </div>
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="true"
+            style={{ top: '50%' }}
+            className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors"
+          />
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="false"
+            style={{ top: '75%' }}
+            className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors"
+          />
+          <div
+            className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
+            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+          >
+            false
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+const TriggerNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="trigger" />
+))
+TriggerNode.displayName = 'TriggerNode'
+
+const ActionNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="action" />
+))
+ActionNode.displayName = 'ActionNode'
+
+const ConditionNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="condition" />
+))
+ConditionNode.displayName = 'ConditionNode'
+
+const AIAgentNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="ai_agent" />
+))
+AIAgentNode.displayName = 'AIAgentNode'
+
+const TransformNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="transform" />
+))
+TransformNode.displayName = 'TransformNode'
+
+const CodeNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="code" />
+))
+CodeNode.displayName = 'CodeNode'
+
+const LoopNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="loop" />
+))
+LoopNode.displayName = 'LoopNode'
+
+const WaitNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="wait" />
+))
+WaitNode.displayName = 'WaitNode'
+
+const MergeNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="merge" />
+))
+MergeNode.displayName = 'MergeNode'
+
+const DelayNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="delay" />
+))
+DelayNode.displayName = 'DelayNode'
+const RouterNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="router" />)
+const IteratorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="iterator" />)
+const AggregatorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="aggregator" />)
+const FormulaNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="formula" />)
+const MapperNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mapper" />)
+const HumanApprovalNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="human_approval" />)
+const CustomConnectorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="custom_connector" />)
+const SubWorkflowNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="sub_workflow" />)
+const WebhookTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="webhook_trigger" />)
+const ManualTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="manual_trigger" />)
+const HttpRequestNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="http_request" />)
+const GmailSendNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="gmail_send" />)
+const SlackMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="slack_message" />)
+const OpenAICompletionNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="openai_completion" />)
+const RagQueryNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="rag_query" />)
+const SetVariableNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="set_variable" />)
+
+export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
+  trigger: TriggerNode,
+  action: ActionNode,
+  condition: ConditionNode,
+  ai_agent: AIAgentNode,
+  transform: TransformNode,
+  set_variable: SetVariableNode,
+  code: CodeNode,
+  loop: LoopNode,
+  wait: WaitNode,
+  merge: MergeNode,
+  delay: DelayNode,
+  http_request: HttpRequestNode,
+  sub_workflow: SubWorkflowNode,
+  webhook_trigger: WebhookTriggerNode,
+  manual_trigger: ManualTriggerNode,
+  slack_message: SlackMessageNode,
+  openai_completion: OpenAICompletionNode,
+  rag_query: RagQueryNode,
+  gmail_send: GmailSendNode,
+  router: RouterNode,
+  iterator: IteratorNode,
+  aggregator: AggregatorNode,
+  formula: FormulaNode,
+  mapper: MapperNode,
+  human_approval: HumanApprovalNode,
+  custom_connector: CustomConnectorNode,
+}

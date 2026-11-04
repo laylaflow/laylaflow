@@ -1,0 +1,437 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { getClientIp } from '@/lib/client-ip'
+import { createHash } from 'node:crypto'
+import { requiredApiTokenScope, tokenHasScope } from '@/lib/api-token-scopes'
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyResult } from 'jose'
+import logger from '@/lib/logger'
+import { supabaseAdmin, TABLES, type TableName } from './db'
+import { checkUserRateLimit } from '@/services/rate-limiter'
+import { writeAuditLog } from '@/services/audit-log'
+import { PaginationSchema } from '@/lib/validations'
+
+// ─── Types ───────────────────────────────────────────────
+
+export type HandlerFn = (req: NextRequest, ctx: AuthContext, params: Record<string, string>) => Promise<NextResponse>
+
+export interface RouteConfig {
+  GET?: HandlerFn
+  POST?: HandlerFn
+  PUT?: HandlerFn
+  PATCH?: HandlerFn
+  DELETE?: HandlerFn
+}
+
+export interface AuthContext {
+  userId: string
+  orgId: string
+  email: string
+  role: string
+  apiTokenId?: string
+  apiTokenScopes?: string[]
+}
+
+// ─── Safe Single (C1 fix) ───────────────────────────────
+
+/**
+ * Wrapper around Supabase `.single()` that returns `null` instead of
+ * throwing/crashing when zero rows match (Postgres error PGRST116).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type SingleQuery = any
+
+export async function safeSingle<T = Record<string, unknown>>(
+  query: SingleQuery,
+): Promise<{ data: T | null; error: Error | null }> {
+  const result = await query.maybeSingle()
+  if (result.error && (result.error as Record<string, unknown>).code === 'PGRST116') {
+    return { data: null, error: null }
+  }
+  return result as { data: T | null; error: Error | null }
+}
+
+// ─── JWKS ────────────────────────────────────────────────
+
+const jwkCache = new Map<string, { jwks: ReturnType<typeof createRemoteJWKSet>; url: string }>()
+
+function getJWKS(): ReturnType<typeof createRemoteJWKSet> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
+  const jwksUrl = `${supabaseUrl}/auth/v1/jwks.json`
+
+  const cached = jwkCache.get(jwksUrl)
+  if (cached) return cached.jwks
+
+  const jwks = createRemoteJWKSet(new URL(jwksUrl), {
+    cacheMaxAge: 300,
+  })
+  jwkCache.set(jwksUrl, { jwks, url: jwksUrl })
+  return jwks
+}
+
+// ─── Auth ────────────────────────────────────────────────
+
+async function verifyToken(token: string): Promise<AuthContext> {
+  const jwks = getJWKS()
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
+  const { payload } = await jwtVerify(token, jwks, {
+    issuer: `${supabaseUrl.replace(/\/$/, '')}/auth/v1`,
+    audience: 'authenticated',
+  })
+
+  const userId = payload.sub as string
+  if (!userId) throw new Error('Invalid token: missing sub')
+
+  const { data: profile, error: profileError } = await safeSingle(
+    supabaseAdmin
+      .from(TABLES.profiles)
+      .select('org_id, email')
+      .eq('id', userId),
+  )
+  if (profileError) throw profileError
+  const profileOrgId = (profile as Record<string, unknown> | null)?.org_id as string | undefined
+  if (!profileOrgId) throw new Error('User has no organization')
+
+  const { data: membership, error: membershipError } = await safeSingle(
+    supabaseAdmin
+      .from(TABLES.organization_members)
+      .select('org_id, role, status, email')
+      .eq('user_id', userId)
+      .eq('org_id', profileOrgId)
+      .eq('status', 'active'),
+  )
+
+  if (membershipError) throw membershipError
+  if (!membership) throw new Error('User is not an active organization member')
+
+  // Authorization is derived from live membership data, never JWT
+  // app_metadata. JWT claims can remain stale after role changes/removal.
+  const orgId = String(membership.org_id)
+  const role = String(membership.role || 'member')
+  const email = String((payload.email as string | undefined) || membership.email || (profile as Record<string, unknown> | null)?.email || '')
+
+  if (!orgId || !email) throw new Error('Invalid authenticated organization membership')
+
+  return { userId, orgId, email, role }
+}
+
+async function verifyApiToken(rawToken: string): Promise<AuthContext> {
+  if (!/^fp_live_[A-Za-z0-9_-]{40,}$/.test(rawToken)) throw new Error('Invalid API token')
+  const tokenHash = createHash('sha256').update(rawToken).digest('hex')
+  const { data: tokenRow, error: tokenError } = await safeSingle<Record<string, unknown>>(
+    supabaseAdmin.from(TABLES.api_tokens)
+      .select('id,org_id,user_id,scopes,expires_at,revoked_at')
+      .eq('token_hash', tokenHash),
+  )
+  if (tokenError || !tokenRow || tokenRow.revoked_at) throw new Error('Invalid API token')
+  if (tokenRow.expires_at && Date.parse(String(tokenRow.expires_at)) <= Date.now()) throw new Error('Expired API token')
+  const userId = String(tokenRow.user_id || '')
+  const orgId = String(tokenRow.org_id || '')
+  if (!userId || !orgId || !Array.isArray(tokenRow.scopes)) throw new Error('Invalid API token')
+  const { data: membership, error: membershipError } = await safeSingle<Record<string, unknown>>(
+    supabaseAdmin.from(TABLES.organization_members)
+      .select('org_id,role,status,email')
+      .eq('user_id', userId).eq('org_id', orgId).eq('status', 'active'),
+  )
+  if (membershipError || !membership) throw new Error('API token owner is not an active organization member')
+  const { error: touchError } = await supabaseAdmin.from(TABLES.api_tokens)
+    .update({ last_used_at: new Date().toISOString() }).eq('id', String(tokenRow.id)).is('revoked_at', null)
+  if (touchError) throw touchError
+  return {
+    userId, orgId, role: String(membership.role || 'member'),
+    email: String(membership.email || ''),
+    apiTokenId: String(tokenRow.id), apiTokenScopes: tokenRow.scopes.map(String),
+  }
+}
+
+async function extractAuthContext(req: NextRequest): Promise<AuthContext> {
+  const authHeader = req.headers.get('authorization')
+  if (!authHeader?.startsWith('Bearer ')) throw new Error('Missing or invalid authorization header')
+  const token = authHeader.slice(7)
+  if (token.startsWith('fp_live_')) return verifyApiToken(token)
+  return verifyToken(token)
+}
+
+// ─── Org Access ──────────────────────────────────────────
+
+export async function getOrgProjectIds(orgId: string): Promise<string[]> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.projects)
+    .select('id')
+    .eq('org_id', orgId)
+  if (error) throw error
+  return (data || []).map((p: Record<string, unknown>) => p.id as string)
+}
+
+export async function verifyOrgAccess(
+  table: TableName,
+  id: string,
+  orgId: string,
+): Promise<Record<string, unknown> | null> {
+  // Each projection is intentionally explicit. This helper is used as an
+  // authorization gate by routes; it must never accidentally hydrate secrets
+  // (credential ciphertext, webhook secrets, environment values, embeddings)
+  // merely because a new column was added to a table.
+  const scopedSelectors: Partial<Record<TableName, string>> = {
+    [TABLES.organizations]: 'id, name, slug, plan, settings, created_at, updated_at',
+    [TABLES.projects]: 'id, name, description, org_id, settings, created_at, updated_at',
+    [TABLES.workflows]: 'id, name, description, project_id, definition, version, is_active, is_valid, validation_errors, is_template, template_category, last_execution_at, created_at, updated_at',
+    [TABLES.credentials]: 'id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, created_at, updated_at',
+    [TABLES.knowledge_base]: 'id, document_id, project_id, source, source_path, chunk_index, chunk_count, content, metadata, status, created_at',
+    [TABLES.webhooks]: 'id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, created_at, updated_at',
+    [TABLES.environments]: 'id, project_id, name, key, is_secret, created_at, updated_at',
+    [TABLES.executions]: 'id, workflow_id, project_id, workflow_version, workflow_definition, triggered_by, trigger_data, status, context, current_node_id, finished_at, started_at, duration_ms, replay_of, created_by, error, created_at',
+    [TABLES.organization_members]: 'id, org_id, user_id, email, role, status, created_at, updated_at, invited_by',
+  }
+
+  if (table === TABLES.organizations) {
+    // organizations is itself the tenant boundary; it has no org_id column.
+    // The explicit equality prevents accidental cross-organization reads while
+    // avoiding an invalid filter against a non-existent column.
+    if (id !== orgId) return null
+    const { data } = await safeSingle(
+      supabaseAdmin.from(TABLES.organizations).select(scopedSelectors[table] || 'id').eq('id', orgId),
+    )
+    return data
+  }
+
+  if (table === TABLES.organization_members) {
+    const selector = scopedSelectors[table] || 'id'
+    const { data } = await safeSingle(
+      supabaseAdmin.from(table).select(selector).eq('id', id).eq('org_id', orgId),
+    )
+    return data
+  }
+
+  if (table === TABLES.projects) {
+    const { data } = await safeSingle(
+      supabaseAdmin.from(TABLES.projects).select(scopedSelectors[table]!).eq('id', id).eq('org_id', orgId),
+    )
+    return data
+  }
+
+  const projectScopedTables: TableName[] = [
+    TABLES.credentials,
+    TABLES.knowledge_base,
+    TABLES.webhooks,
+    TABLES.environments,
+  ]
+  if (projectScopedTables.includes(table)) {
+    const selector = scopedSelectors[table]!
+    const { data } = await safeSingle(
+      supabaseAdmin
+        .from(table)
+        .select(`${selector}, projects!inner(org_id)`)
+        .eq('id', id)
+        .eq('projects.org_id', orgId),
+    )
+    return data
+  }
+
+  if (table === TABLES.workflows) {
+    const { data } = await safeSingle(
+      supabaseAdmin
+        .from(table)
+        .select(`${scopedSelectors[table]!}, projects!inner(org_id)`)
+        .eq('id', id)
+        .eq('projects.org_id', orgId),
+    )
+    return data
+  }
+
+  if (table === TABLES.executions) {
+    const { data } = await safeSingle(
+      supabaseAdmin
+        .from(TABLES.executions)
+        .select(`${scopedSelectors[table]!}, workflows!inner(project_id, projects!inner(org_id))`)
+        .eq('id', id)
+        .eq('workflows.projects.org_id', orgId),
+    )
+    return data
+  }
+
+  if (table === TABLES.node_executions) {
+    const { data } = await safeSingle(
+      supabaseAdmin
+        .from(TABLES.node_executions)
+        .select('id,execution_id,node_id,node_type,status,input,output,error,started_at,finished_at,duration_ms,retry_count,max_retries,created_at, executions!inner(workflow_id, workflows!inner(project_id, projects!inner(org_id)))')
+        .eq('id', id)
+        .eq('executions.workflows.projects.org_id', orgId),
+    )
+    return data
+  }
+
+  // Fail closed for every unmapped table. New tables must acquire an explicit
+  // ownership projection before they can be exposed through this helper.
+  return null
+}
+
+// ─── Pagination ──────────────────────────────────────────
+
+export function parseValidatedPagination(req: NextRequest, allowedSortBy: readonly string[] = ['created_at']) {
+  const url = new URL(req.url)
+  const raw = Object.fromEntries(url.searchParams.entries()) as Record<string, string>
+  // Preserve the established UI/API contract (pageSize) while accepting the
+  // validation schema's canonical name (limit).
+  if (!raw.limit && raw.pageSize) raw.limit = raw.pageSize
+  const sortAllowlist = new Set(allowedSortBy)
+  if (raw.sortBy && !sortAllowlist.has(raw.sortBy)) {
+    return { error: 'Invalid sortBy parameter' as const }
+  }
+  const result = PaginationSchema.safeParse(raw)
+  if (!result.success) return { error: result.error.issues[0]?.message || 'Invalid pagination parameters' as const }
+  return { data: result.data }
+}
+
+export function parsePagination(req: NextRequest) {
+  const url = new URL(req.url)
+  const rawPage = Number.parseInt(url.searchParams.get('page') || '1', 10)
+  const rawPageSize = Number.parseInt(url.searchParams.get('pageSize') || '20', 10)
+  const page = Number.isFinite(rawPage) ? Math.max(1, Math.min(rawPage, 1000000)) : 1
+  const pageSize = Number.isFinite(rawPageSize) ? Math.min(100, Math.max(1, rawPageSize)) : 20
+  return { page, pageSize }
+}
+
+export function paginatedResponse<T>(data: T[], page: number, pageSize: number, total: number) {
+  return {
+    data,
+    pagination: {
+      page,
+      pageSize,
+      total,
+      totalPages: Math.ceil(total / pageSize),
+      hasNext: page * pageSize < total,
+      hasPrev: page > 1,
+    },
+  }
+}
+
+// ─── Response Helpers ────────────────────────────────────
+
+export function ok(data?: unknown, status = 200) {
+  return NextResponse.json({ success: true, ...(data !== undefined ? { data } : {}) }, { status })
+}
+
+export function created(data?: unknown) {
+  return NextResponse.json({ success: true, ...(data !== undefined ? { data } : {}) }, { status: 201 })
+}
+
+export function badRequest(message = 'Bad request', errors?: unknown) {
+  return NextResponse.json({ success: false, error: message, ...(errors ? { errors } : {}) }, { status: 400 })
+}
+
+export function notFound(message = 'Resource not found') {
+  return NextResponse.json({ success: false, error: message }, { status: 404 })
+}
+
+export function serviceUnavailable(message = 'Service temporarily unavailable') {
+  return NextResponse.json({ success: false, error: message }, { status: 503 })
+}
+
+export function serverError(message = 'Internal server error') {
+  return NextResponse.json({ success: false, error: message }, { status: 500 })
+}
+
+export function forbidden(message = 'Access denied') {
+  return NextResponse.json({ success: false, error: message }, { status: 403 })
+}
+
+export function requireOrgRole(ctx: AuthContext, roles: Array<'owner' | 'admin' | 'member'>): NextResponse | null {
+  if (roles.includes(ctx.role as 'owner' | 'admin' | 'member')) return null
+  return forbidden('Insufficient organization permissions')
+}
+
+export function rateLimited(retryAfter?: number) {
+  const headers: Record<string, string> = {}
+  if (retryAfter) headers['Retry-After'] = String(retryAfter)
+  headers['Cache-Control'] = 'no-store, private'
+  return NextResponse.json(
+    { success: false, error: 'Too many requests' },
+    { status: 429, headers },
+  )
+}
+
+// ─── Handler Factory ─────────────────────────────────────
+
+export function createHandlers(config: RouteConfig) {
+  async function handleRequest(req: NextRequest, method: string, routeCtx?: { params: Promise<Record<string, string>> }): Promise<NextResponse> {
+    const handler = config[method as keyof RouteConfig]
+    if (!handler) {
+      return NextResponse.json(
+        { success: false, error: `Method ${method} not allowed` },
+        { status: 405 },
+      )
+    }
+
+    // Auth
+    let authCtx: AuthContext
+    try {
+      authCtx = await extractAuthContext(req)
+    } catch {
+      return NextResponse.json(
+        { success: false, error: 'Authentication required' },
+        { status: 401 },
+      )
+    }
+
+    // Service tokens are denied by default. Only explicitly mapped API
+    // resources are reachable, and each request must carry the matching scope.
+    if (authCtx.apiTokenId) {
+      const requiredScope = requiredApiTokenScope(new URL(req.url).pathname, method)
+      if (!tokenHasScope(authCtx.apiTokenScopes || [], requiredScope)) {
+        return forbidden('API token does not grant access to this operation')
+      }
+    }
+
+    // Rate limit (async — may use Redis)
+    try {
+      const rateResult = await checkUserRateLimit(authCtx.userId)
+      if (!rateResult.allowed) {
+        return rateLimited(Math.ceil((rateResult.resetAt - Date.now()) / 1000))
+      }
+    } catch (err) {
+      logger.error({ err, userId: authCtx.userId }, 'Rate limiter unavailable')
+      return serviceUnavailable('Rate limiting service unavailable')
+    }
+
+    // Resolve params
+    const params = routeCtx?.params ? await routeCtx.params : {}
+
+    // Execute handler
+    try {
+      const response = await handler(req, authCtx, params)
+      // Authenticated API payloads are private by definition. Prevent browser,
+      // CDN, and intermediary caches from retaining organization data, secrets,
+      // execution state, or user profile information.
+      response.headers.set('Cache-Control', 'no-store, private')
+      if (method !== 'GET' && response.status >= 200 && response.status < 300) {
+        try {
+          const routePath = new URL(req.url).pathname
+          await writeAuditLog({
+            orgId: authCtx.orgId,
+            userId: authCtx.userId,
+            action: `${method} ${routePath}`,
+            resourceType: 'api_route',
+            resourceId: params.id,
+            ipAddress: getClientIp(req.headers) === 'unknown' ? undefined : getClientIp(req.headers),
+            userAgent: req.headers.get('user-agent') || undefined,
+          })
+        } catch (auditError) {
+          logger.error({ auditError, userId: authCtx.userId, method, path: new URL(req.url).pathname }, 'Failed to write audit log')
+        }
+      }
+      return response
+    } catch (err) {
+      logger.error({ err, method, path: new URL(req.url).pathname }, 'API Error')
+      return serverError('An unexpected error occurred')
+    }
+  }
+
+  return {
+    GET: (req: NextRequest, routeCtx?: { params: Promise<Record<string, string>> }) => handleRequest(req, 'GET', routeCtx),
+    POST: (req: NextRequest, routeCtx?: { params: Promise<Record<string, string>> }) => handleRequest(req, 'POST', routeCtx),
+    PUT: (req: NextRequest, routeCtx?: { params: Promise<Record<string, string>> }) => handleRequest(req, 'PUT', routeCtx),
+    PATCH: (req: NextRequest, routeCtx?: { params: Promise<Record<string, string>> }) => handleRequest(req, 'PATCH', routeCtx),
+    DELETE: (req: NextRequest, routeCtx?: { params: Promise<Record<string, string>> }) => handleRequest(req, 'DELETE', routeCtx),
+  }
+}
+
+export type { JWTVerifyResult }

@@ -1,0 +1,92 @@
+import type { NodeTypeConfig, WorkflowDefinition } from './types'
+import { getNodeTypeConfig } from './node-config'
+
+export interface CanvasConnectionCandidate {
+  source: string | null
+  target: string | null
+  sourceHandle?: string | null
+  targetHandle?: string | null
+}
+
+const TRIGGER_TYPES = new Set(['trigger', 'webhook_trigger', 'manual_trigger'])
+
+/** Resolve untrusted drag payloads against the canonical node catalog. */
+export function resolveCanvasDropConfig(raw: string): NodeTypeConfig | null {
+  if (!raw || raw.length > 16_384) return null
+  try {
+    const payload: unknown = JSON.parse(raw)
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null
+    const type = (payload as Record<string, unknown>).type
+    if (typeof type !== 'string') return null
+    const config = getNodeTypeConfig(type)
+    if (!config || config.hidden) return null
+    return config
+  } catch {
+    return null
+  }
+}
+
+function reaches(definition: WorkflowDefinition, from: string, target: string): boolean {
+  const adjacency = new Map<string, string[]>()
+  for (const node of definition.nodes) adjacency.set(node.id, [])
+  for (const edge of definition.edges) adjacency.get(edge.source)?.push(edge.target)
+  const visited = new Set<string>()
+  const stack = [from]
+  while (stack.length) {
+    const current = stack.pop()!
+    if (current === target) return true
+    if (visited.has(current)) continue
+    visited.add(current)
+    stack.push(...(adjacency.get(current) || []))
+  }
+  return false
+}
+
+/** Return a human-readable reason when a canvas edge must be rejected. */
+export function validateCanvasConnection(
+  candidate: CanvasConnectionCandidate,
+  definition: WorkflowDefinition,
+): string | null {
+  const { source, target, sourceHandle, targetHandle } = candidate
+  if (!source || !target) return 'Choose both a source and a target node.'
+  if (source === target) return 'A node cannot connect to itself.'
+
+  const sourceNode = definition.nodes.find(node => node.id === source)
+  const targetNode = definition.nodes.find(node => node.id === target)
+  if (!sourceNode || !targetNode) return 'The connection references a node that no longer exists.'
+  if (TRIGGER_TYPES.has(targetNode.type)) return 'Trigger nodes cannot have incoming connections.'
+
+  if (sourceNode.type === 'condition' && sourceHandle !== 'true' && sourceHandle !== 'false') {
+    return 'Choose the true or false output on the condition node.'
+  }
+  if (sourceNode.type === 'router') {
+    const routes = String(sourceNode.data.routes || 'primary,secondary')
+      .split(',').map(route => route.trim()).filter(Boolean)
+    if (!sourceHandle || !routes.includes(sourceHandle)) {
+      return `Choose a configured router output (${routes.join(', ')}).`
+    }
+  }
+  if (targetHandle && !['target-1', 'target-2'].includes(targetHandle)) {
+    return 'The target input handle is not supported.'
+  }
+
+  const duplicate = definition.edges.some(edge =>
+    edge.source === source && edge.target === target &&
+    (edge.sourceHandle || null) === (sourceHandle || null) &&
+    (edge.targetHandle || null) === (targetHandle || null)
+  )
+  if (duplicate) return 'That connection already exists.'
+  if (reaches(definition, target, source)) return 'This connection would create a cycle. FlowPilot workflows must be acyclic.'
+  return null
+}
+
+/** Webhook ingress currently exposes POST /api/webhooks/{path}; paths are one safe segment. */
+export function validateWebhookNodePath(path: unknown): string | null {
+  if (typeof path !== 'string' || path.trim().length === 0) return 'Webhook path is required.'
+  const normalized = path.trim()
+  if (normalized.length > 200) return 'Webhook path must be 200 characters or fewer.'
+  if (!/^[a-zA-Z0-9_-]+$/.test(normalized)) {
+    return 'Use one path segment containing only letters, numbers, hyphens, and underscores (no leading slash). '
+  }
+  return null
+}

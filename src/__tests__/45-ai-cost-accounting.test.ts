@@ -1,0 +1,88 @@
+import { describe, expect, test } from 'bun:test'
+import fs from 'node:fs'
+import path from 'node:path'
+import { AI_PRICING_CATALOG_VERSION, estimateAiCostMicrousd } from '@/services/ai-pricing'
+import { normalizeAiModelId } from '@/services/ai-models'
+
+const root = process.cwd()
+
+describe('versioned AI USD cost accounting', () => {
+  test('calculates integer micro-USD from reported input/output tokens', () => {
+    const cost = estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000 })
+    expect(cost.costStatus).toBe('priced')
+    expect(cost.costMicrousd).toBe(750)
+    expect(cost.pricingVersion).toBe(AI_PRICING_CATALOG_VERSION)
+  })
+
+  test('prices provider cache reads and cache writes only when exact rates are available', () => {
+    const openai = estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-luna', inputTokens: 1000, outputTokens: 1000, cacheReadInputTokens: 400 })
+    expect(openai.costStatus).toBe('priced')
+    expect(openai.costMicrousd).toBe(564)
+    expect(estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-luna', inputTokens: 272001, outputTokens: 1000, cacheReadInputTokens: 1000 }).costMicrousd).toBe(54971)
+    expect(estimateAiCostMicrousd({ provider: 'anthropic', model: 'claude-haiku-5-5', inputTokens: 100001, outputTokens: 1000, cacheReadInputTokens: 100 }).costMicrousd).toBe(52506)
+    const anthropic = estimateAiCostMicrousd({ provider: 'anthropic', model: 'claude-sonnet-5-5', inputTokens: 1000, outputTokens: 1000, cacheReadInputTokens: 200, cacheWrite5mInputTokens: 100, cacheWrite1hInputTokens: 50 })
+    expect(anthropic.costStatus).toBe('priced')
+    expect(anthropic.costMicrousd).toBe(12490)
+    expect(estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000, cacheReadInputTokens: 100 }).costStatus).toBe('usage_incomplete')
+  })
+
+  test('adds RAG embedding usage at the embedding model rate', () => {
+    const cost = estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000, embeddingModel: 'text-embedding-3-small', embeddingTokens: 1000 })
+    expect(cost.costStatus).toBe('priced')
+    expect(cost.costMicrousd).toBe(770)
+  })
+
+  test('never fabricates a cost for unknown models or incomplete token splits', () => {
+    expect(estimateAiCostMicrousd({ provider: 'openai', model: 'custom-deployment', inputTokens: 1000, outputTokens: 1000 }).costStatus).toBe('unpriced_model')
+    expect(estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: null, outputTokens: 1000 }).costStatus).toBe('usage_incomplete')
+    expect(estimateAiCostMicrousd({ provider: 'local', model: 'llama3.1', inputTokens: 1000, outputTokens: 1000 }).costMicrousd).toBeNull()
+    expect(estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 0, outputTokens: 0 }).costMicrousd).toBe(0)
+  })
+
+  test('cost finalization is atomic and preserves explicit unpriced states', () => {
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0041_ai_cost_accounting.sql'), 'utf8')
+    const cacheMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0042_ai_cache_cost_accounting.sql'), 'utf8')
+    expect(migration).toContain('create or replace function public.finalize_ai_run_cost')
+    expect(migration).toContain("p_cost_status <> 'priced' and p_estimated_cost_microusd is not null")
+    expect(migration).toContain("p_cost_status = 'priced' and p_estimated_cost_microusd is null")
+    expect(migration).toContain("where run_id = p_run_id and org_id = p_org_id and status = 'reserved'")
+    const service = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
+    expect(service).toContain("rpc('finalize_ai_run_cost_v2'")
+    expect(cacheMigration).toContain('cache_read_input_tokens')
+    expect(cacheMigration).toContain('finalize_ai_run_cost_v2')
+    expect(service).toContain('estimateAiCostMicrousd')
+  })
+
+
+  test('retired model IDs normalize to supported replacements before provider calls', () => {
+    expect(normalizeAiModelId('anthropic', 'claude-sonnet-4-20250514')).toBe('claude-sonnet-5-5')
+    expect(normalizeAiModelId('anthropic', 'claude-3-haiku-20240307')).toBe('claude-haiku-5-5')
+    expect(normalizeAiModelId('openai', 'gpt-4-turbo')).toBe('gpt-4o')
+    const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+    expect(orchestrator).toContain('normalizeAiModelId(provider, config.model)')
+  })
+
+  test('knowledge-base ingestion and connector AI operations reserve budget before provider execution', () => {
+    const knowledgeRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/knowledge-base/route.ts'), 'utf8')
+    expect(knowledgeRoute.indexOf('reserveAiRunBudget(')).toBeLessThan(knowledgeRoute.indexOf('ingestKnowledgeBaseDocument('))
+    const manager = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
+    expect(manager).toContain('getMeteredAiOperation')
+    expect(manager).toContain('AI_BUDGET_CONTEXT_REQUIRED')
+    expect(manager.indexOf('reserveAiRunBudget(')).toBeLessThan(manager.indexOf('const result = await executeOperation('))
+    expect(manager).toContain("operation === 'chat_completion'")
+    expect(manager).toContain("operation === 'message'")
+    expect(manager).toContain("operation === 'embedding'")
+    const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+    expect(nodeExecutors).toContain('executeCustomConnectorAiAware')
+    expect(nodeExecutors).toContain('AI_DAILY_BUDGET_EXCEEDED')
+    expect(nodeExecutors.indexOf('reserveAiRunBudget(orgId, runId, spec.requestedTokens')).toBeLessThan(nodeExecutors.indexOf('const result = await customConnectorFetch(target, requestInit)'))
+  })
+
+  test('RAG usage includes actual embedding usage when provider reports it', () => {
+    const ragService = fs.readFileSync(path.join(root, 'src/services/rag-service.ts'), 'utf8')
+    const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+    expect(ragService).toContain('usageTokens')
+    expect(orchestrator).toContain('embeddingTokens: embedding.usageTokens')
+    expect(orchestrator).toContain('embeddingModel')
+  })
+})

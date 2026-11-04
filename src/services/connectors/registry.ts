@@ -1,0 +1,162 @@
+import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import airtableConnector from './airtable'
+import stripeConnector from './stripe'
+import hubspotConnector from './hubspot'
+import googleSheetsConnector from './google-sheets'
+import notionConnector from './notion'
+import twilioConnector from './twilio'
+import githubConnector from './github'
+import s3Connector from './s3'
+import salesforceConnector from './salesforce'
+import sendgridConnector from './sendgrid'
+import openaiExtraConnector from './openai-extra'
+import slackExtraConnector from './slack-extra'
+import gmailExtraConnector from './gmail-extra'
+import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
+import logger from '@/lib/logger'
+
+class RetryableConnectorError extends Error {
+  constructor(public readonly response: ConnectorResponse) {
+    super(response.error || 'Connector operation failed')
+    this.name = 'RetryableConnectorError'
+  }
+}
+
+/**
+ * Unified connector registry.
+ * All integration operations are dispatched through here.
+ * Each connector module knows how to talk to its respective API.
+ */
+
+// Maps: integration_key -> operation_key -> connector
+// A single integration can have multiple connector modules (e.g., slack has slack-extra)
+const operationRegistry = new Map<string, Map<string, { connector: ConnectorDefinition; execute: (ctx: ConnectorContext, input: Record<string, unknown>) => Promise<ConnectorResponse> }>>()
+
+const connectorList: ConnectorDefinition[] = [
+  airtableConnector,
+  stripeConnector,
+  hubspotConnector,
+  googleSheetsConnector,
+  notionConnector,
+  twilioConnector,
+  githubConnector,
+  s3Connector,
+  salesforceConnector,
+  sendgridConnector,
+  openaiExtraConnector,
+  slackExtraConnector,
+  gmailExtraConnector,
+]
+
+function registerConnector(connector: ConnectorDefinition): void {
+  if (!operationRegistry.has(connector.key)) {
+    operationRegistry.set(connector.key, new Map())
+  }
+  const ops = operationRegistry.get(connector.key)!
+  for (const [opKey, opDef] of Object.entries(connector.operations)) {
+    ops.set(opKey, { connector, execute: opDef.execute })
+  }
+}
+
+for (const c of connectorList) {
+  registerConnector(c)
+}
+
+/**
+ * Execute an integration operation using the connector registry.
+ * Returns a clear error when no connector operation is registered.
+ */
+export async function executeOperation(
+  integrationKey: string,
+  operation: string,
+  ctx: ConnectorContext,
+  input: Record<string, unknown>,
+): Promise<ConnectorResponse> {
+  const ops = operationRegistry.get(integrationKey)
+  if (ops) {
+    const entry = ops.get(operation)
+    if (entry) {
+      const opDef = entry.connector.operations[operation]
+      const timeout = opDef?.timeoutMs || 60000
+      const breakerKey = `${integrationKey}.${operation}`
+
+      try {
+        const breaker = getCircuitBreaker(breakerKey)
+        const controller = new AbortController()
+        const onParentAbort = () => controller.abort()
+        if (ctx.signal) {
+          if (ctx.signal.aborted) controller.abort()
+          else ctx.signal.addEventListener('abort', onParentAbort, { once: true })
+        }
+        const timer = setTimeout(() => controller.abort(), timeout)
+        try {
+          const operationContext: ConnectorContext = { ...ctx, signal: controller.signal }
+          const result = await breaker.execute(breakerKey, async () => {
+            const response = await entry.execute(operationContext, input)
+            if (response.error && response.retryable) {
+              throw new RetryableConnectorError(response)
+            }
+            return response
+          })
+          return result
+        } finally {
+          clearTimeout(timer)
+          ctx.signal?.removeEventListener('abort', onParentAbort)
+          controller.abort()
+        }
+      } catch (err) {
+        if (err instanceof CircuitOpenError) {
+          return { data: null, error: err.message, code: 'CIRCUIT_OPEN', retryable: false }
+        }
+        if (err instanceof RetryableConnectorError) {
+          logger.warn({ integrationKey, operation, err: err.message }, 'Retryable connector failure')
+          return err.response
+        }
+        logger.error({ integrationKey, operation, err }, 'Connector execution failed')
+        return {
+          data: null,
+          error: err instanceof Error ? err.message : 'Operation failed',
+          retryable: false,
+        }
+      }
+    }
+  }
+
+  // No connector found — return a clear error
+  return {
+    data: null,
+    error: `No connector implementation for '${integrationKey}.${operation}'. Available operations: ${ops ? [...ops.keys()].join(', ') : 'none'}`,
+  }
+}
+
+/**
+ * Test a connection for an integration.
+ */
+export async function testConnection(
+  integrationKey: string,
+  ctx: ConnectorContext,
+): Promise<boolean> {
+  for (const c of connectorList) {
+    if (c.key === integrationKey && c.testConnection) {
+      return c.testConnection(ctx)
+    }
+  }
+  return false
+}
+
+/**
+ * List all registered operations for an integration.
+ */
+export function listOperations(integrationKey: string): string[] {
+  const ops = operationRegistry.get(integrationKey)
+  return ops ? [...ops.keys()] : []
+}
+
+/**
+ * List all registered connectors.
+ */
+export function listConnectors(): ConnectorDefinition[] {
+  return connectorList
+}
+
+export { type ConnectorContext, type ConnectorResponse }

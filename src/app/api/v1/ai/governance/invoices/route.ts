@@ -1,0 +1,64 @@
+import { createHandlers, ok, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
+import { supabaseAdmin } from '@/lib/db'
+import { parseAiInvoiceCsv } from '@/lib/ai-invoice-csv'
+import { readTextBodyLimited } from '@/lib/request-body'
+
+export const { GET, POST } = createHandlers({
+  async GET(_req, ctx) {
+    const denied = requireOrgRole(ctx, ['owner', 'admin'])
+    if (denied) return denied
+    const { data, error } = await supabaseAdmin.rpc('get_ai_invoice_reconciliation', { p_org_id: ctx.orgId })
+    if (error) return serverError('Could not load provider invoice reconciliation')
+    const rows = (Array.isArray(data) ? data : []).map((row: Record<string, unknown>) => ({
+      provider: String(row.provider),
+      periodStart: String(row.period_start),
+      periodEnd: String(row.period_end),
+      invoiceCount: Number(row.invoice_count),
+      lineCount: Number(row.line_count),
+      actualCostMicrousd: String(row.actual_cost_microusd ?? '0'),
+      estimatedCostMicrousd: String(row.estimated_cost_microusd ?? '0'),
+      varianceMicrousd: String(row.variance_microusd ?? '0'),
+      unpricedRuns: Number(row.unpriced_runs),
+    }))
+    return ok({ rows })
+  },
+  async POST(req, ctx) {
+    const denied = requireOrgRole(ctx, ['owner', 'admin'])
+    if (denied) return denied
+    const requestBody = await readTextBodyLimited(req, 4_200_000)
+    if (!requestBody.ok) {
+      if (requestBody.reason === 'too_large') return badRequest('Request body exceeds the 4 MB import limit')
+      if (requestBody.reason === 'invalid_utf8') return badRequest('Request body must be valid UTF-8')
+      return badRequest('Could not read request body')
+    }
+    let body: Record<string, unknown>
+    try {
+      const parsedBody: unknown = JSON.parse(requestBody.text)
+      if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) return badRequest('Request body must be a JSON object')
+      body = parsedBody as Record<string, unknown>
+    } catch { return badRequest('Request body must be valid JSON') }
+    if (typeof body.csv !== 'string') return badRequest('Provide the normalized provider invoice CSV in the csv field')
+    if (new TextEncoder().encode(body.csv).byteLength > 2_000_000) return badRequest('CSV exceeds the 2 MB limit')
+    const parsed = parseAiInvoiceCsv(body.csv)
+    if (parsed.errors.length) return badRequest('Invoice CSV validation failed', { errors: parsed.errors })
+    const { data, error } = await supabaseAdmin.rpc('import_ai_provider_invoice_lines', {
+      p_org_id: ctx.orgId,
+      p_imported_by: ctx.userId,
+      p_lines: parsed.lines,
+    })
+    if (error) {
+      // Avoid exposing raw database/provider errors to the client.
+      return serverError('Could not import provider invoice lines; no partial import was committed')
+    }
+    const result = Array.isArray(data) ? data[0] : data
+    if (!result) return serverError('Provider invoice import returned no result')
+    const { data: reconciliation, error: reconciliationError } = await supabaseAdmin.rpc('get_ai_invoice_reconciliation', { p_org_id: ctx.orgId })
+    return ok({
+      importedCount: Number(result.imported_count),
+      duplicateCount: Number(result.duplicate_count),
+      rejectedCount: 0,
+      reconciliationRows: reconciliationError ? null : Array.isArray(reconciliation) ? reconciliation.length : 0,
+      ...(reconciliationError ? { warning: 'Invoice lines were imported successfully, but the reconciliation summary could not be refreshed. Use Refresh usage to retry.' } : {}),
+    })
+  },
+})

@@ -1,0 +1,138 @@
+/**
+ * §17 Test 7: Webhook Signature Returns 401
+ *
+ * AUDIT-008 fix: this file previously inlined its own copy of
+ * generateWebhookSecret and the HMAC verification logic, explicitly to
+ * avoid importing webhook-handler.ts (which requires Supabase env vars to
+ * be set at import time). With the bunfig.toml test preload now providing
+ * those, this file imports and calls the real `handleIncomingWebhook` /
+ * `generateWebhookSecret` from src/services/webhook-handler.ts directly,
+ * with `supabaseAdmin.from` monkey-patched to an in-memory fixture table.
+ *
+ * This is also the regression test for AUDIT-006 in spirit (it confirms
+ * the request actually has to get past signature verification before
+ * anything is enqueued) — the rate-limit check itself lives one layer up,
+ * in the route handler, and isn't part of handleIncomingWebhook.
+ */
+import { describe, it, expect, beforeEach } from 'bun:test'
+import crypto from 'crypto'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { handleIncomingWebhook, generateWebhookSecret } from '@/services/webhook-handler'
+import { createFakeSupabaseFrom, type FakeRow } from './supabase-mock'
+
+const rowsByTable: Record<string, FakeRow[]> = {}
+const secret = generateWebhookSecret() // the real function, not a local copy
+const body = JSON.stringify({ event: 'payment.succeeded', amount: 9999 })
+
+function resetFixtures() {
+  for (const key of Object.keys(rowsByTable)) delete rowsByTable[key]
+  rowsByTable[TABLES.webhooks] = [
+    {
+      id: 'wh-1',
+      path: '/my-hook',
+      is_active: true,
+      secret,
+      workflow_id: 'wf-1',
+      project_id: 'proj-1',
+    },
+    {
+      id: 'wh-misconfigured',
+      path: '/no-secret',
+      is_active: true,
+      secret: null,
+      workflow_id: 'wf-2',
+      project_id: 'proj-1',
+    },
+  ]
+  rowsByTable[TABLES.workflows] = [{
+    id: 'wf-1', project_id: 'proj-1', is_active: true, is_valid: true, version: 1,
+    definition: { nodes: [{ id: 't1', type: 'webhook_trigger', position: { x: 0, y: 0 }, data: { path: '/my-hook' } }], edges: [], variables: [] },
+  }]
+  rowsByTable[TABLES.executions] = []
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rowsByTable)
+  // The handler reserves and attaches deliveries through RPCs; stub them as accepted.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ;(supabaseAdmin as any).rpc = async (name: string, args: Record<string, string>) =>
+    name === 'reserve_webhook_delivery'
+      ? { data: { reserved: true, execution_id: args.p_execution_id }, error: null }
+      : { data: true, error: null }
+}
+
+function headersWith(signature: string | null): Headers {
+  const h = new Headers()
+  if (signature !== null) h.set('x-webhook-signature', signature)
+  return h
+}
+
+describe('Webhook Signature — real handleIncomingWebhook()', () => {
+  beforeEach(resetFixtures)
+
+  it('returns 401 when the signature header is missing', async () => {
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith(null))
+    expect(result.success).toBe(false)
+    expect(result.statusCode).toBe(401)
+    expect(result.message).toContain('Missing')
+  })
+
+  it('returns 401 when the signature is wrong', async () => {
+    const wrongSig = 'a'.repeat(64)
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith(wrongSig))
+    expect(result.success).toBe(false)
+    expect(result.statusCode).toBe(401)
+    expect(result.message).toContain('Invalid')
+  })
+
+  it('returns 401 when the signature has the wrong length/format', async () => {
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith('abc123'))
+    expect(result.success).toBe(false)
+    expect(result.statusCode).toBe(401)
+  })
+
+  it('accepts a genuinely valid signature and enqueues the execution', async () => {
+    const validSig = crypto.createHmac('sha256', secret).update(body).digest('hex')
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith(validSig))
+    expect(result.success).toBe(true)
+    expect(result.statusCode).toBe(200)
+    expect(result.executionId).toBeDefined()
+  })
+
+  it('rejects a signature computed over a different (tampered) body', async () => {
+    const validSig = crypto.createHmac('sha256', secret).update(body).digest('hex')
+    const tamperedBody = body.replace('9999', '0')
+    const result = await handleIncomingWebhook('/my-hook', tamperedBody, headersWith(validSig))
+    expect(result.success).toBe(false)
+    expect(result.statusCode).toBe(401)
+  })
+
+  it('rejects a signature generated with a different secret', async () => {
+    const wrongSecretSig = crypto.createHmac('sha256', 'a-completely-different-secret').update(body).digest('hex')
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith(wrongSecretSig))
+    expect(result.success).toBe(false)
+    expect(result.statusCode).toBe(401)
+  })
+
+  it('returns 404 for a path with no registered webhook', async () => {
+    const validSig = crypto.createHmac('sha256', secret).update(body).digest('hex')
+    const result = await handleIncomingWebhook('/does-not-exist', body, headersWith(validSig))
+    expect(result.success).toBe(false)
+    expect(result.statusCode).toBe(404)
+  })
+
+  it('rejects (500, not silently accepts) a webhook that is misconfigured with no secret', async () => {
+    const result = await handleIncomingWebhook('/no-secret', body, headersWith('anything'))
+    expect(result.success).toBe(false)
+    expect(result.statusCode).toBe(500)
+  })
+})
+
+describe('generateWebhookSecret() (real implementation)', () => {
+  it('produces a 64-char hex string (32 random bytes)', () => {
+    const s = generateWebhookSecret()
+    expect(s).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('produces a different secret every call', () => {
+    expect(generateWebhookSecret()).not.toBe(generateWebhookSecret())
+  })
+})

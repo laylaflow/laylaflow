@@ -1,0 +1,912 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAppStore } from '@/lib/store'
+import { api } from '@/lib/api-client'
+import { getNodeTypeConfig } from '@/lib/node-config'
+import { type NodeType } from '@/lib/types'
+import { validateWebhookNodePath } from '@/lib/canvas-graph'
+import { discoverMapperFields } from '@/lib/mapper-field-discovery'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Button } from '@/components/ui/button'
+import { Separator } from '@/components/ui/separator'
+import { Slider } from '@/components/ui/slider'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Trash2, Settings2, Puzzle } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+interface PropertyPanelProps {
+  className?: string
+}
+
+function FieldWrapper({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn('space-y-1.5', className)}>{children}</div>
+}
+
+function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Record<string, unknown>; nodeType?: NodeType }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const effectiveNodeType = nodeType || (typeof data.__nodeType === 'string' ? data.__nodeType as NodeType : 'trigger')
+  const label = String(data.label || '')
+  const path = String(data.path || '')
+  const pathError = effectiveNodeType === 'webhook_trigger' ? validateWebhookNodePath(path) : null
+  const update = useCallback(
+    (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
+    [nodeId, updateNodeData]
+  )
+
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input value={label} onChange={e => update({ label: e.target.value })} className="h-8 text-xs" placeholder="Node label" />
+      </FieldWrapper>
+
+      {effectiveNodeType === 'webhook_trigger' && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Webhook path</Label>
+            <Input
+              value={path}
+              onChange={e => update({ path: e.target.value })}
+              className="h-8 text-xs font-mono"
+              placeholder="new-lead"
+              aria-invalid={Boolean(pathError)}
+            />
+            {pathError ? (
+              <p role="alert" className="text-[10px] text-rose-600">{pathError}</p>
+            ) : (
+              <p className="text-[10px] text-slate-500">Endpoint path: <code>/api/webhooks/{path}</code></p>
+            )}
+          </FieldWrapper>
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[10px] leading-relaxed text-amber-900">
+            Webhook ingress currently accepts POST requests. Configure and activate the signed endpoint in Webhooks after publishing this workflow; adding this node alone does not provision an endpoint or secret.
+          </div>
+        </>
+      )}
+
+      {effectiveNodeType === 'manual_trigger' && (
+        <div className="rounded-md border border-slate-200 bg-slate-50 p-2 text-[10px] leading-relaxed text-slate-600">
+          Starts when a user runs the workflow or an authorized execution API request is accepted. Schedules are configured separately in the Schedules area.
+        </div>
+      )}
+    </>
+  )
+}
+
+function CredentialSelect({
+  nodeId,
+  data,
+  label = 'Credential',
+  integrationIds,
+  authTypes,
+  serverDefault = false,
+}: {
+  nodeId: string
+  data: Record<string, unknown>
+  label?: string
+  integrationIds?: string[]
+  authTypes?: string[]
+  serverDefault?: boolean
+}) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const credentials = useAppStore(s => s.credentials)
+  const selectedProjectId = useAppStore(s => s.selectedProjectId)
+  const allowed = integrationIds?.map(value => value.toLowerCase())
+  const allowedAuthTypes = authTypes?.map(value => value.toLowerCase())
+  const available = credentials.filter(credential =>
+    credential.projectId === selectedProjectId &&
+    (!allowed || allowed.some(value => credential.integrationId.toLowerCase().includes(value))) &&
+    (!allowedAuthTypes || allowedAuthTypes.includes(String(credential.authType).toLowerCase()))
+  )
+  const selected = String(data.credentialId || 'none')
+  return (
+    <FieldWrapper>
+      <Label className="text-xs text-slate-500">{label}</Label>
+      <Select value={selected} onValueChange={value => updateNodeData(nodeId, { credentialId: value === 'none' ? '' : value })}>
+        <SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select credential" /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">{serverDefault ? 'Use server-configured key (if available)' : 'No credential selected'}</SelectItem>
+          {available.map(credential => (
+            <SelectItem key={credential.id} value={credential.id}>
+              {credential.name} · {credential.integrationId}{credential.isValid ? '' : ' · needs attention'}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {available.length === 0 && <p className="text-[10px] text-slate-400">{serverDefault ? 'No project credential is available; a server-configured key may be used if configured.' : 'No matching credentials in this project. Add one in Credentials first.'}</p>}
+    </FieldWrapper>
+  )
+}
+
+function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = useCallback(
+    (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
+    [nodeId, updateNodeData]
+  )
+
+  const label = (data.label as string) || ''
+  const method = (data.method as string) || 'GET'
+  const url = (data.url as string) || ''
+  const body = (data.body as string) || ''
+  const to = (data.to as string) || ''
+  const subject = (data.subject as string) || ''
+  const channel = (data.channel as string) || ''
+  const text = (data.text as string) || ''
+
+  const nodeType = String(data.__nodeType || '')
+  const isHttp = nodeType === 'http_request' || (nodeType === 'action' && data.url !== undefined)
+  const isEmail = nodeType === 'gmail_send' || (nodeType === 'action' && data.to !== undefined && data.url === undefined)
+  const isSlack = nodeType === 'slack_message' || (nodeType === 'action' && data.channel !== undefined && data.url === undefined)
+
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input
+          value={label}
+          onChange={e => update({ label: e.target.value })}
+          className="h-8 text-xs"
+          placeholder="Node label"
+        />
+      </FieldWrapper>
+
+      {isHttp && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Method</Label>
+            <Select value={method} onValueChange={v => update({ method: v })}>
+              <SelectTrigger size="sm" className="text-xs w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="GET">GET</SelectItem>
+                <SelectItem value="POST">POST</SelectItem>
+                <SelectItem value="PUT">PUT</SelectItem>
+                <SelectItem value="DELETE">DELETE</SelectItem>
+                <SelectItem value="PATCH">PATCH</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">URL</Label>
+            <Input
+              value={url}
+              onChange={e => update({ url: e.target.value })}
+              className="h-8 text-xs font-mono"
+              placeholder="https://api.example.com/endpoint"
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Body</Label>
+            <Textarea
+              value={body}
+              onChange={e => update({ body: e.target.value })}
+              className="text-xs font-mono min-h-[80px]"
+              placeholder='{"key": "value"}'
+            />
+          </FieldWrapper>
+        </>
+      )}
+
+      {isEmail && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">To</Label>
+            <Input
+              value={to}
+              onChange={e => update({ to: e.target.value })}
+              className="h-8 text-xs"
+              placeholder="recipient@example.com"
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Subject</Label>
+            <Input
+              value={subject}
+              onChange={e => update({ subject: e.target.value })}
+              className="h-8 text-xs"
+              placeholder="Email subject"
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Body</Label>
+            <Textarea
+              value={(data.body as string) || ''}
+              onChange={e => update({ body: e.target.value })}
+              className="text-xs min-h-[80px]"
+              placeholder="Email body..."
+            />
+          </FieldWrapper>
+        </>
+      )}
+
+      {isSlack && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Channel</Label>
+            <Input
+              value={channel}
+              onChange={e => update({ channel: e.target.value })}
+              className="h-8 text-xs"
+              placeholder="#channel-name"
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Message</Label>
+            <Textarea
+              value={text}
+              onChange={e => update({ text: e.target.value })}
+              className="text-xs min-h-[80px]"
+              placeholder="Message text..."
+            />
+          </FieldWrapper>
+        </>
+      )}
+
+      {isEmail && <CredentialSelect nodeId={nodeId} data={data} label="Gmail credential" integrationIds={['gmail']} authTypes={['oauth2']} />}
+      {isSlack && <CredentialSelect nodeId={nodeId} data={data} label="Slack credential" integrationIds={['slack']} authTypes={['oauth2']} />}
+
+    </>
+  )
+}
+
+function ConditionFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = useCallback(
+    (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
+    [nodeId, updateNodeData]
+  )
+
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input
+          value={(data.label as string) || ''}
+          onChange={e => update({ label: e.target.value })}
+          className="h-8 text-xs"
+          placeholder="Node label"
+        />
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Condition</Label>
+        <Textarea
+          value={(data.condition as string) || ''}
+          onChange={e => update({ condition: e.target.value })}
+          className="text-xs font-mono min-h-[100px]"
+          placeholder='triggerData.body.type === "urgent"'
+        />
+      </FieldWrapper>
+    </>
+  )
+}
+
+function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = useCallback(
+    (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
+    [nodeId, updateNodeData]
+  )
+
+  const provider = String(data.provider || 'openai')
+  const storedModel = (data.model as string) || ''
+  const retiredAnthropicSonnet = ['claude-sonnet-4-20250514', 'claude-sonnet-4-5', 'claude-sonnet-4-5-20250929', 'claude-3-5-sonnet-latest', 'claude-3-5-sonnet-20241022'].includes(storedModel)
+  const retiredAnthropicHaiku = ['claude-3-haiku-20240307', 'claude-3-5-haiku-latest', 'claude-3-5-haiku-20241022'].includes(storedModel)
+  const retiredAnthropicOpus = ['claude-3-opus-latest', 'claude-3-opus-20240229', 'claude-opus-4-20250514', 'claude-opus-4-5', 'claude-opus-4-5-20251101'].includes(storedModel)
+  const model = provider === 'anthropic' && retiredAnthropicSonnet ? 'claude-sonnet-5-5' : provider === 'anthropic' && retiredAnthropicHaiku ? 'claude-haiku-5-5' : provider === 'anthropic' && retiredAnthropicOpus ? 'claude-opus-5-5' : storedModel || (provider === 'anthropic' ? 'claude-sonnet-5-5' : provider === 'gemini' ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini')
+  const temperature = (data.temperature as number) ?? 0.7
+  const maxTokens = (data.maxTokens as number) ?? 2048
+  const systemPrompt = (data.systemPrompt as string) || ''
+  const prompt = (data.prompt as string) || ''
+  const knowledgeBaseId = (data.knowledgeBaseId as string) || ''
+  const topK = (data.topK as number) ?? 5
+  const query = (data.query as string) || ''
+
+  const nodeType = String(data.__nodeType || '')
+  const isRag = nodeType === 'rag_query' || data.knowledgeBaseId !== undefined
+  const isAgent = nodeType === 'ai_agent' || (data.systemPrompt !== undefined && !isRag)
+
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input
+          value={(data.label as string) || ''}
+          onChange={e => update({ label: e.target.value })}
+          className="h-8 text-xs"
+          placeholder="Node label"
+        />
+      </FieldWrapper>
+
+      {nodeType === 'ai_agent' && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Provider</Label>
+          <Select value={provider} onValueChange={value => update({ provider: value, model: value === 'anthropic' ? 'claude-sonnet-5-5' : value === 'gemini' ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini', credentialId: '' })}>
+            <SelectTrigger size="sm" className="text-xs w-full"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="openai">OpenAI</SelectItem><SelectItem value="anthropic">Anthropic</SelectItem><SelectItem value="gemini">Google Gemini</SelectItem></SelectContent>
+          </Select>
+        </FieldWrapper>
+      )}
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Model</Label>
+        <Select value={model} onValueChange={value => update({ model: value })}>
+          <SelectTrigger size="sm" className="text-xs w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {provider === 'anthropic' ? <>
+              <SelectItem value="claude-sonnet-5-5">Claude Sonnet 5.5</SelectItem>
+              <SelectItem value="claude-sonnet-5">Claude Sonnet 5</SelectItem>
+              <SelectItem value="claude-sonnet-4-6">Claude Sonnet 4.6</SelectItem>
+              <SelectItem value="claude-haiku-5-5">Claude Haiku 5.5</SelectItem>
+              <SelectItem value="claude-opus-5-5">Claude Opus 5.5</SelectItem>
+            </> : provider === 'gemini' ? <>
+              <SelectItem value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</SelectItem>
+              <SelectItem value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite</SelectItem>
+              <SelectItem value="gemini-3.1-pro-preview">Gemini 3.1 Pro (preview)</SelectItem>
+            </> : <>
+              <SelectItem value="gpt-4o">GPT-4o</SelectItem>
+              <SelectItem value="gpt-4o-mini">GPT-4o Mini</SelectItem>
+              <SelectItem value="gpt-4.1-mini">GPT-4.1 Mini</SelectItem>
+            </>}
+          </SelectContent>
+        </Select>
+      </FieldWrapper>
+      {nodeType === 'ai_agent' && <CredentialSelect nodeId={nodeId} data={data} label={`${provider === 'anthropic' ? 'Anthropic' : provider === 'gemini' ? 'Gemini' : 'OpenAI'} API credential`} integrationIds={[provider]} authTypes={['api_key']} serverDefault />}
+      {nodeType === 'rag_query' && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
+      {nodeType === 'openai_completion' && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
+
+      {isAgent && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">System Prompt</Label>
+          <Textarea
+            value={systemPrompt}
+            onChange={e => update({ systemPrompt: e.target.value })}
+            className="text-xs min-h-[100px]"
+            placeholder="You are a helpful assistant..."
+          />
+        </FieldWrapper>
+      )}
+
+      {isAgent && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">User Message</Label>
+          <Textarea
+            value={(data.userMessage as string) || ''}
+            onChange={e => update({ userMessage: e.target.value })}
+            className="text-xs min-h-[100px]"
+            placeholder="Describe the task for the model. Use {{context.path}} to reference workflow data."
+          />
+        </FieldWrapper>
+      )}
+
+      {!isRag && !isAgent && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Prompt</Label>
+          <Textarea
+            value={prompt}
+            onChange={e => update({ prompt: e.target.value })}
+            className="text-xs min-h-[80px]"
+            placeholder="Enter your prompt..."
+          />
+        </FieldWrapper>
+      )}
+
+      {isRag && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Query</Label>
+            <Textarea
+              value={query}
+              onChange={e => update({ query: e.target.value })}
+              className="text-xs min-h-[80px]"
+              placeholder="Enter your question..."
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Top K</Label>
+            <Input
+              type="number"
+              value={topK}
+              onChange={e => update({ topK: parseInt(e.target.value) || 5 })}
+              className="h-8 text-xs"
+              min={1}
+              max={20}
+            />
+          </FieldWrapper>
+        </>
+      )}
+
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Temperature: {temperature.toFixed(1)}</Label>
+        <Slider
+          value={[temperature]}
+          onValueChange={([v]) => update({ temperature: v })}
+          min={0}
+          max={2}
+          step={0.1}
+          className="py-2"
+        />
+        <div className="flex justify-between text-[10px] text-slate-400">
+          <span>0 (Precise)</span>
+          <span>2 (Creative)</span>
+        </div>
+      </FieldWrapper>
+
+      {maxTokens !== undefined && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Max Tokens</Label>
+          <Input
+            type="number"
+            value={maxTokens}
+            onChange={e => update({ maxTokens: parseInt(e.target.value) || 2048 })}
+            className="h-8 text-xs"
+            min={1}
+            max={128000}
+          />
+        </FieldWrapper>
+      )}
+    </>
+  )
+}
+
+function TransformFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = useCallback(
+    (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
+    [nodeId, updateNodeData]
+  )
+
+  const isJsonTransform = data.expression !== undefined
+
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input
+          value={(data.label as string) || ''}
+          onChange={e => update({ label: e.target.value })}
+          className="h-8 text-xs"
+          placeholder="Node label"
+        />
+      </FieldWrapper>
+
+      {isJsonTransform ? (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Expression</Label>
+          <Textarea
+            value={(data.expression as string) || ''}
+            onChange={e => update({ expression: e.target.value })}
+            className="text-xs font-mono min-h-[100px]"
+            placeholder="$.data.items"
+          />
+        </FieldWrapper>
+      ) : (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Variable Name</Label>
+            <Input
+              value={(data.variableName as string) || ''}
+              onChange={e => update({ variableName: e.target.value })}
+              className="h-8 text-xs font-mono"
+              placeholder="myVariable"
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Value</Label>
+            <Textarea
+              value={(data.value as string) || ''}
+              onChange={e => update({ value: e.target.value })}
+              className="text-xs font-mono min-h-[80px]"
+              placeholder="{{some_reference}}"
+            />
+          </FieldWrapper>
+        </>
+      )}
+    </>
+  )
+}
+
+function CodeFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = useCallback(
+    (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
+    [nodeId, updateNodeData]
+  )
+
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input
+          value={(data.label as string) || ''}
+          onChange={e => update({ label: e.target.value })}
+          className="h-8 text-xs"
+          placeholder="Node label"
+        />
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Expression mode</Label>
+        <Select value={(data.language as string) || 'javascript'} onValueChange={v => update({ language: v })}>
+          <SelectTrigger size="sm" className="text-xs w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="javascript">Restricted expression</SelectItem>
+          </SelectContent>
+        </Select>
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Restricted Expression (not JavaScript)</Label>
+        <Textarea
+          value={(data.code as string) || ''}
+          onChange={e => update({ code: e.target.value })}
+          className="text-xs font-mono min-h-[160px] leading-relaxed"
+          placeholder="triggerData.body.email"
+        />
+      </FieldWrapper>
+    </>
+  )
+}
+
+function LoopFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = useCallback(
+    (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
+    [nodeId, updateNodeData]
+  )
+
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input
+          value={(data.label as string) || ''}
+          onChange={e => update({ label: e.target.value })}
+          className="h-8 text-xs"
+          placeholder="Node label"
+        />
+      </FieldWrapper>
+      <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] leading-relaxed text-amber-800">This legacy Loop node is not executable by the current runtime. Replace it before activating this workflow.</p>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Items</Label>
+        <Textarea
+          value={(data.items as string) || ''}
+          onChange={e => update({ items: e.target.value })}
+          className="text-xs font-mono min-h-[80px]"
+          placeholder="triggerData.body.items"
+        />
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Concurrency</Label>
+        <Input
+          type="number"
+          value={(data.concurrency as number) ?? 1}
+          onChange={e => update({ concurrency: parseInt(e.target.value) || 1 })}
+          className="h-8 text-xs"
+          min={1}
+          max={100}
+        />
+      </FieldWrapper>
+    </>
+  )
+}
+
+function WaitFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = useCallback(
+    (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
+    [nodeId, updateNodeData]
+  )
+
+  const duration = (data.duration as number) ?? 1000
+  const unit = (data.unit as string) || 'ms'
+
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input
+          value={(data.label as string) || ''}
+          onChange={e => update({ label: e.target.value })}
+          className="h-8 text-xs"
+          placeholder="Node label"
+        />
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Duration</Label>
+        <Input
+          type="number"
+          value={duration}
+          onChange={e => update({ duration: parseInt(e.target.value) || 1000 })}
+          className="h-8 text-xs"
+          min={0}
+        />
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Unit</Label>
+        <Select value={unit} onValueChange={v => update({ unit: v })}>
+          <SelectTrigger size="sm" className="text-xs w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ms">Milliseconds</SelectItem>
+            <SelectItem value="s">Seconds</SelectItem>
+            <SelectItem value="m">Minutes</SelectItem>
+          </SelectContent>
+        </Select>
+      </FieldWrapper>
+    </>
+  )
+}
+
+function MergeFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = useCallback(
+    (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
+    [nodeId, updateNodeData]
+  )
+
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input
+          value={(data.label as string) || ''}
+          onChange={e => update({ label: e.target.value })}
+          className="h-8 text-xs"
+          placeholder="Node label"
+        />
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Merge Mode</Label>
+        <Select value={(data.mode as string) || 'append'} onValueChange={v => update({ mode: v })}>
+          <SelectTrigger size="sm" className="text-xs w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="append">Append</SelectItem>
+            <SelectItem value="merge">Merge (Deep)</SelectItem>
+            <SelectItem value="zip">Zip</SelectItem>
+          </SelectContent>
+        </Select>
+      </FieldWrapper>
+    </>
+  )
+}
+
+function DelayFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = useCallback(
+    (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
+    [nodeId, updateNodeData]
+  )
+
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input
+          value={(data.label as string) || ''}
+          onChange={e => update({ label: e.target.value })}
+          className="h-8 text-xs"
+          placeholder="Node label"
+        />
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Duration (seconds)</Label>
+        <Input
+          type="number"
+          value={(data.seconds as number) ?? 5}
+          onChange={e => update({ seconds: parseInt(e.target.value) || 5 })}
+          className="h-8 text-xs"
+          min={0}
+        />
+      </FieldWrapper>
+    </>
+  )
+}
+
+
+function MapperFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
+  const workflowDefinition = useAppStore(s => s.workflowDefinition)
+  const executions = useAppStore(s => s.executions)
+  const nodeExecutions = useAppStore(s => s.nodeExecutions)
+  const fetchExecutions = useAppStore(s => s.fetchExecutions)
+  const fetchNodeExecutions = useAppStore(s => s.fetchNodeExecutions)
+  const [mappingError, setMappingError] = useState('')
+  const [sampleError, setSampleError] = useState('')
+  const [selectedSourceExecution, setSelectedSourceExecution] = useState('')
+  const [loadingSourceExecution, setLoadingSourceExecution] = useState(false)
+  const mappingText = typeof data.mapping === 'string' ? data.mapping : JSON.stringify(data.mapping || {}, null, 2)
+  let mapping: Record<string, unknown> = {}
+  try { const parsed = JSON.parse(mappingText || '{}'); if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(); mapping = parsed } catch { /* Keep invalid JSON visible in the editor. */ }
+  const sampleText = typeof data.sampleInput === 'string' ? data.sampleInput : JSON.stringify(data.sampleInput || { customer: { email: 'alex@example.com' }, order: { total: 49.5 } }, null, 2)
+  let sample: unknown = null
+  try { sample = JSON.parse(sampleText || '{}') } catch { /* Sample validation is shown below. */ }
+  const entries = Object.entries(mapping)
+  const workflowExecutions = executions.filter(execution => execution.workflowId === selectedWorkflowId && execution.status === 'completed')
+  const sourceExecutionNodes = selectedSourceExecution ? nodeExecutions[selectedSourceExecution] || [] : []
+  const sourceFields = discoverMapperFields(nodeId, workflowDefinition.edges, sourceExecutionNodes)
+  const updateMapping = (next: Record<string, unknown>) => { updateNodeData(nodeId, { mapping: JSON.stringify(next, null, 2) }); setMappingError('') }
+
+  useEffect(() => {
+    if (selectedWorkflowId) void fetchExecutions(selectedWorkflowId)
+  }, [selectedWorkflowId, fetchExecutions])
+
+  const loadSourceExecution = async (executionId: string) => {
+    setSelectedSourceExecution(executionId)
+    if (!executionId) return
+    setLoadingSourceExecution(true)
+    try { await fetchNodeExecutions(executionId) } finally { setLoadingSourceExecution(false) }
+  }
+
+  return <>
+    <FieldWrapper><Label className="text-xs text-slate-500">Input expression (optional)</Label><Input value={String(data.input || '')} onChange={e => updateNodeData(nodeId, { input: e.target.value })} className="h-8 text-xs font-mono" placeholder="triggerData.body" /><p className="text-[10px] text-slate-500">Leave empty to map the full workflow context, or select an object with a safe expression.</p></FieldWrapper>
+    <FieldWrapper>
+      <Label className="text-xs text-slate-500">Fields from a real execution</Label>
+      <Select value={selectedSourceExecution || 'none'} onValueChange={value => void loadSourceExecution(value === 'none' ? '' : value)}>
+        <SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Choose a completed execution" /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">Choose completed execution</SelectItem>
+          {workflowExecutions.slice(0, 20).map(execution => <SelectItem key={execution.id} value={execution.id}>{new Date(execution.createdAt).toLocaleString()} · {execution.id.slice(0, 8)}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      {workflowExecutions.length === 0 && <p className="text-[10px] text-slate-500">No completed executions are available for this workflow yet. Run it once to populate real output fields.</p>}
+      {loadingSourceExecution && <p className="text-[10px] text-slate-500">Loading recorded node outputs…</p>}
+      {!loadingSourceExecution && selectedSourceExecution && sourceFields.length === 0 && <p className="text-[10px] text-slate-500">No successful upstream node outputs were found in this execution. Only nodes connected upstream of this mapper are eligible.</p>}
+      {sourceFields.length > 0 && <div className="space-y-1.5"><p className="text-[10px] text-slate-500">Select a recorded field to add it as a source path. Values are redacted by the execution API.</p>{String(data.input || '').trim() && <p className="text-[10px] text-amber-700">Clear the custom input expression to use upstream execution paths. A custom input expression changes the mapper's source object, so full-context node paths would not resolve.</p>}{sourceFields.map((field, index) => <div key={`${field.nodeId}:${field.path}:${index}`} className="flex items-center justify-between gap-2 rounded border px-2 py-1"><code className="min-w-0 truncate text-[10px]">{field.nodeId}.{field.path} <span className="text-slate-400">({field.type})</span></code><Button type="button" size="sm" variant="outline" disabled={Boolean(String(data.input || '').trim())} className="h-6 shrink-0 px-2 text-[10px]" onClick={() => { const base = field.path.split('.').pop() || field.path; let target = base; let suffix = 2; while (Object.prototype.hasOwnProperty.call(mapping, target)) target = `${base}_${suffix++}`; updateMapping({ ...mapping, [target]: `${field.nodeId}.${field.path}` }) }}>Use field</Button></div>)}</div>}
+    </FieldWrapper>
+    <FieldWrapper>
+      <div className="flex items-center justify-between"><Label className="text-xs text-slate-500">Field mappings</Label><Button type="button" size="sm" variant="outline" className="h-7 text-[10px]" onClick={() => updateMapping({ ...mapping, [`field_${entries.length + 1}`]: '' })}>Add field</Button></div>
+      {mappingError && <p role="alert" className="text-[10px] text-rose-600">{mappingError}</p>}
+      {entries.map(([target, source]) => <div key={target} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center"><Input aria-label="Destination field" value={target} onChange={e => { const next = { ...mapping }; delete next[target]; next[e.target.value] = source; updateMapping(next) }} className="h-8 text-[11px] font-mono" placeholder="customer.email" /><Input aria-label="Source field path" value={typeof source === 'string' ? source : JSON.stringify(source)} onChange={e => updateMapping({ ...mapping, [target]: e.target.value })} className="h-8 text-[11px] font-mono" placeholder="nodeId.customer.email" /><Button type="button" size="icon" variant="ghost" aria-label={`Remove ${target}`} className="h-7 w-7" onClick={() => { const next = { ...mapping }; delete next[target]; updateMapping(next) }}><Trash2 className="h-3.5 w-3.5" /></Button></div>)}
+      {entries.length === 0 && <p className="text-[10px] text-slate-500">Add a destination field and source path to begin mapping.</p>}
+      <p className="text-[10px] text-slate-500">String values are source paths (for example <code>nodeId.customer.email</code> or <code>nodeId.items[0].sku</code>). Non-string JSON values are literals. Nested destination paths create nested output objects.</p>
+    </FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Advanced mapping JSON</Label><Textarea value={mappingText} onChange={e => { updateNodeData(nodeId, { mapping: e.target.value }); try { const parsed = JSON.parse(e.target.value); if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(); setMappingError('') } catch { setMappingError('Enter a valid JSON object before executing this workflow.') } }} className="text-xs font-mono min-h-[90px]" spellCheck={false} /></FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Sample input (preview only)</Label><Textarea value={sampleText} onChange={e => { updateNodeData(nodeId, { sampleInput: e.target.value }); try { JSON.parse(e.target.value); setSampleError('') } catch { setSampleError('Sample input must be valid JSON.') } }} className="text-xs font-mono min-h-[100px]" spellCheck={false} />{sampleError && <p role="alert" className="text-[10px] text-rose-600">{sampleError}</p>}<p className="text-[10px] text-slate-500">Sample data is for configuration preview only; it is never used as live execution input.</p></FieldWrapper>
+    {sample !== null && entries.length > 0 && <FieldWrapper><Label className="text-xs text-slate-500">Preview output</Label><pre className="max-h-40 overflow-auto rounded-md bg-slate-950 p-2 text-[10px] text-slate-100">{JSON.stringify(Object.fromEntries(entries.map(([target, source]) => [target, typeof source === 'string' ? source.replace(/\[(\d+)\]/g, '.$1').split('.').reduce((value: unknown, key) => value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined, sample) : source])), null, 2)}</pre></FieldWrapper>}
+  </>
+}
+
+function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const workflows = useAppStore(s => s.workflows)
+  const selectedProjectId = useAppStore(s => s.selectedProjectId)
+  const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
+  const [customConnectors, setCustomConnectors] = useState<Array<{ id: string; name: string; status: string; auth_type: string; operations: Array<{ key: string; name: string; method: string; path: string }> }>>([])
+  const [connectorsLoading, setConnectorsLoading] = useState(false)
+  const update = useCallback((patch: Record<string, unknown>) => updateNodeData(nodeId, patch), [nodeId, updateNodeData])
+  const childWorkflows = workflows.filter(workflow => workflow.projectId === selectedProjectId && workflow.id !== selectedWorkflowId && workflow.isActive && workflow.isValid)
+
+  useEffect(() => {
+    if (data.__nodeType !== 'custom_connector') return
+    let active = true
+    setConnectorsLoading(true)
+    api.get<Array<{ id: string; name: string; status: string; auth_type: string; operations: Array<{ key: string; name: string; method: string; path: string }> }>>('/api/v1/custom-connectors')
+      .then(response => { if (active && response.success && Array.isArray(response.data)) setCustomConnectors(response.data) })
+      .catch(() => { if (active) setCustomConnectors([]) })
+      .finally(() => { if (active) setConnectorsLoading(false) })
+    return () => { active = false }
+  }, [data.__nodeType])
+
+  const publishedConnectors = customConnectors.filter(connector => connector.status === 'published')
+  const selectedConnector = publishedConnectors.find(connector => connector.id === String(data.connectorId || ''))
+  const connectorOperations = selectedConnector?.operations || []
+  return <>
+    <FieldWrapper><Label className="text-xs text-slate-500">Label</Label><Input value={String(data.label||'')} onChange={e=>update({label:e.target.value})} className="h-8 text-xs"/></FieldWrapper>
+    {['router','formula'].includes(String(data.__nodeType)) && <FieldWrapper><Label className="text-xs text-slate-500">Expression</Label><Textarea value={String(data.expression||'')} onChange={e=>update({expression:e.target.value})} className="text-xs font-mono min-h-[90px]" placeholder="triggerData.body.value >= 10"/></FieldWrapper>}
+    {data.__nodeType==='router' && <FieldWrapper><Label className="text-xs text-slate-500">Output routes (comma-separated)</Label><Input value={String(data.routes||'primary,secondary')} onChange={e=>update({routes:e.target.value})} className="h-8 text-xs" placeholder="primary,secondary"/></FieldWrapper>}
+    {data.__nodeType==='router' && <FieldWrapper><Label className="text-xs text-slate-500">Default route</Label><Input value={String(data.defaultRoute||'primary')} onChange={e=>update({defaultRoute:e.target.value})} className="h-8 text-xs"/></FieldWrapper>}
+    {data.__nodeType==='iterator' && <FieldWrapper><Label className="text-xs text-slate-500">Items expression</Label><Input value={String(data.items||'')} onChange={e=>update({items:e.target.value})} className="h-8 text-xs font-mono" placeholder="triggerData.body.items"/></FieldWrapper>}
+    {data.__nodeType==='aggregator' && <><FieldWrapper><Label className="text-xs text-slate-500">Source expression</Label><Input value={String(data.source||'')} onChange={e=>update({source:e.target.value})} className="h-8 text-xs font-mono"/></FieldWrapper><FieldWrapper><Label className="text-xs text-slate-500">Group by field</Label><Input value={String(data.groupBy||'')} onChange={e=>update({groupBy:e.target.value})} className="h-8 text-xs"/></FieldWrapper></>}
+    {data.__nodeType==='mapper' && <MapperFields nodeId={nodeId} data={data} />}
+    {data.__nodeType==='sub_workflow' && <FieldWrapper><Label className="text-xs text-slate-500">Workflow to run</Label><Select value={String(data.workflowId || 'none')} onValueChange={value=>update({workflowId:value==='none'?'':value})}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select workflow"/></SelectTrigger><SelectContent><SelectItem value="none">Select workflow</SelectItem>{childWorkflows.map(workflow=><SelectItem key={workflow.id} value={workflow.id}>{workflow.name}</SelectItem>)}</SelectContent></Select>{childWorkflows.length===0&&<p className="text-[10px] text-slate-400">No other active, valid workflows are available in this project.</p>}</FieldWrapper>}
+    {data.__nodeType==='custom_connector' && <>
+      <FieldWrapper><Label className="text-xs text-slate-500">Published connector</Label><Select value={String(data.connectorId || 'none')} onValueChange={value=>update({connectorId:value==='none'?'':value,operation:'',credentialId:''})}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select connector"/></SelectTrigger><SelectContent><SelectItem value="none">Select connector</SelectItem>{publishedConnectors.map(connector=><SelectItem key={connector.id} value={connector.id}>{connector.name}</SelectItem>)}</SelectContent></Select>{connectorsLoading&&<p className="text-[10px] text-slate-400">Loading connectors…</p>}{!connectorsLoading&&publishedConnectors.length===0&&<p className="text-[10px] text-slate-400">No published custom connectors are available to this organization.</p>}</FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Operation</Label><Select value={String(data.operation || 'none')} onValueChange={value=>update({operation:value==='none'?'':value})} disabled={!selectedConnector}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select operation"/></SelectTrigger><SelectContent><SelectItem value="none">Select operation</SelectItem>{connectorOperations.map(operation=><SelectItem key={operation.key} value={operation.key}>{operation.name} · {operation.method}</SelectItem>)}</SelectContent></Select></FieldWrapper>
+      {selectedConnector && selectedConnector.auth_type !== 'none' && <CredentialSelect nodeId={nodeId} data={data} label="Connector credential" authTypes={[selectedConnector.auth_type]} />}
+      <FieldWrapper><Label className="text-xs text-slate-500">Input JSON</Label><Textarea value={typeof data.input==='string'?data.input:JSON.stringify(data.input||{},null,2)} onChange={e=>{try{update({input:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/></FieldWrapper>
+    </>}
+    {data.__nodeType==='human_approval' && <><FieldWrapper><Label className="text-xs text-slate-500">Approval message</Label><Textarea value={String(data.message||'')} onChange={e=>update({message:e.target.value})} className="text-xs min-h-[80px]"/></FieldWrapper><FieldWrapper><Label className="text-xs text-slate-500">Expires in minutes</Label><Input type="number" min={5} max={10080} value={Number(data.expiresInMinutes||1440)} onChange={e=>update({expiresInMinutes:Number(e.target.value)||1440})} className="h-8 text-xs"/></FieldWrapper></>}
+  </>
+}
+
+export function PropertyPanel({ className }: PropertyPanelProps) {
+  const selectedNodeId = useAppStore(s => s.selectedNodeId)
+  const workflowDefinition = useAppStore(s => s.workflowDefinition)
+  const removeNode = useAppStore(s => s.removeNode)
+  const setSelectedNode = useAppStore(s => s.setSelectedNode)
+
+  const selectedNode = useMemo(
+    () => workflowDefinition.nodes.find(n => n.id === selectedNodeId) || null,
+    [workflowDefinition.nodes, selectedNodeId]
+  )
+
+  const config = selectedNode ? getNodeTypeConfig(selectedNode.type) : null
+
+  const handleDelete = useCallback(() => {
+    if (selectedNodeId) {
+      removeNode(selectedNodeId)
+    }
+  }, [selectedNodeId, removeNode])
+
+  if (!selectedNode || !config) {
+    return (
+      <div className={cn('flex flex-col h-full items-center justify-center px-6', className)}>
+        <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mb-3">
+          <Settings2 className="w-5 h-5 text-slate-400" />
+        </div>
+        <p className="text-sm text-slate-500 text-center">Select a node to edit its properties</p>
+      </div>
+    )
+  }
+
+  const fieldsByEditor: Record<NonNullable<typeof config>['editor'], React.ComponentType<{ nodeId: string; data: Record<string, unknown> }>> = {
+    trigger: TriggerFields,
+    action: ActionFields,
+    condition: ConditionFields,
+    ai: AIAgentFields,
+    transform: TransformFields,
+    code: CodeFields,
+    loop: LoopFields,
+    wait: WaitFields,
+    merge: MergeFields,
+    delay: DelayFields,
+    advanced: AdvancedFields,
+  }
+
+  const FieldsComponent = fieldsByEditor[config.editor]
+  const renderData = { ...selectedNode.data, __nodeType: selectedNode.type }
+
+  return (
+    <div className={cn('flex flex-col h-full', className)}>
+      {/* Header */}
+      <div className="px-4 pt-3 pb-2 border-b border-slate-100">
+        <div className="flex items-center gap-2">
+          <div
+            className="w-6 h-6 rounded-md flex items-center justify-center"
+            style={{ backgroundColor: `${config.color}15` }}
+          >
+            <Puzzle className="w-3.5 h-3.5" style={{ color: config.color }} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h2 className="text-xs font-semibold text-slate-800 truncate">{config.label}</h2>
+            <p className="text-[10px] text-slate-400 font-mono">{selectedNode.id}</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Form fields */}
+      <ScrollArea className="flex-1 px-4">
+        <div className="py-3 space-y-4">
+          {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' ? { nodeType: selectedNode.type } : {})} />}
+        </div>
+      </ScrollArea>
+
+      {/* Footer with delete button */}
+      <div className="border-t border-slate-100 p-3">
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full text-rose-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 text-xs h-8"
+          onClick={handleDelete}
+        >
+          <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+          Delete Node
+        </Button>
+      </div>
+    </div>
+  )
+}

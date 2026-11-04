@@ -1,0 +1,198 @@
+import type { WorkflowDefinition } from '@/lib/types'
+import { getNodeRuntimeSupport, getNodeTypeConfig } from '@/lib/node-config'
+
+interface DAGValidationResult {
+  isValid: boolean
+  errors: string[]
+  warnings: string[]
+}
+
+// Three-color DFS: 0 = white (unvisited), 1 = gray (in stack), 2 = black (done)
+function validateNoCycles(
+  nodes: WorkflowDefinition['nodes'],
+  edges: WorkflowDefinition['edges'],
+): string[] {
+  const color: Map<string, number> = new Map()
+  const errors: string[] = []
+  const adjList: Map<string, string[]> = new Map()
+
+  for (const node of nodes) {
+    color.set(node.id, 0) // white
+    adjList.set(node.id, [])
+  }
+
+  for (const edge of edges) {
+    const targets = adjList.get(edge.source)
+    if (targets) targets.push(edge.target)
+  }
+
+  function dfs(nodeId: string): void {
+    color.set(nodeId, 1) // gray
+    const neighbors = adjList.get(nodeId) || []
+    for (const neighbor of neighbors) {
+      const neighborColor = color.get(neighbor)
+      if (neighborColor === 1) {
+        errors.push(`Cycle detected: node '${nodeId}' → '${neighbor}' creates a cycle`)
+      } else if (neighborColor === 0) {
+        dfs(neighbor)
+      }
+    }
+    color.set(nodeId, 2) // black
+  }
+
+  for (const node of nodes) {
+    if (color.get(node.id) === 0) {
+      dfs(node.id)
+    }
+  }
+
+  return errors
+}
+
+export function validateWorkflowDAG(definition: WorkflowDefinition, options: { allowIncompleteConfig?: boolean } = {}): DAGValidationResult {
+  const { nodes, edges } = definition
+  const errors: string[] = []
+  const warnings: string[] = []
+  const addConfigIssue = (message: string) => {
+    if (options.allowIncompleteConfig) warnings.push(message)
+    else errors.push(message)
+  }
+
+  if (nodes.length === 0) {
+    errors.push('Workflow must have at least one node')
+    return { isValid: false, errors, warnings }
+  }
+
+  // Do not let legacy loop nodes be activated as if they were executable.
+  // The current engine supports array normalization (iterator), not per-item
+  // subgraph execution; silently pretending otherwise would corrupt workflows.
+  for (const node of nodes) {
+    const data = node.data || {}
+    // Reject unknown node types at validation/publication time instead of
+    // allowing a workflow to activate and fail later in the executor. Hidden
+    // legacy types remain registered so their explicit compatibility rules
+    // below can decide whether they are still executable.
+    const nodeConfig = getNodeTypeConfig(node.type)
+    const runtimeSupport = getNodeRuntimeSupport(node.type)
+    if (!nodeConfig || !runtimeSupport) {
+      errors.push(`Unsupported node type '${node.type}' on node '${node.id}'. Replace it with a registered node type.`)
+    } else if (runtimeSupport === 'unsupported') {
+      errors.push(`Node type '${node.type}' on node '${node.id}' is registered for legacy compatibility but is not executable. Replace it with a supported node type.`)
+    }
+    const hasText = (key: string) => typeof data[key] === 'string' && String(data[key]).trim().length > 0
+    if (node.type === 'loop') errors.push(`Legacy loop node '${node.id}' is not supported by this runtime. Replace it with an explicit iterator/data transform or a sub-workflow.`)
+    if (node.type === 'action' && !hasText('url') && !hasText('to') && !hasText('channel')) {
+      addConfigIssue(`Legacy action node '${node.id}' has no supported operation. Replace it with HTTP Request, Send Email, or Slack Message.`)
+    }
+    if (node.type === 'http_request' && !hasText('url')) addConfigIssue(`HTTP Request node '${node.id}' requires a URL.`)
+    if (node.type === 'http_request' && data.headers && typeof data.headers === 'object') {
+      const sensitiveHeaders = Object.keys(data.headers as Record<string, unknown>).filter(key => ['authorization', 'x-api-key', 'api-key', 'cookie', 'set-cookie', 'proxy-authorization'].includes(key.toLowerCase()))
+      // Plaintext credentials are a security violation, not an incomplete-draft
+      // configuration warning. Keep this fatal even when AI draft generation
+      // is allowed to return otherwise-incomplete nodes.
+      if (sensitiveHeaders.length) errors.push(`HTTP Request node '${node.id}' contains sensitive headers. Move authentication into a published custom connector credential.`)
+    }
+    if (node.type === 'gmail_send' && !hasText('to')) addConfigIssue(`Email node '${node.id}' requires a recipient.`)
+    if (node.type === 'slack_message' && (!hasText('channel') || !hasText('text'))) addConfigIssue(`Slack node '${node.id}' requires a channel and message.`)
+    if (node.type === 'custom_connector' && (!hasText('connectorId') || !hasText('operation'))) addConfigIssue(`Custom Connector node '${node.id}' requires a connector and operation.`)
+    if (node.type === 'condition' && !hasText('condition')) addConfigIssue(`Condition node '${node.id}' requires an expression.`)
+    if (node.type === 'router') {
+      const routes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean)
+      if (routes.length === 0) addConfigIssue(`Router node '${node.id}' requires at least one output route.`)
+      if (!routes.includes(String(data.defaultRoute || 'primary'))) addConfigIssue(`Router node '${node.id}' default route must be one of its configured routes.`)
+    }
+    if (node.type === 'set_variable' && !hasText('variableName')) addConfigIssue(`Set Variable node '${node.id}' requires a variable name.`)
+    if (node.type === 'formula' && !hasText('expression')) addConfigIssue(`Formula node '${node.id}' requires an expression.`)
+    if (node.type === 'code' && !hasText('code')) addConfigIssue(`Safe Expression node '${node.id}' requires an expression.`)
+    if (node.type === 'ai_agent' && !hasText('userMessage') && !hasText('prompt') && !hasText('knowledgeBaseId')) addConfigIssue(`AI Completion node '${node.id}' requires a user message.`)
+    if (node.type === 'openai_completion' && !hasText('prompt')) addConfigIssue(`OpenAI Completion node '${node.id}' requires a prompt.`)
+    if (node.type === 'rag_query' && !hasText('query')) addConfigIssue(`Knowledge Base Query node '${node.id}' requires a query.`)
+    if (node.type === 'sub_workflow' && !hasText('workflowId')) addConfigIssue(`Sub-workflow node '${node.id}' requires a workflow to run.`)
+    if (node.type === 'webhook_trigger' && !hasText('path')) addConfigIssue(`Webhook Trigger node '${node.id}' requires a path.`)
+    if (node.type === 'aggregator' && !hasText('source')) addConfigIssue(`Aggregator node '${node.id}' requires a source expression.`)
+    if (node.type === 'iterator' && !hasText('items')) addConfigIssue(`Iterator node '${node.id}' requires an items expression.`)
+    if (node.type === 'delay' && (!Number.isFinite(Number(data.seconds)) || Number(data.seconds) < 0)) addConfigIssue(`Delay node '${node.id}' requires a non-negative duration in seconds.`)
+  }
+
+  // Check for duplicate node IDs
+  const nodeIds = nodes.map(n => n.id)
+  const seenIds = new Set<string>()
+  for (const id of nodeIds) {
+    if (seenIds.has(id)) {
+      errors.push(`Duplicate node ID: '${id}'`)
+    }
+    seenIds.add(id)
+  }
+
+  const nodeIdSet = new Set(nodeIds)
+  const edgeIds = new Set<string>()
+  for (const edge of edges) {
+    if (edgeIds.has(edge.id)) errors.push(`Duplicate edge ID: '${edge.id}'`)
+    edgeIds.add(edge.id)
+  }
+
+  // Validate all edge source/target IDs reference existing nodes
+  for (const edge of edges) {
+    if (!nodeIdSet.has(edge.source)) {
+      errors.push(`Edge '${edge.id}' references non-existent source node '${edge.source}'`)
+    }
+    if (!nodeIdSet.has(edge.target)) {
+      errors.push(`Edge '${edge.id}' references non-existent target node '${edge.target}'`)
+    }
+  }
+
+  // Condition branches are explicit. Without a true/false handle the executor
+  // cannot safely determine which downstream branch is active.
+  for (const edge of edges) {
+    const sourceNode = nodes.find((node) => node.id === edge.source)
+    if (sourceNode?.type === 'condition' && edge.sourceHandle !== 'true' && edge.sourceHandle !== 'false') {
+      errors.push(`Condition edge '${edge.id}' must declare sourceHandle=true or false`)
+    }
+    if (sourceNode?.type === 'router') {
+      const routes = String(sourceNode.data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean)
+      if (!edge.sourceHandle || !routes.includes(edge.sourceHandle)) {
+        errors.push(`Router edge '${edge.id}' must use a configured route handle (${routes.join(', ')})`)
+      }
+    }
+  }
+
+  // Trigger nodes (type === 'trigger') must have no incoming edges
+  const triggerNodes = nodes.filter(n => n.type === 'trigger' || n.type === 'webhook_trigger' || n.type === 'manual_trigger')
+  const targetsOfEdges = new Set(edges.map(e => e.target))
+
+  for (const trigger of triggerNodes) {
+    if (targetsOfEdges.has(trigger.id)) {
+      errors.push(`Trigger node '${trigger.id}' must not have incoming edges`)
+    }
+  }
+
+  if (triggerNodes.length === 0) {
+    warnings.push('Workflow has no trigger node; it can only be started manually')
+  }
+
+  // Every non-trigger node must have at least one incoming edge
+  const nonTriggerNodes = nodes.filter(n => n.type !== 'trigger' && n.type !== 'webhook_trigger' && n.type !== 'manual_trigger')
+  for (const node of nonTriggerNodes) {
+    if (!targetsOfEdges.has(node.id)) {
+      errors.push(`Node '${node.id}' (${node.type}) has no incoming edges and is unreachable`)
+    }
+  }
+
+  // Check for cycles using three-color DFS
+  const cycleErrors = validateNoCycles(nodes, edges)
+  errors.push(...cycleErrors)
+
+  // Check for nodes with no outgoing edges (dead ends) — warning only
+  const sourcesOfEdges = new Set(edges.map(e => e.source))
+  for (const node of nonTriggerNodes) {
+    if (!sourcesOfEdges.has(node.id)) {
+      warnings.push(`Node '${node.id}' has no outgoing edges — it is a dead end`)
+    }
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    warnings,
+  }
+}

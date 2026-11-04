@@ -1,0 +1,143 @@
+import { supabase, supabaseAdmin, TABLES } from './db'
+import type { OrgMember } from './types'
+
+// ─── Auth ────────────────────────────────────────────────
+
+export async function signInWithEmail(email: string, password: string) {
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+  if (error) throw error
+  return data
+}
+
+export async function signUp(email: string, password: string, orgName: string) {
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      data: { org_name: orgName },
+    },
+  })
+  if (error) throw error
+  return data
+}
+
+export async function signOut() {
+  const { error } = await supabase.auth.signOut()
+  if (error) throw error
+}
+
+// ─── Profiles & Org ──────────────────────────────────────
+
+export async function getUserProfile(userId: string) {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.profiles)
+    .select('id, email, display_name, avatar_url, org_id, role')
+    .eq('id', userId)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error('User profile not found')
+  return data as { id: string; email: string; display_name: string; avatar_url: string; org_id: string; role: string }
+}
+
+export async function getOrgMembersPage(orgId: string, page: number, pageSize: number) {
+  const { data, error, count } = await supabaseAdmin
+    .from(TABLES.organization_members)
+    .select('id, org_id, user_id, email, role, status, created_at, updated_at, invited_by, profiles!organization_members_user_id_fkey(id, email, display_name, avatar_url)', { count: 'exact' })
+    .eq('org_id', orgId)
+    .order('created_at', { ascending: true })
+    .range((page - 1) * pageSize, page * pageSize - 1)
+  if (error) throw error
+  return { data: (data || []) as OrgMember[], total: count ?? 0 }
+}
+
+export async function updateUserRole(orgId: string, actorUserId: string, userId: string, role: 'owner' | 'admin' | 'member') {
+  const { data, error } = await supabaseAdmin.rpc('update_organization_member_role', {
+    p_org_id: orgId,
+    p_actor_user_id: actorUserId,
+    p_user_id: userId,
+    p_role: role,
+  })
+  if (error) throw error
+  return data as OrgMember
+}
+
+export async function removeMember(orgId: string, actorUserId: string, userId: string) {
+  const { error } = await supabaseAdmin.rpc('remove_organization_member', {
+    p_org_id: orgId,
+    p_actor_user_id: actorUserId,
+    p_user_id: userId,
+  })
+  if (error) throw error
+}
+
+export async function inviteMember(orgId: string, email: string, role: string, actorUserId: string) {
+  const normalizedEmail = email.trim().toLowerCase()
+  if (!['owner', 'admin', 'member'].includes(role)) throw new Error('Invalid member role')
+
+  // Existing application user: the membership/profile transition is a single
+  // database transaction. This removes the old insert-then-compensate pattern,
+  // which could leave a member row without a matching profile update under a
+  // concurrent failure.
+  const { data: existingProfile, error: profileLookupError } = await supabaseAdmin
+    .from(TABLES.profiles)
+    .select('id, org_id')
+    .ilike('email', normalizedEmail)
+    .maybeSingle()
+  if (profileLookupError) throw profileLookupError
+
+  if (existingProfile) {
+    const { data, error } = await supabaseAdmin.rpc('activate_existing_organization_member', {
+      p_org_id: orgId,
+      p_user_id: existingProfile.id,
+      p_email: normalizedEmail,
+      p_role: role,
+      p_actor_user_id: actorUserId,
+    })
+    if (error) throw error
+    return data as OrgMember
+  }
+
+  // New user: create the invitation through an actor-bound DB function so an
+  // admin can never manufacture an owner invitation outside database policy.
+  const { data, error } = await supabaseAdmin.rpc('create_organization_invitation', {
+    p_org_id: orgId,
+    p_actor_user_id: actorUserId,
+    p_email: normalizedEmail,
+    p_role: role,
+  })
+  if (error || !data) throw error || new Error('Failed to create organization invitation')
+
+  try {
+    const { error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(normalizedEmail, {
+      data: { invited_org_id: orgId },
+    })
+    if (inviteError) throw inviteError
+  } catch {
+    // Keep the invitation row available for an explicit resend/recovery path.
+    // Deleting the row here can race with auth bootstrap and create a dangling
+    // invited user when the provider created the user before reporting delivery.
+    throw new Error('Invitation email could not be sent')
+  }
+
+  // Supabase may have created the invited user synchronously, in which case the
+  // auth trigger has already activated the membership. Re-read the row so the
+  // API does not return stale `invited` state to the dashboard.
+  const { data: current } = await supabaseAdmin
+    .from(TABLES.organization_members)
+    .select('id, org_id, user_id, email, role, status, created_at, updated_at, invited_by')
+    .eq('id', data.id)
+    .maybeSingle()
+  return (current || data) as OrgMember
+}
+
+export async function updateUserProfile(userId: string, updates: Record<string, unknown>) {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.profiles)
+    .update(updates)
+    .eq('id', userId)
+    .select('id, email, display_name, avatar_url, org_id, role')
+    .single()
+  if (error) throw error
+  return data
+}
+

@@ -1,0 +1,280 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Activity, Copy, Loader2, Plus, RefreshCw, Trash2, Webhook, ShieldCheck } from 'lucide-react'
+import { toast } from 'sonner'
+import { api, ApiClientError } from '@/lib/api-client'
+import { useAppStore } from '@/lib/store'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+
+type WorkflowOption = { id: string; name: string; isActive: boolean; isValid: boolean }
+type WebhookRecord = {
+  id: string
+  project_id: string
+  workflow_id: string
+  path: string
+  integration_id: string | null
+  signature_type?: 'hmac_sha256' | 'stripe' | 'github' | 'shopify'
+  event_types?: string[]
+  is_active: boolean
+  trigger_count: number
+  last_triggered_at: string | null
+  created_at: string
+}
+type WebhookListResponse = { data?: WebhookRecord[] }
+type CreateWebhookResponse = WebhookRecord & { secret?: string; secretConfigured?: boolean }
+
+function getError(error: unknown): string {
+  if (error instanceof ApiClientError) return error.message
+  return error instanceof Error ? error.message : 'Request failed. Please try again.'
+}
+
+export default function WebhooksPage() {
+  const projects = useAppStore((state) => state.projects)
+  const selectedProjectId = useAppStore((state) => state.selectedProjectId)
+  const fetchProjects = useAppStore((state) => state.fetchProjects)
+  const user = useAppStore((state) => state.user)
+  const canManage = user?.role === 'owner' || user?.role === 'admin'
+
+  const [projectId, setProjectId] = useState('')
+  const [workflows, setWorkflows] = useState<WorkflowOption[]>([])
+  const [webhooks, setWebhooks] = useState<WebhookRecord[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [actionId, setActionId] = useState<string | null>(null)
+  const [path, setPath] = useState('')
+  const [workflowId, setWorkflowId] = useState('')
+  const [provider, setProvider] = useState<'generic' | 'stripe' | 'github' | 'shopify'>('generic')
+  const [signingSecret, setSigningSecret] = useState('')
+  const [eventTypesInput, setEventTypesInput] = useState('')
+  const [lastCreated, setLastCreated] = useState<{ endpoint: string; secret?: string; provider: 'generic' | 'stripe' | 'github' | 'shopify' } | null>(null)
+
+  useEffect(() => {
+    if (projects.length === 0) void fetchProjects()
+  }, [fetchProjects, projects.length])
+
+  useEffect(() => {
+    if (!projectId && (selectedProjectId || projects[0]?.id)) {
+      setProjectId(selectedProjectId || projects[0].id)
+    }
+  }, [projectId, projects, selectedProjectId])
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [webhookResult, workflowResult] = await Promise.all([
+        api.get<WebhookListResponse>('/api/v1/webhooks?pageSize=100'),
+        projectId
+          ? api.get<{ data?: Record<string, unknown>[] }>(`/api/v1/workflows?projectId=${encodeURIComponent(projectId)}&pageSize=100`)
+          : Promise.resolve({ success: true as const, data: { data: [] as Record<string, unknown>[] } }),
+      ])
+      if (!webhookResult.success) throw new Error('Unable to load webhook endpoints')
+      if (!workflowResult.success) throw new Error('Unable to load workflows')
+      const rows = webhookResult.data?.data || []
+      setWebhooks(rows.filter((row) => !projectId || row.project_id === projectId))
+      const workflowRows = workflowResult.data?.data || []
+      setWorkflows(workflowRows.map((row) => ({
+        id: String(row.id),
+        name: String(row.name || 'Untitled workflow'),
+        isActive: row.is_active === true || row.isActive === true,
+        isValid: row.is_valid === true || row.isValid === true,
+      })))
+    } catch (error) {
+      toast.error(getError(error))
+    } finally {
+      setLoading(false)
+    }
+  }, [projectId])
+
+  useEffect(() => { void load() }, [load])
+
+  const runnableWorkflows = useMemo(() => workflows.filter((workflow) => workflow.isActive && workflow.isValid), [workflows])
+
+  const createWebhook = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!projectId || !workflowId || !path.trim()) {
+      toast.error('Choose a project, an active valid workflow, and an endpoint path.')
+      return
+    }
+    setSaving(true)
+    setLastCreated(null)
+    try {
+      const result = await api.post<CreateWebhookResponse>('/api/v1/webhooks', {
+        projectId,
+        workflowId,
+        path: path.trim(),
+        provider,
+        ...(provider !== 'generic' ? { signingSecret: signingSecret.trim() } : {}),
+        eventTypes: eventTypesInput.split(',').map((item) => item.trim()).filter(Boolean),
+      })
+      if (!result.success || !result.data) throw new Error('Could not create webhook endpoint')
+      const endpoint = `${window.location.origin}/api/webhooks/${encodeURIComponent(result.data.path)}`
+      setLastCreated({ endpoint, provider, ...(result.data.secret ? { secret: result.data.secret } : {}) })
+      setPath('')
+      setSigningSecret('')
+      setEventTypesInput('')
+      toast.success('Webhook endpoint created')
+      await load()
+    } catch (error) {
+      toast.error(getError(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const deleteWebhook = async (webhook: WebhookRecord) => {
+    if (!window.confirm(`Delete the endpoint “${webhook.path}”? Incoming events will no longer start this workflow.`)) return
+    setActionId(webhook.id)
+    try {
+      const result = await api.delete(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}`)
+      if (!result.success) throw new Error('Could not delete webhook endpoint')
+      toast.success('Webhook endpoint deleted')
+      await load()
+    } catch (error) {
+      toast.error(getError(error))
+    } finally {
+      setActionId(null)
+    }
+  }
+
+  const regenerateSecret = async (webhook: WebhookRecord) => {
+    setActionId(webhook.id)
+    try {
+      const result = await api.post<{ secret?: string }>(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}/regenerate`)
+      if (!result.success || !result.data?.secret) throw new Error('Could not regenerate webhook secret')
+      setLastCreated({ endpoint: `${window.location.origin}/api/webhooks/${encodeURIComponent(webhook.path)}`, provider: 'generic', secret: result.data.secret })
+      toast.success('A new signing secret was generated. Update the sending system now.')
+    } catch (error) {
+      toast.error(getError(error))
+    } finally {
+      setActionId(null)
+    }
+  }
+
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      toast.success(`${label} copied`)
+    } catch {
+      toast.error(`Could not copy ${label.toLowerCase()}`)
+    }
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Webhook className="size-6 text-emerald-600" /> Webhook Triggers</h2>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">Receive signed app events and start an active workflow. Stripe, GitHub, and Shopify signatures are verified using each provider’s native header format. Event filters match a top-level JSON `type` field; leave blank to accept all events.</p>
+        </div>
+        <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} /> Refresh</Button>
+      </div>
+
+      {canManage && (
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Plus className="size-4" /> Create endpoint</CardTitle></CardHeader>
+          <CardContent>
+            <form onSubmit={createWebhook} className="space-y-4">
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="space-y-1.5 text-sm font-medium">Project
+                  <select value={projectId} onChange={(event) => { setProjectId(event.target.value); setWorkflowId(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                    <option value="">Choose a project</option>
+                    {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1.5 text-sm font-medium">Active, valid workflow
+                  <select value={workflowId} onChange={(event) => setWorkflowId(event.target.value)} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                    <option value="">Choose a workflow</option>
+                    {runnableWorkflows.map((workflow) => <option key={workflow.id} value={workflow.id}>{workflow.name}</option>)}
+                  </select>
+                  {workflows.length > 0 && runnableWorkflows.length === 0 && <span className="block text-xs font-normal text-amber-700">This project has no active, valid workflows yet.</span>}
+                </label>
+                <label className="space-y-1.5 text-sm font-medium">Endpoint path
+                  <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="stripe-payments" pattern="[A-Za-z0-9_-]+" maxLength={200} required />
+                  <span className="block text-xs font-normal text-slate-500">URL: /api/webhooks/{path.trim() || 'your-path'}</span>
+                </label>
+                <label className="space-y-1.5 text-sm font-medium">Provider signature
+                  <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
+                    <option value="generic">Generic HMAC-SHA256</option>
+                    <option value="stripe">Stripe webhook</option>
+                    <option value="github">GitHub webhook</option>
+                    <option value="shopify">Shopify webhook</option>
+                  </select>
+                </label>
+                {provider !== 'generic' && <>
+                  <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'stripe' ? 'Stripe endpoint signing secret' : provider === 'github' ? 'GitHub webhook secret' : 'Shopify webhook secret'}
+                    <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder={provider === 'stripe' ? 'whsec_…' : 'Enter the secret configured in the provider'} maxLength={500} required />
+                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'stripe' ? 'Stripe Dashboard' : provider === 'github' ? 'GitHub webhook settings' : 'Shopify webhook settings'}. FlowPilot encrypts it and never displays it again.</span>
+                  </label>
+                </>}
+                <label className="space-y-1.5 text-sm font-medium md:col-span-2">Allowed event types (optional)
+                  <Input value={eventTypesInput} onChange={(event) => setEventTypesInput(event.target.value)} placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed' : provider === 'github' ? 'push, pull_request' : provider === 'shopify' ? 'orders/create, products/update' : 'invoice.created, customer.updated'} maxLength={5000} />
+                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. Leave blank to accept all event types. GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and generic/Stripe events use the payload's top-level `type` field.</span>
+                </label>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <p className="max-w-xl text-xs text-slate-500">Only owner/admin roles can create or delete endpoints. Signature validation and deduplication happen server-side.</p>
+                <Button type="submit" disabled={saving || !canManage || !projectId || !workflowId || !path.trim() || (provider !== 'generic' && !signingSecret.trim())}>
+                  {saving ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />} Create webhook
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {lastCreated && (
+        <Card className="border-emerald-200 bg-emerald-50/60">
+          <CardContent className="space-y-3 p-4">
+            <div className="flex items-center gap-2 font-semibold text-emerald-900"><ShieldCheck className="size-5" /> Endpoint created — save these details now</div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input readOnly value={lastCreated.endpoint} aria-label="Webhook endpoint URL" />
+              <Button variant="outline" onClick={() => void copy(lastCreated.endpoint, 'Endpoint URL')}><Copy className="mr-2 size-4" /> Copy URL</Button>
+            </div>
+            {lastCreated.secret && <div className="space-y-2">
+              <p className="text-sm font-medium text-emerald-900">Signing secret (shown once)</p>
+              <div className="flex flex-col gap-2 sm:flex-row"><Input readOnly value={lastCreated.secret} aria-label="Webhook signing secret" /><Button variant="outline" onClick={() => void copy(lastCreated.secret!, 'Signing secret')}><Copy className="mr-2 size-4" /> Copy secret</Button></div>
+              <p className="text-xs text-emerald-800">Recommended: send the current Unix time in seconds in `x-webhook-timestamp`, compute HMAC-SHA256 over `{timestamp}.{exact request body}`, and send the hex digest in `x-webhook-signature`. Requests older than 5 minutes are rejected, which blocks replays. Legacy senders may still sign the body alone, but those requests never expire.</p>
+            </div>}
+            {lastCreated.provider === 'stripe' && <p className="text-sm text-emerald-900">In Stripe Dashboard, configure the destination URL above and use the same Stripe signing secret you entered here. Stripe requests must include a valid `stripe-signature` header.</p>}
+            {lastCreated.provider === 'github' && <p className="text-sm text-emerald-900">In GitHub webhook settings, set the payload URL above, choose JSON, use the same secret, and enable the events you want. GitHub signatures are verified from `X-Hub-Signature-256`.</p>}
+            {lastCreated.provider === 'shopify' && <p className="text-sm text-emerald-900">In Shopify webhook settings, configure the destination URL above and use the same app webhook secret. Shopify signatures are verified from `X-Shopify-Hmac-Sha256`.</p>}
+            <Button variant="ghost" size="sm" onClick={() => setLastCreated(null)}>Dismiss</Button>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" /> Configured endpoints <Badge variant="secondary">{webhooks.length}</Badge></CardTitle></CardHeader>
+        <CardContent className="p-0">
+          {loading ? <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500"><Loader2 className="size-4 animate-spin" /> Loading endpoints…</div>
+            : webhooks.length === 0 ? <div className="p-10 text-center"><Webhook className="mx-auto size-8 text-slate-300" /><p className="mt-3 font-medium text-slate-700">No webhook endpoints yet</p><p className="mt-1 text-sm text-slate-500">Create generic, Stripe, GitHub, or Shopify endpoints to start workflows from signed events.</p></div>
+              : <div className="divide-y">{webhooks.map((webhook) => {
+                const endpoint = `${typeof window === 'undefined' ? '' : window.location.origin}/api/webhooks/${encodeURIComponent(webhook.path)}`
+                const providerType = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')
+                const providerLabel = providerType === 'stripe' ? 'Stripe' : providerType === 'github' ? 'GitHub' : providerType === 'shopify' ? 'Shopify' : 'Generic HMAC'
+                const isExternalProvider = ['stripe', 'github', 'shopify'].includes(providerType)
+                return <div key={webhook.id} className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-900">{webhook.path}</span><Badge variant={isExternalProvider ? 'default' : 'secondary'}>{providerLabel}</Badge><Badge variant={webhook.is_active ? 'outline' : 'destructive'}>{webhook.is_active ? 'Active' : 'Inactive'}</Badge></div>
+                    <p className="truncate text-xs text-slate-500">Workflow: {workflows.find((workflow) => workflow.id === webhook.workflow_id)?.name || webhook.workflow_id}</p>
+                    <p className="break-all text-xs text-slate-500">{endpoint}</p>
+                    {(webhook.event_types || []).length > 0 && <p className="text-xs text-slate-500">Events: {(webhook.event_types || []).join(', ')}</p>}
+                    <p className="text-xs text-slate-400">{webhook.trigger_count || 0} accepted · {webhook.last_triggered_at ? `Last event ${new Date(webhook.last_triggered_at).toLocaleString()}` : 'No events yet'}</p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => void copy(endpoint, 'Endpoint URL')}><Copy className="mr-1.5 size-3.5" /> URL</Button>
+                    {canManage && !isExternalProvider && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void regenerateSecret(webhook)}><RefreshCw className="mr-1.5 size-3.5" /> Rotate secret</Button>}
+                    {canManage && isExternalProvider && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={async () => { const nextSecret = window.prompt(`Enter the new ${providerLabel} webhook signing secret. Update it in the provider dashboard first.`); if (nextSecret === null) return; if (!nextSecret.trim()) { toast.error('Signing secret cannot be empty'); return } setActionId(webhook.id); try { const result = await api.patch(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}`, { signingSecret: nextSecret }); if (!result.success) throw new Error('Could not update provider signing secret'); toast.success(`${providerLabel} signing secret updated`); } catch (error) { toast.error(getError(error)) } finally { setActionId(null) } }}><ShieldCheck className="mr-1.5 size-3.5" /> Update secret</Button>}
+                    {canManage && <Button size="sm" variant="destructive" disabled={actionId === webhook.id} onClick={() => void deleteWebhook(webhook)}><Trash2 className="mr-1.5 size-3.5" /> Delete</Button>}
+                  </div>
+                </div>
+              })}</div>}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

@@ -1,0 +1,177 @@
+import { fetchWithoutRedirects } from './http-client'
+import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+
+import { readBoundedJson } from '@/services/http-utils'
+/**
+ * Salesforce connector — OAuth2 required (JWT bearer or authorization code flow).
+ * REST API: https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/intro_what_is_rest_api.htm
+ */
+const salesforceConnector: ConnectorDefinition = {
+  key: 'salesforce',
+  name: 'Salesforce',
+  operations: {
+    query: {
+      name: 'SOQL Query',
+      description: 'Execute a SOQL query',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.accessToken
+        const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
+        if (!token) return { data: null, error: 'Salesforce access token is required' }
+
+        const { query } = input
+        if (!query) return { data: null, error: 'SOQL query is required' }
+
+        try {
+          const response = await fetchWithoutRedirects(
+            `${instanceUrl}/services/data/v59.0/query?q=${encodeURIComponent(String(query))}`,
+            {
+              method: 'GET',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              signal: ctx.signal ?? AbortSignal.timeout(30000),
+            },
+          )
+          const raw = await readBoundedJson<unknown>(response)
+          if (!response.ok) {
+            const msgs = Array.isArray(raw)
+              ? raw.filter((e): e is Record<string, unknown> => !!e && typeof e === 'object').map(e => String(e.message || '')).filter(Boolean).join('; ')
+              : ''
+            return { data: raw, error: msgs || `Salesforce API error ${response.status}` }
+          }
+          const data = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
+          return { data: { records: data.records, totalSize: data.totalSize, done: data.done } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Salesforce request failed' }
+        }
+      },
+    },
+    update_record: {
+      name: 'Update Record',
+      description: 'Update a Salesforce record',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.accessToken
+        const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
+        if (!token) return { data: null, error: 'Salesforce access token is required' }
+
+        const { object_type, record_id, fields } = input
+        if (!object_type || !record_id || !fields) {
+          return { data: null, error: 'object_type, record_id, and fields are required' }
+        }
+
+        try {
+          const response = await fetchWithoutRedirects(
+            `${instanceUrl}/services/data/v59.0/sobjects/${object_type}/${record_id}`,
+            {
+              method: 'PATCH',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(fields),
+              signal: ctx.signal ?? AbortSignal.timeout(30000),
+            },
+          )
+          if (!response.ok) {
+            const data = await readBoundedJson(response).catch(() => ({}))
+            const msgs = Array.isArray(data) ? (data as Array<Record<string, unknown>>).map(e => e.message).join('; ') : (data as Record<string, unknown>)?.message
+            return { data: null, error: String(msgs || response.status) }
+          }
+          return { data: { success: true, id: record_id } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Salesforce request failed' }
+        }
+      },
+    },
+    create_record: {
+      name: 'Create Record',
+      description: 'Create a new Salesforce record',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.accessToken
+        const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
+        if (!token) return { data: null, error: 'Salesforce access token is required' }
+
+        const { object_type, fields } = input
+        if (!object_type || !fields) return { data: null, error: 'object_type and fields are required' }
+
+        try {
+          const response = await fetchWithoutRedirects(
+            `${instanceUrl}/services/data/v59.0/sobjects/${object_type}`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(fields),
+              signal: ctx.signal ?? AbortSignal.timeout(30000),
+            },
+          )
+          const data = await readBoundedJson(response)
+          if (!response.ok) {
+            return { data, error: `Salesforce API error ${response.status}` }
+          }
+          return { data: { success: true, id: data.id } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Salesforce request failed' }
+        }
+      },
+    },
+    describe_object: {
+      name: 'Describe Object',
+      description: 'Get metadata about a Salesforce object',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.accessToken
+        const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
+        if (!token) return { data: null, error: 'Salesforce access token is required' }
+
+        const { object_type } = input
+        if (!object_type) return { data: null, error: 'object_type is required' }
+
+        try {
+          const response = await fetchWithoutRedirects(
+            `${instanceUrl}/services/data/v59.0/sobjects/${object_type}/describe`,
+            {
+              method: 'GET',
+              headers: { Authorization: `Bearer ${token}` },
+              signal: ctx.signal ?? AbortSignal.timeout(30000),
+            },
+          )
+          const data = await readBoundedJson(response)
+          if (!response.ok) {
+            return { data, error: `Salesforce API error ${response.status}` }
+          }
+          const fields = Array.isArray(data.fields) ? data.fields.map((item: unknown) => {
+            const f = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+            return {
+              name: f.name,
+              label: f.label,
+              type: f.type,
+              required: f.nillable === false,
+              picklistValues: f.picklistValues,
+            }
+          }) : []
+          return { data: { name: data.name, label: data.label, fields } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Salesforce request failed' }
+        }
+      },
+    },
+  },
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    if (!ctx.auth.accessToken) return false
+    const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
+    try {
+      const response = await fetchWithoutRedirects(
+        `${instanceUrl}/services/data/v59.0/sobjects/Account/describe`,
+        { headers: { Authorization: `Bearer ${ctx.auth.accessToken}` }, signal: ctx.signal ?? AbortSignal.timeout(10000) },
+      )
+      return response.ok
+    } catch {
+      return false
+    }
+  },
+}
+
+export default salesforceConnector

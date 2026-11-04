@@ -1,0 +1,53 @@
+import { describe, expect, test } from 'bun:test'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const root = process.cwd()
+
+ describe('AI usage metadata attribution', () => {
+  test('migration adds bounded metadata without storing prompt or credential fields', () => {
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0040_ai_usage_attribution.sql'), 'utf8')
+    expect(migration).toContain('add column if not exists operation text')
+    expect(migration).toContain('add column if not exists provider text')
+    expect(migration).toContain('add column if not exists model text')
+    expect(migration).toContain('ai_budget_reservations_operation_length_check')
+    expect(migration).not.toContain('prompt text')
+    expect(migration).not.toContain('api_key text')
+  })
+
+  test('reservation attribution is persisted before provider work and fails closed on metadata write errors', () => {
+    const service = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
+    expect(service).toContain('safeAttribution(attribution.operation, 80)')
+    expect(service).toContain(".eq('org_id', orgId).eq('run_id', runId).select('run_id').maybeSingle()")
+    expect(service).toContain('AI usage attribution is unavailable; the run was blocked')
+    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
+    expect(route.indexOf('reserveAiRunBudget(')).toBeLessThan(route.indexOf('const result = await createAgentRun('))
+    expect(route).toContain("operation: 'agent_playground'")
+  })
+
+  test('governance history exposes metadata only and renders attribution', () => {
+    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/route.ts'), 'utf8')
+    expect(route).toContain('operation: item.operation || \'ai_operation\'')
+    expect(route).toContain('operation: item.operation')
+    expect(route).not.toContain('prompt: item.')
+    const ui = fs.readFileSync(path.join(root, 'src/components/settings/ai-governance-page.tsx'), 'utf8')
+    expect(ui).toContain('Operation / model')
+    expect(ui).toContain('entry.operation')
+    expect(ui).toContain('entry.provider, entry.model')
+  })
+
+  test('direct AI routes and workflow nodes label the reservation category', () => {
+    const files = [
+      'src/app/api/v1/ai/rag/query/route.ts',
+      'src/app/api/v1/ai/workflows/explain/route.ts',
+      'src/app/api/v1/ai/workflows/generate/route.ts',
+      'src/app/api/v1/ai/executions/debug/route.ts',
+      'src/services/execution-engine.ts',
+    ]
+    for (const file of files) {
+      const source = fs.readFileSync(path.join(root, file), 'utf8')
+      expect(source).toContain('operation:')
+      expect(source).toContain('reserveAiRunBudget(')
+    }
+  })
+})

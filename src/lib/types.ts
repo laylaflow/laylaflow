@@ -1,0 +1,335 @@
+// ===== Page Types =====
+export type AppPage =
+  | 'login'
+  | 'register'
+  | 'forgot-password'
+  | 'dashboard'
+  | 'project'
+  | 'canvas'
+  | 'execution-history'
+  | 'execution-detail'
+  | 'approval-inbox'
+  | 'webhooks'
+  | 'agent-playground'
+  | 'api-tokens'
+  | 'ai-governance'
+  | 'integrations'
+  | 'credentials'
+  | 'knowledge-base'
+  | 'automation-hub'
+  | 'conversations'
+  | 'org-settings'
+  | 'profile'
+
+// ===== Workflow Types =====
+export interface WorkflowNode {
+  id: string
+  type: NodeType
+  position: { x: number; y: number }
+  data: Record<string, unknown>
+}
+
+export type NodeType =
+  | 'trigger'
+  | 'action'
+  | 'condition'
+  | 'loop'
+  | 'ai_agent'
+  | 'wait'
+  | 'merge'
+  | 'sub_workflow'
+  | 'transform'
+  | 'http_request'
+  | 'set_variable'
+  | 'code'
+  | 'delay'
+  | 'webhook_trigger'
+  | 'manual_trigger'
+  | 'slack_message'
+  | 'openai_completion'
+  | 'rag_query'
+  | 'gmail_send'
+  | 'router'
+  | 'iterator'
+  | 'aggregator'
+  | 'formula'
+  | 'mapper'
+  | 'human_approval'
+  | 'custom_connector'
+
+export interface WorkflowEdge {
+  id: string
+  source: string
+  target: string
+  sourceHandle?: string
+  targetHandle?: string
+  label?: string
+}
+
+export interface WorkflowDefinition {
+  nodes: WorkflowNode[]
+  edges: WorkflowEdge[]
+  variables: WorkflowVariable[]
+}
+
+export interface WorkflowVariable {
+  id: string
+  name: string
+  type: 'string' | 'number' | 'boolean' | 'object' | 'array'
+  defaultValue: unknown
+}
+
+// ===== Execution Types =====
+export type ExecutionStatus = 'pending' | 'running' | 'waiting' | 'completed' | 'failed' | 'timeout' | 'cancelled'
+export type NodeExecutionStatus = 'pending' | 'running' | 'waiting' | 'success' | 'error' | 'skipped' | 'timeout'
+
+export interface Execution {
+  id: string
+  workflowId: string
+  triggeredBy: string
+  triggerData: Record<string, unknown>
+  status: ExecutionStatus
+  context: Record<string, unknown>
+  currentNodeId: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  durationMs: number | null
+  createdAt: string
+  workflow?: WorkflowSummary
+}
+
+export interface NodeExecution {
+  id: string
+  executionId: string
+  nodeId: string
+  nodeType: NodeType
+  integrationId: string | null
+  status: NodeExecutionStatus
+  input: Record<string, unknown>
+  output: Record<string, unknown>
+  error: { message: string; code?: string; stack?: string; retryable?: boolean } | null
+  startedAt: string | null
+  finishedAt: string | null
+  durationMs: number | null
+  retryCount: number
+  maxRetries: number
+}
+
+// ===== Integration Types =====
+export interface Integration {
+  id: string
+  key: string
+  name: string
+  description: string
+  category: IntegrationCategory
+  operations: IntegrationOperation[]
+  triggers: IntegrationTrigger[]
+  logoUrl: string
+  isActive: boolean
+  isPremium: boolean
+}
+
+export type IntegrationCategory =
+  | 'messaging'
+  | 'crm'
+  | 'database'
+  | 'ai'
+  | 'storage'
+  | 'marketing'
+  | 'analytics'
+  | 'utility'
+  | 'developer'
+  | 'communication'
+
+export interface IntegrationOperation {
+  key: string
+  name: string
+  description: string
+  inputs: Record<string, string>
+  outputs: Record<string, string>
+}
+
+export interface IntegrationTrigger {
+  key: string
+  name: string
+  description: string
+  outputs: Record<string, string>
+}
+
+// ===== Credential Types =====
+export type AuthType = 'oauth2' | 'api_key' | 'basic_auth' | 'bearer_token'
+
+export interface Credential {
+  id: string
+  projectId: string
+  integrationId: string
+  name: string
+  authType: AuthType
+  isValid: boolean
+  lastTestedAt: string | null
+  lastError: string | null
+  createdAt: string
+}
+
+// ===== Knowledge Base Types =====
+export interface KnowledgeBaseItem {
+  id: string
+  projectId: string
+  source: string
+  sourcePath: string
+  chunkIndex: number
+  chunkCount: number
+  content: string
+  status: 'processing' | 'ready' | 'error'
+  createdAt: string
+}
+
+// ===== Organization Types =====
+export interface Organization {
+  id: string
+  name: string
+  slug: string
+  plan: 'free' | 'pro' | 'enterprise'
+}
+
+export interface OrgMember {
+  id: string
+  email: string
+  displayName: string
+  avatarUrl: string
+  role: 'owner' | 'admin' | 'member'
+  lastSeenAt: string | null
+}
+
+// ===== Summary Types =====
+export interface WorkflowSummary {
+  id: string
+  name: string
+  description: string
+  projectId: string
+  isActive: boolean
+  isValid: boolean
+  version: number
+  updatedAt: string
+}
+
+export interface ProjectSummary {
+  id: string
+  name: string
+  description: string
+  workflowCount: number
+  updatedAt: string
+}
+
+// ===== Node Category Config =====
+export interface NodeCategory {
+  label: string
+  icon: string
+  nodeTypes: NodeTypeConfig[]
+}
+
+export interface NodeTypeConfig {
+  type: NodeType
+  label: string
+  description: string
+  icon: string
+  color: string
+  defaultData: Record<string, unknown>
+  inputs?: string[]
+  outputs?: string[]
+  /** Selects the shared property editor used by this canonical node definition. */
+  editor: 'trigger' | 'action' | 'condition' | 'ai' | 'transform' | 'code' | 'loop' | 'wait' | 'merge' | 'delay' | 'advanced'
+  /** Hidden from the palette while retained for legacy workflow compatibility. */
+  hidden?: boolean
+}
+
+// ===== Dashboard Stats =====
+export interface PlatformTemplate {
+  id: string
+  name: string
+  description: string
+  category: string
+  tags: string[]
+  isFeatured: boolean
+  isPublic: boolean
+  installCount: number
+  definition: WorkflowDefinition
+  createdAt: string
+}
+
+export interface CustomConnector {
+  id: string
+  name: string
+  key: string
+  description: string
+  baseUrl: string
+  authType: 'none' | 'api_key' | 'bearer_token' | 'basic_auth'
+  operations: Array<{ key: string; name: string; method: string; path: string; inputSchema: Record<string, string> }>
+  status: 'draft' | 'published' | 'disabled'
+  version: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Schedule {
+  id: string
+  workflowId: string
+  cron: string
+  timezone: string
+  enabled: boolean
+  nextRunAt: string | null
+  lastRunAt: string | null
+}
+
+export interface Approval {
+  id: string
+  executionId: string
+  nodeId: string
+  status: 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'
+  message: string
+  requestedBy: string | null
+  approverId: string | null
+  expiresAt: string | null
+  resolvedAt: string | null
+  createdAt: string
+}
+
+export interface Contact {
+  id: string
+  name: string
+  email: string
+  phone: string
+  metadata: Record<string, unknown>
+  updatedAt: string
+}
+
+export interface Conversation {
+  id: string
+  contactId: string
+  contactName: string
+  channel: 'internal' | 'whatsapp' | 'instagram' | 'messenger' | 'sms' | 'email' | 'telegram'
+  status: 'open' | 'pending' | 'closed'
+  lastMessageAt: string | null
+  projectId?: string | null
+  credentialId?: string | null
+}
+
+export interface ConversationMessage {
+  id: string
+  conversationId: string
+  direction: 'inbound' | 'outbound' | 'system'
+  senderType: 'contact' | 'user' | 'bot' | 'system'
+  content: string
+  status: 'queued' | 'sent' | 'delivered' | 'failed' | 'read'
+  createdAt: string
+}
+
+export interface DashboardStats {
+  totalWorkflows: number
+  totalExecutions: number
+  successRate: number
+  failuresToday: number
+  activeWorkflows: number
+  totalIntegrations: number
+  executionVolume: Array<{ day: string; executions: number }>
+}

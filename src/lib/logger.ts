@@ -1,0 +1,73 @@
+import crypto from 'node:crypto'
+import pino from 'pino'
+
+/**
+ * Production structured logger.
+ * - JSON output in production, pretty-printed in development
+ * - Includes trace/correlation IDs from request headers
+ * - Masks credential-like fields without destroying ordinary log context
+ */
+
+const SENSITIVE_KEY_PATTERN = /password|secret|token|api[_-]?key|apikey|private[_-]?key|access[_-]?token|refresh[_-]?token|credential|authorization|cookie/i
+
+export function maskSensitive(obj: unknown, depth = 0): unknown {
+  if (depth > 10) return '[max depth reached]'
+  if (obj === null || obj === undefined) return obj
+  if (obj instanceof Error) return obj
+  if (typeof obj !== 'object') return obj
+  if (Array.isArray(obj)) return obj.map(item => maskSensitive(item, depth + 1))
+
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+    if (SENSITIVE_KEY_PATTERN.test(key)) {
+      result[key] = value === null || value === undefined ? value : '[REDACTED]'
+    } else {
+      result[key] = maskSensitive(value, depth + 1)
+    }
+  }
+  return result
+}
+
+const logger = pino({
+  level: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
+  ...(process.env.NODE_ENV !== 'production'
+    ? {
+        transport: {
+          target: 'pino-pretty',
+          options: {
+            colorize: true,
+            translateTime: 'SYS:yyyy-mm-dd HH:MM:ss.l',
+            ignore: 'pid,hostname',
+          },
+        },
+      }
+    : {}),
+  formatters: { level: label => ({ level: label }) },
+  timestamp: pino.stdTimeFunctions.isoTime,
+  serializers: { err: pino.stdSerializers.err, error: pino.stdSerializers.err },
+  hooks: {
+    logMethod(inputArgs, method, level) {
+      if (inputArgs.length >= 1 && typeof inputArgs[0] === 'object' && inputArgs[0] !== null) {
+        inputArgs[0] = maskSensitive(inputArgs[0])
+      }
+      return method.apply(this, inputArgs)
+    },
+  },
+  base: {
+    service: 'flowpilot',
+    version: process.env.npm_package_version || '1.0.0',
+  },
+})
+
+export default logger
+
+export function requestLogger(req: Request, ctx?: { userId?: string; orgId?: string }) {
+  const traceId = req.headers.get('x-trace-id') || req.headers.get('x-request-id') || crypto.randomUUID()
+  return logger.child({
+    traceId,
+    userId: ctx?.userId,
+    orgId: ctx?.orgId,
+    method: req.method,
+    path: new URL(req.url).pathname,
+  })
+}

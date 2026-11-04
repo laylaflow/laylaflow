@@ -1,0 +1,186 @@
+'use client'
+
+import { useAppStore } from '@/lib/store'
+import { AppPage } from '@/lib/types'
+import { cn } from '@/lib/utils'
+import { 
+  LayoutDashboard, Workflow, PlayCircle, Puzzle, KeyRound, BookOpen, 
+  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge
+} from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { Separator } from '@/components/ui/separator'
+import { Badge } from '@/components/ui/badge'
+import { ScrollArea } from '@/components/ui/scroll-area'
+
+interface NavItem {
+  page: AppPage
+  label: string
+  icon: React.ElementType
+  badge?: string | number
+  badgeColor?: string
+}
+
+const MAIN_NAV: NavItem[] = [
+  { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { page: 'canvas', label: 'Canvas', icon: Workflow },
+  { page: 'execution-history', label: 'Executions', icon: PlayCircle },
+  { page: 'approval-inbox', label: 'Approvals', icon: ShieldCheck },
+  { page: 'webhooks', label: 'Webhook Triggers', icon: Webhook },
+  { page: 'agent-playground', label: 'AI Agent', icon: Bot },
+  { page: 'api-tokens', label: 'API Tokens', icon: KeySquare },
+  { page: 'ai-governance', label: 'AI Governance', icon: Gauge },
+]
+
+const PROJECT_NAV: NavItem[] = [
+  { page: 'project', label: 'Projects', icon: FolderOpen },
+]
+
+const PLATFORM_NAV: NavItem[] = [
+  { page: 'automation-hub', label: 'Automation Platform', icon: Rocket },
+  { page: 'conversations', label: 'Conversations', icon: MessageSquare },
+]
+
+const TOOLS_NAV: NavItem[] = [
+  { page: 'integrations', label: 'Integrations', icon: Puzzle },
+  { page: 'credentials', label: 'Credentials', icon: KeyRound },
+  { page: 'knowledge-base', label: 'Knowledge Base', icon: BookOpen },
+]
+
+const SETTINGS_NAV: NavItem[] = [
+  { page: 'org-settings', label: 'Organization', icon: Settings },
+  { page: 'profile', label: 'Profile', icon: User },
+]
+
+const ALL_NAV_SECTIONS = [MAIN_NAV, PROJECT_NAV, PLATFORM_NAV, TOOLS_NAV, SETTINGS_NAV]
+
+function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; collapsed: boolean }) {
+  const currentPage = useAppStore(s => s.currentPage)
+  const navigate = useAppStore(s => s.navigate)
+  const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
+  const user = useAppStore(s => s.user)
+  if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'ai-governance') && user?.role !== 'owner' && user?.role !== 'admin') return null
+
+  const stats = useAppStore(s => s.stats)
+  const integrations = useAppStore(s => s.integrations)
+  const dynamicBadge = item.page === 'execution-history' ? (stats.totalExecutions || undefined) : item.page === 'integrations' ? (integrations.length || undefined) : item.badge
+  const isActive = currentPage === item.page
+  const Icon = item.icon
+
+  const handleClick = () => {
+    if (item.page === 'canvas' && !selectedWorkflowId) return
+    navigate(item.page)
+  }
+
+  return (
+    <button
+      key={item.page}
+      onClick={handleClick}
+      className={cn(
+        'flex items-center gap-3 rounded-lg text-sm font-medium transition-all duration-150 w-full',
+        collapsed ? 'justify-center px-2 py-2' : 'px-3 py-2',
+        isActive
+          ? 'bg-emerald-50 text-emerald-700'
+          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+      )}
+      title={collapsed ? item.label : undefined}
+    >
+      <Icon className={cn('h-5 w-5 shrink-0', isActive ? 'text-emerald-600' : 'text-slate-400')} />
+      {!collapsed && (
+        <>
+          <span className="flex-1 text-left truncate">{item.label}</span>
+          {dynamicBadge !== undefined && (
+            <Badge className={cn('h-5 min-w-[20px] text-[10px] px-1.5 border-0 text-white', item.badgeColor)}>
+              {dynamicBadge}
+            </Badge>
+          )}
+        </>
+      )}
+    </button>
+  )
+}
+
+export function Sidebar() {
+  const sidebarOpen = useAppStore(s => s.sidebarOpen)
+  const toggleSidebar = useAppStore(s => s.toggleSidebar)
+  const org = useAppStore(s => s.org)
+  const user = useAppStore(s => s.user)
+
+  return (
+    <motion.aside
+      initial={false}
+      animate={{ width: sidebarOpen ? 260 : 68 }}
+      transition={{ duration: 0.2, ease: 'easeInOut' }}
+      className="fixed left-0 top-0 bottom-0 z-40 bg-white border-r border-slate-200 flex flex-col overflow-hidden"
+    >
+      {/* Logo */}
+      <div className={cn('flex items-center h-16 px-4 border-b border-slate-100 shrink-0', sidebarOpen ? 'gap-3' : 'justify-center')}>
+        <div className="h-8 w-8 rounded-lg bg-emerald-600 flex items-center justify-center shrink-0">
+          <Zap className="h-5 w-5 text-white" />
+        </div>
+        <AnimatePresence>
+          {sidebarOpen && (
+            <motion.div
+              initial={{ opacity: 0, width: 0 }}
+              animate={{ opacity: 1, width: 'auto' }}
+              exit={{ opacity: 0, width: 0 }}
+              className="overflow-hidden"
+            >
+              <h1 className="font-bold text-slate-900 text-lg leading-tight whitespace-nowrap">FlowPilot</h1>
+              <p className="text-[10px] text-slate-400 leading-tight">AI Automation</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <ScrollArea className="flex-1 py-3 px-3">
+        <div className="flex flex-col gap-3">
+          {ALL_NAV_SECTIONS.map((section, idx) => (
+            <div key={idx}>
+              <div className="flex flex-col gap-1">
+                {section.map(item => (
+                  <NavItemButton key={item.page} item={item} collapsed={!sidebarOpen} />
+                ))}
+              </div>
+              {idx < ALL_NAV_SECTIONS.length - 1 && sidebarOpen && (
+                <Separator className="mt-3" />
+              )}
+            </div>
+          ))}
+        </div>
+      </ScrollArea>
+
+      {/* User section at bottom */}
+      <div className="border-t border-slate-100 p-3 shrink-0">
+        {sidebarOpen && user && org ? (
+          <div className="flex items-center gap-3 px-2 py-1">
+            <div className="h-8 w-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm font-semibold shrink-0">
+              {user.displayName?.charAt(0)?.toUpperCase() || 'U'}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-slate-900 truncate">{user.displayName || user.email}</p>
+              <p className="text-xs text-slate-400 truncate">{org.name}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex justify-center">
+            <div className="h-8 w-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm font-semibold">
+              {user?.displayName?.charAt(0)?.toUpperCase() || 'U'}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Collapse toggle */}
+      <button
+        onClick={toggleSidebar}
+        className="absolute -right-3 top-20 h-6 w-6 rounded-full bg-white border border-slate-200 flex items-center justify-center shadow-sm hover:bg-slate-50 transition-colors z-50"
+      >
+        {sidebarOpen ? (
+          <ChevronLeft className="h-3.5 w-3.5 text-slate-500" />
+        ) : (
+          <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
+        )}
+      </button>
+    </motion.aside>
+  )
+}

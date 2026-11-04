@@ -1,0 +1,775 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ReactFlow,
+  ReactFlowProvider,
+  Background,
+  Controls,
+  MiniMap,
+  useNodesState,
+  useEdgesState,
+  addEdge,
+  useReactFlow,
+  type Connection,
+  type Edge,
+  type EdgeChange,
+  type Node,
+  BackgroundVariant,
+  MarkerType,
+  SelectionMode,
+} from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import { useAppStore } from '@/lib/store'
+import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types'
+import { resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
+import { autoLayoutWorkflow, MAX_CANVAS_HISTORY } from '@/lib/canvas-editing'
+import { toast } from 'sonner'
+import { nodeTypes } from './custom-nodes'
+import { NodePalette } from './node-palette'
+import { PropertyPanel } from './property-panel'
+import { WorkflowTestRunner } from './workflow-test-runner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import {
+  ResizablePanelGroup,
+  ResizablePanel,
+  ResizableHandle,
+} from '@/components/ui/resizable'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Save,
+  Play,
+  Share2,
+  History,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightOpen,
+  ChevronUp,
+  ChevronDown,
+  Check,
+  Terminal,
+  Sparkles,
+  Undo2,
+  Redo2,
+  Copy,
+  ClipboardPaste,
+  WandSparkles,
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { formatDistanceToNow } from 'date-fns'
+import { api } from '@/lib/api-client'
+import type { WorkflowDefinition } from '@/lib/types'
+
+// Convert store WorkflowNode to React Flow Node
+function toFlowNode(node: WorkflowNode): Node {
+  return {
+    id: node.id,
+    type: node.type as NodeType,
+    position: node.position,
+    data: { ...node.data },
+  }
+}
+
+// Convert store WorkflowEdge to React Flow Edge
+function toFlowEdge(edge: WorkflowEdge): Edge {
+  return {
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    sourceHandle: edge.sourceHandle,
+    targetHandle: edge.targetHandle,
+    label: edge.label,
+    animated: true,
+    markerEnd: { type: MarkerType.ArrowClosed, color: '#94a3b8' },
+    style: {
+      stroke: '#94a3b8',
+      strokeWidth: 1.5,
+    },
+    labelStyle: {
+      fontSize: 10,
+      fill: '#64748b',
+    },
+    labelBgStyle: {
+      fill: 'white',
+      fillOpacity: 0.9,
+    },
+    labelBgPadding: [4, 6] as [number, number],
+    labelBgBorderRadius: 4,
+  }
+}
+
+function ExecutionLogPanel() {
+  const executions = useAppStore(s => s.executions)
+  const workflowId = useAppStore(s => s.selectedWorkflowId)
+
+  const workflowExecs = useMemo(
+    () => executions
+      .filter(e => e.workflowId === workflowId)
+      .slice(0, 10),
+    [executions, workflowId]
+  )
+
+  const statusColor: Record<string, string> = {
+    completed: 'text-emerald-600 bg-emerald-50',
+    running: 'text-amber-600 bg-amber-50',
+    failed: 'text-rose-600 bg-rose-50',
+    timeout: 'text-rose-600 bg-rose-50',
+    pending: 'text-slate-500 bg-slate-50',
+    cancelled: 'text-slate-500 bg-slate-50',
+    waiting: 'text-amber-600 bg-amber-50',
+  }
+
+  return (
+    <div className="flex flex-col h-full bg-slate-50/50">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-white">
+        <div className="flex items-center gap-2">
+          <Terminal className="w-3.5 h-3.5 text-slate-500" />
+          <span className="text-xs font-semibold text-slate-700">Execution Logs</span>
+        </div>
+        <span className="text-[10px] text-slate-400">
+          {workflowExecs.length} recent
+        </span>
+      </div>
+      <ScrollArea className="flex-1">
+        {workflowExecs.length === 0 ? (
+          <div className="flex items-center justify-center py-6">
+            <p className="text-xs text-slate-400">No executions yet. Run the workflow to see logs.</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {workflowExecs.map(exec => (
+              <div key={exec.id} className="flex items-center gap-3 px-4 py-2 hover:bg-slate-50 transition-colors">
+                <div className={cn(
+                  'w-1.5 h-1.5 rounded-full shrink-0',
+                  exec.status === 'completed' ? 'bg-emerald-500' :
+                  exec.status === 'running' ? 'bg-amber-500 animate-pulse' :
+                  exec.status === 'failed' || exec.status === 'timeout' ? 'bg-rose-500' :
+                  'bg-slate-400'
+                )} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      {exec.triggeredBy}
+                    </span>
+                    <span className={cn(
+                      'text-[10px] px-1.5 py-0.5 rounded-full font-medium capitalize',
+                      statusColor[exec.status] || 'text-slate-500 bg-slate-50'
+                    )}>
+                      {exec.status}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-0.5">
+                    {exec.startedAt
+                      ? formatDistanceToNow(new Date(exec.startedAt), { addSuffix: true })
+                      : 'Unknown'}
+                    {exec.durationMs ? ` · ${exec.durationMs}ms` : ''}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </ScrollArea>
+    </div>
+  )
+}
+
+function TopBar() {
+  const isDirty = useAppStore(s => s.isDirty)
+  const saveWorkflow = useAppStore(s => s.saveWorkflow)
+  const runWorkflow = useAppStore(s => s.runWorkflow)
+  const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
+  const workflows = useAppStore(s => s.workflows)
+  const workflowVersions = useAppStore(s => s.workflowVersions)
+  const fetchWorkflowVersions = useAppStore(s => s.fetchWorkflowVersions)
+  const updateWorkflow = useAppStore(s => s.updateWorkflow)
+  const selectedProjectId = useAppStore(s => s.selectedProjectId)
+  const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
+  const leftOpen = useAppStore(s => s.sidebarOpen)
+  const toggleLeft = useAppStore(s => s.toggleSidebar)
+
+  const [justSaved, setJustSaved] = useState(false)
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [isExplaining, setIsExplaining] = useState(false)
+  const workflowName = workflows.find((item) => item.id === selectedWorkflowId)?.name ?? 'Untitled Workflow'
+  const [editingName, setEditingName] = useState(workflowName)
+  useEffect(() => { setEditingName(workflowName) }, [workflowName])
+  useEffect(() => { if (selectedWorkflowId) void fetchWorkflowVersions(selectedWorkflowId) }, [selectedWorkflowId, fetchWorkflowVersions])
+
+  const handleSave = useCallback(async () => {
+    try {
+      const ok = await saveWorkflow()
+      if (ok) {
+        setJustSaved(true)
+        setTimeout(() => setJustSaved(false), 2000)
+      }
+    } catch { /* saveWorkflow handles its own errors internally */ }
+  }, [saveWorkflow])
+
+  const handleRun = useCallback(async () => {
+    if (selectedWorkflowId) {
+      await runWorkflow(selectedWorkflowId)
+    }
+  }, [selectedWorkflowId, runWorkflow])
+
+  return (
+    <header className="h-12 flex items-center justify-between px-3 border-b border-slate-200 bg-white shrink-0 z-10">
+      {/* Left section */}
+      <div className="flex items-center gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8 w-8 p-0 text-slate-500 hover:text-slate-700"
+          onClick={toggleLeft}
+        >
+          {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+        </Button>
+        <div className="w-px h-5 bg-slate-200" />
+        <Input
+          value={editingName}
+          onChange={e => setEditingName(e.target.value)}
+          onBlur={async () => { if (selectedWorkflowId && editingName.trim() && editingName.trim() !== workflowName) await updateWorkflow(selectedWorkflowId, { name: editingName.trim() }) }}
+          className="h-7 w-56 text-sm font-medium border-transparent hover:border-slate-200 focus-visible:border-emerald-300 focus-visible:ring-emerald-500/20 bg-transparent"
+        />
+      </div>
+
+      {/* Right section */}
+      <div className="flex items-center gap-2">
+        {/* Auto-save indicator */}
+        <div className="flex items-center gap-1.5 mr-1">
+          <div
+            className={cn(
+              'w-2 h-2 rounded-full transition-colors',
+              isDirty ? 'bg-amber-400' : 'bg-emerald-500'
+            )}
+          />
+          <span className="text-[10px] text-slate-400">
+            {isDirty ? 'Unsaved changes' : justSaved ? 'Saved!' : 'Saved'}
+          </span>
+        </div>
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 text-xs gap-1.5 text-indigo-700 border-indigo-200 hover:border-indigo-300"
+          disabled={isExplaining || !selectedProjectId || !selectedWorkflowId || isDirty}
+          title={isDirty ? 'Save changes before asking AI to explain this workflow' : 'Explain the saved workflow'}
+          onClick={async () => {
+            if (!selectedProjectId || !selectedWorkflowId) return
+            setIsExplaining(true)
+            try {
+              const response = await api.post<{ explanation: string; validation: { isValid: boolean; warnings: string[] } }>(
+                '/api/v1/ai/workflows/explain',
+                { projectId: selectedProjectId, workflowId: selectedWorkflowId },
+              )
+              if (!response.success || !response.data) {
+                window.alert(!response.success ? response.error : 'AI explanation returned no result.')
+                return
+              }
+              const warnings = response.data.validation.warnings || []
+              window.alert(`${response.data.explanation}${warnings.length ? `\n\nValidation warnings:\n${warnings.map(item => `• ${item}`).join('\n')}` : ''}`)
+            } catch {
+              window.alert('Could not explain this workflow. Check that AI workflow explanation is configured and try again.')
+            } finally {
+              setIsExplaining(false)
+            }
+          }}
+        >
+          <Sparkles className="w-3.5 h-3.5" /> {isExplaining ? 'Explaining…' : 'Explain'}
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 text-xs gap-1.5 text-violet-700 border-violet-200 hover:border-violet-300"
+          disabled={isGenerating || !selectedProjectId || !selectedWorkflowId}
+          onClick={async () => {
+            const description = window.prompt('Describe the business process you want FlowPilot to automate:')
+            if (!description?.trim()) return
+            setIsGenerating(true)
+            try {
+              const response = await api.post<{ definition: WorkflowDefinition; reviewRequired: Array<{ label: string; type: string }>; configurationWarnings: string[]; saved: boolean; executed: boolean }>(
+                '/api/v1/ai/workflows/generate',
+                { projectId: selectedProjectId, workflowId: selectedWorkflowId, description: description.trim() },
+              )
+              if (!response.success || !response.data) {
+                window.alert(!response.success ? response.error : 'AI workflow generation returned no draft.')
+                return
+              }
+              const sideEffects = response.data.reviewRequired || []
+              const configWarnings = response.data.configurationWarnings || []
+              const reviewMessage = `${sideEffects.length ? `\n\nExternal actions gated by human approval:\n${sideEffects.map(item => `• ${item.label} (${item.type})`).join('\n')}` : ''}${configWarnings.length ? `\n\nConfiguration required before running:\n${configWarnings.map(item => `• ${item}`).join('\n')}` : ''}\n\nThe draft will NOT be saved or executed automatically.`
+              if (window.confirm(`Replace the current canvas with the generated draft?${reviewMessage}`)) {
+                applyWorkflowDraft(response.data.definition)
+              }
+            } catch {
+              window.alert('Could not generate a workflow draft. Check that AI workflow generation is configured and try again.')
+            } finally {
+              setIsGenerating(false)
+            }
+          }}
+        >
+          <Sparkles className="w-3.5 h-3.5" /> {isGenerating ? 'Generating…' : 'AI Draft'}
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 text-xs gap-1.5 text-slate-600 border-slate-200 hover:border-slate-300"
+          onClick={handleSave}
+        >
+          {justSaved ? (
+            <><Check className="w-3.5 h-3.5 text-emerald-500" /> Saved</>
+          ) : (
+            <><Save className="w-3.5 h-3.5" /> Save</>
+          )}
+        </Button>
+
+        <Button
+          size="sm"
+          className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+          onClick={handleRun}
+        >
+          <Play className="w-3.5 h-3.5" /> Run
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
+          onClick={async () => {
+            if (!selectedWorkflowId) return
+            const url = `${window.location.origin}/?workflow=${encodeURIComponent(selectedWorkflowId)}`
+            try { await navigator.clipboard.writeText(url) } catch { window.prompt('Copy workflow URL', url) }
+          }}
+        >
+          <Share2 className="w-3.5 h-3.5" />
+        </Button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
+            >
+              <History className="w-3.5 h-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            {(selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).length === 0 ? (
+              <DropdownMenuItem disabled className="text-xs">No saved versions yet</DropdownMenuItem>
+            ) : (selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).slice(0, 10).map((version) => (
+              <DropdownMenuItem key={version.version} className="text-xs">
+                <span className="flex-1">Version {version.version}</span>
+                <span className="text-slate-400 ml-2">{version.createdAt ? formatDistanceToNow(new Date(version.createdAt), { addSuffix: true }) : ''}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </header>
+  )
+}
+
+function CanvasArea() {
+  const workflowDefinition = useAppStore(s => s.workflowDefinition)
+  const setSelectedNode = useAppStore(s => s.setSelectedNode)
+  const removeNode = useAppStore(s => s.removeNode)
+  const addNode = useAppStore(s => s.addNode)
+  const addEdge = useAppStore(s => s.addEdge)
+  const removeEdge = useAppStore(s => s.removeEdge)
+
+  const { screenToFlowPosition, fitView } = useReactFlow()
+
+  const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
+  const [edges, setEdges, onEdgesChange] = useEdgesState(workflowDefinition.edges.map(toFlowEdge))
+  const undoStack = useRef<WorkflowDefinition[]>([])
+  const redoStack = useRef<WorkflowDefinition[]>([])
+  const previousDefinition = useRef(workflowDefinition)
+  const restoringHistory = useRef(false)
+  const clipboard = useRef<{ nodes: WorkflowNode[]; edges: WorkflowEdge[] } | null>(null)
+  const [, setHistoryRevision] = useState(0)
+
+  useEffect(() => {
+    if (previousDefinition.current !== workflowDefinition) {
+      if (!restoringHistory.current) {
+        undoStack.current.push(structuredClone(previousDefinition.current))
+        if (undoStack.current.length > MAX_CANVAS_HISTORY) undoStack.current.shift()
+        redoStack.current = []
+      }
+      previousDefinition.current = workflowDefinition
+      restoringHistory.current = false
+      setHistoryRevision(value => value + 1)
+    }
+  }, [workflowDefinition])
+
+  const restoreDefinition = useCallback((definition: WorkflowDefinition) => {
+    restoringHistory.current = true
+    previousDefinition.current = definition
+    useAppStore.getState().applyWorkflowDraft(structuredClone(definition))
+    setSelectedNode(null)
+    setHistoryRevision(value => value + 1)
+  }, [setSelectedNode])
+
+  const undo = useCallback(() => {
+    const previous = undoStack.current.pop()
+    if (!previous) return
+    redoStack.current.push(structuredClone(useAppStore.getState().workflowDefinition))
+    restoreDefinition(previous)
+  }, [restoreDefinition])
+
+  const redo = useCallback(() => {
+    const next = redoStack.current.pop()
+    if (!next) return
+    undoStack.current.push(structuredClone(useAppStore.getState().workflowDefinition))
+    restoreDefinition(next)
+  }, [restoreDefinition])
+
+  const copySelection = useCallback(() => {
+    const selectedIds = nodes.filter(node => node.selected).map(node => node.id)
+    if (!selectedIds.length) return
+    const definition = useAppStore.getState().workflowDefinition
+    const selected = new Set(selectedIds)
+    clipboard.current = {
+      nodes: structuredClone(definition.nodes.filter(node => selected.has(node.id))),
+      edges: structuredClone(definition.edges.filter(edge => selected.has(edge.source) && selected.has(edge.target))),
+    }
+    try { void navigator.clipboard.writeText(JSON.stringify(clipboard.current)) } catch { /* in-memory clipboard remains available */ }
+    setHistoryRevision(value => value + 1)
+    toast.success(`${selectedIds.length} node${selectedIds.length === 1 ? '' : 's'} copied`)
+  }, [nodes])
+
+  const pasteSelection = useCallback(() => {
+    const copied = clipboard.current
+    if (!copied?.nodes.length) return
+    const current = useAppStore.getState().workflowDefinition
+    const idMap = new Map(copied.nodes.map(node => [node.id, `node-${crypto.randomUUID()}`]))
+    const pastedNodes = copied.nodes.map(node => ({ ...structuredClone(node), id: idMap.get(node.id)!, position: { x: node.position.x + 48, y: node.position.y + 48 } }))
+    const pastedEdges = copied.edges.filter(edge => idMap.has(edge.source) && idMap.has(edge.target)).map(edge => ({ ...structuredClone(edge), id: `e-${crypto.randomUUID()}`, source: idMap.get(edge.source)!, target: idMap.get(edge.target)! }))
+    const next = { ...current, nodes: [...current.nodes, ...pastedNodes], edges: [...current.edges, ...pastedEdges] }
+    useAppStore.getState().applyWorkflowDraft(next)
+    setNodes(existing => existing.map(node => ({ ...node, selected: false })).concat(pastedNodes.map(toFlowNode).map(node => ({ ...node, selected: true }))))
+    toast.success(`${pastedNodes.length} node${pastedNodes.length === 1 ? '' : 's'} pasted`)
+  }, [setNodes])
+
+  const layout = useCallback(() => {
+    const current = useAppStore.getState().workflowDefinition
+    useAppStore.getState().applyWorkflowDraft(autoLayoutWorkflow(current))
+    window.requestAnimationFrame(() => void fitView({ padding: 0.25, duration: 250 }))
+    toast.success('Workflow layout organized')
+  }, [fitView])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const editing = !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      if (editing) return
+      const mod = event.ctrlKey || event.metaKey
+      if (mod && event.key.toLowerCase() === 'z' && !event.shiftKey) { event.preventDefault(); undo() }
+      else if ((mod && event.key.toLowerCase() === 'y') || (mod && event.shiftKey && event.key.toLowerCase() === 'z')) { event.preventDefault(); redo() }
+      else if (mod && event.key.toLowerCase() === 'c') { event.preventDefault(); copySelection() }
+      else if (mod && event.key.toLowerCase() === 'v') { event.preventDefault(); pasteSelection() }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [undo, redo, copySelection, pasteSelection])
+
+  // Sync from store → React Flow (when nodes/edges change externally)
+  useEffect(() => {
+    setNodes(workflowDefinition.nodes.map(toFlowNode))
+  }, [workflowDefinition.nodes, setNodes])
+
+  useEffect(() => {
+    setEdges(workflowDefinition.edges.map(toFlowEdge))
+  }, [workflowDefinition.edges, setEdges])
+
+  const onNodeClick = useCallback(
+    (_: React.MouseEvent, node: Node) => {
+      setSelectedNode(node.id)
+    },
+    [setSelectedNode]
+  )
+
+  const onPaneClick = useCallback(() => {
+    setSelectedNode(null)
+  }, [setSelectedNode])
+
+  const onNodesDelete = useCallback(
+    (deleted: Node[]) => {
+      deleted.forEach(node => removeNode(node.id))
+    },
+    [removeNode]
+  )
+
+  const onConnect = useCallback(
+    (connection: Connection) => {
+      const reason = validateCanvasConnection(connection, useAppStore.getState().workflowDefinition)
+      if (reason) {
+        toast.error('Connection not added', { description: reason })
+        return
+      }
+      const edge: WorkflowEdge = {
+        id: `e-${crypto.randomUUID()}`,
+        source: connection.source,
+        target: connection.target,
+        sourceHandle: connection.sourceHandle || undefined,
+        targetHandle: connection.targetHandle || undefined,
+      }
+      addEdge(edge)
+    },
+    [addEdge]
+  )
+
+  // React Flow keeps transient edge state locally. Mirror removals into the
+  // persisted workflow draft so deleted connections do not reappear on reload.
+  const handleEdgesChange = useCallback((changes: EdgeChange<Edge>[]) => {
+    onEdgesChange(changes)
+    for (const change of changes) {
+      if (change.type === 'remove') removeEdge(change.id)
+    }
+  }, [onEdgesChange, removeEdge])
+
+  const onNodeDragStop = useCallback(
+    (_: React.MouseEvent, node: Node) => {
+      const store = useAppStore.getState()
+      const updatedNodes = store.workflowDefinition.nodes.map(n =>
+        n.id === node.id ? { ...n, position: node.position } : n
+      )
+      useAppStore.setState({
+        workflowDefinition: { ...store.workflowDefinition, nodes: updatedNodes },
+        isDirty: true,
+      })
+    },
+    []
+  )
+
+  const onDragOver = useCallback((event: React.DragEvent) => {
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+  }, [])
+
+  const onDrop = useCallback(
+    (event: React.DragEvent) => {
+      event.preventDefault()
+
+      const dataStr = event.dataTransfer.getData('application/reactflow')
+      const config = resolveCanvasDropConfig(dataStr)
+      if (!config) {
+        toast.error('Node could not be added', { description: 'Choose a supported node from the FlowPilot node library.' })
+        return
+      }
+
+      const position = screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      })
+
+      const newNode: WorkflowNode = {
+        id: `node-${crypto.randomUUID()}`,
+        type: config.type,
+        position,
+        data: structuredClone(config.defaultData),
+      }
+
+      addNode(newNode)
+    },
+    [addNode, screenToFlowPosition]
+  )
+
+
+
+  return (
+    <div className="flex-1 h-full relative">
+      <div className="absolute top-3 left-3 z-20 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={undoStack.current.length === 0} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={redoStack.current.length === 0} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
+        <span className="mx-1 h-4 w-px bg-slate-200" />
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Copy selected nodes (Ctrl/Cmd+C)" onClick={copySelection}><Copy className="mr-1 h-3.5 w-3.5" />Copy</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Paste copied nodes (Ctrl/Cmd+V)" disabled={!clipboard.current?.nodes.length} onClick={pasteSelection}><ClipboardPaste className="mr-1 h-3.5 w-3.5" />Paste</Button>
+        <span className="mx-1 h-4 w-px bg-slate-200" />
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Automatically arrange workflow nodes" onClick={layout}><WandSparkles className="mr-1 h-3.5 w-3.5" />Auto-layout</Button>
+      </div>
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={handleEdgesChange}
+        selectionOnDrag
+        selectionMode={SelectionMode.Partial}
+        multiSelectionKeyCode={['Control', 'Meta']}
+        selectionKeyCode="Shift"
+        panOnDrag={[1, 2]}
+        onNodeClick={onNodeClick}
+        onPaneClick={onPaneClick}
+        onNodesDelete={onNodesDelete}
+        onConnect={onConnect}
+        onNodeDragStop={onNodeDragStop}
+        onDragOver={onDragOver}
+        onDrop={onDrop}
+        nodeTypes={nodeTypes}
+        deleteKeyCode={['Backspace', 'Delete']}
+        fitView
+        fitViewOptions={{ padding: 0.3 }}
+        snapToGrid
+        snapGrid={[16, 16]}
+        defaultEdgeOptions={{
+          animated: true,
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#94a3b8' },
+          style: { stroke: '#94a3b8', strokeWidth: 1.5 },
+        }}
+        proOptions={{ hideAttribution: true }}
+        className="bg-white"
+      >
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={20}
+          size={1}
+          color="#e2e8f0"
+        />
+        <Controls
+          showInteractive={false}
+          className="!bg-white !border-slate-200 !rounded-lg !shadow-sm [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-white [&>button]:!border-slate-200 [&>button]:!rounded [&>button]:!text-slate-600 [&>button:hover]:!bg-slate-50 [&>button]:!border-slate-300"
+        />
+        <MiniMap
+          nodeStrokeWidth={2}
+          nodeColor={(node) => {
+            switch (node.type) {
+              case 'trigger': return '#10b981'
+              case 'action': return '#3b82f6'
+              case 'condition': return '#f59e0b'
+              case 'ai_agent': return '#8b5cf6'
+              case 'transform':
+              case 'code':
+              case 'delay': return '#ec4899'
+              case 'loop':
+              case 'wait':
+              case 'merge': return '#f59e0b'
+              default: return '#94a3b8'
+            }
+          }}
+          className="!bg-white !border-slate-200 !rounded-lg !shadow-sm"
+          maskColor="rgba(255,255,255,0.7)"
+        />
+      </ReactFlow>
+    </div>
+  )
+}
+
+export default function CanvasEditor() {
+  return (
+    <ReactFlowProvider>
+      <CanvasEditorInner />
+    </ReactFlowProvider>
+  )
+}
+
+function CanvasEditorInner() {
+  const [rightOpen, setRightOpen] = useState(true)
+  const bottomOpen = useAppStore(s => s.canvasBottomPanelOpen)
+  const toggleBottom = useAppStore(s => s.toggleCanvasBottomPanel)
+  const leftOpen = useAppStore(s => s.sidebarOpen)
+
+  return (
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-white">
+      {/* Top bar */}
+      <TopBar />
+
+      {/* Main content area */}
+      <div className="flex-1 flex flex-col overflow-hidden relative">
+        <ResizablePanelGroup direction="horizontal" className="flex-1">
+          {/* Left sidebar - Node Palette */}
+          {leftOpen && (
+            <>
+              <ResizablePanel
+                defaultSize={18}
+                minSize={15}
+                maxSize={25}
+                className="bg-slate-50/50 border-r border-slate-200"
+              >
+                <NodePalette className="h-full" />
+              </ResizablePanel>
+              <ResizableHandle withHandle />
+            </>
+          )}
+
+          {/* Center column: Canvas + Bottom panel */}
+          <ResizablePanel defaultSize={leftOpen ? 58 : 75} minSize={40}>
+            <ResizablePanelGroup direction="vertical">
+              {/* Canvas */}
+              <ResizablePanel defaultSize={bottomOpen ? 72 : 100} minSize={30}>
+                <CanvasArea />
+              </ResizablePanel>
+
+              {/* Bottom panel */}
+              {bottomOpen && (
+                <>
+                  <ResizableHandle className="!bg-slate-200" />
+                  <ResizablePanel
+                    defaultSize={28}
+                    minSize={15}
+                    maxSize={40}
+                  >
+                    <Tabs defaultValue="logs" className="flex h-full min-h-0 flex-col gap-0">
+                      <TabsList className="h-9 w-full justify-start rounded-none border-b bg-white px-3">
+                        <TabsTrigger value="logs" className="text-xs">Execution logs</TabsTrigger>
+                        <TabsTrigger value="tests" className="text-xs">Test runner</TabsTrigger>
+                      </TabsList>
+                      <TabsContent value="logs" className="mt-0 min-h-0 flex-1"><ExecutionLogPanel /></TabsContent>
+                      <TabsContent value="tests" className="mt-0 min-h-0 flex-1"><WorkflowTestRunner /></TabsContent>
+                    </Tabs>
+                  </ResizablePanel>
+                </>
+              )}
+            </ResizablePanelGroup>
+          </ResizablePanel>
+
+          {/* Right sidebar - Property Panel */}
+          {rightOpen && (
+            <>
+              <ResizableHandle withHandle />
+              <ResizablePanel
+                defaultSize={22}
+                minSize={18}
+                maxSize={30}
+                className="bg-white border-l border-slate-200"
+              >
+                <PropertyPanel className="h-full" />
+              </ResizablePanel>
+            </>
+          )}
+        </ResizablePanelGroup>
+
+        {/* Bottom panel toggle */}
+        <button
+          onClick={toggleBottom}
+          className="absolute bottom-0 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-3 py-1 bg-white border border-slate-200 border-b-0 rounded-t-md text-[10px] text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
+          style={{ bottom: bottomOpen ? undefined : 0 }}
+        >
+          {bottomOpen ? (
+            <><ChevronDown className="w-3 h-3" /> Logs</>
+          ) : (
+            <><ChevronUp className="w-3 h-3" /> Execution Logs</>
+          )}
+        </button>
+
+        {/* Right panel toggle (floating) */}
+        <button
+          onClick={() => setRightOpen(!rightOpen)}
+          className="fixed right-3 top-1/2 -translate-y-1/2 z-10 w-6 h-12 bg-white border border-slate-200 rounded-l-md flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors shadow-sm"
+          style={{ display: rightOpen ? 'none' : 'flex' }}
+        >
+          <PanelRightOpen className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  )
+}

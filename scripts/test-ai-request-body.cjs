@@ -1,0 +1,25 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
+const root = path.resolve(__dirname, '..')
+const source = fs.readFileSync(path.join(root, 'src/lib/request-body.ts'), 'utf8')
+const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText
+const sandbox = { exports: {}, TextDecoder, Uint8Array }
+vm.runInNewContext(compiled, sandbox, { filename: 'src/lib/request-body.ts' })
+const { readTextBodyLimited } = sandbox.exports
+;(async () => {
+  let result = await readTextBodyLimited(new Request('http://localhost', { method: 'POST', headers: { 'content-length': '20' }, body: 'tiny' }), 4)
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, 'too_large')
+  result = await readTextBodyLimited(new Request('http://localhost', { method: 'POST', body: '12345' }), 4)
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, 'too_large')
+  result = await readTextBodyLimited(new Request('http://localhost', { method: 'POST', body: 'valid' }), 5)
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { ok: true, text: 'valid' })
+  result = await readTextBodyLimited(new Request('http://localhost', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: new Uint8Array([0xc3, 0x28]) }), 10)
+  assert.equal(result.ok, false)
+  assert.equal(result.reason, 'invalid_utf8')
+  console.log('Bounded request-body runtime checks passed (4 cases).')
+})().catch(error => { console.error(error); process.exitCode = 1 })

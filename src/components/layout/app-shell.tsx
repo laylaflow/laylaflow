@@ -1,0 +1,195 @@
+'use client'
+
+import { useEffect } from 'react'
+import { useAppStore } from '@/lib/store'
+import { AppPage } from '@/lib/types'
+import dynamic from 'next/dynamic'
+import { Sidebar } from './sidebar'
+import { Header } from './header'
+import { cn } from '@/lib/utils'
+import { motion, AnimatePresence } from 'framer-motion'
+import { Loader2 } from 'lucide-react'
+
+const LoginPage = dynamic(() => import('@/components/auth/login-page'), { ssr: false })
+const RegisterPage = dynamic(() => import('@/components/auth/register-page'), { ssr: false })
+const ForgotPasswordPage = dynamic(() => import('@/components/auth/forgot-password-page'), { ssr: false })
+const DashboardPage = dynamic(() => import('@/components/dashboard/dashboard-page'), { ssr: false })
+const CanvasEditor = dynamic(() => import('@/components/canvas/canvas-editor'), { ssr: false })
+const ExecutionHistoryPage = dynamic(() => import('@/components/executions/execution-history-page'), { ssr: false })
+const ExecutionDetailPage = dynamic(() => import('@/components/executions/execution-detail-page'), { ssr: false })
+const ApprovalInboxPage = dynamic(() => import('@/components/approvals/approval-inbox-page'), { ssr: false })
+const WebhooksPage = dynamic(() => import('@/components/webhooks/webhooks-page'), { ssr: false })
+const AgentPlaygroundPage = dynamic(() => import('@/components/agents/agent-playground-page'), { ssr: false })
+const ApiTokensPage = dynamic(() => import('@/components/settings/api-tokens-page'), { ssr: false })
+const AiGovernancePage = dynamic(() => import('@/components/settings/ai-governance-page'), { ssr: false })
+const IntegrationsPage = dynamic(() => import('@/components/integrations/integrations-page'), { ssr: false })
+const CredentialsPage = dynamic(() => import('@/components/integrations/credentials-page'), { ssr: false })
+const OrgSettingsPage = dynamic(() => import('@/components/settings/org-settings-page'), { ssr: false })
+const ProfilePage = dynamic(() => import('@/components/settings/profile-page'), { ssr: false })
+const ProjectPage = dynamic(() => import('@/components/settings/project-page'), { ssr: false })
+const KnowledgeBasePage = dynamic(() => import('@/components/settings/knowledge-base-page'), { ssr: false })
+const AutomationHubPage = dynamic(() => import('@/components/automation/automation-hub-page'), { ssr: false })
+const ConversationsPage = dynamic(() => import('@/components/conversations/conversations-page'), { ssr: false })
+
+const AUTH_PAGES: AppPage[] = ['login', 'register', 'forgot-password']
+const CANVAS_PAGES: AppPage[] = ['canvas']
+
+function PageRenderer() {
+  const currentPage = useAppStore(s => s.currentPage)
+
+  switch (currentPage) {
+    case 'login': return <LoginPage />
+    case 'register': return <RegisterPage />
+    case 'forgot-password': return <ForgotPasswordPage />
+    case 'dashboard': return <DashboardPage />
+    case 'canvas': return <CanvasEditor />
+    case 'execution-history': return <ExecutionHistoryPage />
+    case 'execution-detail': return <ExecutionDetailPage />
+    case 'approval-inbox': return <ApprovalInboxPage />
+    case 'webhooks': return <WebhooksPage />
+    case 'agent-playground': return <AgentPlaygroundPage />
+    case 'api-tokens': return <ApiTokensPage />
+    case 'ai-governance': return <AiGovernancePage />
+    case 'integrations': return <IntegrationsPage />
+    case 'credentials': return <CredentialsPage />
+    case 'org-settings': return <OrgSettingsPage />
+    case 'profile': return <ProfilePage />
+    case 'project': return <ProjectPage />
+    case 'knowledge-base': return <KnowledgeBasePage />
+    case 'automation-hub': return <AutomationHubPage />
+    case 'conversations': return <ConversationsPage />
+    default: return <DashboardPage />
+  }
+}
+
+function SessionInitializer() {
+  const isInitialized = useAppStore(s => s.isInitialized)
+  const restoreSession = useAppStore(s => s.restoreSession)
+
+  useEffect(() => {
+    if (!isInitialized) {
+      restoreSession()
+    }
+  }, [isInitialized, restoreSession])
+
+  return null
+}
+
+function LoadingScreen() {
+  return (
+    <div className="flex h-screen w-screen items-center justify-center bg-slate-50">
+      <div className="flex flex-col items-center gap-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600 shadow-lg shadow-emerald-600/25">
+          <Zap className="size-5 text-white" />
+        </div>
+        <div className="flex items-center gap-2 text-sm text-slate-500">
+          <Loader2 className="size-4 animate-spin" />
+          Loading...
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Zap(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...props}
+    >
+      <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
+    </svg>
+  )
+}
+
+export default function AppShell() {
+  const isAuthenticated = useAppStore(s => s.isAuthenticated)
+  const isInitialized = useAppStore(s => s.isInitialized)
+  const currentPage = useAppStore(s => s.currentPage)
+  const sidebarOpen = useAppStore(s => s.sidebarOpen)
+
+  const isAuth = AUTH_PAGES.includes(currentPage)
+  const isCanvas = CANVAS_PAGES.includes(currentPage)
+
+  // Show loading screen while session is being restored
+  if (!isInitialized) {
+    return (
+      <>
+        <SessionInitializer />
+        <LoadingScreen />
+      </>
+    )
+  }
+
+  // Not authenticated — show auth pages
+  if (!isAuthenticated || isAuth) {
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={currentPage}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2 }}
+            className="min-h-screen"
+          >
+            <PageRenderer />
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    )
+  }
+
+  if (isCanvas) {
+    return (
+      <div className="h-screen w-screen overflow-hidden bg-white">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={currentPage}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className="h-full w-full"
+          >
+            <PageRenderer />
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex">
+      <Sidebar />
+      <div className={cn(
+        'flex-1 flex flex-col min-h-screen transition-all duration-300',
+        sidebarOpen ? 'lg:ml-[260px]' : 'lg:ml-[68px]'
+      )}>
+        <Header />
+        <main className="flex-1 p-4 lg:p-6 overflow-auto">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={currentPage}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+            >
+              <PageRenderer />
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,116 @@
+import { createHandlers, serverError, ok, created, badRequest, forbidden, parseValidatedPagination, paginatedResponse, getOrgProjectIds } from '@/lib/api-handler'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { validateInput, CreateKnowledgeBaseSchema } from '@/lib/validations'
+import logger, { requestLogger } from '@/lib/logger'
+import { ingestKnowledgeBaseDocument } from '@/services/knowledge-base-ingestion'
+import { serviceUnavailable } from '@/lib/api-handler'
+import crypto from 'node:crypto'
+import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
+
+const handlers = createHandlers({
+  async GET(req, ctx, _params) {
+    const log = requestLogger(req, ctx)
+    const url = new URL(req.url)
+    const paginationResult = parseValidatedPagination(req, ['created_at', 'source', 'source_path', 'chunk_index', 'status'])
+    if ('error' in paginationResult) return badRequest(paginationResult.error)
+    const pagination = paginationResult.data
+    const page = pagination.page
+    const pageSize = pagination.limit
+
+    const projectIds = await getOrgProjectIds(ctx.orgId)
+    if (projectIds.length === 0) {
+      log.info('No projects found in org, returning empty list')
+      return ok(paginatedResponse([], page, pageSize, 0))
+    }
+
+    const projectId = url.searchParams.get('projectId')
+
+    let query = supabaseAdmin
+      .from(TABLES.knowledge_base)
+      .select('id, document_id, project_id, source, source_path, chunk_index, chunk_count, status, created_at', { count: 'exact' })
+      .in('project_id', projectIds)
+      .eq('chunk_index', 0)
+      .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
+      .range((page - 1) * pageSize, page * pageSize - 1)
+
+    if (projectId) query = query.eq('project_id', projectId)
+    if (pagination.search) query = query.ilike('source_path', `%${pagination.search}%`)
+    if (pagination.status) query = query.eq('status', pagination.status)
+
+    const { data, count, error } = await query
+    if (error) {
+      log.error({ error }, 'Failed to fetch knowledge base items')
+      return serverError('Failed to fetch knowledge base items')
+    }
+
+    log.info({ page, pageSize, total: count }, 'Fetched knowledge base items')
+    return ok(paginatedResponse(data || [], page, pageSize, count ?? 0))
+  },
+
+  async POST(req, ctx, _params) {
+    if (ctx.role !== 'owner' && ctx.role !== 'admin') return forbidden('Insufficient organization permissions')
+    const log = requestLogger(req, ctx)
+
+    let body: Record<string, unknown>
+    try {
+      body = await req.json()
+    } catch {
+      return badRequest('Invalid JSON body')
+    }
+
+    const result = validateInput(CreateKnowledgeBaseSchema, body)
+    if ('error' in result) {
+      log.warn({ issues: result.issues }, 'Knowledge base creation validation failed')
+      return badRequest(result.error)
+    }
+
+    const { projectId, source, sourcePath, content } = result.data
+
+    const orgProjectIds = await getOrgProjectIds(ctx.orgId)
+    if (!orgProjectIds.includes(projectId)) {
+      log.warn({ projectId }, 'Project not found in organization')
+      return forbidden('Project not found in your organization')
+    }
+
+    const embeddingModel = process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small'
+    const budgetRunId = `knowledge-base-ingest:${crypto.randomUUID()}`
+    // Reserve against the maximum document size before any embedding request.
+    // The estimate includes a conservative allowance for overlapping chunks.
+    const requestedBudgetTokens = Math.min(327680, Math.max(1000, Math.ceil(content.length * 1.5) + 2048))
+    let budgetReserved = false
+    let budgetFinalized = false
+    try {
+      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, requestedBudgetTokens, {
+        operation: 'knowledge_base_ingestion', provider: 'openai', model: embeddingModel,
+      })
+      if (!reservation.allowed) return forbidden(`Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
+      budgetReserved = true
+      const ingestion = await ingestKnowledgeBaseDocument({ projectId, source, sourcePath, content })
+      const chargedTokens = ingestion.usageReported && ingestion.usageTokens !== null ? ingestion.usageTokens : requestedBudgetTokens
+      await finalizeAiRunBudget(ctx.orgId, budgetRunId, chargedTokens, 'completed', {
+        inputTokens: ingestion.usageTokens,
+        outputTokens: 0,
+        usageReported: ingestion.usageReported,
+      })
+      budgetFinalized = true
+      log.info({ projectId, source, chunks: ingestion.rows.length, usageReported: ingestion.usageReported }, 'Knowledge base document ingested')
+      return created(ingestion.rows)
+    } catch (err) {
+      if (budgetReserved && !budgetFinalized) {
+        try { await finalizeAiRunBudget(ctx.orgId, budgetRunId, requestedBudgetTokens, 'failed') }
+        catch (finalizeError) { log.error({ finalizeError, budgetRunId }, 'Failed to preserve knowledge-base ingestion budget reservation') }
+      }
+      log.error({ err, projectId, source }, 'Knowledge base ingestion failed')
+      if (err instanceof Error && err.message.includes('OPENAI_API_KEY')) {
+        return serviceUnavailable('Knowledge-base ingestion is not configured')
+      }
+      const message = err instanceof Error ? err.message : ''
+      if (message.startsWith('Document exceeds ') || message === 'Document content is empty') {
+        return badRequest(message)
+      }
+      return serverError('Knowledge base ingestion failed')
+    }
+  },
+})
+
+export const { GET, POST } = handlers

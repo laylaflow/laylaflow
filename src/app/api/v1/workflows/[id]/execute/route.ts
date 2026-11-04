@@ -1,0 +1,63 @@
+import { createHandlers, notFound, badRequest, created, verifyOrgAccess, rateLimited, serviceUnavailable } from '@/lib/api-handler'
+import { startExecution, IdempotencyConflictError } from '@/services/execution-engine'
+import { NextResponse } from 'next/server'
+import { checkRateLimit } from '@/services/rate-limiter'
+import { validateInput, ExecuteWorkflowSchema } from '@/lib/validations'
+
+// Execution-specific rate limit: 20 executions per minute per user
+const EXEC_LIMIT = parseInt(process.env.EXEC_RATE_LIMIT_PER_MIN || '20', 10)
+const EXEC_WINDOW_MS = 60000
+
+const handlers = createHandlers({
+  async POST(_req, ctx, params) {
+    // C5: Separate execution-specific rate limit
+    try {
+      const execRate = await checkRateLimit(`exec:${ctx.userId}`, EXEC_LIMIT, EXEC_WINDOW_MS)
+      if (!execRate.allowed) {
+        return rateLimited(Math.ceil((execRate.resetAt - Date.now()) / 1000))
+      }
+    } catch {
+      return serviceUnavailable('Execution rate limiter unavailable')
+    }
+
+    let body: unknown = {}
+    try {
+      body = await _req.json()
+    } catch {
+      body = {}
+    }
+    const parsed = validateInput(ExecuteWorkflowSchema, body)
+    if ('error' in parsed) return badRequest(parsed.error)
+
+    const id = params.id
+    const workflow = await verifyOrgAccess('workflows' as import('@/lib/db').TableName, id, ctx.orgId)
+    if (!workflow) return notFound('Workflow not found')
+
+    const suppliedKey = _req.headers.get('idempotency-key')?.trim()
+    if (suppliedKey && (suppliedKey.length > 200 || /[\r\n]/.test(suppliedKey))) {
+      return badRequest('Idempotency-Key must be at most 200 characters and contain no line breaks')
+    }
+
+    let executionId: string
+    try {
+      executionId = await startExecution({
+      workflowId: id,
+      projectId: workflow.project_id as string,
+      userId: ctx.userId,
+      triggeredBy: parsed.data.triggerType,
+      triggerData: parsed.data.triggerData,
+      requireActive: true,
+      triggerIdempotencyKey: suppliedKey || undefined,
+      })
+    } catch (error) {
+      if (error instanceof IdempotencyConflictError) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 409 })
+      }
+      throw error
+    }
+
+    return created({ executionId })
+  },
+})
+
+export const { POST } = handlers

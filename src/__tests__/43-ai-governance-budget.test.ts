@@ -1,0 +1,101 @@
+import { describe, expect, test } from 'bun:test'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const root = process.cwd()
+
+describe('AI governance token budget', () => {
+  test('migration serializes reservations per organization and restricts direct browser access', () => {
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0039_ai_usage_budgets.sql'), 'utf8')
+    expect(migration).toContain('create table if not exists public.org_ai_budgets')
+    expect(migration).toContain('create table if not exists public.ai_budget_reservations')
+    expect(migration).toContain('for update')
+    expect(migration).toContain('v_used + p_requested_tokens > v_limit')
+    expect(migration).toContain('revoke all on public.ai_budget_reservations from anon, authenticated')
+    expect(migration).toContain('create or replace function public.get_ai_budget_usage')
+  })
+
+  test('agent run reserves the worst-case token budget before invoking the model', () => {
+    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
+    expect(route.indexOf('reserveAiRunBudget(')).toBeLessThan(route.indexOf('const result = await createAgentRun('))
+    expect(route).toContain('maxTokensValue * maxIterationsValue')
+    expect(route).toContain("errorCode: 'AI_DAILY_BUDGET_EXCEEDED'")
+    expect(route).toContain('if (!budget.allowed)')
+  })
+
+  test('all server-side AI completion routes reserve budget before provider calls', () => {
+    const routes = [
+      ['src/app/api/v1/ai/rag/query/route.ts', 'runRAGPipeline('],
+      ['src/app/api/v1/ai/workflows/generate/route.ts', 'completeText('],
+      ['src/app/api/v1/ai/workflows/explain/route.ts', 'completeText('],
+      ['src/app/api/v1/ai/executions/debug/route.ts', 'completeText('],
+    ] as const
+    for (const [relativePath, providerCall] of routes) {
+      const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
+      expect(source).toContain('reserveAiRunBudget(')
+      expect(source).toContain('finalizeAiRunBudget(')
+      expect(source.indexOf('reserveAiRunBudget(')).toBeLessThan(source.indexOf(providerCall))
+      expect(source).toContain("'failed'")
+    }
+  })
+
+  test('budget reservation identifiers support non-agent AI routes', () => {
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0039_ai_usage_budgets.sql'), 'utf8')
+    expect(migration).toContain('run_id text primary key,')
+    expect(migration).not.toContain('run_id text primary key references public.agent_runs')
+  })
+
+  test('governance settings are admin-only and enforce bounded limits', () => {
+    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/route.ts'), 'utf8')
+    expect(route).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
+    expect(route).toContain('1_000_000_000')
+    expect(route).toContain("rpc('get_ai_budget_usage'")
+    const ui = fs.readFileSync(path.join(root, 'src/components/settings/ai-governance-page.tsx'), 'utf8')
+    expect(ui).toContain('Save budget')
+    expect(ui).toContain('Used or reserved')
+  })
+})
+
+
+describe('workflow AI node budget coverage', () => {
+  test('execution engine reserves before executing AI nodes and finalizes reported usage', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    expect(engine.indexOf('reserveAiRunBudget(executionOrgId, aiReservationId, aiReservationTokens, { operation:')).toBeLessThan(engine.indexOf('await executeNodeWithSafeRetries(resolvedNode'))
+    expect(engine).toContain("code: 'AI_DAILY_BUDGET_EXCEEDED'")
+    expect(engine).toContain("code: 'AI_BUDGET_UNAVAILABLE'")
+    expect(engine).toContain('reportedWorkflowAiUsageTokens(result.output, aiReservationTokens)')
+    expect(engine).toContain('await finalizeAiRunBudget(executionOrgId, aiReservationId, chargedTokens, budgetStatus, extractAiUsageDetails(result.output))')
+  })
+
+  test('workflow estimator covers agent, completion, and legacy knowledge-base nodes', () => {
+    const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
+    expect(budget).toContain("['ai_agent', 'openai_completion', 'rag_query']")
+    expect(budget).toContain("nodeData.knowledgeBaseId !== undefined ? 'rag_query'")
+    expect(budget).toContain('estimatedInput + maxOutput')
+    expect(budget).toContain('return reservedTokens')
+  })
+})
+
+
+describe('AI governance usage history', () => {
+  test('recent usage uses an organization-scoped RPC, a UTC-day boundary, and a server-side limit', () => {
+    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/route.ts'), 'utf8')
+    expect(route).toContain("rpc('get_ai_budget_recent_usage'")
+    expect(route).toContain('p_org_id: ctx.orgId')
+    expect(route).toContain('p_since: utcDayStart.toISOString()')
+    expect(route).toContain('recentUsage')
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0045_ai_budget_money_text_rpc.sql'), 'utf8')
+    expect(migration).toContain('where r.org_id = p_org_id and r.created_at >= p_since')
+    expect(migration).toContain('order by r.created_at desc')
+    expect(migration).toContain('limit 25')
+    expect(migration).toContain('r.estimated_cost_microusd::text')
+  })
+
+  test('governance UI renders bounded recent usage and documents workflow node coverage', () => {
+    const ui = fs.readFileSync(path.join(root, 'src/components/settings/ai-governance-page.tsx'), 'utf8')
+    expect(ui).toContain('Recent AI usage')
+    expect(ui).toContain('data.recentUsage.map')
+    expect(ui).toContain('supported AI workflow nodes')
+    expect(ui).toContain('not assigned a fabricated cost')
+  })
+})

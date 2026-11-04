@@ -1,0 +1,145 @@
+import { fetchWithoutRedirects } from './http-client'
+import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+
+import { readBoundedJson } from '@/services/http-utils'
+/**
+ * Twilio connector — uses Account SID + Auth Token (api_key auth type).
+ * API: https://www.twilio.com/docs/usage/api
+ */
+const twilioConnector: ConnectorDefinition = {
+  key: 'twilio',
+  name: 'Twilio',
+  operations: {
+    send_sms: {
+      name: 'Send SMS',
+      description: 'Send an SMS message',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        let { username, password } = ctx.auth
+        if ((!username || !password) && ctx.auth.apiKey) {
+          const raw = String(ctx.auth.apiKey)
+          const separator = raw.indexOf(':')
+          if (separator > 0) { username = raw.slice(0, separator); password = raw.slice(separator + 1) }
+        }
+        if (!username || !password) {
+          return { data: null, error: 'Twilio Account SID and Auth Token are required' }
+        }
+
+        const { to, from, body: messageBody, media_url } = input
+        if (!to || !from || !messageBody) {
+          return { data: null, error: 'to, from, and body are required' }
+        }
+
+        const url = `https://api.twilio.com/2010-04-01/Accounts/${username}/Messages.json`
+        const formBody = new URLSearchParams({
+          To: String(to),
+          From: String(from),
+          Body: String(messageBody),
+        })
+        if (media_url) {
+          const urls = Array.isArray(media_url) ? media_url : [media_url]
+          for (const u of urls) {
+            formBody.append('MediaUrl', String(u))
+          }
+        }
+
+        try {
+          const response = await fetchWithoutRedirects(url, {
+            method: 'POST',
+            headers: {
+              Authorization: `Basic ${btoa(`${username}:${password}`)}`,
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: formBody.toString(),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) {
+            const msg = (data as Record<string, unknown>)?.message as string
+            return { data, error: msg || `Twilio API error ${response.status}`, code: String((data as Record<string, unknown>)?.code || '') }
+          }
+          return { data: { messageSid: data.sid, status: data.status, dateCreated: data.date_created } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Twilio request failed' }
+        }
+      },
+    },
+    get_message: {
+      name: 'Get Message',
+      description: 'Get message details by SID',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        let { username, password } = ctx.auth
+        if ((!username || !password) && ctx.auth.apiKey) { const raw=String(ctx.auth.apiKey); const separator=raw.indexOf(':'); if(separator>0){username=raw.slice(0,separator); password=raw.slice(separator+1)} }
+        if (!username || !password) { return { data: null, error: 'Twilio credentials are required' } }
+
+        const { message_sid } = input
+        if (!message_sid) return { data: null, error: 'message_sid is required' }
+
+        try {
+          const response = await fetchWithoutRedirects(
+            `https://api.twilio.com/2010-04-01/Accounts/${username}/Messages/${message_sid}.json`,
+            {
+              method: 'GET',
+              headers: { Authorization: `Basic ${btoa(`${username}:${password}`)}` },
+              signal: ctx.signal ?? AbortSignal.timeout(15000),
+            },
+          )
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data, error: `Twilio API error ${response.status}` }
+          return { data }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Twilio request failed' }
+        }
+      },
+    },
+    list_messages: {
+      name: 'List Messages',
+      description: 'List recent messages',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const { username, password } = ctx.auth
+        if (!username || !password) {
+          return { data: null, error: 'Twilio credentials are required' }
+        }
+
+        const { to, from, limit = 20 } = input
+        const params = new URLSearchParams({ PageSize: String(Number(limit)) })
+        if (to) params.set('To', String(to))
+        if (from) params.set('From', String(from))
+
+        try {
+          const response = await fetchWithoutRedirects(
+            `https://api.twilio.com/2010-04-01/Accounts/${username}/Messages.json?${params.toString()}`,
+            {
+              method: 'GET',
+              headers: { Authorization: `Basic ${btoa(`${username}:${password}`)}` },
+              signal: ctx.signal ?? AbortSignal.timeout(15000),
+            },
+          )
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data, error: `Twilio API error ${response.status}` }
+          return { data: { messages: data.messages || [] } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Twilio request failed' }
+        }
+      },
+    },
+  },
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    let { username, password } = ctx.auth
+    if ((!username || !password) && ctx.auth.apiKey) { const raw=String(ctx.auth.apiKey); const separator=raw.indexOf(':'); if(separator>0){username=raw.slice(0,separator); password=raw.slice(separator+1)} }
+    if (!username || !password) return false
+    try {
+      const response = await fetchWithoutRedirects(
+        `https://api.twilio.com/2010-04-01/Accounts/${username}.json`,
+        {
+          headers: { Authorization: `Basic ${btoa(`${username}:${password}`)}` },
+          signal: ctx.signal ?? AbortSignal.timeout(10000),
+        },
+      )
+      return response.ok
+    } catch {
+      return false
+    }
+  },
+}
+
+export default twilioConnector

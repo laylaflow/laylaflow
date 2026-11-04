@@ -1,0 +1,76 @@
+import { fetchWithoutRedirects } from './http-client'
+import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+
+import { readBoundedJson } from '@/services/http-utils'
+/**
+ * Slack extra operations (update_message) — send_message is already in integration-manager.ts.
+ */
+const slackExtraConnector: ConnectorDefinition = {
+  key: 'slack',
+  name: 'Slack',
+  operations: {
+    update_message: {
+      name: 'Update Message',
+      description: 'Update an existing Slack message',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.botToken || ctx.auth.accessToken
+        if (!token) return { data: null, error: 'Slack bot token is required' }
+
+        const { channel, ts, text, blocks } = input
+        if (!channel || !ts) return { data: null, error: 'channel and ts (timestamp) are required' }
+
+        const body: Record<string, unknown> = { channel: String(channel), ts: String(ts) }
+        if (blocks && Array.isArray(blocks)) {
+          body.blocks = blocks
+        } else {
+          body.text = String(text || '')
+        }
+
+        try {
+          const response = await fetchWithoutRedirects('https://slack.com/api/chat.update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify(body),
+            signal: ctx.signal ?? AbortSignal.timeout(15000),
+          })
+          const data = await readBoundedJson(response) as Record<string, unknown>
+          if (!data.ok) {
+            return { data, error: `Slack API error: ${data.error || 'Unknown'}` }
+          }
+          return { data: { messageId: data.ts, channelId: data.channel, updated: true } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Slack update failed' }
+        }
+      },
+    },
+    list_channels: {
+      name: 'List Channels',
+      description: 'List all channels in the workspace',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.botToken || ctx.auth.accessToken
+        if (!token) return { data: null, error: 'Slack bot token is required' }
+
+        const { limit = 100, types = 'public_channel' } = input
+        try {
+          const response = await fetchWithoutRedirects(`https://slack.com/api/conversations.list?limit=${Number(limit)}&types=${String(types)}`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${token}` },
+            signal: ctx.signal ?? AbortSignal.timeout(15000),
+          })
+          const data = await readBoundedJson(response) as Record<string, unknown>
+          if (!data.ok) {
+            return { data, error: `Slack API error: ${data.error}` }
+          }
+          const channels = (data.channels as Array<Record<string, unknown>> || []).map(c => ({
+            id: c.id, name: c.name, isChannel: c.is_channel, members: c.num_members,
+          }))
+          return { data: { channels } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Slack list channels failed' }
+        }
+      },
+    },
+  },
+}
+
+export default slackExtraConnector

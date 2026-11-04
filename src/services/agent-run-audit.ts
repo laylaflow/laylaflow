@@ -1,0 +1,111 @@
+import { supabaseAdmin } from '@/lib/db'
+import logger from '@/lib/logger'
+import { finalizeAiRunBudget } from '@/services/ai-budget'
+
+export type AgentRunStatus = 'running' | 'completed' | 'failed'
+export type AgentToolActionStatus = 'running' | 'succeeded' | 'failed'
+
+export async function startAgentRunAudit(params: {
+  runId: string
+  orgId: string
+  userId: string
+  projectId?: string
+  provider: 'openai' | 'anthropic' | 'local'
+  model: string
+  enabledToolCount: number
+}) {
+  const { error } = await supabaseAdmin.from('agent_runs').insert({
+    id: params.runId,
+    org_id: params.orgId,
+    user_id: params.userId,
+    project_id: params.projectId || null,
+    provider: params.provider,
+    model: params.model,
+    status: 'running',
+    enabled_tool_count: params.enabledToolCount,
+  })
+  if (error) {
+    logger.error({ runId: params.runId, orgId: params.orgId, error }, 'Could not create durable agent run audit record')
+    throw new Error('Agent run audit storage is unavailable')
+  }
+}
+
+export async function finishAgentRunAudit(params: {
+  runId: string
+  orgId: string
+  userId: string
+  status: Exclude<AgentRunStatus, 'running'>
+  toolCount?: number
+  promptTokens?: number
+  completionTokens?: number
+  totalTokens?: number
+  cacheReadInputTokens?: number
+  cacheWrite5mInputTokens?: number
+  cacheWrite1hInputTokens?: number
+  errorCode?: string
+  budgetReserved?: boolean
+  usageReported?: boolean
+}) {
+  const { error } = await supabaseAdmin.from('agent_runs').update({
+    status: params.status,
+    tool_count: Math.max(0, Math.min(20, Math.trunc(params.toolCount || 0))),
+    prompt_tokens: Math.max(0, Math.trunc(params.promptTokens || 0)),
+    completion_tokens: Math.max(0, Math.trunc(params.completionTokens || 0)),
+    total_tokens: Math.max(0, Math.trunc(params.totalTokens || 0)),
+    error_code: params.errorCode || null,
+    finished_at: new Date().toISOString(),
+  }).eq('id', params.runId).eq('org_id', params.orgId).eq('user_id', params.userId)
+  if (error) {
+    logger.error({ runId: params.runId, error }, 'Could not finalize durable agent run audit record')
+    throw new Error('Could not finalize agent run audit record')
+  }
+  if (params.budgetReserved) {
+    await finalizeAiRunBudget(params.orgId, params.runId, params.totalTokens || 0, params.status, { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, usageReported: params.usageReported })
+  }
+}
+
+export async function startAgentToolAction(params: {
+  runId: string
+  orgId: string
+  userId: string
+  toolName: string
+  integrationId: string
+  operation: string
+}): Promise<string> {
+  const { data, error } = await supabaseAdmin.from('agent_tool_actions').insert({
+    run_id: params.runId,
+    org_id: params.orgId,
+    user_id: params.userId,
+    tool_name: params.toolName.slice(0, 64),
+    integration_id: params.integrationId.slice(0, 80),
+    operation: params.operation.slice(0, 100),
+    status: 'running',
+  }).select('id').single()
+  if (error || !data?.id) {
+    logger.error({ runId: params.runId, integrationId: params.integrationId, operation: params.operation, error }, 'Could not create durable agent tool audit record')
+    throw new Error('Tool audit storage is unavailable; tool execution was blocked')
+  }
+  return String(data.id)
+}
+
+export async function finishAgentToolAction(params: {
+  actionId: string
+  runId: string
+  orgId: string
+  userId: string
+  status: Exclude<AgentToolActionStatus, 'running'>
+  durationMs: number
+  errorCode?: string
+}) {
+  const { error } = await supabaseAdmin.from('agent_tool_actions').update({
+    status: params.status,
+    duration_ms: Math.max(0, Math.min(2_147_483_647, Math.trunc(params.durationMs))),
+    error_code: params.errorCode || null,
+    finished_at: new Date().toISOString(),
+  }).eq('id', params.actionId).eq('run_id', params.runId).eq('org_id', params.orgId).eq('user_id', params.userId)
+  if (error) {
+    logger.error({ runId: params.runId, actionId: params.actionId, error }, 'Could not finalize durable agent tool audit record')
+    throw new Error('Could not finalize agent tool audit record')
+  }
+}
+

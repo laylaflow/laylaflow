@@ -1,0 +1,223 @@
+import { supabaseAdmin } from '@/lib/db'
+import logger from '@/lib/logger'
+import { AI_PRICING_CATALOG_VERSION, estimateAiCostMicrousd } from './ai-pricing'
+import { normalizeAiModelId } from './ai-models'
+
+export interface AiBudgetReservationResult {
+  allowed: boolean
+  daily_limit: number
+  used_tokens: number
+  remaining_tokens: number
+}
+
+/** Estimate a conservative reservation for AI nodes running inside a workflow. */
+export function estimateWorkflowAiNodeBudget(nodeType: string, nodeData: Record<string, unknown>, context: Record<string, unknown>): number {
+  const normalizedType = nodeType === 'ai_agent' && nodeData.knowledgeBaseId !== undefined ? 'rag_query' : nodeType
+  if (!['ai_agent', 'openai_completion', 'rag_query'].includes(normalizedType)) return 0
+
+  const maxOutput = Math.max(1, Math.min(128_000, Math.trunc(Number(nodeData.maxTokens ?? (normalizedType === 'rag_query' ? 2048 : 2048)) || 2048)))
+  let inputChars = 0
+  try {
+    const input = normalizedType === 'rag_query'
+      ? { query: nodeData.query ?? nodeData.userMessage ?? nodeData.prompt ?? '', systemPrompt: nodeData.systemPrompt ?? '', context }
+      : { systemPrompt: nodeData.systemPrompt ?? '', prompt: nodeData.prompt ?? nodeData.userMessage ?? '', context }
+    inputChars = JSON.stringify(input).length
+  } catch {
+    inputChars = 327_680 * 3
+  }
+  const estimatedInput = Math.max(1, Math.ceil(inputChars / 3))
+  return Math.max(1, Math.min(327_680, estimatedInput + maxOutput))
+}
+
+/** Use provider-reported usage when present; otherwise charge the full reservation. */
+export function reportedWorkflowAiUsageTokens(output: Record<string, unknown>, reservedTokens: number): number {
+  const usage = output.usage
+  if (typeof usage === 'number' && Number.isFinite(usage) && usage >= 0) return Math.min(2_147_483_647, Math.trunc(usage))
+  if (usage && typeof usage === 'object' && !Array.isArray(usage)) {
+    const record = usage as Record<string, unknown>
+    if (record.usageReported === false) return reservedTokens
+    const total = Number(record.total_tokens ?? record.totalTokens)
+    const hasEmbeddingModel = typeof record.embeddingModel === 'string' && record.embeddingModel.length > 0
+    const embedding = readNonNegativeInteger(record.embeddingTokens, record.embedding_tokens)
+    // If RAG's embedding provider omitted usage, keep the full reservation. Do
+    // not silently undercharge based only on the completion response.
+    if (hasEmbeddingModel && embedding === null) return reservedTokens
+    if (Number.isFinite(total) && total >= 0) return Math.min(2_147_483_647, Math.trunc(total) + (embedding || 0))
+    const input = Number(record.prompt_tokens ?? record.promptTokens ?? record.input_tokens ?? record.inputTokens)
+    const outputTokens = Number(record.completion_tokens ?? record.completionTokens ?? record.output_tokens ?? record.outputTokens)
+    if (Number.isFinite(input) && input >= 0 && Number.isFinite(outputTokens) && outputTokens >= 0) {
+      return Math.min(2_147_483_647, Math.trunc(input) + Math.trunc(outputTokens) + (embedding || 0))
+    }
+  }
+  return reservedTokens
+}
+
+export interface AiBudgetAttribution { operation: string; provider?: string; model?: string }
+
+function safeAttribution(value: string | undefined, maxLength: number): string | null {
+  if (!value) return null
+  const safe = value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, maxLength)
+  return safe || null
+}
+
+export async function reserveAiRunBudget(orgId: string, runId: string, requestedTokens: number, attribution: AiBudgetAttribution = { operation: 'ai_operation' }): Promise<AiBudgetReservationResult> {
+  const { data, error } = await supabaseAdmin.rpc('reserve_ai_run_budget', {
+    p_org_id: orgId, p_run_id: runId, p_requested_tokens: requestedTokens,
+  })
+  if (error) {
+    logger.error({ orgId, runId, error }, 'AI budget reservation failed')
+    throw new Error('AI usage budget is unavailable; the run was blocked')
+  }
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row || typeof row.allowed !== 'boolean') throw new Error('AI usage budget returned an invalid result')
+  if (row.allowed) {
+    const operation = safeAttribution(attribution.operation, 80) || 'ai_operation'
+    const provider = safeAttribution(attribution.provider, 80)
+    const normalizedModel = attribution.provider ? normalizeAiModelId(attribution.provider, attribution.model) : attribution.model
+    const model = safeAttribution(normalizedModel, 120)
+    const { data: updated, error: attributionError } = await supabaseAdmin.from('ai_budget_reservations')
+      .update({ operation, provider, model })
+      .eq('org_id', orgId).eq('run_id', runId).select('run_id').maybeSingle()
+    if (attributionError || !updated) {
+      logger.error({ orgId, runId, error: attributionError }, 'AI usage attribution failed')
+      throw new Error('AI usage attribution is unavailable; the run was blocked')
+    }
+  }
+  return {
+    allowed: row.allowed,
+    daily_limit: Number(row.daily_limit),
+    used_tokens: Number(row.used_tokens),
+    remaining_tokens: Number(row.remaining_tokens),
+  }
+}
+
+export interface AiUsageDetails {
+  inputTokens?: number | null
+  outputTokens?: number | null
+  embeddingTokens?: number | null
+  cacheReadInputTokens?: number | null
+  cacheWrite5mInputTokens?: number | null
+  cacheWrite1hInputTokens?: number | null
+  embeddingModel?: string | null
+  usageReported?: boolean
+}
+
+function readNonNegativeInteger(...values: unknown[]): number | null {
+  for (const value of values) {
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value
+    if (typeof value === 'string' && value.trim() && /^\d+$/.test(value.trim())) {
+      const parsed = Number(value)
+      if (Number.isSafeInteger(parsed) && parsed >= 0) return parsed
+    }
+  }
+  return null
+}
+
+/** Extract provider-reported usage from executor output without guessing token splits. */
+export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageDetails {
+  const raw = output.usage
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const usage = raw as Record<string, unknown>
+  const promptDetails = usage.prompt_tokens_details && typeof usage.prompt_tokens_details === 'object' && !Array.isArray(usage.prompt_tokens_details)
+    ? usage.prompt_tokens_details as Record<string, unknown> : {}
+  const cacheCreation = usage.cache_creation && typeof usage.cache_creation === 'object' && !Array.isArray(usage.cache_creation)
+    ? usage.cache_creation as Record<string, unknown> : {}
+  const cacheReadInputTokens = readNonNegativeInteger(usage.cacheReadInputTokens, usage.cache_read_input_tokens, promptDetails.cached_tokens)
+  const cacheWrite5mInputTokens = readNonNegativeInteger(usage.cacheWrite5mInputTokens, cacheCreation.ephemeral_5m_input_tokens)
+  const cacheWrite1hInputTokens = readNonNegativeInteger(usage.cacheWrite1hInputTokens, cacheCreation.ephemeral_1h_input_tokens)
+  const cacheWriteAggregate = readNonNegativeInteger(usage.cache_creation_input_tokens)
+  // Anthropic's aggregate cache-write count is insufficient to price safely if
+  // the provider omits the cache lifetime breakdown (5m vs 1h).
+  const cacheLifetimeBreakdownComplete = cacheWriteAggregate === null || (cacheWrite5mInputTokens !== null && cacheWrite1hInputTokens !== null && cacheWrite5mInputTokens + cacheWrite1hInputTokens === cacheWriteAggregate)
+  return {
+    inputTokens: readNonNegativeInteger(usage.promptTokens, usage.prompt_tokens, usage.inputTokens, usage.input_tokens),
+    outputTokens: readNonNegativeInteger(usage.completionTokens, usage.completion_tokens, usage.outputTokens, usage.output_tokens),
+    embeddingTokens: readNonNegativeInteger(usage.embeddingTokens, usage.embedding_tokens),
+    cacheReadInputTokens,
+    cacheWrite5mInputTokens,
+    cacheWrite1hInputTokens,
+    embeddingModel: typeof usage.embeddingModel === 'string' ? usage.embeddingModel : undefined,
+    usageReported: typeof usage.usageReported === 'boolean' ? usage.usageReported : cacheLifetimeBreakdownComplete ? undefined : false,
+  }
+}
+
+/**
+ * Finalize token usage and a versioned USD cost estimate atomically. Cost is
+ * persisted only when both input/output usage and an exact catalog price exist.
+ */
+export async function finalizeAiRunBudget(
+  orgId: string,
+  runId: string,
+  actualTokens: number,
+  status: 'completed' | 'failed',
+  usage: AiUsageDetails = {},
+) {
+  let inputTokens: number | null = null
+  let outputTokens: number | null = null
+  let embeddingTokens: number | null = null
+  let cacheReadInputTokens: number | null = null
+  let cacheWrite5mInputTokens: number | null = null
+  let cacheWrite1hInputTokens: number | null = null
+  let embeddingModel: string | null = null
+  let costMicrousd: number | null = null
+  let costStatus: 'priced' | 'unpriced_model' | 'usage_incomplete' = 'usage_incomplete'
+
+  const { data: attribution, error: attributionReadError } = await supabaseAdmin
+    .from('ai_budget_reservations').select('provider,model,reserved_tokens')
+    .eq('org_id', orgId).eq('run_id', runId).maybeSingle()
+  if (attributionReadError || !attribution) {
+    logger.error({ orgId, runId, error: attributionReadError }, 'AI cost attribution lookup failed')
+    throw new Error('AI usage cost attribution is unavailable; finalization was blocked')
+  }
+
+  let tokensToFinalize = Math.max(0, Math.min(2_147_483_647, Math.trunc(actualTokens)))
+  if (status === 'completed' && usage.usageReported === false) {
+    // No provider usage payload means the provider may still have billed the
+    // request. Retain the entire reservation instead of releasing it as zero.
+    tokensToFinalize = Number(attribution.reserved_tokens)
+  }
+
+  if (status === 'completed') {
+    inputTokens = usage.usageReported === false ? null : readNonNegativeInteger(usage.inputTokens)
+    outputTokens = usage.usageReported === false ? null : readNonNegativeInteger(usage.outputTokens)
+    embeddingTokens = readNonNegativeInteger(usage.embeddingTokens)
+    cacheReadInputTokens = readNonNegativeInteger(usage.cacheReadInputTokens) ?? 0
+    cacheWrite5mInputTokens = readNonNegativeInteger(usage.cacheWrite5mInputTokens) ?? 0
+    cacheWrite1hInputTokens = readNonNegativeInteger(usage.cacheWrite1hInputTokens) ?? 0
+    embeddingModel = usage.embeddingModel || null
+    const estimate = estimateAiCostMicrousd({
+      provider: typeof attribution.provider === 'string' ? attribution.provider : null,
+      model: typeof attribution.model === 'string' ? attribution.model : null,
+      inputTokens,
+      outputTokens,
+      cacheReadInputTokens,
+      cacheWrite5mInputTokens,
+      cacheWrite1hInputTokens,
+      embeddingModel,
+      embeddingTokens,
+    })
+    costMicrousd = estimate.costMicrousd
+    costStatus = estimate.costStatus
+  }
+
+  const { data, error } = await supabaseAdmin.rpc('finalize_ai_run_cost_v2', {
+    p_org_id: orgId,
+    p_run_id: runId,
+    p_actual_tokens: tokensToFinalize,
+    p_status: status,
+    p_input_tokens: inputTokens,
+    p_output_tokens: outputTokens,
+    p_cache_read_input_tokens: cacheReadInputTokens,
+    p_cache_write_5m_input_tokens: cacheWrite5mInputTokens,
+    p_cache_write_1h_input_tokens: cacheWrite1hInputTokens,
+    p_embedding_tokens: embeddingTokens,
+    p_embedding_model: embeddingModel,
+    p_estimated_cost_microusd: costMicrousd,
+    p_pricing_catalog_version: AI_PRICING_CATALOG_VERSION,
+    p_cost_status: costStatus,
+  })
+  if (error || data !== true) {
+    logger.error({ orgId, runId, error, data }, 'AI budget and cost finalization failed')
+    throw new Error('Could not finalize AI usage and cost accounting')
+  }
+}

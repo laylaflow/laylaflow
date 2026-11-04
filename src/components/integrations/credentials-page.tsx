@@ -1,0 +1,567 @@
+'use client'
+
+import { useState, useMemo } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { toast } from 'sonner'
+import {
+  Plus,
+  CheckCircle2,
+  XCircle,
+  Trash2,
+  TestTube2,
+  Eye,
+  EyeOff,
+  MessageSquare,
+  Users,
+  Database,
+  Brain,
+  HardDrive,
+  Megaphone,
+  BarChart3,
+  Wrench,
+  Code,
+  Phone,
+  type LucideIcon,
+} from 'lucide-react'
+import { useAppStore } from '@/lib/store'
+import { ApiClientError, api } from '@/lib/api-client'
+import { AuthType, IntegrationCategory, type Credential } from '@/lib/types'
+import { Card, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+
+// ===== Helpers =====
+
+const CATEGORY_ICON_MAP: Record<IntegrationCategory, LucideIcon> = {
+  messaging: MessageSquare,
+  crm: Users,
+  database: Database,
+  ai: Brain,
+  storage: HardDrive,
+  marketing: Megaphone,
+  analytics: BarChart3,
+  utility: Wrench,
+  developer: Code,
+  communication: Phone,
+}
+
+const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
+  messaging: 'bg-purple-500',
+  crm: 'bg-rose-500',
+  database: 'bg-amber-500',
+  ai: 'bg-emerald-500',
+  storage: 'bg-orange-500',
+  marketing: 'bg-pink-500',
+  analytics: 'bg-cyan-500',
+  utility: 'bg-slate-500',
+  developer: 'bg-teal-500',
+  communication: 'bg-sky-500',
+}
+
+const AUTH_TYPE_LABELS: Record<AuthType, string> = {
+  oauth2: 'OAuth',
+  api_key: 'API Key',
+  basic_auth: 'Basic Auth',
+  bearer_token: 'Bearer',
+}
+
+function formatTimeAgo(isoString: string | null): string {
+  if (!isoString) return 'Never'
+  const diff = Date.now() - new Date(isoString).getTime()
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return 'Just now'
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  return `${days}d ago`
+}
+
+// ===== Add Credential Dialog =====
+
+function AddCredentialDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const { integrations, addCredential, selectedProjectId } = useAppStore()
+  const [integrationId, setIntegrationId] = useState('')
+  const [credentialName, setCredentialName] = useState('')
+  const [authType, setAuthType] = useState<AuthType | ''>('')
+  const [apiKey, setApiKey] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [token, setToken] = useState('')
+  const [showApiKey, setShowApiKey] = useState(false)
+  const [showToken, setShowToken] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+
+  const resetForm = () => {
+    setIntegrationId('')
+    setCredentialName('')
+    setAuthType('')
+    setApiKey('')
+    setUsername('')
+    setPassword('')
+    setToken('')
+    setShowApiKey(false)
+    setShowToken(false)
+    setShowPassword(false)
+  }
+
+  const handleConnectOAuth = async () => {
+    if (!integrationId) { toast.error('Select an integration first'); return }
+    if (!selectedProjectId) { toast.error('Select a project before connecting'); return }
+    setIsSaving(true)
+    try {
+      const response = await api.get<{ authorizationUrl: string }>(`/api/v1/oauth/authorize?integration=${encodeURIComponent(integrationId)}&project_id=${encodeURIComponent(selectedProjectId)}`)
+      if (!response.success || !response.data?.authorizationUrl) throw new Error('OAuth authorization URL was not returned')
+      window.location.assign(response.data.authorizationUrl)
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? err.message : 'Unable to start OAuth connection')
+      setIsSaving(false)
+    }
+  }
+
+  const handleSave = async () => {
+    if (!integrationId || !credentialName || !authType) {
+      toast.error('Please fill in all required fields')
+      return
+    }
+
+    if (!selectedProjectId) { toast.error('Select a project before adding a credential'); return }
+
+    setIsSaving(true)
+    try {
+      const created = await addCredential({
+        projectId: selectedProjectId,
+        integrationId,
+        name: credentialName,
+        authType,
+        data: { apiKey, username, password, token },
+      })
+      if (!created) { toast.error('Failed to add credential'); return }
+      toast.success(`Credential "${credentialName}" added successfully`)
+      resetForm()
+      onOpenChange(false)
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        toast.error(err.message)
+      } else {
+        toast.error('Failed to add credential')
+      }
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleOpenChange = (v: boolean) => {
+    if (!v) resetForm()
+    onOpenChange(v)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add Credential</DialogTitle>
+          <DialogDescription>
+            Configure authentication for an integration.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          {/* Integration Select */}
+          <div className="space-y-2">
+            <Label htmlFor="integration">Integration</Label>
+            <Select value={integrationId} onValueChange={setIntegrationId}>
+              <SelectTrigger id="integration" className="w-full">
+                <SelectValue placeholder="Select integration" />
+              </SelectTrigger>
+              <SelectContent>
+                {integrations.map((int) => (
+                  <SelectItem key={int.key} value={int.key}>
+                    {int.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Credential Name */}
+          <div className="space-y-2">
+            <Label htmlFor="cred-name">Credential Name</Label>
+            <Input
+              id="cred-name"
+              placeholder="e.g. Production API Key"
+              value={credentialName}
+              onChange={(e) => setCredentialName(e.target.value)}
+            />
+          </div>
+
+          {/* Auth Type Select */}
+          <div className="space-y-2">
+            <Label htmlFor="auth-type">Auth Type</Label>
+            <Select
+              value={authType}
+              onValueChange={(v) => setAuthType(v as AuthType)}
+            >
+              <SelectTrigger id="auth-type" className="w-full">
+                <SelectValue placeholder="Select auth type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="oauth2">OAuth</SelectItem>
+                <SelectItem value="api_key">API Key</SelectItem>
+                <SelectItem value="basic_auth">Basic Auth</SelectItem>
+                <SelectItem value="bearer_token">Bearer Token</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Dynamic Fields */}
+          {authType === 'api_key' && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="space-y-2"
+            >
+              <Label htmlFor="api-key">API Key</Label>
+              <div className="relative">
+                <Input
+                  id="api-key"
+                  type={showApiKey ? 'text' : 'password'}
+                  placeholder="sk-..."
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowApiKey(!showApiKey)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showApiKey ? (
+                    <EyeOff className="size-4" />
+                  ) : (
+                    <Eye className="size-4" />
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          )}
+
+          {authType === 'oauth2' && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="rounded-md border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40 p-3"
+            >
+              <p className="text-sm text-emerald-700 dark:text-emerald-300">
+                You will be redirected to authorize this integration. No
+                additional credentials are required.
+              </p>
+            </motion.div>
+          )}
+
+          {authType === 'basic_auth' && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="space-y-3"
+            >
+              <div className="space-y-2">
+                <Label htmlFor="username">Username</Label>
+                <Input
+                  id="username"
+                  placeholder="admin"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <div className="relative">
+                  <Input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="Enter password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="size-4" />
+                    ) : (
+                      <Eye className="size-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {authType === 'bearer_token' && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="space-y-2"
+            >
+              <Label htmlFor="token">Token</Label>
+              <div className="relative">
+                <Input
+                  id="token"
+                  type={showToken ? 'text' : 'password'}
+                  placeholder="eyJhbG..."
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowToken(!showToken)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showToken ? (
+                    <EyeOff className="size-4" />
+                  ) : (
+                    <Eye className="size-4" />
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => handleOpenChange(false)}>
+            Cancel
+          </Button>
+          {authType === 'oauth2' ? (
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              onClick={handleConnectOAuth}
+              disabled={isSaving || !integrationId || !selectedProjectId}
+            >
+              {isSaving ? 'Connecting...' : 'Connect with OAuth'}
+            </Button>
+          ) : (
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              onClick={handleSave}
+              disabled={isSaving}
+            >
+              {isSaving ? 'Saving...' : 'Save Credential'}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ===== Main Component =====
+
+export default function CredentialsPage() {
+  const { credentials, integrations, removeCredential, testCredential } = useAppStore()
+  const [addOpen, setAddOpen] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  // Sort: valid first
+  const sorted = useMemo(() => {
+    return [...credentials].sort((a, b) => {
+      if (a.isValid === b.isValid) return 0
+      return a.isValid ? -1 : 1
+    })
+  }, [credentials])
+
+  const getIntegration = (integrationId: string) => {
+    return integrations.find((i) => i.key === integrationId)
+  }
+
+  const handleDelete = async (cred: Credential) => {
+    setDeletingId(cred.id)
+    try {
+      const removed = await removeCredential(cred.id)
+      if (!removed) { toast.error('Failed to remove credential'); return }
+      toast.success(`Credential "${cred.name}" removed`)
+    } catch {
+      toast.error('Failed to remove credential')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const handleTest = async (cred: Credential) => {
+    try {
+      const valid = await testCredential(cred.id)
+      if (!valid) { toast.error(`Test failed for "${cred.name}"`); return }
+      toast.success(`Test successful for "${cred.name}"`)
+    } catch {
+      toast.error('Test failed')
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Credentials</h1>
+          <p className="text-muted-foreground mt-1">
+            Manage authentication credentials for your integrations.
+          </p>
+        </div>
+        <Button
+          className="bg-emerald-600 hover:bg-emerald-700 text-white"
+          onClick={() => setAddOpen(true)}
+        >
+          <Plus className="size-4 mr-2" />
+          Add Credential
+        </Button>
+      </div>
+
+      {/* Credentials List */}
+      {sorted.length === 0 ? (
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col items-center justify-center py-16 text-center"
+        >
+          <div className="rounded-full bg-slate-100 dark:bg-slate-800 p-4 mb-4">
+            <Database className="size-8 text-muted-foreground" />
+          </div>
+          <h3 className="text-lg font-semibold">No credentials yet</h3>
+          <p className="text-muted-foreground mt-1 max-w-sm">
+            Add your first credential to connect an integration.
+          </p>
+        </motion.div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <AnimatePresence mode="popLayout">
+            {sorted.map((cred, index) => {
+              const integration = getIntegration(cred.integrationId)
+              const category = (integration?.category ?? 'utility') as IntegrationCategory
+              const Icon = CATEGORY_ICON_MAP[category]
+              const iconBg = ICON_BG_COLORS[category]
+
+              return (
+                <motion.div
+                  key={cred.id}
+                  layout
+                  initial={{ opacity: 0, y: 16, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.15 } }}
+                  transition={{
+                    duration: 0.3,
+                    delay: index * 0.05,
+                    ease: [0.25, 0.46, 0.45, 0.94],
+                  }}
+                >
+                  <Card className="h-full transition-shadow hover:shadow-md">
+                    <CardContent className="p-4 flex flex-col gap-3">
+                      {/* Top row: Icon + Name + Status */}
+                      <div className="flex items-start gap-3">
+                        <div
+                          className={`flex items-center justify-center w-10 h-10 rounded-lg ${iconBg} text-white shrink-0`}
+                        >
+                          <Icon className="size-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-sm truncate">
+                            {cred.name}
+                          </p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {integration?.name ?? cred.integrationId}
+                          </p>
+                        </div>
+                        {cred.isValid ? (
+                          <CheckCircle2 className="size-5 text-emerald-500 shrink-0" />
+                        ) : (
+                          <XCircle className="size-5 text-rose-500 shrink-0" />
+                        )}
+                      </div>
+
+                      {/* Auth type badge + last tested */}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Badge variant="secondary" className="text-[10px]">
+                          {AUTH_TYPE_LABELS[cred.authType]}
+                        </Badge>
+                        <span className="text-[11px] text-muted-foreground">
+                          Tested {formatTimeAgo(cred.lastTestedAt)}
+                        </span>
+                      </div>
+
+                      {/* Error */}
+                      {cred.lastError && (
+                        <div className="rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 p-2">
+                          <p className="text-xs text-rose-600 dark:text-rose-400 break-words">
+                            {cred.lastError}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Actions */}
+                      <div className="flex items-center gap-2 mt-auto pt-1">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs h-8 flex-1"
+                          onClick={() => handleTest(cred)}
+                        >
+                          <TestTube2 className="size-3.5 mr-1.5" />
+                          Test
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs h-8 text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:border-rose-800 dark:hover:bg-rose-950 dark:hover:text-rose-300"
+                          onClick={() => handleDelete(cred)}
+                          disabled={deletingId === cred.id}
+                        >
+                          <Trash2 className="size-3.5 mr-1.5" />
+                          Delete
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              )
+            })}
+          </AnimatePresence>
+        </div>
+      )}
+
+      {/* Add Credential Dialog */}
+      <AddCredentialDialog open={addOpen} onOpenChange={setAddOpen} />
+    </div>
+  )
+}

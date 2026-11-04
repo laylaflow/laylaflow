@@ -1,0 +1,394 @@
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { WorkflowDefinitionSchema } from '@/lib/validations'
+import { validateWorkflowDAG } from './dag-validator'
+import { createWorker, assertQueueReady, getJobStatus, requeue } from './queue-manager'
+import { runWorkflowExecution, requestExecutionAbort } from './execution-engine'
+import logger from '@/lib/logger'
+import crypto from 'node:crypto'
+import { startExecution } from './execution-engine'
+import { nextCronOccurrence } from './cron'
+
+const QUEUE_NAME = 'executions'
+const DEFAULT_CONCURRENCY = Math.min(50, Math.max(1, Number.parseInt(process.env.EXECUTION_WORKER_CONCURRENCY || '5', 10) || 5))
+const STARTED = Symbol.for('flowpilot.execution-worker.started')
+const WORKER_ID = crypto.randomUUID()
+const HEARTBEAT_INTERVAL_MS = 10000
+const DEFAULT_EXECUTION_TIMEOUT_MS = 300000
+
+interface ExecutionJobData {
+  executionId: string
+  workflowId: string
+  projectId: string
+  userId?: string
+  triggeredBy: string
+  triggerData: Record<string, unknown>
+  timeoutMs?: number
+}
+
+function isJobData(value: unknown): value is ExecutionJobData {
+  if (typeof value !== 'object' || value === null) return false
+  const job = value as Record<string, unknown>
+  return typeof job.executionId === 'string'
+    && typeof job.workflowId === 'string'
+    && typeof job.projectId === 'string'
+    && typeof job.triggeredBy === 'string'
+    && typeof job.triggerData === 'object'
+    && job.triggerData !== null
+}
+
+async function markExecutionFailed(executionId: string, message: string, workerId?: string): Promise<void> {
+  const safeMessage = message.slice(0, 2000)
+  let query = supabaseAdmin
+    .from(TABLES.executions)
+    .update({
+      status: 'failed',
+      error: { message: safeMessage, code: 'WORKER_ERROR' },
+      finished_at: new Date().toISOString(),
+      // A terminal failure must not retain a live-looking lease. When the
+      // caller owns a running lease, this is cleared atomically with failure.
+      worker_lease_id: null,
+      worker_heartbeat_at: null,
+    })
+    .eq('id', executionId)
+
+  // Before claiming, only fail a still-pending record. Once claimed, the
+  // caller must prove lease ownership before changing a running execution.
+  if (workerId) query = query.eq('status', 'running').eq('worker_lease_id', workerId)
+  else query = query.eq('status', 'pending')
+  const { error } = await query
+
+  if (error) {
+    logger.error({ executionId, error }, 'Failed to persist worker failure state')
+  }
+}
+
+
+async function handleExecutionJob(job: { id: string; data: Record<string, unknown> }): Promise<void> {
+  if (!isJobData(job.data)) {
+    throw new Error('Invalid execution job payload')
+  }
+
+  const executionId = job.data.executionId
+  const { data: execution, error: executionError } = await supabaseAdmin
+    .from(TABLES.executions)
+    .select('id, workflow_id, project_id, workflow_version, workflow_definition, status, trigger_data')
+    .eq('id', executionId)
+    .single()
+
+  if (executionError || !execution) {
+    throw new Error(`Execution ${executionId} not found`)
+  }
+
+  // Queue payloads are transport data, not authoritative execution scope.
+  // Refuse stale/mismatched jobs and use the persisted project below.
+  if (String(execution.workflow_id) !== job.data.workflowId || String(execution.project_id) !== job.data.projectId) {
+    throw new Error(`Execution ${executionId} does not match the queued workflow/project scope`)
+  }
+
+  if (['completed', 'failed', 'cancelled', 'waiting'].includes(String(execution.status))) {
+    logger.info({ executionId, status: execution.status, jobId: job.id }, 'Skipping non-runnable execution job')
+    return
+  }
+
+  const { data: claimResult, error: claimError } = await supabaseAdmin.rpc('claim_execution', {
+    p_execution_id: executionId,
+    p_worker_id: WORKER_ID,
+    p_stale_after_seconds: 90,
+  })
+
+  if (claimError) {
+    // A transient database/RPC error is not proof that the execution failed.
+    // Leave durable state intact so the queue/recovery path can retry safely.
+    logger.error({ executionId, error: claimError }, 'Failed to claim execution for worker')
+    throw claimError
+  }
+  if (!claimResult) {
+    logger.info({ executionId, jobId: job.id }, 'Execution was already claimed by another worker')
+    return
+  }
+
+  // Reconcile the recovered lease transactionally. If a node was in flight,
+  // its external side effect may have happened; fail with an explicit unknown
+  // outcome rather than retrying it. With no in-flight node, the engine resumes
+  // from durable success/skipped checkpoints.
+  const { data: reconciliation, error: reconciliationError } = await supabaseAdmin.rpc('reconcile_stale_execution', {
+    p_execution_id: executionId,
+    p_worker_id: WORKER_ID,
+  })
+  if (reconciliationError) {
+    logger.error({ executionId, error: reconciliationError }, 'Failed to reconcile reclaimed execution lease')
+    throw reconciliationError
+  }
+  if (reconciliation === 'ambiguous_failed') {
+    logger.warn({ executionId }, 'Failed stale execution with an ambiguous in-flight node outcome; no automatic side-effect retry')
+    return
+  }
+  if (reconciliation === 'lease_lost') {
+    logger.warn({ executionId }, 'Execution lease was lost before stale recovery reconciliation')
+    return
+  }
+  if (reconciliation !== 'safe_to_resume') {
+    throw new Error(`Unexpected stale execution reconciliation result: ${String(reconciliation)}`)
+  }
+
+  // Validate only after obtaining the lease and reconciling crash state. Doing
+  // this before claim left stale running executions with corrupt/missing
+  // snapshots permanently running because the pre-claim failure guard only
+  // permits pending rows to be failed.
+  const workflowDefinition = execution.workflow_definition
+  if (!workflowDefinition) {
+    await markExecutionFailed(executionId, 'Execution does not contain a workflow snapshot', WORKER_ID)
+    throw new Error(`Execution ${executionId} does not contain a workflow snapshot`)
+  }
+
+  const parsed = WorkflowDefinitionSchema.safeParse(workflowDefinition)
+  if (!parsed.success) {
+    await markExecutionFailed(executionId, 'Stored workflow definition is invalid', WORKER_ID)
+    throw new Error('Stored workflow definition is invalid')
+  }
+
+  const validation = validateWorkflowDAG(parsed.data as import('@/lib/types').WorkflowDefinition)
+  if (!validation.isValid) {
+    const message = validation.errors.join('; ') || 'Workflow validation failed'
+    await markExecutionFailed(executionId, message, WORKER_ID)
+    throw new Error(message)
+  }
+
+  let heartbeatInFlight = false
+  let heartbeatLost = false
+  const heartbeat = setInterval(() => {
+    if (heartbeatInFlight || heartbeatLost) return
+    heartbeatInFlight = true
+    void (async () => {
+      try {
+        const { data, error } = await supabaseAdmin.rpc('heartbeat_execution', {
+          p_execution_id: executionId,
+          p_worker_id: WORKER_ID,
+        })
+        // Supabase/PostgREST reports most RPC failures in the resolved `error`
+        // field, not as rejected promises. A false result also means this
+        // worker no longer owns the lease. Fail closed: stop further node work
+        // and let the guarded failure update persist only if we still own it.
+        if (error || data !== true) {
+          heartbeatLost = true
+          if (error) logger.error({ executionId, error }, 'Execution heartbeat RPC failed; aborting execution')
+          else logger.warn({ executionId }, 'Execution lease heartbeat rejected; aborting stale worker')
+          requestExecutionAbort(executionId)
+        }
+      } catch (error) {
+        heartbeatLost = true
+        logger.error({ executionId, error }, 'Execution heartbeat threw; aborting execution')
+        requestExecutionAbort(executionId)
+      } finally {
+        heartbeatInFlight = false
+      }
+    })()
+  }, HEARTBEAT_INTERVAL_MS)
+
+  try {
+    await runWorkflowExecution(
+      executionId,
+      parsed.data as import('@/lib/types').WorkflowDefinition,
+      (execution.trigger_data || job.data.triggerData) as Record<string, unknown>,
+      typeof job.data.timeoutMs === 'number' ? job.data.timeoutMs : undefined,
+      String(execution.project_id),
+      WORKER_ID,
+    )
+    if (heartbeatLost) {
+      throw new Error('Execution aborted because the worker could not confirm lease ownership')
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Workflow execution failed'
+    await markExecutionFailed(executionId, message, WORKER_ID)
+    throw error
+  } finally {
+    clearInterval(heartbeat)
+    await supabaseAdmin.rpc('release_execution_lease', { p_execution_id: executionId, p_worker_id: WORKER_ID }).catch((error) => {
+      logger.error({ executionId, error }, 'Failed to release execution lease')
+    })
+  }
+}
+
+
+const SCHEDULE_SCAN_INTERVAL_MS = 30_000
+let scheduleTimer: NodeJS.Timeout | null = null
+
+async function runDueSchedules(): Promise<void> {
+  const { data, error } = await supabaseAdmin.rpc('claim_due_schedules', { p_limit: 50 })
+  if (error) { logger.error({ error }, 'Schedule claim failed'); return }
+  for (const schedule of data || []) {
+    const scheduleId = String(schedule.id)
+    const orgId = String(schedule.org_id)
+    const claimToken = String(schedule.claim_token || '')
+    const scheduledFor = String(schedule.scheduled_for || schedule.last_run_at || new Date().toISOString())
+    try {
+      const { data: wf } = await supabaseAdmin.from(TABLES.workflows)
+        .select('id,project_id,is_active,is_valid,definition,version')
+        .eq('id', schedule.workflow_id).maybeSingle()
+      const { data: project } = wf ? await supabaseAdmin.from(TABLES.projects)
+        .select('id,org_id')
+        .eq('id', wf.project_id)
+        .eq('org_id', orgId)
+        .maybeSingle() : { data: null }
+      const next = nextCronOccurrence(String(schedule.cron), String(schedule.timezone || 'UTC'), new Date(Math.max(Date.now(), Date.parse(scheduledFor) + 1)))
+      if (!wf || !project || !wf.is_active || !wf.is_valid) {
+        logger.warn({ scheduleId, workflowId: schedule.workflow_id }, 'Skipped inactive or invalid scheduled workflow')
+        await supabaseAdmin.from(TABLES.workflow_schedules).update({
+          next_run_at: next.toISOString(), schedule_claimed_at: null, schedule_claimed_for: null,
+          schedule_claim_token: null, updated_at: new Date().toISOString(),
+        }).eq('id', scheduleId).eq('org_id', orgId).eq('schedule_claim_token', claimToken)
+        continue
+      }
+      const scheduleRunKey = `schedule:${scheduleId}:${new Date(scheduledFor).toISOString()}`
+      const executionId = await startExecution({
+        workflowId: String(wf.id), projectId: String(wf.project_id), triggeredBy: 'schedule',
+        triggerData: { scheduleId, scheduledAt: scheduledFor }, background: true,
+        workflowDefinition: wf.definition as import('@/lib/types').WorkflowDefinition,
+        workflowVersion: Number(wf.version || 1), requireActive: true, scheduleRunKey,
+      })
+      await supabaseAdmin.from(TABLES.workflow_schedules).update({
+        next_run_at: next.toISOString(), last_run_at: scheduledFor, schedule_claimed_at: null,
+        schedule_claimed_for: null, schedule_claim_token: null, updated_at: new Date().toISOString(),
+      }).eq('id', scheduleId).eq('org_id', orgId).eq('schedule_claim_token', claimToken)
+      logger.info({ scheduleId, executionId, scheduledFor }, 'Scheduled workflow enqueued')
+    } catch (scheduleError) {
+      // Do not advance next_run_at when execution persistence/enqueue fails.
+      // The occurrence is idempotent by scheduleRunKey, and claim_due_schedules
+      // reclaims abandoned claims after five minutes. Advancing here silently
+      // discarded a due occurrence on transient database/provider errors.
+      // Keep the claim/token intact for bounded retry instead of immediately
+      // spinning or consuming the occurrence.
+      logger.error({ scheduleId, scheduledFor, claimToken, error: scheduleError }, 'Scheduled workflow failed; preserving occurrence for claim-timeout retry')
+    }
+  }
+}
+
+const PENDING_EXECUTION_RECOVERY_INTERVAL_MS = 60_000
+const PENDING_EXECUTION_RECOVERY_MIN_AGE_MS = 15_000
+// Keep this aligned with claim_execution's default lease age. A running record
+// with an expired heartbeat may need to be resumed from durable node checkpoints.
+const STALE_RUNNING_EXECUTION_LEASE_MS = 120_000
+const PENDING_EXECUTION_RECOVERY_BATCH = 100
+let pendingRecoveryTimer: NodeJS.Timeout | null = null
+
+async function recoverPendingExecutions(): Promise<void> {
+  const cutoff = new Date(Date.now() - PENDING_EXECUTION_RECOVERY_MIN_AGE_MS).toISOString()
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.executions)
+    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data')
+    .eq('status', 'pending')
+    .lt('created_at', cutoff)
+    .order('created_at', { ascending: true })
+    .limit(PENDING_EXECUTION_RECOVERY_BATCH)
+
+  if (error) {
+    logger.error({ error }, 'Pending execution recovery scan failed')
+    return
+  }
+
+  let recovered = 0
+  for (const execution of data || []) {
+    const executionId = String(execution.id)
+    const jobData = {
+      executionId,
+      workflowId: String(execution.workflow_id),
+      projectId: String(execution.project_id),
+      userId: execution.created_by ? String(execution.created_by) : undefined,
+      triggeredBy: String(execution.triggered_by || 'manual'),
+      triggerData: (execution.trigger_data || {}) as Record<string, unknown>,
+      timeoutMs: DEFAULT_EXECUTION_TIMEOUT_MS,
+    }
+
+    try {
+      const existingJob = await getJobStatus(executionId)
+      if (existingJob?.status === 'active' || existingJob?.status === 'waiting' || existingJob?.status === 'delayed') continue
+      await requeue(QUEUE_NAME, executionId, jobData)
+      recovered += 1
+    } catch (recoveryError) {
+      logger.error({ executionId, error: recoveryError }, 'Failed to requeue pending execution')
+    }
+  }
+
+  if (recovered > 0) logger.info({ recovered }, 'Recovered pending executions')
+
+  // Queue retries alone are not sufficient: BullMQ may have already marked a
+  // job failed/completed when the process died after the database claim. Scan
+  // stale durable `running` records independently so they cannot remain stuck
+  // forever. The recovery job has a distinct deterministic ID, so it does not
+  // collide with an old completed/failed job for the original execution ID.
+  const staleCutoff = new Date(Date.now() - STALE_RUNNING_EXECUTION_LEASE_MS).toISOString()
+  const { data: staleExecutions, error: staleScanError } = await supabaseAdmin
+    .from(TABLES.executions)
+    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data, worker_heartbeat_at, started_at')
+    .eq('status', 'running')
+    .lt('started_at', staleCutoff)
+    .or(`worker_heartbeat_at.is.null,worker_heartbeat_at.lt.${staleCutoff}`)
+    .order('started_at', { ascending: true })
+    .limit(PENDING_EXECUTION_RECOVERY_BATCH)
+
+  if (staleScanError) {
+    logger.error({ error: staleScanError }, 'Stale running execution recovery scan failed')
+    return
+  }
+
+  let staleRequeued = 0
+  for (const execution of staleExecutions || []) {
+    const executionId = String(execution.id)
+    const heartbeatOrStart = execution.worker_heartbeat_at || execution.started_at
+    const staleMarker = Number.isFinite(Date.parse(String(heartbeatOrStart)))
+      ? Date.parse(String(heartbeatOrStart))
+      : Date.parse(String(execution.started_at || staleCutoff))
+    const recoveryJobId = `recovery-${executionId}-${Math.max(0, staleMarker)}`
+    const jobData = {
+      executionId,
+      workflowId: String(execution.workflow_id),
+      projectId: String(execution.project_id),
+      userId: execution.created_by ? String(execution.created_by) : undefined,
+      triggeredBy: String(execution.triggered_by || 'manual'),
+      triggerData: (execution.trigger_data || {}) as Record<string, unknown>,
+      timeoutMs: DEFAULT_EXECUTION_TIMEOUT_MS,
+    }
+
+    try {
+      const existingJob = await getJobStatus(recoveryJobId)
+      if (existingJob?.status === 'active' || existingJob?.status === 'pending' || existingJob?.status === 'waiting' || existingJob?.status === 'delayed') continue
+      await requeue(QUEUE_NAME, recoveryJobId, jobData)
+      staleRequeued += 1
+    } catch (recoveryError) {
+      logger.error({ executionId, recoveryJobId, error: recoveryError }, 'Failed to requeue stale running execution')
+    }
+  }
+
+  if (staleRequeued > 0) logger.warn({ staleRequeued, staleCutoff }, 'Requeued stale running executions for lease-safe recovery')
+}
+
+export async function startExecutionWorker(): Promise<void> {
+  const globalState = globalThis as typeof globalThis & { [STARTED]?: Promise<void> }
+  if (globalState[STARTED]) return globalState[STARTED]
+
+  const startup = (async () => {
+    if (process.env.NODE_ENV === 'production' && !process.env.REDIS_URL) {
+      throw new Error('REDIS_URL is required in production for durable execution workers')
+    }
+
+    await assertQueueReady()
+    await createWorker(QUEUE_NAME, handleExecutionJob, { concurrency: DEFAULT_CONCURRENCY })
+    await recoverPendingExecutions()
+    await runDueSchedules()
+    scheduleTimer = setInterval(() => { void runDueSchedules() }, SCHEDULE_SCAN_INTERVAL_MS)
+    pendingRecoveryTimer = setInterval(() => { void recoverPendingExecutions() }, PENDING_EXECUTION_RECOVERY_INTERVAL_MS)
+    logger.info({ queue: QUEUE_NAME, concurrency: DEFAULT_CONCURRENCY }, 'Execution worker started')
+  })()
+
+  globalState[STARTED] = startup
+  return startup
+}
+
+export async function stopExecutionWorker(): Promise<void> {
+  if (pendingRecoveryTimer) {
+    clearInterval(pendingRecoveryTimer)
+    pendingRecoveryTimer = null
+  }
+  if (scheduleTimer) { clearInterval(scheduleTimer); scheduleTimer = null }
+  // QueueManager owns worker lifecycle; shutdown is coordinated there.
+}

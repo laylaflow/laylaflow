@@ -1,0 +1,39 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { createHandlers, ok, created, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { API_TOKEN_SCOPES } from '@/lib/api-token-scopes'
+
+export const { GET, POST } = createHandlers({
+  async GET(_req, ctx) {
+    const denied = requireOrgRole(ctx, ['owner', 'admin'])
+    if (denied) return denied
+    const { data, error } = await supabaseAdmin.from(TABLES.api_tokens)
+      .select('id,name,token_prefix,scopes,expires_at,last_used_at,revoked_at,created_at,user_id')
+      .eq('org_id', ctx.orgId).order('created_at', { ascending: false }).limit(100)
+    if (error) return serverError('Could not load service tokens')
+    return ok(data || [])
+  },
+  async POST(req, ctx) {
+    const denied = requireOrgRole(ctx, ['owner', 'admin'])
+    if (denied) return denied
+    let body: Record<string, unknown>
+    try { body = await req.json() as Record<string, unknown> } catch { return badRequest('Request body must be valid JSON') }
+    const name = typeof body.name === 'string' ? body.name.trim() : ''
+    if (name.length < 2 || name.length > 80) return badRequest('Token name must contain 2–80 characters')
+    const scopes = body.scopes
+    if (!Array.isArray(scopes) || scopes.length < 1 || scopes.length > 20 || scopes.some(scope => typeof scope !== 'string' || !API_TOKEN_SCOPES.includes(scope as typeof API_TOKEN_SCOPES[number]))) {
+      return badRequest('Choose between 1 and 20 supported scopes')
+    }
+    const expiryDays = Number(body.expiryDays ?? 90)
+    if (!Number.isInteger(expiryDays) || expiryDays < 1 || expiryDays > 365) return badRequest('expiryDays must be an integer from 1 to 365')
+    const token = `fp_live_${randomBytes(32).toString('base64url')}`
+    const tokenHash = createHash('sha256').update(token).digest('hex')
+    const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000).toISOString()
+    const { data, error } = await supabaseAdmin.from(TABLES.api_tokens).insert({
+      org_id: ctx.orgId, user_id: ctx.userId, name, token_prefix: token.slice(0, 16),
+      token_hash: tokenHash, scopes: [...new Set(scopes as string[])], expires_at: expiresAt,
+    }).select('id,name,token_prefix,scopes,expires_at,created_at').single()
+    if (error || !data) return serverError('Could not create service token')
+    return created({ ...data, token, warning: 'Copy this token now. It cannot be displayed again.' })
+  },
+})

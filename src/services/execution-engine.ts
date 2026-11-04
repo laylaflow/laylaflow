@@ -1,0 +1,1004 @@
+import crypto from 'node:crypto'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { get as getNodeExecutor } from './node-executor-registry'
+import { enqueue } from './queue-manager'
+import { decryptCredentialAsync } from './credential-vault'
+import type { WorkflowDefinition, ExecutionStatus } from '@/lib/types'
+import { safeSingle } from '@/lib/safe-single'
+import { validateTriggerData } from './execution-validator'
+import { validateWorkflowDAG } from './dag-validator'
+import logger from '@/lib/logger'
+import { sanitizeErrorMessage } from '@/lib/redaction'
+import { resolveWorkflowTemplates } from './workflow-template'
+import { estimateWorkflowAiNodeBudget, extractAiUsageDetails, finalizeAiRunBudget, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
+import { defaultAiModelId, normalizeAiModelId } from './ai-models'
+import { runWithSafeRetries } from './safe-node-retry'
+
+// Credential cache per execution to avoid re-decrypting the same credential
+const executionCredentialCache = new Map<string, Map<string, Record<string, unknown>>>()
+const executionAbortControllers = new Map<string, AbortController>()
+
+const DEFAULT_TIMEOUT_MS = 300000 // 5 minutes
+
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'null'
+}
+
+export class IdempotencyConflictError extends Error {
+  constructor() {
+    super('Idempotency-Key was already used with a different execution request')
+    this.name = 'IdempotencyConflictError'
+  }
+}
+
+async function getExecutionStatus(executionId: string): Promise<ExecutionStatus | null> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.executions)
+    .select('status')
+    .eq('id', executionId)
+    .maybeSingle()
+  if (error) throw error
+  return data?.status as ExecutionStatus | null
+}
+
+async function resolveNodeCredential(
+  executionId: string,
+  projectId: string,
+  nodeData: Record<string, unknown>,
+): Promise<Record<string, unknown> | undefined> {
+  const credId = nodeData.credentialId || nodeData.credential_id
+  if (!credId) return undefined
+
+  // Check cache first
+  let execCache = executionCredentialCache.get(executionId)
+  if (execCache?.has(String(credId))) {
+    return execCache.get(String(credId))
+  }
+
+  // Fetch and decrypt credential
+  const { data: credential } = await safeSingle(
+    supabaseAdmin
+      .from(TABLES.credentials)
+      .select('id, encrypted_data, project_id, integration_id, auth_type')
+      .eq('id', String(credId))
+      .eq('project_id', projectId),
+  )
+
+  if (!credential || !(credential as Record<string, unknown>).encrypted_data) {
+    return undefined
+  }
+
+  try {
+    const decrypted = await decryptCredentialAsync((credential as Record<string, unknown>).encrypted_data as string)
+    const credentialRow = credential as Record<string, unknown>
+    const credentialWithMetadata = { ...decrypted, __integrationId: String(credentialRow.integration_id || ''), __authType: String(credentialRow.auth_type || '') }
+    // Cache for this execution
+    if (!execCache) {
+      execCache = new Map()
+      executionCredentialCache.set(executionId, execCache)
+    }
+    execCache.set(String(credId), credentialWithMetadata)
+    return credentialWithMetadata
+  } catch {
+    return undefined
+  }
+}
+
+async function executionCreatedBy(executionId: string): Promise<string | null> {
+  const { data } = await supabaseAdmin.from(TABLES.executions).select('created_by').eq('id', executionId).maybeSingle()
+  return data?.created_by ? String(data.created_by) : null
+}
+
+export function clearExecutionCredentialCache(executionId: string) {
+  executionCredentialCache.delete(executionId)
+}
+
+export function requestExecutionAbort(executionId: string): void {
+  executionAbortControllers.get(executionId)?.abort()
+}
+
+export async function startExecution(params: {
+  workflowId: string
+  projectId: string
+  userId?: string
+  triggeredBy: string
+  triggerData: Record<string, unknown>
+  background?: boolean
+  timeoutMs?: number
+  workflowDefinition?: WorkflowDefinition
+  workflowVersion?: number
+  executionId?: string
+  requireActive?: boolean
+  replayOf?: string
+  retryRequestKey?: string
+  scheduleRunKey?: string
+  triggerIdempotencyKey?: string
+}): Promise<string> {
+  // C6: Validate and sanitize trigger data to prevent injection
+  const { sanitized: safeTriggerData, errors: validationErrors } = validateTriggerData(params.triggerData)
+  if (validationErrors.length > 0) {
+    throw new Error(`Invalid trigger data: ${validationErrors.map(e => `${e.path}: ${e.message}`).join('; ')}`)
+  }
+
+  const { data: workflow, error: workflowLookupError } = await supabaseAdmin
+    .from(TABLES.workflows)
+    .select('id, project_id, definition, version, is_active, is_valid')
+    .eq('id', params.workflowId)
+    .eq('project_id', params.projectId)
+    .single()
+  if (workflowLookupError || !workflow) throw new Error('Workflow not found for the requested project')
+
+  if (params.requireActive && (!workflow.is_active || !workflow.is_valid)) {
+    throw new Error(workflow.is_active ? 'Workflow is invalid and cannot be executed' : 'Workflow is inactive and cannot be executed')
+  }
+
+  const workflowDefinition = params.workflowDefinition || (workflow.definition as WorkflowDefinition)
+  const workflowVersion = params.workflowVersion || Number(workflow.version || 1)
+  const triggerIdempotencyKey = params.triggerIdempotencyKey?.trim()
+  if (triggerIdempotencyKey && (triggerIdempotencyKey.length > 200 || /[\r\n]/.test(triggerIdempotencyKey))) {
+    throw new Error('Idempotency-Key must be at most 200 characters and contain no line breaks')
+  }
+  // The digest binds a key to the semantic request. Reusing a key with a
+  // different trigger type or payload is a client conflict, not a replay.
+  const triggerRequestHash = triggerIdempotencyKey
+    ? crypto.createHash('sha256').update(canonicalJson({ workflowId: params.workflowId, projectId: params.projectId, triggeredBy: params.triggeredBy, triggerData: safeTriggerData })).digest('hex')
+    : null
+  if (triggerIdempotencyKey) {
+    const { data: existingRequest, error: existingRequestError } = await supabaseAdmin
+      .from(TABLES.executions)
+      .select('id, trigger_request_hash')
+      .eq('workflow_id', params.workflowId)
+      .eq('trigger_idempotency_key', triggerIdempotencyKey)
+      .maybeSingle()
+    if (existingRequestError) throw new Error(`Failed to check execution idempotency: ${existingRequestError.message}`)
+    if (existingRequest?.id) {
+      if (existingRequest.trigger_request_hash !== triggerRequestHash) throw new IdempotencyConflictError()
+      return String(existingRequest.id)
+    }
+  }
+  const definitionBytes = Buffer.byteLength(JSON.stringify(workflowDefinition), 'utf8')
+  if (definitionBytes > 2 * 1024 * 1024) throw new Error('Workflow definition exceeds the 2 MiB production limit')
+  const workflowValidation = validateWorkflowDAG(workflowDefinition)
+  if (!workflowValidation.isValid) throw new Error(`Workflow validation failed: ${workflowValidation.errors.join('; ')}`)
+
+  const id = params.executionId || `exec-${crypto.randomUUID()}`
+  if (!/^exec-[A-Za-z0-9-]{16,120}$/.test(id)) throw new Error('Invalid execution id')
+
+  // Persist the execution snapshot before publishing any asynchronous work.
+  const { error: insertError } = await supabaseAdmin.from(TABLES.executions).insert({
+    id,
+    workflow_id: params.workflowId,
+    project_id: params.projectId,
+    workflow_version: workflowVersion,
+    workflow_definition: workflowDefinition,
+    ...(params.replayOf ? { replay_of: params.replayOf } : {}),
+    ...(params.retryRequestKey ? { retry_request_key: params.retryRequestKey } : {}),
+    ...(params.scheduleRunKey ? { schedule_run_key: params.scheduleRunKey } : {}),
+    ...(triggerIdempotencyKey ? { trigger_idempotency_key: triggerIdempotencyKey, trigger_request_hash: triggerRequestHash } : {}),
+    triggered_by: params.triggeredBy,
+    trigger_data: safeTriggerData,
+    status: 'pending',
+    created_by: params.userId,
+  })
+  if (insertError) {
+    // Concurrent retries with the same idempotency key converge on the first
+    // durable execution instead of enqueueing duplicate external side effects.
+    if (insertError.code === '23505' && params.replayOf && params.retryRequestKey) {
+      const { data: existingRetry, error: lookupError } = await supabaseAdmin
+        .from(TABLES.executions)
+        .select('id')
+        .eq('replay_of', params.replayOf)
+        .eq('retry_request_key', params.retryRequestKey)
+        .maybeSingle()
+      if (!lookupError && existingRetry?.id) return String(existingRetry.id)
+    }
+    if (insertError.code === '23505' && triggerIdempotencyKey) {
+      const { data: existingRequest, error: lookupError } = await supabaseAdmin
+        .from(TABLES.executions)
+        .select('id, trigger_request_hash')
+        .eq('workflow_id', params.workflowId)
+        .eq('trigger_idempotency_key', triggerIdempotencyKey)
+        .maybeSingle()
+      if (lookupError) throw new Error(`Failed to resolve concurrent execution idempotency: ${lookupError.message}`)
+      if (existingRequest?.id) {
+        if (existingRequest.trigger_request_hash !== triggerRequestHash) throw new IdempotencyConflictError()
+        return String(existingRequest.id)
+      }
+    }
+    if (insertError.code === '23505' && params.scheduleRunKey) {
+      const { data: existingScheduledRun, error: lookupError } = await supabaseAdmin
+        .from(TABLES.executions)
+        .select('id')
+        .eq('schedule_run_key', params.scheduleRunKey)
+        .maybeSingle()
+      // The pending-execution recovery loop will publish a job if the process
+      // crashed after the durable insert but before queue publication.
+      if (!lookupError && existingScheduledRun?.id) return String(existingScheduledRun.id)
+    }
+    throw new Error(`Failed to create execution: ${insertError.message}`)
+  }
+
+  const { error: workflowUpdateError } = await supabaseAdmin
+    .from(TABLES.workflows)
+    .update({ last_execution_at: new Date().toISOString() })
+    .eq('id', params.workflowId)
+  if (workflowUpdateError) {
+    // last_execution_at is observability metadata, not execution state.
+    // Never convert a durable execution into a failure because this secondary
+    // write failed; the execution record remains the source of truth.
+    logger.warn({ workflowId: params.workflowId, executionId: id, error: workflowUpdateError }, 'Failed to update workflow execution metadata')
+  }
+
+  if (params.background !== false) {
+    try {
+      await enqueue('executions', {
+        executionId: id,
+        workflowId: params.workflowId,
+        projectId: params.projectId,
+        userId: params.userId,
+        triggeredBy: params.triggeredBy,
+        triggerData: safeTriggerData,
+        timeoutMs: params.timeoutMs || DEFAULT_TIMEOUT_MS,
+      }, { jobId: id })
+    } catch (error) {
+      // The execution row is already the durable source of truth. Do not mark
+      // it failed or throw as though no execution exists merely because the
+      // queue is temporarily unavailable: that can mislead callers into retrying
+      // a trigger and create duplicate executions. The worker's pending-execution
+      // recovery scan republishes the same execution ID after a bounded delay.
+      logger.warn({ executionId: id, scheduleRunKey: params.scheduleRunKey, triggeredBy: params.triggeredBy, error }, 'Execution persisted but queue publication failed; durable recovery will retry')
+      return id
+    }
+  }
+
+  return id
+}
+
+export async function replayExecution(executionId: string, userId: string): Promise<string> {
+  const { data: origExec } = await safeSingle(
+    supabaseAdmin
+      .from(TABLES.executions)
+      .select('id, workflow_id, project_id, trigger_data, workflow_definition, workflow_version')
+      .eq('id', executionId),
+  )
+
+  if (!origExec) throw new Error('Execution not found')
+
+  const exec = origExec as Record<string, unknown>
+  return startExecution({
+    workflowId: exec.workflow_id as string,
+    projectId: exec.project_id as string,
+    userId,
+    triggeredBy: 'replay',
+    triggerData: (exec.trigger_data as Record<string, unknown>) || {},
+    workflowDefinition: (exec.workflow_definition as WorkflowDefinition | null) || undefined,
+    workflowVersion: typeof exec.workflow_version === 'number' ? exec.workflow_version : undefined,
+    replayOf: executionId,
+  })
+}
+
+export async function cancelExecution(executionId: string): Promise<void> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.executions)
+    .update({ status: 'cancelled', finished_at: new Date().toISOString(), worker_lease_id: null, worker_heartbeat_at: null })
+    .eq('id', executionId)
+    .in('status', ['pending', 'running', 'interrupted'])
+    .select('id')
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error('Execution cannot be cancelled in its current state')
+  requestExecutionAbort(executionId)
+  clearExecutionCredentialCache(executionId)
+}
+
+type NodeExecutionResult = {
+  output: Record<string, unknown>
+  error?: { message: string; code?: string; stack?: string; retryable?: boolean }
+  durationMs: number
+  retryCount?: number
+}
+
+/**
+ * Retry only explicitly safe HTTP reads. A generic POST/PUT/PATCH/DELETE or
+ * provider action is never retried automatically because a timeout/5xx can
+ * hide a committed side effect. Retries are bounded and abort-aware.
+ */
+export async function executeNodeWithSafeRetries(
+  node: { id: string; type: string; data: Record<string, unknown> },
+  context: Record<string, unknown>,
+  credentialVault?: Record<string, unknown>,
+  nodeTimeoutMs = DEFAULT_TIMEOUT_MS,
+  executionSignal?: AbortSignal,
+  executionIdForNode?: string,
+  nodeExecutionId?: string,
+  orgIdForNode?: string,
+  projectIdForNode?: string,
+  incomingNodeIds: string[] = [],
+): Promise<NodeExecutionResult> {
+  const isHttpRead = (node.type === 'http_request' || (node.type === 'action' && typeof node.data.url === 'string'))
+    && ['GET', 'HEAD', 'OPTIONS'].includes(String(node.data.method || node.data.httpMethod || 'GET').toUpperCase())
+  const configuredRetries = Number(node.data.maxRetries ?? node.data.max_retries ?? 3)
+  const maxRetries = Number.isFinite(configuredRetries) ? Math.max(0, Math.min(3, Math.trunc(configuredRetries))) : 0
+
+  return runWithSafeRetries({
+    safeToRetry: isHttpRead,
+    maxRetries,
+    signal: executionSignal,
+    run: () => executeNode(node, context, credentialVault, nodeTimeoutMs, executionSignal, executionIdForNode, nodeExecutionId, orgIdForNode, projectIdForNode, incomingNodeIds),
+  })
+}
+
+export async function executeNode(
+  node: { id: string; type: string; data: Record<string, unknown> },
+  context: Record<string, unknown>,
+  credentialVault?: Record<string, unknown>,
+  nodeTimeoutMs = DEFAULT_TIMEOUT_MS,
+  executionSignal?: AbortSignal,
+  executionIdForNode?: string,
+  nodeExecutionId?: string,
+  orgIdForNode?: string,
+  projectIdForNode?: string,
+  incomingNodeIds: string[] = [],
+): Promise<{ output: Record<string, unknown>; error?: { message: string; code?: string; stack?: string; retryable?: boolean }; durationMs: number }> {
+  // Normalize legacy generic node types to real executors so saved workflows
+  // do not silently point at node types the runtime cannot execute.
+  let executableNode = node
+  if (node.type === 'trigger') {
+    executableNode = { ...node, type: node.data.path ? 'webhook_trigger' : 'manual_trigger' }
+  } else if (node.type === 'action') {
+    if (typeof node.data.url === 'string' && node.data.url) executableNode = { ...node, type: 'http_request' }
+    else if (node.data.to !== undefined) executableNode = { ...node, type: 'gmail_send' }
+    else if (node.data.channel !== undefined) executableNode = { ...node, type: 'slack_message' }
+  } else if (node.type === 'transform') {
+    if (node.data.variableName !== undefined) executableNode = { ...node, type: 'set_variable' }
+    else if (node.data.expression !== undefined) executableNode = { ...node, type: 'formula' }
+  } else if (node.type === 'wait') {
+    const duration = Number(node.data.duration ?? 1000)
+    const unit = String(node.data.unit || 'ms').toLowerCase()
+    const seconds = unit === 's' || unit === 'sec' || unit === 'seconds' ? duration
+      : unit === 'm' || unit === 'min' || unit === 'minutes' ? duration * 60
+      : duration / 1000
+    executableNode = { ...node, type: 'delay', data: { ...node.data, seconds } }
+  }
+
+  // Older saved RAG nodes were serialized as ai_agent with knowledgeBaseId.
+  if (node.type === 'ai_agent' && node.data.knowledgeBaseId !== undefined) executableNode = { ...node, type: 'rag_query' }
+  const executor = getNodeExecutor(executableNode.type)
+
+  if (!executor) {
+    return {
+      output: {},
+      error: { message: `No executor registered for node type: ${node.type}`, code: 'UNKNOWN_NODE_TYPE', retryable: false },
+      durationMs: 0,
+    }
+  }
+
+  const maxTimeout = Math.max(1000, Math.min(Number(nodeTimeoutMs) || DEFAULT_TIMEOUT_MS, 300000))
+  const controller = new AbortController()
+  const onExecutionAbort = () => controller.abort()
+  if (executionSignal) {
+    if (executionSignal.aborted) controller.abort()
+    else executionSignal.addEventListener('abort', onExecutionAbort, { once: true })
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let timedOut = false
+
+  try {
+    const result = await Promise.race([
+      executor.execute({ node: executableNode, context, credentialVault, signal: controller.signal, executionId: executionIdForNode, nodeExecutionId, orgId: orgIdForNode, projectId: projectIdForNode, incoming: incomingNodeIds.map(sourceId => ({ nodeId: sourceId, output: context[sourceId] })).filter(item => item.output && typeof item.output === 'object') as Array<{ nodeId: string; output: Record<string, unknown> }> }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true
+          controller.abort()
+          reject(new Error('Node execution timeout'))
+        }, maxTimeout)
+      }),
+    ])
+
+    return {
+      output: result.output,
+      error: result.error ? { ...result.error, retryable: result.error.retryable ?? false } : undefined,
+      durationMs: result.durationMs,
+    }
+  } catch (err) {
+    return {
+      output: {},
+      error: {
+        message: err instanceof Error ? err.message : 'Node execution failed',
+        code: timedOut || (err instanceof Error && err.message.includes('timeout')) ? 'TIMEOUT' : 'EXECUTION_ERROR',
+        retryable: true,
+      },
+      durationMs: maxTimeout,
+    }
+  } finally {
+    if (timer) clearTimeout(timer)
+    executionSignal?.removeEventListener('abort', onExecutionAbort)
+  }
+}
+
+async function executeSubWorkflow(
+  node: { id: string; type: string; data: Record<string, unknown> },
+  context: Record<string, unknown>,
+  parentExecutionId: string,
+  parentProjectId: string,
+  createdBy: string | null,
+  orgId: string,
+  timeoutMs: number,
+  signal: AbortSignal,
+): Promise<{ output: Record<string, unknown>; error?: { message: string; code?: string; retryable?: boolean }; durationMs: number }> {
+  const start = Date.now()
+  const childWorkflowId = String(node.data.workflowId || '')
+  if (!childWorkflowId) return { output: {}, error: { message: 'Sub Workflow requires a workflowId', code: 'SUBWORKFLOW_CONFIG', retryable: false }, durationMs: 0 }
+  const depthRaw = context.__flowpilot_subflow_depth
+  const depth = Number.isInteger(depthRaw) ? Number(depthRaw) : 0
+  if (depth >= 3) return { output: {}, error: { message: 'Sub Workflow nesting limit exceeded', code: 'SUBWORKFLOW_DEPTH', retryable: false }, durationMs: 0 }
+  const { data: childWorkflow, error: childError } = await supabaseAdmin
+    .from(TABLES.workflows)
+    .select('id,project_id,definition,version,is_active,is_valid')
+    .eq('id', childWorkflowId)
+    .eq('project_id', parentProjectId)
+    .maybeSingle()
+  if (childError || !childWorkflow) return { output: {}, error: { message: 'Sub Workflow not found in the current project', code: 'SUBWORKFLOW_NOT_FOUND', retryable: false }, durationMs: Date.now() - start }
+  if (!childWorkflow.is_active || !childWorkflow.is_valid) return { output: {}, error: { message: 'Sub Workflow must be active and valid', code: 'SUBWORKFLOW_INVALID', retryable: false }, durationMs: Date.now() - start }
+  if (signal.aborted) return { output: {}, error: { message: 'Execution cancelled', code: 'EXECUTION_CANCELLED', retryable: false }, durationMs: Date.now() - start }
+
+  let childId: string
+  try {
+    childId = await startExecution({
+      workflowId: String(childWorkflow.id),
+      projectId: String(childWorkflow.project_id),
+      userId: createdBy || undefined,
+      triggeredBy: 'sub_workflow',
+      triggerData: {
+        parentExecutionId,
+        parentNodeId: node.id,
+        input: context,
+        __flowpilot_subflow_depth: depth + 1,
+      },
+      background: true,
+      timeoutMs: Math.min(timeoutMs, 300000),
+      workflowDefinition: childWorkflow.definition as WorkflowDefinition,
+      workflowVersion: Number(childWorkflow.version || 1),
+      requireActive: true,
+    })
+  } catch (error) {
+    return { output: {}, error: { message: error instanceof Error ? error.message : 'Failed to start Sub Workflow', code: 'SUBWORKFLOW_START_FAILED', retryable: false }, durationMs: Date.now() - start }
+  }
+
+  const deadline = Date.now() + Math.min(timeoutMs, 300000)
+  while (Date.now() < deadline) {
+    if (signal.aborted) {
+      await cancelExecution(childId).catch(() => {})
+      return { output: {}, error: { message: 'Execution cancelled', code: 'EXECUTION_CANCELLED', retryable: false }, durationMs: Date.now() - start }
+    }
+    const { data: child } = await supabaseAdmin.from(TABLES.executions).select('status,context,error').eq('id', childId).maybeSingle()
+    const status = String(child?.status || '')
+    if (status === 'completed') {
+      const childContext = child?.context && typeof child.context === 'object' ? child.context as Record<string, unknown> : {}
+      return { output: { childExecutionId: childId, status, context: childContext }, durationMs: Date.now() - start }
+    }
+    if (['failed','timeout','cancelled'].includes(status)) {
+      const childErrorData = child?.error && typeof child.error === 'object' ? child.error as Record<string, unknown> : {}
+      return { output: { childExecutionId: childId, status }, error: { message: String(childErrorData.message || `Sub Workflow ${status}`), code: 'SUBWORKFLOW_FAILED', retryable: status === 'timeout' }, durationMs: Date.now() - start }
+    }
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  await cancelExecution(childId).catch(() => {})
+  return { output: { childExecutionId: childId }, error: { message: 'Sub Workflow timed out', code: 'SUBWORKFLOW_TIMEOUT', retryable: true }, durationMs: Date.now() - start }
+}
+
+// Full workflow execution (topological)
+export async function runWorkflowExecution(
+  executionId: string,
+  definition: WorkflowDefinition,
+  triggerData: Record<string, unknown>,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  projectId?: string,
+  workerLeaseId?: string,
+): Promise<void> {
+  const start = Date.now()
+  const effectiveTimeoutMs = Math.max(1000, Math.min(Number(timeoutMs) || DEFAULT_TIMEOUT_MS, 900000))
+  if (!projectId) throw new Error('Execution requires a projectId')
+
+  const updateExecution = (changes: Record<string, unknown>) => {
+    let query = supabaseAdmin.from(TABLES.executions).update(changes).eq('id', executionId)
+    if (workerLeaseId) query = query.eq('worker_lease_id', workerLeaseId)
+    return query
+  }
+
+  const updateNodeExecution = (nodeExecutionId: string, changes: Record<string, unknown>) => {
+    let query = supabaseAdmin.from(TABLES.node_executions).update(changes).eq('id', nodeExecutionId)
+    if (workerLeaseId) query = query.eq('worker_lease_id', workerLeaseId)
+    return query
+  }
+
+  const hasWorkerLease = async (): Promise<boolean> => {
+    if (!workerLeaseId) return true
+    const { data, error } = await supabaseAdmin
+      .from(TABLES.executions)
+      .select('worker_lease_id, status')
+      .eq('id', executionId)
+      .maybeSingle()
+    if (error) throw error
+    return data?.status === 'running' && data.worker_lease_id === workerLeaseId
+  }
+
+  // Keep execution-scoped secrets and cancellation handles from surviving
+  // exceptional exits.
+  const executionAbortController = new AbortController()
+  executionAbortControllers.set(executionId, executionAbortController)
+  try {
+
+  // The worker atomically claims the execution before entering this function.
+  // Do not issue an unconditional `status = running` update here: a user may
+  // cancel the execution in the small window between worker claim and engine
+  // entry, and resurrecting it would violate the terminal-state invariant.
+  const initialNodeUpdate = updateExecution({ current_node_id: null })
+  const { error: currentNodeError } = await initialNodeUpdate.eq('status', 'running')
+  if (currentNodeError) throw currentNodeError
+
+  const executionCreatedById = await executionCreatedBy(executionId)
+  const { data: projectRecord, error: projectRecordError } = await supabaseAdmin
+    .from(TABLES.projects)
+    .select('org_id')
+    .eq('id', projectId)
+    .maybeSingle()
+  if (projectRecordError || !projectRecord?.org_id) throw projectRecordError || new Error('Execution project organization could not be resolved')
+  const executionOrgId = String(projectRecord.org_id)
+
+  const { nodes, edges } = definition
+  const adjList: Map<string, WorkflowDefinition['edges']> = new Map()
+  const remainingPredecessors = new Map<string, number>()
+  const activePredecessors = new Map<string, number>()
+  const queued = new Set<string>()
+  const completedOrSkipped = new Set<string>()
+
+  for (const node of nodes) {
+    adjList.set(node.id, [])
+    remainingPredecessors.set(node.id, 0)
+    activePredecessors.set(node.id, 0)
+  }
+
+  for (const edge of edges) {
+    adjList.get(edge.source)?.push(edge)
+    remainingPredecessors.set(edge.target, (remainingPredecessors.get(edge.target) || 0) + 1)
+  }
+
+  // Resume from durable checkpoints after a worker restart. Successful and
+  // skipped nodes are never executed again; their stored outputs are replayed
+  // through the DAG so branch decisions and downstream readiness are rebuilt.
+  const { data: persistedExecution } = await supabaseAdmin
+    .from(TABLES.executions)
+    .select('context')
+    .eq('id', executionId)
+    .maybeSingle()
+  let context: Record<string, unknown> =
+    persistedExecution?.context && typeof persistedExecution.context === 'object'
+      ? persistedExecution.context as Record<string, unknown>
+      : { triggerData }
+
+  const { data: persistedNodes, error: persistedNodesError } = await supabaseAdmin
+    .from(TABLES.node_executions)
+    .select('id, node_id, status, output, error, created_at')
+    .eq('execution_id', executionId)
+    .in('status', ['success', 'skipped'])
+    .order('created_at', { ascending: true })
+  if (persistedNodesError) throw persistedNodesError
+
+  const persistedByNode = new Map<string, { status: string; output: Record<string, unknown> }>()
+  for (const row of persistedNodes || []) {
+    if (typeof row.node_id !== 'string') continue
+    persistedByNode.set(row.node_id, {
+      status: String(row.status),
+      output: (row.output && typeof row.output === 'object') ? row.output as Record<string, unknown> : {},
+    })
+  }
+  for (const [nodeId, state] of persistedByNode) {
+    completedOrSkipped.add(nodeId)
+    if (state.status === 'success') context = { ...context, [nodeId]: state.output, ...state.output }
+  }
+
+  const topological: string[] = []
+  const topoIn = new Map<string, number>(remainingPredecessors)
+  const topoQueue = [...nodes.filter(n => (topoIn.get(n.id) || 0) === 0).map(n => n.id)]
+  while (topoQueue.length) {
+    const current = topoQueue.shift()!
+    topological.push(current)
+    for (const edge of adjList.get(current) || []) {
+      const next = (topoIn.get(edge.target) || 0) - 1
+      topoIn.set(edge.target, next)
+      if (next === 0) topoQueue.push(edge.target)
+    }
+  }
+
+  // Replay predecessor resolution for every durable node so condition branch
+  // choices from the previous worker are authoritative without re-running
+  // side-effecting nodes.
+  for (const nodeId of topological) {
+    const state = persistedByNode.get(nodeId)
+    if (!state) continue
+    const node = nodes.find(n => n.id === nodeId)
+    const selectedBranch = (node?.type === 'condition' || node?.type === 'router') && state.status === 'success'
+      ? String(state.output.branch || state.output.route || '')
+      : null
+    for (const edge of adjList.get(nodeId) || []) {
+      const edgeIsActive = state.status === 'success' && (selectedBranch === null || edge.sourceHandle === selectedBranch)
+      activePredecessors.set(edge.target, (activePredecessors.get(edge.target) || 0) + (edgeIsActive ? 1 : 0))
+      remainingPredecessors.set(edge.target, Math.max(0, (remainingPredecessors.get(edge.target) || 0) - 1))
+    }
+  }
+
+  const queue: string[] = []
+  for (const node of nodes) {
+    if (completedOrSkipped.has(node.id)) continue
+    if ((remainingPredecessors.get(node.id) || 0) === 0) queue.push(node.id)
+  }
+
+  let hasError = false
+
+  const propagateResolution = async (nodeId: string, active: boolean): Promise<void> => {
+    if (completedOrSkipped.has(nodeId)) return
+    if (active) activePredecessors.set(nodeId, (activePredecessors.get(nodeId) || 0) + 1)
+    const remaining = (remainingPredecessors.get(nodeId) || 0) - 1
+    remainingPredecessors.set(nodeId, remaining)
+    if (remaining !== 0) return
+    if (activePredecessors.get(nodeId)! > 0) {
+      if (!queued.has(nodeId)) { queued.add(nodeId); queue.push(nodeId) }
+      return
+    }
+    const skippedExecId = `ne-${crypto.randomUUID()}`
+    const skippedNodeType = nodes.find(n => n.id === nodeId)?.type || 'unknown'
+    if (workerLeaseId) {
+      // A skip is a durable checkpoint too. Fence it in the database so a
+      // worker that lost its lease cannot write a stale skip and complete the DAG.
+      const { data: skippedCheckpoint, error: skippedCheckpointError } = await supabaseAdmin.rpc('checkpoint_node_skipped', {
+        p_execution_id: executionId,
+        p_node_execution_id: skippedExecId,
+        p_node_id: nodeId,
+        p_node_type: skippedNodeType,
+        p_worker_id: workerLeaseId,
+      })
+      if (skippedCheckpointError) throw skippedCheckpointError
+      if (skippedCheckpoint !== true) throw new Error('Execution lease lost while persisting skipped-node checkpoint')
+    } else {
+      const { error: skippedInsertError } = await supabaseAdmin.from(TABLES.node_executions).insert({
+        id: skippedExecId, execution_id: executionId, node_id: nodeId,
+        node_type: skippedNodeType,
+        status: 'skipped', input: {}, output: {},
+        started_at: new Date().toISOString(), finished_at: new Date().toISOString(), duration_ms: 0,
+        retry_count: 0, max_retries: 0,
+      })
+      if (skippedInsertError) throw skippedInsertError
+    }
+    completedOrSkipped.add(nodeId)
+    for (const edge of adjList.get(nodeId) || []) {
+      await propagateResolution(edge.target, false)
+    }
+  }
+
+  while (queue.length > 0 && !hasError) {
+    // Stop between nodes as soon as cancellation or lease-loss is signalled.
+    // Checking only the status column is insufficient when a heartbeat RPC
+    // fails but the database still temporarily reports this worker as owner.
+    if (executionAbortController.signal.aborted) {
+      clearExecutionCredentialCache(executionId)
+      return
+    }
+    const executionStatus = await getExecutionStatus(executionId)
+    if (executionStatus === 'cancelled') {
+      clearExecutionCredentialCache(executionId)
+      return
+    }
+    if (['completed', 'failed'].includes(String(executionStatus))) {
+      clearExecutionCredentialCache(executionId)
+      return
+    }
+
+    if (Date.now() - start > effectiveTimeoutMs) {
+      hasError = true
+      const { error: timeoutPersistError } = await updateExecution({
+        status: 'timeout',
+        error: { message: 'Workflow execution timeout', code: 'WORKFLOW_TIMEOUT', retryable: true },
+        finished_at: new Date().toISOString(),
+        duration_ms: Date.now() - start,
+      })
+      if (timeoutPersistError) throw timeoutPersistError
+      break
+    }
+    const nodeId = queue.shift()!
+    if (completedOrSkipped.has(nodeId)) continue
+    if (!(await hasWorkerLease())) {
+      clearExecutionCredentialCache(executionId)
+      return
+    }
+    const node = nodes.find(n => n.id === nodeId)
+    if (!node) continue
+    const resolvedNode = { ...node, data: resolveWorkflowTemplates(node.data, context) }
+
+    const nodeExecId = `ne-${crypto.randomUUID()}`
+    const nodeStart = Date.now()
+
+    if (node.type === 'human_approval') {
+      // Approval creation has its own transactional RPC, which validates the
+      // lease and current_node_id before persisting the pause.
+      const { data: currentNode, error: currentNodeError } = await updateExecution({ current_node_id: nodeId }).select('id').maybeSingle()
+      if (currentNodeError) throw currentNodeError
+      if (workerLeaseId && !currentNode) { clearExecutionCredentialCache(executionId); return }
+      const expiresMinutes = Math.max(5, Math.min(Number(resolvedNode.data.expiresInMinutes || 1440), 10080))
+      const approvalId = `apr-${crypto.randomUUID()}`
+      const nodeExecId = `ne-${crypto.randomUUID()}`
+      const downstreamActions = edges
+        .filter(edge => edge.source === nodeId)
+        .map(edge => nodes.find(candidate => candidate.id === edge.target))
+        .filter((candidate): candidate is WorkflowDefinition['nodes'][number] => Boolean(candidate))
+        .map(candidate => ({
+          nodeId: candidate.id,
+          type: candidate.type,
+          label: String(candidate.data.label || candidate.type).slice(0, 120),
+          operation: typeof candidate.data.operation === 'string' ? candidate.data.operation.slice(0, 120) : undefined,
+          method: typeof candidate.data.method === 'string' ? candidate.data.method.slice(0, 12) : undefined,
+        }))
+      const { data: pauseResult, error: pauseError } = await supabaseAdmin.rpc('pause_execution_for_approval', {
+        p_execution_id: executionId,
+        p_node_execution_id: nodeExecId,
+        p_node_id: nodeId,
+        p_node_input: resolvedNode.data,
+        p_approval_id: approvalId,
+        p_org_id: executionOrgId,
+        p_requested_by: executionCreatedById,
+        p_message: String(resolvedNode.data.message || 'Approval required').slice(0, 2000),
+        p_request_data: { nodeId, executionId, downstreamActions },
+        p_expires_at: new Date(Date.now() + expiresMinutes * 60_000).toISOString(),
+        p_worker_id: workerLeaseId || null,
+      })
+      if (pauseError) throw pauseError
+      if (!pauseResult || typeof pauseResult !== 'object' || !('approval' in pauseResult)) {
+        const reason = pauseResult && typeof pauseResult === 'object' && 'error' in pauseResult
+          ? String(pauseResult.error)
+          : 'unknown_error'
+        throw new Error(`Could not pause execution for human approval: ${reason}`)
+      }
+      clearExecutionCredentialCache(executionId)
+      return
+    }
+
+    if (workerLeaseId) {
+      // The lease check, current-node update, and node-execution insert must be
+      // atomic. This closes the TOCTOU window where a stale worker could pass a
+      // lease check and start a provider side effect after another worker took over.
+      const { data: nodeStarted, error: nodeStartError } = await supabaseAdmin.rpc('begin_node_execution', {
+        p_execution_id: executionId,
+        p_node_execution_id: nodeExecId,
+        p_node_id: nodeId,
+        p_node_type: node.type,
+        p_node_input: resolvedNode.data,
+        p_worker_id: workerLeaseId,
+      })
+      if (nodeStartError) throw nodeStartError
+      if (nodeStarted !== true) { clearExecutionCredentialCache(executionId); return }
+    } else {
+      // Legacy direct-engine tests have no worker lease; production workers
+      // always use the fenced transactional path above.
+      const { error: currentNodeError } = await updateExecution({ current_node_id: nodeId })
+      if (currentNodeError) throw currentNodeError
+      const { error: nodeInsertError } = await supabaseAdmin.from(TABLES.node_executions).insert({
+        id: nodeExecId,
+        execution_id: executionId,
+        node_id: nodeId,
+        node_type: node.type,
+        status: 'running',
+        input: resolvedNode.data,
+        output: {},
+        started_at: new Date().toISOString(),
+        retry_count: 0,
+        max_retries: 3,
+      })
+      if (nodeInsertError) throw nodeInsertError
+    }
+
+    // Resolve credentials for this node if a credentialId is configured
+    let credentialVault: Record<string, unknown> | undefined
+    if (projectId) {
+      credentialVault = await resolveNodeCredential(executionId, projectId, resolvedNode.data)
+    }
+
+    // Workflow AI nodes must consume the same organization budget as direct AI API routes.
+    // Reserve before any provider work; if the ledger is unavailable, fail closed.
+    const aiReservationType = resolvedNode.type === 'ai_agent' && resolvedNode.data.knowledgeBaseId !== undefined
+      ? 'rag_query'
+      : resolvedNode.type
+    const aiReservationTokens = estimateWorkflowAiNodeBudget(resolvedNode.type, resolvedNode.data, context)
+    const aiReservationId = `${executionId}:${nodeExecId}`
+    const aiReservationProvider = aiReservationType === 'ai_agent'
+      ? String(resolvedNode.data.provider || 'openai')
+      : ['openai_completion', 'rag_query'].includes(aiReservationType) ? 'openai' : null
+    const aiReservationModel = normalizeAiModelId(aiReservationProvider || 'openai', String(resolvedNode.data.model || defaultAiModelId(aiReservationProvider)))
+    let result: { output: Record<string, unknown>; error?: { message: string; code?: string; stack?: string; retryable?: boolean }; durationMs: number; retryCount?: number }
+    let aiBudgetReserved = false
+    if (aiReservationTokens > 0) {
+      try {
+        const reservation = await reserveAiRunBudget(executionOrgId, aiReservationId, aiReservationTokens, { operation: `workflow_node:${aiReservationType}`, provider: aiReservationProvider || 'unknown_provider', model: aiReservationModel })
+        if (!reservation.allowed) {
+          result = { output: {}, error: { message: `Organization daily AI token budget exceeded (${reservation.used_tokens}/${reservation.daily_limit} tokens used or reserved).`, code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
+        } else {
+          aiBudgetReserved = true
+          result = node.type === 'sub_workflow'
+            ? await executeSubWorkflow(resolvedNode, context, executionId, projectId, executionCreatedById, executionOrgId, effectiveTimeoutMs, executionAbortController.signal)
+            : await executeNodeWithSafeRetries(resolvedNode, context, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, [...new Set(edges.filter(edge => edge.target === nodeId).map(edge => edge.source))])
+        }
+      } catch (error) {
+        result = { output: {}, error: { message: error instanceof Error ? error.message : 'AI usage budget could not be reserved', code: 'AI_BUDGET_UNAVAILABLE', retryable: false }, durationMs: 0 }
+      }
+    } else {
+      result = node.type === 'sub_workflow'
+        ? await executeSubWorkflow(resolvedNode, context, executionId, projectId, executionCreatedById, executionOrgId, effectiveTimeoutMs, executionAbortController.signal)
+        : await executeNodeWithSafeRetries(resolvedNode, context, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, [...new Set(edges.filter(edge => edge.target === nodeId).map(edge => edge.source))])
+    }
+    if ((result.retryCount || 0) > 0) {
+      const retryUpdate = updateNodeExecution(nodeExecId, { retry_count: result.retryCount }).eq('status', 'running').select('id').maybeSingle()
+      const { data: retrySaved, error: retrySaveError } = await retryUpdate
+      if (retrySaveError) throw retrySaveError
+      if (!retrySaved && workerLeaseId) { clearExecutionCredentialCache(executionId); return }
+    }
+
+    if (aiBudgetReserved) {
+      const budgetStatus = result.error || executionAbortController.signal.aborted ? 'failed' : 'completed'
+      const chargedTokens = budgetStatus === 'completed'
+        ? reportedWorkflowAiUsageTokens(result.output, aiReservationTokens)
+        : aiReservationTokens
+      await finalizeAiRunBudget(executionOrgId, aiReservationId, chargedTokens, budgetStatus, extractAiUsageDetails(result.output))
+    }
+
+    // Abort can arrive while a provider call is in flight. Even if the provider
+    // returns success after the abort signal, do not checkpoint it or run later
+    // nodes: the external side effect may have committed while the worker's
+    // lease/cancellation state became uncertain. Preserve that ambiguity for
+    // explicit review instead of labelling it skipped or silently continuing.
+    if (executionAbortController.signal.aborted) {
+      const { error: abortedNodePersistError } = await updateNodeExecution(nodeExecId, {
+        status: 'error',
+        output: {},
+        error: {
+          message: 'The node was interrupted after its operation began. An external side effect may have completed; review the provider before retrying.',
+          code: 'EXECUTION_OUTCOME_UNKNOWN',
+          retryable: false,
+        },
+        finished_at: new Date().toISOString(),
+        duration_ms: Date.now() - nodeStart,
+      })
+      if (abortedNodePersistError) throw abortedNodePersistError
+      clearExecutionCredentialCache(executionId)
+      return
+    }
+
+    if (result.error) {
+      const latestStatus = await getExecutionStatus(executionId)
+      if (latestStatus === 'cancelled' || executionAbortController.signal.aborted) {
+        const { error: cancellationNodeError } = await updateNodeExecution(nodeExecId, {
+          status: 'skipped',
+          output: {},
+          error: { message: 'Execution cancelled', code: 'EXECUTION_CANCELLED', retryable: false },
+          finished_at: new Date().toISOString(),
+          duration_ms: Date.now() - nodeStart,
+        })
+        if (cancellationNodeError) throw cancellationNodeError
+        clearExecutionCredentialCache(executionId)
+        return
+      }
+      hasError = true
+      const { data: failureCheckpoint, error: failureCheckpointError } = await supabaseAdmin.rpc('fail_node_and_execution', {
+        p_execution_id: executionId, p_node_execution_id: nodeExecId, p_worker_id: workerLeaseId || null,
+        p_node_error: { ...result.error, message: sanitizeErrorMessage(result.error.message) },
+        p_output: {}, p_duration_ms: result.durationMs,
+        p_execution_error: { message: sanitizeErrorMessage(result.error.message), code: result.error.code || 'NODE_EXECUTION_FAILED', retryable: result.error.retryable ?? false },
+      })
+      if (failureCheckpointError) throw failureCheckpointError
+      if (failureCheckpoint !== true && workerLeaseId) throw new Error('Execution lease lost while persisting node failure')
+      clearExecutionCredentialCache(executionId)
+      return
+    }
+
+    const nextContext = { ...context, [nodeId]: result.output, ...result.output }
+    const MAX_CONTEXT_BYTES = 4 * 1024 * 1024
+    let contextBytes = 0
+    try {
+      contextBytes = Buffer.byteLength(JSON.stringify(nextContext), 'utf8')
+    } catch {
+      hasError = true
+      const { error: serializationError } = await updateNodeExecution(nodeExecId, {
+        status: 'error',
+        output: {},
+        error: { message: 'Node output could not be serialized safely', code: 'CONTEXT_SERIALIZATION_ERROR', retryable: false },
+        finished_at: new Date().toISOString(),
+        duration_ms: Date.now() - nodeStart,
+      })
+      if (serializationError) throw serializationError
+      throw new Error('Node output could not be serialized safely')
+    }
+    if (contextBytes > MAX_CONTEXT_BYTES) {
+      hasError = true
+      const { error: sizeError } = await updateNodeExecution(nodeExecId, {
+        status: 'error',
+        output: {},
+        error: { message: 'Execution context exceeds the 4 MiB safety limit', code: 'CONTEXT_TOO_LARGE', retryable: false },
+        finished_at: new Date().toISOString(),
+        duration_ms: Date.now() - nodeStart,
+      })
+      if (sizeError) throw sizeError
+      const { error: executionSizeError } = await updateExecution({
+        status: 'failed',
+        finished_at: new Date().toISOString(),
+        duration_ms: Date.now() - start,
+        current_node_id: nodeId,
+        error: { message: 'Execution context exceeds the 4 MiB safety limit', code: 'CONTEXT_TOO_LARGE', retryable: false },
+      })
+      if (executionSizeError) throw executionSizeError
+      return
+    }
+    context = nextContext
+
+    const { data: successCheckpoint, error: successCheckpointError } = await supabaseAdmin.rpc('checkpoint_node_success', {
+      p_execution_id: executionId, p_node_execution_id: nodeExecId, p_worker_id: workerLeaseId || null,
+      p_output: result.output, p_context: context, p_duration_ms: result.durationMs,
+    })
+    if (successCheckpointError) throw successCheckpointError
+    if (successCheckpoint !== true && workerLeaseId) { clearExecutionCredentialCache(executionId); return }
+
+    if ((await getExecutionStatus(executionId)) === 'cancelled') {
+      clearExecutionCredentialCache(executionId)
+      return
+    }
+
+    completedOrSkipped.add(nodeId)
+    const selectedBranch = (node.type === 'condition' || node.type === 'router') ? String(result.output.branch || result.output.route || '') : null
+    for (const edge of adjList.get(nodeId) || []) {
+      const edgeIsActive = selectedBranch === null || edge.sourceHandle === selectedBranch
+      await propagateResolution(edge.target, edgeIsActive)
+    }
+  }
+
+  if (!hasError) {
+    if ((await getExecutionStatus(executionId)) === 'cancelled') {
+      clearExecutionCredentialCache(executionId)
+      return
+    }
+    const processedNodes = completedOrSkipped.size
+    if (processedNodes !== nodes.length) {
+      const { error: incompletePersistError } = await updateExecution({
+        status: 'failed',
+        error: { message: 'Workflow graph could not be fully resolved', code: 'DAG_EXECUTION_INCOMPLETE' },
+        finished_at: new Date().toISOString(),
+        duration_ms: Date.now() - start,
+      }).eq('id', executionId).eq('status', 'running')
+      if (incompletePersistError) throw incompletePersistError
+    } else {
+      const { error: completionPersistError } = await updateExecution({
+        status: 'completed',
+        finished_at: new Date().toISOString(),
+        duration_ms: Date.now() - start,
+        current_node_id: null,
+      })
+      if (completionPersistError) throw completionPersistError
+      const finalStatus = await getExecutionStatus(executionId)
+      if (finalStatus === 'cancelled') {
+        clearExecutionCredentialCache(executionId)
+        return
+      }
+      if (finalStatus !== 'completed') {
+        throw new Error('Execution completion state changed unexpectedly')
+      }
+    }
+  }
+
+  } finally {
+    clearExecutionCredentialCache(executionId)
+    executionAbortControllers.delete(executionId)
+  }
+}
+
+export type { ExecutionStatus }

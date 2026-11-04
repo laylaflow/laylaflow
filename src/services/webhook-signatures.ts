@@ -1,0 +1,76 @@
+import crypto from 'node:crypto'
+
+const STRIPE_SIGNATURE_TOLERANCE_MS = 5 * 60 * 1000
+
+function timingSafeHexEqual(candidate: string, expected: Buffer): boolean {
+  if (!/^[a-f0-9]+$/i.test(candidate) || candidate.length % 2 !== 0) return false
+  const actual = Buffer.from(candidate, 'hex')
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected)
+}
+
+/** Verify FlowPilot's raw-body HMAC-SHA256 contract. */
+export function verifyFlowPilotHmac(secret: string, rawBody: string, signature: string | null): boolean {
+  if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) return false
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
+  return timingSafeHexEqual(signature, expected)
+}
+
+/**
+ * Verify FlowPilot's timestamped HMAC-SHA256 contract.
+ *
+ * The sender signs `${timestamp}.${rawBody}` and sends the Unix-seconds
+ * timestamp in `x-webhook-timestamp` and the hex digest in
+ * `x-webhook-signature`. Because the timestamp is covered by the signature, a
+ * captured request cannot be replayed after the tolerance window, and the
+ * timestamp cannot be changed to extend it.
+ */
+export function verifyFlowPilotTimestampedHmac(
+  secret: string,
+  rawBody: string,
+  signature: string | null,
+  timestampHeader: string | null,
+  nowMs = Date.now(),
+): boolean {
+  if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) return false
+  if (!timestampHeader || !/^\d{1,12}$/.test(timestampHeader.trim())) return false
+  const timestamp = Number(timestampHeader.trim())
+  if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return false
+  if (Math.abs(nowMs - timestamp * 1000) > STRIPE_SIGNATURE_TOLERANCE_MS) return false
+  const expected = crypto.createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest()
+  return timingSafeHexEqual(signature, expected)
+}
+
+/** Verify Stripe's timestamped signature and allow multiple v1 signatures for rotation. */
+export function verifyStripeWebhookSignature(
+  secret: string,
+  rawBody: string,
+  signatureHeader: string | null,
+  nowMs = Date.now(),
+): boolean {
+  if (!signatureHeader) return false
+  const parts = signatureHeader.split(',').map((part) => part.trim())
+  const timestampText = parts.find((part) => part.startsWith('t='))?.slice(2)
+  const timestamp = timestampText ? Number(timestampText) : Number.NaN
+  const signatures = parts.filter((part) => part.startsWith('v1=')).map((part) => part.slice(3))
+  if (!Number.isSafeInteger(timestamp) || timestamp <= 0 || signatures.length === 0) return false
+  if (Math.abs(nowMs - timestamp * 1000) > STRIPE_SIGNATURE_TOLERANCE_MS) return false
+
+  const expected = crypto.createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest()
+  return signatures.some((candidate) => timingSafeHexEqual(candidate, expected))
+}
+
+
+/** Verify GitHub's X-Hub-Signature-256 header (sha256=<hex>). */
+export function verifyGitHubWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!signatureHeader || !signatureHeader.startsWith('sha256=')) return false
+  return timingSafeHexEqual(signatureHeader.slice('sha256='.length), crypto.createHmac('sha256', secret).update(rawBody).digest())
+}
+
+/** Verify Shopify's X-Shopify-Hmac-Sha256 header (base64-encoded HMAC). */
+export function verifyShopifyWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!signatureHeader || signatureHeader.length > 512 || !/^[A-Za-z0-9+/]+={0,2}$/.test(signatureHeader)) return false
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
+  let actual: Buffer
+  try { actual = Buffer.from(signatureHeader, 'base64') } catch { return false }
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected)
+}

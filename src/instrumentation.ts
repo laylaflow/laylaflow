@@ -1,0 +1,14 @@
+import { requireValidEnv } from './lib/env'
+import { credentialCache } from './services/credential-cache'
+
+/**
+ * Next.js instrumentation — runs once when the server starts.
+ * Fails fast if required environment variables are missing.
+ * Registers graceful shutdown handlers for deployment reliability.
+ * Starts background cleanup services.
+ */
+export async function register() {
+  requireValidEnv()
+  process.on('SIGTERM', () => credentialCache.shutdown())
+  process.on('SIGINT', () => credentialCache.shutdown())
+}

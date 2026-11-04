@@ -1,0 +1,25 @@
+import { runReActLoop, type LLMConfig, type ReActResult, type ToolDef } from './ai-orchestrator'
+
+export interface AgentRunParams {
+  config: LLMConfig
+  systemPrompt: string
+  userMessage: string
+  tools?: ToolDef[]
+  maxIterations?: number
+  context?: Record<string, unknown>
+}
+
+export async function createAgentRun(params: AgentRunParams): Promise<ReActResult> {
+  const { config, systemPrompt, userMessage, tools = [], maxIterations = 10, context } = params
+
+  // Tool definitions are request-scoped. Never mutate a global registry for a
+  // user request: concurrent agent calls must not inherit each other's tools.
+  return runReActLoop({
+    config,
+    systemPrompt,
+    userMessage,
+    maxIterations,
+    context,
+    tools,
+  })
+}

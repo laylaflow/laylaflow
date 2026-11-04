@@ -1,0 +1,926 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Play,
+  FileJson,
+  Zap,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  Loader2,
+  MinusCircle,
+  Sparkles,
+  RefreshCw,
+  SkipBack,
+  SkipForward,
+  Pause,
+} from 'lucide-react'
+import { formatDistanceToNow } from 'date-fns'
+import { useAppStore } from '@/lib/store'
+import type { ExecutionStatus, NodeExecutionStatus } from '@/lib/types'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Separator } from '@/components/ui/separator'
+import { api, ApiClientError } from '@/lib/api-client'
+
+// ---- Status Config ----
+
+const EXECUTION_STATUS_CONFIG: Record<
+  ExecutionStatus,
+  { dotClass: string; bgClass: string; label: string; icon: React.ReactNode }
+> = {
+  completed: {
+    dotClass: 'bg-emerald-500',
+    bgClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    label: 'Completed',
+    icon: <CheckCircle2 className="h-5 w-5 text-emerald-500" />,
+  },
+  running: {
+    dotClass: 'bg-teal-500',
+    bgClass: 'bg-teal-50 text-teal-700 border-teal-200',
+    label: 'Running',
+    icon: <Loader2 className="h-5 w-5 text-teal-500 animate-spin" />,
+  },
+  failed: {
+    dotClass: 'bg-rose-500',
+    bgClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    label: 'Failed',
+    icon: <XCircle className="h-5 w-5 text-rose-500" />,
+  },
+  timeout: {
+    dotClass: 'bg-orange-500',
+    bgClass: 'bg-orange-50 text-orange-700 border-orange-200',
+    label: 'Timeout',
+    icon: <AlertTriangle className="h-5 w-5 text-orange-500" />,
+  },
+  pending: {
+    dotClass: 'bg-slate-400',
+    bgClass: 'bg-slate-50 text-slate-600 border-slate-200',
+    label: 'Pending',
+    icon: <Clock className="h-5 w-5 text-slate-400" />,
+  },
+  waiting: {
+    dotClass: 'bg-amber-500',
+    bgClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    label: 'Waiting',
+    icon: <Clock className="h-5 w-5 text-amber-500" />,
+  },
+  cancelled: {
+    dotClass: 'bg-slate-400',
+    bgClass: 'bg-slate-50 text-slate-600 border-slate-200',
+    label: 'Cancelled',
+    icon: <MinusCircle className="h-5 w-5 text-slate-400" />,
+  },
+}
+
+const NODE_STATUS_DOT: Record<NodeExecutionStatus, string> = {
+  success: 'bg-emerald-500',
+  waiting: 'bg-amber-500',
+  error: 'bg-rose-500',
+  running: 'bg-yellow-500',
+  pending: 'bg-slate-300',
+  skipped: 'bg-slate-300',
+  timeout: 'bg-orange-500',
+}
+
+const NODE_STATUS_BADGE: Record<NodeExecutionStatus, string> = {
+  success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  waiting: 'bg-amber-50 text-amber-700 border-amber-200',
+  error: 'bg-rose-50 text-rose-700 border-rose-200',
+  running: 'bg-yellow-50 text-yellow-700 border-yellow-200',
+  pending: 'bg-slate-50 text-slate-600 border-slate-200',
+  skipped: 'bg-slate-50 text-slate-500 border-slate-200',
+  timeout: 'bg-orange-50 text-orange-700 border-orange-200',
+}
+
+const NODE_TYPE_LABELS: Record<string, string> = {
+  trigger: 'Trigger',
+  action: 'Action',
+  condition: 'Condition',
+  loop: 'Loop',
+  ai_agent: 'AI Agent',
+  wait: 'Wait',
+  merge: 'Merge',
+  sub_workflow: 'Sub Workflow',
+  transform: 'Transform',
+  http_request: 'HTTP Request',
+  code: 'Code',
+  delay: 'Delay',
+  router: 'Router',
+  iterator: 'Iterator',
+  aggregator: 'Aggregator',
+  formula: 'Formula',
+  mapper: 'Data Mapper',
+  human_approval: 'Human Approval',
+  custom_connector: 'Custom Connector',
+}
+
+// ---- Helpers ----
+
+function formatDuration(ms: number | null): string {
+  if (ms === null) return '—'
+  if (ms < 1000) return `${ms}ms`
+  const seconds = ms / 1000
+  if (seconds < 60) return `${seconds.toFixed(1)}s`
+  const minutes = seconds / 60
+  return `${minutes.toFixed(1)}m`
+}
+
+function formatTime(iso: string | null): string {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+}
+
+// ---- Sub-components ----
+
+function JsonBlock({
+  data,
+  label,
+}: {
+  data: Record<string, unknown>
+  label: string
+}) {
+  const isEmpty = Object.keys(data).length === 0
+  return (
+    <div>
+      <p className="mb-1.5 text-xs font-medium uppercase tracking-wider text-slate-400">
+        {label}
+      </p>
+      <pre className="max-h-48 overflow-auto rounded-lg bg-slate-800 p-3 text-xs leading-relaxed text-slate-200">
+        <code className="font-mono">
+          {isEmpty
+            ? '{ \u200b}'
+            : JSON.stringify(data, null, 2)}
+        </code>
+      </pre>
+    </div>
+  )
+}
+
+function ErrorBlock({
+  error,
+}: {
+  error: { message: string; code?: string; stack?: string; retryable?: boolean }
+}) {
+  return (
+    <Card className="border-rose-200 bg-rose-50">
+      <CardContent className="p-4">
+        <div className="flex items-start gap-3">
+          <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" />
+          <div className="min-w-0 flex-1">
+            <p className="font-medium text-rose-800">{error.message}</p>
+            {error.code && (
+              <p className="mt-1 font-mono text-sm text-rose-600">
+                Code: {error.code}
+              </p>
+            )}
+            {error.retryable && (
+              <Badge
+                variant="outline"
+                className="mt-2 border-amber-300 bg-amber-50 text-amber-700"
+              >
+                Retryable
+              </Badge>
+            )}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ---- Timeline Item ----
+
+function TimelineItem({
+  nodeExec,
+  index,
+  isLast,
+}: {
+  key?: React.Key
+  nodeExec: import('@/lib/types').NodeExecution
+  index: number
+  isLast: boolean
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const dotColor = NODE_STATUS_DOT[nodeExec.status]
+  const badgeClass = NODE_STATUS_BADGE[nodeExec.status]
+  const isRunning = nodeExec.status === 'running'
+
+  return (
+    <motion.div
+      custom={index}
+      initial="hidden"
+      animate="visible"
+      variants={{
+        hidden: { opacity: 0, x: -16 },
+        visible: (i: number) => ({
+          opacity: 1,
+          x: 0,
+          transition: { delay: i * 0.08, duration: 0.35, ease: 'easeOut' },
+        }),
+      }}
+      className="relative flex gap-4"
+    >
+      {/* Timeline Line & Dot */}
+      <div className="flex flex-col items-center">
+        <span
+          className={`relative z-10 mt-5 block h-4 w-4 shrink-0 rounded-full border-2 border-white ${dotColor} ${isRunning ? 'animate-pulse' : ''}`}
+        />
+        {!isLast && (
+          <span className="w-px flex-1 bg-slate-200" />
+        )}
+      </div>
+
+      {/* Card */}
+      <div className={`mb-4 flex-1 ${isLast ? 'mb-0' : ''}`}>
+        <Card
+          className="cursor-pointer transition-shadow hover:shadow-md"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <CardContent className="p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-sm font-semibold text-slate-800">
+                  {nodeExec.nodeId}
+                </span>
+                <Badge
+                  variant="outline"
+                  className="border-slate-200 bg-slate-50 text-xs text-slate-600"
+                >
+                  {NODE_TYPE_LABELS[nodeExec.nodeType] || nodeExec.nodeType}
+                </Badge>
+                <Badge variant="outline" className={`text-xs ${badgeClass}`}>
+                  {nodeExec.status}
+                  {isRunning && (
+                    <span className="ml-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-yellow-500" />
+                  )}
+                </Badge>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-500">
+                {nodeExec.durationMs !== null && (
+                  <span className="font-mono">
+                    {formatDuration(nodeExec.durationMs)}
+                  </span>
+                )}
+                {expanded ? (
+                  <ChevronDown className="h-4 w-4" />
+                ) : (
+                  <ChevronRight className="h-4 w-4" />
+                )}
+              </div>
+            </div>
+
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+              <span>
+                Started: {formatTime(nodeExec.startedAt)}
+              </span>
+              <span>
+                Finished: {formatTime(nodeExec.finishedAt)}
+              </span>
+            </div>
+
+            {/* Error display */}
+            {nodeExec.error && (
+              <div className="mt-3" onClick={(e) => e.stopPropagation()}>
+                <ErrorBlock error={nodeExec.error} />
+              </div>
+            )}
+
+            {/* Expanded Detail */}
+            <AnimatePresence>
+              {expanded && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.25, ease: 'easeInOut' }}
+                  className="overflow-hidden"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="mt-4 space-y-4">
+                    <JsonBlock data={nodeExec.input} label="Input" />
+                    <JsonBlock data={nodeExec.output} label="Output" />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </CardContent>
+        </Card>
+      </div>
+    </motion.div>
+  )
+}
+
+// ---- Main Component ----
+
+export default function ExecutionDetailPage() {
+  const {
+    goBack,
+    selectedExecutionId,
+    executions,
+    nodeExecutions,
+    runWorkflow,
+    fetchExecutionById,
+    fetchNodeExecutions,
+  } = useAppStore()
+
+  const [showRawLogs, setShowRawLogs] = useState(false)
+  const [nodeSearch, setNodeSearch] = useState('')
+  const [nodeStatusFilter, setNodeStatusFilter] = useState<'all' | NodeExecutionStatus>('all')
+  const [replayIndex, setReplayIndex] = useState(0)
+  const [isReplayPlaying, setIsReplayPlaying] = useState(false)
+  const [isDiagnosing, setIsDiagnosing] = useState(false)
+  const [diagnosis, setDiagnosis] = useState<Record<string, unknown> | null>(null)
+  const [diagnosisError, setDiagnosisError] = useState('')
+  type ReconciliationEvent = { decision: string; provider_reference: string | null; actor_id: string; created_at: string }
+  type AmbiguousAction = { nodeExecutionId: string; nodeId: string; nodeType: string; errorCode: string; message: string; reconciliationStatus: string; history: ReconciliationEvent[] }
+  const [ambiguousActions, setAmbiguousActions] = useState<AmbiguousAction[]>([])
+  const [reconciliationError, setReconciliationError] = useState('')
+  const [reconcilingNode, setReconcilingNode] = useState<string | null>(null)
+
+  const execution = executions.find((e) => e.id === selectedExecutionId)
+  const nodeExecs = selectedExecutionId
+    ? nodeExecutions[selectedExecutionId] || []
+    : []
+  const filteredNodeExecs = nodeExecs.filter((item) => {
+    const query = nodeSearch.trim().toLowerCase()
+    const matchesQuery = !query || item.nodeId.toLowerCase().includes(query) || item.nodeType.toLowerCase().includes(query) || (item.error?.message || '').toLowerCase().includes(query)
+    return matchesQuery && (nodeStatusFilter === 'all' || item.status === nodeStatusFilter)
+  })
+  const replayNode = filteredNodeExecs.length > 0 ? filteredNodeExecs[Math.min(replayIndex, filteredNodeExecs.length - 1)] : null
+  const isLiveExecution = Boolean(execution && ['pending', 'running', 'waiting'].includes(execution.status))
+  const [isRefreshing, setIsRefreshing] = useState(false)
+
+  const refreshExecution = async () => {
+    if (!selectedExecutionId) return
+    setIsRefreshing(true)
+    try {
+      await Promise.all([
+        fetchExecutionById(selectedExecutionId),
+        fetchNodeExecutions(selectedExecutionId),
+      ])
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
+
+  useEffect(() => {
+    setReplayIndex((current) => Math.max(0, Math.min(current, filteredNodeExecs.length - 1)))
+    setIsReplayPlaying(false)
+  }, [selectedExecutionId, nodeSearch, nodeStatusFilter, filteredNodeExecs.length])
+
+  useEffect(() => {
+    if (!isReplayPlaying || filteredNodeExecs.length < 2) return
+    const timer = window.setInterval(() => {
+      setReplayIndex((current) => {
+        if (current >= filteredNodeExecs.length - 1) {
+          setIsReplayPlaying(false)
+          return current
+        }
+        return current + 1
+      })
+    }, 1400)
+    return () => window.clearInterval(timer)
+  }, [isReplayPlaying, filteredNodeExecs.length])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return
+      if (event.key === 'ArrowLeft') { event.preventDefault(); setIsReplayPlaying(false); setReplayIndex((i) => Math.max(0, i - 1)) }
+      if (event.key === 'ArrowRight') { event.preventDefault(); setIsReplayPlaying(false); setReplayIndex((i) => Math.min(filteredNodeExecs.length - 1, i + 1)) }
+      if (event.key === ' ') { event.preventDefault(); setIsReplayPlaying((playing) => !playing) }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [filteredNodeExecs.length])
+
+  useEffect(() => {
+    if (!selectedExecutionId) return
+    void Promise.all([
+      fetchExecutionById(selectedExecutionId),
+      fetchNodeExecutions(selectedExecutionId),
+    ])
+    if (!isLiveExecution) return
+    const timer = window.setInterval(() => {
+      void Promise.all([
+        fetchExecutionById(selectedExecutionId),
+        fetchNodeExecutions(selectedExecutionId),
+      ])
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [selectedExecutionId, isLiveExecution, fetchExecutionById, fetchNodeExecutions])
+
+  useEffect(() => {
+    if (!selectedExecutionId || execution?.status !== 'failed') {
+      setAmbiguousActions([])
+      setReconciliationError('')
+      return
+    }
+    let cancelled = false
+    void api.get<{ actions: AmbiguousAction[] }>(`/api/v1/executions/${encodeURIComponent(selectedExecutionId)}/reconcile`)
+      .then((response) => {
+        if (cancelled) return
+        if (!response.success) throw new Error(response.error || 'Unable to load provider reconciliation')
+        setAmbiguousActions(response.data?.actions || [])
+        setReconciliationError('')
+      })
+      .catch((error) => {
+        if (cancelled) return
+        const message = error instanceof ApiClientError && error.status === 403
+          ? 'Provider reconciliation is available to organization owners and admins.'
+          : error instanceof Error ? error.message : 'Unable to load provider reconciliation.'
+        setAmbiguousActions([])
+        setReconciliationError(message)
+      })
+    return () => { cancelled = true }
+  }, [selectedExecutionId, execution?.status])
+
+  const handleReconciliation = async (node: AmbiguousAction, decision: 'confirmed_succeeded' | 'confirmed_not_performed' | 'still_unknown') => {
+    let providerReference: string | undefined
+    if (decision !== 'still_unknown') {
+      const promptText = decision === 'confirmed_succeeded'
+        ? 'Enter the provider reference confirming the action succeeded (message ID, request ID, etc.):'
+        : 'Enter the provider reference or evidence confirming the action did not occur:'
+      const entered = window.prompt(promptText)
+      if (!entered?.trim()) return
+      providerReference = entered.trim()
+    }
+    setReconcilingNode(node.nodeExecutionId)
+    setReconciliationError('')
+    try {
+      const response = await api.post<{ decision: string }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile`, {
+        nodeExecutionId: node.nodeExecutionId,
+        decision,
+        ...(providerReference ? { providerReference } : {}),
+      })
+      if (!response.success) throw new Error(response.error || 'Unable to record reconciliation')
+      const refreshed = await api.get<{ actions: AmbiguousAction[] }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile`)
+      if (refreshed.success) setAmbiguousActions(refreshed.data?.actions || [])
+    } catch (error) {
+      setReconciliationError(error instanceof Error ? error.message : 'Unable to record reconciliation')
+    } finally {
+      setReconcilingNode(null)
+    }
+  }
+
+  if (!execution) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <p className="text-sm text-slate-500">Execution not found.</p>
+          <Button variant="outline" className="mt-4" onClick={goBack}>
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Go Back
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  const statusCfg = EXECUTION_STATUS_CONFIG[execution.status]
+  const isRunning = execution.status === 'running'
+
+  const handleDiagnose = async () => {
+    setIsDiagnosing(true)
+    setDiagnosisError('')
+    setDiagnosis(null)
+    try {
+      const response = await api.post<{ executionId: string; diagnosis: Record<string, unknown>; applied: boolean; executionChanged: boolean }>('/api/v1/ai/executions/debug', { executionId: execution.id })
+      if (!response.success || !response.data?.diagnosis) throw new Error('No diagnosis was returned')
+      setDiagnosis(response.data.diagnosis)
+    } catch (error) {
+      setDiagnosisError(error instanceof Error ? error.message : 'Unable to diagnose this execution')
+    } finally {
+      setIsDiagnosing(false)
+    }
+  }
+
+  const handleReplay = async () => {
+    if (execution.workflowId) {
+      await runWorkflow(execution.workflowId)
+      goBack()
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      {/* Header */}
+      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/80 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-3 sm:px-6">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={goBack}
+            className="shrink-0"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="truncate font-mono text-sm text-slate-500">
+              {execution.id}
+            </span>
+            <Badge
+              variant="outline"
+              className={`shrink-0 text-xs ${statusCfg.bgClass}`}
+            >
+              <span className="mr-1.5">
+                {statusCfg.icon}
+              </span>
+              {statusCfg.label}
+              {isRunning && (
+                <span className="ml-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-teal-500" />
+              )}
+            </Badge>
+            {execution.durationMs !== null && (
+              <span className="shrink-0 font-mono text-xs text-slate-500">
+                {formatDuration(execution.durationMs)}
+              </span>
+            )}
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            className="shrink-0"
+            onClick={() => void refreshExecution()}
+            disabled={isRefreshing}
+            aria-label="Refresh execution details"
+          >
+            <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+            {isRefreshing ? 'Refreshing…' : 'Refresh'}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="shrink-0"
+            onClick={handleDiagnose}
+            disabled={isDiagnosing}
+          >
+            <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+            {isDiagnosing ? 'Diagnosing…' : 'AI Diagnose'}
+          </Button>
+          <Button
+            size="sm"
+            className="shrink-0 bg-emerald-600 text-white hover:bg-emerald-700"
+            onClick={handleReplay}
+          >
+            <Play className="mr-1.5 h-3.5 w-3.5" />
+            Run again
+          </Button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+        {/* Summary Card */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35 }}
+        >
+          <Card className="mb-8">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base font-semibold text-slate-900">
+                {execution.workflow?.name || 'Unknown Workflow'}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                <SummaryItem
+                  label="Triggered By"
+                  value={execution.triggeredBy}
+                  capitalize
+                />
+                <SummaryItem
+                  label="Started"
+                  value={
+                    execution.startedAt
+                      ? formatDistanceToNow(new Date(execution.startedAt), {
+                          addSuffix: true,
+                        })
+                      : '—'
+                  }
+                />
+                <SummaryItem
+                  label="Finished"
+                  value={
+                    execution.finishedAt
+                      ? formatDistanceToNow(new Date(execution.finishedAt), {
+                          addSuffix: true,
+                        })
+                      : '—'
+                  }
+                />
+                <SummaryItem
+                  label="Duration"
+                  value={formatDuration(execution.durationMs)}
+                  mono
+                />
+                <SummaryItem
+                  label="Nodes"
+                  value={String(nodeExecs.length)}
+                />
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        {(execution.status === 'failed' && (ambiguousActions.length > 0 || reconciliationError)) && (
+          <Card className="mb-6 border-amber-300 bg-amber-50/70">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base text-amber-950">
+                <AlertTriangle className="h-4 w-4" /> Provider outcome reconciliation
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm">
+              <p className="text-amber-900">An external action may have succeeded even though FlowPilot did not receive a definitive response. Verify the provider's own records before making a final decision. Recording a decision does not resume or replay this workflow.</p>
+              {reconciliationError && <p role="alert" className="text-rose-700">{reconciliationError}</p>}
+              {ambiguousActions.map((action) => {
+                const finalized = ['confirmed_succeeded', 'confirmed_not_performed'].includes(action.reconciliationStatus)
+                return (
+                  <div key={action.nodeExecutionId} className="rounded-lg border border-amber-200 bg-white p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-slate-900">{action.nodeId} <span className="font-normal text-slate-500">({action.nodeType})</span></p>
+                        <p className="mt-1 text-xs text-slate-600">{action.errorCode} · Status: {action.reconciliationStatus}</p>
+                      </div>
+                      {reconcilingNode === action.nodeExecutionId && <Loader2 className="h-4 w-4 animate-spin text-amber-700" />}
+                    </div>
+                    {action.history.length > 0 && <div className="mt-2 space-y-1 text-xs text-slate-600">{action.history.map((event, index) => <p key={`${event.created_at}-${index}`}>{event.created_at}: {event.decision}{event.provider_reference ? ` · Ref ${event.provider_reference}` : ''}</p>)}</div>}
+                    {!finalized && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" disabled={Boolean(reconcilingNode)} onClick={() => void handleReconciliation(action, 'confirmed_succeeded')}>Confirmed succeeded</Button>
+                        <Button size="sm" variant="outline" disabled={Boolean(reconcilingNode)} onClick={() => void handleReconciliation(action, 'confirmed_not_performed')}>Confirmed not performed</Button>
+                        <Button size="sm" variant="ghost" disabled={Boolean(reconcilingNode)} onClick={() => void handleReconciliation(action, 'still_unknown')}>Still unknown</Button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </CardContent>
+          </Card>
+        )}
+
+        {(diagnosisError || diagnosis) && (
+          <Card className="mb-6 border-violet-200 bg-violet-50/60">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base text-violet-950">
+                <Sparkles className="h-4 w-4" /> AI execution diagnosis
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              {diagnosisError && <p role="alert" className="text-rose-700">{diagnosisError}</p>}
+              {diagnosis && (
+                <>
+                  <p className="font-medium text-slate-900">{String(diagnosis.summary || 'No summary provided.')}</p>
+                  <p className="text-slate-700"><span className="font-medium">Likely cause: </span>{String(diagnosis.likelyCause || 'Insufficient evidence.')}</p>
+                  <p className="text-xs text-slate-500">Confidence: {String(diagnosis.confidence || 'low')} · Advisory only — no workflow changes were applied.</p>
+                  {Array.isArray(diagnosis.findings) && diagnosis.findings.length > 0 && (
+                    <div>
+                      <h3 className="mb-1 font-semibold text-slate-800">Findings</h3>
+                      <ul className="list-disc space-y-1 pl-5">
+                        {diagnosis.findings.map((item, index) => {
+                          const finding = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+                          return <li key={index}><span className="font-medium">{String(finding.title || 'Finding')}:</span> {String(finding.explanation || '')}</li>
+                        })}
+                      </ul>
+                    </div>
+                  )}
+                  {Array.isArray(diagnosis.suggestedFixes) && diagnosis.suggestedFixes.length > 0 && (
+                    <div>
+                      <h3 className="mb-1 font-semibold text-slate-800">Suggested fixes to review</h3>
+                      <ul className="list-disc space-y-2 pl-5">
+                        {diagnosis.suggestedFixes.map((item, index) => {
+                          const fix = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+                          const steps = Array.isArray(fix.steps) ? fix.steps.map(String) : []
+                          return <li key={index}><span className="font-medium">{String(fix.title || 'Suggested fix')}</span>{steps.length > 0 && <ol className="list-decimal pl-5">{steps.map((step, stepIndex) => <li key={stepIndex}>{step}</li>)}</ol>}</li>
+                        })}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Running Indicator */}
+        {isRunning && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="mb-6 flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-2.5"
+          >
+            <Zap className="h-4 w-4 animate-pulse text-teal-600" />
+            <span className="text-sm font-medium text-teal-700">
+              Execution is currently running on node{' '}
+              <span className="font-mono font-semibold">
+                {execution.currentNodeId || '...'}
+              </span>
+            </span>
+          </motion.div>
+        )}
+
+        {/* Timeline Section */}
+        <div className="mb-8">
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-500">
+            Node Execution Timeline
+          </h2>
+
+          {nodeExecs.length > 0 && (
+            <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+              <input
+                type="search"
+                value={nodeSearch}
+                onChange={(event) => setNodeSearch(event.target.value)}
+                placeholder="Find node, type, or error…"
+                aria-label="Search node executions"
+                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+              />
+              <select
+                value={nodeStatusFilter}
+                onChange={(event) => setNodeStatusFilter(event.target.value as 'all' | NodeExecutionStatus)}
+                aria-label="Filter node executions by status"
+                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+              >
+                <option value="all">All statuses ({nodeExecs.length})</option>
+                <option value="success">Succeeded</option>
+                <option value="error">Failed</option>
+                <option value="running">Running</option>
+                <option value="waiting">Waiting</option>
+                <option value="pending">Pending</option>
+                <option value="skipped">Skipped</option>
+                <option value="timeout">Timed out</option>
+              </select>
+            </div>
+          )}
+
+          {filteredNodeExecs.length > 0 && replayNode && (
+            <Card className="mb-5 border-teal-200 bg-white shadow-sm">
+              <CardContent className="space-y-4 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">Recorded execution replay</p>
+                    <p className="mt-1 text-sm text-slate-600">Inspect persisted checkpoints in execution order. This never re-runs nodes or repeats external side effects.</p>
+                  </div>
+                  <Badge variant="outline" className="border-teal-200 bg-teal-50 text-teal-800">Step {replayIndex + 1} of {filteredNodeExecs.length}</Badge>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(0, filteredNodeExecs.length - 1)}
+                  step={1}
+                  value={Math.min(replayIndex, filteredNodeExecs.length - 1)}
+                  onChange={(event) => { setIsReplayPlaying(false); setReplayIndex(Number(event.target.value)) }}
+                  aria-label="Choose recorded execution step"
+                  className="w-full accent-teal-600"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="outline" onClick={() => { setIsReplayPlaying(false); setReplayIndex(0) }} disabled={replayIndex === 0} aria-label="Go to first step"><SkipBack className="h-4 w-4" /></Button>
+                  <Button size="sm" variant="outline" onClick={() => { setIsReplayPlaying(false); setReplayIndex((i) => Math.max(0, i - 1)) }} disabled={replayIndex === 0}>Previous</Button>
+                  <Button size="sm" onClick={() => { if (replayIndex >= filteredNodeExecs.length - 1) setReplayIndex(0); setIsReplayPlaying((playing) => !playing) }} disabled={filteredNodeExecs.length < 2} className="bg-teal-600 text-white hover:bg-teal-700">
+                    {isReplayPlaying ? <><Pause className="mr-1.5 h-4 w-4" />Pause</> : <><Play className="mr-1.5 h-4 w-4" />Play steps</>}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => { setIsReplayPlaying(false); setReplayIndex((i) => Math.min(filteredNodeExecs.length - 1, i + 1)) }} disabled={replayIndex >= filteredNodeExecs.length - 1}>Next</Button>
+                  <Button size="sm" variant="outline" onClick={() => { setIsReplayPlaying(false); setReplayIndex(filteredNodeExecs.length - 1) }} disabled={replayIndex >= filteredNodeExecs.length - 1} aria-label="Go to last step"><SkipForward className="h-4 w-4" /></Button>
+                  <span className="ml-auto text-xs text-slate-500">Keyboard: ← / → step · Space play/pause</span>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${NODE_STATUS_DOT[replayNode.status]}`} /><span className="font-mono text-sm font-semibold text-slate-900">{replayNode.nodeId}</span><Badge variant="outline">{NODE_TYPE_LABELS[replayNode.nodeType] || replayNode.nodeType}</Badge></div>
+                    <Badge variant="outline" className={NODE_STATUS_BADGE[replayNode.status]}>{replayNode.status}</Badge>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-3 text-xs text-slate-500 sm:grid-cols-4">
+                    <span>Started: {formatTime(replayNode.startedAt)}</span><span>Finished: {formatTime(replayNode.finishedAt)}</span><span>Duration: {formatDuration(replayNode.durationMs)}</span><span>Retries: {replayNode.retryCount}/{replayNode.maxRetries}</span>
+                  </div>
+                  <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                    <JsonBlock data={replayNode.input} label="Recorded input" />
+                    <JsonBlock data={replayNode.output} label="Recorded output" />
+                  </div>
+                  {replayNode.error && <div className="mt-3"><ErrorBlock error={replayNode.error} /></div>}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {nodeExecs.length === 0 ? (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="rounded-xl border border-dashed border-slate-300 bg-white py-12 text-center"
+            >
+              <p className="text-sm text-slate-500">
+                No node execution data available.
+              </p>
+            </motion.div>
+          ) : (
+            <div>
+              {filteredNodeExecs.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
+                  No node executions match the current search and status filter.
+                  <button type="button" className="ml-1 font-medium text-teal-700 hover:underline" onClick={() => { setNodeSearch(''); setNodeStatusFilter('all') }}>Clear filters</button>
+                </div>
+              ) : filteredNodeExecs.map((ne, i) => (
+                <TimelineItem
+                  key={ne.id}
+                  nodeExec={ne}
+                  index={i}
+                  isLast={i === filteredNodeExecs.length - 1}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <Separator className="mb-8" />
+
+        {/* Raw Logs Toggle */}
+        <div className="mb-8">
+          <Button
+            variant="outline"
+            onClick={() => setShowRawLogs(!showRawLogs)}
+            className="w-full justify-between sm:w-auto"
+          >
+            <span className="flex items-center gap-2">
+              <FileJson className="h-4 w-4" />
+              Raw Execution Logs
+            </span>
+            {showRawLogs ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4" />
+            )}
+          </Button>
+
+          <AnimatePresence>
+            {showRawLogs && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.3 }}
+                className="mt-4 overflow-hidden"
+              >
+                <Card>
+                  <CardContent className="p-4">
+                    <pre className="max-h-96 overflow-auto rounded-lg bg-slate-800 p-4 text-xs leading-relaxed text-slate-200">
+                      <code className="font-mono">
+                        {JSON.stringify(
+                          {
+                            execution: {
+                              ...execution,
+                              workflow: execution.workflow?.name || null,
+                            },
+                            nodeExecutions: nodeExecs,
+                          },
+                          null,
+                          2
+                        )}
+                      </code>
+                    </pre>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+// ---- Summary Item Helper ----
+
+function SummaryItem({
+  label,
+  value,
+  mono,
+  capitalize,
+}: {
+  label: string
+  value: string
+  mono?: boolean
+  capitalize?: boolean
+}) {
+  return (
+    <div>
+      <p className="text-xs text-slate-400">{label}</p>
+      <p
+        className={`mt-0.5 text-sm font-medium text-slate-800 ${
+          mono ? 'font-mono' : ''
+        } ${capitalize ? 'capitalize' : ''}`}
+      >
+        {value}
+      </p>
+    </div>
+  )
+}

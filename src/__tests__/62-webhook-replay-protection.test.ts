@@ -1,0 +1,124 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import crypto from 'node:crypto'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { handleIncomingWebhook } from '@/services/webhook-handler'
+import { verifyFlowPilotTimestampedHmac } from '@/services/webhook-signatures'
+import { createFakeSupabaseFrom, type FakeRow } from './supabase-mock'
+
+const secret = 'b'.repeat(64)
+const body = JSON.stringify({ event: 'order.created', total: 42 })
+const nowSec = () => Math.floor(Date.now() / 1000)
+const sign = (ts: number | string, payload = body) =>
+  crypto.createHmac('sha256', secret).update(`${ts}.${payload}`).digest('hex')
+
+describe('verifyFlowPilotTimestampedHmac', () => {
+  const now = Date.UTC(2026, 10, 4, 12, 0, 0)
+  const ts = Math.floor(now / 1000)
+
+  it('accepts a fresh, correctly signed request', () => {
+    expect(verifyFlowPilotTimestampedHmac(secret, body, sign(ts), String(ts), now)).toBe(true)
+  })
+  it('rejects stale and far-future timestamps', () => {
+    const old = ts - 6 * 60
+    const future = ts + 6 * 60
+    expect(verifyFlowPilotTimestampedHmac(secret, body, sign(old), String(old), now)).toBe(false)
+    expect(verifyFlowPilotTimestampedHmac(secret, body, sign(future), String(future), now)).toBe(false)
+  })
+  it('rejects a captured signature paired with a refreshed timestamp', () => {
+    const old = ts - 3600
+    expect(verifyFlowPilotTimestampedHmac(secret, body, sign(old), String(ts), now)).toBe(false)
+  })
+  it('rejects a body-only legacy signature and malformed timestamps', () => {
+    const legacy = crypto.createHmac('sha256', secret).update(body).digest('hex')
+    expect(verifyFlowPilotTimestampedHmac(secret, body, legacy, String(ts), now)).toBe(false)
+    for (const bad of [null, '', 'abc', '-5', '0', '1e9', '9'.repeat(20)]) {
+      expect(verifyFlowPilotTimestampedHmac(secret, body, sign(ts), bad, now)).toBe(false)
+    }
+  })
+})
+
+describe('handleIncomingWebhook replay protection', () => {
+  const rows: Record<string, FakeRow[]> = {}
+  const reserved = new Map<string, string>()
+  let reserveKeys: string[] = []
+  let attaches = 0
+  const realFrom = (supabaseAdmin as any).from
+  const realRpc = (supabaseAdmin as any).rpc
+
+  beforeEach(() => {
+    delete process.env.WEBHOOK_REQUIRE_TIMESTAMP
+    for (const k of Object.keys(rows)) delete rows[k]
+    rows[TABLES.webhooks] = [{ id: 'wh-r', path: 'replay-hook', is_active: true, secret, workflow_id: 'wf-r', project_id: 'proj-r' }]
+    rows[TABLES.workflows] = [{
+      id: 'wf-r', project_id: 'proj-r', is_active: true, is_valid: true, version: 1,
+      definition: { nodes: [{ id: 't1', type: 'webhook_trigger', position: { x: 0, y: 0 }, data: { path: 'replay-hook' } }], edges: [], variables: [] },
+    }]
+    rows[TABLES.executions] = []
+    reserved.clear(); reserveKeys = []; attaches = 0
+    ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rows)
+    ;(supabaseAdmin as any).rpc = async (name: string, args: Record<string, string>) => {
+      if (name === 'reserve_webhook_delivery') {
+        reserveKeys.push(args.p_idempotency_key)
+        const existing = reserved.get(args.p_idempotency_key)
+        if (existing) return { data: { reserved: false, execution_id: existing }, error: null }
+        reserved.set(args.p_idempotency_key, args.p_execution_id)
+        return { data: { reserved: true, execution_id: args.p_execution_id }, error: null }
+      }
+      if (name === 'attach_webhook_delivery') { attaches++; return { data: true, error: null } }
+      return { data: true, error: null }
+    }
+  })
+  afterEach(() => {
+    delete process.env.WEBHOOK_REQUIRE_TIMESTAMP
+    ;(supabaseAdmin as any).from = realFrom
+    ;(supabaseAdmin as any).rpc = realRpc
+  })
+
+  const headers = (ts: number | string, sig: string, extra: Record<string, string> = {}) =>
+    new Headers({ 'x-webhook-timestamp': String(ts), 'x-webhook-signature': sig, ...extra })
+
+  it('accepts a fresh timestamped request', async () => {
+    const ts = nowSec()
+    const result = await handleIncomingWebhook('replay-hook', body, headers(ts, sign(ts)))
+    expect(result.statusCode).toBe(200)
+  })
+
+  it('rejects an expired timestamped request with 401', async () => {
+    const ts = nowSec() - 3600
+    const result = await handleIncomingWebhook('replay-hook', body, headers(ts, sign(ts)))
+    expect(result.statusCode).toBe(401)
+    expect(attaches).toBe(0)
+  })
+
+  it('does not run a replay twice, even when an unsigned delivery header is changed', async () => {
+    const ts = nowSec()
+    const sig = sign(ts)
+    const first = await handleIncomingWebhook('replay-hook', body, headers(ts, sig, { 'x-webhook-id': 'one' }))
+    const replay = await handleIncomingWebhook('replay-hook', body, headers(ts, sig, { 'x-webhook-id': 'two', 'idempotency-key': 'three' }))
+    expect(first.statusCode).toBe(200)
+    expect(replay.statusCode).toBe(202)
+    expect(replay.executionId).toBe(first.executionId)
+    expect(attaches).toBe(1)
+    expect(new Set(reserveKeys).size).toBe(1)
+    expect(reserveKeys[0]).toBe(`sig:${sig}`)
+  })
+
+  it('treats a new event (new timestamp) as a new delivery', async () => {
+    const ts = nowSec()
+    const a = await handleIncomingWebhook('replay-hook', body, headers(ts, sign(ts)))
+    const b = await handleIncomingWebhook('replay-hook', body, headers(ts + 1, sign(ts + 1)))
+    expect(a.statusCode).toBe(200)
+    expect(b.statusCode).toBe(200)
+    expect(attaches).toBe(2)
+  })
+
+  it('still accepts legacy body-only signatures unless WEBHOOK_REQUIRE_TIMESTAMP is set', async () => {
+    const legacy = crypto.createHmac('sha256', secret).update(body).digest('hex')
+    const h = () => new Headers({ 'x-webhook-signature': legacy })
+    expect((await handleIncomingWebhook('replay-hook', body, h())).statusCode).toBe(200)
+    process.env.WEBHOOK_REQUIRE_TIMESTAMP = 'true'
+    const blocked = await handleIncomingWebhook('replay-hook', body, h())
+    expect(blocked.statusCode).toBe(401)
+    expect(blocked.message).toContain('timestamp')
+  })
+})
