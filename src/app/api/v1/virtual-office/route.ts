@@ -5,12 +5,13 @@ import logger from '@/lib/logger'
 const handlers = createHandlers({
   async GET(_req, ctx) {
     try {
-      const { data: inserted, error: officeInsertError } = await supabaseAdmin
+      // A unique organization key makes concurrent first visits idempotent.
+      const { data: inserted, error: insertError } = await supabaseAdmin
         .from('virtual_offices')
         .upsert({ org_id: ctx.orgId, name: 'Virtual Office' }, { onConflict: 'org_id', ignoreDuplicates: true })
         .select('id, org_id, name, revision')
         .maybeSingle()
-      if (officeInsertError) throw officeInsertError
+      if (insertError) throw insertError
 
       let office = inserted
       if (!office) {
@@ -24,54 +25,12 @@ const handlers = createHandlers({
       }
       if (!office) throw new Error('Unable to initialize virtual office')
 
-      const { data: members, error: membersError } = await supabaseAdmin
-        .from('organization_members')
-        .select('id, user_id, email, role, status, profiles!organization_members_user_id_fkey(display_name, avatar_url)')
-        .eq('org_id', ctx.orgId)
-        .eq('status', 'active')
-        .not('user_id', 'is', null)
-        .order('created_at', { ascending: true })
-      if (membersError) throw membersError
-
-      const { data: existing, error: existingError } = await supabaseAdmin
-        .from('virtual_office_desks')
-        .select('member_id, position_x, position_y')
-        .eq('office_id', office.id)
-        .eq('org_id', ctx.orgId)
-      if (existingError) throw existingError
-
-      const existingMemberIds = new Set((existing || []).map(row => String(row.member_id)))
-      const occupied = new Set((existing || []).map(row => `${row.position_x}:${row.position_y}`))
-      let cursor = 0
-      const missingDesks: Record<string, unknown>[] = []
-      for (const member of members || []) {
-        if (existingMemberIds.has(String(member.id))) continue
-        let position: { x: number; y: number } | null = null
-        while (cursor < 1200) {
-          const candidate = { x: cursor % 12, y: Math.floor(cursor / 12) }
-          cursor += 1
-          if (!occupied.has(`${candidate.x}:${candidate.y}`)) {
-            position = candidate
-            occupied.add(`${candidate.x}:${candidate.y}`)
-            break
-          }
-        }
-        if (!position) throw new Error('Virtual office grid is full')
-        missingDesks.push({
-          office_id: office.id,
-          org_id: ctx.orgId,
-          member_id: String(member.id),
-          position_x: position.x,
-          position_y: position.y,
-        })
-      }
-
-      if (missingDesks.length) {
-        const { error } = await supabaseAdmin
-          .from('virtual_office_desks')
-          .upsert(missingDesks, { onConflict: 'office_id,member_id', ignoreDuplicates: true })
-        if (error) throw error
-      }
+      // The database locks the office row while assigning free grid cells.
+      // This avoids duplicate positions when several members join concurrently.
+      const { error: provisionError } = await supabaseAdmin.rpc('ensure_virtual_office_desks', {
+        p_org_id: ctx.orgId,
+      })
+      if (provisionError) throw provisionError
 
       const { data: rows, error: desksError } = await supabaseAdmin
         .from('virtual_office_desks')
@@ -90,8 +49,6 @@ const handlers = createHandlers({
           memberId: String(row.member_id),
           userId: String(member?.user_id || ''),
           memberName: String(profile?.display_name || member?.email || 'Team member'),
-          email: String(member?.email || ''),
-          avatarUrl: String(profile?.avatar_url || ''),
           role: String(member?.role || 'member'),
           positionX: Number(row.position_x),
           positionY: Number(row.position_y),
