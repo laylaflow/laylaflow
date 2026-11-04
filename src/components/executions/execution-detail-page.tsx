@@ -330,7 +330,8 @@ export default function ExecutionDetailPage() {
     selectedExecutionId,
     executions,
     nodeExecutions,
-    runWorkflow,
+    selectExecution,
+    fetchExecutions,
     fetchExecutionById,
     fetchNodeExecutions,
   } = useAppStore()
@@ -361,6 +362,8 @@ export default function ExecutionDetailPage() {
   const replayNode = filteredNodeExecs.length > 0 ? filteredNodeExecs[Math.min(replayIndex, filteredNodeExecs.length - 1)] : null
   const isLiveExecution = Boolean(execution && ['pending', 'running', 'waiting'].includes(execution.status))
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [isReplaying, setIsReplaying] = useState(false)
+  const [replayError, setReplayError] = useState('')
 
   const refreshExecution = async () => {
     if (!selectedExecutionId) return
@@ -508,9 +511,27 @@ export default function ExecutionDetailPage() {
   }
 
   const handleReplay = async () => {
-    if (execution.workflowId) {
-      await runWorkflow(execution.workflowId)
-      goBack()
+    setIsReplaying(true)
+    setReplayError('')
+    try {
+      const response = await api.post<{ executionId: string }>(
+        `/api/v1/executions/${encodeURIComponent(execution.id)}/replay`,
+        {},
+      )
+      const replayedExecutionId = response.data?.executionId
+      if (!response.success || !replayedExecutionId) {
+        throw new Error(response.error || 'Unable to replay the recorded workflow snapshot')
+      }
+      await fetchExecutions()
+      selectExecution(replayedExecutionId)
+      await Promise.all([
+        fetchExecutionById(replayedExecutionId),
+        fetchNodeExecutions(replayedExecutionId),
+      ])
+    } catch (error) {
+      setReplayError(error instanceof Error ? error.message : 'Unable to replay this execution')
+    } finally {
+      setIsReplaying(false)
     }
   }
 
@@ -573,15 +594,18 @@ export default function ExecutionDetailPage() {
           <Button
             size="sm"
             className="shrink-0 bg-emerald-600 text-white hover:bg-emerald-700"
-            onClick={handleReplay}
+            onClick={() => void handleReplay()}
+            disabled={isReplaying}
           >
-            <Play className="mr-1.5 h-3.5 w-3.5" />
-            Run again
+            {isReplaying ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
+            {isReplaying ? 'Replaying…' : 'Replay snapshot'}
           </Button>
         </div>
       </header>
 
       <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+        {replayError && <div role="alert" className="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{replayError}</div>}
+
         {/* Summary Card */}
         <motion.div
           initial={{ opacity: 0, y: 16 }}
