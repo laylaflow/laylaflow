@@ -44,6 +44,69 @@ alter table public.virtual_office_desks enable row level security;
 revoke all on public.virtual_offices, public.virtual_office_desks from public, anon, authenticated;
 grant all on public.virtual_offices, public.virtual_office_desks to service_role;
 
+create or replace function public.ensure_virtual_office_desks(p_org_id text)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_office public.virtual_offices%rowtype;
+  v_member record;
+  v_x integer;
+  v_y integer;
+  v_placed boolean;
+  v_created integer := 0;
+begin
+  select * into v_office
+  from public.virtual_offices
+  where org_id = p_org_id
+  for update;
+  if not found then raise exception 'Virtual office not found' using errcode = 'P0002'; end if;
+
+  for v_member in
+    select id from public.organization_members
+    where org_id = p_org_id and status = 'active' and user_id is not null
+    order by created_at, id
+  loop
+    if exists (
+      select 1 from public.virtual_office_desks
+      where office_id = v_office.id and member_id = v_member.id
+    ) then
+      continue;
+    end if;
+
+    v_placed := false;
+    for v_y in 0..99 loop
+      for v_x in 0..11 loop
+        if not exists (
+          select 1 from public.virtual_office_desks
+          where office_id = v_office.id
+            and position_x = v_x and position_y = v_y
+        ) then
+          insert into public.virtual_office_desks (
+            office_id, org_id, member_id, position_x, position_y
+          ) values (
+            v_office.id, p_org_id, v_member.id, v_x, v_y
+          );
+          v_placed := true;
+          v_created := v_created + 1;
+          exit;
+        end if;
+      end loop;
+      exit when v_placed;
+    end loop;
+
+    if not v_placed then raise exception 'Virtual office grid is full' using errcode = '54000'; end if;
+  end loop;
+
+  return v_created;
+end;
+$;
+
+revoke all on function public.ensure_virtual_office_desks(text) from public, anon, authenticated;
+grant execute on function public.ensure_virtual_office_desks(text) to service_role;
+
 create or replace function public.update_virtual_office_desk(
   p_org_id text,
   p_desk_id text,
