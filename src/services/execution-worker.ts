@@ -203,9 +203,11 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
     throw error
   } finally {
     clearInterval(heartbeat)
-    await supabaseAdmin.rpc('release_execution_lease', { p_execution_id: executionId, p_worker_id: WORKER_ID }).catch((error) => {
-      logger.error({ executionId, error }, 'Failed to release execution lease')
+    const { error: releaseError } = await supabaseAdmin.rpc('release_execution_lease', {
+      p_execution_id: executionId,
+      p_worker_id: WORKER_ID,
     })
+    if (releaseError) logger.error({ executionId, error: releaseError }, 'Failed to release execution lease')
   }
 }
 
