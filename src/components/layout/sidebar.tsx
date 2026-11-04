@@ -4,7 +4,7 @@ import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
-  LayoutDashboard, Workflow, PlayCircle, Puzzle, KeyRound, BookOpen, 
+  LayoutDashboard, Workflow, Building2, PlayCircle, Puzzle, KeyRound, BookOpen, 
   Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -23,6 +23,7 @@ interface NavItem {
 const MAIN_NAV: NavItem[] = [
   { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { page: 'canvas', label: 'Canvas', icon: Workflow },
+  { page: 'virtual-office', label: 'Virtual Office', icon: Building2 },
   { page: 'execution-history', label: 'Executions', icon: PlayCircle },
   { page: 'approval-inbox', label: 'Approvals', icon: ShieldCheck },
   { page: 'webhooks', label: 'Webhook Triggers', icon: Webhook },
