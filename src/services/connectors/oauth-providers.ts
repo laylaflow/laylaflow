@@ -287,10 +287,7 @@ export async function ensureValidToken(
   }
 
   if (!refreshToken) {
-    if (expiresAt && Date.now() >= expiresAt - buffer) {
-      throw new Error('OAuth credential is expired or expiring and cannot be refreshed')
-    }
-    return { accessToken, refreshToken, expiresIn: 0 }
+    throw new Error('OAuth credential cannot be refreshed without a refresh token')
   }
 
   const result = await refreshAccessToken(provider, refreshToken)
