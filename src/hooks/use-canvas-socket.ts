@@ -70,7 +70,13 @@ export function useCanvasSocket({ officeId, onDeskUpdate }: Options) {
         .on('broadcast', { event: 'cursor' }, ({ payload }) => {
           const cursor = payload as OfficeCursor
           if (!cursor?.userId || cursor.userId === user.id) return
-          setCursors(current => ({ ...current, [cursor.userId]: cursor }))
+          const state = channel!.presenceState()
+          if (!Object.prototype.hasOwnProperty.call(state, cursor.userId)) return
+          const member = (state[cursor.userId]?.[0] || {}) as unknown as OfficePresence
+          setCursors(current => ({
+            ...current,
+            [cursor.userId]: { ...cursor, displayName: member.displayName || 'Team member' },
+          }))
         })
         .subscribe(async connectionState => {
           if (connectionState === 'SUBSCRIBED') {
