@@ -130,7 +130,7 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
         y: Math.max(0, Math.min(1, y)),
       },
     })
-  }, [user?.id, user?.displayName, user?.email])
+  }, [user])
 
   const broadcastDeskUpdate = useCallback(() => {
     const channel = channelRef.current
@@ -146,7 +146,7 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
       event: 'workflow-node-position',
       payload: { userId: user.id, workflowId: targetWorkflowId, nodeId, position, committed },
     })
-  }, [user?.id])
+  }, [user])
 
   const changeStatus = useCallback(async (next: 'online' | 'busy') => {
     setStatus(next)
