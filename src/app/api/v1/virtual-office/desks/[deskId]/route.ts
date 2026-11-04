@@ -24,6 +24,7 @@ const handlers = createHandlers({
       .select('id, organization_members!inner(user_id)')
       .eq('id', params.deskId)
       .eq('org_id', ctx.orgId)
+      .eq('organization_members.status', 'active')
       .maybeSingle()
     if (deskLookupError) {
       logger.error({ error: deskLookupError, deskId: params.deskId, orgId: ctx.orgId }, 'Failed to authorize virtual office desk update')
