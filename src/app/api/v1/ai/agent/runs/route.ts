@@ -29,11 +29,11 @@ const handlers = createHandlers({
         .in('run_id', runIds)
         .order('created_at', { ascending: true })
         .limit(500)
-      const projectsPromise = projectIds.length
-        ? supabaseAdmin.from('projects').select('id, name').eq('org_id', ctx.orgId).in('id', projectIds)
-        : null
-      const actionsResult = await actionsPromise
-      const projectsResult = projectsPromise ? await projectsPromise : { data: [], error: null }
+      const projectsPromise = supabaseAdmin.from('projects')
+        .select('id, name')
+        .eq('org_id', ctx.orgId)
+        .in('id', projectIds)
+      const [actionsResult, projectsResult] = await Promise.all([actionsPromise, projectsPromise])
       if (actionsResult.error || projectsResult.error) {
         logger.error({ actionsError: actionsResult.error, projectsError: projectsResult.error, orgId: ctx.orgId }, 'Could not load agent run history details')
         return serverError('Could not load agent run history')
