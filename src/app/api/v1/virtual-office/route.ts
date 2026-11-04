@@ -5,7 +5,6 @@ import logger from '@/lib/logger'
 const handlers = createHandlers({
   async GET(_req, ctx) {
     try {
-      // A unique organization key makes concurrent first visits idempotent.
       const { data: inserted, error: insertError } = await supabaseAdmin
         .from('virtual_offices')
         .upsert({ org_id: ctx.orgId, name: 'Virtual Office' }, { onConflict: 'org_id', ignoreDuplicates: true })
@@ -26,7 +25,6 @@ const handlers = createHandlers({
       if (!office) throw new Error('Unable to initialize virtual office')
 
       // The database locks the office row while assigning free grid cells.
-      // This avoids duplicate positions when several members join concurrently.
       const { error: provisionError } = await supabaseAdmin.rpc('ensure_virtual_office_desks', {
         p_org_id: ctx.orgId,
       })
@@ -34,16 +32,26 @@ const handlers = createHandlers({
 
       const { data: rows, error: desksError } = await supabaseAdmin
         .from('virtual_office_desks')
-        .select('id, member_id, position_x, position_y, revision, assigned_workflow_id, organization_members!inner(id, user_id, email, role, profiles!organization_members_user_id_fkey(display_name, avatar_url))')
+        .select('id, member_id, position_x, position_y, revision, assigned_workflow_id, organization_members!inner(id, user_id, email, role)')
         .eq('office_id', office.id)
         .eq('org_id', ctx.orgId)
+        .eq('organization_members.status', 'active')
         .order('position_y', { ascending: true })
         .order('position_x', { ascending: true })
       if (desksError) throw desksError
 
+      const userIds = [...new Set((rows || [])
+        .map(row => (row.organization_members as unknown as Record<string, unknown> | null)?.user_id)
+        .filter((id): id is string => typeof id === 'string' && id.length > 0))]
+      const { data: profiles, error: profilesError } = userIds.length
+        ? await supabaseAdmin.from('profiles').select('id, display_name, avatar_url').in('id', userIds)
+        : { data: [], error: null }
+      if (profilesError) throw profilesError
+      const profilesByUser = new Map((profiles || []).map(profile => [profile.id, profile]))
+
       const desks = (rows || []).map(row => {
         const member = row.organization_members as unknown as Record<string, unknown> | null
-        const profile = member?.profiles as Record<string, unknown> | null
+        const profile = profilesByUser.get(String(member?.user_id || ''))
         return {
           id: String(row.id),
           memberId: String(row.member_id),
