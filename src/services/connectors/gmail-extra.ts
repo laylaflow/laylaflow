@@ -26,7 +26,7 @@ function gmailSafeHeader(value: unknown, field: string): string {
 }
 
 function gmailBase64Lines(value: string): string {
-  return Buffer.from(value, 'utf8').toString('base64').replace(/.{1,76}/g, 'import { readBoundedJson } from '@/services/http-utils'
+  return Buffer.from(value, 'utf8').toString('base64').replace(/.{1,76}/g, chunk => chunk + '\r\n').trimEnd()
 \r\n').trimEnd()
 }
 
@@ -97,9 +97,7 @@ export async function sendGmailMessage(
   }
 }
 
-/**
- * Gmail extra operations (read_emails) — send_email is already in node-executor-registry.ts.
- */
+/** Gmail operations backed by the Gmail API. */
 const gmailExtraConnector: ConnectorDefinition = {
   key: 'gmail',
   name: 'Gmail',
