@@ -1,4 +1,4 @@
-import { createHandlers, ok, serverError } from '@/lib/api-handler'
+import { createHandlers, forbidden, ok, serverError } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import logger from '@/lib/logger'
 
@@ -16,6 +16,7 @@ type OfficeProfileRow = { id: string; display_name: string | null; avatar_url: s
 
 const handlers = createHandlers({
   async GET(_req, ctx) {
+    if (ctx.apiTokenId) return forbidden('Virtual office requires an interactive user session')
     try {
       const { data: inserted, error: insertError } = await supabaseAdmin
         .from('virtual_offices')
