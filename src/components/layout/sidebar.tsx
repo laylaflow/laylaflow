@@ -4,7 +4,7 @@ import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
-  LayoutDashboard, Workflow, PlayCircle, Puzzle, KeyRound, BookOpen, 
+  LayoutDashboard, Workflow, Building2, PlayCircle, Puzzle, KeyRound, BookOpen, 
   Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -23,6 +23,7 @@ interface NavItem {
 const MAIN_NAV: NavItem[] = [
   { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { page: 'canvas', label: 'Canvas', icon: Workflow },
+  { page: 'virtual-office', label: 'Virtual Office', icon: Building2 },
   { page: 'execution-history', label: 'Executions', icon: PlayCircle },
   { page: 'approval-inbox', label: 'Approvals', icon: ShieldCheck },
   { page: 'webhooks', label: 'Webhook Triggers', icon: Webhook },
@@ -58,10 +59,9 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
   const navigate = useAppStore(s => s.navigate)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const user = useAppStore(s => s.user)
-  if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'ai-governance') && user?.role !== 'owner' && user?.role !== 'admin') return null
-
   const stats = useAppStore(s => s.stats)
   const integrations = useAppStore(s => s.integrations)
+  if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'ai-governance') && user?.role !== 'owner' && user?.role !== 'admin') return null
   const dynamicBadge = item.page === 'execution-history' ? (stats.totalExecutions || undefined) : item.page === 'integrations' ? (integrations.length || undefined) : item.badge
   const isActive = currentPage === item.page
   const Icon = item.icon

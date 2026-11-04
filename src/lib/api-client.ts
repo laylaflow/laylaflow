@@ -115,7 +115,6 @@ export async function fetchWithTimeout(input: RequestInfo | URL, init: RequestIn
   const controller = new AbortController()
   const upstream = init.signal
   let timedOut = false
-  let timer: ReturnType<typeof setTimeout> | undefined
 
   const onAbort = () => controller.abort(upstream?.reason)
   if (upstream) {
@@ -123,7 +122,7 @@ export async function fetchWithTimeout(input: RequestInfo | URL, init: RequestIn
     else upstream.addEventListener('abort', onAbort, { once: true })
   }
 
-  timer = setTimeout(() => {
+  const timer = setTimeout(() => {
     timedOut = true
     controller.abort(new Error('Request timed out'))
   }, timeoutMs)

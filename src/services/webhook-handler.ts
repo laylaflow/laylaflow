@@ -214,7 +214,8 @@ export async function handleIncomingWebhook(
         const { data: attached, error: attachError } = await supabaseAdmin.rpc('attach_webhook_delivery', { p_webhook_id: String(webhook.id), p_idempotency_key: idempotencyKey, p_execution_id: executionId })
         if (attachError || attached !== true) {
           await supabaseAdmin.from(TABLES.executions).update({ status: 'failed', error: { message: 'Webhook delivery attachment failed', code: 'WEBHOOK_IDEMPOTENCY_ATTACH_FAILED' }, finished_at: new Date().toISOString() }).eq('id', executionId).eq('status', 'pending')
-          await supabaseAdmin.rpc('release_webhook_delivery', { p_webhook_id: String(webhook.id), p_idempotency_key: idempotencyKey, p_execution_id: executionId }).catch(() => {})
+          const { error: releaseError } = await supabaseAdmin.rpc('release_webhook_delivery', { p_webhook_id: String(webhook.id), p_idempotency_key: idempotencyKey, p_execution_id: executionId })
+          if (releaseError) logger.error({ releaseError, webhookId: webhook.id }, 'Failed to release unattached webhook reservation')
           throw new Error('Failed to attach webhook delivery')
         }
         deliveryAttached = true
@@ -226,9 +227,8 @@ export async function handleIncomingWebhook(
         })
         if (finishError || finished !== true) {
           logger.error({ finishError, webhookId: webhook.id, executionId }, 'Failed to finalize webhook delivery reservation; preserving idempotency reservation')
-          await supabaseAdmin.rpc('reconcile_webhook_deliveries', { p_limit: 100 }).catch((reconcileError) => {
-            logger.error({ reconcileError, webhookId: webhook.id, executionId }, 'Failed to reconcile webhook delivery reservation')
-          })
+          const { error: reconcileError } = await supabaseAdmin.rpc('reconcile_webhook_deliveries', { p_limit: 100 })
+          if (reconcileError) logger.error({ reconcileError, webhookId: webhook.id, executionId }, 'Failed to reconcile webhook delivery reservation')
           // The execution already exists and the reservation is attached. Never
           // release this key here: doing so would permit duplicate execution.
           throw new Error('Webhook delivery accepted but finalization is pending')
@@ -236,11 +236,12 @@ export async function handleIncomingWebhook(
       }
     } catch (error) {
       if (deliveryReserved && idempotencyKey && !deliveryAttached) {
-        await supabaseAdmin.rpc('release_webhook_delivery', {
+        const { error: releaseError } = await supabaseAdmin.rpc('release_webhook_delivery', {
           p_webhook_id: String(webhook.id),
           p_idempotency_key: idempotencyKey,
           p_execution_id: executionId,
-        }).catch((releaseError) => logger.error({ releaseError, webhookId: webhook.id }, 'Failed to release webhook delivery reservation'))
+        })
+        if (releaseError) logger.error({ releaseError, webhookId: webhook.id }, 'Failed to release webhook delivery reservation')
       }
       throw error
     }

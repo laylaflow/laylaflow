@@ -32,13 +32,27 @@ jobs:
       - run: bun run verifyProduction
       - run: bun run lint
       - run: bun run typecheck
-      - run: bun run test:ai-pricing
-      - run: bun run test:ai-invoices
-      - run: bun run test:ai-money
-      - run: bun run test:request-body
-      - run: bun run test:safe-retries
-      - run: bun test
-      - run: bun run build
+      - name: bun run test:ai-pricing
+        if: always()
+        run: bun run test:ai-pricing
+      - name: bun run test:ai-invoices
+        if: always()
+        run: bun run test:ai-invoices
+      - name: bun run test:ai-money
+        if: always()
+        run: bun run test:ai-money
+      - name: bun run test:request-body
+        if: always()
+        run: bun run test:request-body
+      - name: bun run test:safe-retries
+        if: always()
+        run: bun run test:safe-retries
+      - name: bun test
+        if: always()
+        run: bun test
+      - name: bun run build
+        if: always()
+        run: bun run build
       - name: Production smoke test
         if: ${{ env.E2E_BASE_URL != '' && env.E2E_EMAIL != '' && env.E2E_PASSWORD != '' }}
         run: bun run e2e
@@ -58,6 +72,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql-client
           supabase db reset --local
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0053_virtual_office_workspace.sql
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0043_ai_provider_invoice_reconciliation.sql
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0046_stale_execution_recovery.sql
           bash scripts/test-execution-lease-concurrency.sh

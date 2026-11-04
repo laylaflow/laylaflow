@@ -107,7 +107,7 @@ async function signV4({
   }
 }
 
-async function getSignatureKey(key: string, dateStamp: string, region: string, service: string): Promise<CryptoKey> {
+async function getSignatureKey(key: string, dateStamp: string, region: string, service: string): Promise<import('node:crypto').webcrypto.CryptoKey> {
   const kDate = await crypto.subtle.importKey('raw', new TextEncoder().encode(`AWS4${key}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const kRegion = await crypto.subtle.importKey('raw', await crypto.subtle.sign('HMAC', kDate, new TextEncoder().encode(region)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const kService = await crypto.subtle.importKey('raw', await crypto.subtle.sign('HMAC', kRegion, new TextEncoder().encode(service)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])

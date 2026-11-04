@@ -39,16 +39,17 @@ async function getRedis(): Promise<import('ioredis').default | null> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const IoRedis = require('ioredis')
-    redisClient = new IoRedis(redisUrl, { maxRetriesPerRequest: 3 })
-    redisClient.on('ready', () => { redisReady = true })
-    redisClient.on('error', () => { redisReady = false })
-    redisClient.on('end', () => { redisReady = false; redisClient = null })
+    const client = new IoRedis(redisUrl, { maxRetriesPerRequest: 3 }) as import('ioredis').default
+    redisClient = client
+    client.on('ready', () => { redisReady = true })
+    client.on('error', () => { redisReady = false })
+    client.on('end', () => { redisReady = false; redisClient = null })
     // Wait for ready or timeout after 2s
     await new Promise<void>((resolve) => {
       const timer = setTimeout(() => resolve(), 2000)
-      redisClient!.once('ready', () => { clearTimeout(timer); resolve() })
+      client.once('ready', () => { clearTimeout(timer); resolve() })
     })
-    return redisClient
+    return client
   } catch {
     return null
   }

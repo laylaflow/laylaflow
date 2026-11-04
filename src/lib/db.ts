@@ -32,10 +32,29 @@ const globalForSupabase = globalThis as unknown as {
   supabase: SupabaseClient | undefined
 }
 
+function createUnavailableBuildClient(): SupabaseClient {
+  // Next.js evaluates route modules during production builds to collect route
+  // metadata. Do not fabricate credentials or connect to a database at build
+  // time; fail if any code actually tries to use this client.
+  return new Proxy({} as SupabaseClient, {
+    get() {
+      throw new Error('Supabase client was accessed during build without runtime credentials')
+    },
+  })
+}
+
 function createSupabaseClients() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+
+  // Route modules are imported by Next.js during the production build, when
+  // runtime secrets are intentionally unavailable in CI. Defer client creation
+  // only for that phase; production server startup still fails closed.
+  if (process.env.NEXT_PHASE === 'phase-production-build' && (!url || !anonKey || !serviceKey)) {
+    const unavailable = createUnavailableBuildClient()
+    return { admin: unavailable, anon: unavailable }
+  }
 
   // Fail fast — no silent fallback to placeholder credentials.
   // validateEnv() (called from instrumentation.ts) catches this at startup,

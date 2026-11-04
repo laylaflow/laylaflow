@@ -47,7 +47,26 @@ export async function getOrgMembersPage(orgId: string, page: number, pageSize: n
     .order('created_at', { ascending: true })
     .range((page - 1) * pageSize, page * pageSize - 1)
   if (error) throw error
-  return { data: (data || []) as OrgMember[], total: count ?? 0 }
+  type MemberRow = {
+    id: string
+    email: string | null
+    role: string
+    profiles: Array<{ email: string | null; display_name: string | null; avatar_url: string | null }> | { email: string | null; display_name: string | null; avatar_url: string | null } | null
+  }
+  const rows = (data || []) as unknown as MemberRow[]
+  const members: OrgMember[] = rows.map((member) => {
+    const profile = Array.isArray(member.profiles) ? member.profiles[0] : member.profiles
+    const email = profile?.email || member.email || ''
+    return {
+      id: member.id,
+      email,
+      displayName: profile?.display_name || email.split('@')[0] || 'Team member',
+      avatarUrl: profile?.avatar_url || '',
+      role: member.role as OrgMember['role'],
+      lastSeenAt: null,
+    }
+  })
+  return { data: members, total: count ?? 0 }
 }
 
 export async function updateUserRole(orgId: string, actorUserId: string, userId: string, role: 'owner' | 'admin' | 'member') {

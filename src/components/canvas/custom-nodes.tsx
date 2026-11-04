@@ -36,7 +36,7 @@ type CustomNodeData = {
   [key: string]: unknown
 }
 
-const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?: React.CSSProperties }>> = {
   Zap,
   Webhook,
   Clock,

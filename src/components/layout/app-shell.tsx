@@ -15,6 +15,7 @@ const RegisterPage = dynamic(() => import('@/components/auth/register-page'), { 
 const ForgotPasswordPage = dynamic(() => import('@/components/auth/forgot-password-page'), { ssr: false })
 const DashboardPage = dynamic(() => import('@/components/dashboard/dashboard-page'), { ssr: false })
 const CanvasEditor = dynamic(() => import('@/components/canvas/canvas-editor'), { ssr: false })
+const VirtualOfficePage = dynamic(() => import('@/components/virtual-office/virtual-office-page'), { ssr: false })
 const ExecutionHistoryPage = dynamic(() => import('@/components/executions/execution-history-page'), { ssr: false })
 const ExecutionDetailPage = dynamic(() => import('@/components/executions/execution-detail-page'), { ssr: false })
 const ApprovalInboxPage = dynamic(() => import('@/components/approvals/approval-inbox-page'), { ssr: false })
@@ -32,7 +33,7 @@ const AutomationHubPage = dynamic(() => import('@/components/automation/automati
 const ConversationsPage = dynamic(() => import('@/components/conversations/conversations-page'), { ssr: false })
 
 const AUTH_PAGES: AppPage[] = ['login', 'register', 'forgot-password']
-const CANVAS_PAGES: AppPage[] = ['canvas']
+const CANVAS_PAGES: AppPage[] = ['canvas', 'virtual-office']
 
 function PageRenderer() {
   const currentPage = useAppStore(s => s.currentPage)
@@ -43,6 +44,7 @@ function PageRenderer() {
     case 'forgot-password': return <ForgotPasswordPage />
     case 'dashboard': return <DashboardPage />
     case 'canvas': return <CanvasEditor />
+    case 'virtual-office': return <VirtualOfficePage />
     case 'execution-history': return <ExecutionHistoryPage />
     case 'execution-detail': return <ExecutionDetailPage />
     case 'approval-inbox': return <ApprovalInboxPage />

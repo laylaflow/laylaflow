@@ -48,7 +48,7 @@ export const WorkflowNodeSchema: z.ZodTypeAny = z.lazy(() => z.object({
     'gmail_send', 'router', 'iterator', 'aggregator', 'formula', 'mapper', 'human_approval', 'custom_connector',
   ]),
   position: z.object({ x: z.number().finite(), y: z.number().finite() }),
-  data: z.record(z.unknown()).default({}).refine((value) => JSON.stringify(value).length <= 200_000, { message: 'Node data exceeds 200 KB' }),
+  data: z.record(z.string(), z.unknown()).default({}).refine((value) => JSON.stringify(value).length <= 200_000, { message: 'Node data exceeds 200 KB' }),
 }))
 
 export const WorkflowEdgeSchema: z.ZodTypeAny = z.lazy(() => z.object({
@@ -92,7 +92,7 @@ export const UpdateWorkflowSchema = z.object({
 })
 
 export const ExecuteWorkflowSchema = z.object({
-  triggerData: z.record(z.unknown()).default({}).refine((value) => JSON.stringify(value).length <= 500_000, { message: 'Trigger data exceeds 500 KB' }),
+  triggerData: z.record(z.string(), z.unknown()).default({}).refine((value) => JSON.stringify(value).length <= 500_000, { message: 'Trigger data exceeds 500 KB' }),
   triggerType: z.enum(['manual', 'webhook', 'schedule', 'api']).default('manual'),
 })
 
@@ -103,7 +103,7 @@ export const CreateCredentialSchema = z.object({
   integrationId: z.string().min(1, 'Integration ID is required').max(100),
   name: z.string().min(1, 'Credential name is required').max(200),
   authType: z.enum(['oauth2', 'api_key', 'basic_auth', 'bearer_token']),
-  data: z.record(z.unknown()).refine((value) => JSON.stringify(value).length <= 64_000, { message: 'Credential data exceeds 64 KB' }).refine(
+  data: z.record(z.string(), z.unknown()).refine((value) => JSON.stringify(value).length <= 64_000, { message: 'Credential data exceeds 64 KB' }).refine(
     (val) => Object.keys(val).length > 0,
     { message: 'Credential data must not be empty' },
   ),
@@ -161,7 +161,7 @@ export const CreateKnowledgeBaseSchema = z.object({
 
 export const UpdateOrgSchema = z.object({
   name: z.string().min(1).max(200).optional(),
-  settings: z.record(z.unknown()).optional().refine((value) => JSON.stringify(value).length <= 64_000, { message: 'Organization settings exceed 64 KB' }),
+  settings: z.record(z.string(), z.unknown()).optional().refine((value) => JSON.stringify(value).length <= 64_000, { message: 'Organization settings exceed 64 KB' }),
 })
 
 export const InviteMemberSchema = z.object({
@@ -185,13 +185,13 @@ export const UpdateProfileSchema = z.object({
 export const ExecuteIntegrationSchema = z.object({
   credentialId: IdSchema,
   operation: z.string().min(1, 'Operation is required'),
-  input: z.record(z.unknown()).default({}),
+  input: z.record(z.string(), z.unknown()).default({}),
 })
 
 export const ExecuteCustomConnectorSchema = z.object({
   credentialId: IdSchema.optional(),
   operation: z.string().min(1, 'Operation is required').max(100),
-  input: z.record(z.unknown()).default({}).refine(value => JSON.stringify(value).length <= 256_000, { message: 'Connector input exceeds 256 KB' }),
+  input: z.record(z.string(), z.unknown()).default({}).refine(value => JSON.stringify(value).length <= 256_000, { message: 'Connector input exceeds 256 KB' }),
 })
 
 // ─── OAuth ─────────────────────────────────────────────────
@@ -210,7 +210,7 @@ export const CustomConnectorOperationSchema = z.object({
   name: NameSchema,
   method: z.enum(['GET','POST','PUT','PATCH','DELETE']),
   path: z.string().min(1).max(300).regex(/^\/[A-Za-z0-9_\-.:?=&{}\/]*$/).refine(value => !value.startsWith('//'), 'Operation path must not change the configured origin'),
-  inputSchema: z.record(z.string()).default({}),
+  inputSchema: z.record(z.string(), z.string()).default({}),
 })
 
 export const CreateCustomConnectorSchema = z.object({
@@ -233,14 +233,14 @@ export const UpdateScheduleSchema = CreateScheduleSchema.pick({ cron: true, time
 
 export const ResolveApprovalSchema = z.object({
   status: z.enum(['approved','rejected']),
-  responseData: z.record(z.unknown()).default({}),
+  responseData: z.record(z.string(), z.unknown()).default({}),
 })
 
 export const CreateContactSchema = z.object({
   name: z.string().max(200).default(''),
   email: z.string().email().max(320).optional().or(z.literal('')),
   phone: z.string().max(40).default(''),
-  metadata: z.record(z.unknown()).default({}),
+  metadata: z.record(z.string(), z.unknown()).default({}),
 })
 
 export const CreateConversationSchema = z.object({

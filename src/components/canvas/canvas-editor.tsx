@@ -15,6 +15,7 @@ import {
   type Edge,
   type EdgeChange,
   type Node,
+  type OnNodeDrag,
   BackgroundVariant,
   MarkerType,
   SelectionMode,
@@ -66,6 +67,7 @@ import {
 import { cn } from '@/lib/utils'
 import { formatDistanceToNow } from 'date-fns'
 import { api } from '@/lib/api-client'
+import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import type { WorkflowDefinition } from '@/lib/types'
 
 // Convert store WorkflowNode to React Flow Node
@@ -392,12 +394,27 @@ function CanvasArea() {
 
   const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
   const [edges, setEdges, onEdgesChange] = useEdgesState(workflowDefinition.edges.map(toFlowEdge))
+  const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
+  const applyRemoteNodePosition = useCallback((nodeId: string, position: { x: number; y: number }, committed: boolean) => {
+    setNodes(current => current.map(node => node.id === nodeId ? { ...node, position } : node))
+    if (committed) {
+      const current = useAppStore.getState().workflowDefinition
+      const updatedNodes = current.nodes.map(node => node.id === nodeId ? { ...node, position } : node)
+      useAppStore.setState({ workflowDefinition: { ...current, nodes: updatedNodes }, isDirty: true })
+    }
+  }, [setNodes])
+  const { broadcastWorkflowNodePosition } = useCanvasSocket({
+    officeId: selectedWorkflowId,
+    workflowId: selectedWorkflowId,
+    onDeskUpdate: () => {},
+    onWorkflowNodePosition: applyRemoteNodePosition,
+  })
   const undoStack = useRef<WorkflowDefinition[]>([])
   const redoStack = useRef<WorkflowDefinition[]>([])
   const previousDefinition = useRef(workflowDefinition)
   const restoringHistory = useRef(false)
   const clipboard = useRef<{ nodes: WorkflowNode[]; edges: WorkflowEdge[] } | null>(null)
-  const [, setHistoryRevision] = useState(0)
+  const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false, canPaste: false })
 
   useEffect(() => {
     if (previousDefinition.current !== workflowDefinition) {
@@ -408,7 +425,7 @@ function CanvasArea() {
       }
       previousDefinition.current = workflowDefinition
       restoringHistory.current = false
-      setHistoryRevision(value => value + 1)
+      setHistoryAvailability({ canUndo: undoStack.current.length > 0, canRedo: redoStack.current.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
     }
   }, [workflowDefinition])
 
@@ -417,7 +434,7 @@ function CanvasArea() {
     previousDefinition.current = definition
     useAppStore.getState().applyWorkflowDraft(structuredClone(definition))
     setSelectedNode(null)
-    setHistoryRevision(value => value + 1)
+    setHistoryAvailability({ canUndo: undoStack.current.length > 0, canRedo: redoStack.current.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
   }, [setSelectedNode])
 
   const undo = useCallback(() => {
@@ -444,7 +461,7 @@ function CanvasArea() {
       edges: structuredClone(definition.edges.filter(edge => selected.has(edge.source) && selected.has(edge.target))),
     }
     try { void navigator.clipboard.writeText(JSON.stringify(clipboard.current)) } catch { /* in-memory clipboard remains available */ }
-    setHistoryRevision(value => value + 1)
+    setHistoryAvailability({ canUndo: undoStack.current.length > 0, canRedo: redoStack.current.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
     toast.success(`${selectedIds.length} node${selectedIds.length === 1 ? '' : 's'} copied`)
   }, [nodes])
 
@@ -538,8 +555,15 @@ function CanvasArea() {
     }
   }, [onEdgesChange, removeEdge])
 
-  const onNodeDragStop = useCallback(
-    (_: React.MouseEvent, node: Node) => {
+  const onNodeDrag = useCallback<OnNodeDrag>(
+    (_event, node) => {
+      if (selectedWorkflowId) broadcastWorkflowNodePosition(selectedWorkflowId, node.id, node.position, false)
+    },
+    [selectedWorkflowId, broadcastWorkflowNodePosition]
+  )
+
+  const onNodeDragStop = useCallback<OnNodeDrag>(
+    (_, node) => {
       const store = useAppStore.getState()
       const updatedNodes = store.workflowDefinition.nodes.map(n =>
         n.id === node.id ? { ...n, position: node.position } : n
@@ -548,8 +572,9 @@ function CanvasArea() {
         workflowDefinition: { ...store.workflowDefinition, nodes: updatedNodes },
         isDirty: true,
       })
+      if (selectedWorkflowId) broadcastWorkflowNodePosition(selectedWorkflowId, node.id, node.position, true)
     },
-    []
+    [selectedWorkflowId, broadcastWorkflowNodePosition]
   )
 
   const onDragOver = useCallback((event: React.DragEvent) => {
@@ -590,11 +615,11 @@ function CanvasArea() {
   return (
     <div className="flex-1 h-full relative">
       <div className="absolute top-3 left-3 z-20 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={undoStack.current.length === 0} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={redoStack.current.length === 0} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Copy selected nodes (Ctrl/Cmd+C)" onClick={copySelection}><Copy className="mr-1 h-3.5 w-3.5" />Copy</Button>
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Paste copied nodes (Ctrl/Cmd+V)" disabled={!clipboard.current?.nodes.length} onClick={pasteSelection}><ClipboardPaste className="mr-1 h-3.5 w-3.5" />Paste</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Paste copied nodes (Ctrl/Cmd+V)" disabled={!historyAvailability.canPaste} onClick={pasteSelection}><ClipboardPaste className="mr-1 h-3.5 w-3.5" />Paste</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Automatically arrange workflow nodes" onClick={layout}><WandSparkles className="mr-1 h-3.5 w-3.5" />Auto-layout</Button>
       </div>
@@ -612,6 +637,7 @@ function CanvasArea() {
         onPaneClick={onPaneClick}
         onNodesDelete={onNodesDelete}
         onConnect={onConnect}
+        onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onDragOver={onDragOver}
         onDrop={onDrop}

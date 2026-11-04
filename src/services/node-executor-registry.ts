@@ -354,7 +354,7 @@ const slackMessageExecutor: NodeExecutor = {
     if (credentialSelected && (vault?.__integrationId !== 'slack' || vault?.__authType !== 'oauth2')) {
       return { output: {}, error: { message: 'Select a project Slack OAuth2 credential', code: 'INVALID_SLACK_CREDENTIAL', retryable: false }, durationMs: 0 }
     }
-    let botToken = credentialSelected ? String(vault?.bot_token || vault?.access_token || vault?.token || '') : (platformCredentialsAllowed() ? String(process.env.SLACK_BOT_TOKEN || '') : '')
+    const botToken = credentialSelected ? String(vault?.bot_token || vault?.access_token || vault?.token || '') : (platformCredentialsAllowed() ? String(process.env.SLACK_BOT_TOKEN || '') : '')
 
     if (!botToken) {
       return {
@@ -694,7 +694,7 @@ const aiAgentExecutor: NodeExecutor = {
 
     // Resolve API key from credential vault or context or env
     let apiKey = ''
-    let provider = String(node.data.provider || 'openai')
+    const provider = String(node.data.provider || 'openai')
     const model = normalizeAiModelId(provider, String(modelValue || defaultAiModelId(provider)))
     if (!(WORKFLOW_AI_PROVIDERS as readonly string[]).includes(provider)) return { output: {}, error: { message: 'Unsupported AI provider', code: 'UNSUPPORTED_AI_PROVIDER', retryable: false }, durationMs: 0 }
     // The model ID becomes part of the Gemini request path, so only plain model IDs are accepted.

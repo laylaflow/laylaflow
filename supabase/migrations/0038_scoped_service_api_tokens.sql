@@ -2,7 +2,7 @@
 -- plaintext is returned exactly once by the issuance endpoint.
 CREATE TABLE IF NOT EXISTS public.api_tokens (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  org_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  org_id text NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name text NOT NULL CHECK (char_length(name) BETWEEN 2 AND 80),
   token_prefix text NOT NULL,

@@ -306,7 +306,7 @@ class SafeEvaluator {
   private expression(): unknown  { return this.ternary() }
 
   private ternary(): unknown {
-    let result = this.logicalOr()
+    const result = this.logicalOr()
     if (this.matchPunct('?')) {
       const consequent = this.expression()
       this.expect('punct', ':')
