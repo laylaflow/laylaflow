@@ -27,7 +27,6 @@ function gmailSafeHeader(value: unknown, field: string): string {
 
 function gmailBase64Lines(value: string): string {
   return Buffer.from(value, 'utf8').toString('base64').replace(/.{1,76}/g, chunk => chunk + '\r\n').trimEnd()
-\r\n').trimEnd()
 }
 
 /** Build a UTF-8 MIME message and Gmail API base64url payload. */
