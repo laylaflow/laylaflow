@@ -66,6 +66,7 @@ import {
 import { cn } from '@/lib/utils'
 import { formatDistanceToNow } from 'date-fns'
 import { api } from '@/lib/api-client'
+import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import type { WorkflowDefinition } from '@/lib/types'
 
 // Convert store WorkflowNode to React Flow Node
@@ -392,6 +393,16 @@ function CanvasArea() {
 
   const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
   const [edges, setEdges, onEdgesChange] = useEdgesState(workflowDefinition.edges.map(toFlowEdge))
+  const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
+  const applyRemoteNodePosition = useCallback((nodeId: string, position: { x: number; y: number }) => {
+    setNodes(current => current.map(node => node.id === nodeId ? { ...node, position } : node))
+  }, [setNodes])
+  const { broadcastWorkflowNodePosition } = useCanvasSocket({
+    officeId: selectedWorkflowId,
+    workflowId: selectedWorkflowId,
+    onDeskUpdate: () => {},
+    onWorkflowNodePosition: applyRemoteNodePosition,
+  })
   const undoStack = useRef<WorkflowDefinition[]>([])
   const redoStack = useRef<WorkflowDefinition[]>([])
   const previousDefinition = useRef(workflowDefinition)
@@ -538,6 +549,13 @@ function CanvasArea() {
     }
   }, [onEdgesChange, removeEdge])
 
+  const onNodeDrag = useCallback(
+    (_event: React.MouseEvent | TouchEvent, node: Node) => {
+      if (selectedWorkflowId) broadcastWorkflowNodePosition(selectedWorkflowId, node.id, node.position)
+    },
+    [selectedWorkflowId, broadcastWorkflowNodePosition]
+  )
+
   const onNodeDragStop = useCallback(
     (_: React.MouseEvent, node: Node) => {
       const store = useAppStore.getState()
@@ -548,8 +566,9 @@ function CanvasArea() {
         workflowDefinition: { ...store.workflowDefinition, nodes: updatedNodes },
         isDirty: true,
       })
+      if (selectedWorkflowId) broadcastWorkflowNodePosition(selectedWorkflowId, node.id, node.position)
     },
-    []
+    [selectedWorkflowId, broadcastWorkflowNodePosition]
   )
 
   const onDragOver = useCallback((event: React.DragEvent) => {
@@ -612,6 +631,7 @@ function CanvasArea() {
         onPaneClick={onPaneClick}
         onNodesDelete={onNodesDelete}
         onConnect={onConnect}
+        onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onDragOver={onDragOver}
         onDrop={onDrop}
