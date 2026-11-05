@@ -93,7 +93,7 @@ export default function VirtualOfficePage() {
           <Building2 className="h-6 w-6 text-violet-300" />
           <div><h1 className="text-lg font-semibold">Virtual Office</h1><p className="text-xs text-slate-400">Shared team space · {desks.length} desks</p></div>
         </div>
-        <div className="flex items-center gap-3 text-xs text-slate-400">
+        <div data-testid="office-connection-status" className="flex items-center gap-3 text-xs text-slate-400">
           {connected ? <Wifi className="h-4 w-4 text-emerald-400" /> : <WifiOff className="h-4 w-4 text-amber-400" />}
           {connected ? `${presence.length + 1} connected` : 'Connecting…'}
           <button onClick={() => void refresh().catch(() => toast.error('Refresh failed'))} aria-label="Refresh office" className="rounded-lg border border-white/10 p-2"><RefreshCw className="h-4 w-4" /></button>
@@ -107,7 +107,7 @@ export default function VirtualOfficePage() {
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
           desks.length === 0 ? <p className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-slate-400">No active team members found.</p> :
-          <div className="relative grid min-h-[560px] gap-3 overflow-auto rounded-2xl border border-white/10 bg-slate-900/40 p-4"
+          <div data-testid="virtual-office-grid" className="relative grid min-h-[560px] gap-3 overflow-auto rounded-2xl border border-white/10 bg-slate-900/40 p-4"
             style={{ gridTemplateColumns: 'repeat(12,minmax(120px,1fr))', gridTemplateRows: `repeat(${rows},140px)` }}
             onDragOver={event => event.preventDefault()} onDrop={dropDesk} onPointerMove={moveCursor}>
             {desks.map(desk => {
