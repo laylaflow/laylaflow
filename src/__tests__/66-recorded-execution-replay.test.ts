@@ -32,7 +32,6 @@ describe('recorded execution replay inspection', () => {
     expect(engine).toContain('export async function replayExecution')
     expect(engine).toContain('replayOf: executionId')
   })
-})
 
   test('exposes retry lineage and makes interrupted provider outcomes explicit', () => {
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/route.ts'), 'utf8')

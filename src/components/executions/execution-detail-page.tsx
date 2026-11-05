@@ -847,7 +847,7 @@ export default function ExecutionDetailPage() {
                     <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
                       <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Why this step was skipped</p>
                       <p className="mt-1 text-slate-800">{replayNode.error.message || replayNode.error.code || 'This node was not selected for execution.'}</p>
-                      {replayNode.error.sourceNodeId && <p className="mt-1 text-xs text-slate-500">Upstream node: {String(replayNode.error.sourceNodeId)}</p>}
+                      {Boolean(replayNode.error.sourceNodeId) && <p className="mt-1 text-xs text-slate-500">Upstream node: {String(replayNode.error.sourceNodeId)}</p>}
                       {replayNode.error.selectedBranch !== undefined && <p className="mt-1 text-xs text-slate-500">Selected branch: {String(replayNode.error.selectedBranch || '(none)')} · Skipped handle: {String(replayNode.error.skippedHandle ?? '(default)')}</p>}
                     </div>
                   )}
