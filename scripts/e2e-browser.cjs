@@ -10,6 +10,15 @@ if (!baseUrl || !primaryEmail || !primaryPassword || !secondaryEmail || !seconda
   throw new Error('Browser E2E requires E2E_BASE_URL and both staging user credentials')
 }
 
+async function waitForCount(locator, expected, timeoutMs, description) {
+  const started = Date.now()
+  while (Date.now() - started < timeoutMs) {
+    if (await locator.count() === expected) return
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  throw new Error(`Timed out waiting for ${description}`)
+}
+
 async function signInAndOpenOffice(page, email, password) {
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
   await page.locator('#email').waitFor({ state: 'visible', timeout: 30000 })
@@ -43,15 +52,9 @@ async function main() {
     await pageB.getByText('2 connected', { exact: true }).waitFor({ state: 'visible', timeout: 20000 })
 
     await pageB.getByRole('button', { name: 'Set Busy', exact: true }).click()
-    await pageA.waitForFunction(() => {
-      const statuses = [...document.querySelectorAll('[data-testid="office-member-status"]')].map(element => element.textContent || '')
-      return statuses.filter(value => /· busy$/.test(value)).length === 1
-    }, null, { timeout: 15000 })
+    await waitForCount(pageA.getByTestId('office-member-status').filter({ hasText: /· busy$/ }), 1, 15000, 'second member busy presence in the first browser')
     await pageB.getByRole('button', { name: 'Set Online', exact: true }).click()
-    await pageA.waitForFunction(() => {
-      const statuses = [...document.querySelectorAll('[data-testid="office-member-status"]')].map(element => element.textContent || '')
-      return statuses.length >= 2 && statuses.every(value => /· online$/.test(value))
-    }, null, { timeout: 15000 })
+    await waitForCount(pageA.getByTestId('office-member-status').filter({ hasText: /· online$/ }), 2, 15000, 'both members online presence in the first browser')
 
     if (pageErrors.length) throw new Error(`Browser runtime errors: ${pageErrors.join('; ')}`)
     console.log('Browser E2E passed: two authenticated users joined the same office and observed live presence status changes.')
