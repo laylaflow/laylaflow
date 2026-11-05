@@ -108,7 +108,7 @@ export interface NodeExecution {
   status: NodeExecutionStatus
   input: Record<string, unknown>
   output: Record<string, unknown>
-  error: { message: string; code?: string; stack?: string; retryable?: boolean } | null
+  error: { message: string; code?: string; stack?: string; retryable?: boolean; [key: string]: unknown } | null
   startedAt: string | null
   finishedAt: string | null
   durationMs: number | null
