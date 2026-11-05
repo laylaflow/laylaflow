@@ -3,7 +3,7 @@
 **Repository:** `jyinka66/flowpilot-automation`  
 **Working branch:** `main` (direct commits only)  
 **Status date:** 2026-11-05  
-**Current main:** `5cc8372e6a3f9b5c616899bd96f1a5678ab41285`
+**Current main before this documentation correction:** `2567ba818ee974a28cd269edfe55b274e74003df`
 
 This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested FlowPilot AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
 
@@ -35,14 +35,14 @@ This is the master remaining-work register. It distinguishes implemented foundat
 ### Remaining implementation and verification
 - [ ] Reconfirm replay behavior across branch decisions, skipped steps, failed nodes, retries, and interrupted workers; ensure inspection never replays external side effects.
 - [ ] Verify subworkflow depth propagation and queue routing under nested execution, concurrency, failure, and recovery.
-- [ ] Complete authenticated two-user browser E2E on a real staging deployment, including Virtual Office presence/broadcast and persisted cross-user changes.
-- [ ] Complete staging production smoke: auth/session, health, API, worker, Redis/queue, workflow trigger and execution, integration callback, and failure responses.
+- [ ] Complete authenticated two-user browser E2E using a locally hosted or disposable test deployment, including Virtual Office presence/broadcast and persisted cross-user changes.
+- [ ] Complete production-like smoke tests against a local/disposable deployment: auth/session, health, API, worker, Redis/queue, workflow trigger and execution, integration callback, and failure responses.
 - [ ] Provision or restore dedicated staging Supabase; connect a staging Vercel deployment; configure staging-only environment variables and protected deployment environment.
-- [ ] Apply migrations to staging only after explicit approval; verify migration ledger, schema, RLS, grants, triggers, and application compatibility.
-- [ ] Verify all AI provider execution paths at runtime: Agent Playground/ReAct, RAG embedding and completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, metered integrations, and custom connector AI paths.
+- [ ] After all five phases, apply the prepared migrations to the newly created Supabase project and verify migration ledger, schema, RLS, grants, triggers, and application compatibility.
+- [ ] Verify all AI provider execution paths with local/instrumented provider transports and test credentials where available: Agent Playground/ReAct, RAG embedding and completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, metered integrations, and custom connector AI paths.
 - [ ] For each AI path, prove budget reservation happens before outbound provider calls and finalization records actual usage/request IDs for success, provider error, timeout, cancellation, and unknown outcome. Prove missing organization context fails closed.
 - [ ] Reconcile representative real provider invoice exports at request level; validate provider billing tiers, credits/refunds, fees/taxes, negotiated rates, duplicate imports, missing IDs, ambiguous IDs, and unallocated charges. Never infer actual invoice charges from standard-rate estimates.
-- [ ] Verify health monitoring schedule, alert delivery, recovery notifications, and alert payload redaction.
+- [ ] Verify health monitoring schedule, alert delivery, recovery notifications, and alert payload redaction in a controlled test environment.
 - [ ] Publish Phase 1 completion report with staging deployment ID, migration evidence, browser artifacts, provider reconciliation totals, and CI links.
 
 **Exit gate:** all above checks pass on the same release candidate. Until then, Phase 2 is blocked.
@@ -137,10 +137,10 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ## Current blockers requiring external setup or approval
 
-1. **Staging database:** restore was requested for pre-launch Supabase project `ikugfclxahxvjduowjbo`; API returned success but latest status remained `COMING_UP`. Wait for `ACTIVE`, verify migration history/schema, then apply migrations only to this non-production target. No migration has been applied.
-2. **Staging application:** no Git-linked FlowPilot Vercel project was found in the connected Vercel team. A staging project and environment configuration are required.
+1. **Supabase account/project:** not created yet by design. The user will create a Supabase account/project only after all five development phases are complete. Do not restore, provision, connect, or apply migrations to any Supabase project during the phases. No migration has been applied.
+2. **Deployment environment:** no staging deployment exists. Use local/disposable infrastructure for development verification; create deployment infrastructure after all five phases unless the user explicitly changes this sequence.
 3. **Authenticated E2E secrets:** configure `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_SECOND_EMAIL`, `E2E_SECOND_PASSWORD`, `E2E_SUPABASE_URL`, and `E2E_SUPABASE_ANON_KEY` as GitHub Actions secrets.
-4. **Monitoring secrets:** configure `APP_HEALTH_URL` and `ALERT_WEBHOOK_URL`.
+4. **Monitoring secrets:** configure `APP_HEALTH_URL` and `ALERT_WEBHOOK_URL` for controlled test monitoring; production monitoring follows infrastructure setup.
 5. **Provider invoice fixtures/accounts:** provide sanitized representative provider invoice exports through a secure project workflow; do not paste API keys or billing credentials into chat.
 
 ## Current verification snapshot
@@ -153,7 +153,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 | CI run #120 production smoke | Skipped — staging secrets/deployment absent |
 | CI run #120 authenticated multi-user browser E2E | Skipped — staging secrets/deployment absent |
 | CI run #120 release-readiness | Skipped |
-| Staging migration | Not run |
+| Supabase project/account | Not created by design until all five phases finish |
 | Real provider invoice reconciliation | Not yet verified |
-| Phase 1 | Open |
+| Phase 1 | Open; local/disposable verification and local authenticated E2E remain required; hosted Supabase is deferred |
 | Phase 2–5 | Not started; blocked by phase sequence |

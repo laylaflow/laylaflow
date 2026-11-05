@@ -6,12 +6,12 @@ This runbook separates automated checks from checks that require real staging in
 
 The CI workflow runs production contract verification, lint, TypeScript, focused AI accounting/request/retry tests, the full Bun test suite, production build, and a disposable Supabase database reset with every migration plus SQL concurrency/recovery assertions.
 
-The deployed E2E gate is separate from disposable database tests. Configure these GitHub Actions repository secrets before expecting a deployed E2E pass:
+The browser E2E gate is separate from disposable database tests. Until all five development phases are complete, run E2E against a local/disposable deployment. Do not create a Supabase account/project or configure hosted staging credentials during the phases. Hosted deployment secrets are a post-phase setup task.
 
 - `E2E_BASE_URL`: HTTPS URL of the staging application.
 - `E2E_EMAIL` and `E2E_PASSWORD`: primary staging owner/admin account.
 - `E2E_SECOND_EMAIL` and `E2E_SECOND_PASSWORD`: a second active member of the same staging organization.
-- `E2E_SUPABASE_URL` and `E2E_SUPABASE_ANON_KEY`: the same staging Supabase project used by the app.
+- `E2E_SUPABASE_URL` and `E2E_SUPABASE_ANON_KEY`: only needed after the user creates the FlowPilot Supabase project following completion of all five phases.
 
 The E2E run creates a temporary workflow, executes it, checks duplicate idempotency-key convergence and payload-conflict rejection, authenticates both members, verifies private Realtime presence and the same `desk-updated` broadcast used by the application, verifies cross-user persisted desk updates, and restores the second member's original desk position. The separate Playwright browser run signs in as both users in isolated browser contexts, opens the actual Virtual Office UI in both sessions, waits for both Realtime subscriptions, changes the second user's presence to busy and back to online, and asserts that the first browser renders both live status transitions.
 
@@ -62,29 +62,19 @@ The Production monitoring workflow probes health every five minutes. It alerts w
 
 Remaining monitoring verification: configure both secrets, execute a deliberate unhealthy probe in a safe staging window, verify alert delivery and recovery/noise behavior, and confirm the workflow is running on its schedule.
 
-## Staging deployment and migrations
+## Post-phase Supabase and deployment setup
 
-### Current bootstrap state (2026-11-05)
+No FlowPilot Supabase account/project has been created. The user explicitly requires all five development phases to be completed before creating the Supabase account/project. Do not restore, provision, connect, migrate, or use a remote Supabase project during Phases 1–5. The earlier connected Supabase project was not authorized as FlowPilot infrastructure and must not be treated as staging or production. No remote migrations have been applied as part of FlowPilot development.
 
-- Supabase restore API returned success for project `ikugfclxahxvjduowjbo`; latest status was `COMING_UP`, not yet `ACTIVE`.
-- Project API URL is configured as `https://ikugfclxahxvjduowjbo.supabase.co`; a publishable/legacy anon key is available from Supabase. No server-side service-role key was retrieved or exposed.
-- Supabase migration-history API returned an empty list. No remote migration has been applied.
-- Vercel team `bamigboye-s-projects` is on Hobby and currently has no linked Git project for this repository.
-- User confirmed this Supabase project is not yet live. Treat it as pre-launch staging/development only; never repurpose it as production without a separate explicit decision.
-
-
-
-The FlowPilot Supabase project (`ikugfclxahxvjduowjbo`, `eu-west-1`) was confirmed as pre-launch/non-production by the user. A restore request succeeded, but the project still reported `COMING_UP` at the latest status check. The migration-history endpoint currently returns an empty list; no migrations have been applied. The connected Vercel Hobby team still has no Git-linked FlowPilot project. No staging deployment or linked migration verification can therefore be claimed.
-
-Required sequence:
-1. Restore of the existing pre-launch FlowPilot Supabase project was requested and accepted by the Supabase API; wait until project status is `ACTIVE` before database operations. Confirm the project is the intended non-production target. No migrations have been applied.
-2. Connect a dedicated staging Vercel project to this repository and configure staging-only environment variables.
-3. Configure a protected GitHub Actions `staging` environment and the staging Supabase/Vercel credentials. Do not put service-role credentials in browser variables.
-4. Create two staging users in the same organization with distinct roles and verify membership/authorization.
-5. Review pending migrations, take/verify a staging backup, run a migration dry-run, then apply migrations to staging only after explicit authorization.
-6. Verify the migration ledger/schema state and application compatibility on the exact tested commit.
-7. Run production smoke, authenticated multi-user browser E2E, real workflow execution, idempotency, retry/recovery, provider budget, and invoice reconciliation tests.
-8. Verify monitoring and alert delivery; retain deployment, migration, test, and reconciliation evidence.
+Required sequence after all five phases are complete:
+1. User creates the FlowPilot Supabase account/project.
+2. Verify the project identity and region, configure secrets securely, and prepare a backup/restore strategy.
+3. Review all accumulated migrations in order; run a dry-run against a fresh disposable database and inspect destructive operations.
+4. Apply migrations to the newly created project only with explicit user authorization.
+5. Verify migration ledger, schema, RLS, grants, triggers, RPCs, and application compatibility.
+6. Configure the hosted application and worker deployment with required server-side secrets and queue infrastructure.
+7. Create two test users and run authenticated multi-user E2E, production smoke, real workflow/retry/recovery, provider budget, invoice reconciliation, and monitoring checks.
+8. Retain deployment, migration, test, and reconciliation evidence.
 
 No production/live Supabase migration is performed by this runbook or by normal main-branch CI.
 
@@ -93,10 +83,10 @@ No production/live Supabase migration is performed by this runbook or by normal 
 - [x] Main-branch quality CI passes on commit `5cc8372e6a3f9b5c616899bd96f1a5678ab41285`.
 - [x] Disposable Supabase migrations and SQL integration tests pass on that commit.
 - [x] Invoice duplicate, credit, exact-match, missing-ID, and ambiguous-ID SQL cases are covered.
-- [ ] Provision/restore and configure dedicated staging infrastructure.
-- [ ] Configure the seven authenticated E2E secrets and two real staging users.
-- [ ] Apply and verify migrations in staging after authorization.
-- [ ] Production smoke passes against the deployed staging application.
+- [ ] Complete all five development phases before creating a Supabase account/project or hosted deployment.
+- [ ] Complete authenticated two-user E2E against local/disposable infrastructure during development; configure hosted E2E secrets only after all phases and Supabase setup.
+- [ ] After all phases, apply and verify migrations in the newly created Supabase project after explicit authorization.
+- [ ] Production smoke passes after the post-phase hosted deployment is configured.
 - [ ] Authenticated two-user browser E2E passes.
 - [ ] Real workflow collaboration, duplicate events, retries, interruptions, and recovery pass in staging.
 - [ ] Every AI provider path is verified against shared budget reservation/finalization at runtime.

@@ -26,13 +26,13 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md) for the complet
 
 ## Phase 1 — Completed implementation foundations
 
-### Staging bootstrap update (2026-11-05)
+### Infrastructure sequencing correction (2026-11-05)
 
-- User clarified that FlowPilot's Supabase project is not yet live and is a pre-launch environment.
-- Restore requested for project `ikugfclxahxvjduowjbo`; Supabase API returned success. Latest status check: `COMING_UP` (initialization in progress).
-- Migration history currently reports zero applied migrations. No migration was applied in this session.
-- Supabase project URL is available; only publishable/anon key retrieval is supported by the connected tool. Service-role credentials must be configured securely by the owner, never pasted into chat.
-- Vercel team is Hobby and has no linked FlowPilot Git project yet. A deployment still needs required server environment values and queue infrastructure.
+- User clarified that no Supabase account has been created for FlowPilot and that they intend to create one only after all five development phases are complete.
+- Do not restore, provision, connect, migrate, or use any remote Supabase project during Phases 1–5.
+- The previously connected Supabase project is not FlowPilot infrastructure and must not be described as its staging or production database.
+- Continue using local/disposable Supabase for migration and SQL integration tests; retain migration files for post-phase provisioning.
+- Hosted deployment, hosted secrets, and remote migration verification are deferred until all five phases are complete and the user creates the account/project.
 
 
 - Execution replay/step inspection and persisted checkpoints are implemented; end-to-end staging behavior remains to be proven.
