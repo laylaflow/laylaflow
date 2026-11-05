@@ -15,7 +15,7 @@ The deployed E2E gate is separate from disposable database tests. Configure thes
 
 The E2E run creates a temporary workflow, executes it, checks duplicate idempotency-key convergence and payload-conflict rejection, authenticates both members, verifies private Realtime presence and the same `desk-updated` broadcast used by the application, verifies cross-user persisted desk updates, and restores the second member's original desk position. It deletes the temporary workflow and any temporary project it created.
 
-The release-readiness workflow-dispatch input and version-tag release gate require all seven E2E secrets. A missing secret must not be interpreted as a passed deployed E2E test.
+The release-readiness workflow-dispatch input and version-tag release gate require all seven E2E secrets. A missing secret must not be interpreted as a passed deployed E2E test. The separate Playwright browser run signs in as both users in isolated browser contexts, opens the actual Virtual Office UI in both sessions, waits for both Realtime subscriptions, changes the second user's presence to busy and back to online, and asserts that the first browser renders both live status transitions. Chromium is installed only when the staging E2E secrets are present.
 
 ## Production health monitoring
 
