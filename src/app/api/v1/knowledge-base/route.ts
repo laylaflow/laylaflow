@@ -91,6 +91,7 @@ const handlers = createHandlers({
         inputTokens: ingestion.usageTokens,
         outputTokens: 0,
         usageReported: ingestion.usageReported,
+        providerRequestIds: ingestion.providerRequestIds,
       })
       budgetFinalized = true
       log.info({ projectId, source, chunks: ingestion.rows.length, usageReported: ingestion.usageReported }, 'Knowledge base document ingested')

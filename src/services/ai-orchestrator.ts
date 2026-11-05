@@ -437,7 +437,7 @@ export async function runRAGPipeline(params: {
   return {
     answer: response.content,
     sources,
-    totalTokens: { ...response.usage, embeddingTokens: embedding.usageTokens, embeddingModel },
+    totalTokens: { ...response.usage, providerRequestIds: [...new Set([...embedding.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100), embeddingTokens: embedding.usageTokens, embeddingModel },
     durationMs: Date.now() - start,
   }
 }

@@ -35,7 +35,7 @@ async function readBoundedJson(response: Response): Promise<Record<string, unkno
   return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>
 }
 
-export async function embedTextWithUsage(text: string, config: LLMConfig): Promise<{ embedding: number[]; usageTokens: number | null }> {
+export async function embedTextWithUsage(text: string, config: LLMConfig): Promise<{ embedding: number[]; usageTokens: number | null; providerRequestIds: string[] }> {
   const provider = config.provider
 
   if (provider === 'openai') {
@@ -57,7 +57,8 @@ export async function embedTextWithUsage(text: string, config: LLMConfig): Promi
     const usage = data.usage && typeof data.usage === 'object' ? data.usage as Record<string, unknown> : {}
     const rawTokens = Number(usage.total_tokens ?? usage.prompt_tokens)
     const usageTokens = Number.isSafeInteger(rawTokens) && rawTokens >= 0 ? rawTokens : null
-    return { embedding: (item?.embedding as number[]) || [], usageTokens }
+    const requestIds = [data.id, response.headers.get('x-request-id'), response.headers.get('request-id')].filter((value): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(value))
+    return { embedding: (item?.embedding as number[]) || [], usageTokens, providerRequestIds: [...new Set(requestIds)].slice(0, 5) }
   }
 
   throw new Error(`Embeddings are not supported for provider: ${provider}`)

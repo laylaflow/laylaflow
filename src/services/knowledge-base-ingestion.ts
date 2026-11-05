@@ -27,7 +27,7 @@ export async function ingestKnowledgeBaseDocument(params: {
   source: string
   sourcePath: string
   content: string
-}): Promise<{ rows: Record<string, unknown>[]; usageTokens: number | null; usageReported: boolean; model: string }> {
+}): Promise<{ rows: Record<string, unknown>[]; usageTokens: number | null; usageReported: boolean; model: string; providerRequestIds: string[] }> {
   if (params.content.length > MAX_DOCUMENT_CHARS) {
     throw new Error(`Document exceeds the ${MAX_DOCUMENT_CHARS.toLocaleString()} character limit`)
   }
@@ -44,6 +44,7 @@ export async function ingestKnowledgeBaseDocument(params: {
   const embeddings: number[][] = []
   let usageTokens = 0
   let usageReported = true
+  const providerRequestIds: string[] = []
   for (const chunk of chunks) {
     const embeddingResult = await embedTextWithUsage(chunk, {
       provider: 'openai',
@@ -55,6 +56,7 @@ export async function ingestKnowledgeBaseDocument(params: {
     const embedding = embeddingResult.embedding
     if (embeddingResult.usageTokens === null) usageReported = false
     else usageTokens += embeddingResult.usageTokens
+    providerRequestIds.push(...embeddingResult.providerRequestIds)
     if (embedding.length !== 1536) {
       throw new Error('Embedding provider returned an invalid vector dimension')
     }
@@ -89,5 +91,5 @@ export async function ingestKnowledgeBaseDocument(params: {
     throw new Error('Failed to persist knowledge-base document')
   }
 
-  return { rows: data as Record<string, unknown>[], usageTokens: usageReported ? usageTokens : null, usageReported, model }
+  return { rows: data as Record<string, unknown>[], usageTokens: usageReported ? usageTokens : null, usageReported, model, providerRequestIds: [...new Set(providerRequestIds)].slice(0, 100) }
 }
