@@ -8,6 +8,7 @@ declare
   v_project text := 'test-recovery-project-' || v_suffix;
   v_workflow text := 'test-recovery-workflow-' || v_suffix;
   v_safe_exec text := 'test-recovery-safe-' || v_suffix;
+  v_skip_node_exec text := 'test-recovery-skip-' || v_suffix;
   v_begin_exec text := 'test-recovery-begin-' || v_suffix;
   v_ambiguous_exec text := 'test-recovery-ambiguous-' || v_suffix;
   v_worker uuid := gen_random_uuid();
@@ -75,6 +76,39 @@ begin
   select context into v_saved_context from public.executions where id = v_safe_exec;
   if v_saved_context->>'value' <> '7' or v_saved_context->'condition-1'->>'branch' <> 'true' then
     raise exception 'safe recovery must preserve the execution context checkpoint: %', v_saved_context;
+  end if;
+
+  -- A skipped branch checkpoint must persist the exact routing explanation
+  -- atomically and reject a worker that does not own the recovered lease.
+  if not public.checkpoint_node_skipped(
+    v_safe_exec, v_skip_node_exec, 'branch-false-node', 'http_request',
+    v_safe_recovery_worker,
+    jsonb_build_object(
+      'code', 'BRANCH_NOT_SELECTED',
+      'sourceNodeId', 'condition-1',
+      'selectedBranch', 'true',
+      'skippedHandle', 'false',
+      'message', 'Branch false was not selected by condition-1.'
+    )
+  ) then
+    raise exception 'current worker must persist an explainable skipped checkpoint';
+  end if;
+  select error into v_error from public.node_executions
+  where id = v_skip_node_exec and execution_id = v_safe_exec;
+  if v_error->>'code' <> 'BRANCH_NOT_SELECTED'
+     or v_error->>'sourceNodeId' <> 'condition-1'
+     or v_error->>'selectedBranch' <> 'true'
+     or v_error->>'skippedHandle' <> 'false' then
+    raise exception 'skipped checkpoint did not retain its branch explanation: %', v_error;
+  end if;
+  if public.checkpoint_node_skipped(
+    v_safe_exec, 'wrong-worker-skip-' || v_suffix, 'forged-skip', 'http_request',
+    v_wrong_worker, '{"code":"BRANCH_NOT_SELECTED"}'::jsonb
+  ) then
+    raise exception 'a worker without the current lease must not persist a skipped checkpoint';
+  end if;
+  if exists (select 1 from public.node_executions where execution_id = v_safe_exec and node_id = 'forged-skip') then
+    raise exception 'wrong worker must not leave a skipped checkpoint behind';
   end if;
 
   -- A node left running has an ambiguous provider outcome and must fail atomically.
