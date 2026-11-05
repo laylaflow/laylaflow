@@ -416,30 +416,47 @@ function CanvasArea() {
   const historyWorkflowId = useRef(selectedWorkflowId)
   const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false, canPaste: false })
 
-  // Undo/redo and the in-memory clipboard belong to one workflow only. Switching
-  // workflows must never make an edit in the new workflow undo an old workflow.
+  // Subscribe to the external workflow store so history changes are recorded
+  // at the source of truth. State updates happen in the subscription callback,
+  // not synchronously inside an effect.
   useEffect(() => {
-    if (historyWorkflowId.current !== selectedWorkflowId) {
-      historyWorkflowId.current = selectedWorkflowId
-      undoStack.current = []
-      redoStack.current = []
-      clipboard.current = null
-      previousDefinition.current = workflowDefinition
-      restoringHistory.current = false
-      setHistoryAvailability({ canUndo: false, canRedo: false, canPaste: false })
-      return
-    }
-    if (previousDefinition.current !== workflowDefinition) {
+    let awaitingWorkflowSwitchDefinition = false
+    const unsubscribe = useAppStore.subscribe((state, previousState) => {
+      if (historyWorkflowId.current !== state.selectedWorkflowId) {
+        historyWorkflowId.current = state.selectedWorkflowId
+        undoStack.current = []
+        redoStack.current = []
+        clipboard.current = null
+        previousDefinition.current = state.workflowDefinition
+        awaitingWorkflowSwitchDefinition = state.workflowDefinition === previousState.workflowDefinition
+        restoringHistory.current = false
+        setHistoryAvailability({ canUndo: false, canRedo: false, canPaste: false })
+        return
+      }
+      if (state.workflowDefinition === previousDefinition.current) return
+      if (awaitingWorkflowSwitchDefinition) {
+        // Some workflow selectors update the ID and definition in separate
+        // store writes. Treat the first definition write as the new baseline.
+        awaitingWorkflowSwitchDefinition = false
+        previousDefinition.current = state.workflowDefinition
+        setHistoryAvailability({ canUndo: false, canRedo: false, canPaste: false })
+        return
+      }
       if (!restoringHistory.current) {
         undoStack.current.push(structuredClone(previousDefinition.current))
         if (undoStack.current.length > MAX_CANVAS_HISTORY) undoStack.current.shift()
         redoStack.current = []
       }
-      previousDefinition.current = workflowDefinition
+      previousDefinition.current = state.workflowDefinition
       restoringHistory.current = false
-      setHistoryAvailability({ canUndo: undoStack.current.length > 0, canRedo: redoStack.current.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
-    }
-  }, [workflowDefinition, selectedWorkflowId])
+      setHistoryAvailability({
+        canUndo: undoStack.current.length > 0,
+        canRedo: redoStack.current.length > 0,
+        canPaste: Boolean(clipboard.current?.nodes.length),
+      })
+    })
+    return unsubscribe
+  }, [])
 
   const restoreDefinition = useCallback((definition: WorkflowDefinition) => {
     restoringHistory.current = true
