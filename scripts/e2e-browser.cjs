@@ -43,9 +43,15 @@ async function main() {
     await pageB.getByText('2 connected', { exact: true }).waitFor({ state: 'visible', timeout: 20000 })
 
     await pageB.getByRole('button', { name: 'Set Busy', exact: true }).click()
-    await pageA.getByText(/· busy$/).first().waitFor({ state: 'visible', timeout: 15000 })
+    await pageA.waitForFunction(() => {
+      const statuses = [...document.querySelectorAll('[data-testid="office-member-status"]')].map(element => element.textContent || '')
+      return statuses.filter(value => /· busy$/.test(value)).length === 1
+    }, { timeout: 15000 })
     await pageB.getByRole('button', { name: 'Set Online', exact: true }).click()
-    await pageA.getByText(/· online$/).first().waitFor({ state: 'visible', timeout: 15000 })
+    await pageA.waitForFunction(() => {
+      const statuses = [...document.querySelectorAll('[data-testid="office-member-status"]')].map(element => element.textContent || '')
+      return statuses.length >= 2 && statuses.every(value => /· online$/.test(value))
+    }, { timeout: 15000 })
 
     if (pageErrors.length) throw new Error(`Browser runtime errors: ${pageErrors.join('; ')}`)
     console.log('Browser E2E passed: two authenticated users joined the same office and observed live presence status changes.')

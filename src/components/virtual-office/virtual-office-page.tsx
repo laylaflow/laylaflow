@@ -120,7 +120,7 @@ export default function VirtualOfficePage() {
                 style={{ gridColumnStart: desk.positionX + 1, gridRowStart: desk.positionY + 1 }}>
                 <div className="flex items-center gap-2">
                   <div className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-700 text-xs font-bold">{desk.memberName.split(/\s+/).map(part => part[0]).join('').slice(0,2).toUpperCase()}</div>
-                  <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{desk.memberName}</p><p className="text-[10px] capitalize text-slate-500">{desk.role} · {member?.status || (self ? status : 'offline')}</p></div>
+                  <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{desk.memberName}</p><p data-testid="office-member-status" className="text-[10px] capitalize text-slate-500">{desk.role} · {member?.status || (self ? status : 'offline')}</p></div>
                   {saving === desk.id && <Loader2 className="h-3 w-3 animate-spin" />}
                 </div>
                 <label className="mb-1 mt-3 text-[10px] text-slate-500">Assigned workflow</label>
