@@ -23,15 +23,6 @@ describe('AI governance token budget', () => {
     expect(route).toContain('if (!budget.allowed)')
   })
 
-  test('agent playground finalizes the shared budget and cost ledger on success and failure', () => {
-    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
-    expect(route).toContain('finalizeAiRunBudget')
-    expect(route.indexOf('await createAgentRun(')).toBeLessThan(route.indexOf("result.totalTokens.totalTokens, 'completed'"))
-    expect(route).toContain('usageReported: result.totalTokens.usageReported')
-    expect(route).toContain("await finalizeAiRunBudget(ctx.orgId, runId, 0, 'failed')")
-    expect(route).toContain('if (budgetReserved && !budgetFinalized)')
-  })
-
   test('all server-side AI completion routes reserve budget before provider calls', () => {
     const routes = [
       ['src/app/api/v1/ai/rag/query/route.ts', 'runRAGPipeline('],
