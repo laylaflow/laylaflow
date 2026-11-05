@@ -14,6 +14,9 @@
 
 - `src/services/execution-engine.ts`
 - `src/components/executions/execution-detail-page.tsx`
+- `src/app/api/v1/executions/[id]/route.ts`
+- `src/lib/store.ts`
+- `src/lib/types.ts`
 - `supabase/migrations/0054_explainable_execution_checkpoints.sql`
 - `src/__tests__/66-recorded-execution-replay.test.ts`
 

@@ -625,7 +625,7 @@ export default function ExecutionDetailPage() {
                 <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                   <span className="text-slate-600">{execution.triggeredBy === 'retry' ? 'Retry of' : 'Replay of'}</span>
                   <code className="font-mono text-xs text-slate-800">{execution.replayOf}</code>
-                  <Button size="sm" variant="outline" onClick={() => { selectExecution(execution.replayOf!); void Promise.all([fetchExecutionById(execution.replayOf!), fetchNodeExecutions(execution.replayOf!)]) }}>View source run</Button>
+                  <Button size="sm" variant="outline" onClick={() => { const sourceExecutionId = execution.replayOf; if (!sourceExecutionId) return; selectExecution(sourceExecutionId); void Promise.all([fetchExecutionById(sourceExecutionId), fetchNodeExecutions(sourceExecutionId)]) }}>View source run</Button>
                 </div>
               )}
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
