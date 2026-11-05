@@ -91,11 +91,18 @@ describe('ai_agent node with provider gemini', () => {
   it('reports usage with thinking tokens as output and feeds budget and cost accounting', async () => {
     reply.body = { candidates: [{ content: { parts: [{ text: 'ok' }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 4, thoughtsTokenCount: 6 } }
     const r = await run({})
-    expect(r.output.usage).toEqual({ promptTokens: 10, completionTokens: 10, totalTokens: 20, usageReported: true })
+    expect(r.output.usage).toEqual({ promptTokens: 10, completionTokens: 10, totalTokens: 20, usageReported: true, providerRequestIds: [] })
     expect(reportedWorkflowAiUsageTokens(r.output, 999)).toBe(20)
     const d = extractAiUsageDetails(r.output)
     expect(d.inputTokens).toBe(10)
     expect(d.outputTokens).toBe(10)
+  })
+
+  it('captures the provider request ID for budget and invoice attribution', async () => {
+    reply.body = { id: 'gemini-request-123', candidates: [{ content: { parts: [{ text: 'ok' }] } }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } }
+    const r = await run({})
+    expect(r.output.usage).toMatchObject({ providerRequestIds: ['gemini-request-123'] })
+    expect(extractAiUsageDetails(r.output).providerRequestIds).toEqual(['gemini-request-123'])
   })
 
   it('charges the full reservation when usage is missing', async () => {
