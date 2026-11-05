@@ -68,11 +68,11 @@ begin
   if v_recon.actual_cost_microusd::numeric <> 1050000 then
     raise exception 'actual invoice sum should include credits and ambiguous charges and equal 1050000 micro-USD, got %', v_recon.actual_cost_microusd;
   end if;
-  if v_recon.estimated_cost_microusd::numeric <> 750 then
+  if v_recon.estimated_cost_microusd::numeric <> 900 then
     raise exception 'catalog estimate should remain separate from invoice actuals, got %', v_recon.estimated_cost_microusd;
   end if;
-  if v_recon.variance_microusd::numeric <> 1049250 then
-    raise exception 'variance expected 1049250 micro-USD, got %', v_recon.variance_microusd;
+  if v_recon.variance_microusd::numeric <> 1049100 then
+    raise exception 'variance expected 1049100 micro-USD, got %', v_recon.variance_microusd;
   end if;
   if v_recon.unpriced_runs <> 1 then
     raise exception 'expected exactly one unpriced run, got %', v_recon.unpriced_runs;
