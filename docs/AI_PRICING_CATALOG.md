@@ -1,7 +1,7 @@
 # FlowPilot AI pricing catalog
 
-- **Catalog version:** `flowpilot-usd-standard-2026-10-29-v2`
-- **Reviewed:** 2026-10-29
+- **Catalog version:** `flowpilot-usd-standard-2026-11-04-v3`
+- **Reviewed:** 2026-11-04
 - **Implementation:** `src/services/ai-pricing.ts`
 - **Persistence:** integer micro-USD in `ai_budget_reservations.estimated_cost_microusd`; catalog version stored per reservation.
 
@@ -34,6 +34,13 @@ Rates below are USD per 1,000,000 tokens, for standard first-party API inference
 | Anthropic | `claude-haiku-4-5-20251001` | $1.00 | $5.00 | Pinned snapshot. |
 | Anthropic | `claude-opus-4-5` | $5.00 | $25.00 | Historical/current legacy model rate. |
 | Anthropic | `claude-opus-4-5-20251101` | $5.00 | $25.00 | Pinned snapshot. |
+| Anthropic | `claude-sonnet-5-5` | $2.00 | $10.00 | Standard catalog rate; cached input $0.20, 5-minute cache writes $2.50, 1-hour cache writes $4.00. |
+| Anthropic | `claude-haiku-5-5` | $0.10 | $0.50 | Prompts over 100,000 tokens use $0.50 input / $2.50 output; cache rates are explicitly cataloged. |
+| Anthropic | `claude-sonnet-5` | $2.00 | $10.00 | Standard catalog rate; cache rates are explicitly cataloged. |
+| Anthropic | `claude-opus-5-5` | $4.00 | $20.00 | Standard catalog rate; cache rates are explicitly cataloged. |
+| Gemini | `gemini-3.5-flash-lite` | $0.30 | $2.50 | Standard catalog rate. |
+| Gemini | `gemini-3.1-flash-lite` | $0.25 | $1.50 | Standard catalog rate. |
+| Gemini | `gemini-3.1-pro-preview` | $2.00 | $12.00 | Inputs over 200,000 tokens use $4.00 input / $18.00 output. |
 
 ## Sources
 
@@ -60,3 +67,10 @@ Rates below are USD per 1,000,000 tokens, for standard first-party API inference
 ## Prompt-cache accounting (catalog v2 extension)
 
 The ledger records OpenAI cached input tokens and Anthropic cache-read, 5-minute cache-write, and 1-hour cache-write tokens when provider usage payloads expose them. Rates are applied only where this catalog has explicit rates. If a provider reports cache usage for a model whose cache rate is not explicitly cataloged, the run is marked `usage_incomplete` rather than charging the uncached rate as though it were exact. Anthropic aggregate cache-write usage without a lifetime breakdown is also not priced. The estimate remains standard-rate, not invoice reconciliation.
+## Monetary calculation precision
+
+The runtime converts catalog decimal rates into exact base-10 integer ratios and performs token-rate multiplication and summation with BigInt. It rounds the combined result upward once to the nearest micro-USD. It does not use binary floating-point arithmetic for monetary totals. Catalog entries must use ordinary decimal literals (for example, `0.3`, not a binary-float expansion such as `0.30000000000000004`). Values beyond JavaScript's safe integer range remain explicitly `usage_incomplete` rather than being serialized as an imprecise amount.
+
+## Phase 1 accounting implementation note
+
+The November 2026 implementation uses exact base-10 rational arithmetic for token-rate multiplication and aggregation. The final total is rounded upward once into integer micro-USD; binary floating-point accumulation is not used for monetary totals. A regression test covers the fractional Anthropic cached-input rate that previously could round 3 micro-USD to 4. The catalog remains a standard-rate estimator. It does not turn provider invoice totals into per-request actual costs where the provider export lacks a stable request-level identifier.

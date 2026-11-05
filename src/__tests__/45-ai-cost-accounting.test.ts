@@ -26,6 +26,21 @@ describe('versioned AI USD cost accounting', () => {
     expect(estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000, cacheReadInputTokens: 100 }).costStatus).toBe('usage_incomplete')
   })
 
+  test('uses exact decimal arithmetic for fractional cache rates and rounds only once', () => {
+    const cost = estimateAiCostMicrousd({
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-6',
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadInputTokens: 10,
+    })
+    // 10 × $0.30 per million tokens = exactly 3 micro-USD.
+    // Binary floating-point previously represented the catalog rate as
+    // 0.30000000000000004 and rounded this result up to 4.
+    expect(cost.costStatus).toBe('priced')
+    expect(cost.costMicrousd).toBe(3)
+  })
+
   test('adds RAG embedding usage at the embedding model rate', () => {
     const cost = estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000, embeddingModel: 'text-embedding-3-small', embeddingTokens: 1000 })
     expect(cost.costStatus).toBe('priced')

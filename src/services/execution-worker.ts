@@ -7,9 +7,11 @@ import logger from '@/lib/logger'
 import crypto from 'node:crypto'
 import { startExecution } from './execution-engine'
 import { nextCronOccurrence } from './cron'
+import { executionQueueFor, SUBWORKFLOW_QUEUE_NAMES } from './execution-queue-routing'
 
 const QUEUE_NAME = 'executions'
 const DEFAULT_CONCURRENCY = Math.min(50, Math.max(1, Number.parseInt(process.env.EXECUTION_WORKER_CONCURRENCY || '5', 10) || 5))
+const SUBWORKFLOW_CONCURRENCY = Math.min(10, DEFAULT_CONCURRENCY)
 const STARTED = Symbol.for('flowpilot.execution-worker.started')
 const WORKER_ID = crypto.randomUUID()
 const HEARTBEAT_INTERVAL_MS = 10000
@@ -291,20 +293,22 @@ async function recoverPendingExecutions(): Promise<void> {
   let recovered = 0
   for (const execution of data || []) {
     const executionId = String(execution.id)
+    const triggeredBy = String(execution.triggered_by || 'manual')
+    const triggerData = (execution.trigger_data || {}) as Record<string, unknown>
     const jobData = {
       executionId,
       workflowId: String(execution.workflow_id),
       projectId: String(execution.project_id),
       userId: execution.created_by ? String(execution.created_by) : undefined,
-      triggeredBy: String(execution.triggered_by || 'manual'),
-      triggerData: (execution.trigger_data || {}) as Record<string, unknown>,
+      triggeredBy,
+      triggerData,
       timeoutMs: DEFAULT_EXECUTION_TIMEOUT_MS,
     }
 
     try {
       const existingJob = await getJobStatus(executionId)
       if (existingJob?.status === 'active' || existingJob?.status === 'waiting' || existingJob?.status === 'delayed') continue
-      await requeue(QUEUE_NAME, executionId, jobData)
+      await requeue(executionQueueFor(triggeredBy, triggerData), executionId, jobData)
       recovered += 1
     } catch (recoveryError) {
       logger.error({ executionId, error: recoveryError }, 'Failed to requeue pending execution')
@@ -341,20 +345,22 @@ async function recoverPendingExecutions(): Promise<void> {
       ? Date.parse(String(heartbeatOrStart))
       : Date.parse(String(execution.started_at || staleCutoff))
     const recoveryJobId = `recovery-${executionId}-${Math.max(0, staleMarker)}`
+    const triggeredBy = String(execution.triggered_by || 'manual')
+    const triggerData = (execution.trigger_data || {}) as Record<string, unknown>
     const jobData = {
       executionId,
       workflowId: String(execution.workflow_id),
       projectId: String(execution.project_id),
       userId: execution.created_by ? String(execution.created_by) : undefined,
-      triggeredBy: String(execution.triggered_by || 'manual'),
-      triggerData: (execution.trigger_data || {}) as Record<string, unknown>,
+      triggeredBy,
+      triggerData,
       timeoutMs: DEFAULT_EXECUTION_TIMEOUT_MS,
     }
 
     try {
       const existingJob = await getJobStatus(recoveryJobId)
       if (existingJob?.status === 'active' || existingJob?.status === 'pending' || existingJob?.status === 'waiting' || existingJob?.status === 'delayed') continue
-      await requeue(QUEUE_NAME, recoveryJobId, jobData)
+      await requeue(executionQueueFor(triggeredBy, triggerData), recoveryJobId, jobData)
       staleRequeued += 1
     } catch (recoveryError) {
       logger.error({ executionId, recoveryJobId, error: recoveryError }, 'Failed to requeue stale running execution')
@@ -375,6 +381,12 @@ export async function startExecutionWorker(): Promise<void> {
 
     await assertQueueReady()
     await createWorker(QUEUE_NAME, handleExecutionJob, { concurrency: DEFAULT_CONCURRENCY })
+    // Child workflow workers use one queue per nesting depth. A parent waits
+    // only on a deeper lane, so nested executions cannot consume every worker
+    // that is needed to run their children.
+    for (const queueName of SUBWORKFLOW_QUEUE_NAMES) {
+      await createWorker(queueName, handleExecutionJob, { concurrency: SUBWORKFLOW_CONCURRENCY })
+    }
     await recoverPendingExecutions()
     await runDueSchedules()
     scheduleTimer = setInterval(() => { void runDueSchedules() }, SCHEDULE_SCAN_INTERVAL_MS)
