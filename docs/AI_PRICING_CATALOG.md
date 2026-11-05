@@ -60,3 +60,6 @@ Rates below are USD per 1,000,000 tokens, for standard first-party API inference
 ## Prompt-cache accounting (catalog v2 extension)
 
 The ledger records OpenAI cached input tokens and Anthropic cache-read, 5-minute cache-write, and 1-hour cache-write tokens when provider usage payloads expose them. Rates are applied only where this catalog has explicit rates. If a provider reports cache usage for a model whose cache rate is not explicitly cataloged, the run is marked `usage_incomplete` rather than charging the uncached rate as though it were exact. Anthropic aggregate cache-write usage without a lifetime breakdown is also not priced. The estimate remains standard-rate, not invoice reconciliation.
+## Monetary calculation precision
+
+The runtime converts catalog decimal rates into exact base-10 integer ratios and performs token-rate multiplication and summation with BigInt. It rounds the combined result upward once to the nearest micro-USD. It does not use binary floating-point arithmetic for monetary totals. Catalog entries must use ordinary decimal literals (for example, `0.3`, not a binary-float expansion such as `0.30000000000000004`). Values beyond JavaScript's safe integer range remain explicitly `usage_incomplete` rather than being serialized as an imprecise amount.
