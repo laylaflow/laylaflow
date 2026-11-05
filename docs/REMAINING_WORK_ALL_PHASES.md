@@ -3,7 +3,7 @@
 **Repository:** `jyinka66/flowpilot-automation`  
 **Working branch:** `main` (direct commits only)  
 **Status date:** 2026-11-05  
-**Current main before this documentation correction:** `2567ba818ee974a28cd269edfe55b274e74003df`
+**Current main before this documentation update:** `ce5dfb774525d6ba0d3c9cf5717a503e72c22d11`
 
 This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested FlowPilot AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
 
@@ -38,7 +38,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - [ ] Complete authenticated two-user browser E2E using a locally hosted or disposable test deployment, including Virtual Office presence/broadcast and persisted cross-user changes.
 - [ ] Complete production-like smoke tests against a local/disposable deployment: auth/session, health, API, worker, Redis/queue, workflow trigger and execution, integration callback, and failure responses.
 - [ ] Provision or restore dedicated staging Supabase; connect a staging Vercel deployment; configure staging-only environment variables and protected deployment environment.
-- [ ] After all five phases, apply the prepared migrations to the newly created Supabase project and verify migration ledger, schema, RLS, grants, triggers, and application compatibility.
+- [ ] After all five phases, the user creates the Supabase account/project; only then prepare hosted deployment and apply reviewed migrations with explicit authorization.
 - [ ] Verify all AI provider execution paths with local/instrumented provider transports and test credentials where available: Agent Playground/ReAct, RAG embedding and completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, metered integrations, and custom connector AI paths.
 - [ ] For each AI path, prove budget reservation happens before outbound provider calls and finalization records actual usage/request IDs for success, provider error, timeout, cancellation, and unknown outcome. Prove missing organization context fails closed.
 - [ ] Reconcile representative real provider invoice exports at request level; validate provider billing tiers, credits/refunds, fees/taxes, negotiated rates, duplicate imports, missing IDs, ambiguous IDs, and unallocated charges. Never infer actual invoice charges from standard-rate estimates.
@@ -49,7 +49,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ## Phase 2 — Advanced automation expansion
 
-**State:** Not started as a phase. Existing execution engine, queue/worker, DAG validation, workflow templates, and connector framework are foundations to extend—not systems to replace.
+**State:** Not started as a phase. Existing execution engine, queue/worker, DAG validation, workflow templates, and connector framework are foundations to extend—not systems to replace. Detailed implementation checklist: [PHASE_2_ADVANCED_AUTOMATION.md](PHASE_2_ADVANCED_AUTOMATION.md).
 
 ### Remaining work
 - [ ] Inventory current trigger, schedule, DAG, loop, router, wait, subworkflow, queue, and worker behavior; produce a gap matrix before changing code.
@@ -68,7 +68,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ## Phase 3 — Advanced AI expansion
 
-**State:** Not started as a phase. Existing agent service, orchestrator, tool broker, model normalization, RAG, and budget systems are the base.
+**State:** Not started as a phase. Existing agent service, orchestrator, tool broker, model normalization, RAG, and budget systems are the base. Detailed implementation checklist: [PHASE_3_ADVANCED_AI.md](PHASE_3_ADVANCED_AI.md).
 
 ### Remaining work
 - [ ] Map current agent lifecycle and identify exact missing multi-agent coordination behavior before implementation.
@@ -87,7 +87,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ## Phase 4 — Enterprise expansion
 
-**State:** Not started as a phase. Existing organization, membership, authorization, approvals, audit ledger, and Virtual Office foundations must be validated and extended.
+**State:** Not started as a phase. Existing organization, membership, authorization, approvals, audit ledger, and Virtual Office foundations must be validated and extended. Detailed implementation checklist: [PHASE_4_ENTERPRISE.md](PHASE_4_ENTERPRISE.md).
 
 ### Remaining work
 - [ ] Map organization and membership lifecycle: invitation, acceptance, expiry, removal, role changes, ownership transfer, suspension, and recovery.
@@ -105,7 +105,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ## Phase 5 — Ecosystem expansion
 
-**State:** Not started as a phase. Repository inspection must establish existing support and concrete gaps before implementation.
+**State:** Not started as a phase. Repository inspection must establish existing support and concrete gaps before implementation. Detailed implementation checklist: [PHASE_5_ECOSYSTEM.md](PHASE_5_ECOSYSTEM.md).
 
 ### Remaining work
 - [ ] Inventory existing connector catalog, workflow templates, API docs, SDK/client helpers, package formats, and publishing endpoints before designing new capabilities.
@@ -137,8 +137,8 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ## Current blockers requiring external setup or approval
 
-1. **Supabase account/project:** not created yet by design. The user will create a Supabase account/project only after all five development phases are complete. Do not restore, provision, connect, or apply migrations to any Supabase project during the phases. No migration has been applied.
-2. **Deployment environment:** no staging deployment exists. Use local/disposable infrastructure for development verification; create deployment infrastructure after all five phases unless the user explicitly changes this sequence.
+1. **Supabase account/project:** not created yet by design. The user will create the FlowPilot Supabase account/project only after all five development phases are complete. Do not connect, provision, restore, or apply remote migrations during the phases.
+2. **Deployment environment:** no hosted deployment exists. Use local/disposable infrastructure for all phase verification; create hosting only after all five phases unless the user explicitly changes this sequence.
 3. **Authenticated E2E secrets:** configure `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_SECOND_EMAIL`, `E2E_SECOND_PASSWORD`, `E2E_SUPABASE_URL`, and `E2E_SUPABASE_ANON_KEY` as GitHub Actions secrets.
 4. **Monitoring secrets:** configure `APP_HEALTH_URL` and `ALERT_WEBHOOK_URL` for controlled test monitoring; production monitoring follows infrastructure setup.
 5. **Provider invoice fixtures/accounts:** provide sanitized representative provider invoice exports through a secure project workflow; do not paste API keys or billing credentials into chat.

@@ -1,0 +1,73 @@
+# Phase 2 — Advanced automation expansion
+
+**Status:** Not started. Phase 2 begins only after Phase 1's local/disposable implementation and verification exit gate is satisfied.  
+**Scope:** Extend the existing FlowPilot automation engine. Do not create another workflow engine, scheduler, queue, worker pool, or integration framework.
+
+## Existing foundations to preserve
+
+- `src/services/execution-engine.ts`
+- `src/services/queue-manager.ts`
+- `src/services/execution-worker.ts`
+- `src/services/dag-validator.ts`
+- `src/services/workflow-template.ts`
+- `src/services/integration-manager.ts`
+- `src/services/connector-sdk.ts`
+
+## Work packages
+
+### 2.1 Baseline and gap inventory
+- [ ] Map current node types, DAG semantics, triggers, schedules, wait/resume, subworkflow behavior, queue routing, retries, cancellation, and worker recovery.
+- [ ] Identify exact missing behaviors and existing test gaps before implementation.
+- [ ] Record compatibility constraints and affected migrations/API contracts.
+
+### 2.2 Orchestration semantics
+- [ ] Define deterministic fan-out/fan-in behavior, dependency readiness, branch resolution, bounded loops, and concurrency.
+- [ ] Ensure cancellation and timeout propagate through child workflows and outstanding work.
+- [ ] Persist wait states and resume tokens/checkpoints so worker restarts do not lose progress.
+- [ ] Make retries idempotent and prevent duplicate external side effects.
+- [ ] Preserve execution trace, inputs/outputs, branch decisions, and errors for inspection.
+
+### 2.3 Scheduling and triggers
+- [ ] Verify durable schedule persistence and enqueue semantics.
+- [ ] Handle timezone and daylight-saving transitions explicitly.
+- [ ] Define missed-run, overlap, catch-up, pause, edit, and deletion policies.
+- [ ] Deduplicate trigger events and prove exactly-once effects are approximated through durable idempotency keys.
+- [ ] Test webhook authentication, replay protection, and invalid payload handling.
+
+### 2.4 Queue and worker reliability
+- [ ] Define per-organization fairness and concurrency ceilings.
+- [ ] Implement/verify backpressure, queue saturation behavior, poison-job handling, and dead-letter visibility using the existing queue manager.
+- [ ] Verify lease fencing, heartbeat loss, graceful shutdown, restart recovery, and stale-job reclamation.
+- [ ] Verify bounded retry with jitter and explicit terminal failure states.
+- [ ] Expose actionable operational diagnostics without leaking secrets or payloads.
+
+### 2.5 Reusable workflow components
+- [ ] Define component input/output schemas, validation, versioning, and compatibility rules.
+- [ ] Extend existing workflow templates/node abstractions rather than creating a second component catalog.
+- [ ] Verify version pinning, safe upgrades, rollback, and missing/deprecated component behavior.
+- [ ] Add UI affordances only where the API/service behavior is implemented and tested.
+
+### 2.6 Integration lifecycle
+- [ ] Verify OAuth connect, refresh, revoke, reconnect, and credential isolation.
+- [ ] Verify webhook create/update/delete, signature validation, replay defense, and delivery retries.
+- [ ] Verify pagination, provider rate limits, transient/permanent error normalization, and idempotency.
+- [ ] Harden existing connector SDK contracts and integration manager paths where tests demonstrate gaps.
+
+### 2.7 Diagnostics and user-facing verification
+- [ ] Provide actionable workflow validation and failure diagnostics linked to execution/node history.
+- [ ] Verify UI state matches persisted backend state through refresh and multi-user access.
+- [ ] Add browser tests for workflow creation, branching, waits, retries, cancellation, and recovery.
+
+## Required verification
+- [ ] Unit tests for orchestration and scheduling semantics.
+- [ ] Disposable database tests for durable schedules, waits, leases, and recovery.
+- [ ] Queue integration tests for concurrency, fairness, backpressure, retries, and worker restart.
+- [ ] Provider/connector contract tests with deterministic fixtures.
+- [ ] Authenticated browser tests covering successful and failed workflows.
+- [ ] Security tests for cross-tenant scheduling, webhook spoofing, credential leakage, and unauthorized workflow access.
+
+## Exit criteria
+Phase 2 is complete only when all implemented orchestration behaviors pass deterministic tests and local/disposable runtime integration tests, including cancellation, retries, duplicate events, nested workflows, worker loss, and recovery. Update `docs/IMPLEMENTATION_STATUS.md` and `docs/REMAINING_WORK_ALL_PHASES.md` with commit SHA and actual CI evidence before starting Phase 3.
+
+## Explicit exclusions
+No duplicate execution engine, queue, scheduler, connector framework, unrelated dashboard, or hosted Supabase setup during this phase.
