@@ -17,6 +17,24 @@ The E2E run creates a temporary workflow, executes it, checks duplicate idempote
 
 The release-readiness workflow-dispatch input and version-tag release gate require all seven E2E secrets. A missing secret must not be interpreted as a passed deployed E2E test. The separate Playwright browser run signs in as both users in isolated browser contexts, opens the actual Virtual Office UI in both sessions, waits for both Realtime subscriptions, changes the second user's presence to busy and back to online, and asserts that the first browser renders both live status transitions. Chromium is installed only when the staging E2E secrets are present.
 
+## Phase 1 automated verification status
+
+The latest main-branch CI run recorded in this report must be checked before release. The current verified baseline is commit `75f6bbb19d2622c95598cd77e2a52d91bc963aba`: quality and disposable database integration passed. The three deployed checks (production smoke, authenticated multi-user browser E2E, and the release-readiness job) were skipped because staging secrets and deployment configuration are not present.
+
+AI budget enforcement inventory:
+- Agent Playground reserves before the ReAct agent starts; the shared finalizer records model usage and provider request IDs.
+- RAG query reserves before embedding and completion calls; both provider request IDs and usage are finalized together.
+- Workflow generation, explanation, and execution debugging reserve before completion calls and finalize reported usage.
+- Knowledge-base ingestion reserves before embedding requests and finalizes provider usage and request IDs.
+- Workflow AI nodes reserve in the execution engine before node execution; the existing node executors do not create a second budget ledger.
+- Metered AI integration operations reserve in `integration-manager.ts` before connector/inline provider execution; missing organization context fails closed.
+- Custom connector AI-aware execution reserves before outbound request execution.
+- Agent tool broker operations are limited to reviewed non-AI read operations; proposal execution performs approved external integration actions, not model inference.
+
+This is a source-and-test inventory, not proof of real provider account billing. Continue to test provider paths against mocked transport and authenticated staging before claiming production verification.
+
+Invoice SQL coverage includes idempotent duplicate import, signed credit adjustments, exact request matching, missing request IDs, and deliberately ambiguous request IDs. Ambiguous matches remain unallocated; the reconciliation must never guess a run.
+
 ## Production health monitoring
 
 Configure these additional repository secrets:
