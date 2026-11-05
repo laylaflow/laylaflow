@@ -194,7 +194,10 @@ function IntegrationDetailDialog({
                     key={trigger.key}
                     className="rounded-md border bg-slate-50/50 dark:bg-slate-900/50 p-3"
                   >
-                    <p className="text-sm font-medium">{trigger.name}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-medium">{trigger.name}</p>
+                      <Badge variant="outline">Descriptive only</Badge>
+                    </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {trigger.description}
                     </p>

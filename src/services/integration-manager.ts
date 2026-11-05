@@ -506,7 +506,15 @@ async function testInline(
       return r.ok
     }
     if (integrationKey === 'anthropic') {
-      return !!ctx.auth.apiKey
+      if (!ctx.auth.apiKey) return false
+      const r = await fetchWithoutRedirects('https://api.anthropic.com/v1/models', { headers: { 'x-api-key': ctx.auth.apiKey, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(10000) })
+      return r.ok
+    }
+    if (integrationKey === 'gemini') {
+      if (!ctx.auth.apiKey) return false
+      // Header, not a ?key= query parameter, matching the AI Agent node so the key stays out of URL logs.
+      const r = await fetchWithoutRedirects('https://generativelanguage.googleapis.com/v1beta/models', { headers: { 'x-goog-api-key': ctx.auth.apiKey }, signal: AbortSignal.timeout(10000) })
+      return r.ok
     }
     return false
   } catch {
