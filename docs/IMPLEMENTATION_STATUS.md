@@ -36,6 +36,14 @@ This is the working implementation reference for the five expansion phases reque
 - **Not verified by this job:** Authenticated multi-user browser E2E and production smoke were skipped due to missing secrets. No live Supabase migration or production provider invoice reconciliation was performed.
 - **Branch / review:** feat/flowpilot-phase-expansion; draft PR #2. Not merged.
 
+#### Job 2 — Local baseline verification and README (2026-11-05)
+
+- **Changed:** README.md (new), docs/IMPLEMENTATION_STATUS.md
+- **Result:** Fresh checkout of `main` at 738928e verified locally with Bun 1.4.4 / Node 22. No source changes were needed.
+- **Verification:** `verifyProduction`, `lint` (0 errors, 122 warnings), `typecheck`, `test:ai-pricing`, `test:ai-invoices`, `test:ai-money`, `test:request-body`, `test:safe-retries`, `test:monitor-health` and `bun test` (348 pass, 0 fail, 75 files) all exited 0. `bun run build` exited 0 when the Google Fonts import in `src/app/layout.tsx` was temporarily stubbed (reverted afterwards).
+- **Environment limits:** `bun run build` as committed failed in the verification sandbox only because Google Fonts was unreachable. `bun install --frozen-lockfile` required temporarily rewriting the lockfile's `registry.npmjs.com` URLs to `registry.npmjs.org` (reverted; same integrity hashes). Neither was run against a networked CI environment by this job.
+- **Not verified by this job:** `test:db` (needs the Supabase CLI and Docker), authenticated multi-user browser E2E, production smoke, staging, and any live Supabase migration.
+
 ## Phase 2 — Advanced automation expansion
 
 Existing platform components identified:
