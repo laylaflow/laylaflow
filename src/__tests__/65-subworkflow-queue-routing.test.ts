@@ -30,4 +30,11 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), executionId, jobData)')
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), recoveryJobId, jobData)')
   })
+  test('promotes inherited depth from child trigger data into execution context', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    expect(engine).toContain('const inheritedSubworkflowDepth = Number.isSafeInteger(triggerData.__flowpilot_subflow_depth)')
+    expect(engine).toContain('context = { ...context, __flowpilot_subflow_depth: inheritedSubworkflowDepth }')
+    expect(engine).toContain('const depthRaw = context.__flowpilot_subflow_depth')
+  })
+
 })

@@ -578,10 +578,19 @@ export async function runWorkflowExecution(
     .select('context')
     .eq('id', executionId)
     .maybeSingle()
+  // Keep the reserved nesting-depth marker at the execution-context root.
+  // Child executions receive it in triggerData; without this promotion the
+  // subworkflow executor would always read depth zero after every handoff.
+  const inheritedSubworkflowDepth = Number.isSafeInteger(triggerData.__flowpilot_subflow_depth)
+    ? Number(triggerData.__flowpilot_subflow_depth)
+    : 0
   let context: Record<string, unknown> =
     persistedExecution?.context && typeof persistedExecution.context === 'object'
       ? persistedExecution.context as Record<string, unknown>
-      : { triggerData }
+      : { triggerData, __flowpilot_subflow_depth: inheritedSubworkflowDepth }
+  if (!Number.isSafeInteger(context.__flowpilot_subflow_depth)) {
+    context = { ...context, __flowpilot_subflow_depth: inheritedSubworkflowDepth }
+  }
 
   const { data: persistedNodes, error: persistedNodesError } = await supabaseAdmin
     .from(TABLES.node_executions)
