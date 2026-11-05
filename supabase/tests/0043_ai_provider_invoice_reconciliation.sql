@@ -7,6 +7,7 @@ declare
   v_first record;
   v_repeat record;
   v_recon record;
+  v_request_recon record;
   v_large_recon record;
   v_usage_summary record;
   v_recent_usage record;
@@ -16,7 +17,7 @@ begin
   values (v_org, 'AI invoice reconciliation test', v_org);
 
   v_lines := jsonb_build_array(
-    jsonb_build_object('provider','openai','invoice_id','invoice-test-1','line_item_id','usage-1','period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z','currency','USD','amount_microusd','1250000','model','gpt-4o-mini','usage_type','input_tokens','quantity','1000000','unit','tokens'),
+    jsonb_build_object('provider','openai','invoice_id','invoice-test-1','line_item_id','usage-1','request_id','req-invoice-match-1','period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z','currency','USD','amount_microusd','1250000','model','gpt-4o-mini','usage_type','input_tokens','quantity','1000000','unit','tokens'),
     jsonb_build_object('provider','openai','invoice_id','invoice-test-1','line_item_id','credit-1','period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z','currency','USD','amount_microusd','-250000','model',null,'usage_type','credit','quantity',null,'unit',null)
   );
 
@@ -35,11 +36,11 @@ begin
   insert into public.ai_budget_reservations (
     run_id, org_id, reserved_tokens, actual_tokens, status, created_at,
     provider, model, input_tokens, output_tokens, estimated_cost_microusd,
-    pricing_catalog_version, cost_status, finalized_at
+    pricing_catalog_version, cost_status, finalized_at, provider_request_ids
   ) values (
     'invoice-test-priced-' || v_org, v_org, 1000, 1000, 'completed',
     '2026-10-15T12:00:00Z', 'openai', 'gpt-4o-mini', 800, 200, 750,
-    'test-pricing-version', 'priced', '2026-10-15T12:00:01Z'
+    'test-pricing-version', 'priced', '2026-10-15T12:00:01Z', array['req-invoice-match-1']::text[]
   );
   insert into public.ai_budget_reservations (
     run_id, org_id, reserved_tokens, actual_tokens, status, created_at,
@@ -61,6 +62,21 @@ begin
   end if;
   if v_recon.unpriced_runs <> 1 then
     raise exception 'expected exactly one unpriced run, got %', v_recon.unpriced_runs;
+  end if;
+
+  select * into v_request_recon from public.get_ai_invoice_request_reconciliation(v_org);
+  if v_request_recon.matched_actual_microusd::numeric <> 1250000
+    or v_request_recon.unallocated_actual_microusd::numeric <> -250000
+    or v_request_recon.matched_request_lines <> 1
+    or v_request_recon.unallocated_request_lines <> 1 then
+    raise exception 'request allocation expected 1250000 matched / -250000 unallocated, got % / % across % / % lines',
+      v_request_recon.matched_actual_microusd, v_request_recon.unallocated_actual_microusd,
+      v_request_recon.matched_request_lines, v_request_recon.unallocated_request_lines;
+  end if;
+  if v_request_recon.matched_estimated_microusd::numeric <> 750
+    or v_request_recon.unmatched_estimated_microusd::numeric <> 0 then
+    raise exception 'request-linked run estimate should be matched once, got % / %',
+      v_request_recon.matched_estimated_microusd, v_request_recon.unmatched_estimated_microusd;
   end if;
   if exists (select 1 from public.ai_provider_invoice_lines where org_id <> v_org and invoice_id = 'invoice-test-1') then
     raise exception 'invoice records must be tenant scoped';

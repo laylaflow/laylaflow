@@ -2,7 +2,7 @@
 
 ## What this feature proves
 
-FlowPilot keeps **per-run standard-rate estimates** in `ai_budget_reservations` and **actual provider invoice line amounts** in `ai_provider_invoice_lines`. The dashboard compares them by provider and invoice billing period. It does not claim to know an exact per-run actual charge unless the provider supplies a request-level line that can be safely mapped; current invoice import does not allocate invoice totals back to individual runs.
+FlowPilot keeps **per-run standard-rate estimates** in `ai_budget_reservations` and **actual provider invoice line amounts** in `ai_provider_invoice_lines`. The dashboard compares them by provider and billing period, and separately reports exact request-level matches, unallocated invoice charges, matched run estimates, and estimates that remain unmatched. Request IDs are captured from supported provider responses and stored on the existing budget reservation. No request ID is inferred from model, timestamp, or token counts.
 
 The actual figure is the amount from the normalized invoice line, stored in integer USD micro-dollars. Negative amounts are allowed for provider credits/adjustments. Only USD is accepted so the application does not silently invent an exchange rate.
 
@@ -25,7 +25,7 @@ Required columns:
 - `currency`: `USD` only.
 - `amount_usd`: signed USD amount with up to six decimal places. Credits can be negative.
 
-Optional columns: `model`, `usage_type`, `quantity`, and `unit`. Do not place API keys, prompts, customer data, or credentials in any column.
+Optional columns: `request_id`, `model`, `usage_type`, `quantity`, and `unit`. Use the exact provider request ID for the line item when the provider export supplies one. Lines with no matching request ID, or with an ambiguous match, remain unallocated. Do not place API keys, prompts, customer data, or credentials in any column.
 
 Limits: 2 MB per upload and 5,000 lines per import. The database enforces the organization boundary and uniqueness again, and the import is one transaction.
 
@@ -36,11 +36,11 @@ Limits: 2 MB per upload and 5,000 lines per import. The database enforces the or
 - **Variance (USD)**: actual billed minus estimated. Positive means the invoice exceeds the modeled estimates; negative means it is lower.
 - **Unpriced runs**: runs in the period whose model/usage could not be priced. These are not assigned fabricated zero-cost values.
 
-A variance is a reconciliation signal, not proof of an individual request's charge. Different provider metering boundaries, rounding, retries, discounts, credits, cloud hosting, and invoice adjustments can cause differences. Investigate the provider invoice before changing the pricing catalog.
+A variance is a reconciliation signal, not proof of an individual request's charge. A line is allocated only when its request ID maps to exactly one reservation in the same organization, provider, and billing period. Missing or ambiguous matches remain unallocated; no fuzzy allocation is performed. A run may carry multiple provider request IDs when an agent performs multiple model calls.
 
 ## Operational prerequisite
 
-Apply migrations through the normal reviewed migration process in a **disposable local Supabase/PostgreSQL environment first**. `supabase/config.toml` defines the local project; run `supabase start`, `supabase db reset`, then execute `supabase/tests/0043_ai_provider_invoice_reconciliation.sql` against the local database. The SQL test also verifies exact aggregation beyond PostgreSQL bigint range. Never point this test at a production database. This repository change has not been applied to a live database from this environment.
+Apply migrations through the normal reviewed migration process in a **disposable local Supabase/PostgreSQL environment first**. `supabase/config.toml` defines the local project; run `supabase start`, `supabase db reset`, then execute `supabase/tests/0043_ai_provider_invoice_reconciliation.sql` against the local database. The SQL test covers a uniquely matched request, an invoice line without a request ID, and matched versus unallocated amounts. The SQL test also verifies exact aggregation beyond PostgreSQL bigint range. Never point this test at a production database. This repository change has not been applied to a live database from this environment.
 
 ## Financial precision contract
 

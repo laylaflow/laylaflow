@@ -93,6 +93,22 @@ describe('versioned AI USD cost accounting', () => {
     expect(nodeExecutors.indexOf('reserveAiRunBudget(orgId, runId, spec.requestedTokens')).toBeLessThan(nodeExecutors.indexOf('const result = await customConnectorFetch(target, requestInit)'))
   })
 
+  test('provider request IDs reach the shared budget finalizer across AI paths', () => {
+    const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
+    expect(budget).toContain('providerRequestIds: Array.isArray(usage.providerRequestIds)')
+    expect(budget).toContain('provider_request_ids: requestIds')
+    const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+    expect(orchestrator).toContain('collectProviderRequestIds')
+    expect(orchestrator).toContain('embedding.providerRequestIds')
+    const rag = fs.readFileSync(path.join(root, 'src/services/rag-service.ts'), 'utf8')
+    expect(rag).toContain('providerRequestIds: [...new Set(requestIds)]')
+    const ingestion = fs.readFileSync(path.join(root, 'src/services/knowledge-base-ingestion.ts'), 'utf8')
+    expect(ingestion).toContain('providerRequestIds: [...new Set(providerRequestIds)]')
+    for (const file of ['src/app/api/v1/ai/agent/run/route.ts','src/app/api/v1/ai/rag/query/route.ts','src/app/api/v1/ai/workflows/explain/route.ts','src/app/api/v1/ai/workflows/generate/route.ts','src/app/api/v1/ai/executions/debug/route.ts','src/app/api/v1/knowledge-base/route.ts']) {
+      expect(fs.readFileSync(path.join(root, file), 'utf8')).toContain('providerRequestIds:')
+    }
+  })
+
   test('RAG usage includes actual embedding usage when provider reports it', () => {
     const ragService = fs.readFileSync(path.join(root, 'src/services/rag-service.ts'), 'utf8')
     const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')

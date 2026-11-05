@@ -13,6 +13,15 @@ describe('provider invoice reconciliation', () => {
     expect(parsed.lines.map(line => line.amount_microusd)).toEqual([12340001, -1250000])
   })
 
+  test('parses optional request IDs without weakening required-column validation', () => {
+    const parsed = parseAiInvoiceCsv('provider,invoice_id,line_item_id,request_id,period_start,period_end,currency,amount_usd\\nopenai,inv_1,line_1,req_abc,2026-10-01,2026-11-01,USD,1.00\\n')
+    expect(parsed.errors).toEqual([])
+    expect(parsed.lines[0].request_id).toBe('req_abc')
+    const legacy = parseAiInvoiceCsv(header + 'openai,inv_1,line_2,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens\\n')
+    expect(legacy.errors).toEqual([])
+    expect(legacy.lines[0].request_id).toBeNull()
+  })
+
   test('rejects the whole file if a line is invalid or duplicated', () => {
     const parsed = parseAiInvoiceCsv(header + 'openai,inv_1,line_1,2026-10-01,2026-11-01,EUR,1.00,model,usage,1,tokens\n')
     expect(parsed.lines).toEqual([])
@@ -31,6 +40,19 @@ describe('provider invoice reconciliation', () => {
     expect(migration).toContain('before update on public.ai_provider_invoice_lines')
     expect(migration).toContain('import a credit or adjustment line instead')
     expect(migration).toContain('grant execute on function public.import_ai_provider_invoice_lines(text, uuid, jsonb) to service_role')
+  })
+
+  test('adds exact request attribution and conservative allocation to the new migration', () => {
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0055_ai_provider_request_reconciliation.sql'), 'utf8')
+    expect(migration).toContain('provider_request_ids text[]')
+    expect(migration).toContain('request_id text')
+    expect(migration).toContain('v_existing.request_id is distinct from v_request_id')
+    expect(migration).toContain('match_count=1')
+    expect(migration).toContain('match_count<>1')
+    expect(migration).toContain('get_ai_invoice_request_reconciliation')
+    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/invoices/route.ts'), 'utf8')
+    expect(route).toContain('get_ai_invoice_request_reconciliation')
+    expect(route).toContain('unallocatedActualMicrousd')
   })
 
   test('keeps actual invoice amounts separate from per-run estimates and protects tenant scope', () => {
