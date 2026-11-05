@@ -306,9 +306,10 @@ function extractMeteredAiUsage(
   const cacheWrite5m = cacheDetails.cacheWrite5mInputTokens || 0
   const cacheWrite1h = cacheDetails.cacheWrite1hInputTokens || 0
   const actualTokens = usageReported ? inputTokens + outputTokens + (integrationKey === 'anthropic' ? cacheRead + cacheWrite5m + cacheWrite1h : 0) : 0
+  const providerRequestIds = [record.id, record.responseId].filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(id))
   return {
     actualTokens,
-    details: { inputTokens: usageReported ? inputTokens : null, outputTokens: usageReported ? outputTokens : null, cacheReadInputTokens: cacheRead, cacheWrite5mInputTokens: cacheWrite5m, cacheWrite1hInputTokens: cacheWrite1h, usageReported },
+    details: { inputTokens: usageReported ? inputTokens : null, outputTokens: usageReported ? outputTokens : null, cacheReadInputTokens: cacheRead, cacheWrite5mInputTokens: cacheWrite5m, cacheWrite1hInputTokens: cacheWrite1h, usageReported, providerRequestIds: [...new Set(providerRequestIds)].slice(0, 5) },
   }
 }
 

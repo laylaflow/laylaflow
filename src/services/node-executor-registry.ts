@@ -1115,7 +1115,9 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   const usage = responseData.usage && typeof responseData.usage === 'object' && !Array.isArray(responseData.usage)
     ? responseData.usage as Record<string, unknown>
     : {}
-  const providerIds = typeof responseData.id === 'string' && responseData.id.length > 0 && responseData.id.length <= 200 ? [responseData.id] : []
+  const providerIds = Array.isArray(result.output.providerRequestIds)
+    ? result.output.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200)
+    : typeof responseData.id === 'string' && responseData.id.length > 0 && responseData.id.length <= 200 ? [responseData.id] : []
   const embedding = spec.kind === 'embedding'
   const rawInput = embedding ? (usage.total_tokens ?? usage.prompt_tokens) : spec.provider === 'anthropic' ? usage.input_tokens : usage.prompt_tokens
   const rawOutput = embedding ? 0 : spec.provider === 'anthropic' ? usage.output_tokens : usage.completion_tokens
@@ -1163,7 +1165,8 @@ async function customConnectorFetch(url: string, init: RequestInit): Promise<Nod
       if (isWrite && response.status >= 500) return { output: {}, error: { message: 'Custom connector returned a server error for a write operation; provider outcome may be unknown. Reconcile the target system before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }, durationMs: Date.now()-start }
       return { output: {}, error: { message: `Custom connector request failed (${response.status})`, code: 'CUSTOM_CONNECTOR_HTTP_ERROR', retryable: response.status===429 || (!isWrite && response.status>=500) }, durationMs: Date.now()-start }
     }
-    return { output: { status: response.status, data }, durationMs: Date.now()-start }
+    const requestIds = data && typeof data === 'object' && !Array.isArray(data) ? providerRequestIds(data as Record<string, unknown>, response) : providerRequestIds({}, response)
+    return { output: { status: response.status, data, ...(requestIds.length ? { providerRequestIds: requestIds } : {}) }, durationMs: Date.now()-start }
   } catch (error) {
     const method = String(init.method || 'GET').toUpperCase()
     const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)

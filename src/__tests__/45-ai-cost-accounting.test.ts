@@ -87,6 +87,8 @@ describe('versioned AI USD cost accounting', () => {
     expect(manager).toContain("operation === 'chat_completion'")
     expect(manager).toContain("operation === 'message'")
     expect(manager).toContain("operation === 'embedding'")
+    expect(manager).toContain('providerRequestIds: [...new Set(providerRequestIds)]')
+    expect(nodeExecutors).toContain('providerRequestIds: providerRequestIds(data, response)')
     const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
     expect(nodeExecutors).toContain('executeCustomConnectorAiAware')
     expect(nodeExecutors).toContain('AI_DAILY_BUDGET_EXCEEDED')
