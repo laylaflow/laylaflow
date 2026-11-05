@@ -13,6 +13,7 @@ import { resolveWorkflowTemplates } from './workflow-template'
 import { estimateWorkflowAiNodeBudget, extractAiUsageDetails, finalizeAiRunBudget, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
 import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { runWithSafeRetries } from './safe-node-retry'
+import { executionQueueFor } from './execution-queue-routing'
 
 // Credential cache per execution to avoid re-decrypting the same credential
 const executionCredentialCache = new Map<string, Map<string, Record<string, unknown>>>()
@@ -236,7 +237,7 @@ export async function startExecution(params: {
 
   if (params.background !== false) {
     try {
-      await enqueue('executions', {
+      await enqueue(executionQueueFor(params.triggeredBy, safeTriggerData), {
         executionId: id,
         workflowId: params.workflowId,
         projectId: params.projectId,
