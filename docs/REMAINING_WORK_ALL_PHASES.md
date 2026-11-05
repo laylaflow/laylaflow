@@ -1,0 +1,159 @@
+# FlowPilot AI — Remaining Work Across All Phases
+
+**Repository:** `jyinka66/flowpilot-automation`  
+**Working branch:** `main` (direct commits only)  
+**Status date:** 2026-11-05  
+**Current main:** `5cc8372e6a3f9b5c616899bd96f1a5678ab41285`
+
+This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested FlowPilot AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
+
+## Phase sequencing rule
+
+- Complete and verify Phase 1 before starting Phase 2.
+- Complete Phase 2 before starting Phase 3.
+- Complete Phase 3 before starting Phase 4.
+- Complete Phase 4 before starting Phase 5.
+- Do not mark a phase complete from code presence or static checks alone. Require the relevant UI, backend, persistence, authorization, failure/recovery, automated tests, and runtime/integration evidence.
+- Continue committing implementation and documentation directly to `main`; no branches or pull requests.
+- For every completed implementation job, add a dated Markdown record naming changed files, behavior, tests, results, and remaining limitations.
+
+## Phase 1 — Production foundation and core automation engine
+
+**State:** Implementation work exists and main CI/disposable database verification now passes. Phase 1 remains open because staging, authenticated multi-user E2E, production smoke, real provider billing, and operational monitoring are not verified.
+
+### Completed / automated evidence
+- [x] Execution replay and step inspection foundations.
+- [x] Persisted execution checkpoints and replay-oriented SQL coverage.
+- [x] Canvas undo/redo, multi-select drag persistence, clipboard copy/paste, and auto-layout foundations.
+- [x] Versioned standard-rate pricing catalogue and integer micro-USD arithmetic.
+- [x] Shared AI budget reservation/finalization paths and source inventory.
+- [x] Provider request-ID attribution and request-level invoice matching.
+- [x] Invoice duplicate-import, credit adjustment, missing-ID, and ambiguous-ID SQL coverage.
+- [x] Main CI quality job on 2026-11-05, run #120.
+- [x] Disposable Supabase migrations and SQL integration job on 2026-11-05, run #120.
+
+### Remaining implementation and verification
+- [ ] Reconfirm replay behavior across branch decisions, skipped steps, failed nodes, retries, and interrupted workers; ensure inspection never replays external side effects.
+- [ ] Verify subworkflow depth propagation and queue routing under nested execution, concurrency, failure, and recovery.
+- [ ] Complete authenticated two-user browser E2E on a real staging deployment, including Virtual Office presence/broadcast and persisted cross-user changes.
+- [ ] Complete staging production smoke: auth/session, health, API, worker, Redis/queue, workflow trigger and execution, integration callback, and failure responses.
+- [ ] Provision or restore dedicated staging Supabase; connect a staging Vercel deployment; configure staging-only environment variables and protected deployment environment.
+- [ ] Apply migrations to staging only after explicit approval; verify migration ledger, schema, RLS, grants, triggers, and application compatibility.
+- [ ] Verify all AI provider execution paths at runtime: Agent Playground/ReAct, RAG embedding and completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, metered integrations, and custom connector AI paths.
+- [ ] For each AI path, prove budget reservation happens before outbound provider calls and finalization records actual usage/request IDs for success, provider error, timeout, cancellation, and unknown outcome. Prove missing organization context fails closed.
+- [ ] Reconcile representative real provider invoice exports at request level; validate provider billing tiers, credits/refunds, fees/taxes, negotiated rates, duplicate imports, missing IDs, ambiguous IDs, and unallocated charges. Never infer actual invoice charges from standard-rate estimates.
+- [ ] Verify health monitoring schedule, alert delivery, recovery notifications, and alert payload redaction.
+- [ ] Publish Phase 1 completion report with staging deployment ID, migration evidence, browser artifacts, provider reconciliation totals, and CI links.
+
+**Exit gate:** all above checks pass on the same release candidate. Until then, Phase 2 is blocked.
+
+## Phase 2 — Advanced automation expansion
+
+**State:** Not started as a phase. Existing execution engine, queue/worker, DAG validation, workflow templates, and connector framework are foundations to extend—not systems to replace.
+
+### Remaining work
+- [ ] Inventory current trigger, schedule, DAG, loop, router, wait, subworkflow, queue, and worker behavior; produce a gap matrix before changing code.
+- [ ] Define and test advanced orchestration semantics using the existing engine: dependency ordering, branching, fan-out/fan-in, bounded loops, cancellation, timeouts, and durable wait/resume.
+- [ ] Verify scheduling durability, timezone/DST handling, missed-run policy, overlap policy, and schedule edits/deletions.
+- [ ] Verify queue fairness, per-organization concurrency limits, backpressure, poison-job handling, dead-letter/retry policy, and worker shutdown/restart recovery.
+- [ ] Complete nested subworkflow context propagation, depth/cycle protections, parent-child cancellation, result propagation, and traceability without creating a second queue or execution engine.
+- [ ] Extend existing workflow templates and node abstractions for reusable components: input/output contracts, versioning, compatibility, validation, and safe upgrades.
+- [ ] Verify integration framework lifecycle end to end: OAuth refresh/revocation, webhook registration/deletion, pagination, rate limits, idempotent retries, provider error normalization, and credential scoping.
+- [ ] Implement only verified missing integration capabilities in the existing integration manager/connector SDK.
+- [ ] Define concrete workflow-intelligence gaps and tests (for example, actionable validation/diagnostics); do not add a parallel dashboard or unrelated assistant.
+- [ ] Add unit, SQL, queue integration, and authenticated browser tests for every new orchestration behavior.
+- [ ] Document operational limits, retry semantics, compatibility, and migration/rollback requirements.
+
+**Phase exit gate:** advanced orchestration and integration workflows pass failure/recovery and multi-tenant runtime tests; no duplicate engine or template system exists.
+
+## Phase 3 — Advanced AI expansion
+
+**State:** Not started as a phase. Existing agent service, orchestrator, tool broker, model normalization, RAG, and budget systems are the base.
+
+### Remaining work
+- [ ] Map current agent lifecycle and identify exact missing multi-agent coordination behavior before implementation.
+- [ ] Implement bounded multi-agent collaboration on existing orchestration: delegation, handoff contracts, shared task state, context boundaries, cancellation, loop limits, and traceable parent/child runs.
+- [ ] Enforce organization isolation and per-agent/model/tool budgets throughout handoffs; prevent subagents from bypassing approval and budget policy.
+- [ ] Extend autonomous task execution with explicit plan limits, allowed tools, data-access scope, approval checkpoints, cancellation, timeout, and recovery.
+- [ ] Extend memory only through existing persisted agent context and knowledge/RAG: retention, deletion, tenant isolation, provenance, retrieval permissions, and prompt-injection defenses.
+- [ ] Implement model routing using existing model/provider abstractions with explicit capability matching, availability checks, price/budget checks, data residency constraints where configured, and authorized fallback behavior.
+- [ ] Ensure fallback never silently switches to an unpriced, unapproved, or disallowed provider/model.
+- [ ] Add evaluation for agent plans, tool selection, task completion, groundedness, refusal boundaries, and regressions; retain reproducible fixtures.
+- [ ] Add red-team tests for prompt injection, tool misuse, data exfiltration, cross-tenant retrieval, runaway loops, and budget exhaustion.
+- [ ] Verify all agent/model paths in staging with real provider usage attribution and shared budget enforcement.
+- [ ] Document model routing policy, memory lifecycle, agent limits, evaluation results, and known failure modes.
+
+**Phase exit gate:** multi-agent and autonomous execution remain bounded, auditable, budgeted, permission-scoped, recoverable, and verified with runtime tests.
+
+## Phase 4 — Enterprise expansion
+
+**State:** Not started as a phase. Existing organization, membership, authorization, approvals, audit ledger, and Virtual Office foundations must be validated and extended.
+
+### Remaining work
+- [ ] Map organization and membership lifecycle: invitation, acceptance, expiry, removal, role changes, ownership transfer, suspension, and recovery.
+- [ ] Verify tenant isolation for every relevant database table, RPC, API route, background job, storage object, Realtime channel, and audit query.
+- [ ] Build an authorization matrix for owner/admin/member/other supported roles and test least privilege across UI and server boundaries.
+- [ ] Verify API token scopes, rotation, revocation, expiration, rate limits, and audit events.
+- [ ] Complete approval lifecycle tests: proposal creation, reviewer authorization, expiry, rejection, revocation, concurrent decisions, idempotency, and external action replay protection.
+- [ ] Verify immutable audit event integrity and retention; ensure logs do not contain credentials, secrets, raw action arguments, or unnecessary provider payloads.
+- [ ] Verify Virtual Office presence, broadcasts, persisted state, reconnect behavior, and cross-organization isolation using authenticated multi-user browser tests.
+- [ ] Add enterprise operational controls only where requirements are established: audit export, retention configuration, and organization-level policy administration.
+- [ ] Test user offboarding and data-access revocation across sessions, tokens, workers, realtime subscriptions, and connected integrations.
+- [ ] Document roles, permissions, approval policy, audit guarantees, retention, and incident response.
+
+**Phase exit gate:** enterprise tenant boundaries and privileged actions are consistently enforced and demonstrated by integration and browser tests.
+
+## Phase 5 — Ecosystem expansion
+
+**State:** Not started as a phase. Repository inspection must establish existing support and concrete gaps before implementation.
+
+### Remaining work
+- [ ] Inventory existing connector catalog, workflow templates, API docs, SDK/client helpers, package formats, and publishing endpoints before designing new capabilities.
+- [ ] Define marketplace scope and lifecycle: discovery, installation, ownership, versioning, compatibility, permissions, update, disable, uninstall, and rollback.
+- [ ] Define publisher identity and verification, review/approval, package provenance, integrity/signatures, vulnerability handling, revocation, and takedown.
+- [ ] Implement marketplace capabilities by extending existing connector/template systems where possible; do not create a parallel extension runtime.
+- [ ] Define a supported developer SDK/API contract: authentication, typed requests/responses, pagination, retries, errors, idempotency, versioning, and compatibility guarantees.
+- [ ] Provide SDK documentation, runnable examples, test fixtures, and release/version policy.
+- [ ] Define safe extension points for nodes/connectors with manifest validation, permission scopes, secret isolation, resource limits, and compatibility checks.
+- [ ] Verify third-party code cannot access tenant data, credentials, internal network targets, privileged APIs, or arbitrary execution outside declared permissions.
+- [ ] Add publisher lifecycle tests: submit, review, publish, update, rollback, revoke, and uninstall.
+- [ ] Add supply-chain controls: dependency/license checks, provenance, reproducible artifact metadata, vulnerability response, and signing/verification where applicable.
+- [ ] Verify installation and upgrade paths in a staging tenant with least-privilege permissions and rollback.
+- [ ] Document marketplace policies, SDK support guarantees, extension security model, publisher requirements, and incident response.
+
+**Phase exit gate:** third-party extensions are permission-scoped, reviewable, traceable, revocable, and secure under multi-tenant runtime tests.
+
+## Cross-phase release controls
+
+- [ ] Maintain a dated implementation report for every completed job, with files changed and exact test commands/results.
+- [ ] Keep main CI green after every commit.
+- [ ] Require migrations to pass disposable database tests before staging.
+- [ ] Require staging backup/dry-run and explicit approval before applying staging migrations.
+- [ ] Never apply staging instructions to production.
+- [ ] Require runtime and authenticated browser evidence for user-facing collaboration and workflow behavior.
+- [ ] Keep cost estimates separate from actual provider invoice charges.
+- [ ] Keep secrets out of source, logs, screenshots, test artifacts, and documentation.
+- [ ] Do not describe FlowPilot AI as production-ready until all relevant release gates are green.
+
+## Current blockers requiring external setup or approval
+
+1. **Staging database:** connected Supabase project `ikugfclxahxvjduowjbo` was reported inactive. Restoring it may incur usage charges; user approval is required, or a dedicated staging project must be provisioned.
+2. **Staging application:** no Git-linked FlowPilot Vercel project was found in the connected Vercel team. A staging project and environment configuration are required.
+3. **Authenticated E2E secrets:** configure `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_SECOND_EMAIL`, `E2E_SECOND_PASSWORD`, `E2E_SUPABASE_URL`, and `E2E_SUPABASE_ANON_KEY` as GitHub Actions secrets.
+4. **Monitoring secrets:** configure `APP_HEALTH_URL` and `ALERT_WEBHOOK_URL`.
+5. **Provider invoice fixtures/accounts:** provide sanitized representative provider invoice exports through a secure project workflow; do not paste API keys or billing credentials into chat.
+
+## Current verification snapshot
+
+| Check | Result |
+|---|---|
+| Main commit | `5cc8372e6a3f9b5c616899bd96f1a5678ab41285` |
+| CI run #120 quality | Passed |
+| CI run #120 disposable database integration | Passed |
+| CI run #120 production smoke | Skipped — staging secrets/deployment absent |
+| CI run #120 authenticated multi-user browser E2E | Skipped — staging secrets/deployment absent |
+| CI run #120 release-readiness | Skipped |
+| Staging migration | Not run |
+| Real provider invoice reconciliation | Not yet verified |
+| Phase 1 | Open |
+| Phase 2–5 | Not started; blocked by phase sequence |
