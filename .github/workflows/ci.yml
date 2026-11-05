@@ -53,6 +53,9 @@ jobs:
       - name: bun run test:safe-retries
         if: always()
         run: bun run test:safe-retries
+      - name: bun run test:monitor-health
+        if: always()
+        run: bun run test:monitor-health
       - name: bun test
         if: always()
         run: bun test
@@ -110,6 +113,7 @@ jobs:
       - run: bun run test:ai-money
       - run: bun run test:request-body
       - run: bun run test:safe-retries
+      - run: bun run test:monitor-health
       - run: bun test
       - run: bun run build
       - name: Install Chromium for mandatory browser E2E

@@ -20,7 +20,8 @@
     "test:ai-money": "node scripts/test-ai-money.cjs",
     "test:request-body": "node scripts/test-ai-request-body.cjs",
     "test:db": "supabase db reset --local && psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0043_ai_provider_invoice_reconciliation.sql && psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0046_stale_execution_recovery.sql && bash scripts/test-execution-lease-concurrency.sh",
-    "test:safe-retries": "node scripts/test-safe-node-retry.cjs"
+    "test:safe-retries": "node scripts/test-safe-node-retry.cjs",
+    "test:monitor-health": "node --test scripts/monitor-health.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.11",
