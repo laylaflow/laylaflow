@@ -22,3 +22,6 @@
 - Added contract tests for lease-fenced skip-reason persistence, recorded branch inspection, and separation between read-only inspection and new execution replay.
 - The migration must be applied to the target Supabase database before the new skip-reason RPC signature is available.
 - CI/runtime status is reported separately after the commit. No live database migration or production deployment is performed by this change.
+
+- Execution retry/replay lineage is returned by the authorized execution detail API and shown in the inspector with a direct way to open the source run.
+- In-flight interruption and ambiguous provider outcomes are called out explicitly. The inspector tells operators to reconcile before starting another execution; it does not auto-retry.

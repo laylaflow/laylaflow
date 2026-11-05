@@ -33,3 +33,15 @@ describe('recorded execution replay inspection', () => {
     expect(engine).toContain('replayOf: executionId')
   })
 })
+
+  test('exposes retry lineage and makes interrupted provider outcomes explicit', () => {
+    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/route.ts'), 'utf8')
+    const store = fs.readFileSync(path.join(root, 'src/lib/store.ts'), 'utf8')
+    const page = fs.readFileSync(path.join(root, 'src/components/executions/execution-detail-page.tsx'), 'utf8')
+    expect(route).toContain('replay_of: resource.replay_of ?? null')
+    expect(store).toContain('replayOf: e.replay_of == null ? null : String(e.replay_of)')
+    expect(page).toContain('View source run')
+    expect(page).toContain('Interrupted action — provider outcome must be verified')
+    expect(page).toContain('Inspection will not retry it')
+  })
+});
