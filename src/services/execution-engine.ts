@@ -642,7 +642,7 @@ export async function runWorkflowExecution(
 
   let hasError = false
 
-  const propagateResolution = async (nodeId: string, active: boolean): Promise<void> => {
+  const propagateResolution = async (nodeId: string, active: boolean, skipReason?: Record<string, unknown>): Promise<void> => {
     if (completedOrSkipped.has(nodeId)) return
     if (active) activePredecessors.set(nodeId, (activePredecessors.get(nodeId) || 0) + 1)
     const remaining = (remainingPredecessors.get(nodeId) || 0) - 1
@@ -663,6 +663,7 @@ export async function runWorkflowExecution(
         p_node_id: nodeId,
         p_node_type: skippedNodeType,
         p_worker_id: workerLeaseId,
+        p_skip_reason: skipReason || { code: 'UPSTREAM_NODE_SKIPPED', message: 'An upstream branch was not selected.' },
       })
       if (skippedCheckpointError) throw skippedCheckpointError
       if (skippedCheckpoint !== true) throw new Error('Execution lease lost while persisting skipped-node checkpoint')
@@ -671,6 +672,7 @@ export async function runWorkflowExecution(
         id: skippedExecId, execution_id: executionId, node_id: nodeId,
         node_type: skippedNodeType,
         status: 'skipped', input: {}, output: {},
+        error: skipReason || { code: 'UPSTREAM_NODE_SKIPPED', message: 'An upstream branch was not selected.' },
         started_at: new Date().toISOString(), finished_at: new Date().toISOString(), duration_ms: 0,
         retry_count: 0, max_retries: 0,
       })
@@ -678,7 +680,7 @@ export async function runWorkflowExecution(
     }
     completedOrSkipped.add(nodeId)
     for (const edge of adjList.get(nodeId) || []) {
-      await propagateResolution(edge.target, false)
+      await propagateResolution(edge.target, false, { code: 'UPSTREAM_NODE_SKIPPED', sourceNodeId: nodeId, message: `Node ${nodeId} was skipped, so this downstream node was not eligible to run.` })
     }
   }
 
@@ -959,7 +961,13 @@ export async function runWorkflowExecution(
     const selectedBranch = (node.type === 'condition' || node.type === 'router') ? String(result.output.branch || result.output.route || '') : null
     for (const edge of adjList.get(nodeId) || []) {
       const edgeIsActive = selectedBranch === null || edge.sourceHandle === selectedBranch
-      await propagateResolution(edge.target, edgeIsActive)
+      await propagateResolution(edge.target, edgeIsActive, edgeIsActive ? undefined : {
+        code: 'BRANCH_NOT_SELECTED',
+        sourceNodeId: nodeId,
+        selectedBranch,
+        skippedHandle: edge.sourceHandle ?? null,
+        message: `Branch ${String(edge.sourceHandle ?? '(default)')} was not selected by ${nodeId}; selected branch: ${selectedBranch || '(none)'}.`,
+      })
     }
   }
 

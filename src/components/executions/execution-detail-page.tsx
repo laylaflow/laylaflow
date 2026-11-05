@@ -829,11 +829,26 @@ export default function ExecutionDetailPage() {
                   <div className="mt-2 grid grid-cols-2 gap-3 text-xs text-slate-500 sm:grid-cols-4">
                     <span>Started: {formatTime(replayNode.startedAt)}</span><span>Finished: {formatTime(replayNode.finishedAt)}</span><span>Duration: {formatDuration(replayNode.durationMs)}</span><span>Retries: {replayNode.retryCount}/{replayNode.maxRetries}</span>
                   </div>
+                  {(replayNode.nodeType === 'condition' || replayNode.nodeType === 'router') && (replayNode.output.branch !== undefined || replayNode.output.route !== undefined) && (
+                    <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">Recorded branch decision</p>
+                      <p className="mt-1 font-mono font-semibold text-indigo-950">{String(replayNode.output.branch ?? replayNode.output.route)}</p>
+                      <p className="mt-1 text-xs text-indigo-800">Read from the persisted node output; no condition is re-evaluated during inspection.</p>
+                    </div>
+                  )}
+                  {replayNode.status === 'skipped' && replayNode.error && (
+                    <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Why this step was skipped</p>
+                      <p className="mt-1 text-slate-800">{replayNode.error.message || replayNode.error.code || 'This node was not selected for execution.'}</p>
+                      {replayNode.error.sourceNodeId && <p className="mt-1 text-xs text-slate-500">Upstream node: {String(replayNode.error.sourceNodeId)}</p>}
+                      {replayNode.error.selectedBranch !== undefined && <p className="mt-1 text-xs text-slate-500">Selected branch: {String(replayNode.error.selectedBranch || '(none)')} · Skipped handle: {String(replayNode.error.skippedHandle ?? '(default)')}</p>}
+                    </div>
+                  )}
                   <div className="mt-4 grid gap-3 lg:grid-cols-2">
                     <JsonBlock data={replayNode.input} label="Recorded input" />
                     <JsonBlock data={replayNode.output} label="Recorded output" />
                   </div>
-                  {replayNode.error && <div className="mt-3"><ErrorBlock error={replayNode.error} /></div>}
+                  {replayNode.error && replayNode.status !== 'skipped' && <div className="mt-3"><ErrorBlock error={replayNode.error} /></div>}
                 </div>
               </CardContent>
             </Card>
