@@ -59,9 +59,9 @@ const TOKEN_PRICES: Readonly<Record<string, TokenPrice>> = Object.freeze({
   'anthropic:claude-sonnet-5': { inputUsdPerMillion: 2, outputUsdPerMillion: 10, cachedInputUsdPerMillion: 0.2, cacheWrite5mInputUsdPerMillion: 2.5, cacheWrite1hInputUsdPerMillion: 4, source: 'anthropic' },
   'anthropic:claude-sonnet-4-6': { inputUsdPerMillion: 3, outputUsdPerMillion: 15, cachedInputUsdPerMillion: 0.3, cacheWrite5mInputUsdPerMillion: 3.75, cacheWrite1hInputUsdPerMillion: 6, source: 'anthropic' },
   'anthropic:claude-opus-5-5': { inputUsdPerMillion: 4, outputUsdPerMillion: 20, cachedInputUsdPerMillion: 0.4, cacheWrite5mInputUsdPerMillion: 5, cacheWrite1hInputUsdPerMillion: 8, source: 'anthropic' },
-  'anthropic:claude-sonnet-4-20250514': { inputUsdPerMillion: 3, outputUsdPerMillion: 15, cachedInputUsdPerMillion: 0.30000000000000004, cacheWrite5mInputUsdPerMillion: 3.75, cacheWrite1hInputUsdPerMillion: 6, source: 'anthropic' },
-  'anthropic:claude-sonnet-4-5': { inputUsdPerMillion: 3, outputUsdPerMillion: 15, cachedInputUsdPerMillion: 0.30000000000000004, cacheWrite5mInputUsdPerMillion: 3.75, cacheWrite1hInputUsdPerMillion: 6, source: 'anthropic' },
-  'anthropic:claude-sonnet-4-5-20250929': { inputUsdPerMillion: 3, outputUsdPerMillion: 15, cachedInputUsdPerMillion: 0.30000000000000004, cacheWrite5mInputUsdPerMillion: 3.75, cacheWrite1hInputUsdPerMillion: 6, source: 'anthropic' },
+  'anthropic:claude-sonnet-4-20250514': { inputUsdPerMillion: 3, outputUsdPerMillion: 15, cachedInputUsdPerMillion: 0.3, cacheWrite5mInputUsdPerMillion: 3.75, cacheWrite1hInputUsdPerMillion: 6, source: 'anthropic' },
+  'anthropic:claude-sonnet-4-5': { inputUsdPerMillion: 3, outputUsdPerMillion: 15, cachedInputUsdPerMillion: 0.3, cacheWrite5mInputUsdPerMillion: 3.75, cacheWrite1hInputUsdPerMillion: 6, source: 'anthropic' },
+  'anthropic:claude-sonnet-4-5-20250929': { inputUsdPerMillion: 3, outputUsdPerMillion: 15, cachedInputUsdPerMillion: 0.3, cacheWrite5mInputUsdPerMillion: 3.75, cacheWrite1hInputUsdPerMillion: 6, source: 'anthropic' },
   'anthropic:claude-haiku-4-5': { inputUsdPerMillion: 1, outputUsdPerMillion: 5, cachedInputUsdPerMillion: 0.1, cacheWrite5mInputUsdPerMillion: 1.25, cacheWrite1hInputUsdPerMillion: 2, source: 'anthropic' },
   'anthropic:claude-haiku-4-5-20251001': { inputUsdPerMillion: 1, outputUsdPerMillion: 5, cachedInputUsdPerMillion: 0.1, cacheWrite5mInputUsdPerMillion: 1.25, cacheWrite1hInputUsdPerMillion: 2, source: 'anthropic' },
   'anthropic:claude-opus-4-5': { inputUsdPerMillion: 5, outputUsdPerMillion: 25, cachedInputUsdPerMillion: 0.5, cacheWrite5mInputUsdPerMillion: 6.25, cacheWrite1hInputUsdPerMillion: 10, source: 'anthropic' },
@@ -77,6 +77,43 @@ export interface AiCostEstimate {
   costMicrousd: number | null
   pricingVersion: string
   costStatus: AiCostStatus
+}
+
+type DecimalRate = { numerator: bigint; decimalPlaces: number }
+
+/** Convert a catalog decimal to an exact base-10 rational without binary float math. */
+function decimalRate(value: number): DecimalRate | null {
+  if (!Number.isFinite(value) || value < 0) return null
+  const raw = String(value)
+  const match = /^(\\d+)(?:\\.(\\d+))?(?:e([+-]?\\d+))?$/i.exec(raw)
+  if (!match) return null
+  const fraction = match[2] || ''
+  const exponent = Number(match[3] || 0)
+  let numerator = BigInt(match[1] + fraction)
+  let decimalPlaces = fraction.length - exponent
+  if (decimalPlaces < 0) {
+    numerator *= 10n ** BigInt(-decimalPlaces)
+    decimalPlaces = 0
+  }
+  return { numerator, decimalPlaces }
+}
+
+/** Sum token × USD-per-million rates and round once, upward, in integer micro-USD. */
+function exactCostMicrousd(terms: Array<{ tokens: number; rate: number }>): number | null {
+  const parsed = terms.map(term => ({
+    tokens: BigInt(term.tokens),
+    rate: decimalRate(term.rate),
+  }))
+  if (parsed.some(term => !term.rate)) return null
+  const decimalPlaces = Math.max(0, ...parsed.map(term => term.rate!.decimalPlaces))
+  const scale = 10n ** BigInt(decimalPlaces)
+  const scaledTotal = parsed.reduce((total, term) => {
+    const rate = term.rate!
+    return total + term.tokens * rate.numerator * (10n ** BigInt(decimalPlaces - rate.decimalPlaces))
+  }, 0n)
+  const rounded = (scaledTotal + scale - 1n) / scale
+  if (rounded > BigInt(Number.MAX_SAFE_INTEGER)) return null
+  return Number(rounded)
 }
 
 function getPrice(provider: string | null | undefined, model: string | null | undefined): TokenPrice | null {
@@ -114,38 +151,44 @@ export function estimateAiCostMicrousd(params: {
   // OpenAI prompt_tokens includes cached tokens. Anthropic input_tokens excludes
   // cache reads/writes. Normalize to the same base: uncached + cache categories.
   if (provider === 'openai' && cacheRead > Number(inputTokens)) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
-  const effectiveInput = provider === 'openai' ? Number(inputTokens) - cacheRead : Number(inputTokens)
   const contextInput = provider === 'anthropic'
-    ? Number(inputTokens) + cacheRead + cacheWrite5m + cacheWrite1h
-    : Number(inputTokens)
-  const longContext = mainPrice.longContextThreshold !== undefined && contextInput > mainPrice.longContextThreshold
+    ? BigInt(Number(inputTokens)) + BigInt(cacheRead) + BigInt(cacheWrite5m) + BigInt(cacheWrite1h)
+    : BigInt(Number(inputTokens))
+  const longContext = mainPrice.longContextThreshold !== undefined && contextInput > BigInt(mainPrice.longContextThreshold)
   const inputRate = longContext ? mainPrice.longContextInputUsdPerMillion : mainPrice.inputUsdPerMillion
   const outputRate = longContext ? mainPrice.longContextOutputUsdPerMillion : mainPrice.outputUsdPerMillion
   if (inputRate === undefined || outputRate === undefined) return { costMicrousd: null, pricingVersion: version, costStatus: 'unpriced_model' }
-  if ((cacheRead > 0 && mainPrice.cachedInputUsdPerMillion === undefined) || (cacheWrite5m > 0 && mainPrice.cacheWrite5mInputUsdPerMillion === undefined) || (cacheWrite1h > 0 && mainPrice.cacheWrite1hInputUsdPerMillion === undefined)) {
+  if ((cacheRead > 0 && (longContext ? mainPrice.longContextCachedInputUsdPerMillion : mainPrice.cachedInputUsdPerMillion) === undefined)
+    || (cacheWrite5m > 0 && (longContext ? mainPrice.longContextCacheWrite5mInputUsdPerMillion : mainPrice.cacheWrite5mInputUsdPerMillion) === undefined)
+    || (cacheWrite1h > 0 && (longContext ? mainPrice.longContextCacheWrite1hInputUsdPerMillion : mainPrice.cacheWrite1hInputUsdPerMillion) === undefined)) {
     return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
   }
-  let microUsd = effectiveInput * inputRate + Number(outputTokens) * outputRate
+  const terms: Array<{ tokens: number; rate: number }> = [{
+    tokens: provider === 'openai' ? Number(inputTokens) - cacheRead : Number(inputTokens),
+    rate: inputRate,
+  }, {
+    tokens: Number(outputTokens),
+    rate: outputRate,
+  }]
   if (cacheRead > 0) {
     const cacheRate = longContext ? mainPrice.longContextCachedInputUsdPerMillion : mainPrice.cachedInputUsdPerMillion
     if (cacheRate === undefined) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
-    microUsd += cacheRead * cacheRate
+    terms.push({ tokens: cacheRead, rate: cacheRate })
   }
   const cacheWrite5mRate = longContext ? mainPrice.longContextCacheWrite5mInputUsdPerMillion : mainPrice.cacheWrite5mInputUsdPerMillion
   const cacheWrite1hRate = longContext ? mainPrice.longContextCacheWrite1hInputUsdPerMillion : mainPrice.cacheWrite1hInputUsdPerMillion
   if ((cacheWrite5m > 0 && cacheWrite5mRate === undefined) || (cacheWrite1h > 0 && cacheWrite1hRate === undefined)) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
-  microUsd += cacheWrite5m * (cacheWrite5mRate || 0)
-  microUsd += cacheWrite1h * (cacheWrite1hRate || 0)
+  if (cacheWrite5m > 0) terms.push({ tokens: cacheWrite5m, rate: cacheWrite5mRate! })
+  if (cacheWrite1h > 0) terms.push({ tokens: cacheWrite1h, rate: cacheWrite1hRate! })
   if (embeddingModel !== undefined && embeddingModel !== null) {
     if (!Number.isSafeInteger(embeddingTokens) || Number(embeddingTokens) < 0) {
       return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
     }
     const embeddingPrice = getPrice('openai', embeddingModel)
     if (!embeddingPrice) return { costMicrousd: null, pricingVersion: version, costStatus: 'unpriced_model' }
-    microUsd += Number(embeddingTokens) * embeddingPrice.inputUsdPerMillion
+    terms.push({ tokens: Number(embeddingTokens), rate: embeddingPrice.inputUsdPerMillion })
   }
-  if (!Number.isFinite(microUsd) || microUsd < 0 || microUsd > Number.MAX_SAFE_INTEGER) {
-    return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
-  }
-  return { costMicrousd: Math.ceil(microUsd), pricingVersion: version, costStatus: 'priced' }
+  const costMicrousd = exactCostMicrousd(terms)
+  if (costMicrousd === null) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
+  return { costMicrousd, pricingVersion: version, costStatus: 'priced' }
 }
