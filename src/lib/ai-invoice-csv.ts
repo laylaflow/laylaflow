@@ -173,7 +173,7 @@ export function parseAiInvoiceCsv(text: string): AiInvoiceParseResult {
     if (!/^[a-z][a-z0-9_-]{1,39}$/.test(provider)) rowErrors.push('provider must be a 2–40 character provider key')
     if (!invoiceId || invoiceId.length > 120) rowErrors.push('invoice_id must contain 1–120 characters')
     if (!lineItemId || lineItemId.length > 160) rowErrors.push('line_item_id must contain 1–160 characters')
-    if (requestId && (requestId.length > 200 || /[\\u0000-\\u001f\\u007f]/.test(requestId))) rowErrors.push('request_id must be at most 200 characters and contain no control characters')
+    if (requestId && (requestId.length > 200 || /[\u0000-\u001f\u007f]/.test(requestId))) rowErrors.push('request_id must be at most 200 characters and contain no control characters')
     if (!start || !end || new Date(end).getTime() <= new Date(start).getTime()) rowErrors.push('period_start/period_end must be valid and end after start')
     if (currency !== 'USD') rowErrors.push('Only USD invoices are accepted; convert using your accounting FX policy before import')
     if (amount === null) rowErrors.push('amount_usd must be a decimal with at most 6 fractional digits and magnitude ≤ 1,000,000,000')

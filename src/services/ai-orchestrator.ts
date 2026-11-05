@@ -82,7 +82,7 @@ interface LLMResponse {
 }
 function collectProviderRequestIds(data: Record<string, unknown>, response: Response): string[] {
   const values = [data.id, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')]
-  return [...new Set(values.filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(v)))].slice(0, 5)
+  return [...new Set(values.filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200 && !/[\u0000-\u001f\u007f]/.test(v)))].slice(0, 5)
 }
 
 export interface ToolDef {

@@ -139,7 +139,7 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     cacheWrite1hInputTokens,
     embeddingModel: typeof usage.embeddingModel === 'string' ? usage.embeddingModel : undefined,
     usageReported: typeof usage.usageReported === 'boolean' ? usage.usageReported : cacheLifetimeBreakdownComplete ? undefined : false,
-    providerRequestIds: Array.isArray(usage.providerRequestIds) ? [...new Set(usage.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(id)))].slice(0, 100) : [],
+    providerRequestIds: Array.isArray(usage.providerRequestIds) ? [...new Set(usage.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id)))].slice(0, 100) : [],
   }
 }
 
@@ -222,7 +222,7 @@ export async function finalizeAiRunBudget(
     logger.error({ orgId, runId, error, data }, 'AI budget and cost finalization failed')
     throw new Error('Could not finalize AI usage and cost accounting')
   }
-  const requestIds = [...new Set((usage.providerRequestIds || []).filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(id)))].slice(0, 100)
+  const requestIds = [...new Set((usage.providerRequestIds || []).filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id)))].slice(0, 100)
   if (requestIds.length) {
     const { error: requestIdError } = await supabaseAdmin.from('ai_budget_reservations').update({ provider_request_ids: requestIds }).eq('org_id', orgId).eq('run_id', runId)
     if (requestIdError) throw new Error('Could not persist provider request attribution')
