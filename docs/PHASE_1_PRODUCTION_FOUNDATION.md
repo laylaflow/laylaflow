@@ -64,10 +64,20 @@ Remaining monitoring verification: configure both secrets, execute a deliberate 
 
 ## Staging deployment and migrations
 
-The connected Supabase project was reported inactive, and the connected Vercel team had no Git-linked FlowPilot project. No staging deployment or linked migration verification can therefore be claimed.
+### Current bootstrap state (2026-11-05)
+
+- Supabase restore API returned success for project `ikugfclxahxvjduowjbo`; latest status was `COMING_UP`, not yet `ACTIVE`.
+- Project API URL is configured as `https://ikugfclxahxvjduowjbo.supabase.co`; a publishable/legacy anon key is available from Supabase. No server-side service-role key was retrieved or exposed.
+- Supabase migration-history API returned an empty list. No remote migration has been applied.
+- Vercel team `bamigboye-s-projects` is on Hobby and currently has no linked Git project for this repository.
+- User confirmed this Supabase project is not yet live. Treat it as pre-launch staging/development only; never repurpose it as production without a separate explicit decision.
+
+
+
+The FlowPilot Supabase project (`ikugfclxahxvjduowjbo`, `eu-west-1`) was confirmed as pre-launch/non-production by the user. A restore request succeeded, but the project still reported `COMING_UP` at the latest status check. The migration-history endpoint currently returns an empty list; no migrations have been applied. The connected Vercel Hobby team still has no Git-linked FlowPilot project. No staging deployment or linked migration verification can therefore be claimed.
 
 Required sequence:
-1. Obtain approval to restore the inactive Supabase project (restoration may incur usage charges) or provision a dedicated staging Supabase project.
+1. Restore of the existing pre-launch FlowPilot Supabase project was requested and accepted by the Supabase API; wait until project status is `ACTIVE` before database operations. Confirm the project is the intended non-production target. No migrations have been applied.
 2. Connect a dedicated staging Vercel project to this repository and configure staging-only environment variables.
 3. Configure a protected GitHub Actions `staging` environment and the staging Supabase/Vercel credentials. Do not put service-role credentials in browser variables.
 4. Create two staging users in the same organization with distinct roles and verify membership/authorization.

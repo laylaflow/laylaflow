@@ -137,7 +137,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ## Current blockers requiring external setup or approval
 
-1. **Staging database:** connected Supabase project `ikugfclxahxvjduowjbo` was reported inactive. Restoring it may incur usage charges; user approval is required, or a dedicated staging project must be provisioned.
+1. **Staging database:** restore was requested for pre-launch Supabase project `ikugfclxahxvjduowjbo`; API returned success but latest status remained `COMING_UP`. Wait for `ACTIVE`, verify migration history/schema, then apply migrations only to this non-production target. No migration has been applied.
 2. **Staging application:** no Git-linked FlowPilot Vercel project was found in the connected Vercel team. A staging project and environment configuration are required.
 3. **Authenticated E2E secrets:** configure `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_SECOND_EMAIL`, `E2E_SECOND_PASSWORD`, `E2E_SUPABASE_URL`, and `E2E_SUPABASE_ANON_KEY` as GitHub Actions secrets.
 4. **Monitoring secrets:** configure `APP_HEALTH_URL` and `ALERT_WEBHOOK_URL`.

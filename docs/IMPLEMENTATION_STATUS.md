@@ -26,6 +26,15 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md) for the complet
 
 ## Phase 1 — Completed implementation foundations
 
+### Staging bootstrap update (2026-11-05)
+
+- User clarified that FlowPilot's Supabase project is not yet live and is a pre-launch environment.
+- Restore requested for project `ikugfclxahxvjduowjbo`; Supabase API returned success. Latest status check: `COMING_UP` (initialization in progress).
+- Migration history currently reports zero applied migrations. No migration was applied in this session.
+- Supabase project URL is available; only publishable/anon key retrieval is supported by the connected tool. Service-role credentials must be configured securely by the owner, never pasted into chat.
+- Vercel team is Hobby and has no linked FlowPilot Git project yet. A deployment still needs required server environment values and queue infrastructure.
+
+
 - Execution replay/step inspection and persisted checkpoints are implemented; end-to-end staging behavior remains to be proven.
 - Canvas undo/redo, multi-select drag persistence, clipboard copy/paste, and auto-layout foundations are implemented.
 - Versioned standard-rate pricing and integer micro-USD arithmetic are implemented.
