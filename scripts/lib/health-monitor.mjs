@@ -60,9 +60,11 @@ export async function runHealthMonitor({
     const payload = await response.json().catch(() => null)
     const checks = sanitizeChecks(payload?.checks)
     if (!response.ok || payload?.status !== 'healthy') {
+      const reportedStatus = typeof payload?.status === 'string' ? payload.status.slice(0, 32) : null
+      const failureStatus = !response.ok ? `HTTP ${response.status}` : reportedStatus || `HTTP ${response.status}`
       failure = {
-        status: typeof payload?.status === 'string' ? payload.status.slice(0, 32) : `HTTP ${response.status}`,
-        message: `FlowPilot health check returned ${typeof payload?.status === 'string' ? payload.status.slice(0, 32) : response.status}`,
+        status: failureStatus,
+        message: `FlowPilot health check returned ${failureStatus}`,
         details: checks,
       }
     } else {

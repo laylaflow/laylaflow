@@ -63,14 +63,32 @@ test('unreachable health endpoint sends an alert without leaking fetch error det
   const result = await runHealthMonitor({
     healthUrl,
     alertUrl,
-    fetchImpl: async url => {
+    fetchImpl: async (url, options) => {
       if (url === healthUrl) throw new Error('request failed with credential=do-not-leak')
+      alertBody = JSON.parse(options.body)
       return { ok: true, status: 204 }
     },
     logger: { log: () => {}, error: () => {} },
   })
   assert.deepEqual(result, { status: 'unhealthy', alertDelivered: true })
-  assert.ok(alertBody === undefined)
+  assert.equal(alertBody.status, 'unreachable')
+  assert.equal(JSON.stringify(alertBody).includes('do-not-leak'), false)
+})
+
+test('non-success HTTP status is reported even when body claims healthy', async () => {
+  let alertBody
+  await runHealthMonitor({
+    healthUrl,
+    alertUrl,
+    fetchImpl: async (url, options) => {
+      if (url === healthUrl) return response(503, { status: 'healthy' })
+      alertBody = JSON.parse(options.body)
+      return response(202, {})
+    },
+    logger: { log: () => {}, error: () => {} },
+  })
+  assert.equal(alertBody.status, 'HTTP 503')
+  assert.match(alertBody.text, /HTTP 503/)
 })
 
 test('failed alert delivery fails the monitoring job', async () => {
