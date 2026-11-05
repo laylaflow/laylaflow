@@ -45,6 +45,7 @@ export async function finishAgentRunAudit(params: {
   errorCode?: string
   budgetReserved?: boolean
   usageReported?: boolean
+  providerRequestIds?: string[]
 }) {
   const { error } = await supabaseAdmin.from('agent_runs').update({
     status: params.status,
@@ -60,7 +61,7 @@ export async function finishAgentRunAudit(params: {
     throw new Error('Could not finalize agent run audit record')
   }
   if (params.budgetReserved) {
-    await finalizeAiRunBudget(params.orgId, params.runId, params.totalTokens || 0, params.status, { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, usageReported: params.usageReported })
+    await finalizeAiRunBudget(params.orgId, params.runId, params.totalTokens || 0, params.status, { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, usageReported: params.usageReported, providerRequestIds: params.providerRequestIds })
   }
 }
 

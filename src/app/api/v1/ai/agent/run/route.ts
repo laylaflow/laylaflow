@@ -157,7 +157,7 @@ const handlers = createHandlers({
       await finishAgentRunAudit({
         runId, orgId: ctx.orgId, userId: ctx.userId, status: 'completed', toolCount: actions.length,
         promptTokens: result.totalTokens.promptTokens, completionTokens: result.totalTokens.completionTokens,
-        totalTokens: result.totalTokens.totalTokens, cacheReadInputTokens: result.totalTokens.cacheReadInputTokens, cacheWrite5mInputTokens: result.totalTokens.cacheWrite5mInputTokens, cacheWrite1hInputTokens: result.totalTokens.cacheWrite1hInputTokens, usageReported: result.totalTokens.usageReported, budgetReserved,
+        totalTokens: result.totalTokens.totalTokens, cacheReadInputTokens: result.totalTokens.cacheReadInputTokens, cacheWrite5mInputTokens: result.totalTokens.cacheWrite5mInputTokens, cacheWrite1hInputTokens: result.totalTokens.cacheWrite1hInputTokens, usageReported: result.totalTokens.usageReported, providerRequestIds: result.totalTokens.providerRequestIds, budgetReserved,
       })
       logger.info({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, provider: config.provider, model: config.model, toolCount: serverTools.length, iterations: result.iterations.length, totalTokens: result.totalTokens.totalTokens }, 'AI agent run completed')
       return ok({ finalAnswer: result.finalAnswer, actions, runId, totalTokens: result.totalTokens, toolPolicy: { directWritesEnabled: false, approvalProposalsEnabled: true, enabledToolCount: serverTools.length, enabledTools: serverTools.map((tool) => tool.name) } })

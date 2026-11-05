@@ -5,6 +5,7 @@ export interface AiInvoiceLine {
   provider: string
   invoice_id: string
   line_item_id: string
+  request_id: string | null
   period_start: string
   period_end: string
   currency: 'USD'
@@ -158,6 +159,7 @@ export function parseAiInvoiceCsv(text: string): AiInvoiceParseResult {
     const provider = get(cells, 'provider').toLowerCase()
     const invoiceId = get(cells, 'invoice_id')
     const lineItemId = get(cells, 'line_item_id')
+    const requestId = get(cells, 'request_id') || null
     const start = normalizePeriod(get(cells, 'period_start'))
     const end = normalizePeriod(get(cells, 'period_end'))
     const currency = get(cells, 'currency').toUpperCase()
@@ -171,6 +173,7 @@ export function parseAiInvoiceCsv(text: string): AiInvoiceParseResult {
     if (!/^[a-z][a-z0-9_-]{1,39}$/.test(provider)) rowErrors.push('provider must be a 2–40 character provider key')
     if (!invoiceId || invoiceId.length > 120) rowErrors.push('invoice_id must contain 1–120 characters')
     if (!lineItemId || lineItemId.length > 160) rowErrors.push('line_item_id must contain 1–160 characters')
+    if (requestId && (requestId.length > 200 || /[\\u0000-\\u001f\\u007f]/.test(requestId))) rowErrors.push('request_id must be at most 200 characters and contain no control characters')
     if (!start || !end || new Date(end).getTime() <= new Date(start).getTime()) rowErrors.push('period_start/period_end must be valid and end after start')
     if (currency !== 'USD') rowErrors.push('Only USD invoices are accepted; convert using your accounting FX policy before import')
     if (amount === null) rowErrors.push('amount_usd must be a decimal with at most 6 fractional digits and magnitude ≤ 1,000,000,000')
@@ -182,10 +185,10 @@ export function parseAiInvoiceCsv(text: string): AiInvoiceParseResult {
     if (seen.has(key)) rowErrors.push('duplicate provider/invoice_id/line_item_id in this file')
     if (rowErrors.length) { errors.push(`Row ${rowNo + 1}: ${rowErrors.join('; ')}`); continue }
     seen.add(key)
-    lines.push({ provider, invoice_id: invoiceId, line_item_id: lineItemId, period_start: start!, period_end: end!, currency: 'USD', amount_microusd: amount!, model, usage_type: usageType, quantity, unit })
+    lines.push({ provider, invoice_id: invoiceId, line_item_id: lineItemId, request_id: requestId, period_start: start!, period_end: end!, currency: 'USD', amount_microusd: amount!, model, usage_type: usageType, quantity, unit })
   }
   if (errors.length) return { lines: [], errors: errors.slice(0, 20) }
   return { lines, errors: [] }
 }
 
-export const AI_INVOICE_CSV_TEMPLATE = 'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit\nopenai,inv_example,line_001,2026-10-01,2026-11-01,USD,12.340000,gpt-4o-mini,input_tokens,1000000,tokens\n'
+export const AI_INVOICE_CSV_TEMPLATE = 'provider,invoice_id,line_item_id,request_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit\nopenai,inv_example,line_001,req_example,2026-10-01,2026-11-01,USD,12.340000,gpt-4o-mini,input_tokens,1000000,tokens\n'

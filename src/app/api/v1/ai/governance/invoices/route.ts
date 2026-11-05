@@ -7,7 +7,7 @@ export const { GET, POST } = createHandlers({
   async GET(_req, ctx) {
     const denied = requireOrgRole(ctx, ['owner', 'admin'])
     if (denied) return denied
-    const { data, error } = await supabaseAdmin.rpc('get_ai_invoice_reconciliation', { p_org_id: ctx.orgId })
+    const { data, error } = await supabaseAdmin.rpc('get_ai_invoice_request_reconciliation', { p_org_id: ctx.orgId })
     if (error) return serverError('Could not load provider invoice reconciliation')
     const rows = (Array.isArray(data) ? data : []).map((row: Record<string, unknown>) => ({
       provider: String(row.provider),
@@ -19,6 +19,12 @@ export const { GET, POST } = createHandlers({
       estimatedCostMicrousd: String(row.estimated_cost_microusd ?? '0'),
       varianceMicrousd: String(row.variance_microusd ?? '0'),
       unpricedRuns: Number(row.unpriced_runs),
+      matchedActualMicrousd: String(row.matched_actual_microusd ?? '0'),
+      unallocatedActualMicrousd: String(row.unallocated_actual_microusd ?? row.actual_cost_microusd ?? '0'),
+      matchedRequestLines: Number(row.matched_request_lines ?? 0),
+      unallocatedRequestLines: Number(row.unallocated_request_lines ?? row.line_count ?? 0),
+      matchedEstimatedMicrousd: String(row.matched_estimated_microusd ?? '0'),
+      unmatchedEstimatedMicrousd: String(row.unmatched_estimated_microusd ?? row.estimated_cost_microusd ?? '0'),
     }))
     return ok({ rows })
   },

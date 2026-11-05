@@ -78,7 +78,11 @@ async function readBoundedJson(response: Response): Promise<Record<string, unkno
 interface LLMResponse {
   content: string
   toolCalls: ToolCall[]
-  usage: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; usageReported: boolean }
+  usage: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; usageReported: boolean; providerRequestIds: string[] }
+}
+function collectProviderRequestIds(data: Record<string, unknown>, response: Response): string[] {
+  const values = [data.id, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')]
+  return [...new Set(values.filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(v)))].slice(0, 5)
 }
 
 export interface ToolDef {
@@ -165,6 +169,7 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         cacheWrite5mInputTokens: 0,
         cacheWrite1hInputTokens: 0,
         usageReported: Number.isSafeInteger(usage.prompt_tokens) && Number(usage.prompt_tokens) >= 0 && Number.isSafeInteger(usage.completion_tokens) && Number(usage.completion_tokens) >= 0,
+        providerRequestIds: collectProviderRequestIds(data, response),
       },
     }
   }
@@ -259,6 +264,7 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
           cacheWrite5mInputTokens: write5m,
           cacheWrite1hInputTokens: write1h,
           usageReported: Number.isSafeInteger(usage.input_tokens) && input >= 0 && Number.isSafeInteger(usage.output_tokens) && output >= 0 && cacheBreakdownKnown,
+          providerRequestIds: collectProviderRequestIds(data, response),
         }
       })(),
     }
@@ -284,7 +290,7 @@ export interface ReActResult {
   finalAnswer: string
   iterations: Array<{ thought: string; action?: string; observation?: string }>
   toolCalls: ToolCall[]
-  totalTokens: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; usageReported: boolean }
+  totalTokens: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; usageReported: boolean; providerRequestIds: string[] }
 }
 
 export async function runReActLoop(params: {
@@ -307,7 +313,7 @@ export async function runReActLoop(params: {
 
   const iterations: ReActResult['iterations'] = []
   const allToolCalls: ToolCall[] = []
-  const totalTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, usageReported: true }
+  const totalTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, usageReported: true, providerRequestIds: [] as string[] }
 
   for (let i = 0; i < maxIterations; i++) {
     const response = await callLLM(config, messages, tools)
@@ -318,6 +324,7 @@ export async function runReActLoop(params: {
     totalTokens.cacheWrite5mInputTokens += response.usage.cacheWrite5mInputTokens
     totalTokens.cacheWrite1hInputTokens += response.usage.cacheWrite1hInputTokens
     totalTokens.usageReported = totalTokens.usageReported && response.usage.usageReported
+    totalTokens.providerRequestIds = [...new Set([...totalTokens.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100)
 
     if (response.toolCalls.length === 0) {
       iterations.push({ thought: response.content })
@@ -389,7 +396,7 @@ export async function runRAGPipeline(params: {
   topK?: number
   minScore?: number
   systemPrompt?: string
-}): Promise<{ answer: string; sources: Array<{ content: string; source: string; score: number }>; totalTokens: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; usageReported: boolean; embeddingTokens: number | null; embeddingModel: string }; durationMs: number }> {
+}): Promise<{ answer: string; sources: Array<{ content: string; source: string; score: number }>; totalTokens: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; usageReported: boolean; embeddingTokens: number | null; embeddingModel: string; providerRequestIds: string[] }; durationMs: number }> {
   const { projectId, query, config, topK = 5, minScore = 0.5, systemPrompt = 'Answer based on the provided context.' } = params
 
   // AUDIT-FOLLOWUP fix: this pipeline previously never actually retrieved
