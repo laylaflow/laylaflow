@@ -9,7 +9,7 @@ import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { normalizeAiModelId } from '@/services/ai-models'
-import { reserveAiRunBudget } from '@/services/ai-budget'
+import { finalizeAiRunBudget, reserveAiRunBudget } from '@/services/ai-budget'
 
 const handlers = createHandlers({
   async POST(req, ctx, _params) {
@@ -115,6 +115,7 @@ const handlers = createHandlers({
     }
 
     let budgetReserved = false
+    let budgetFinalized = false
     try {
       // Persist a metadata-only run record before the model or tools execute.
       // Prompts, API keys, tool arguments, observations and model reasoning are
@@ -154,6 +155,18 @@ const handlers = createHandlers({
         const toolName = separator < 0 ? iteration.action : iteration.action.slice(0, separator)
         return [{ toolName, observation: iteration.observation || '' }]
       })
+      // Finalize the shared organization budget and standard-rate cost ledger
+      // from the provider-reported usage accumulated across every agent iteration.
+      // Missing/incomplete provider usage deliberately retains the full reservation.
+      await finalizeAiRunBudget(ctx.orgId, runId, result.totalTokens.totalTokens, 'completed', {
+        inputTokens: result.totalTokens.promptTokens,
+        outputTokens: result.totalTokens.completionTokens,
+        cacheReadInputTokens: result.totalTokens.cacheReadInputTokens,
+        cacheWrite5mInputTokens: result.totalTokens.cacheWrite5mInputTokens,
+        cacheWrite1hInputTokens: result.totalTokens.cacheWrite1hInputTokens,
+        usageReported: result.totalTokens.usageReported,
+      })
+      budgetFinalized = true
       await finishAgentRunAudit({
         runId, orgId: ctx.orgId, userId: ctx.userId, status: 'completed', toolCount: actions.length,
         promptTokens: result.totalTokens.promptTokens, completionTokens: result.totalTokens.completionTokens,
@@ -162,6 +175,14 @@ const handlers = createHandlers({
       logger.info({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, provider: config.provider, model: config.model, toolCount: serverTools.length, iterations: result.iterations.length, totalTokens: result.totalTokens.totalTokens }, 'AI agent run completed')
       return ok({ finalAnswer: result.finalAnswer, actions, runId, totalTokens: result.totalTokens, toolPolicy: { directWritesEnabled: false, approvalProposalsEnabled: true, enabledToolCount: serverTools.length, enabledTools: serverTools.map((tool) => tool.name) } })
     } catch (err) {
+      if (budgetReserved && !budgetFinalized) {
+        try {
+          await finalizeAiRunBudget(ctx.orgId, runId, 0, 'failed')
+          budgetFinalized = true
+        } catch (budgetError) {
+          logger.error({ runId, budgetError }, 'Could not finalize failed agent budget reservation')
+        }
+      }
       try {
         await finishAgentRunAudit({ runId, orgId: ctx.orgId, userId: ctx.userId, status: 'failed', errorCode: err instanceof Error && err.message.includes('maximum') ? 'EXECUTION_LIMIT_REACHED' : 'AGENT_EXECUTION_FAILED', budgetReserved })
       } catch (auditError) {
