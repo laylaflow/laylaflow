@@ -1,25 +1,98 @@
+import { createClient } from '@supabase/supabase-js'
+
 const baseUrl = process.env.E2E_BASE_URL || process.env.NEXT_PUBLIC_APP_URL
 const email = process.env.E2E_EMAIL
 const password = process.env.E2E_PASSWORD
-if (!baseUrl || !email || !password) { console.error('E2E smoke requires E2E_BASE_URL, E2E_EMAIL and E2E_PASSWORD'); process.exit(2) }
+const secondEmail = process.env.E2E_SECOND_EMAIL
+const secondPassword = process.env.E2E_SECOND_PASSWORD
+const supabaseUrl = process.env.E2E_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
+const supabaseAnonKey = process.env.E2E_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+if (!baseUrl || !email || !password || !secondEmail || !secondPassword || !supabaseUrl || !supabaseAnonKey) {
+  console.error('E2E requires E2E_BASE_URL, E2E_EMAIL, E2E_PASSWORD, E2E_SECOND_EMAIL, E2E_SECOND_PASSWORD, E2E_SUPABASE_URL and E2E_SUPABASE_ANON_KEY')
+  process.exit(2)
+}
 const root = baseUrl.replace(/\/$/, '')
 let accessToken = null
 let createdProjectId = null
 let workflowId = null
+let officeClientA = null
+let officeClientB = null
+let officeChannelA = null
+let officeChannelB = null
+let secondUser = null
+let secondUserDesk = null
 
 async function request(path, options = {}) {
-  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) }
-  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
-  const response = await fetch(`${root}${path}`, { ...options, headers })
+  const { token, expectedStatus, ...fetchOptions } = options
+  const headers = { 'Content-Type': 'application/json', ...(fetchOptions.headers || {}) }
+  const bearer = token || accessToken
+  if (bearer) headers.Authorization = `Bearer ${bearer}`
+  const response = await fetch(`${root}${path}`, { ...fetchOptions, headers })
   const body = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(`${options.method || 'GET'} ${path} -> ${response.status}: ${JSON.stringify(body)}`)
+  if (!response.ok && response.status !== expectedStatus) throw new Error(`${fetchOptions.method || 'GET'} ${path} -> ${response.status}: ${JSON.stringify(body)}`)
   return body
 }
 
+async function login(userEmail, userPassword) {
+  const result = await request('/api/auth', { method: 'POST', body: JSON.stringify({ email: userEmail, password: userPassword }) })
+  const session = result?.data?.session
+  const user = result?.data?.user
+  if (!session?.access_token || !user?.id) throw new Error(`Login did not return a complete authenticated user for ${userEmail}`)
+  return { token: session.access_token, user }
+}
+
+function waitFor(predicate, timeoutMs, description) {
+  return new Promise((resolve, reject) => {
+    const started = Date.now()
+    const check = () => {
+      if (predicate()) return resolve()
+      if (Date.now() - started >= timeoutMs) return reject(new Error(`Timed out waiting for ${description}`))
+      setTimeout(check, 100)
+    }
+    check()
+  })
+}
+
+async function verifyRealtimeCollaboration(primary, secondary, officeId, orgId) {
+  officeClientA = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
+  officeClientB = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
+  await Promise.all([officeClientA.realtime.setAuth(primary.token), officeClientB.realtime.setAuth(secondary.token)])
+  let seenPresence = false
+  let receivedBroadcast = false
+  const channelName = `virtual-office:${orgId}`
+  officeChannelA = officeClientA.channel(channelName, { config: { private: true, presence: { key: primary.user.id } } })
+  officeChannelB = officeClientB.channel(channelName, { config: { private: true, presence: { key: secondary.user.id } } })
+  officeChannelA
+    .on('presence', { event: 'sync' }, () => {
+      const state = officeChannelA.presenceState()
+      seenPresence = Object.prototype.hasOwnProperty.call(state, secondary.user.id)
+    })
+    .on('broadcast', { event: 'phase1-e2e-probe' }, ({ payload }) => {
+      receivedBroadcast = payload?.sender === secondary.user.id && payload?.officeId === officeId
+    })
+  await Promise.all([
+    new Promise((resolve, reject) => officeChannelA.subscribe(status => {
+      if (status === 'SUBSCRIBED') resolve()
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(new Error(`Primary realtime subscription failed: ${status}`))
+    })),
+    new Promise((resolve, reject) => officeChannelB.subscribe(status => {
+      if (status === 'SUBSCRIBED') resolve()
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(new Error(`Secondary realtime subscription failed: ${status}`))
+    })),
+  ])
+  await Promise.all([
+    officeChannelA.track({ userId: primary.user.id, displayName: primary.user.email, status: 'online' }),
+    officeChannelB.track({ userId: secondary.user.id, displayName: secondary.user.email, status: 'online' }),
+  ])
+  await waitFor(() => seenPresence, 10000, 'second authenticated member presence')
+  await officeChannelB.send({ type: 'broadcast', event: 'phase1-e2e-probe', payload: { sender: secondary.user.id, officeId } })
+  await waitFor(() => receivedBroadcast, 10000, 'authenticated cross-user realtime broadcast')
+}
+
 try {
-  const login = await request('/api/auth', { method: 'POST', body: JSON.stringify({ email, password }) })
-  accessToken = login?.data?.session?.access_token
-  if (!accessToken) throw new Error('Login succeeded without an access token')
+  const primary = await login(email, password)
+  accessToken = primary.token
+  secondUser = await login(secondEmail, secondPassword)
 
   const projects = await request('/api/v1/projects?pageSize=100')
   let project = projects?.data?.data?.[0]
@@ -45,9 +118,18 @@ try {
   await request(`/api/v1/workflows/${workflowId}`, { method: 'PUT', body: JSON.stringify({ name: fetched.data.name, definition: validDefinition, isActive: true }) })
   await request(`/api/v1/workflows/${workflowId}/versions`)
 
-  const execution = await request(`/api/v1/workflows/${workflowId}/execute`, { method: 'POST', body: JSON.stringify({ triggerType: 'api', triggerData: { smoke: true } }) })
+  const executionKey = `phase1-e2e-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const executionBody = JSON.stringify({ triggerType: 'api', triggerData: { smoke: true } })
+  const execution = await request(`/api/v1/workflows/${workflowId}/execute`, { method: 'POST', headers: { 'Idempotency-Key': executionKey }, body: executionBody })
   const executionId = execution?.data?.executionId
   if (!executionId) throw new Error('Execution did not return an id')
+  const duplicate = await request(`/api/v1/workflows/${workflowId}/execute`, { method: 'POST', headers: { 'Idempotency-Key': executionKey }, body: executionBody })
+  if (duplicate?.data?.executionId !== executionId) throw new Error('Duplicate execution request did not converge to the original execution')
+  const conflict = await request(`/api/v1/workflows/${workflowId}/execute`, {
+    method: 'POST', headers: { 'Idempotency-Key': executionKey },
+    body: JSON.stringify({ triggerType: 'api', triggerData: { smoke: 'different-payload' } }), expectedStatus: 409,
+  })
+  if (conflict?.success !== false) throw new Error('Reusing an idempotency key with a different payload was not rejected')
 
   let finalStatus = null
   for (let i = 0; i < 30; i += 1) {
@@ -58,8 +140,55 @@ try {
   }
   if (finalStatus !== 'completed') throw new Error(`Production E2E execution did not complete successfully: ${finalStatus}`)
 
-  console.log('Production E2E smoke passed.')
+  const primaryOffice = await request('/api/v1/virtual-office')
+  const secondaryOffice = await request('/api/v1/virtual-office', { token: secondUser.token })
+  const primaryOfficeData = primaryOffice?.data
+  const secondaryOfficeData = secondaryOffice?.data
+  if (!primaryOfficeData?.office?.id || primaryOfficeData.office.id !== secondaryOfficeData?.office?.id ||
+      primaryOfficeData.office.org_id !== secondaryOfficeData?.office?.org_id) {
+    throw new Error('The two E2E users are not active members of the same organization and virtual office')
+  }
+  const desk = secondaryOfficeData.desks?.find(item => item.userId === secondUser.user.id)
+  if (!desk) throw new Error('Second authenticated user has no provisioned virtual-office desk')
+  await verifyRealtimeCollaboration(primary, secondUser, primaryOfficeData.office.id, primaryOfficeData.office.org_id)
+
+  const occupied = new Set(primaryOfficeData.desks.map(item => `${item.positionX},${item.positionY}`))
+  let freePosition = null
+  for (let y = 0; y < 100 && !freePosition; y += 1) {
+    for (let x = 0; x < 12; x += 1) {
+      if (!occupied.has(`${x},${y}`)) { freePosition = { x, y }; break }
+    }
+  }
+  if (!freePosition) throw new Error('No free virtual-office cell available for the collaboration test')
+  secondUserDesk = { ...desk }
+  const deskUpdate = await request(`/api/v1/virtual-office/desks/${encodeURIComponent(desk.id)}`, {
+    token: secondUser.token, method: 'PATCH',
+    body: JSON.stringify({ expectedRevision: desk.revision, positionX: freePosition.x, positionY: freePosition.y, assignedWorkflowId: desk.assignedWorkflowId }),
+  })
+  if (!deskUpdate?.success) throw new Error('Second user could not persist their own virtual-office desk update')
+  const sharedOffice = await request('/api/v1/virtual-office')
+  const sharedDesk = sharedOffice?.data?.desks?.find(item => item.id === desk.id)
+  if (!sharedDesk || sharedDesk.positionX !== freePosition.x || sharedDesk.positionY !== freePosition.y) {
+    throw new Error('First authenticated user did not observe the second user\'s persisted desk update')
+  }
+
+  console.log('Production E2E passed: workflow execution, duplicate-event idempotency, tenant-shared office state, authenticated Realtime presence and broadcast.')
 } finally {
+  if (secondUserDesk && secondUser?.token) {
+    const currentOffice = await request('/api/v1/virtual-office', { token: secondUser.token }).catch(() => null)
+    const currentDesk = currentOffice?.data?.desks?.find(item => item.id === secondUserDesk.id)
+    if (currentDesk) {
+      await request(`/api/v1/virtual-office/desks/${encodeURIComponent(currentDesk.id)}`, {
+        token: secondUser.token, method: 'PATCH',
+        body: JSON.stringify({
+          expectedRevision: currentDesk.revision, positionX: secondUserDesk.positionX,
+          positionY: secondUserDesk.positionY, assignedWorkflowId: secondUserDesk.assignedWorkflowId,
+        }),
+      }).catch(error => console.error('Failed to restore E2E virtual-office desk:', error.message))
+    }
+  }
+  if (officeClientA && officeChannelA) await officeClientA.removeChannel(officeChannelA).catch(() => {})
+  if (officeClientB && officeChannelB) await officeClientB.removeChannel(officeChannelB).catch(() => {})
   if (workflowId && accessToken) {
     await request(`/api/v1/workflows/${workflowId}`, { method: 'DELETE' }).catch(() => {})
   }

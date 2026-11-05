@@ -23,6 +23,10 @@ jobs:
       E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
       E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
       E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      E2E_SECOND_EMAIL: ${{ secrets.E2E_SECOND_EMAIL }}
+      E2E_SECOND_PASSWORD: ${{ secrets.E2E_SECOND_PASSWORD }}
+      E2E_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
+      E2E_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -54,7 +58,7 @@ jobs:
         if: always()
         run: bun run build
       - name: Production smoke test
-        if: ${{ env.E2E_BASE_URL != '' && env.E2E_EMAIL != '' && env.E2E_PASSWORD != '' }}
+        if: ${{ env.E2E_BASE_URL != '' && env.E2E_EMAIL != '' && env.E2E_PASSWORD != '' && env.E2E_SECOND_EMAIL != '' && env.E2E_SECOND_PASSWORD != '' && env.E2E_SUPABASE_URL != '' && env.E2E_SUPABASE_ANON_KEY != '' }}
         run: bun run e2e
 
   database-integration:
@@ -105,8 +109,16 @@ jobs:
           E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_SECOND_EMAIL: ${{ secrets.E2E_SECOND_EMAIL }}
+          E2E_SECOND_PASSWORD: ${{ secrets.E2E_SECOND_PASSWORD }}
+          E2E_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
+          E2E_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
         run: |
           test -n "$E2E_BASE_URL"
           test -n "$E2E_EMAIL"
           test -n "$E2E_PASSWORD"
+          test -n "$E2E_SECOND_EMAIL"
+          test -n "$E2E_SECOND_PASSWORD"
+          test -n "$E2E_SUPABASE_URL"
+          test -n "$E2E_SUPABASE_ANON_KEY"
           bun run e2e
