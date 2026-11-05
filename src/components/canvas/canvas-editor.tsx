@@ -9,7 +9,6 @@ import {
   MiniMap,
   useNodesState,
   useEdgesState,
-  addEdge,
   useReactFlow,
   type Connection,
   type Edge,
@@ -417,7 +416,19 @@ function CanvasArea() {
   const historyWorkflowId = useRef(selectedWorkflowId)
   const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false, canPaste: false })
 
+  // Undo/redo and the in-memory clipboard belong to one workflow only. Switching
+  // workflows must never make an edit in the new workflow undo an old workflow.
   useEffect(() => {
+    if (historyWorkflowId.current !== selectedWorkflowId) {
+      historyWorkflowId.current = selectedWorkflowId
+      undoStack.current = []
+      redoStack.current = []
+      clipboard.current = null
+      previousDefinition.current = workflowDefinition
+      restoringHistory.current = false
+      setHistoryAvailability({ canUndo: false, canRedo: false, canPaste: false })
+      return
+    }
     if (previousDefinition.current !== workflowDefinition) {
       if (!restoringHistory.current) {
         undoStack.current.push(structuredClone(previousDefinition.current))
@@ -428,20 +439,7 @@ function CanvasArea() {
       restoringHistory.current = false
       setHistoryAvailability({ canUndo: undoStack.current.length > 0, canRedo: redoStack.current.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
     }
-  }, [workflowDefinition])
-
-  // Undo/redo and the in-memory clipboard belong to one workflow only. Switching
-  // workflows must never make an edit in the new workflow undo an old workflow.
-  useEffect(() => {
-    if (historyWorkflowId.current === selectedWorkflowId) return
-    historyWorkflowId.current = selectedWorkflowId
-    undoStack.current = []
-    redoStack.current = []
-    clipboard.current = null
-    previousDefinition.current = workflowDefinition
-    restoringHistory.current = false
-    setHistoryAvailability({ canUndo: false, canRedo: false, canPaste: false })
-  }, [selectedWorkflowId, workflowDefinition])
+  }, [workflowDefinition, selectedWorkflowId])
 
   const restoreDefinition = useCallback((definition: WorkflowDefinition) => {
     restoringHistory.current = true
