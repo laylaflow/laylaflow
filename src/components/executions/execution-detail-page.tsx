@@ -621,6 +621,13 @@ export default function ExecutionDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
+              {execution.replayOf && (
+                <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                  <span className="text-slate-600">{execution.triggeredBy === 'retry' ? 'Retry of' : 'Replay of'}</span>
+                  <code className="font-mono text-xs text-slate-800">{execution.replayOf}</code>
+                  <Button size="sm" variant="outline" onClick={() => { selectExecution(execution.replayOf!); void Promise.all([fetchExecutionById(execution.replayOf!), fetchNodeExecutions(execution.replayOf!)]) }}>View source run</Button>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
                 <SummaryItem
                   label="Triggered By"
@@ -848,6 +855,12 @@ export default function ExecutionDetailPage() {
                     <JsonBlock data={replayNode.input} label="Recorded input" />
                     <JsonBlock data={replayNode.output} label="Recorded output" />
                   </div>
+                  {replayNode.error && ['EXECUTION_OUTCOME_UNKNOWN', 'WORKER_CRASH_DURING_NODE', 'PROVIDER_OUTCOME_UNKNOWN'].includes(String(replayNode.error.code || '')) && (
+                    <div role="status" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                      <p className="font-semibold">Interrupted action — provider outcome must be verified</p>
+                      <p className="mt-1">This attempt may have stopped after an external request began. Inspection will not retry it. Reconcile the provider outcome before starting another execution.</p>
+                    </div>
+                  )}
                   {replayNode.error && replayNode.status !== 'skipped' && <div className="mt-3"><ErrorBlock error={replayNode.error} /></div>}
                 </div>
               </CardContent>

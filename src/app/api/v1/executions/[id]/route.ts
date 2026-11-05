@@ -9,6 +9,7 @@ const handlers = createHandlers({
     if (!resource) return notFound('Execution not found')
     const safe = {
       id: resource.id, workflow_id: resource.workflow_id, project_id: resource.project_id, workflow_version: resource.workflow_version,
+      replay_of: resource.replay_of ?? null,
       status: resource.status, triggered_by: resource.triggered_by, trigger_data: redactSensitive(resource.trigger_data),
       context: redactSensitive(resource.context), current_node_id: resource.current_node_id, error: redactSensitive(resource.error),
       created_by: resource.created_by, created_at: resource.created_at, started_at: resource.started_at,

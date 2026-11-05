@@ -141,6 +141,7 @@ function mapExecutionRow(e: Record<string, unknown>): Execution {
     finishedAt: e.finished_at as string | null,
     durationMs: e.duration_ms as number | null,
     createdAt: e.created_at as string,
+    replayOf: e.replay_of == null ? null : String(e.replay_of),
   }
 }
 

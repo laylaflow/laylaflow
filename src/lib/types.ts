@@ -96,6 +96,7 @@ export interface Execution {
   finishedAt: string | null
   durationMs: number | null
   createdAt: string
+  replayOf?: string | null
   workflow?: WorkflowSummary
 }
 
