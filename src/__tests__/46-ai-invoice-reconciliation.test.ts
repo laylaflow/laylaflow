@@ -14,10 +14,10 @@ describe('provider invoice reconciliation', () => {
   })
 
   test('parses optional request IDs without weakening required-column validation', () => {
-    const parsed = parseAiInvoiceCsv('provider,invoice_id,line_item_id,request_id,period_start,period_end,currency,amount_usd\\nopenai,inv_1,line_1,req_abc,2026-10-01,2026-11-01,USD,1.00\\n')
+    const parsed = parseAiInvoiceCsv('provider,invoice_id,line_item_id,request_id,period_start,period_end,currency,amount_usd\nopenai,inv_1,line_1,req_abc,2026-10-01,2026-11-01,USD,1.00\n')
     expect(parsed.errors).toEqual([])
     expect(parsed.lines[0].request_id).toBe('req_abc')
-    const legacy = parseAiInvoiceCsv(header + 'openai,inv_1,line_2,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens\\n')
+    const legacy = parseAiInvoiceCsv(header + 'openai,inv_1,line_2,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens\n')
     expect(legacy.errors).toEqual([])
     expect(legacy.lines[0].request_id).toBeNull()
   })
