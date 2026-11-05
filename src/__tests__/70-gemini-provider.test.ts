@@ -99,7 +99,7 @@ describe('ai_agent node with provider gemini', () => {
   })
 
   it('captures the provider request ID for budget and invoice attribution', async () => {
-    reply.body = { id: 'gemini-request-123', candidates: [{ content: { parts: [{ text: 'ok' }] } }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } }
+    reply.body = { responseId: 'gemini-request-123', candidates: [{ content: { parts: [{ text: 'ok' }] } }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } }
     const r = await run({})
     expect(r.output.usage).toMatchObject({ providerRequestIds: ['gemini-request-123'] })
     expect(extractAiUsageDetails(r.output).providerRequestIds).toEqual(['gemini-request-123'])

@@ -416,7 +416,7 @@ const slackMessageExecutor: NodeExecutor = {
 }
 
 function providerRequestIds(data: Record<string, unknown>, response: Response): string[] {
-  const values = [data.id, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')]
+  const values = [data.id, data.responseId, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')]
   return [...new Set(values.filter((value): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value)))].slice(0, 5)
 }
 
