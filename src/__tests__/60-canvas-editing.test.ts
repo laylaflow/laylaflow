@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { autoLayoutWorkflow, cloneCanvasSelection } from '../lib/canvas-editing'
+import { autoLayoutWorkflow, cloneCanvasSelection, instantiateCanvasClipboard, parseCanvasClipboard } from '../lib/canvas-editing'
 import type { WorkflowDefinition } from '../lib/types'
 
 const workflow = (): WorkflowDefinition => ({
@@ -41,4 +41,40 @@ describe('canvas editing operations', () => {
     expect(cloneCanvasSelection(workflow(), []).nodes).toHaveLength(0)
     expect(cloneCanvasSelection(workflow(), ['missing']).edges).toHaveLength(0)
   })
+
+  test('clipboard parsing rejects malformed, oversized, duplicate and dangling graph payloads', () => {
+    expect(parseCanvasClipboard('{')).toBeNull()
+    expect(parseCanvasClipboard(JSON.stringify({ nodes: [], edges: [] }))).toBeNull()
+    expect(parseCanvasClipboard(JSON.stringify({ nodes: Array.from({ length: 101 }, (_, i) => ({ id: String(i) })), edges: [] }))).toBeNull()
+    const invalid = { nodes: [{ id: 'a', type: 'action', position: { x: 1, y: 2 }, data: {} }], edges: [{ id: 'e', source: 'a', target: 'missing' }] }
+    expect(parseCanvasClipboard(JSON.stringify(invalid))).toBeNull()
+  })
+
+  test('clipboard payloads round-trip internal graph edges and regenerate node and edge IDs', () => {
+    const original = { nodes: workflow().nodes.slice(0, 2), edges: workflow().edges.slice(0, 1) }
+    const parsed = parseCanvasClipboard(JSON.stringify(original))
+    expect(parsed).not.toBeNull()
+    const pasted = instantiateCanvasClipboard(parsed!, { x: 48, y: 48 }, (() => {
+      let index = 0
+      return () => `fresh-${++index}`
+    })())
+    expect(pasted.nodes.map(node => node.id)).toEqual(['node-fresh-1', 'node-fresh-2'])
+    expect(pasted.edges[0].id).toBe('e-fresh-3')
+    expect(pasted.edges[0].source).toBe(pasted.nodes[0].id)
+    expect(pasted.edges[0].target).toBe(pasted.nodes[1].id)
+    expect(pasted.nodes[0].position).toEqual({ x: 448, y: 448 })
+    expect(pasted.nodes[0].data).toEqual(original.nodes[0].data)
+  })
+
+  test('clipboard remaps only edges whose endpoints were copied', () => {
+    const copied = { nodes: workflow().nodes.slice(0, 2), edges: [...workflow().edges, { id: 'external', source: 'a', target: 'c' }] }
+    const pasted = instantiateCanvasClipboard(copied, { x: 1, y: 1 }, (() => {
+      let index = 0
+      return () => `id-${++index}`
+    })())
+    expect(pasted.edges).toHaveLength(1)
+    expect(pasted.edges[0].source).toBe(pasted.nodes[0].id)
+    expect(pasted.edges[0].target).toBe(pasted.nodes[1].id)
+  })
+
 })

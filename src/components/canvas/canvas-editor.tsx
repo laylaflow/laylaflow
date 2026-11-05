@@ -24,7 +24,7 @@ import '@xyflow/react/dist/style.css'
 import { useAppStore } from '@/lib/store'
 import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types'
 import { resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
-import { autoLayoutWorkflow, MAX_CANVAS_HISTORY } from '@/lib/canvas-editing'
+import { autoLayoutWorkflow, instantiateCanvasClipboard, MAX_CANVAS_HISTORY, parseCanvasClipboard, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
 import { NodePalette } from './node-palette'
@@ -413,7 +413,8 @@ function CanvasArea() {
   const redoStack = useRef<WorkflowDefinition[]>([])
   const previousDefinition = useRef(workflowDefinition)
   const restoringHistory = useRef(false)
-  const clipboard = useRef<{ nodes: WorkflowNode[]; edges: WorkflowEdge[] } | null>(null)
+  const clipboard = useRef<CanvasClipboard | null>(null)
+  const historyWorkflowId = useRef(selectedWorkflowId)
   const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false, canPaste: false })
 
   useEffect(() => {
@@ -428,6 +429,19 @@ function CanvasArea() {
       setHistoryAvailability({ canUndo: undoStack.current.length > 0, canRedo: redoStack.current.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
     }
   }, [workflowDefinition])
+
+  // Undo/redo and the in-memory clipboard belong to one workflow only. Switching
+  // workflows must never make an edit in the new workflow undo an old workflow.
+  useEffect(() => {
+    if (historyWorkflowId.current === selectedWorkflowId) return
+    historyWorkflowId.current = selectedWorkflowId
+    undoStack.current = []
+    redoStack.current = []
+    clipboard.current = null
+    previousDefinition.current = workflowDefinition
+    restoringHistory.current = false
+    setHistoryAvailability({ canUndo: false, canRedo: false, canPaste: false })
+  }, [selectedWorkflowId, workflowDefinition])
 
   const restoreDefinition = useCallback((definition: WorkflowDefinition) => {
     restoringHistory.current = true
@@ -457,24 +471,39 @@ function CanvasArea() {
     const definition = useAppStore.getState().workflowDefinition
     const selected = new Set(selectedIds)
     clipboard.current = {
-      nodes: structuredClone(definition.nodes.filter(node => selected.has(node.id))),
-      edges: structuredClone(definition.edges.filter(edge => selected.has(edge.source) && selected.has(edge.target))),
+      nodes: structuredClone(definition.nodes.filter(node => selected.has(node.id))).slice(0, 100),
+      edges: structuredClone(definition.edges.filter(edge => selected.has(edge.source) && selected.has(edge.target))).slice(0, 500),
     }
-    try { void navigator.clipboard.writeText(JSON.stringify(clipboard.current)) } catch { /* in-memory clipboard remains available */ }
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(JSON.stringify(clipboard.current)).catch(() => {
+        // The in-memory clipboard remains available when browser permissions deny access.
+      })
+    }
     setHistoryAvailability({ canUndo: undoStack.current.length > 0, canRedo: redoStack.current.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
     toast.success(`${selectedIds.length} node${selectedIds.length === 1 ? '' : 's'} copied`)
   }, [nodes])
 
-  const pasteSelection = useCallback(() => {
-    const copied = clipboard.current
+  const pasteSelection = useCallback(async () => {
+    let copied = clipboard.current
+    // Support copying between browser tabs/windows when the clipboard contains a
+    // FlowPilot graph. Invalid or unrelated clipboard text is ignored safely.
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+      try {
+        const external = parseCanvasClipboard(await navigator.clipboard.readText())
+        if (external) copied = external
+      } catch {
+        // Permission denial falls back to the current canvas in-memory clipboard.
+      }
+    }
     if (!copied?.nodes.length) return
+    const cloned = instantiateCanvasClipboard(copied)
     const current = useAppStore.getState().workflowDefinition
-    const idMap = new Map(copied.nodes.map(node => [node.id, `node-${crypto.randomUUID()}`]))
-    const pastedNodes = copied.nodes.map(node => ({ ...structuredClone(node), id: idMap.get(node.id)!, position: { x: node.position.x + 48, y: node.position.y + 48 } }))
-    const pastedEdges = copied.edges.filter(edge => idMap.has(edge.source) && idMap.has(edge.target)).map(edge => ({ ...structuredClone(edge), id: `e-${crypto.randomUUID()}`, source: idMap.get(edge.source)!, target: idMap.get(edge.target)! }))
+    const pastedNodes = cloned.nodes
+    const pastedEdges = cloned.edges
     const next = { ...current, nodes: [...current.nodes, ...pastedNodes], edges: [...current.edges, ...pastedEdges] }
     useAppStore.getState().applyWorkflowDraft(next)
     setNodes(existing => existing.map(node => ({ ...node, selected: false })).concat(pastedNodes.map(toFlowNode).map(node => ({ ...node, selected: true }))))
+    setHistoryAvailability({ canUndo: true, canRedo: false, canPaste: true })
     toast.success(`${pastedNodes.length} node${pastedNodes.length === 1 ? '' : 's'} pasted`)
   }, [setNodes])
 
@@ -494,7 +523,7 @@ function CanvasArea() {
       if (mod && event.key.toLowerCase() === 'z' && !event.shiftKey) { event.preventDefault(); undo() }
       else if ((mod && event.key.toLowerCase() === 'y') || (mod && event.shiftKey && event.key.toLowerCase() === 'z')) { event.preventDefault(); redo() }
       else if (mod && event.key.toLowerCase() === 'c') { event.preventDefault(); copySelection() }
-      else if (mod && event.key.toLowerCase() === 'v') { event.preventDefault(); pasteSelection() }
+      else if (mod && event.key.toLowerCase() === 'v') { event.preventDefault(); void pasteSelection() }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -557,24 +586,41 @@ function CanvasArea() {
 
   const onNodeDrag = useCallback<OnNodeDrag>(
     (_event, node) => {
-      if (selectedWorkflowId) broadcastWorkflowNodePosition(selectedWorkflowId, node.id, node.position, false)
+      if (!selectedWorkflowId) return
+      const moving = nodes.filter(candidate => candidate.selected || candidate.id === node.id)
+      for (const candidate of moving) {
+        broadcastWorkflowNodePosition(
+          selectedWorkflowId,
+          candidate.id,
+          candidate.id === node.id ? node.position : candidate.position,
+          false,
+        )
+      }
     },
-    [selectedWorkflowId, broadcastWorkflowNodePosition]
+    [nodes, selectedWorkflowId, broadcastWorkflowNodePosition]
   )
 
   const onNodeDragStop = useCallback<OnNodeDrag>(
     (_, node) => {
+      const moving = nodes.filter(candidate => candidate.selected || candidate.id === node.id)
+      const positions = new Map(moving.map(candidate => [candidate.id, candidate.position]))
+      positions.set(node.id, node.position)
       const store = useAppStore.getState()
-      const updatedNodes = store.workflowDefinition.nodes.map(n =>
-        n.id === node.id ? { ...n, position: node.position } : n
-      )
+      const updatedNodes = store.workflowDefinition.nodes.map(current => {
+        const position = positions.get(current.id)
+        return position ? { ...current, position: { ...position } } : current
+      })
       useAppStore.setState({
         workflowDefinition: { ...store.workflowDefinition, nodes: updatedNodes },
         isDirty: true,
       })
-      if (selectedWorkflowId) broadcastWorkflowNodePosition(selectedWorkflowId, node.id, node.position, true)
+      if (selectedWorkflowId) {
+        for (const [nodeId, position] of positions) {
+          broadcastWorkflowNodePosition(selectedWorkflowId, nodeId, position, true)
+        }
+      }
     },
-    [selectedWorkflowId, broadcastWorkflowNodePosition]
+    [nodes, selectedWorkflowId, broadcastWorkflowNodePosition]
   )
 
   const onDragOver = useCallback((event: React.DragEvent) => {
