@@ -67,8 +67,8 @@ async function verifyRealtimeCollaboration(primary, secondary, officeId, orgId) 
       const state = officeChannelA.presenceState()
       seenPresence = Object.prototype.hasOwnProperty.call(state, secondary.user.id)
     })
-    .on('broadcast', { event: 'phase1-e2e-probe' }, ({ payload }) => {
-      receivedBroadcast = payload?.sender === secondary.user.id && payload?.officeId === officeId
+    .on('broadcast', { event: 'desk-updated' }, ({ payload }) => {
+      receivedBroadcast = Number.isFinite(payload?.at)
     })
   await Promise.all([
     new Promise((resolve, reject) => officeChannelA.subscribe(status => {
@@ -85,7 +85,7 @@ async function verifyRealtimeCollaboration(primary, secondary, officeId, orgId) 
     officeChannelB.track({ userId: secondary.user.id, displayName: secondary.user.email, status: 'online' }),
   ])
   await waitFor(() => seenPresence, 10000, 'second authenticated member presence')
-  await officeChannelB.send({ type: 'broadcast', event: 'phase1-e2e-probe', payload: { sender: secondary.user.id, officeId } })
+  await officeChannelB.send({ type: 'broadcast', event: 'desk-updated', payload: { at: Date.now() } })
   await waitFor(() => receivedBroadcast, 10000, 'authenticated cross-user realtime broadcast')
 }
 

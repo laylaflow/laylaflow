@@ -1,0 +1,37 @@
+name: Production monitoring
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flowpilot-production-monitoring
+  cancel-in-progress: true
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      APP_HEALTH_URL: ${{ secrets.APP_HEALTH_URL }}
+      ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+    steps:
+      - name: Check monitoring configuration
+        id: config
+        shell: bash
+        run: |
+          if [[ -z "$APP_HEALTH_URL" || -z "$ALERT_WEBHOOK_URL" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Monitoring is not active. Configure APP_HEALTH_URL and ALERT_WEBHOOK_URL repository secrets."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.configured == 'true'
+      - name: Probe health endpoint and alert on failure
+        if: steps.config.outputs.configured == 'true'
+        run: node scripts/monitor-health.mjs
