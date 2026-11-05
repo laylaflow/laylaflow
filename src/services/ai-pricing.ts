@@ -85,7 +85,7 @@ type DecimalRate = { numerator: bigint; decimalPlaces: number }
 function decimalRate(value: number): DecimalRate | null {
   if (!Number.isFinite(value) || value < 0) return null
   const raw = String(value)
-  const match = /^(\\d+)(?:\\.(\\d+))?(?:e([+-]?\\d+))?$/i.exec(raw)
+  const match = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(raw)
   if (!match) return null
   const fraction = match[2] || ''
   const exponent = Number(match[3] || 0)
