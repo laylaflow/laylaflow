@@ -415,6 +415,11 @@ const slackMessageExecutor: NodeExecutor = {
   },
 }
 
+function providerRequestIds(data: Record<string, unknown>, response: Response): string[] {
+  const values = [data.id, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')]
+  return [...new Set(values.filter((value): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(value)))].slice(0, 5)
+}
+
 const openaiCompletionExecutor: NodeExecutor = {
   type: 'openai_completion',
   async execute({ node, context, signal, credentialVault }) {
@@ -470,7 +475,7 @@ const openaiCompletionExecutor: NodeExecutor = {
       const choice = (data.choices as unknown[])?.[0] as Record<string, unknown> | undefined
       const message = choice?.message as Record<string, unknown> | undefined
       return {
-        output: { text: message?.content || '', usage: data.usage },
+        output: { text: message?.content || '', usage: { ...((data.usage as Record<string, unknown>) || {}), providerRequestIds: providerRequestIds(data, response) } },
         durationMs: Date.now() - start,
       }
     } catch (err) {
@@ -824,6 +829,7 @@ const aiAgentExecutor: NodeExecutor = {
       }
 
       // Parse response
+      const requestIds = providerRequestIds(data, response)
       let responseText = ''
       let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0, usageReported: false }
       let toolCalls: unknown[] | undefined
@@ -876,7 +882,7 @@ const aiAgentExecutor: NodeExecutor = {
           response: responseText,
           model: String(model),
           provider,
-          usage,
+          usage: { ...usage, providerRequestIds: requestIds },
           ...(toolCalls ? { toolCalls } : {}),
         },
         durationMs: Date.now() - start,
@@ -1109,6 +1115,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   const usage = responseData.usage && typeof responseData.usage === 'object' && !Array.isArray(responseData.usage)
     ? responseData.usage as Record<string, unknown>
     : {}
+  const providerIds = typeof responseData.id === 'string' && responseData.id.length > 0 && responseData.id.length <= 200 ? [responseData.id] : []
   const embedding = spec.kind === 'embedding'
   const rawInput = embedding ? (usage.total_tokens ?? usage.prompt_tokens) : spec.provider === 'anthropic' ? usage.input_tokens : usage.prompt_tokens
   const rawOutput = embedding ? 0 : spec.provider === 'anthropic' ? usage.output_tokens : usage.completion_tokens
@@ -1129,6 +1136,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
       cacheWrite5mInputTokens: cacheWrite5m,
       cacheWrite1hInputTokens: cacheWrite1h,
       usageReported: finalUsageReported,
+      providerRequestIds: providerIds,
     })
   } catch {
     return { output: {}, error: { message: 'AI provider completed but usage finalization failed; do not retry automatically', code: 'AI_USAGE_FINALIZATION_FAILED', retryable: false }, durationMs: result.durationMs }

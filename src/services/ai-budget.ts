@@ -139,6 +139,7 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     cacheWrite1hInputTokens,
     embeddingModel: typeof usage.embeddingModel === 'string' ? usage.embeddingModel : undefined,
     usageReported: typeof usage.usageReported === 'boolean' ? usage.usageReported : cacheLifetimeBreakdownComplete ? undefined : false,
+    providerRequestIds: Array.isArray(usage.providerRequestIds) ? [...new Set(usage.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(id)))].slice(0, 100) : [],
   }
 }
 
