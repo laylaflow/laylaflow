@@ -7,7 +7,6 @@ export function mergeWorkflowNodeOutput(
   nodeId: string,
   output: Record<string, unknown>,
 ): Record<string, unknown> {
-  const protectedKeys = new Set(['triggerData', ...Object.keys(context).filter(key => key.startsWith('__flowpilot_'))])
-  const publicOutput = Object.fromEntries(Object.entries(output).filter(([key]) => !protectedKeys.has(key)))
+  const publicOutput = Object.fromEntries(Object.entries(output).filter(([key]) => key !== 'triggerData' && !key.startsWith('__flowpilot_')))
   return { ...context, [nodeId]: output, ...publicOutput }
 }
