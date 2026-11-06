@@ -147,6 +147,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 4. **Monitoring secrets:** configure `APP_HEALTH_URL` and `ALERT_WEBHOOK_URL` for controlled test monitoring; production monitoring follows infrastructure setup.
 5. **Provider invoice fixtures/accounts:** provide sanitized representative provider invoice exports through a secure project workflow; do not paste API keys or billing credentials into chat.
 
+- Verified and corrected Anthropic Claude Sonnet 5.5 and Opus 5.5 cache-read rates against the official pricing page; catalog v4 and exact-cost regression assertions are now committed. This updates standard estimates, not invoice actuals.
 ### Latest Phase 1 implementation notes — 2026-11-06
 
 - Corrected invoice CSV regression fixtures so extended billing rows are separated by actual newline delimiters; added an empty-dimension-key regression and matching SQL-side validation.
