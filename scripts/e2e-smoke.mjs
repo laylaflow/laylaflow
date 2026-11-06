@@ -436,54 +436,58 @@ try {
   }
   if (retriedStatus !== 'failed') throw new Error(`Retried nested failure scenario ended in an unexpected state: ${retriedStatus}`)
 
-  // Cancelling a parent while it waits on a child must cancel the actual
-  // persisted child execution, not only the parent polling loop.
-  const slowChild = await createActiveWorkflow(`E2E Nested Slow Child ${Date.now()}`, {
-    nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
-      { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 30 } },
-    ],
-    edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
-    variables: [],
-  })
-  const cancellingParent = await createActiveWorkflow(`E2E Nested Cancelling Parent ${Date.now()}`, callsChild(slowChild))
-  const cancellingStart = await request(`/api/v1/workflows/${cancellingParent}/execute`, {
-    method: 'POST',
-    headers: { 'Idempotency-Key': `phase1-nested-cancel-${Date.now()}` },
-    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
-  })
-  const cancellingExecutionId = cancellingStart?.data?.executionId
-  if (!cancellingExecutionId) throw new Error('Nested cancellation parent did not return an execution id')
-  let runningChildId = null
-  for (let i = 0; i < 40 && !runningChildId; i += 1) {
-    const { data: childRecord, error: childLookupError } = await localAdmin
-      .from('executions')
-      .select('id,status')
-      .eq('project_id', project.id)
-      .contains('trigger_data', { parentExecutionId: cancellingExecutionId, parentNodeId: 'child' })
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-    if (childLookupError) throw new Error(`Could not inspect persisted nested child: ${childLookupError.message}`)
-    if (childRecord?.id) runningChildId = String(childRecord.id)
-    else await new Promise(resolve => setTimeout(resolve, 250))
-  }
-  if (!runningChildId) throw new Error('Nested cancellation test did not observe a persisted child execution')
-  await request(`/api/v1/executions/${cancellingExecutionId}/cancel`, { method: 'POST', body: JSON.stringify({}) })
-  for (let i = 0; i < 20; i += 1) {
-    const [parentDetail, childDetail] = await Promise.all([
+  if (localAdmin) {
+    // Cancelling a parent while it waits on a child must cancel the actual
+    // persisted child execution, not only the parent polling loop.
+    const slowChild = await createActiveWorkflow(`E2E Nested Slow Child ${Date.now()}`, {
+      nodes: [
+        { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+        { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 30 } },
+      ],
+      edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
+      variables: [],
+    })
+    const cancellingParent = await createActiveWorkflow(`E2E Nested Cancelling Parent ${Date.now()}`, callsChild(slowChild))
+    const cancellingStart = await request(`/api/v1/workflows/${cancellingParent}/execute`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': `phase1-nested-cancel-${Date.now()}` },
+      body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+    })
+    const cancellingExecutionId = cancellingStart?.data?.executionId
+    if (!cancellingExecutionId) throw new Error('Nested cancellation parent did not return an execution id')
+    let runningChildId = null
+    for (let i = 0; i < 40 && !runningChildId; i += 1) {
+      const { data: childRecord, error: childLookupError } = await localAdmin
+        .from('executions')
+        .select('id,status')
+        .eq('project_id', project.id)
+        .contains('trigger_data', { parentExecutionId: cancellingExecutionId, parentNodeId: 'child' })
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (childLookupError) throw new Error(`Could not inspect persisted nested child: ${childLookupError.message}`)
+      if (childRecord?.id) runningChildId = String(childRecord.id)
+      else await new Promise(resolve => setTimeout(resolve, 250))
+    }
+    if (!runningChildId) throw new Error('Nested cancellation test did not observe a persisted child execution')
+    await request(`/api/v1/executions/${cancellingExecutionId}/cancel`, { method: 'POST', body: JSON.stringify({}) })
+    for (let i = 0; i < 20; i += 1) {
+      const [parentDetail, childDetail] = await Promise.all([
+        request(`/api/v1/executions/${cancellingExecutionId}`),
+        request(`/api/v1/executions/${runningChildId}`),
+      ])
+      if (parentDetail?.data?.status === 'cancelled' && childDetail?.data?.status === 'cancelled') break
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+    const [cancelledParent, cancelledChild] = await Promise.all([
       request(`/api/v1/executions/${cancellingExecutionId}`),
       request(`/api/v1/executions/${runningChildId}`),
     ])
-    if (parentDetail?.data?.status === 'cancelled' && childDetail?.data?.status === 'cancelled') break
-    await new Promise(resolve => setTimeout(resolve, 250))
-  }
-  const [cancelledParent, cancelledChild] = await Promise.all([
-    request(`/api/v1/executions/${cancellingExecutionId}`),
-    request(`/api/v1/executions/${runningChildId}`),
-  ])
-  if (cancelledParent?.data?.status !== 'cancelled' || cancelledChild?.data?.status !== 'cancelled') {
-    throw new Error(`Parent cancellation did not reach the nested child (parent=${cancelledParent?.data?.status}, child=${cancelledChild?.data?.status})`)
+    if (cancelledParent?.data?.status !== 'cancelled' || cancelledChild?.data?.status !== 'cancelled') {
+      throw new Error(`Parent cancellation did not reach the nested child (parent=${cancelledParent?.data?.status}, child=${cancelledChild?.data?.status})`)
+    }
+  
+  
   }
 
   const overflowLeaf = await createActiveWorkflow(`E2E Nested Overflow Leaf ${Date.now()}`, triggerOnly())
