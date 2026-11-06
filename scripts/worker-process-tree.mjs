@@ -5,7 +5,7 @@ export function collectProcessDescendants(rootPid, processTable) {
     throw new Error('Worker root PID must be a positive safe integer')
   }
   const children = new Map()
-  for (const line of String(processTable).split('\\n')) {
+  for (const line of String(processTable).split('\n')) {
     const match = /^\\s*(\\d+)\\s+(\\d+)\\s*$/.exec(line)
     if (!match) continue
     const pid = Number(match[1])
