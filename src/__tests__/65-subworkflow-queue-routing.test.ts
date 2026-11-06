@@ -33,6 +33,13 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), executionId, jobData)')
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), recoveryJobId, jobData)')
   })
+  test('execution context depth is range-checked and cannot diverge from the persisted trigger marker', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    expect(engine).toContain("throw new Error('Invalid persisted sub-workflow nesting depth')")
+    expect(engine).toContain("throw new Error('Persisted execution context has an invalid sub-workflow nesting depth')")
+    expect(engine).toContain('persistedDepth !== inheritedSubworkflowDepth')
+  })
+
   test('promotes inherited depth from child trigger data into execution context', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     expect(engine).toContain('const inheritedSubworkflowDepth = Number.isSafeInteger(triggerData.__flowpilot_subflow_depth)')
