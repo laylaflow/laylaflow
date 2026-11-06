@@ -1,12 +1,15 @@
-function parseHttpsUrl(value, name, { allowQuery = true } = {}) {
+function parseHttpsUrl(value, name, { allowQuery = true, allowInsecureLoopback = false } = {}) {
   let parsed
   try {
     parsed = new URL(value)
   } catch {
     throw new Error(`${name} must be a valid HTTPS URL`)
   }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
-    throw new Error(`${name} must be HTTPS and must not contain embedded credentials`)
+  const loopbackHost = ['127.0.0.1', '::1', 'localhost'].includes(parsed.hostname)
+  const secure = parsed.protocol === 'https:'
+  const explicitLocal = allowInsecureLoopback && parsed.protocol === 'http:' && loopbackHost
+  if ((!secure && !explicitLocal) || parsed.username || parsed.password) {
+    throw new Error(`${name} must be HTTPS (or explicit HTTP loopback for local tests) and must not contain embedded credentials`)
   }
   if (!allowQuery && (parsed.search || parsed.hash)) {
     throw new Error(`${name} must not contain a query string or fragment`)
@@ -59,6 +62,7 @@ export async function runHealthMonitor({
   alertUrl,
   timeoutMs = 10_000,
   alertCooldownMs = 15 * 60_000,
+  allowInsecureLoopback = false,
   state = { status: 'unknown', lastAlertAt: 0, consecutiveFailures: 0 },
   fetchImpl = fetch,
   logger = console,
@@ -66,8 +70,8 @@ export async function runHealthMonitor({
   if (typeof healthUrl !== 'string' || typeof alertUrl !== 'string') {
     throw new Error('APP_HEALTH_URL and ALERT_WEBHOOK_URL are required')
   }
-  parseHttpsUrl(healthUrl, 'APP_HEALTH_URL', { allowQuery: false })
-  parseHttpsUrl(alertUrl, 'ALERT_WEBHOOK_URL')
+  parseHttpsUrl(healthUrl, 'APP_HEALTH_URL', { allowQuery: false, allowInsecureLoopback })
+  parseHttpsUrl(alertUrl, 'ALERT_WEBHOOK_URL', { allowInsecureLoopback })
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 60_000) {
     throw new Error('MONITOR_TIMEOUT_MS must be an integer between 1000 and 60000')
   }
