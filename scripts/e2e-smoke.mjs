@@ -434,10 +434,16 @@ try {
   if (!cancellingExecutionId) throw new Error('Nested cancellation parent did not return an execution id')
   let runningChildId = null
   for (let i = 0; i < 40 && !runningChildId; i += 1) {
-    const logs = await request(`/api/v1/executions/${cancellingExecutionId}/logs?limit=200`)
-    const childNode = (logs?.data || []).find(row => row.node_type === 'sub_workflow')
-    const output = childNode?.output && typeof childNode.output === 'object' ? childNode.output : {}
-    if (typeof output.childExecutionId === 'string') runningChildId = output.childExecutionId
+    const { data: childRecord, error: childLookupError } = await localAdmin
+      .from('executions')
+      .select('id,status')
+      .eq('project_id', project.id)
+      .contains('trigger_data', { parentExecutionId: cancellingExecutionId, parentNodeId: 'child' })
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (childLookupError) throw new Error(`Could not inspect persisted nested child: ${childLookupError.message}`)
+    if (childRecord?.id) runningChildId = String(childRecord.id)
     else await new Promise(resolve => setTimeout(resolve, 250))
   }
   if (!runningChildId) throw new Error('Nested cancellation test did not observe a persisted child execution')
