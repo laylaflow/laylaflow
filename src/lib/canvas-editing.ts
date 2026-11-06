@@ -3,6 +3,36 @@ import type { WorkflowDefinition, WorkflowNode, WorkflowEdge } from './types'
 export const MAX_CANVAS_HISTORY = 100
 export const MAX_CANVAS_CLIPBOARD_NODES = 100
 
+export interface CanvasHistoryState {
+  undo: WorkflowDefinition[]
+  redo: WorkflowDefinition[]
+}
+
+export function createCanvasHistory(): CanvasHistoryState {
+  return { undo: [], redo: [] }
+}
+
+export function recordCanvasHistory(history: CanvasHistoryState, previous: WorkflowDefinition): void {
+  history.undo.push(structuredClone(previous))
+  if (history.undo.length > MAX_CANVAS_HISTORY) history.undo.shift()
+  history.redo = []
+}
+
+export function takeCanvasUndo(history: CanvasHistoryState, current: WorkflowDefinition): WorkflowDefinition | null {
+  const previous = history.undo.pop()
+  if (!previous) return null
+  history.redo.push(structuredClone(current))
+  return structuredClone(previous)
+}
+
+export function takeCanvasRedo(history: CanvasHistoryState, current: WorkflowDefinition): WorkflowDefinition | null {
+  const next = history.redo.pop()
+  if (!next) return null
+  history.undo.push(structuredClone(current))
+  if (history.undo.length > MAX_CANVAS_HISTORY) history.undo.shift()
+  return structuredClone(next)
+}
+
 export function cloneCanvasSelection(
   definition: WorkflowDefinition,
   selectedIds: string[],
