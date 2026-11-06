@@ -366,6 +366,12 @@ try {
       await new Promise(resolve => setTimeout(resolve, 1000))
     }
     if (status !== 'completed') throw new Error(`Nested workflow did not complete at the supported depth of 3 (${executionId}): ${status}`)
+    const logs = await request(`/api/v1/executions/${executionId}/logs?limit=200`)
+    const childNode = (logs?.data || []).find(row => row.node_type === 'sub_workflow')
+    const childOutput = childNode?.output && typeof childNode.output === 'object' ? childNode.output : {}
+    if (!childNode || childNode.status !== 'success' || childOutput.status !== 'completed' || typeof childOutput.childExecutionId !== 'string') {
+      throw new Error(`Parent execution did not persist its successful child result and execution reference (${executionId})`)
+    }
     return status
   }
   await Promise.all([
