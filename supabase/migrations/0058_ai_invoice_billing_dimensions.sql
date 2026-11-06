@@ -87,14 +87,15 @@ begin
       or (v_tier is not null and char_length(v_tier) > 120)
       or (v_rate_type is not null and char_length(v_rate_type) > 80)
       or (v_description is not null and char_length(v_description) > 500)
-      or jsonb_typeof(v_dimensions) <> 'object'
-      or (select count(*) from jsonb_each(v_dimensions)) > 30
-      or exists (
-        select 1 from jsonb_each(v_dimensions) d
-        where char_length(d.key) > 80
-          or jsonb_typeof(d.value) not in ('string','number','boolean','null')
-          or char_length(coalesce(d.value #>> '{}','')) > 300
-      ) then
+      or case when jsonb_typeof(v_dimensions) = 'object' then (
+        (select count(*) from jsonb_each(v_dimensions)) > 30
+        or exists (
+          select 1 from jsonb_each(v_dimensions) d
+          where char_length(d.key) > 80
+            or jsonb_typeof(d.value) not in ('string','number','boolean','null')
+            or char_length(coalesce(d.value #>> '{}','')) > 300
+        )
+      ) else true end then
       raise exception 'invalid invoice line';
     end if;
 
