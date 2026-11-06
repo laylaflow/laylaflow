@@ -28,6 +28,9 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - Commits: `3df90e7`, `73b87ef`, `4d2ff46`, `513835e`, `6b0ad1a`.
 - Verification: changes committed; these newly added regression tests have not been executed in this continuation. No CI audit/run was performed. No hosted Supabase or remote migration was used.
 
+
+- [x] Follow-up validation hardening: whitespace-only provider billing-dimension keys are rejected by both the CSV parser and database RPC; parser and disposable SQL regression cases added. Commits: `d02e47c`, `f36d6f2`, `035868b`, `67735fa`. Tests are authored but not executed in this continuation.
+
 ## Current remaining-work snapshot — all five phases
 
 - **Phase 1 — In progress (only active phase):** execute and fix local/disposable runtime, authenticated two-user browser, database, AI-budget, worker-recovery, and monitoring tests; complete representative sanitized provider invoice imports and request-level reconciliation; publish acceptance evidence. Phase 1 cannot close until these gates pass.
