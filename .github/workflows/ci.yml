@@ -146,7 +146,7 @@ jobs:
         run: bun run build
       - name: Start application and durable execution worker
         run: |
-          bun run start > /tmp/flowpilot-web.log 2>&1 &
+          NODE_ENV=production HOSTNAME=127.0.0.1 PORT=3000 node .next/standalone/server.js > /tmp/flowpilot-web.log 2>&1 &
           echo $! > /tmp/flowpilot-web.pid
           bun run worker > /tmp/flowpilot-worker.log 2>&1 &
           echo $! > /tmp/flowpilot-worker.pid
