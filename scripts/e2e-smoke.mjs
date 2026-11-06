@@ -149,7 +149,7 @@ async function startFakeLocalLlm() {
   })
 }
 
-async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, executionId) {
+async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, executionId, createActiveWorkflow) {
   if (!localBootstrap || !localAdmin || !localOrgId) return
   await startFakeLocalLlm()
 
@@ -229,6 +229,49 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   })
   if (!ingestion?.success) throw new Error('Instrumented knowledge-base ingestion did not complete')
   await assertCompletedReservation('knowledge-base-ingest')
+
+  const aiNodeWorkflowId = await createActiveWorkflow(`E2E AI Node Budget ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'ai-node', type: 'ai_agent', position: { x: 300, y: 0 }, data: {
+        provider: 'local',
+        model: 'phase1-instrumented-model',
+        userMessage: 'Return a short confirmation for the workflow node budget test.',
+        maxTokens: 32,
+        temperature: 0,
+      } },
+    ],
+    edges: [{ id: 'trigger-ai', source: 'trigger', target: 'ai-node' }],
+    variables: [],
+  })
+  const aiNodeStart = await request(`/api/v1/workflows/${aiNodeWorkflowId}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-ai-node-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const aiNodeExecutionId = aiNodeStart?.data?.executionId
+  if (!aiNodeExecutionId) throw new Error('AI workflow node execution did not return an id')
+  let aiNodeStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${aiNodeExecutionId}`)
+    aiNodeStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(aiNodeStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (aiNodeStatus !== 'completed') throw new Error(`Instrumented AI workflow node did not complete: ${aiNodeStatus}`)
+  const { data: aiNodeReservation, error: aiNodeReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,provider,provider_request_ids')
+    .eq('org_id', localOrgId)
+    .like('run_id', `${aiNodeExecutionId}:%`)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (aiNodeReservationError || aiNodeReservation?.status !== 'completed'
+    || Number(aiNodeReservation.actual_tokens) !== 15 || aiNodeReservation.provider !== 'local'
+    || !Array.isArray(aiNodeReservation.provider_request_ids)
+    || !aiNodeReservation.provider_request_ids.some(id => String(id).startsWith('phase1-local-provider-'))) {
+    throw new Error('Workflow AI node bypassed shared budget enforcement or provider request attribution')
+  }
 
   // Provider errors must not release a reservation: the provider may have
   // accepted and billed the request before the application received the error.
@@ -653,7 +696,7 @@ try {
   }
   if (overflowStatus !== 'failed') throw new Error(`Nested workflow beyond the supported depth was not rejected: ${overflowStatus}`)
 
-  await verifyLocalAiBudgetRuntime(primary, project.id, workflowId, executionId)
+  await verifyLocalAiBudgetRuntime(primary, project.id, workflowId, executionId, createActiveWorkflow)
 
   const primaryOffice = await request('/api/v1/virtual-office')
   const secondaryOffice = await request('/api/v1/virtual-office', { token: secondUser.token })
