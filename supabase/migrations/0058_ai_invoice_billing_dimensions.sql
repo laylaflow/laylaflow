@@ -70,8 +70,8 @@ begin
     v_dimensions := coalesce(v_line->'dimensions', '{}'::jsonb);
 
     if coalesce(v_line->>'provider','') !~ '^[a-z][a-z0-9_-]{1,39}$'
-      or coalesce(v_line->>'invoice_id','') = '' or char_length(v_line->>'invoice_id') > 120
-      or coalesce(v_line->>'line_item_id','') = '' or char_length(v_line->>'line_item_id') > 160
+      or coalesce(v_line->>'invoice_id','') = '' or char_length(v_line->>'invoice_id') > 120 or v_line->>'invoice_id' ~ '[[:cntrl:]]'
+      or coalesce(v_line->>'line_item_id','') = '' or char_length(v_line->>'line_item_id') > 160 or v_line->>'line_item_id' ~ '[[:cntrl:]]'
       or (coalesce(v_line->>'request_id','') <> '' and (char_length(v_line->>'request_id') > 200 or v_line->>'request_id' ~ '[[:cntrl:]]'))
       or coalesce(v_line->>'currency','') <> 'USD'
       or char_length(coalesce(v_line->>'model','')) > 200
