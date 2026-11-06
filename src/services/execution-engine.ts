@@ -288,17 +288,46 @@ export async function replayExecution(executionId: string, userId: string): Prom
 }
 
 export async function cancelExecution(executionId: string): Promise<void> {
-  const { data, error } = await supabaseAdmin
-    .from(TABLES.executions)
-    .update({ status: 'cancelled', finished_at: new Date().toISOString(), worker_lease_id: null, worker_heartbeat_at: null })
-    .eq('id', executionId)
-    .in('status', ['pending', 'running', 'interrupted'])
-    .select('id')
-    .maybeSingle()
-  if (error) throw error
-  if (!data) throw new Error('Execution cannot be cancelled in its current state')
-  requestExecutionAbort(executionId)
-  clearExecutionCredentialCache(executionId)
+  const visited = new Set<string>()
+  const cancelTree = async (currentId: string, depth: number): Promise<void> => {
+    if (visited.has(currentId)) return
+    visited.add(currentId)
+    // Nested workflow depth is bounded independently at execution start. Keep
+    // cancellation traversal bounded too, so corrupt parent metadata cannot
+    // create an unbounded recursive database walk.
+    if (depth > 3) return
+
+    const { data, error } = await supabaseAdmin
+      .from(TABLES.executions)
+      .update({ status: 'cancelled', finished_at: new Date().toISOString(), worker_lease_id: null, worker_heartbeat_at: null })
+      .eq('id', currentId)
+      .in('status', ['pending', 'running', 'interrupted'])
+      .select('id,project_id')
+      .maybeSingle()
+    if (error) throw error
+    if (!data) {
+      if (currentId === executionId) throw new Error('Execution cannot be cancelled in its current state')
+      return
+    }
+
+    requestExecutionAbort(currentId)
+    clearExecutionCredentialCache(currentId)
+
+    const { data: children, error: childLookupError } = await supabaseAdmin
+      .from(TABLES.executions)
+      .select('id')
+      .eq('project_id', data.project_id)
+      .contains('trigger_data', { parentExecutionId: currentId })
+      .in('status', ['pending', 'running', 'interrupted'])
+    if (childLookupError) {
+      logger.error({ executionId: currentId, error: childLookupError }, 'Cancelled parent but could not enumerate nested child executions')
+      return
+    }
+    for (const child of children || []) {
+      await cancelTree(String(child.id), depth + 1)
+    }
+  }
+  await cancelTree(executionId, 0)
 }
 
 type NodeExecutionResult = {
