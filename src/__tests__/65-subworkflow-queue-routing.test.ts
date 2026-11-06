@@ -33,6 +33,14 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), executionId, jobData)')
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), recoveryJobId, jobData)')
   })
+  test('parent sub-workflow result retains child failure context and diagnostics', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    expect(engine).toContain('context: childContext')
+    expect(engine).toContain('failureMessage')
+    expect(engine).toContain("typeof childErrorData.code === 'string'")
+    expect(engine).toContain("code: 'SUBWORKFLOW_FAILED'")
+  })
+
   test('cancelling a parent cascades to pending or running nested children', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     expect(engine).toContain('const cancelTree = async (currentId: string, depth: number)')
