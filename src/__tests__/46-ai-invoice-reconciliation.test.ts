@@ -31,6 +31,35 @@ describe('provider invoice reconciliation', () => {
     expect(duplicate.errors.join(' ')).toContain('duplicate provider/invoice_id/line_item_id')
   })
 
+  test('retains provider billing tiers, regions, negotiated rates, credits, taxes, and fees', () => {
+    const extendedHeader = header.trimEnd() + ',billing_category,region,tier,rate_type,description,dimensions\\n'
+    const parsed = parseAiInvoiceCsv(
+      extendedHeader +
+      'openai,inv_2,line_usage,req_usage,2026-10-01,2026-11-01,USD,2.500000,gpt-4o-mini,cached_input_tokens,500000,tokens,usage,us-east-1,batch,negotiated,Cached batch input,"{""cache_type"":""read"",""region_code"":""us-east-1""}"\\n' +
+      'openai,inv_2,line_tax,,2026-10-01,2026-11-01,USD,0.200000,,,,,tax,,,,Sales tax,{}\\n' +
+      'openai,inv_2,line_fee,,2026-10-01,2026-11-01,USD,0.100000,,,,,fee,,,,Platform fee,{}\\n' +
+      'openai,inv_2,line_credit,,2026-10-01,2026-11-01,USD,-0.500000,,,,,credit,,,,Service credit,{}\\n',
+    )
+    expect(parsed.errors).toEqual([])
+    expect(parsed.lines[0]).toMatchObject({
+      billing_category: 'usage',
+      region: 'us-east-1',
+      tier: 'batch',
+      rate_type: 'negotiated',
+      description: 'Cached batch input',
+      dimensions: { cache_type: 'read', region_code: 'us-east-1' },
+    })
+    expect(parsed.lines.map(line => line.billing_category)).toEqual(['usage', 'tax', 'fee', 'credit'])
+    expect(parsed.lines.map(line => line.amount_microusd)).toEqual([2500000, 200000, 100000, -500000])
+  })
+
+  test('rejects unbounded or non-primitive provider billing dimensions', () => {
+    const extendedHeader = header.trimEnd() + ',dimensions\\n'
+    const nested = parseAiInvoiceCsv(extendedHeader + 'openai,inv_3,line_1,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens,"{""nested"":{""unsafe"":true}}"\\n')
+    expect(nested.lines).toEqual([])
+    expect(nested.errors.join(' ')).toContain('primitive values')
+  })
+
   test('makes imported invoice facts append-only and rejects conflicting idempotency keys', () => {
     const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0052_ai_invoice_import_integrity.sql'), 'utf8')
     expect(migration).toContain('invoice line identity conflict')
@@ -40,6 +69,16 @@ describe('provider invoice reconciliation', () => {
     expect(migration).toContain('before update on public.ai_provider_invoice_lines')
     expect(migration).toContain('import a credit or adjustment line instead')
     expect(migration).toContain('grant execute on function public.import_ai_provider_invoice_lines(text, uuid, jsonb) to service_role')
+  })
+
+  test('stores normalized billing dimensions and includes them in import idempotency checks', () => {
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0058_ai_invoice_billing_dimensions.sql'), 'utf8')
+    for (const column of ['billing_category', 'region', 'tier', 'rate_type', 'description', 'dimensions']) {
+      expect(migration).toContain(`add column ${column}`)
+      expect(migration).toContain(`v_existing.${column} is distinct from v_${column === 'billing_category' ? 'billing_category' : column}`)
+    }
+    expect(migration).toContain("'tax','fee','adjustment','discount'")
+    expect(migration).toContain('jsonb_typeof(v_dimensions)')
   })
 
   test('adds exact request attribution and conservative allocation to the new migration', () => {
