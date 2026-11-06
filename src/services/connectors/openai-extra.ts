@@ -43,7 +43,8 @@ const openaiExtraConnector: ConnectorDefinition = {
           const dataArray = data.data as Array<Record<string, unknown>> | undefined
           const embedding = dataArray?.[0]?.embedding
           const dims = embedding ? (embedding as number[]).length : 0
-          const providerRequestIds = [data.id, response.headers.get('x-request-id')].filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200)\n          return { data: { embedding, dimensions: dims, model: data.model, usage: data.usage, id: data.id, providerRequestIds: [...new Set(providerRequestIds)] } }
+          const providerRequestIds = [data.id, response.headers.get('x-request-id')].filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200)
+          return { data: { embedding, dimensions: dims, model: data.model, usage: data.usage, id: data.id, providerRequestIds: [...new Set(providerRequestIds)] } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'OpenAI embedding request failed' }
         }
