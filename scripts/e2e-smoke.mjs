@@ -323,7 +323,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     name: 'Phase 1 local AI test connector',
     key: `phase1_local_ai_${Date.now()}`,
     description: 'Disposable local-only test fixture',
-    base_url: 'http://127.0.0.1:4010/v1',
+    base_url: 'http://127.0.0.1:4010/v1/',
     auth_type: 'none',
     operations: [{ key: 'chat_completion', method: 'POST', path: 'chat/completions' }],
     status: 'published',
