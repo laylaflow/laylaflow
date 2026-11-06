@@ -71,7 +71,7 @@ describe('provider invoice reconciliation', () => {
 
     const emptyKeyDimensions = JSON.stringify({ '': 1 }).replaceAll('"', '""')
     const emptyKey = parseAiInvoiceCsv(
-      extendedHeader + `openai,inv_3,line_2,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens,"${emptyKeyDimensions}"\\n`,
+      extendedHeader + `openai,inv_3,line_2,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens,"${emptyKeyDimensions}"\n`,
     )
     expect(emptyKey.lines).toEqual([])
     expect(emptyKey.errors.join(' ')).toContain('primitive values')
