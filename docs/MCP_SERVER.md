@@ -58,8 +58,30 @@ curl -s https://YOUR_HOST/api/v1/mcp \
 - `src/lib/api-token-scopes.ts`: the `mcp:access` scope and path mapping.
 - Tests: `src/__tests__/77-mcp-server-protocol.test.ts`, `src/__tests__/78-mcp-endpoint-integration.test.ts`.
 
+## MCP server registry (FlowPilot as an MCP client, slice 3)
+
+Organizations register the external MCP servers that FlowPilot is allowed to call. This slice is the registry only. FlowPilot does not connect to or call these servers yet; that is the next slice.
+
+Routes (session login only, never service API tokens):
+
+| Route | Who | Purpose |
+|---|---|---|
+| `GET /api/v1/mcp-servers`, `GET /api/v1/mcp-servers/{id}` | any org member | List or read servers. The credential is never returned; `hasCredential` says whether one is stored. |
+| `POST /api/v1/mcp-servers` | owner, admin | Register a server (up to 25 per organization). |
+| `PATCH /api/v1/mcp-servers/{id}` | owner, admin | Rename, disable, change URL or auth, rotate the secret. |
+| `DELETE /api/v1/mcp-servers/{id}` | owner, admin | Remove a server. |
+
+Rules:
+
+- **URL:** public `https` only, no embedded credentials, query string or fragment; paths such as `/mcp` are fine. Private, loopback, link-local and cloud metadata addresses are refused, and the host name must resolve to public addresses at registration. Outbound calls will re-check this with address pinning (`safeFetch`).
+- **Authentication:** `none`, `bearer_token`, or `api_key` sent in a header you name (default `X-API-Key`). Headers that control framing, routing, identity or the MCP transport (Host, Authorization, Cookie, X-Forwarded-For, Mcp-Session-Id and similar) cannot carry a credential.
+- **Credential storage:** encrypted with the existing vault key (`CREDENTIAL_ENCRYPTION_KEY`) before it reaches the database. No read route selects it. The database also enforces that the auth type and stored credential agree.
+- **No silent redirect of a secret:** moving a server to a different host (origin) or changing its auth type requires sending the secret again in the same request.
+- **Table:** `mcp_servers` (migration `0059_mcp_servers.sql`), service role access only, unique key per organization. Apply the migration before using the routes.
+- **Code:** `src/services/mcp-server-registry.ts` (rules), `src/app/api/v1/mcp-servers/` (routes), tests in `src/__tests__/80-mcp-server-registry.test.ts`.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- The MCP client (FlowPilot calling external MCP servers): registry table, credential storage in the vault, safe outbound calls, untrusted tool descriptions, approval for write tools.
+- The MCP client calls: connecting to registered servers, listing and calling their tools with size and time limits, treating tool descriptions as untrusted, read-only by default with approval for write tools, and using MCP tools in workflows and agents. A settings page for the registry.

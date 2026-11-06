@@ -16,6 +16,7 @@ export const TABLES = {
   environments: 'environments',
   oauth_states: 'oauth_states',
   custom_connectors: 'custom_connectors',
+  mcp_servers: 'mcp_servers',
   workflow_templates: 'workflow_templates',
   workflow_schedules: 'workflow_schedules',
   human_approvals: 'human_approvals',

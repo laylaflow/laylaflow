@@ -288,3 +288,24 @@ export function validateInput<S extends z.ZodType>(schema: S, body: unknown):
     : 'Invalid input'
   return { error: message, issues: result.error.issues }
 }
+
+// MCP server registry (FlowPilot as an MCP client)
+export const CreateMcpServerSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  key: z.string().regex(/^[a-z0-9][a-z0-9_-]{1,79}$/, 'Key must be 2 to 80 lowercase letters, digits, hyphens or underscores'),
+  description: z.string().max(2000).default(''),
+  serverUrl: z.string().min(1).max(500),
+  authType: z.enum(['none', 'bearer_token', 'api_key']).default('none'),
+  authHeaderName: z.string().max(64).optional(),
+  secret: z.string().min(1).max(4096).optional(),
+}).strict()
+
+export const UpdateMcpServerSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  description: z.string().max(2000).optional(),
+  status: z.enum(['active', 'disabled']).optional(),
+  serverUrl: z.string().min(1).max(500).optional(),
+  authType: z.enum(['none', 'bearer_token', 'api_key']).optional(),
+  authHeaderName: z.string().max(64).optional(),
+  secret: z.string().min(1).max(4096).optional(),
+}).strict()

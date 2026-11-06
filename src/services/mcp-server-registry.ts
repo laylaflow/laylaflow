@@ -1,0 +1,151 @@
+import { assertSafeOutboundUrl } from '@/lib/url-safety'
+
+/**
+ * Rules for the per-organization registry of external MCP servers.
+ * Everything here is pure (no database, no network) so it can be tested directly.
+ * DNS-level SSRF protection happens in the routes (resolution check) and, for the
+ * actual calls, in safeFetch (address pinning).
+ */
+
+export const MCP_SERVER_LIMIT_PER_ORG = 25
+export const MCP_AUTH_TYPES = ['none', 'bearer_token', 'api_key'] as const
+export type McpAuthType = typeof MCP_AUTH_TYPES[number]
+export const MCP_SERVER_STATUSES = ['active', 'disabled'] as const
+export type McpServerStatus = typeof MCP_SERVER_STATUSES[number]
+export const DEFAULT_MCP_API_KEY_HEADER = 'X-API-Key'
+
+// Headers a stored credential must never be written to: they control framing,
+// routing, or identity of the request, or belong to the MCP transport itself.
+const FORBIDDEN_AUTH_HEADERS = new Set([
+  'host', 'content-length', 'content-type', 'content-encoding', 'transfer-encoding', 'connection', 'upgrade',
+  'te', 'trailer', 'expect', 'accept', 'user-agent', 'cookie', 'set-cookie', 'origin', 'referer',
+  'authorization', 'proxy-authorization', 'forwarded', 'via', 'x-forwarded-for', 'x-forwarded-host',
+  'x-forwarded-proto', 'x-real-ip', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id',
+])
+
+export function validateAuthHeaderName(value: string): string | null {
+  if (!/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(value)) return 'Header name may only contain letters, digits and hyphens'
+  if (FORBIDDEN_AUTH_HEADERS.has(value.toLowerCase())) return `Header "${value}" cannot carry a credential`
+  return null
+}
+
+/** Normalize and validate a server URL before it is stored. Paths are allowed (for example /mcp). */
+export function normalizeMcpServerUrl(value: string): string {
+  let url: URL
+  try { url = new URL(value) } catch { throw new Error('Server URL is not a valid URL') }
+  if (url.protocol !== 'https:') throw new Error('Server URL must use https')
+  if (url.username || url.password || url.search || url.hash) {
+    throw new Error('Server URL must not contain credentials, query parameters, or fragments')
+  }
+  assertSafeOutboundUrl(url.toString())
+  const normalized = url.toString()
+  if (normalized.length > 500) throw new Error('Server URL is too long')
+  return normalized
+}
+
+/** Auth rules for a new server. Returns the header name to store (null unless api_key). */
+export function validateMcpAuthShape(authType: McpAuthType, secret: string | undefined, authHeaderName: string | undefined): { error: string } | { headerName: string | null } {
+  if (authType === 'none') {
+    if (secret !== undefined || authHeaderName !== undefined) return { error: 'A secret and header name cannot be set when authType is none' }
+    return { headerName: null }
+  }
+  if (secret === undefined) return { error: 'A secret is required for this authentication type' }
+  if (authType === 'bearer_token') {
+    if (authHeaderName !== undefined) return { error: 'authHeaderName only applies to api_key servers' }
+    return { headerName: null }
+  }
+  const headerName = authHeaderName ?? DEFAULT_MCP_API_KEY_HEADER
+  const headerError = validateAuthHeaderName(headerName)
+  if (headerError) return { error: headerError }
+  return { headerName }
+}
+
+export interface McpServerCurrent {
+  server_url: string
+  auth_type: McpAuthType
+  auth_header_name: string | null
+}
+
+export interface McpServerPatch {
+  name?: string
+  description?: string
+  status?: McpServerStatus
+  serverUrl?: string
+  authType?: McpAuthType
+  authHeaderName?: string
+  secret?: string
+}
+
+export type McpUpdatePlan =
+  | { error: string }
+  | {
+      /** Columns to write, excluding encrypted_auth. */
+      fields: Record<string, unknown>
+      /** Set when the stored credential must be replaced. */
+      newSecret?: string
+      /** True when the stored credential must be cleared (auth switched to none). */
+      clearSecret: boolean
+    }
+
+/**
+ * Decide what an update does to the stored credential. Rules:
+ * - Switching to bearer_token or api_key, or between them, needs a new secret.
+ * - Moving the server to a different origin needs a new secret, so a stored
+ *   credential can never be silently redirected to another host.
+ * - Switching to none clears the secret and header name.
+ */
+export function planMcpServerUpdate(current: McpServerCurrent, patch: McpServerPatch): McpUpdatePlan {
+  const fields: Record<string, unknown> = {}
+  if (patch.name !== undefined) fields.name = patch.name
+  if (patch.description !== undefined) fields.description = patch.description
+  if (patch.status !== undefined) fields.status = patch.status
+
+  let urlChangedOrigin = false
+  if (patch.serverUrl !== undefined) {
+    let normalized: string
+    try { normalized = normalizeMcpServerUrl(patch.serverUrl) } catch (error) { return { error: error instanceof Error ? error.message : 'Invalid server URL' } }
+    urlChangedOrigin = new URL(normalized).origin !== new URL(current.server_url).origin
+    fields.server_url = normalized
+  }
+
+  const authType = patch.authType ?? current.auth_type
+  const authTypeChanged = authType !== current.auth_type
+
+  if (authType === 'none') {
+    if (patch.secret !== undefined) return { error: 'A secret cannot be stored when authType is none' }
+    if (patch.authHeaderName !== undefined) return { error: 'authHeaderName only applies to api_key servers' }
+    if (authTypeChanged) {
+      fields.auth_type = 'none'
+      fields.auth_header_name = null
+      return { fields, clearSecret: true }
+    }
+    return { fields, clearSecret: false }
+  }
+
+  if (authType === 'bearer_token' && patch.authHeaderName !== undefined) return { error: 'authHeaderName only applies to api_key servers' }
+
+  const needsNewSecret = authTypeChanged || urlChangedOrigin
+  if (needsNewSecret && patch.secret === undefined) {
+    return { error: authTypeChanged ? 'Provide the secret when changing the authentication type' : 'Provide the secret again when moving the server to a different host' }
+  }
+
+  if (authTypeChanged) fields.auth_type = authType
+  if (authType === 'api_key') {
+    const header = patch.authHeaderName ?? (authTypeChanged ? DEFAULT_MCP_API_KEY_HEADER : current.auth_header_name ?? DEFAULT_MCP_API_KEY_HEADER)
+    const headerError = validateAuthHeaderName(header)
+    if (headerError) return { error: headerError }
+    if (header !== current.auth_header_name || authTypeChanged) fields.auth_header_name = header
+  } else if (authTypeChanged) {
+    fields.auth_header_name = null
+  }
+  return { fields, newSecret: patch.secret, clearSecret: false }
+}
+
+/** Columns that may be returned to clients. encrypted_auth is deliberately absent. */
+export const MCP_SERVER_PUBLIC_COLUMNS = 'id,name,key,description,server_url,auth_type,auth_header_name,status,created_at,updated_at'
+
+export function toPublicMcpServer(row: Record<string, unknown>): Record<string, unknown> {
+  const { encrypted_auth: _omit, ...rest } = row
+  void _omit
+  return { ...rest, hasCredential: row.auth_type !== 'none' }
+}
