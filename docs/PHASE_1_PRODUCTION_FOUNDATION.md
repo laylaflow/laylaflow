@@ -149,3 +149,5 @@ No production/live Supabase migration is performed by this runbook or by normal 
 Hosted Supabase provisioning, remote migrations, hosted staging/production smoke, and deployed multi-user tests are explicitly post-phase deployment gates after all five development phases and user-created infrastructure. They are not performed or required as a prerequisite to starting Phase 2.
 
 **Phase 2 must not start until every Phase 1 local/disposable exit item above is complete.**
+
+**Pricing catalog correction (2026-11-06):** official Anthropic pricing lists Claude Sonnet 5.5 cache reads at $0.10/MTok and Claude Opus 5.5 cache reads at $0.20/MTok. Corrected the prior doubled rates, advanced the version to `flowpilot-usd-standard-2026-11-06-v4`, updated the review date, and added exact-cost regressions for both models. Source: https://platform.claude.com/docs/en/about-claude/pricing. The standard-rate estimator still excludes invoice-specific negotiated, regional, and processing-tier charges.
