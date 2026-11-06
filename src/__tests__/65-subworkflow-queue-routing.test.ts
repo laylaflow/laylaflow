@@ -59,6 +59,8 @@ describe('depth-isolated sub-workflow queues', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     expect(engine).toContain('const cancelTree = async (currentId: string, depth: number)')
     expect(engine).toContain(".contains('trigger_data', { parentExecutionId: currentId })")
+    expect(engine).toContain(".select('status,project_id')")
+    expect(engine).toContain("existing.status !== 'cancelled'")
     expect(engine).toContain("if (depth > 3) return")
     expect(engine).toContain('requestExecutionAbort(currentId)')
   })
