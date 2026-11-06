@@ -719,7 +719,7 @@ const aiAgentExecutor: NodeExecutor = {
       apiKey = String(vault.api_key || vault.apiKey || '')
     }
     if (!apiKey && !node.data.credentialId) {
-      const configuredKey = !platformCredentialsAllowed() ? undefined : provider === 'anthropic' ? process.env.ANTHROPIC_API_KEY : provider === 'gemini' ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY
+      const configuredKey = localTestProvider ? process.env.OPENAI_API_KEY : !platformCredentialsAllowed() ? undefined : provider === 'anthropic' ? process.env.ANTHROPIC_API_KEY : provider === 'gemini' ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY
       const contextKey = provider === 'anthropic' ? (context as Record<string, unknown>)?.ANTHROPIC_API_KEY : provider === 'gemini' ? (context as Record<string, unknown>)?.GEMINI_API_KEY : (context as Record<string, unknown>)?.OPENAI_API_KEY
       apiKey = String(contextKey || configuredKey || '')
     }
