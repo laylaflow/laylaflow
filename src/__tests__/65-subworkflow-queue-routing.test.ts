@@ -34,6 +34,15 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), executionId, jobData)')
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), recoveryJobId, jobData)')
   })
+  test('stale parent recovery only resumes persisted sub-workflow children and keeps provider actions fail-closed', () => {
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0057_subworkflow_parent_recovery.sql'), 'utf8')
+    expect(migration).toContain("where n.node_type <> 'sub_workflow'")
+    expect(migration).toContain("'SUBWORKFLOW_PARENT_RECOVERY'")
+    expect(migration).toContain("'WORKER_CRASH_DURING_NODE'")
+    expect(migration).toContain("'outcome', 'child_persisted'")
+    expect(migration).toContain("'outcome', 'unknown'")
+  })
+
   test('parent recovery reattaches to the persisted child instead of spawning another child', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     expect(engine).toContain(".contains('trigger_data', { parentExecutionId, parentNodeId: node.id })")
