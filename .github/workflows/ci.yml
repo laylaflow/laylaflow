@@ -134,6 +134,8 @@ jobs:
             echo "REDIS_URL=redis://127.0.0.1:6379"
             echo "NEXT_PUBLIC_APP_URL=https://localhost"
             echo "LOCAL_LLM_BASE_URL=http://127.0.0.1:4010/v1"
+            echo "FLOWPILOT_LOCAL_AI_BASE_URL=http://127.0.0.1:4010/v1"
+            echo "OPENAI_API_KEY=phase1-local-instrumented-key"
             echo "E2E_BASE_URL=http://127.0.0.1:3000"
             echo "E2E_EMAIL=owner-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@example.test"
             echo "E2E_PASSWORD=$(openssl rand -hex 24)"
