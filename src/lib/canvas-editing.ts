@@ -103,6 +103,17 @@ export interface CanvasClipboard {
   edges: WorkflowEdge[]
 }
 
+/** Copy a bounded selection while retaining only edges whose endpoints are copied. */
+export function createCanvasClipboard(definition: WorkflowDefinition, selectedIds: string[]): CanvasClipboard {
+  const selected = new Set(selectedIds)
+  const nodes = definition.nodes.filter(node => selected.has(node.id)).slice(0, MAX_CANVAS_CLIPBOARD_NODES)
+  const copiedIds = new Set(nodes.map(node => node.id))
+  return {
+    nodes: structuredClone(nodes),
+    edges: structuredClone(definition.edges.filter(edge => copiedIds.has(edge.source) && copiedIds.has(edge.target)).slice(0, 500)),
+  }
+}
+
 /** Parse only bounded FlowPilot canvas clipboard payloads; never trust pasted IDs or endpoints. */
 export function parseCanvasClipboard(raw: string): CanvasClipboard | null {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 1_000_000) return null
