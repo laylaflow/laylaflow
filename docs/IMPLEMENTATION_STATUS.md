@@ -180,3 +180,10 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - **Changed files:** `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `supabase/migrations/0058_ai_invoice_billing_dimensions.sql`, `src/worker.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`.
 - **Commits:** `b6a9cbd`, `0dae61a`, `87a944e`, `92d68ad`, `bc1beef`, and this documentation update.
 - **Verification:** implementation and regression tests are committed, but these latest changes have not been executed in this session. No CI status review was performed. Real provider invoice exports are still required to prove provider-native field mapping and actual billing reconciliation; no actual charges have been fabricated. No hosted Supabase or deployment was used.
+### Phase 1 continuation — versioned AI pricing correction (2026-11-06)
+
+- Verified Anthropic's official pricing page and corrected cached-input rates: Claude Sonnet 5.5 from $0.20 to $0.10 per million cached tokens; Claude Opus 5.5 from $0.40 to $0.20. Cache-write rates were already correct.
+- Advanced the pricing catalog to `flowpilot-usd-standard-2026-11-06-v4`, updated its review date, and added exact micro-USD assertions for both corrected model rates.
+- Source: https://platform.claude.com/docs/en/about-claude/pricing.
+- **Changed files:** `src/services/ai-pricing.ts`, `src/__tests__/45-ai-cost-accounting.test.ts`, `docs/AI_PRICING_CATALOG.md`.
+- **Verification:** code and regression assertions committed; not executed in this session. This corrects standard cache-read estimates only; provider invoice reconciliation still requires sanitized real invoice exports.
