@@ -104,9 +104,11 @@ describe('versioned AI USD cost accounting', () => {
   test('local provider instrumentation is loopback-only and remains under shared workflow budgets', () => {
     const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
     const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+    const urlSafety = fs.readFileSync(path.join(root, 'src/lib/url-safety.ts'), 'utf8')
     expect(orchestrator).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
-    expect(orchestrator).toContain("parsed.protocol !== 'http:'")
-    expect(orchestrator).toContain("['127.0.0.1', 'localhost', '::1'].includes(parsed.hostname)")
+    expect(orchestrator).toContain('assertLoopbackHttpUrl')
+    expect(urlSafety).toContain("url.protocol !== 'http:'")
+    expect(urlSafety).toContain("['127.0.0.1', 'localhost', '::1'].includes(hostname)")
     expect(nodeExecutors).toContain("provider === 'local' && Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)")
     expect(nodeExecutors).toContain('allowPrivate: localTestProvider, allowHttp: localTestProvider')
     expect(nodeExecutors).toContain('reserveAiRunBudget(executionOrgId, aiReservationId')
