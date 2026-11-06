@@ -32,7 +32,7 @@ export function buildServerAiConfig(
       || parsed.username || parsed.password || parsed.search || parsed.hash) {
       throw new Error('FLOWPILOT_LOCAL_AI_BASE_URL must use HTTP on loopback without credentials, query, or fragment')
     }
-    return { provider: 'local', model, apiKey, baseUrl: `${parsed.origin}${parsed.pathname.replace(/\\/+$/, '')}`, ...options }
+    return { provider: 'local', model, apiKey, baseUrl: `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`, ...options }
   }
   return { provider: 'openai', model: normalizeAiModelId('openai', model), apiKey, ...options }
 }
