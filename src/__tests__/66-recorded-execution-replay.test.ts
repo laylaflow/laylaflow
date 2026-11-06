@@ -31,6 +31,9 @@ describe('recorded execution replay inspection', () => {
     expect(page).toContain('/api/v1/executions/${encodeURIComponent(execution.id)}/replay')
     expect(engine).toContain('export async function replayExecution')
     expect(engine).toContain('replayOf: executionId')
+    expect(engine).toContain('options: { confirmSideEffects: boolean }')
+    expect(engine).toContain('options?.confirmSideEffects !== true')
+    expect(engine).toContain('Explicit confirmation is required before replaying external side effects')
   })
 
   test('replay requires explicit acknowledgement that external side effects may repeat', () => {
