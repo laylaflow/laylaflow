@@ -585,15 +585,20 @@ export async function runWorkflowExecution(
   // Keep the reserved nesting-depth marker at the execution-context root.
   // Child executions receive it in triggerData; without this promotion the
   // subworkflow executor would always read depth zero after every handoff.
-  const inheritedSubworkflowDepth = Number.isSafeInteger(triggerData.__flowpilot_subflow_depth)
-    ? Number(triggerData.__flowpilot_subflow_depth)
-    : 0
+  const rawInheritedDepth = triggerData.__flowpilot_subflow_depth
+  const inheritedSubworkflowDepth = rawInheritedDepth === undefined ? 0 : rawInheritedDepth
+  if (typeof inheritedSubworkflowDepth !== 'number' || !Number.isSafeInteger(inheritedSubworkflowDepth) || inheritedSubworkflowDepth < 0 || inheritedSubworkflowDepth > 3) {
+    throw new Error('Invalid persisted sub-workflow nesting depth')
+  }
   let context: Record<string, unknown> =
     persistedExecution?.context && typeof persistedExecution.context === 'object'
       ? persistedExecution.context as Record<string, unknown>
       : { triggerData, __flowpilot_subflow_depth: inheritedSubworkflowDepth }
-  if (!Number.isSafeInteger(context.__flowpilot_subflow_depth)) {
+  const persistedDepth = context.__flowpilot_subflow_depth
+  if (persistedDepth === undefined) {
     context = { ...context, __flowpilot_subflow_depth: inheritedSubworkflowDepth }
+  } else if (typeof persistedDepth !== 'number' || !Number.isSafeInteger(persistedDepth) || persistedDepth < 0 || persistedDepth > 3 || persistedDepth !== inheritedSubworkflowDepth) {
+    throw new Error('Persisted execution context has an invalid sub-workflow nesting depth')
   }
 
   const { data: persistedNodes, error: persistedNodesError } = await supabaseAdmin
