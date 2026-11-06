@@ -75,6 +75,8 @@ These changes still require execution of the Bun, lint/typecheck/build, disposab
 
 The invoice SQL coverage includes idempotent duplicate import, signed credit adjustments, exact request matching, missing request IDs, and deliberately ambiguous request IDs. Ambiguous matches remain unallocated; reconciliation must never guess a run.
 
+The normalized invoice import now also retains explicit billing category (`usage`, `credit`, `refund`, `tax`, `fee`, `adjustment`, `discount`), region, tier, rate type, description, and bounded provider-specific primitive dimensions. These fields participate in duplicate-import conflict checks. This is a schema/parser foundation—not proof that any provider-native export is correctly mapped. Sanitized representative exports are still required to validate provider-specific columns, pricing tiers, and reconciliation totals.
+
 Still required with real provider exports:
 - Validate each supported provider's export format, currency, billing units, usage dimensions, invoice identifiers, and request-ID availability.
 - Verify request-level matching and duplicate import idempotency against representative sanitized exports.
