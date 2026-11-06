@@ -51,6 +51,12 @@ describe('provider invoice reconciliation', () => {
     expect(legacy.lines[0].request_id).toBeNull()
   })
 
+  test('rejects whitespace-only provider dimension keys', () => {
+    const parsed = parseAiInvoiceCsv(header + 'openai,inv_1,line_1,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens,,,,,,,,"{"" "":1}"\\n')
+    expect(parsed.lines).toEqual([])
+    expect(parsed.errors.join(' ')).toContain('dimensions must contain')
+  })
+
   test('rejects control characters in invoice and line identity fields', () => {
     const invoiceId = parseAiInvoiceCsv(header + 'openai,"inv\nforged",line_1,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens\n')
     expect(invoiceId.lines).toEqual([])
