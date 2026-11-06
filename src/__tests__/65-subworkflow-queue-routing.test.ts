@@ -24,6 +24,7 @@ describe('depth-isolated sub-workflow queues', () => {
   test('execution enqueue and both recovery scans preserve the child queue lane', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     const worker = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
+    expect(engine).toContain("normalizeExecutionTriggerData(params.triggeredBy, validatedTriggerData)")
     expect(engine).toContain("enqueue(executionQueueFor(params.triggeredBy, safeTriggerData)")
     expect(worker).toContain('for (const queueName of SUBWORKFLOW_QUEUE_NAMES)')
     expect(worker).toContain('executionQueueFor(triggeredBy, triggerData)')
