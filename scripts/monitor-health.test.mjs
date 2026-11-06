@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createServer } from 'node:http'
 import { runHealthMonitor } from './lib/health-monitor.mjs'
 
 const healthUrl = 'https://flowpilot.example/api/v1/health'
@@ -103,6 +104,53 @@ test('failed alert delivery fails the monitoring job', async () => {
     }),
     /notification was not delivered/,
   )
+})
+
+test('delivers failure and recovery alerts to a real controlled local webhook receiver', async () => {
+  let healthStatus = 'healthy'
+  const receivedAlerts = []
+  const server = createServer(async (req, res) => {
+    if (req.url === '/health') {
+      res.writeHead(healthStatus === 'healthy' ? 200 : 503, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ status: healthStatus, checks: { database: { status: healthStatus === 'healthy' ? 'ok' : 'down' } } }))
+      return
+    }
+    if (req.url === '/alerts' && req.method === 'POST') {
+      let raw = ''
+      for await (const chunk of req) raw += chunk
+      receivedAlerts.push(JSON.parse(raw))
+      res.writeHead(202)
+      res.end()
+      return
+    }
+    res.writeHead(404)
+    res.end()
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Local monitoring receiver did not bind')
+  const origin = `http://127.0.0.1:${address.port}`
+  const state = { status: 'unknown', lastAlertAt: 0, consecutiveFailures: 0 }
+  const options = {
+    healthUrl: `${origin}/health`,
+    alertUrl: `${origin}/alerts`,
+    allowInsecureLoopback: true,
+    state,
+    logger: { log: () => {}, error: () => {} },
+  }
+  try {
+    assert.deepEqual(await runHealthMonitor(options), { status: 'healthy' })
+    healthStatus = 'degraded'
+    assert.deepEqual(await runHealthMonitor(options), { status: 'unhealthy', alertDelivered: true })
+    assert.equal((await runHealthMonitor(options)).alertSuppressed, true)
+    healthStatus = 'healthy'
+    assert.deepEqual(await runHealthMonitor(options), { status: 'healthy', recoveryDelivered: true })
+    assert.equal(receivedAlerts.length, 2)
+    assert.equal(receivedAlerts[0].status, 'degraded')
+    assert.equal(receivedAlerts[1].status, 'healthy')
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+  }
 })
 
 test('rejects non-HTTPS endpoints and query-bearing health URLs', async () => {
