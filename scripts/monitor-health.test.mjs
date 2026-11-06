@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createServer } from 'node:http'
+import { spawn } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { runHealthMonitor } from './lib/health-monitor.mjs'
 
 const healthUrl = 'https://flowpilot.example/api/v1/health'
@@ -150,6 +154,67 @@ test('delivers failure and recovery alerts to a real controlled local webhook re
     assert.equal(receivedAlerts[1].status, 'healthy')
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+  }
+})
+
+test('persists alert suppression and recovery state across separate monitor processes', async () => {
+  let healthStatus = 'healthy'
+  const receivedAlerts = []
+  const server = createServer(async (req, res) => {
+    if (req.url === '/health') {
+      res.writeHead(healthStatus === 'healthy' ? 200 : 503, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ status: healthStatus }))
+      return
+    }
+    if (req.url === '/alerts' && req.method === 'POST') {
+      let raw = ''
+      for await (const chunk of req) raw += chunk
+      receivedAlerts.push(JSON.parse(raw))
+      res.writeHead(202)
+      res.end()
+      return
+    }
+    res.writeHead(404)
+    res.end()
+  })
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'flowpilot-monitor-'))
+  const stateFile = path.join(directory, 'state.json')
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Monitor process receiver did not bind')
+  const origin = `http://127.0.0.1:${address.port}`
+  const runMonitor = () => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(process.cwd(), 'scripts/monitor-health.mjs')], {
+      env: {
+        ...process.env,
+        APP_HEALTH_URL: `${origin}/health`,
+        ALERT_WEBHOOK_URL: `${origin}/alerts`,
+        MONITOR_STATE_FILE: stateFile,
+        MONITOR_ALLOW_INSECURE_LOOPBACK: '1',
+        MONITOR_ALERT_COOLDOWN_MS: '900000',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let output = ''
+    child.stdout.on('data', chunk => { output += chunk })
+    child.stderr.on('data', chunk => { output += chunk })
+    child.once('error', reject)
+    child.once('close', code => resolve({ code, output }))
+  })
+  try {
+    assert.equal((await runMonitor()).code, 0)
+    healthStatus = 'unhealthy'
+    assert.equal((await runMonitor()).code, 1)
+    assert.equal((await runMonitor()).code, 1)
+    assert.equal(receivedAlerts.length, 1)
+    healthStatus = 'healthy'
+    assert.equal((await runMonitor()).code, 0)
+    assert.equal(receivedAlerts.length, 2)
+    assert.equal(receivedAlerts[0].status, 'unhealthy')
+    assert.equal(receivedAlerts[1].status, 'healthy')
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+    await rm(directory, { recursive: true, force: true })
   }
 })
 
