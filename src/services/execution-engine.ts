@@ -562,6 +562,20 @@ async function executeSubWorkflow(
   return { output: { childExecutionId: childId }, error: { message: 'Sub Workflow timed out', code: 'SUBWORKFLOW_TIMEOUT', retryable: true }, durationMs: Date.now() - start }
 }
 
+/**
+ * Merge a node's public output into workflow context without allowing user
+ * data to overwrite engine-owned routing metadata or the original trigger.
+ */
+export function mergeWorkflowNodeOutput(
+  context: Record<string, unknown>,
+  nodeId: string,
+  output: Record<string, unknown>,
+): Record<string, unknown> {
+  const protectedKeys = new Set(['triggerData', ...Object.keys(context).filter(key => key.startsWith('__flowpilot_'))])
+  const publicOutput = Object.fromEntries(Object.entries(output).filter(([key]) => !protectedKeys.has(key)))
+  return { ...context, [nodeId]: output, ...publicOutput }
+}
+
 // Full workflow execution (topological)
 export async function runWorkflowExecution(
   executionId: string,
@@ -684,7 +698,7 @@ export async function runWorkflowExecution(
   }
   for (const [nodeId, state] of persistedByNode) {
     completedOrSkipped.add(nodeId)
-    if (state.status === 'success') context = { ...context, [nodeId]: state.output, ...state.output }
+    if (state.status === 'success') context = mergeWorkflowNodeOutput(context, nodeId, state.output)
   }
 
   const topological: string[] = []
@@ -989,7 +1003,7 @@ export async function runWorkflowExecution(
       return
     }
 
-    const nextContext = { ...context, [nodeId]: result.output, ...result.output }
+    const nextContext = mergeWorkflowNodeOutput(context, nodeId, result.output)
     const MAX_CONTEXT_BYTES = 4 * 1024 * 1024
     let contextBytes = 0
     try {
