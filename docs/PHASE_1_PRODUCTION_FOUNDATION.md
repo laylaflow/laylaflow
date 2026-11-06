@@ -54,6 +54,21 @@ The CI result is the evidence. A configured job or a successful YAML parse is no
 
 This is a source-and-test inventory, not proof of real provider account billing. The local runtime job now exercises Agent Playground against an instrumented local provider for success, provider error, and budget denial. Remaining verification must exercise RAG embedding/completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, metered integrations, and custom connector AI paths using instrumented transports; assert reservation before outbound calls and finalization/retention on success, failure, timeout, cancellation, and unknown provider outcome.
 
+## Phase 1 implementation updates — 2026-11-06
+
+The following implementation changes have been made on `main`; they are not described as runtime-passing until the disposable runtime/database tests execute successfully:
+
+- Nested queue routing and execution startup reject malformed, fractional, out-of-range, or conflicting persisted nesting-depth markers.
+- Parent cancellation traverses persisted child execution relationships and requests cancellation of active descendants.
+- Parent sub-workflow results now preserve child execution IDs, terminal status, failure message/code, and child execution context for diagnostics.
+- Concurrent depth-three parent workflows, depth-four rejection, child failure propagation, and parent-to-child cancellation have runtime E2E assertions.
+- A parent worker recovered while waiting on a persisted child now reattaches to that exact child instead of starting a duplicate child workflow. Migration `0057_subworkflow_parent_recovery.sql` only permits this recovery when every in-flight parent node is a sub-workflow node with a persisted child; provider/action nodes retain the conservative ambiguous-failure path. The disposable SQL test covers both cases.
+- Explicit replay now requires a server-validated `confirmSideEffects: true` acknowledgement, and the UI warns that a new run can repeat messages, emails, and other external actions.
+- RAG query, workflow generation, workflow explanation, and execution diagnosis now retain their full reserved token budget when provider execution/finalization fails ambiguously. Their previous catch paths finalized failed runs with zero tokens, which could release budget even when a provider had accepted and billed a request.
+- Health monitoring now suppresses repeated alerts during a configurable cooldown, sends a recovery notification on the unhealthy-to-healthy transition, and redacts credential-like values from health diagnostic strings. Tests include a real local HTTP health endpoint and controlled webhook receiver; HTTP is allowed only for explicit loopback test mode.
+
+These changes still require execution of the Bun, lint/typecheck/build, disposable PostgreSQL, local runtime, and browser tests. No hosted Supabase or deployment has been used.
+
 ## Invoice reconciliation coverage and remaining verification
 
 The invoice SQL coverage includes idempotent duplicate import, signed credit adjustments, exact request matching, missing request IDs, and deliberately ambiguous request IDs. Ambiguous matches remain unallocated; reconciliation must never guess a run.
@@ -73,7 +88,7 @@ Configure these repository secrets:
 
 The Production monitoring workflow probes health every five minutes. It alerts when the endpoint is unreachable, returns a non-2xx response, or reports a status other than `healthy`. A green workflow with missing secrets is not evidence that monitoring is active; its configuration step warns and skips the probe.
 
-Phase 1 local monitoring verification must use a controlled local HTTP health endpoint and local webhook receiver to prove healthy/unhealthy transitions, alert delivery, recovery/noise behavior, and payload redaction. Hosted APP_HEALTH_URL and ALERT_WEBHOOK_URL secrets and scheduled monitoring against a deployed service are post-phase deployment checks; do not configure them during Phases 1–5.
+Phase 1 local monitoring verification uses a controlled local HTTP health endpoint and local webhook receiver to prove healthy/unhealthy transitions, alert delivery, recovery notifications, cooldown suppression, and payload redaction. The loopback HTTP exception is explicit and is not enabled for normal HTTPS monitoring. Hosted APP_HEALTH_URL and ALERT_WEBHOOK_URL secrets and scheduled monitoring against a deployed service are post-phase deployment checks; do not configure them during Phases 1–5.
 
 ## Post-phase Supabase and deployment setup
 
