@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { createServer } from 'node:http'
+import { spawn } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 const baseUrl = process.env.E2E_BASE_URL || process.env.NEXT_PUBLIC_APP_URL
 const email = process.env.E2E_EMAIL
@@ -1236,6 +1238,96 @@ try {
     if (['completed', 'failed', 'timeout', 'cancelled'].includes(overflowStatus)) break
     await new Promise(resolve => setTimeout(resolve, 1000))
   }
+
+  // Hard-restart the actual local worker while a parent is waiting on a
+  // persisted child. Recovery must reattach to that exact child; the child was
+  // inside a delay node, so the unknown in-flight attempt must fail closed
+  // instead of being executed a second time.
+  const workerPidFile = process.env.E2E_WORKER_PID_FILE || '/tmp/flowpilot-worker.pid'
+  if (localAdmin && existsSync(workerPidFile)) {
+    const oldWorkerPid = Number(readFileSync(workerPidFile, 'utf8').trim())
+    if (!Number.isSafeInteger(oldWorkerPid) || oldWorkerPid <= 0) throw new Error('Runtime worker PID file is invalid')
+    const restartChild = await createActiveWorkflow(`E2E Restart Child ${Date.now()}`, {
+      nodes: [
+        { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+        { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 60 } },
+      ],
+      edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
+      variables: [],
+    })
+    const restartParent = await createActiveWorkflow(`E2E Restart Parent ${Date.now()}`, callsChild(restartChild))
+    const restartStart = await request(`/api/v1/workflows/${restartParent}/execute`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': `phase1-worker-restart-${Date.now()}` },
+      body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+    })
+    const restartParentExecutionId = restartStart?.data?.executionId
+    if (!restartParentExecutionId) throw new Error('Worker restart parent did not create an execution')
+    let restartChildId = null
+    for (let i = 0; i < 80 && !restartChildId; i += 1) {
+      const { data: childRecord, error: childLookupError } = await localAdmin.from('executions')
+        .select('id,status')
+        .eq('project_id', project.id)
+        .contains('trigger_data', { parentExecutionId: restartParentExecutionId, parentNodeId: 'child' })
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (childLookupError) throw new Error(`Could not inspect worker-restart child: ${childLookupError.message}`)
+      if (childRecord?.id && childRecord.status === 'running') restartChildId = String(childRecord.id)
+      else await new Promise(resolve => setTimeout(resolve, 250))
+    }
+    if (!restartChildId) throw new Error('Worker restart test did not observe its persisted running child')
+    try { process.kill(oldWorkerPid, 'SIGKILL') }
+    catch (error) { throw new Error(`Could not stop the original runtime worker: ${error instanceof Error ? error.message : String(error)}`) }
+    for (let i = 0; i < 40; i += 1) {
+      try { process.kill(oldWorkerPid, 0); await new Promise(resolve => setTimeout(resolve, 100)) }
+      catch { break }
+    }
+    const staleAt = new Date(Date.now() - 5 * 60 * 1000).toISOString()
+    const { error: staleMarkerError } = await localAdmin.from('executions')
+      .update({ started_at: staleAt, worker_heartbeat_at: staleAt })
+      .in('id', [restartParentExecutionId, restartChildId])
+      .eq('status', 'running')
+    if (staleMarkerError) throw new Error(`Could not mark interrupted executions stale for recovery: ${staleMarkerError.message}`)
+
+    const restartedWorker = spawn('bun', ['run', 'worker'], {
+      cwd: process.cwd(),
+      env: process.env,
+      stdio: 'ignore',
+    })
+    restartedWorker.once('error', error => { throw error })
+    if (!restartedWorker.pid) throw new Error('Restarted worker did not expose a process ID')
+    writeFileSync(workerPidFile, String(restartedWorker.pid))
+
+    let recoveredParentStatus = null
+    for (let i = 0; i < 90; i += 1) {
+      const [parentDetail, childDetail] = await Promise.all([
+        request(`/api/v1/executions/${restartParentExecutionId}`),
+        request(`/api/v1/executions/${restartChildId}`),
+      ])
+      recoveredParentStatus = parentDetail?.data?.status
+      if (recoveredParentStatus === 'failed' && childDetail?.data?.status === 'failed') break
+      await new Promise(resolve => setTimeout(resolve, 1000))
+    }
+    if (recoveredParentStatus !== 'failed') throw new Error(`Restarted worker did not recover the parent/child execution tree: ${recoveredParentStatus}`)
+    const restartLogs = await request(`/api/v1/executions/${restartParentExecutionId}/logs?limit=200`)
+    const recoveredChildNode = (restartLogs?.data || []).find(row => row.node_type === 'sub_workflow')
+    const recoveredChildOutput = recoveredChildNode?.output && typeof recoveredChildNode.output === 'object' ? recoveredChildNode.output : {}
+    if (recoveredChildNode?.status !== 'error'
+      || recoveredChildOutput.childExecutionId !== restartChildId
+      || recoveredChildOutput.status !== 'failed'
+      || recoveredChildOutput.error?.code !== 'WORKER_CRASH_DURING_NODE') {
+      throw new Error('Restart recovery did not reattach to the original child and preserve its unknown in-flight outcome')
+    }
+    const { count: recoveredChildCount, error: recoveredChildCountError } = await localAdmin.from('executions')
+      .select('id', { count: 'exact', head: true })
+      .eq('project_id', project.id)
+      .contains('trigger_data', { parentExecutionId: restartParentExecutionId, parentNodeId: 'child' })
+    if (recoveredChildCountError || recoveredChildCount !== 1) {
+      throw new Error('Worker restart created a duplicate nested child execution instead of reattaching to the persisted child')
+    }
+  }
+
   if (overflowStatus !== 'failed') throw new Error(`Nested workflow beyond the supported depth was not rejected: ${overflowStatus}`)
 
   await verifyLocalAiBudgetRuntime(primary, project.id, workflowId, executionId, createActiveWorkflow)
