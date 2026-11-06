@@ -275,11 +275,11 @@ function getMeteredAiOperation(integrationKey: string, operation: string, input:
     const text = typeof input.input === 'string' ? input.input : ''
     const model = String(input.model || 'text-embedding-3-small')
     if (!text || text.length > 200_000) return { provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding', requestedTokens: 327681 }
-    return { provider: 'openai', model, kind: 'embedding', requestedTokens: Math.max(1, Math.ceil(text.length * 1.5)) }
+    return { provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding', requestedTokens: Math.max(1, Math.ceil(text.length * 1.5)) }
   }
   if ((integrationKey === 'openai' && operation === 'chat_completion') || (integrationKey === 'anthropic' && operation === 'message')) {
     const provider = integrationKey === 'openai' && process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : integrationKey as 'openai' | 'anthropic'
-    const model = normalizeAiModelId(provider, String(input.model || (provider === 'openai' ? 'gpt-4o' : 'claude-sonnet-5-5')))
+    const model = normalizeAiModelId(integrationKey, String(input.model || (integrationKey === 'openai' ? 'gpt-4o' : 'claude-sonnet-5-5')))
     const messages = Array.isArray(input.messages) ? input.messages : []
     const serializedChars = JSON.stringify(messages).length
     const maxTokens = input.max_tokens === undefined ? 2048 : Number(input.max_tokens)
