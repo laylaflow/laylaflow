@@ -169,7 +169,7 @@ jobs:
         run: bun run e2e
       - name: Install Chromium for local authenticated browser E2E
         run: npm install --global playwright@1.56.1 && playwright install --with-deps chromium
-      - name: Run two-browser Virtual Office presence E2E
+      - name: Run authenticated browser collaboration and canvas E2E
         run: NODE_PATH="$(npm root -g)" node scripts/e2e-browser.cjs
       - name: Print runtime logs on failure
         if: failure()
