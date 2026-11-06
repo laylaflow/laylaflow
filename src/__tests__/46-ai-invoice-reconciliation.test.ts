@@ -32,7 +32,7 @@ describe('provider invoice reconciliation', () => {
   })
 
   test('retains provider billing tiers, regions, negotiated rates, credits, taxes, and fees', () => {
-    const extendedHeader = header.trimEnd() + ',billing_category,region,tier,rate_type,description,dimensions\\n'
+    const extendedHeader = 'provider,invoice_id,line_item_id,request_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit,billing_category,region,tier,rate_type,description,dimensions\\n'
     const parsed = parseAiInvoiceCsv(
       extendedHeader +
       'openai,inv_2,line_usage,req_usage,2026-10-01,2026-11-01,USD,2.500000,gpt-4o-mini,cached_input_tokens,500000,tokens,usage,us-east-1,batch,negotiated,Cached batch input,"{""cache_type"":""read"",""region_code"":""us-east-1""}"\\n' +
