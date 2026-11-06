@@ -14,6 +14,12 @@ export interface AiInvoiceLine {
   usage_type: string | null
   quantity: number | null
   unit: string | null
+  billing_category: 'usage' | 'credit' | 'refund' | 'tax' | 'fee' | 'adjustment' | 'discount'
+  region: string | null
+  tier: string | null
+  rate_type: string | null
+  description: string | null
+  dimensions: Record<string, string | number | boolean | null>
 }
 
 export interface AiInvoiceParseResult { lines: AiInvoiceLine[]; errors: string[] }
@@ -169,7 +175,33 @@ export function parseAiInvoiceCsv(text: string): AiInvoiceParseResult {
     const quantityRaw = get(cells, 'quantity')
     const quantity = quantityRaw ? Number(quantityRaw) : null
     const unit = get(cells, 'unit') || null
+    const billingCategoryRaw = get(cells, 'billing_category') || 'usage'
+    const billingCategories = new Set(['usage', 'credit', 'refund', 'tax', 'fee', 'adjustment', 'discount'])
+    const region = get(cells, 'region') || null
+    const tier = get(cells, 'tier') || null
+    const rateType = get(cells, 'rate_type') || null
+    const description = get(cells, 'description') || null
+    const dimensionsRaw = get(cells, 'dimensions')
+    let dimensions: Record<string, string | number | boolean | null> = {}
     const rowErrors: string[] = []
+    if (dimensionsRaw) {
+      if (dimensionsRaw.length > 4096) rowErrors.push('dimensions exceeds 4096 characters')
+      else {
+        try {
+          const parsedDimensions: unknown = JSON.parse(dimensionsRaw)
+          if (!parsedDimensions || typeof parsedDimensions !== 'object' || Array.isArray(parsedDimensions)) {
+            rowErrors.push('dimensions must be a JSON object')
+          } else {
+            const entries = Object.entries(parsedDimensions as Record<string, unknown>)
+            if (entries.length > 30 || entries.some(([key, value]) => !key || key.length > 80 || !(value === null || typeof value === 'string' || typeof value === 'number' && Number.isFinite(value) || typeof value === 'boolean' || typeof value === 'string' && value.length <= 300))) {
+              rowErrors.push('dimensions must contain at most 30 bounded primitive values')
+            } else {
+              dimensions = Object.fromEntries(entries) as Record<string, string | number | boolean | null>
+            }
+          }
+        } catch { rowErrors.push('dimensions must be valid JSON') }
+      }
+    }
     if (!/^[a-z][a-z0-9_-]{1,39}$/.test(provider)) rowErrors.push('provider must be a 2–40 character provider key')
     if (!invoiceId || invoiceId.length > 120) rowErrors.push('invoice_id must contain 1–120 characters')
     if (!lineItemId || lineItemId.length > 160) rowErrors.push('line_item_id must contain 1–160 characters')
@@ -180,15 +212,20 @@ export function parseAiInvoiceCsv(text: string): AiInvoiceParseResult {
     if (model && model.length > MAX_FIELD) rowErrors.push('model exceeds 200 characters')
     if (usageType && usageType.length > MAX_FIELD) rowErrors.push('usage_type exceeds 200 characters')
     if (unit && unit.length > 40) rowErrors.push('unit exceeds 40 characters')
+    if (!billingCategories.has(billingCategoryRaw)) rowErrors.push('billing_category must be usage, credit, refund, tax, fee, adjustment, or discount')
+    if (region && region.length > 80) rowErrors.push('region exceeds 80 characters')
+    if (tier && tier.length > 120) rowErrors.push('tier exceeds 120 characters')
+    if (rateType && rateType.length > 80) rowErrors.push('rate_type exceeds 80 characters')
+    if (description && description.length > 500) rowErrors.push('description exceeds 500 characters')
     if (quantity !== null && (!Number.isFinite(quantity) || quantity < 0 || quantity > 9_000_000_000 || !/^\d+(?:\.\d{1,6})?$/.test(quantityRaw))) rowErrors.push('quantity must be a non-negative decimal with at most 6 fractional digits')
     const key = `${provider}\u0000${invoiceId}\u0000${lineItemId}`
     if (seen.has(key)) rowErrors.push('duplicate provider/invoice_id/line_item_id in this file')
     if (rowErrors.length) { errors.push(`Row ${rowNo + 1}: ${rowErrors.join('; ')}`); continue }
     seen.add(key)
-    lines.push({ provider, invoice_id: invoiceId, line_item_id: lineItemId, request_id: requestId, period_start: start!, period_end: end!, currency: 'USD', amount_microusd: amount!, model, usage_type: usageType, quantity, unit })
+    lines.push({ provider, invoice_id: invoiceId, line_item_id: lineItemId, request_id: requestId, period_start: start!, period_end: end!, currency: 'USD', amount_microusd: amount!, model, usage_type: usageType, quantity, unit, billing_category: billingCategoryRaw as AiInvoiceLine['billing_category'], region, tier, rate_type: rateType, description, dimensions })
   }
   if (errors.length) return { lines: [], errors: errors.slice(0, 20) }
   return { lines, errors: [] }
 }
 
-export const AI_INVOICE_CSV_TEMPLATE = 'provider,invoice_id,line_item_id,request_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit\nopenai,inv_example,line_001,req_example,2026-10-01,2026-11-01,USD,12.340000,gpt-4o-mini,input_tokens,1000000,tokens\n'
+export const AI_INVOICE_CSV_TEMPLATE = 'provider,invoice_id,line_item_id,request_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit,billing_category,region,tier,rate_type,description,dimensions\nopenai,inv_example,line_001,req_example,2026-10-01,2026-11-01,USD,12.340000,gpt-4o-mini,input_tokens,1000000,tokens,usage,us-east-1,batch,negotiated,Example metered usage,"{\"cache\":\"none\"}"\n'
