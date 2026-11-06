@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
+import { mergeWorkflowNodeOutput } from '../services/workflow-context'
 import { executionQueueFor, normalizeExecutionTriggerData, SUBWORKFLOW_MAX_DEPTH, SUBWORKFLOW_QUEUE_NAMES } from '@/services/execution-queue-routing'
 
 const root = process.cwd()
@@ -60,6 +61,25 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(engine).toContain(".contains('trigger_data', { parentExecutionId: currentId })")
     expect(engine).toContain("if (depth > 3) return")
     expect(engine).toContain('requestExecutionAbort(currentId)')
+  })
+
+  test('node outputs cannot forge nested depth or replace the original trigger payload', () => {
+    const originalTrigger = { external: 'value' }
+    const merged = mergeWorkflowNodeOutput(
+      { triggerData: originalTrigger, __flowpilot_subflow_depth: 2 },
+      'transform-1',
+      {
+        __flowpilot_subflow_depth: 0,
+        __flowpilot_forged: true,
+        triggerData: { forged: true },
+        result: 42,
+      },
+    )
+    expect(merged.__flowpilot_subflow_depth).toBe(2)
+    expect(merged.__flowpilot_forged).toBeUndefined()
+    expect(merged.triggerData).toBe(originalTrigger)
+    expect(merged.result).toBe(42)
+    expect(merged['transform-1']).toMatchObject({ __flowpilot_subflow_depth: 0 })
   })
 
   test('execution context depth is range-checked and cannot diverge from the persisted trigger marker', () => {
