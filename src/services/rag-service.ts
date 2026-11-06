@@ -1,6 +1,6 @@
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { assertSafeOutboundUrl } from '@/lib/url-safety'
+import { assertLoopbackHttpUrl, assertSafeOutboundUrl } from '@/lib/url-safety'
 import type { LLMConfig } from './ai-orchestrator'
 
 
@@ -42,7 +42,7 @@ export async function embedTextWithUsage(text: string, config: LLMConfig): Promi
     // Public OpenAI destinations remain fixed. A custom URL is accepted only
     // for the explicitly configured local provider and is still URL-pinned.
     const url = provider === 'local'
-      ? `${String(config.baseUrl || '').replace(/\/+$/, '')}/embeddings`
+      ? `${assertLoopbackHttpUrl(String(config.baseUrl || '')).toString().replace(/\/+$/, '')}/embeddings`
       : 'https://api.openai.com/v1/embeddings'
     assertSafeOutboundUrl(url, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
     const response = await fetch(url, {
