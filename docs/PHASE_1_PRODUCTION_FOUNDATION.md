@@ -8,10 +8,8 @@ The CI workflow runs production contract verification, lint, TypeScript, focused
 
 The browser E2E gate is separate from disposable database tests. The runtime-integration CI job runs the application and worker against local Supabase and Redis, bootstraps two temporary authenticated users, and exercises workflow execution, duplicate idempotency, persisted shared office state, Realtime presence/broadcast, and two isolated browser sessions. It uses generated per-run credentials and local service keys only. Do not create a Supabase account/project or configure hosted staging credentials during the phases. Hosted deployment secrets are a post-phase setup task.
 
-- `E2E_BASE_URL`: HTTPS URL of the staging application.
-- `E2E_EMAIL` and `E2E_PASSWORD`: primary staging owner/admin account.
-- `E2E_SECOND_EMAIL` and `E2E_SECOND_PASSWORD`: a second active member of the same staging organization.
-- `E2E_SUPABASE_URL` and `E2E_SUPABASE_ANON_KEY`: only needed after the user creates the FlowPilot Supabase project following completion of all five phases.
+- The Phase 1 `runtime-integration` job generates temporary local E2E accounts and obtains `E2E_BASE_URL`, `E2E_SUPABASE_URL`, `E2E_SUPABASE_ANON_KEY`, and the service-role key from the disposable local stack. No repository secrets or hosted credentials are required for this job.
+- `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_SECOND_EMAIL`, `E2E_SECOND_PASSWORD`, `E2E_SUPABASE_URL`, and `E2E_SUPABASE_ANON_KEY` in the optional `quality` job refer to a hosted staging deployment and are intentionally unset during Phases 1–5. Configure them only after all five phases and the user's FlowPilot Supabase setup.
 
 The E2E run creates a temporary workflow, executes it, checks duplicate idempotency-key convergence and payload-conflict rejection, authenticates both members, verifies private Realtime presence and the same `desk-updated` broadcast used by the application, verifies cross-user persisted desk updates, and restores the second member's original desk position. The separate Playwright browser run signs in as both users in isolated browser contexts, opens the actual Virtual Office UI in both sessions, waits for both Realtime subscriptions, changes the second user's presence to busy and back to online, and asserts that the first browser renders both live status transitions.
 
