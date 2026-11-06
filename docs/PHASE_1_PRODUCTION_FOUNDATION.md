@@ -1,12 +1,12 @@
 # Phase 1 — Production foundation runbook
 
-This runbook separates automated checks from checks that require real staging infrastructure, provider accounts, and credentials. Phase 1 is not complete until every release gate below has passed.
+This runbook defines the Phase 1 local/disposable release gate and separates it from hosted deployment checks. Phase 1 must pass its local runtime, browser, provider-budget, invoice-reconciliation, recovery, and monitoring checks before Phase 2 starts. Per the owner's infrastructure rule, no hosted Supabase project, Vercel deployment, remote migration, or hosted staging credentials may be created or used during Phases 1–5.
 
 ## Automated checks on every main push
 
 The CI workflow runs production contract verification, lint, TypeScript, focused AI accounting/request/retry tests, the full Bun test suite, production build, and a disposable Supabase database reset with every migration plus SQL concurrency/recovery assertions.
 
-The browser E2E gate is separate from disposable database tests. Until all five development phases are complete, run E2E against a local/disposable deployment. Do not create a Supabase account/project or configure hosted staging credentials during the phases. Hosted deployment secrets are a post-phase setup task.
+The browser E2E gate is separate from disposable database tests. The runtime-integration CI job runs the application and worker against local Supabase and Redis, bootstraps two temporary authenticated users, and exercises workflow execution, duplicate idempotency, persisted shared office state, Realtime presence/broadcast, and two isolated browser sessions. It uses generated per-run credentials and local service keys only. Do not create a Supabase account/project or configure hosted staging credentials during the phases. Hosted deployment secrets are a post-phase setup task.
 
 - `E2E_BASE_URL`: HTTPS URL of the staging application.
 - `E2E_EMAIL` and `E2E_PASSWORD`: primary staging owner/admin account.
@@ -15,7 +15,7 @@ The browser E2E gate is separate from disposable database tests. Until all five 
 
 The E2E run creates a temporary workflow, executes it, checks duplicate idempotency-key convergence and payload-conflict rejection, authenticates both members, verifies private Realtime presence and the same `desk-updated` broadcast used by the application, verifies cross-user persisted desk updates, and restores the second member's original desk position. The separate Playwright browser run signs in as both users in isolated browser contexts, opens the actual Virtual Office UI in both sessions, waits for both Realtime subscriptions, changes the second user's presence to busy and back to online, and asserts that the first browser renders both live status transitions.
 
-## Latest verified CI result — 2026-11-05
+## Previous verified CI result — 2026-11-05
 
 - **Commit:** `5cc8372e6a3f9b5c616899bd96f1a5678ab41285`
 - **Workflow:** [CI run #120](https://github.com/jyinka66/flowpilot-automation/actions/runs/42112886753)
@@ -27,6 +27,21 @@ The E2E run creates a temporary workflow, executes it, checks duplicate idempote
 - **Live or staging Supabase migration:** not performed.
 
 A passing quality and disposable-database run is not a production deployment or authenticated E2E pass. The failed earlier run #119 used the pre-correction invoice fixture; run #120 validates the corrected fixture.
+
+
+## Local Phase 1 runtime verification
+
+The local authenticated runtime gate is implemented in `.github/workflows/ci.yml` as `runtime-integration`.
+
+- Starts a fresh disposable Supabase stack and applies every migration.
+- Connects a Redis service so API rate limits and BullMQ queues use the same durable backend as the worker.
+- Builds the production application and worker, then starts both against local Supabase/Redis.
+- Waits for `/api/v1/health` to report `healthy` (environment, database, and Redis).
+- Registers a temporary owner through the real auth route, invites a second user through the real organization-members API, sets the invited user's password through the disposable local Supabase admin API, and signs in through the real auth route.
+- Runs the authenticated workflow smoke and collaboration test, then runs the two-browser Virtual Office presence test with separate browser contexts.
+- Prints application/worker logs on failure and stops the local Supabase stack.
+
+The CI result is the evidence. A configured job or a successful YAML parse is not a pass. Any failed bootstrap, health probe, workflow, collaboration, or browser assertion keeps the Phase 1 gate open.
 
 ## AI budget enforcement inventory
 
@@ -60,7 +75,7 @@ Configure these repository secrets:
 
 The Production monitoring workflow probes health every five minutes. It alerts when the endpoint is unreachable, returns a non-2xx response, or reports a status other than `healthy`. A green workflow with missing secrets is not evidence that monitoring is active; its configuration step warns and skips the probe.
 
-Remaining monitoring verification: configure both secrets, execute a deliberate unhealthy probe in a safe staging window, verify alert delivery and recovery/noise behavior, and confirm the workflow is running on its schedule.
+Phase 1 local monitoring verification must use a controlled local HTTP health endpoint and local webhook receiver to prove healthy/unhealthy transitions, alert delivery, recovery/noise behavior, and payload redaction. Hosted APP_HEALTH_URL and ALERT_WEBHOOK_URL secrets and scheduled monitoring against a deployed service are post-phase deployment checks; do not configure them during Phases 1–5.
 
 ## Post-phase Supabase and deployment setup
 
@@ -80,18 +95,18 @@ No production/live Supabase migration is performed by this runbook or by normal 
 
 ## Phase 1 exit checklist
 
-- [x] Main-branch quality CI passes on commit `5cc8372e6a3f9b5c616899bd96f1a5678ab41285`.
-- [x] Disposable Supabase migrations and SQL integration tests pass on that commit.
+- [x] Main-branch quality CI and disposable Supabase SQL coverage have previously passed (run #120); the new depth-hardening and local runtime gate must pass on the current release candidate.
 - [x] Invoice duplicate, credit, exact-match, missing-ID, and ambiguous-ID SQL cases are covered.
-- [ ] Complete all five development phases before creating a Supabase account/project or hosted deployment.
-- [ ] Complete authenticated two-user E2E against local/disposable infrastructure during development; configure hosted E2E secrets only after all phases and Supabase setup.
-- [ ] After all phases, apply and verify migrations in the newly created Supabase project after explicit authorization.
-- [ ] Production smoke passes after the post-phase hosted deployment is configured.
-- [ ] Authenticated two-user browser E2E passes.
-- [ ] Real workflow collaboration, duplicate events, retries, interruptions, and recovery pass in staging.
-- [ ] Every AI provider path is verified against shared budget reservation/finalization at runtime.
-- [ ] Real provider invoice exports reconcile, including unallocated and ambiguous charges.
-- [ ] Monitoring and alert delivery are verified.
-- [ ] Publish the Phase 1 completion report.
+- [ ] Latest main CI quality, database-integration, and runtime-integration jobs pass on the same commit.
+- [ ] Local authenticated two-user API E2E passes, including registration/invitation, workflow execution, duplicate idempotency, persisted cross-user changes, and Realtime presence/broadcast.
+- [ ] Two-browser Virtual Office E2E passes using isolated authenticated browser contexts.
+- [ ] Local production-like smoke passes for auth/session, health, API, Redis/queue, worker execution, failure responses, and recovery.
+- [ ] Nested subworkflow depth, queue routing, concurrency, failure, cancellation, and recovery pass local runtime/integration tests.
+- [ ] Every AI provider execution path is verified with instrumented local transports: reservation before outbound calls and finalization for success, provider error, timeout, cancellation, and unknown outcome.
+- [ ] Representative sanitized real provider invoice exports reconcile at request level, with duplicate import, credits/refunds, pricing tiers, fees, missing/ambiguous IDs, and unallocated charges accounted for. Estimates remain distinct from actual billed amounts.
+- [ ] Local monitoring tests prove health transitions, alert delivery, recovery/noise behavior, and alert payload redaction.
+- [ ] Publish the Phase 1 completion report with exact CI run links, runtime/browser artifacts, provider reconciliation totals, and remaining external prerequisites.
 
-**Phase 2 must not start until every Phase 1 exit item is complete.**
+Hosted Supabase provisioning, remote migrations, hosted staging/production smoke, and deployed multi-user tests are explicitly post-phase deployment gates after all five development phases and user-created infrastructure. They are not performed or required as a prerequisite to starting Phase 2.
+
+**Phase 2 must not start until every Phase 1 local/disposable exit item above is complete.**
