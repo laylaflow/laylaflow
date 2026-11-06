@@ -1075,13 +1075,13 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
           } catch { return false }
         })()
       : false
-    const openAiEmbedding = /\/embeddings\/?$/.test(url.pathname) && body.input !== undefined && typeof body.model === 'string'
-    const openAiCompletion = /\/chat\/completions\/?$/.test(url.pathname) && Array.isArray(body.messages) && typeof body.model === 'string'
+    const openAiEmbedding = /\/embeddings\/?$/.test(url.pathname) && body.input !== undefined
+    const openAiCompletion = /\/chat\/completions\/?$/.test(url.pathname) && Array.isArray(body.messages)
     if (openAiEmbedding || openAiCompletion) {
       const provider: CustomConnectorAiSpec['provider'] = localTarget ? 'local' : url.hostname === 'api.openai.com' ? 'openai' : 'custom'
       if (openAiEmbedding) {
         const chars = JSON.stringify(body.input ?? '').length
-        spec = { provider, format: 'openai', model: String(body.model), kind: 'embedding', requestedTokens: Math.max(1, Math.ceil(chars * 1.5)) }
+        spec = { provider, format: 'openai', model: String(body.model || 'text-embedding-3-small'), kind: 'embedding', requestedTokens: Math.max(1, Math.ceil(chars * 1.5)) }
       } else {
         const chars = JSON.stringify(body.messages ?? []).length
         const tokenField = body.max_completion_tokens !== undefined ? 'max_completion_tokens' : 'max_tokens'
