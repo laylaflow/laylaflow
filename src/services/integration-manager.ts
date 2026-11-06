@@ -13,6 +13,7 @@ import { reserveAiRunBudget, finalizeAiRunBudget, extractAiUsageDetails, type Ai
 import { normalizeAiModelId } from './ai-models'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { assertLoopbackHttpUrl } from '@/lib/url-safety'
 /**
  * Unified integration execution manager.
  * 
@@ -267,17 +268,17 @@ export async function executeIntegrationOperation(
   }
 }
 
-interface MeteredAiOperation { provider: 'openai' | 'anthropic'; model: string; requestedTokens: number; kind: 'completion' | 'embedding' }
+interface MeteredAiOperation { provider: 'openai' | 'anthropic' | 'local'; model: string; requestedTokens: number; kind: 'completion' | 'embedding' }
 
 function getMeteredAiOperation(integrationKey: string, operation: string, input: Record<string, unknown>): MeteredAiOperation | null {
   if (integrationKey === 'openai' && operation === 'embedding') {
     const text = typeof input.input === 'string' ? input.input : ''
     const model = String(input.model || 'text-embedding-3-small')
-    if (!text || text.length > 200_000) return { provider: 'openai', model, kind: 'embedding', requestedTokens: 327681 }
+    if (!text || text.length > 200_000) return { provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding', requestedTokens: 327681 }
     return { provider: 'openai', model, kind: 'embedding', requestedTokens: Math.max(1, Math.ceil(text.length * 1.5)) }
   }
   if ((integrationKey === 'openai' && operation === 'chat_completion') || (integrationKey === 'anthropic' && operation === 'message')) {
-    const provider = integrationKey as 'openai' | 'anthropic'
+    const provider = integrationKey === 'openai' && process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : integrationKey as 'openai' | 'anthropic'
     const model = normalizeAiModelId(provider, String(input.model || (provider === 'openai' ? 'gpt-4o' : 'claude-sonnet-5-5')))
     const messages = Array.isArray(input.messages) ? input.messages : []
     const serializedChars = JSON.stringify(messages).length
@@ -307,7 +308,7 @@ function extractMeteredAiUsage(
   const cacheWrite5m = cacheDetails.cacheWrite5mInputTokens || 0
   const cacheWrite1h = cacheDetails.cacheWrite1hInputTokens || 0
   const actualTokens = usageReported ? inputTokens + outputTokens + (integrationKey === 'anthropic' ? cacheRead + cacheWrite5m + cacheWrite1h : 0) : 0
-  const providerRequestIds = [record.id, record.responseId].filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id))
+  const providerRequestIds = [...(Array.isArray(record.providerRequestIds) ? record.providerRequestIds : []), record.id, record.responseId].filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id))
   return {
     actualTokens,
     details: { inputTokens: usageReported ? inputTokens : null, outputTokens: usageReported ? outputTokens : null, cacheReadInputTokens: cacheRead, cacheWrite5mInputTokens: cacheWrite5m, cacheWrite1hInputTokens: cacheWrite1h, usageReported, providerRequestIds: [...new Set(providerRequestIds)].slice(0, 5) },
@@ -447,8 +448,13 @@ async function executeInline(
     if (integrationKey === 'openai' && operation === 'chat_completion') {
       const token = ctx.auth.apiKey
       if (!token) return { data: null, error: 'OpenAI API key not configured', code: 'MISSING_CREDENTIALS' }
-      const baseUrl = 'https://api.openai.com'
-      const response = await fetchWithoutRedirects(`${baseUrl}/v1/chat/completions`, {
+      const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
+      const localBase = configuredLocalUrl ? assertLoopbackHttpUrl(configuredLocalUrl) : null
+      const baseUrl = localBase
+        ? `${localBase.origin}${localBase.pathname.replace(/\/+$/, '')}`
+        : 'https://api.openai.com'
+      const endpoint = localBase ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`
+      const response = await fetchWithoutRedirects(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ model: input.model || 'gpt-4o', messages: input.messages, temperature: input.temperature, max_tokens: input.max_tokens }),
@@ -461,7 +467,8 @@ async function executeInline(
       }
       const choice = (data.choices as unknown[])?.[0] as Record<string, unknown> | undefined
       const msg = choice?.message as Record<string, unknown> | undefined
-      return { data: { text: msg?.content || '', usage: data.usage } }
+      const providerRequestIds = [data.id, response.headers.get('x-request-id')].filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200)
+      return { data: { id: data.id, text: msg?.content || '', usage: data.usage, providerRequestIds: [...new Set(providerRequestIds)] } }
     }
 
     if (integrationKey === 'anthropic' && operation === 'message') {
