@@ -149,9 +149,121 @@ async function startFakeLocalLlm() {
   })
 }
 
-async function verifyLocalAiBudgetRuntime(primary) {
+async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, executionId) {
   if (!localBootstrap || !localAdmin || !localOrgId) return
   await startFakeLocalLlm()
+
+  const latestReservation = async prefix => {
+    const { data, error } = await localAdmin.from('ai_budget_reservations')
+      .select('run_id,status,actual_tokens,reserved_tokens,input_tokens,output_tokens,provider_request_ids,provider,model')
+      .eq('org_id', localOrgId)
+      .like('run_id', `${prefix}:%`)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (error || !data) throw new Error(`No AI budget reservation was persisted for ${prefix}`)
+    return data
+  }
+  const assertCompletedReservation = async (prefix, minimumRequests = 1) => {
+    const reservation = await latestReservation(prefix)
+    if (reservation.status !== 'completed' || Number(reservation.actual_tokens) <= 0
+      || reservation.provider !== 'local' || !Array.isArray(reservation.provider_request_ids)
+      || reservation.provider_request_ids.length < minimumRequests
+      || !reservation.provider_request_ids.every(id => String(id).startsWith('phase1-local-provider-'))) {
+      throw new Error(`Instrumented ${prefix} route did not finalize usage and provider request attribution`)
+    }
+    return reservation
+  }
+  const assertFailedReservation = async prefix => {
+    const reservation = await latestReservation(prefix)
+    if (reservation.status !== 'failed' || Number(reservation.reserved_tokens) <= 0
+      || Number(reservation.actual_tokens) !== Number(reservation.reserved_tokens)) {
+      throw new Error(`Ambiguous ${prefix} provider failure did not retain its full conservative reservation`)
+    }
+    return reservation
+  }
+
+  // Exercise every direct completion/embedding API route with the same
+  // instrumented loopback provider and inspect the shared budget ledger.
+  const rag = await request('/api/v1/ai/rag/query', {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({ projectId, query: 'What does this automation workflow do?' }),
+  })
+  if (!rag?.success) throw new Error('Instrumented RAG query did not complete')
+  await assertCompletedReservation('rag')
+
+  const generated = await request('/api/v1/ai/workflows/generate', {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({ projectId, description: 'Create a small workflow that starts with a trigger.' }),
+  })
+  if (!generated?.success || !generated?.data?.definition) throw new Error('Instrumented workflow generation did not return a draft')
+  await assertCompletedReservation('workflow-generate')
+
+  const explained = await request('/api/v1/ai/workflows/explain', {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({ projectId, workflowId }),
+  })
+  if (!explained?.success || typeof explained?.data?.explanation !== 'string') throw new Error('Instrumented workflow explanation did not return text')
+  await assertCompletedReservation('workflow-explain')
+
+  const diagnosis = await request('/api/v1/ai/executions/debug', {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({ executionId }),
+  })
+  if (!diagnosis?.success || !diagnosis?.data?.diagnosis) throw new Error('Instrumented execution diagnosis did not return a structured result')
+  await assertCompletedReservation('execution-debug')
+
+  const ingestion = await request('/api/v1/knowledge-base', {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({
+      projectId,
+      source: 'phase1-local-fixture',
+      sourcePath: 'phase1/local-budget-fixture.txt',
+      content: 'A local fixture used to verify knowledge-base embedding budgets and provider request attribution.',
+    }),
+  })
+  if (!ingestion?.success) throw new Error('Instrumented knowledge-base ingestion did not complete')
+  await assertCompletedReservation('knowledge-base-ingest')
+
+  // Provider errors must not release a reservation: the provider may have
+  // accepted and billed the request before the application received the error.
+  const ragFailure = await request('/api/v1/ai/rag/query', {
+    token: primary.token,
+    method: 'POST',
+    expectedStatus: 500,
+    body: JSON.stringify({ projectId, query: 'provider-error' }),
+  })
+  if (ragFailure?.success !== false) throw new Error('Instrumented RAG provider error was not surfaced')
+  await assertFailedReservation('rag')
+
+  const generationFailure = await request('/api/v1/ai/workflows/generate', {
+    token: primary.token,
+    method: 'POST',
+    expectedStatus: 500,
+    body: JSON.stringify({ projectId, description: 'provider-error' }),
+  })
+  if (generationFailure?.success !== false) throw new Error('Instrumented workflow generation provider error was not surfaced')
+  await assertFailedReservation('workflow-generate')
+
+  const ingestionFailure = await request('/api/v1/knowledge-base', {
+    token: primary.token,
+    method: 'POST',
+    expectedStatus: 500,
+    body: JSON.stringify({
+      projectId,
+      source: 'phase1-local-failure-fixture',
+      sourcePath: 'phase1/provider-error.txt',
+      content: 'provider-error',
+    }),
+  })
+  if (ingestionFailure?.success !== false) throw new Error('Instrumented knowledge-base embedding error was not surfaced')
+  await assertFailedReservation('knowledge-base-ingest')
+
   const before = fakeLlmCalls
   const completed = await request('/api/v1/ai/agent/run', {
     token: primary.token,
@@ -166,19 +278,19 @@ async function verifyLocalAiBudgetRuntime(primary) {
   })
   const runId = completed?.data?.runId
   if (!runId || completed?.data?.totalTokens?.totalTokens !== 15) {
-    throw new Error('Instrumented AI run did not return the expected provider usage')
+    throw new Error('Instrumented AI agent run did not return the expected provider usage')
   }
   const { data: reservation, error: reservationError } = await localAdmin.from('ai_budget_reservations')
     .select('status,actual_tokens,input_tokens,output_tokens,provider_request_ids,reserved_tokens')
     .eq('org_id', localOrgId).eq('run_id', runId).maybeSingle()
-  if (reservationError || !reservation) throw new Error('Instrumented AI run did not persist its budget reservation')
+  if (reservationError || !reservation) throw new Error('Instrumented AI agent run did not persist its budget reservation')
   if (reservation.status !== 'completed' || Number(reservation.actual_tokens) !== 15
     || Number(reservation.input_tokens) !== 10 || Number(reservation.output_tokens) !== 5
     || !Array.isArray(reservation.provider_request_ids)
     || !reservation.provider_request_ids.some(id => String(id).startsWith('phase1-local-provider-'))) {
-    throw new Error('Instrumented AI run did not finalize actual usage and provider request attribution')
+    throw new Error('Instrumented AI agent run did not finalize actual usage and provider request attribution')
   }
-  if (fakeLlmCalls !== before + 1) throw new Error('Expected exactly one instrumented provider request')
+  if (fakeLlmCalls !== before + 1) throw new Error('Expected exactly one instrumented AI agent provider request')
 
   const callsBeforeProviderFailure = fakeLlmCalls
   const providerFailure = await request('/api/v1/ai/agent/run', {
@@ -194,17 +306,17 @@ async function verifyLocalAiBudgetRuntime(primary) {
     }),
   })
   if (providerFailure?.success !== false || fakeLlmCalls !== callsBeforeProviderFailure + 1) {
-    throw new Error('Instrumented provider failure did not reach and fail the AI execution path')
+    throw new Error('Instrumented AI agent provider failure did not reach and fail the AI execution path')
   }
   const { data: failedRun, error: failedRunError } = await localAdmin.from('agent_runs')
     .select('id,status').eq('org_id', localOrgId).eq('user_id', primary.user.id)
     .eq('status', 'failed').order('created_at', { ascending: false }).limit(1).maybeSingle()
-  if (failedRunError || !failedRun?.id) throw new Error('Failed instrumented AI run was not persisted')
+  if (failedRunError || !failedRun?.id) throw new Error('Failed instrumented AI agent run was not persisted')
   const { data: failedReservation, error: failedReservationError } = await localAdmin.from('ai_budget_reservations')
     .select('status,actual_tokens,reserved_tokens').eq('org_id', localOrgId).eq('run_id', failedRun.id).maybeSingle()
   if (failedReservationError || failedReservation?.status !== 'failed'
     || failedReservation.actual_tokens !== null || Number(failedReservation.reserved_tokens) < 1) {
-    throw new Error('Failed AI provider request did not retain its conservative budget reservation')
+    throw new Error('Failed AI agent provider request did not retain its conservative budget reservation')
   }
 
   const { error: limitError } = await localAdmin.from('org_ai_budgets')
