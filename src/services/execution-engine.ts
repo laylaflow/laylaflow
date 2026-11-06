@@ -483,23 +483,40 @@ async function executeSubWorkflow(
 
   let childId: string
   try {
-    childId = await startExecution({
-      workflowId: String(childWorkflow.id),
-      projectId: String(childWorkflow.project_id),
-      userId: createdBy || undefined,
-      triggeredBy: 'sub_workflow',
-      triggerData: {
-        parentExecutionId,
-        parentNodeId: node.id,
-        input: context,
-        __flowpilot_subflow_depth: depth + 1,
-      },
-      background: true,
-      timeoutMs: Math.min(timeoutMs, 300000),
-      workflowDefinition: childWorkflow.definition as WorkflowDefinition,
-      workflowVersion: Number(childWorkflow.version || 1),
-      requireActive: true,
-    })
+    // A parent worker can die while waiting for its durable child. On safe
+    // parent recovery, reattach to that child instead of creating a second
+    // child execution and repeating the nested workflow's external actions.
+    const { data: existingChild, error: existingChildError } = await supabaseAdmin
+      .from(TABLES.executions)
+      .select('id')
+      .eq('project_id', parentProjectId)
+      .contains('trigger_data', { parentExecutionId, parentNodeId: node.id })
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (existingChildError) throw existingChildError
+
+    if (existingChild?.id) {
+      childId = String(existingChild.id)
+    } else {
+      childId = await startExecution({
+        workflowId: String(childWorkflow.id),
+        projectId: String(childWorkflow.project_id),
+        userId: createdBy || undefined,
+        triggeredBy: 'sub_workflow',
+        triggerData: {
+          parentExecutionId,
+          parentNodeId: node.id,
+          input: context,
+          __flowpilot_subflow_depth: depth + 1,
+        },
+        background: true,
+        timeoutMs: Math.min(timeoutMs, 300000),
+        workflowDefinition: childWorkflow.definition as WorkflowDefinition,
+        workflowVersion: Number(childWorkflow.version || 1),
+        requireActive: true,
+      })
+    }
   } catch (error) {
     return { output: {}, error: { message: error instanceof Error ? error.message : 'Failed to start Sub Workflow', code: 'SUBWORKFLOW_START_FAILED', retryable: false }, durationMs: Date.now() - start }
   }
