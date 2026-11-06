@@ -59,6 +59,7 @@ This is a source-and-test inventory, not proof of real provider account billing.
 The following implementation changes have been made on `main`; they are not described as runtime-passing until the disposable runtime/database tests execute successfully:
 
 - Nested queue routing and execution startup reject malformed, fractional, out-of-range, or conflicting persisted nesting-depth markers.
+- Workflow node outputs can no longer overwrite the reserved `__flowpilot_*` nesting metadata or original `triggerData`, including when rebuilding context from persisted successful checkpoints.
 - Parent cancellation traverses persisted child execution relationships and requests cancellation of active descendants.
 - Parent sub-workflow results now preserve child execution IDs, terminal status, failure message/code, and child execution context for diagnostics.
 - Concurrent depth-three parent workflows, depth-four rejection, child failure propagation, and parent-to-child cancellation have runtime E2E assertions.
