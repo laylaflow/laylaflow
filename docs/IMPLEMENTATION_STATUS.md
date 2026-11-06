@@ -62,6 +62,7 @@ Implemented directly on `main`:
 - Enforced explicit side-effect acknowledgement at the replay service boundary; the API route passes the validated acknowledgement and regression tests cover missing confirmation.
 - Added a real local runtime scenario for persisted condition-branch decisions, successful selected-node output, skipped-node reason, and confirmed replay.
 - Fixed bounded canvas clipboard construction so edges cannot reference nodes omitted by the 100-node selection cap; added helper-level regression coverage.
+- Fixed Dashboard New Workflow to persist a workflow in the selected/first project before entering Canvas; added store-level regression coverage for the creation API call and selected workflow state.
 - Made nested cancellation idempotent and capable of traversing already-cancelled descendants to repair partial cancellation; added source regression coverage and repeated-cancel runtime assertion.
 - Expanded local instrumented AI E2E across RAG embedding/completion, workflow AI node failure, managed OpenAI chat/embedding integrations, custom-connector AI success/failure, and budget-exhaustion denial before outbound calls.
 - Added a local-only loopback path for managed OpenAI integration tests and custom connector AI tests. Both are constrained to the exact configured `FLOWPILOT_LOCAL_AI_BASE_URL`; public connector URL validation remains strict.
