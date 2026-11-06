@@ -38,7 +38,7 @@ The local authenticated runtime gate is implemented in `.github/workflows/ci.yml
 - Builds the production application and worker, then starts both against local Supabase/Redis.
 - Waits for `/api/v1/health` to report `healthy` (environment, database, and Redis).
 - Registers a temporary owner through the real auth route, invites a second user through the real organization-members API, sets the invited user's password through the disposable local Supabase admin API, and signs in through the real auth route.
-- Runs the authenticated workflow smoke, including a three-level nested subworkflow chain that must complete and a fourth-level chain that must fail closed; then verifies collaboration and runs the two-browser Virtual Office presence test with separate browser contexts.
+- Runs the authenticated workflow smoke, including a three-level nested subworkflow chain that must complete and a fourth-level chain that must fail closed; then uses an instrumented local OpenAI-compatible provider through Agent Playground to verify budget reservation before outbound execution, actual usage/request-ID finalization, conservative reservation retention after provider failure, and denial before a provider call when the budget is exhausted; then verifies collaboration and runs the two-browser Virtual Office presence test with separate browser contexts.
 - Prints application/worker logs on failure and stops the local Supabase stack.
 
 The CI result is the evidence. A configured job or a successful YAML parse is not a pass. Any failed bootstrap, health probe, workflow, collaboration, or browser assertion keeps the Phase 1 gate open.
@@ -54,7 +54,7 @@ The CI result is the evidence. A configured job or a successful YAML parse is no
 - Custom connector AI-aware execution reserves before outbound request execution.
 - Agent tool broker operations are limited to reviewed non-AI read operations; proposal execution performs approved external integration actions, not model inference.
 
-This is a source-and-test inventory, not proof of real provider account billing. Remaining verification must exercise each path using instrumented provider transports and staging credentials, assert reservation before outbound calls, and assert finalization on success, failure, timeout, and unknown provider outcome.
+This is a source-and-test inventory, not proof of real provider account billing. The local runtime job now exercises Agent Playground against an instrumented local provider for success, provider error, and budget denial. Remaining verification must exercise RAG embedding/completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, metered integrations, and custom connector AI paths using instrumented transports; assert reservation before outbound calls and finalization/retention on success, failure, timeout, cancellation, and unknown provider outcome.
 
 ## Invoice reconciliation coverage and remaining verification
 
