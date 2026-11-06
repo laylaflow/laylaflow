@@ -941,6 +941,7 @@ try {
     }
     if (!runningChildId) throw new Error('Nested cancellation test did not observe a persisted child execution')
     await request(`/api/v1/executions/${cancellingExecutionId}/cancel`, { method: 'POST', body: JSON.stringify({}) })
+    await request(`/api/v1/executions/${cancellingExecutionId}/cancel`, { method: 'POST', body: JSON.stringify({}) })
     for (let i = 0; i < 20; i += 1) {
       const [parentDetail, childDetail] = await Promise.all([
         request(`/api/v1/executions/${cancellingExecutionId}`),
