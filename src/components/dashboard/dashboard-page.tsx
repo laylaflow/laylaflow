@@ -37,6 +37,7 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { toast } from 'sonner'
 
 // ===== Animation Variants =====
 const containerVariants = {
@@ -156,8 +157,9 @@ export default function DashboardPage() {
     navigate,
     selectWorkflow,
     selectExecution,
-    setWorkflowDefinition,
+    createWorkflow,
   } = useAppStore()
+  const selectedProjectId = useAppStore(s => s.selectedProjectId)
 
   const recentWorkflows = workflows.slice(0, 5)
   const recentExecutions = executions.slice(0, 5)
@@ -175,8 +177,22 @@ export default function DashboardPage() {
     navigate('execution-detail', { id })
   }
 
-  const handleNewWorkflow = () => {
-    setWorkflowDefinition({ nodes: [], edges: [], variables: [] })
+  const handleNewWorkflow = async () => {
+    const projectId = selectedProjectId || projects[0]?.id
+    if (!projectId) {
+      toast.error('Create a project before creating a workflow')
+      navigate('project')
+      return
+    }
+    const name = window.prompt('Name your workflow', 'Untitled workflow')?.trim()
+    if (!name) return
+    const created = await createWorkflow(projectId, name)
+    if (!created) {
+      toast.error('Could not create the workflow. Please try again.')
+      return
+    }
+    // createWorkflow persists the record and selects it before opening the
+    // canvas; do not create an unsaved draft with no workflow ID.
     navigate('canvas')
   }
 
