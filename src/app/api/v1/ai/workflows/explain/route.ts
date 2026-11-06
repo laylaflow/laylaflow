@@ -1,7 +1,7 @@
 import { createHandlers, badRequest, forbidden, ok, rateLimited, serverError, serviceUnavailable, getOrgProjectIds } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { redactSensitive } from '@/lib/redaction'
-import { completeText, type LLMConfig } from '@/services/ai-orchestrator'
+import { buildServerAiConfig, completeText } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { validateWorkflowDAG } from '@/services/dag-validator'
@@ -59,18 +59,12 @@ export const { POST } = createHandlers({
     const apiKey = process.env.OPENAI_API_KEY
     if (!apiKey) return serviceUnavailable('AI workflow explanation is not configured on this deployment')
     const validation = validateWorkflowDAG(definition, { allowIncompleteConfig: true })
-    const config: LLMConfig = {
-      provider: 'openai',
-      model: process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini',
-      apiKey,
-      temperature: 0.2,
-      maxTokens: 1600,
-    }
+    const config = buildServerAiConfig(apiKey, process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.2, maxTokens: 1600 })
     const budgetRunId = `workflow-explain:${crypto.randomUUID()}`
     const reservedBudgetTokens = Math.min(327680, Math.ceil(serialized.length / 3) + 1600)
     let budgetFinalized = false
     try {
-      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'workflow_explanation', provider: 'openai', model: process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini' })
+      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'workflow_explanation', provider: config.provider, model: config.model })
       if (!reservation.allowed) return forbidden(`Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       const result = await completeText({
         config,
