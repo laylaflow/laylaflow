@@ -7,7 +7,9 @@ const secondEmail = process.env.E2E_SECOND_EMAIL
 const secondPassword = process.env.E2E_SECOND_PASSWORD
 const supabaseUrl = process.env.E2E_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
 const supabaseAnonKey = process.env.E2E_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-if (!baseUrl || !email || !password || !secondEmail || !secondPassword || !supabaseUrl || !supabaseAnonKey) {
+const localBootstrap = process.env.E2E_LOCAL_BOOTSTRAP === '1'
+const serviceRoleKey = process.env.E2E_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
+if (!baseUrl || !email || !password || !secondEmail || !secondPassword || !supabaseUrl || !supabaseAnonKey || (localBootstrap && !serviceRoleKey)) {
   console.error('E2E requires E2E_BASE_URL, E2E_EMAIL, E2E_PASSWORD, E2E_SECOND_EMAIL, E2E_SECOND_PASSWORD, E2E_SUPABASE_URL and E2E_SUPABASE_ANON_KEY')
   process.exit(2)
 }
@@ -39,6 +41,38 @@ async function login(userEmail, userPassword) {
   const user = result?.data?.user
   if (!session?.access_token || !user?.id) throw new Error(`Login did not return a complete authenticated user for ${userEmail}`)
   return { token: session.access_token, user }
+}
+
+async function bootstrapLocalUsers() {
+  const registration = await request('/api/auth', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'register', email, password, orgName: `FlowPilot Local E2E ${Date.now()}` }),
+  })
+  if (!registration?.data?.user?.id) throw new Error('Local E2E owner registration did not create an authenticated user')
+
+  const owner = await login(email, password)
+  accessToken = owner.token
+  await request('/api/v1/organizations/members', {
+    method: 'POST',
+    token: owner.token,
+    body: JSON.stringify({ email: secondEmail, role: 'member' }),
+  })
+
+  const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  let invitedUser = null
+  for (let page = 1; page <= 10 && !invitedUser; page += 1) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 100 })
+    if (error) throw new Error(`Could not inspect local invited test user: ${error.message}`)
+    invitedUser = data.users.find(user => user.email?.toLowerCase() === secondEmail.toLowerCase()) || null
+    if (data.users.length < 100) break
+  }
+  if (!invitedUser) throw new Error('Local E2E invitation did not create the second auth user')
+  const { error: passwordError } = await admin.auth.admin.updateUserById(invitedUser.id, {
+    password: secondPassword,
+    email_confirm: true,
+  })
+  if (passwordError) throw new Error(`Could not activate local invited test user: ${passwordError.message}`)
+  return { owner, secondUserId: invitedUser.id }
 }
 
 function waitFor(predicate, timeoutMs, description) {
@@ -90,6 +124,13 @@ async function verifyRealtimeCollaboration(primary, secondary, officeId, orgId) 
 }
 
 try {
+  const healthResponse = await fetch(`${root}/api/v1/health`)
+  const health = await healthResponse.json().catch(() => null)
+  if (!healthResponse.ok || health?.status !== 'healthy') {
+    throw new Error(`Local application health check failed: HTTP ${healthResponse.status}, status ${health?.status || 'unknown'}`)
+  }
+
+  if (localBootstrap) await bootstrapLocalUsers()
   const primary = await login(email, password)
   accessToken = primary.token
   secondUser = await login(secondEmail, secondPassword)
