@@ -1001,7 +1001,7 @@ const customConnectorExecutor: NodeExecutor = {
     }
 
     let target: string
-    try { target = resolveCustomConnectorTarget(String(connector.base_url), String(operation.path || ''), input) }
+    try { target = resolveCustomConnectorTarget(String(connector.base_url), String(operation.path || ''), input, { localAiBaseUrl: process.env.FLOWPILOT_LOCAL_AI_BASE_URL }) }
     catch { return { output: {}, error: { message: 'Custom connector operation URL is invalid or not allowed', code: 'CUSTOM_CONNECTOR_ORIGIN', retryable: false }, durationMs: 0 } }
 
     const auth = credentialVault || {}
