@@ -33,6 +33,14 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), executionId, jobData)')
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), recoveryJobId, jobData)')
   })
+  test('cancelling a parent cascades to pending or running nested children', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    expect(engine).toContain('const cancelTree = async (currentId: string, depth: number)')
+    expect(engine).toContain(".contains('trigger_data', { parentExecutionId: currentId })")
+    expect(engine).toContain("if (depth > 3) return")
+    expect(engine).toContain('requestExecutionAbort(currentId)')
+  })
+
   test('execution context depth is range-checked and cannot diverge from the persisted trigger marker', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     expect(engine).toContain("throw new Error('Invalid persisted sub-workflow nesting depth')")
