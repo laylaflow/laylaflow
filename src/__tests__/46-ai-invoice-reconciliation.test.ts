@@ -68,6 +68,16 @@ describe('provider invoice reconciliation', () => {
     const nested = parseAiInvoiceCsv(extendedHeader + 'openai,inv_3,line_1,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens,"{""nested"":{""unsafe"":true}}"\n')
     expect(nested.lines).toEqual([])
     expect(nested.errors.join(' ')).toContain('primitive values')
+
+    const emptyKeyDimensions = JSON.stringify({ '': 1 }).replaceAll('"', '""')
+    const emptyKey = parseAiInvoiceCsv(
+      extendedHeader + `openai,inv_3,line_2,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens,"${emptyKeyDimensions}"\\n`,
+    )
+    expect(emptyKey.lines).toEqual([])
+    expect(emptyKey.errors.join(' ')).toContain('primitive values')
+
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0058_ai_invoice_billing_dimensions.sql'), 'utf8')
+    expect(migration).toContain("where d.key = ''")
   })
 
   test('makes imported invoice facts append-only and rejects conflicting idempotency keys', () => {
