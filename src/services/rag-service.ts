@@ -42,7 +42,7 @@ export async function embedTextWithUsage(text: string, config: LLMConfig): Promi
     // Public OpenAI destinations remain fixed. A custom URL is accepted only
     // for the explicitly configured local provider and is still URL-pinned.
     const url = provider === 'local'
-      ? `${String(config.baseUrl || '').replace(/\\/+$/, '')}/embeddings`
+      ? `${String(config.baseUrl || '').replace(/\/+$/, '')}/embeddings`
       : 'https://api.openai.com/v1/embeddings'
     assertSafeOutboundUrl(url, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
     const response = await fetch(url, {
