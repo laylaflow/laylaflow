@@ -431,7 +431,8 @@ const openaiCompletionExecutor: NodeExecutor = {
     if (credentialSelected && (vault?.__integrationId !== 'openai' || vault?.__authType !== 'api_key')) {
       return { output: {}, error: { message: 'Select a project OpenAI API-key credential', code: 'INVALID_AI_CREDENTIAL', retryable: false }, durationMs: 0 }
     }
-    const apiKey = String(vault?.api_key || vault?.apiKey || (!credentialSelected ? ((context as Record<string, unknown>)?.OPENAI_API_KEY || (platformCredentialsAllowed() ? process.env.OPENAI_API_KEY : undefined)) : '') || '')
+    const localProviderConfigured = Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)
+    const apiKey = String(vault?.api_key || vault?.apiKey || (!credentialSelected ? ((context as Record<string, unknown>)?.OPENAI_API_KEY || ((localProviderConfigured || platformCredentialsAllowed()) ? process.env.OPENAI_API_KEY : undefined)) : '') || '')
 
     if (!apiKey) {
       return {
@@ -669,7 +670,8 @@ const ragQueryExecutor: NodeExecutor = {
     if (credentialSelected && (vault?.__integrationId !== 'openai' || vault?.__authType !== 'api_key')) {
       return { output: {}, error: { message: 'Select a project OpenAI API-key credential for knowledge-base queries', code: 'INVALID_AI_CREDENTIAL', retryable: false }, durationMs: 0 }
     }
-    const apiKey = String(vault?.api_key || vault?.apiKey || (!credentialSelected ? ((context as Record<string, unknown>)?.OPENAI_API_KEY || (platformCredentialsAllowed() ? process.env.OPENAI_API_KEY : undefined)) : '') || '')
+    const localProviderConfigured = Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)
+    const apiKey = String(vault?.api_key || vault?.apiKey || (!credentialSelected ? ((context as Record<string, unknown>)?.OPENAI_API_KEY || ((localProviderConfigured || platformCredentialsAllowed()) ? process.env.OPENAI_API_KEY : undefined)) : '') || '')
     if (!apiKey) return { output: {}, error: { message: 'Select a project OpenAI credential', code: 'MISSING_CREDENTIALS', retryable: false }, durationMs: 0 }
 
     try {
