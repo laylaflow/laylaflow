@@ -273,6 +273,43 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error('Workflow AI node bypassed shared budget enforcement or provider request attribution')
   }
 
+  const failingAiNodeWorkflowId = await createActiveWorkflow(`E2E AI Node Provider Failure ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'ai-node-failure', type: 'ai_agent', position: { x: 300, y: 0 }, data: {
+        provider: 'local', model: 'phase1-instrumented-model', userMessage: 'provider-error', maxTokens: 32, temperature: 0,
+      } },
+    ],
+    edges: [{ id: 'trigger-ai-failure', source: 'trigger', target: 'ai-node-failure' }],
+    variables: [],
+  })
+  const failingAiNodeStart = await request(`/api/v1/workflows/${failingAiNodeWorkflowId}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-ai-node-failure-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const failingAiNodeExecutionId = failingAiNodeStart?.data?.executionId
+  if (!failingAiNodeExecutionId) throw new Error('Failing AI workflow node did not create an execution')
+  let failingAiNodeStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${failingAiNodeExecutionId}`)
+    failingAiNodeStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(failingAiNodeStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (failingAiNodeStatus !== 'failed') throw new Error(`Failed AI workflow node did not fail its execution: ${failingAiNodeStatus}`)
+  const { data: failingAiNodeReservation, error: failingAiNodeReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,reserved_tokens')
+    .eq('org_id', localOrgId)
+    .like('run_id', `${failingAiNodeExecutionId}:%`)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (failingAiNodeReservationError || failingAiNodeReservation?.status !== 'failed'
+    || failingAiNodeReservation.actual_tokens !== null || Number(failingAiNodeReservation.reserved_tokens) < 1) {
+    throw new Error('Failed workflow AI node did not retain its conservative reservation')
+  }
+
   // Provider errors must not release a reservation: the provider may have
   // accepted and billed the request before the application received the error.
   const ragFailure = await request('/api/v1/ai/rag/query', {
@@ -381,6 +418,19 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   if (denied?.success !== false || fakeLlmCalls !== callsBeforeDeniedRun) {
     throw new Error('AI budget denial did not block the provider call before outbound execution')
   }
+
+  const deniedRoutes = [
+    ['/api/v1/ai/rag/query', { projectId, query: 'budget must block this RAG request' }],
+    ['/api/v1/ai/workflows/generate', { projectId, description: 'budget must block this generation request' }],
+    ['/api/v1/ai/workflows/explain', { projectId, workflowId }],
+    ['/api/v1/ai/executions/debug', { executionId }],
+    ['/api/v1/knowledge-base', { projectId, source: 'phase1-budget-denial', sourcePath: 'phase1/budget-denial.txt', content: 'budget must block this ingestion' }],
+  ]
+  for (const [route, body] of deniedRoutes) {
+    const response = await request(route, { token: primary.token, method: 'POST', expectedStatus: 403, body: JSON.stringify(body) })
+    if (response?.success !== false) throw new Error(`AI budget exhaustion did not deny ${route}`)
+  }
+  if (fakeLlmCalls !== callsBeforeDeniedRun) throw new Error('An AI route called the provider after budget exhaustion')
 }
 
 function waitFor(predicate, timeoutMs, description) {
