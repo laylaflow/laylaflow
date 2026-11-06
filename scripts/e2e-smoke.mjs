@@ -1279,10 +1279,12 @@ try {
     if (!restartChildId) throw new Error('Worker restart test did not observe its persisted running child')
     try { process.kill(oldWorkerPid, 'SIGKILL') }
     catch (error) { throw new Error(`Could not stop the original runtime worker: ${error instanceof Error ? error.message : String(error)}`) }
+    let oldWorkerStopped = false
     for (let i = 0; i < 40; i += 1) {
       try { process.kill(oldWorkerPid, 0); await new Promise(resolve => setTimeout(resolve, 100)) }
-      catch { break }
+      catch { oldWorkerStopped = true; break }
     }
+    if (!oldWorkerStopped) throw new Error('Original runtime worker did not stop after SIGKILL')
     const staleAt = new Date(Date.now() - 5 * 60 * 1000).toISOString()
     const { error: staleMarkerError } = await localAdmin.from('executions')
       .update({ started_at: staleAt, worker_heartbeat_at: staleAt })
@@ -1295,7 +1297,10 @@ try {
       env: process.env,
       stdio: 'ignore',
     })
-    restartedWorker.once('error', error => { throw error })
+    await new Promise((resolve, reject) => {
+      restartedWorker.once('spawn', resolve)
+      restartedWorker.once('error', reject)
+    })
     if (!restartedWorker.pid) throw new Error('Restarted worker did not expose a process ID')
     writeFileSync(workerPidFile, String(restartedWorker.pid))
 
