@@ -50,6 +50,26 @@ afterEach(() => {
 })
 
 describe('workflow save, activate and run feedback', () => {
+  it('creates and selects a persisted workflow before the canvas can save or run it', async () => {
+    stubFetch(() => ({
+      status: 201,
+      json: {
+        success: true,
+        data: { id: 'wf-new', name: 'New automation', description: '', project_id: 'p-1', is_active: false, is_valid: false, version: 1 },
+      },
+    }))
+    const created = await useAppStore.getState().createWorkflow('p-1', 'New automation')
+    expect(created?.id).toBe('wf-new')
+    expect(useAppStore.getState().selectedWorkflowId).toBe('wf-new')
+    expect(useAppStore.getState().workflowDefinition).toEqual({ nodes: [], edges: [], variables: [] })
+    expect(useAppStore.getState().isDirty).toBe(false)
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      url: '/api/v1/workflows',
+      body: { projectId: 'p-1', name: 'New automation', description: '' },
+    })
+  })
+
   it('mirrors the server validity verdict into the workflow list after a save', async () => {
     stubFetch(() => ({
       json: {
