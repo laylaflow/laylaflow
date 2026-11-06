@@ -63,6 +63,22 @@ describe('canvas editing operations', () => {
     expect(before.nodes[0].position).toEqual({ x: 400, y: 400 })
   })
 
+  test('auto layout keeps cyclic and disconnected graph structure intact', () => {
+    const before = workflow()
+    before.nodes.push({ id: 'cycle', type: 'transform', position: { x: 80, y: 900 }, data: { nested: { keep: true } } } as WorkflowDefinition['nodes'][number])
+    before.edges.push(
+      { id: 'cycle-a', source: 'cycle', target: 'a', sourceHandle: 'out', targetHandle: 'in' } as WorkflowDefinition['edges'][number],
+      { id: 'a-cycle', source: 'a', target: 'cycle', sourceHandle: 'loop', targetHandle: 'back' } as WorkflowDefinition['edges'][number],
+    )
+    const result = autoLayoutWorkflow(before)
+    expect(result.nodes.map(node => node.id)).toEqual(before.nodes.map(node => node.id))
+    expect(result.nodes.map(node => node.data)).toEqual(before.nodes.map(node => node.data))
+    expect(result.edges).toEqual(before.edges)
+    expect(result.variables).toEqual(before.variables)
+    expect(result.nodes.find(node => node.id === 'cycle')?.position).not.toEqual(before.nodes.find(node => node.id === 'cycle')?.position)
+    expect(before.nodes.find(node => node.id === 'cycle')?.position).toEqual({ x: 80, y: 900 })
+  })
+
   test('copy selection duplicates only internal edges and remaps all IDs', () => {
     const result = cloneCanvasSelection(workflow(), ['a', 'b'])
     expect(result.nodes).toHaveLength(2)
