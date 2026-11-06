@@ -95,6 +95,17 @@ describe('versioned AI USD cost accounting', () => {
     expect(nodeExecutors.indexOf('reserveAiRunBudget(orgId, runId, spec.requestedTokens')).toBeLessThan(nodeExecutors.indexOf('const result = await customConnectorFetch(target, requestInit)'))
   })
 
+  test('local provider instrumentation is loopback-only and remains under shared workflow budgets', () => {
+    const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+    const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+    expect(orchestrator).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
+    expect(orchestrator).toContain("parsed.protocol !== 'http:'")
+    expect(orchestrator).toContain("['127.0.0.1', 'localhost', '::1'].includes(parsed.hostname)")
+    expect(nodeExecutors).toContain("provider === 'local' && Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)")
+    expect(nodeExecutors).toContain('allowPrivate: localTestProvider, allowHttp: localTestProvider')
+    expect(nodeExecutors).toContain('reserveAiRunBudget(executionOrgId, aiReservationId')
+  })
+
   test('provider request IDs reach the shared budget finalizer across AI paths', () => {
     const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
     expect(budget).toContain('providerRequestIds: Array.isArray(usage.providerRequestIds)')
