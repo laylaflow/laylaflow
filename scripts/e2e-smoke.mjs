@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { createServer } from 'node:http'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
+import { stopProcessTree } from './worker-process-tree.mjs'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 const baseUrl = process.env.E2E_BASE_URL || process.env.NEXT_PUBLIC_APP_URL
@@ -36,56 +37,6 @@ let fakeLlmCalls = 0
 let fakeLlmReservationChecks = 0
 let fakeLlmCallsWithoutReservation = 0
 
-
-function processIsAlive(pid) {
-  try { process.kill(pid, 0); return true }
-  catch (error) { return error?.code === 'EPERM' }
-}
-
-// CI starts the worker through a package-script wrapper. Kill its complete
-// descendant tree so the actual worker cannot survive as an orphan and race
-// the replacement worker.
-function stopProcessTree(rootPid) {
-  let processTable = ''
-  try {
-    processTable = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' })
-  } catch (error) {
-    throw new Error(`Could not inspect worker process tree: ${error instanceof Error ? error.message : String(error)}`)
-  }
-  const children = new Map()
-  for (const line of processTable.split('\\n')) {
-    const match = /^\\s*(\\d+)\\s+(\\d+)\\s*$/.exec(line)
-    if (!match) continue
-    const pid = Number(match[1])
-    const ppid = Number(match[2])
-    const list = children.get(ppid) || []
-    list.push(pid)
-    children.set(ppid, list)
-  }
-  const descendants = []
-  const queue = [{ pid: rootPid, depth: 0 }]
-  const visited = new Set([rootPid])
-  while (queue.length) {
-    const current = queue.shift()
-    for (const childPid of children.get(current.pid) || []) {
-      if (visited.has(childPid)) continue
-      visited.add(childPid)
-      descendants.push({ pid: childPid, depth: current.depth + 1 })
-      queue.push({ pid: childPid, depth: current.depth + 1 })
-    }
-  }
-  for (const item of descendants.sort((a, b) => b.depth - a.depth)) {
-    try { process.kill(item.pid, 'SIGKILL') } catch (error) { if (error?.code !== 'ESRCH') throw error }
-  }
-  try { process.kill(rootPid, 'SIGKILL') } catch (error) { if (error?.code !== 'ESRCH') throw error }
-  const stoppedPids = [rootPid, ...descendants.map(item => item.pid)]
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    if (stoppedPids.every(pid => !processIsAlive(pid))) return
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
-  }
-  const remaining = stoppedPids.filter(processIsAlive)
-  if (remaining.length) throw new Error(`Worker process tree did not stop: ${remaining.join(', ')}`)
-}
 
 async function request(path, options = {}) {
   const { token, expectedStatus, ...fetchOptions } = options
