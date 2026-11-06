@@ -17,8 +17,8 @@
  * gemini-3.6-flash) are intentionally left unpriced until the catalog is reviewed
  * for a single stable rate.
  */
-export const AI_PRICING_CATALOG_VERSION = 'flowpilot-usd-standard-2026-11-04-v3'
-export const AI_PRICING_CATALOG_REVIEWED_AT = '2026-11-04'
+export const AI_PRICING_CATALOG_VERSION = 'flowpilot-usd-standard-2026-11-06-v4'
+export const AI_PRICING_CATALOG_REVIEWED_AT = '2026-11-06'
 export const AI_PRICING_SOURCES = {
   openai: 'https://developers.openai.com/api/docs/pricing',
   anthropic: 'https://platform.claude.com/docs/en/about-claude/pricing',
@@ -54,11 +54,11 @@ const TOKEN_PRICES: Readonly<Record<string, TokenPrice>> = Object.freeze({
   'openai:text-embedding-3-small': { inputUsdPerMillion: 0.02, outputUsdPerMillion: 0, source: 'openai' },
   'openai:text-embedding-3-large': { inputUsdPerMillion: 0.13, outputUsdPerMillion: 0, source: 'openai' },
   'openai:text-embedding-ada-002': { inputUsdPerMillion: 0.1, outputUsdPerMillion: 0, source: 'openai' },
-  'anthropic:claude-sonnet-5-5': { inputUsdPerMillion: 2, outputUsdPerMillion: 10, cachedInputUsdPerMillion: 0.2, cacheWrite5mInputUsdPerMillion: 2.5, cacheWrite1hInputUsdPerMillion: 4, source: 'anthropic' },
+  'anthropic:claude-sonnet-5-5': { inputUsdPerMillion: 2, outputUsdPerMillion: 10, cachedInputUsdPerMillion: 0.1, cacheWrite5mInputUsdPerMillion: 2.5, cacheWrite1hInputUsdPerMillion: 4, source: 'anthropic' },
   'anthropic:claude-haiku-5-5': { inputUsdPerMillion: 0.1, outputUsdPerMillion: 0.5, cachedInputUsdPerMillion: 0.01, cacheWrite5mInputUsdPerMillion: 0.125, cacheWrite1hInputUsdPerMillion: 0.2, longContextThreshold: 100_000, longContextInputUsdPerMillion: 0.5, longContextOutputUsdPerMillion: 2.5, longContextCachedInputUsdPerMillion: 0.05, longContextCacheWrite5mInputUsdPerMillion: 0.625, longContextCacheWrite1hInputUsdPerMillion: 1, source: 'anthropic' },
   'anthropic:claude-sonnet-5': { inputUsdPerMillion: 2, outputUsdPerMillion: 10, cachedInputUsdPerMillion: 0.2, cacheWrite5mInputUsdPerMillion: 2.5, cacheWrite1hInputUsdPerMillion: 4, source: 'anthropic' },
   'anthropic:claude-sonnet-4-6': { inputUsdPerMillion: 3, outputUsdPerMillion: 15, cachedInputUsdPerMillion: 0.3, cacheWrite5mInputUsdPerMillion: 3.75, cacheWrite1hInputUsdPerMillion: 6, source: 'anthropic' },
-  'anthropic:claude-opus-5-5': { inputUsdPerMillion: 4, outputUsdPerMillion: 20, cachedInputUsdPerMillion: 0.4, cacheWrite5mInputUsdPerMillion: 5, cacheWrite1hInputUsdPerMillion: 8, source: 'anthropic' },
+  'anthropic:claude-opus-5-5': { inputUsdPerMillion: 4, outputUsdPerMillion: 20, cachedInputUsdPerMillion: 0.2, cacheWrite5mInputUsdPerMillion: 5, cacheWrite1hInputUsdPerMillion: 8, source: 'anthropic' },
   'anthropic:claude-sonnet-4-20250514': { inputUsdPerMillion: 3, outputUsdPerMillion: 15, cachedInputUsdPerMillion: 0.3, cacheWrite5mInputUsdPerMillion: 3.75, cacheWrite1hInputUsdPerMillion: 6, source: 'anthropic' },
   'anthropic:claude-sonnet-4-5': { inputUsdPerMillion: 3, outputUsdPerMillion: 15, cachedInputUsdPerMillion: 0.3, cacheWrite5mInputUsdPerMillion: 3.75, cacheWrite1hInputUsdPerMillion: 6, source: 'anthropic' },
   'anthropic:claude-sonnet-4-5-20250929': { inputUsdPerMillion: 3, outputUsdPerMillion: 15, cachedInputUsdPerMillion: 0.3, cacheWrite5mInputUsdPerMillion: 3.75, cacheWrite1hInputUsdPerMillion: 6, source: 'anthropic' },
