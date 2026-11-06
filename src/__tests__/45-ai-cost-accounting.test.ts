@@ -105,6 +105,7 @@ describe('versioned AI USD cost accounting', () => {
     expect(route).toContain("result.code === 'AI_DAILY_BUDGET_EXCEEDED'")
     expect(route).toContain("result.code === 'AI_BUDGET_UNAVAILABLE'")
     expect(manager).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
+    expect(manager).toContain("provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding'")
     expect(manager).toContain('response.headers.get(\'x-request-id\')')
     expect(manager).toContain('record.providerRequestIds')
     expect(embedding).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
