@@ -511,12 +511,16 @@ export default function ExecutionDetailPage() {
   }
 
   const handleReplay = async () => {
+    const confirmed = window.confirm(
+      'This starts a new workflow execution from the saved snapshot. It can repeat external actions such as sending messages, emails, or making API changes. Confirm that repeating those actions is safe before continuing.',
+    )
+    if (!confirmed) return
     setIsReplaying(true)
     setReplayError('')
     try {
       const response = await api.post<{ executionId: string }>(
         `/api/v1/executions/${encodeURIComponent(execution.id)}/replay`,
-        {},
+        { confirmSideEffects: true },
       )
       if (!response.success) {
         throw new Error(response.error || 'Unable to replay the recorded workflow snapshot')
@@ -600,7 +604,7 @@ export default function ExecutionDetailPage() {
             disabled={isReplaying}
           >
             {isReplaying ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
-            {isReplaying ? 'Replaying…' : 'Replay snapshot'}
+            {isReplaying ? 'Starting new run…' : 'Run snapshot again'}
           </Button>
         </div>
       </header>
