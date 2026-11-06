@@ -2,7 +2,7 @@
 
 **Repository:** `jyinka66/flowpilot-automation`  
 **Working branch:** `main` (direct commits only)  
-**Status date:** 2026-11-06  
+**Status date:** 2026-11-07  
 **Current main before this documentation update:** `ce5dfb774525d6ba0d3c9cf5717a503e72c22d11`
 
 This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested FlowPilot AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
@@ -16,6 +16,26 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - Do not mark a phase complete from code presence or static checks alone. Require the relevant UI, backend, persistence, authorization, failure/recovery, automated tests, and runtime/integration evidence.
 - Continue committing implementation and documentation directly to `main`; no branches or pull requests.
 - For every completed implementation job, add a dated Markdown record naming changed files, behavior, tests, results, and remaining limitations.
+
+## Latest implementation record — 2026-11-07
+
+### Phase 1 — Invoice identity hardening
+
+- [x] CSV parser rejects control characters in provider invoice IDs and line-item IDs, preventing embedded newlines/tabs from creating ambiguous import identities.
+- [x] Database import RPC independently rejects control characters in invoice IDs and line-item IDs; validation is enforced at both application and persistence boundaries.
+- [x] Added parser regression cases for embedded newline/tab values and disposable PostgreSQL regression cases for the same database boundary.
+- Changed files: `src/lib/ai-invoice-csv.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `supabase/migrations/0058_ai_invoice_billing_dimensions.sql`, `supabase/tests/0043_ai_provider_invoice_reconciliation.sql`.
+- Commits: `3df90e7`, `73b87ef`, `4d2ff46`, `513835e`, `6b0ad1a`.
+- Verification: changes committed; these newly added regression tests have not been executed in this continuation. No CI audit/run was performed. No hosted Supabase or remote migration was used.
+
+## Current remaining-work snapshot — all five phases
+
+- **Phase 1 — In progress (only active phase):** execute and fix local/disposable runtime, authenticated two-user browser, database, AI-budget, worker-recovery, and monitoring tests; complete representative sanitized provider invoice imports and request-level reconciliation; publish acceptance evidence. Phase 1 cannot close until these gates pass.
+- **Phase 2 — Not started, blocked by Phase 1:** advanced orchestration semantics, durable scheduling/DST/overlap policies, queue fairness/backpressure/dead-letter behavior, reusable component contracts, integration lifecycle reliability, and authenticated failure/recovery tests.
+- **Phase 3 — Not started, blocked by Phase 2:** bounded multi-agent delegation/handoffs, shared task state with tenant and permission boundaries, autonomous execution limits/approvals/recovery, memory lifecycle and retrieval safety, model routing/fallback policy, evaluations and red-team tests.
+- **Phase 4 — Not started, blocked by Phase 3:** organization lifecycle, tenant-isolation and authorization matrix, API token lifecycle, approval concurrency/replay protections, audit integrity/retention, Virtual Office isolation/reconnect, offboarding, and enterprise controls.
+- **Phase 5 — Not started, blocked by Phase 4:** connector/SDK/template inventory, marketplace lifecycle, publisher verification and package provenance, permissions and sandboxing, compatibility/update/rollback, discovery/install UX, developer documentation, and ecosystem security tests.
+- **Infrastructure constraint across all phases:** use local/disposable infrastructure only. Do not create/connect FlowPilot hosted Supabase, apply remote migrations, or deploy until all five development phases are complete and the user creates the FlowPilot Supabase project.
 
 ## Phase 1 — Production foundation and core automation engine
 
