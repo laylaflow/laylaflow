@@ -17,6 +17,7 @@ const root = baseUrl.replace(/\/$/, '')
 let accessToken = null
 let createdProjectId = null
 let workflowId = null
+const workflowIds = []
 let officeClientA = null
 let officeClientB = null
 let officeChannelA = null
@@ -146,6 +147,7 @@ try {
 
   const workflow = await request('/api/v1/workflows', { method: 'POST', body: JSON.stringify({ projectId: project.id, name: `E2E Smoke ${Date.now()}`, description: 'Automated production smoke workflow' }) })
   workflowId = workflow?.data?.id
+  if (workflowId) workflowIds.push(workflowId)
   if (!workflowId) throw new Error('Workflow creation did not return an id')
 
   const fetched = await request(`/api/v1/workflows/${workflowId}`)
@@ -181,6 +183,78 @@ try {
   }
   if (finalStatus !== 'completed') throw new Error(`Production E2E execution did not complete successfully: ${finalStatus}`)
 
+  // Exercise the real parent/child queue lanes at the configured maximum
+  // nesting depth, then prove a fourth nested level is rejected.
+  async function createActiveWorkflow(name, definition) {
+    const created = await request('/api/v1/workflows', {
+      method: 'POST',
+      body: JSON.stringify({ projectId: project.id, name, description: 'Temporary nested-workflow Phase 1 runtime test' }),
+    })
+    const id = created?.data?.id
+    if (!id) throw new Error(`Could not create nested-workflow test workflow: ${name}`)
+    workflowIds.push(id)
+    const current = await request(`/api/v1/workflows/${id}`)
+    await request(`/api/v1/workflows/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ name: current.data.name, definition, isActive: true }),
+    })
+    return id
+  }
+  const triggerOnly = () => ({
+    nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} }],
+    edges: [],
+    variables: [],
+  })
+  const callsChild = childId => ({
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'child', type: 'sub_workflow', position: { x: 300, y: 0 }, data: { workflowId: childId } },
+    ],
+    edges: [{ id: 'trigger-child', source: 'trigger', target: 'child' }],
+    variables: [],
+  })
+  const depth3 = await createActiveWorkflow(`E2E Nested Depth 3 ${Date.now()}`, triggerOnly())
+  const depth2 = await createActiveWorkflow(`E2E Nested Depth 2 ${Date.now()}`, callsChild(depth3))
+  const depth1 = await createActiveWorkflow(`E2E Nested Depth 1 ${Date.now()}`, callsChild(depth2))
+  const nestedRoot = await createActiveWorkflow(`E2E Nested Root ${Date.now()}`, callsChild(depth1))
+  const nestedKey = `phase1-nested-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const nestedStart = await request(`/api/v1/workflows/${nestedRoot}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': nestedKey },
+    body: JSON.stringify({ triggerType: 'api', triggerData: { nestedDepth: 3 } }),
+  })
+  const nestedExecutionId = nestedStart?.data?.executionId
+  if (!nestedExecutionId) throw new Error('Nested workflow execution did not return an id')
+  let nestedStatus = null
+  for (let i = 0; i < 60; i += 1) {
+    const detail = await request(`/api/v1/executions/${nestedExecutionId}`)
+    nestedStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(nestedStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 1000))
+  }
+  if (nestedStatus !== 'completed') throw new Error(`Nested workflow did not complete at the supported depth of 3: ${nestedStatus}`)
+
+  const overflowLeaf = await createActiveWorkflow(`E2E Nested Overflow Leaf ${Date.now()}`, triggerOnly())
+  const overflowDepth3 = await createActiveWorkflow(`E2E Nested Overflow Depth 3 ${Date.now()}`, callsChild(overflowLeaf))
+  const overflowDepth2 = await createActiveWorkflow(`E2E Nested Overflow Depth 2 ${Date.now()}`, callsChild(overflowDepth3))
+  const overflowDepth1 = await createActiveWorkflow(`E2E Nested Overflow Depth 1 ${Date.now()}`, callsChild(overflowDepth2))
+  const overflowRoot = await createActiveWorkflow(`E2E Nested Overflow Root ${Date.now()}`, callsChild(overflowDepth1))
+  const overflowStart = await request(`/api/v1/workflows/${overflowRoot}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-overflow-${Date.now()}-${Math.random().toString(36).slice(2)}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: { nestedDepth: 4 } }),
+  })
+  const overflowExecutionId = overflowStart?.data?.executionId
+  if (!overflowExecutionId) throw new Error('Overflow workflow execution did not return an id')
+  let overflowStatus = null
+  for (let i = 0; i < 60; i += 1) {
+    const detail = await request(`/api/v1/executions/${overflowExecutionId}`)
+    overflowStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(overflowStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 1000))
+  }
+  if (overflowStatus !== 'failed') throw new Error(`Nested workflow beyond the supported depth was not rejected: ${overflowStatus}`)
+
   const primaryOffice = await request('/api/v1/virtual-office')
   const secondaryOffice = await request('/api/v1/virtual-office', { token: secondUser.token })
   const primaryOfficeData = primaryOffice?.data
@@ -213,7 +287,7 @@ try {
     throw new Error('First authenticated user did not observe the second user\'s persisted desk update')
   }
 
-  console.log('Production E2E passed: workflow execution, duplicate-event idempotency, tenant-shared office state, authenticated Realtime presence and broadcast.')
+  console.log('E2E passed: workflow execution, duplicate-event idempotency, nested depth-three completion, depth-four rejection, tenant-shared office state, authenticated Realtime presence and broadcast.')
 } finally {
   if (secondUserDesk && secondUser?.token) {
     const currentOffice = await request('/api/v1/virtual-office', { token: secondUser.token }).catch(() => null)
@@ -230,8 +304,10 @@ try {
   }
   if (officeClientA && officeChannelA) await officeClientA.removeChannel(officeChannelA).catch(() => {})
   if (officeClientB && officeChannelB) await officeClientB.removeChannel(officeChannelB).catch(() => {})
-  if (workflowId && accessToken) {
-    await request(`/api/v1/workflows/${workflowId}`, { method: 'DELETE' }).catch(() => {})
+  if (accessToken) {
+    for (const id of [...new Set(workflowIds)].reverse()) {
+      await request(`/api/v1/workflows/${id}`, { method: 'DELETE' }).catch(() => {})
+    }
   }
   if (createdProjectId && accessToken) {
     await request(`/api/v1/projects/${createdProjectId}`, { method: 'DELETE' }).catch(() => {})
