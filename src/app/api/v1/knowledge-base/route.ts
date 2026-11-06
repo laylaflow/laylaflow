@@ -3,6 +3,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, CreateKnowledgeBaseSchema } from '@/lib/validations'
 import logger, { requestLogger } from '@/lib/logger'
 import { ingestKnowledgeBaseDocument } from '@/services/knowledge-base-ingestion'
+import { buildServerAiConfig } from '@/services/ai-orchestrator'
 import { serviceUnavailable } from '@/lib/api-handler'
 import crypto from 'node:crypto'
 import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
@@ -73,6 +74,7 @@ const handlers = createHandlers({
     }
 
     const embeddingModel = process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small'
+    const aiConfig = buildServerAiConfig(process.env.OPENAI_API_KEY || '', embeddingModel, { embeddingModel })
     const budgetRunId = `knowledge-base-ingest:${crypto.randomUUID()}`
     // Reserve against the maximum document size before any embedding request.
     // The estimate includes a conservative allowance for overlapping chunks.
@@ -81,7 +83,7 @@ const handlers = createHandlers({
     let budgetFinalized = false
     try {
       const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, requestedBudgetTokens, {
-        operation: 'knowledge_base_ingestion', provider: 'openai', model: embeddingModel,
+        operation: 'knowledge_base_ingestion', provider: aiConfig.provider, model: aiConfig.model,
       })
       if (!reservation.allowed) return forbidden(`Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       budgetReserved = true
