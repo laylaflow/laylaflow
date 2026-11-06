@@ -653,7 +653,7 @@ try {
   }
   if (overflowStatus !== 'failed') throw new Error(`Nested workflow beyond the supported depth was not rejected: ${overflowStatus}`)
 
-  await verifyLocalAiBudgetRuntime(primary)
+  await verifyLocalAiBudgetRuntime(primary, project.id, workflowId, executionId)
 
   const primaryOffice = await request('/api/v1/virtual-office')
   const secondaryOffice = await request('/api/v1/virtual-office', { token: secondUser.token })
