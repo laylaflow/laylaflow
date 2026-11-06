@@ -49,6 +49,11 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(engine).toContain("code: 'SUBWORKFLOW_FAILED'")
   })
 
+  test('cancellation includes waiting executions at every level', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    expect(engine).toContain(".in('status', ['pending', 'running', 'interrupted', 'waiting'])")
+  })
+
   test('cancelling a parent cascades to pending or running nested children', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     expect(engine).toContain('const cancelTree = async (currentId: string, depth: number)')
