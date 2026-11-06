@@ -340,21 +340,38 @@ try {
   const depth1 = await createActiveWorkflow(`E2E Nested Depth 1 ${Date.now()}`, callsChild(depth2))
   const nestedRoot = await createActiveWorkflow(`E2E Nested Root ${Date.now()}`, callsChild(depth1))
   const nestedKey = `phase1-nested-${Date.now()}-${Math.random().toString(36).slice(2)}`
-  const nestedStart = await request(`/api/v1/workflows/${nestedRoot}/execute`, {
+  const startNestedParent = (key) => request(`/api/v1/workflows/${nestedRoot}/execute`, {
     method: 'POST',
-    headers: { 'Idempotency-Key': nestedKey },
+    headers: { 'Idempotency-Key': key },
     body: JSON.stringify({ triggerType: 'api', triggerData: { nestedDepth: 3 } }),
   })
+  // Launch two independent parents at once. Each waits on its own child chain;
+  // the depth-isolated worker lanes must make progress without cross-parent
+  // result leakage or starvation.
+  const [nestedStart, concurrentNestedStart] = await Promise.all([
+    startNestedParent(nestedKey),
+    startNestedParent(`${nestedKey}-concurrent`),
+  ])
   const nestedExecutionId = nestedStart?.data?.executionId
-  if (!nestedExecutionId) throw new Error('Nested workflow execution did not return an id')
-  let nestedStatus = null
-  for (let i = 0; i < 60; i += 1) {
-    const detail = await request(`/api/v1/executions/${nestedExecutionId}`)
-    nestedStatus = detail?.data?.status
-    if (['completed', 'failed', 'timeout', 'cancelled'].includes(nestedStatus)) break
-    await new Promise(resolve => setTimeout(resolve, 1000))
+  const concurrentNestedExecutionId = concurrentNestedStart?.data?.executionId
+  if (!nestedExecutionId || !concurrentNestedExecutionId || nestedExecutionId === concurrentNestedExecutionId) {
+    throw new Error('Concurrent nested parent workflows did not create independent execution records')
   }
-  if (nestedStatus !== 'completed') throw new Error(`Nested workflow did not complete at the supported depth of 3: ${nestedStatus}`)
+  const waitForNestedCompletion = async executionId => {
+    let status = null
+    for (let i = 0; i < 60; i += 1) {
+      const detail = await request(`/api/v1/executions/${executionId}`)
+      status = detail?.data?.status
+      if (['completed', 'failed', 'timeout', 'cancelled'].includes(status)) break
+      await new Promise(resolve => setTimeout(resolve, 1000))
+    }
+    if (status !== 'completed') throw new Error(`Nested workflow did not complete at the supported depth of 3 (${executionId}): ${status}`)
+    return status
+  }
+  await Promise.all([
+    waitForNestedCompletion(nestedExecutionId),
+    waitForNestedCompletion(concurrentNestedExecutionId),
+  ])
 
   const overflowLeaf = await createActiveWorkflow(`E2E Nested Overflow Leaf ${Date.now()}`, triggerOnly())
   const overflowDepth3 = await createActiveWorkflow(`E2E Nested Overflow Depth 3 ${Date.now()}`, callsChild(overflowLeaf))
