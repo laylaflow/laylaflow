@@ -20,6 +20,7 @@ let createdProjectId = null
 let workflowId = null
 const workflowIds = []
 const customConnectorIds = []
+const credentialIds = []
 let officeClientA = null
 let officeClientB = null
 let officeChannelA = null
@@ -330,6 +331,72 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   })
   if (customConnectorInsertError) throw new Error(`Could not create disposable custom AI connector: ${customConnectorInsertError.message}`)
   customConnectorIds.push(customConnectorId)
+
+  const credentialResponse = await request('/api/v1/credentials', {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({
+      projectId,
+      integrationId: 'openai',
+      name: 'Phase 1 local AI integration test',
+      authType: 'api_key',
+      data: { apiKey: 'phase1-local-instrumented-key' },
+    }),
+  })
+  const integrationCredentialId = credentialResponse?.data?.id
+  if (!integrationCredentialId) throw new Error('Could not create disposable managed OpenAI integration credential')
+  credentialIds.push(integrationCredentialId)
+  const integrationInput = {
+    model: 'gpt-4o-mini',
+    messages: [{ role: 'user', content: 'Verify managed integration budget enforcement.' }],
+    max_tokens: 32,
+  }
+  const integrationResult = await request('/api/v1/integrations/openai/execute', {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({ credentialId: integrationCredentialId, operation: 'chat_completion', input: integrationInput }),
+  })
+  if (!integrationResult?.success || typeof integrationResult?.data?.text !== 'string') {
+    throw new Error('Managed OpenAI integration did not complete against the local instrumented provider')
+  }
+  const { data: integrationReservation, error: integrationReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,provider,provider_request_ids')
+    .eq('org_id', localOrgId)
+    .eq('provider', 'local')
+    .like('run_id', 'integration-ai:%')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (integrationReservationError || integrationReservation?.status !== 'completed'
+    || Number(integrationReservation.actual_tokens) !== 15
+    || !Array.isArray(integrationReservation.provider_request_ids)
+    || !integrationReservation.provider_request_ids.some(id => String(id).startsWith('phase1-local-provider-'))) {
+    throw new Error('Managed OpenAI integration did not persist actual usage and provider request attribution')
+  }
+  const failedIntegration = await request('/api/v1/integrations/openai/execute', {
+    token: primary.token,
+    method: 'POST',
+    expectedStatus: 500,
+    body: JSON.stringify({
+      credentialId: integrationCredentialId,
+      operation: 'chat_completion',
+      input: { ...integrationInput, messages: [{ role: 'user', content: 'provider-error' }] },
+    }),
+  })
+  if (failedIntegration?.success !== false) throw new Error('Managed OpenAI integration provider failure was not surfaced')
+  const { data: failedIntegrationReservation, error: failedIntegrationReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,reserved_tokens,provider')
+    .eq('org_id', localOrgId)
+    .eq('provider', 'local')
+    .like('run_id', 'integration-ai:%')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (failedIntegrationReservationError || failedIntegrationReservation?.status !== 'failed'
+    || failedIntegrationReservation.actual_tokens !== null
+    || Number(failedIntegrationReservation.reserved_tokens) < 1) {
+    throw new Error('Managed OpenAI integration failure did not retain its conservative reservation')
+  }
   const customAiWorkflowId = await createActiveWorkflow(`E2E Custom Connector AI Budget ${Date.now()}`, {
     nodes: [
       { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
@@ -486,6 +553,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     ['/api/v1/ai/workflows/explain', { projectId, workflowId }],
     ['/api/v1/ai/executions/debug', { executionId }],
     ['/api/v1/knowledge-base', { projectId, source: 'phase1-budget-denial', sourcePath: 'phase1/budget-denial.txt', content: 'budget must block this ingestion' }],
+    ['/api/v1/integrations/openai/execute', { credentialId: integrationCredentialId, operation: 'chat_completion', input: integrationInput }],
   ]
   for (const [route, body] of deniedRoutes) {
     const response = await request(route, { token: primary.token, method: 'POST', expectedStatus: 403, body: JSON.stringify(body) })
@@ -876,6 +944,9 @@ try {
   if (officeClientA && officeChannelA) await officeClientA.removeChannel(officeChannelA).catch(() => {})
   if (officeClientB && officeChannelB) await officeClientB.removeChannel(officeChannelB).catch(() => {})
   if (fakeLlmServer) await new Promise(resolve => fakeLlmServer.close(resolve))
+  if (localAdmin && credentialIds.length) {
+    await localAdmin.from('credentials').delete().in('id', credentialIds).catch(() => {})
+  }
   if (localAdmin && customConnectorIds.length) {
     await localAdmin.from('custom_connectors').delete().in('id', customConnectorIds).catch(() => {})
   }
