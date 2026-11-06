@@ -1,18 +1,22 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { DragEvent, PointerEvent } from 'react'
-import { Building2, Circle, ExternalLink, Loader2, RefreshCw, Users, Wifi, WifiOff } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent, PointerEvent } from 'react'
+import { Building2, Circle, ExternalLink, GripVertical, Loader2, RefreshCw, Users, Wifi, WifiOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
+import { cellAfterKey, cellFromPoint, deskAtCell, isDeskMoveKey, parseTrackSizes, type OfficeCell } from '@/lib/virtual-office'
 
 type Desk = {
   id: string; memberId: string; userId: string; memberName: string; role: string
   positionX: number; positionY: number; revision: number; assignedWorkflowId: string | null
 }
 type OfficeResponse = { office: { id: string; org_id: string; name: string }; desks: Desk[] }
+
+/** A desk being dragged with a mouse, finger or pen. */
+type DragState = { deskId: string; pointerId: number; startX: number; startY: number; dx: number; dy: number; target: OfficeCell }
 
 export default function VirtualOfficePage() {
   const user = useAppStore(s => s.user)
@@ -23,7 +27,8 @@ export default function VirtualOfficePage() {
   const [desks, setDesks] = useState<Desk[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<string | null>(null)
-  const [dragged, setDragged] = useState<string | null>(null)
+  const [drag, setDrag] = useState<DragState | null>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
 
   const refresh = useCallback(async () => {
     const result = await api.get<OfficeResponse>('/api/v1/virtual-office')
@@ -44,6 +49,10 @@ export default function VirtualOfficePage() {
   const presenceByUser = useMemo(() => new Map(presence.map(member => [member.userId, member])), [presence])
   const rows = Math.max(4, ...desks.map(desk => desk.positionY + 2))
 
+  // The server only lets owners, admins and a desk's own member move it, so
+  // only offer the move handle (and the workflow picker) where that will work.
+  const canEdit = useCallback((desk: Desk) => user?.role === 'owner' || user?.role === 'admin' || desk.userId === user?.id, [user])
+
   const updateDesk = useCallback(async (desk: Desk, x: number, y: number, workflowId = desk.assignedWorkflowId) => {
     setSaving(desk.id)
     try {
@@ -59,17 +68,65 @@ export default function VirtualOfficePage() {
     } finally { setSaving(null) }
   }, [broadcastDeskUpdate, refresh])
 
-  const dropDesk = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault()
-    const id = event.dataTransfer.getData('application/flowpilot-desk') || dragged
-    const desk = desks.find(item => item.id === id)
-    const grid = event.currentTarget
+  /**
+   * Move a desk to a cell. A taken cell is refused here with the occupant's
+   * name; the server remains the authority if another session takes it first.
+   */
+  const moveDesk = useCallback((desk: Desk, target: OfficeCell) => {
+    if (target.x === desk.positionX && target.y === desk.positionY) return
+    const occupant = deskAtCell(desks, target, desk.id)
+    if (occupant) {
+      toast.error(`That spot is taken by ${occupant.memberName}`, { description: 'Choose an empty spot.' })
+      return
+    }
+    void updateDesk(desk, target.x, target.y)
+  }, [desks, updateDesk])
+
+  /** The grid cell under a screen point, from the browser's real layout. */
+  const cellAtPoint = useCallback((clientX: number, clientY: number): OfficeCell | null => {
+    const grid = gridRef.current
+    if (!grid) return null
+    const style = getComputedStyle(grid)
+    const columnTracks = parseTrackSizes(style.gridTemplateColumns)
+    const rowTracks = parseTrackSizes(style.gridTemplateRows)
+    if (columnTracks.length === 0 || rowTracks.length === 0) return null
     const rect = grid.getBoundingClientRect()
-    if (!desk || !grid.scrollWidth || !rect.height) return
-    const x = Math.max(0, Math.min(11, Math.floor((event.clientX - rect.left + grid.scrollLeft) / grid.scrollWidth * 12)))
-    const y = Math.max(0, Math.min(99, Math.floor((event.clientY - rect.top + grid.scrollTop) / 150)))
-    void updateDesk(desk, x, y)
-    setDragged(null)
+    return cellFromPoint(
+      {
+        x: clientX - rect.left - grid.clientLeft + grid.scrollLeft - (Number.parseFloat(style.paddingLeft) || 0),
+        y: clientY - rect.top - grid.clientTop + grid.scrollTop - (Number.parseFloat(style.paddingTop) || 0),
+      },
+      { columnTracks, rowTracks, columnGap: Number.parseFloat(style.columnGap) || 0, rowGap: Number.parseFloat(style.rowGap) || 0 },
+    )
+  }, [])
+
+  const beginDrag = (event: PointerEvent<HTMLButtonElement>, desk: Desk) => {
+    if (event.button !== 0 || saving || !canEdit(desk)) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setDrag({
+      deskId: desk.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0,
+      target: { x: desk.positionX, y: desk.positionY },
+    })
+  }
+
+  const continueDrag = (event: PointerEvent<HTMLButtonElement>) => {
+    if (!drag || event.pointerId !== drag.pointerId) return
+    const target = cellAtPoint(event.clientX, event.clientY) ?? drag.target
+    setDrag({ ...drag, dx: event.clientX - drag.startX, dy: event.clientY - drag.startY, target })
+  }
+
+  const finishDrag = (event: PointerEvent<HTMLButtonElement>, desk: Desk) => {
+    if (!drag || event.pointerId !== drag.pointerId) return
+    const target = cellAtPoint(event.clientX, event.clientY) ?? drag.target
+    setDrag(null)
+    moveDesk(desk, target)
+  }
+
+  const handleKeys = (event: KeyboardEvent<HTMLButtonElement>, desk: Desk) => {
+    if (event.key === 'Escape' && drag) { setDrag(null); return }
+    if (!isDeskMoveKey(event.key) || saving || !canEdit(desk)) return
+    event.preventDefault()
+    moveDesk(desk, cellAfterKey({ x: desk.positionX, y: desk.positionY }, event.key, rows - 1))
   }
 
   const moveCursor = (event: PointerEvent<HTMLDivElement>) => {
@@ -85,6 +142,10 @@ export default function VirtualOfficePage() {
     selectWorkflow(id)
     navigate('canvas')
   }
+
+  const draggedDesk = drag ? desks.find(desk => desk.id === drag.deskId) : undefined
+  const targetOccupant = drag && draggedDesk ? deskAtCell(desks, drag.target, draggedDesk.id) : undefined
+  const targetMoved = Boolean(drag && draggedDesk && (drag.target.x !== draggedDesk.positionX || drag.target.y !== draggedDesk.positionY))
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 text-white">
@@ -102,30 +163,45 @@ export default function VirtualOfficePage() {
       </header>
       <main className="flex-1 overflow-auto p-6">
         <div className="mb-5 flex items-center justify-between gap-3">
-          <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">Drag desks to move them. Changes are version-checked and shared live.</p></div>
+          <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">Drag a desk by its handle, or focus the handle and use the arrow keys. Changes are version-checked and shared live.</p></div>
           <span className="flex items-center gap-2 text-xs text-slate-500"><Users className="h-4 w-4" /> {presence.length + 1} online</span>
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
           desks.length === 0 ? <p className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-slate-400">No active team members found.</p> :
-          <div data-testid="virtual-office-grid" className="relative grid min-h-[560px] gap-3 overflow-auto rounded-2xl border border-white/10 bg-slate-900/40 p-4"
+          <div ref={gridRef} data-testid="virtual-office-grid" className="relative grid min-h-[560px] gap-3 overflow-auto rounded-2xl border border-white/10 bg-slate-900/40 p-4"
             style={{ gridTemplateColumns: 'repeat(12,minmax(120px,1fr))', gridTemplateRows: `repeat(${rows},140px)` }}
-            onDragOver={event => event.preventDefault()} onDrop={dropDesk} onPointerMove={moveCursor}>
+            onPointerMove={moveCursor}>
+            {drag && targetMoved && <div aria-hidden data-testid="desk-drop-target" data-occupied={targetOccupant ? 'true' : 'false'}
+              className={`pointer-events-none rounded-xl border-2 border-dashed ${targetOccupant ? 'border-red-400/70 bg-red-500/10' : 'border-emerald-400/70 bg-emerald-500/10'}`}
+              style={{ gridColumnStart: drag.target.x + 1, gridRowStart: drag.target.y + 1 }} />}
             {desks.map(desk => {
               const member = presenceByUser.get(desk.userId)
               const self = desk.userId === user?.id
-              return <article key={desk.id} draggable
-                onDragStart={event => { event.dataTransfer.setData('application/flowpilot-desk', desk.id); setDragged(desk.id) }}
-                onDragEnd={() => setDragged(null)}
-                className={`flex min-w-0 flex-col rounded-xl border bg-slate-900 p-3 shadow-xl ${dragged === desk.id ? 'opacity-40' : 'border-white/10'}`}
-                style={{ gridColumnStart: desk.positionX + 1, gridRowStart: desk.positionY + 1 }}>
+              const editable = canEdit(desk)
+              const isDragged = drag?.deskId === desk.id
+              return <article key={desk.id} data-testid="office-desk" data-desk-id={desk.id} data-x={desk.positionX} data-y={desk.positionY}
+                className={`relative flex min-w-0 flex-col rounded-xl border bg-slate-900 p-3 shadow-xl ${isDragged ? 'z-30 border-violet-400/60 opacity-80 shadow-2xl' : 'border-white/10'}`}
+                style={{
+                  gridColumnStart: desk.positionX + 1, gridRowStart: desk.positionY + 1,
+                  ...(isDragged && drag ? { transform: `translate(${drag.dx}px, ${drag.dy}px)`, transition: 'none' } : {}),
+                }}>
                 <div className="flex items-center gap-2">
+                  {editable && <button type="button" data-testid="desk-drag-handle"
+                    aria-label={`Move ${desk.memberName}'s desk. Drag it, or use the arrow keys.`}
+                    disabled={Boolean(saving)}
+                    onPointerDown={event => beginDrag(event, desk)} onPointerMove={continueDrag}
+                    onPointerUp={event => finishDrag(event, desk)} onPointerCancel={() => setDrag(null)}
+                    onKeyDown={event => handleKeys(event, desk)}
+                    className="-ml-1 flex h-9 w-6 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded text-slate-500 hover:text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40">
+                    <GripVertical className="h-4 w-4" />
+                  </button>}
                   <div className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-700 text-xs font-bold">{desk.memberName.split(/\s+/).map(part => part[0]).join('').slice(0,2).toUpperCase()}</div>
                   <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{desk.memberName}</p><p data-testid="office-member-status" className="text-[10px] capitalize text-slate-500">{desk.role} · {member?.status || (self ? status : 'offline')}</p></div>
                   {saving === desk.id && <Loader2 className="h-3 w-3 animate-spin" />}
                 </div>
-                <label className="mb-1 mt-3 text-[10px] text-slate-500">Assigned workflow</label>
-                <select value={desk.assignedWorkflowId || ''} onChange={event => void updateDesk(desk, desk.positionX, desk.positionY, event.target.value || null)}
-                  className="w-full rounded-md border border-white/10 bg-slate-800 px-2 py-1.5 text-[10px] text-slate-200">
+                <label htmlFor={`desk-workflow-${desk.id}`} className="mb-1 mt-3 text-[10px] text-slate-500">Assigned workflow</label>
+                <select id={`desk-workflow-${desk.id}`} value={desk.assignedWorkflowId || ''} disabled={!editable} onChange={event => void updateDesk(desk, desk.positionX, desk.positionY, event.target.value || null)}
+                  className="w-full rounded-md border border-white/10 bg-slate-800 px-2 py-1.5 text-[10px] text-slate-200 disabled:opacity-60">
                   <option value="">No workflow</option>{workflows.map(workflow => <option key={workflow.id} value={workflow.id}>{workflow.name}</option>)}
                 </select>
                 <button onClick={() => openWorkflow(desk.assignedWorkflowId)} className="mt-2 flex items-center justify-center gap-1 rounded-md bg-violet-600/20 px-2 py-1.5 text-[10px] text-violet-200">Open workflow <ExternalLink className="h-3 w-3" /></button>

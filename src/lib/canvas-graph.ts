@@ -90,3 +90,44 @@ export function validateWebhookNodePath(path: unknown): string | null {
   }
   return null
 }
+
+/** State React Flow keeps per node that the persisted workflow does not store. */
+interface FlowNodeState {
+  id: string
+  selected?: boolean
+  measured?: { width?: number; height?: number }
+  width?: number
+  height?: number
+}
+
+/**
+ * Rebuild React Flow nodes from the persisted workflow while keeping what only
+ * React Flow knows: which nodes are selected and their measured size.
+ *
+ * The store is the source of truth for position, type and data, so every store
+ * change (a drag stop, a property-panel keystroke, a paste) re-derives the
+ * nodes. Replacing them wholesale dropped the selection each time, so a
+ * multi-selection vanished as soon as the nodes were moved or edited.
+ * Nodes that did not exist before are returned as given.
+ */
+export function preserveFlowNodeState<T extends FlowNodeState>(current: readonly T[], next: readonly T[]): T[] {
+  const previous = new Map(current.map(node => [node.id, node]))
+  return next.map(node => {
+    const prior = previous.get(node.id)
+    if (!prior) return node
+    const carried: Partial<FlowNodeState> = {}
+    if (prior.selected !== undefined) carried.selected = prior.selected
+    if (prior.measured !== undefined) carried.measured = prior.measured
+    if (prior.width !== undefined) carried.width = prior.width
+    if (prior.height !== undefined) carried.height = prior.height
+    return { ...node, ...carried }
+  })
+}
+
+/**
+ * The node the property panel should edit for a given React Flow selection:
+ * the single selected node, or none when zero or several are selected.
+ */
+export function propertyPanelNodeId(selectedNodeIds: readonly string[]): string | null {
+  return selectedNodeIds.length === 1 ? selectedNodeIds[0] : null
+}

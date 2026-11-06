@@ -125,3 +125,30 @@ describe('workflow save, activate and run feedback', () => {
     expect(calls[0].body).toMatchObject({ triggerType: 'manual' })
   })
 })
+
+describe('session restore', () => {
+  const profile = { id: 'u-1', email: 'a@example.com', display_name: 'A', role: 'owner', org_id: 'org-1' }
+  const restoreFetch = () => stubFetch(({ url }) => {
+    if (url === '/api/auth') return { json: { success: true, data: { session: { access_token: 'tok' } } } }
+    if (url === '/api/v1/profile') return { json: { success: true, data: profile } }
+    if (url.startsWith('/api/v1/organizations/members')) return { json: { success: true, data: { data: [] } } }
+    if (url.startsWith('/api/v1/organizations/')) return { json: { success: true, data: { id: 'org-1', name: 'Org' } } }
+    if (url.startsWith('/api/v1/projects')) return { json: { success: true, data: { data: [] } } }
+    return { json: { success: true, data: { data: [] } } }
+  })
+
+  it('leaves the login page when a session is restored, so a reload does not show the login form again', async () => {
+    restoreFetch()
+    useAppStore.setState({ isInitialized: false, isAuthenticated: false, currentPage: 'login' })
+    await useAppStore.getState().restoreSession()
+    expect(useAppStore.getState().isAuthenticated).toBe(true)
+    expect(useAppStore.getState().currentPage).toBe('dashboard')
+  })
+
+  it('does not move a user who is already on another page', async () => {
+    restoreFetch()
+    useAppStore.setState({ isInitialized: false, isAuthenticated: false, currentPage: 'canvas' })
+    await useAppStore.getState().restoreSession()
+    expect(useAppStore.getState().currentPage).toBe('canvas')
+  })
+})

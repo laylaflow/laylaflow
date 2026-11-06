@@ -3,6 +3,7 @@ import { startExecution, IdempotencyConflictError } from '@/services/execution-e
 import { NextResponse } from 'next/server'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { validateInput, ExecuteWorkflowSchema } from '@/lib/validations'
+import { executionGate } from '@/lib/workflow-run-gate'
 
 // Execution-specific rate limit: 20 executions per minute per user
 const EXEC_LIMIT = parseInt(process.env.EXEC_RATE_LIMIT_PER_MIN || '20', 10)
@@ -38,6 +39,20 @@ const handlers = createHandlers({
       return badRequest('Idempotency-Key must be at most 200 characters and contain no line breaks')
     }
 
+    // A signed-in user's manual Run is a test run and may run an inactive
+    // workflow. API tokens and every other trigger type still require an
+    // active workflow. An invalid workflow never runs. The refusal is returned
+    // here with its real reason; an Error thrown from the engine would reach
+    // the client only as a generic 500.
+    const allowInactive = parsed.data.triggerType === 'manual' && !ctx.apiTokenId
+    const gateFailure = executionGate({
+      requireActive: true,
+      allowInactive,
+      isActive: Boolean(workflow.is_active),
+      isValid: Boolean(workflow.is_valid),
+    })
+    if (gateFailure) return NextResponse.json({ success: false, error: gateFailure.message }, { status: gateFailure.status })
+
     let executionId: string
     try {
       executionId = await startExecution({
@@ -47,6 +62,7 @@ const handlers = createHandlers({
       triggeredBy: parsed.data.triggerType,
       triggerData: parsed.data.triggerData,
       requireActive: true,
+      allowInactive,
       triggerIdempotencyKey: suppliedKey || undefined,
       })
     } catch (error) {
