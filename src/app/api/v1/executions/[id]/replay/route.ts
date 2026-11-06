@@ -14,7 +14,7 @@ const handlers = createHandlers({
       return badRequest('Explicit confirmation is required because replay starts a new run and may repeat external side effects')
     }
 
-    const newId = await replayExecution(id, ctx.userId)
+    const newId = await replayExecution(id, ctx.userId, { confirmSideEffects: true })
     return ok({ executionId: newId })
   },
 })
