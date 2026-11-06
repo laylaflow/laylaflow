@@ -171,3 +171,12 @@ Status: **Not started as a phase.** First inventory existing connector catalog, 
 ## Authoritative remaining-work checklist
 
 See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and this document after each completed implementation job. Do not advance to the next phase until the preceding phase's exit gate is satisfied.
+
+### Phase 1 continuation — invoice import validation and worker lifecycle (2026-11-06)
+
+- **Fixed — invoice dimension fixtures were not testing CSV rows.** The extended invoice parser fixtures used literal backslash-n sequences, causing the parser to see a malformed/single-row input instead of distinct billing lines. Replaced them with real row delimiters.
+- **Hardened — invoice dimension validation parity.** The SQL import RPC now rejects empty JSON object keys just as the TypeScript parser does. Added a parser regression for empty keys and an assertion that the database import guard enforces the same rule.
+- **Fixed — duplicate worker shutdown handlers.** The worker entrypoint previously registered queue-manager crash-recovery signal handlers and then registered a second set of SIGTERM/SIGINT handlers that also closed the queue manager. The entrypoint now owns shutdown, and its memoized promise ensures repeated signals do not race multiple queue/Redis closes. It still stops the stuck-execution cleanup timer before closing the queue manager.
+- **Changed files:** `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `supabase/migrations/0058_ai_invoice_billing_dimensions.sql`, `src/worker.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`.
+- **Commits:** `b6a9cbd`, `0dae61a`, `87a944e`, `92d68ad`, `bc1beef`, and this documentation update.
+- **Verification:** implementation and regression tests are committed, but these latest changes have not been executed in this session. No CI status review was performed. Real provider invoice exports are still required to prove provider-native field mapping and actual billing reconciliation; no actual charges have been fabricated. No hosted Supabase or deployment was used.
