@@ -518,7 +518,26 @@ async function executeSubWorkflow(
     }
     if (['failed','timeout','cancelled'].includes(status)) {
       const childErrorData = child?.error && typeof child.error === 'object' ? child.error as Record<string, unknown> : {}
-      return { output: { childExecutionId: childId, status }, error: { message: String(childErrorData.message || `Sub Workflow ${status}`), code: 'SUBWORKFLOW_FAILED', retryable: status === 'timeout' }, durationMs: Date.now() - start }
+      const childContext = child?.context && typeof child.context === 'object' ? child.context as Record<string, unknown> : {}
+      const failureMessage = typeof childErrorData.message === 'string'
+        ? childErrorData.message.slice(0, 2000)
+        : `Sub Workflow ${status}`
+      // Preserve the child's terminal context and diagnostics in the parent
+      // node output. The parent can now distinguish a child failure from a
+      // generic sub-workflow error and inspect the exact failed child run.
+      return {
+        output: {
+          childExecutionId: childId,
+          status,
+          context: childContext,
+          error: {
+            message: failureMessage,
+            ...(typeof childErrorData.code === 'string' ? { code: childErrorData.code.slice(0, 120) } : {}),
+          },
+        },
+        error: { message: failureMessage, code: 'SUBWORKFLOW_FAILED', retryable: status === 'timeout' },
+        durationMs: Date.now() - start,
+      }
     }
     await new Promise(resolve => setTimeout(resolve, 500))
   }
