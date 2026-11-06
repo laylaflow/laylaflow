@@ -6,7 +6,7 @@
  * and third-party cloud-provider markups. Unknown models are intentionally NOT
  * guessed: costMicrousd is null until the catalog explicitly prices the model.
  *
- * Reviewed: 2026-11-04. Sources:
+ * Reviewed: 2026-11-06. Sources:
  * - https://developers.openai.com/api/docs/pricing
  * - https://platform.claude.com/docs/en/about-claude/pricing
  * - https://ai.google.dev/gemini-api/docs/pricing
