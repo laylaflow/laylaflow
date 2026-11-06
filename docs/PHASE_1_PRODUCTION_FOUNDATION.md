@@ -165,3 +165,5 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Commits: `3df90e7`, `73b87ef`, `4d2ff46`, `513835e`, `6b0ad1a`.
 - Verification: committed but not executed in this continuation. Do not treat the new regression tests as passing until run against the local/disposable environment.
 - Still open: real provider-native invoice export mapping and reconciliation; runtime/browser/worker-recovery/AI-budget/monitoring acceptance evidence. No hosted Supabase, remote migration, or deployment was used.
+
+- [x] Follow-up validation hardening: whitespace-only provider billing-dimension keys are rejected by both the CSV parser and database RPC; parser and disposable SQL regression cases added. Commits: `d02e47c`, `f36d6f2`, `035868b`, `67735fa`. Tests are authored but not executed in this continuation.
