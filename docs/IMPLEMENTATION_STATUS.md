@@ -68,6 +68,8 @@ Implemented directly on `main`:
 - Preserved provider request IDs from response IDs and `x-request-id` headers for managed OpenAI completion and embedding integrations.
 - Corrected integration API error mapping so budget denial returns 403 and budget-service unavailability returns 503.
 - Added controlled local health-alert delivery/recovery tests to the runtime-integration job.
+- The local instrumented provider receiver now checks the durable budget ledger at request arrival, proving reservation-before-outbound ordering for every exercised AI request.
+- Expanded invoice parser and SQL fixtures to cover refund, adjustment, and discount categories and their contribution to unallocated actual invoice totals.
 
 **Changed areas:** `src/services/execution-engine.ts`, `src/app/api/v1/executions/[id]/replay/route.ts`, `src/lib/canvas-editing.ts`, `src/components/canvas/canvas-editor.tsx`, `src/services/custom-connector-url.ts`, `src/services/node-executor-registry.ts`, `src/services/integration-manager.ts`, `src/services/connectors/openai-extra.ts`, `src/app/api/v1/integrations/[key]/execute/route.ts`, `scripts/e2e-smoke.mjs`, `scripts/monitor-health.test.mjs`, `.github/workflows/ci.yml`, and associated tests.
 
