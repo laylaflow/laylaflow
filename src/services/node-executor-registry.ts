@@ -1056,25 +1056,42 @@ const customConnectorExecutor: NodeExecutor = {
   },
 }
 
-interface CustomConnectorAiSpec { provider: 'openai' | 'anthropic'; model: string; kind: 'completion' | 'embedding'; requestedTokens: number }
+interface CustomConnectorAiSpec { provider: 'openai' | 'anthropic' | 'custom' | 'local'; format: 'openai' | 'anthropic'; model: string; kind: 'completion' | 'embedding'; requestedTokens: number }
 
 async function executeCustomConnectorAiAware(target: string, requestInit: RequestInit, requestBody: string, orgId: string): Promise<NodeExecutorOutput> {
   let spec: CustomConnectorAiSpec | null = null
   try {
     const url = new URL(target)
     const body = JSON.parse(requestBody) as Record<string, unknown>
-    if (url.hostname === 'api.openai.com' && /\/embeddings\/?$/.test(url.pathname)) {
-      const chars = JSON.stringify(body.input ?? '').length
-      spec = { provider: 'openai', model: String(body.model || 'text-embedding-3-small'), kind: 'embedding', requestedTokens: Math.max(1, Math.ceil(chars * 1.5)) }
-    } else if (url.hostname === 'api.openai.com' && /\/chat\/completions\/?$/.test(url.pathname)) {
-      const chars = JSON.stringify(body.messages ?? []).length
-      const tokenField = body.max_completion_tokens !== undefined ? 'max_completion_tokens' : 'max_tokens'
-      const maxTokens = body[tokenField] === undefined ? 2048 : Number(body[tokenField])
-      if (!Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > 128_000) return { output: {}, error: { message: 'AI output-token limit must be an integer between 1 and 128000', code: 'AI_BUDGET_REQUEST_TOO_LARGE', retryable: false }, durationMs: 0 }
-      if (body.max_tokens === undefined && body.max_completion_tokens === undefined) { body.max_tokens = maxTokens; requestBody = JSON.stringify(body); requestInit.body = requestBody }
-      const normalizedModel = normalizeAiModelId('openai', String(body.model || 'gpt-4o'))
-      if (normalizedModel !== body.model) { body.model = normalizedModel; requestBody = JSON.stringify(body); requestInit.body = requestBody }
-      spec = { provider: 'openai', model: normalizedModel, kind: 'completion', requestedTokens: Math.max(1, Math.ceil(chars / 3) + maxTokens) }
+    const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
+    const localBase = configuredLocalUrl ? assertLoopbackHttpUrl(configuredLocalUrl) : null
+    const localTarget = localBase
+      ? (() => {
+          try {
+            const candidate = assertLoopbackHttpUrl(target)
+            const basePath = localBase.pathname.replace(/\/+$/, '')
+            return candidate.origin === localBase.origin
+              && (candidate.pathname === basePath || candidate.pathname.startsWith(`${basePath}/`))
+          } catch { return false }
+        })()
+      : false
+    const openAiEmbedding = /\/embeddings\/?$/.test(url.pathname) && body.input !== undefined && typeof body.model === 'string'
+    const openAiCompletion = /\/chat\/completions\/?$/.test(url.pathname) && Array.isArray(body.messages) && typeof body.model === 'string'
+    if (openAiEmbedding || openAiCompletion) {
+      const provider: CustomConnectorAiSpec['provider'] = localTarget ? 'local' : url.hostname === 'api.openai.com' ? 'openai' : 'custom'
+      if (openAiEmbedding) {
+        const chars = JSON.stringify(body.input ?? '').length
+        spec = { provider, format: 'openai', model: String(body.model), kind: 'embedding', requestedTokens: Math.max(1, Math.ceil(chars * 1.5)) }
+      } else {
+        const chars = JSON.stringify(body.messages ?? []).length
+        const tokenField = body.max_completion_tokens !== undefined ? 'max_completion_tokens' : 'max_tokens'
+        const maxTokens = body[tokenField] === undefined ? 2048 : Number(body[tokenField])
+        if (!Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > 128_000) return { output: {}, error: { message: 'AI output-token limit must be an integer between 1 and 128000', code: 'AI_BUDGET_REQUEST_TOO_LARGE', retryable: false }, durationMs: 0 }
+        if (body.max_tokens === undefined && body.max_completion_tokens === undefined) { body.max_tokens = maxTokens; requestBody = JSON.stringify(body); requestInit.body = requestBody }
+        const normalizedModel = provider === 'openai' ? normalizeAiModelId('openai', String(body.model || 'gpt-4o')) : String(body.model)
+        if (normalizedModel !== body.model) { body.model = normalizedModel; requestBody = JSON.stringify(body); requestInit.body = requestBody }
+        spec = { provider, format: 'openai', model: normalizedModel, kind: 'completion', requestedTokens: Math.max(1, Math.ceil(chars / 3) + maxTokens) }
+      }
     } else if (url.hostname === 'api.anthropic.com' && /\/messages\/?$/.test(url.pathname)) {
       const chars = JSON.stringify({ system: body.system ?? '', messages: body.messages ?? [] }).length
       const maxTokens = body.max_tokens === undefined ? 2048 : Number(body.max_tokens)
@@ -1089,7 +1106,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
       delete body.top_k
       requestBody = JSON.stringify(body)
       requestInit.body = requestBody
-      spec = { provider: 'anthropic', model: normalizedModel, kind: 'completion', requestedTokens: Math.max(1, Math.ceil(chars / 3) + maxTokens) }
+      spec = { provider: 'anthropic', format: 'anthropic', model: normalizedModel, kind: 'completion', requestedTokens: Math.max(1, Math.ceil(chars / 3) + maxTokens) }
     }
   } catch {
     // The normal bounded HTTP response path will report malformed request data.
@@ -1108,7 +1125,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
     return { output: {}, error: { message: 'AI usage budget is unavailable; provider request was blocked', code: 'AI_BUDGET_UNAVAILABLE', retryable: false }, durationMs: 0 }
   }
 
-  const result = await customConnectorFetch(target, requestInit)
+  const result = await customConnectorFetch(target, requestInit, spec.provider === 'local')
   if (result.error) {
     try { await finalizeAiRunBudget(orgId, runId, spec.requestedTokens, 'failed') } catch { /* retain the reservation on ambiguous failure */ }
     return result
@@ -1123,8 +1140,8 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
     ? result.output.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200)
     : typeof responseData.id === 'string' && responseData.id.length > 0 && responseData.id.length <= 200 ? [responseData.id] : []
   const embedding = spec.kind === 'embedding'
-  const rawInput = embedding ? (usage.total_tokens ?? usage.prompt_tokens) : spec.provider === 'anthropic' ? usage.input_tokens : usage.prompt_tokens
-  const rawOutput = embedding ? 0 : spec.provider === 'anthropic' ? usage.output_tokens : usage.completion_tokens
+  const rawInput = embedding ? (usage.total_tokens ?? usage.prompt_tokens) : spec.format === 'anthropic' ? usage.input_tokens : usage.prompt_tokens
+  const rawOutput = embedding ? 0 : spec.format === 'anthropic' ? usage.output_tokens : usage.completion_tokens
   const inputTokens = Number(rawInput)
   const outputTokens = Number(rawOutput)
   const usageReported = rawInput !== undefined && rawInput !== null && Number.isSafeInteger(inputTokens) && inputTokens >= 0 && Number.isSafeInteger(outputTokens) && outputTokens >= 0
@@ -1133,7 +1150,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   const cacheRead = cacheDetails.cacheReadInputTokens || 0
   const cacheWrite5m = cacheDetails.cacheWrite5mInputTokens || 0
   const cacheWrite1h = cacheDetails.cacheWrite1hInputTokens || 0
-  const actualTokens = finalUsageReported ? inputTokens + outputTokens + (spec.provider === 'anthropic' ? cacheRead + cacheWrite5m + cacheWrite1h : 0) : spec.requestedTokens
+  const actualTokens = finalUsageReported ? inputTokens + outputTokens + (spec.format === 'anthropic' ? cacheRead + cacheWrite5m + cacheWrite1h : 0) : spec.requestedTokens
   try {
     await finalizeAiRunBudget(orgId, runId, actualTokens, 'completed', {
       inputTokens: finalUsageReported ? inputTokens : null,
@@ -1150,7 +1167,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   return result
 }
 
-async function customConnectorFetch(url: string, init: RequestInit): Promise<NodeExecutorOutput> {
+async function customConnectorFetch(url: string, init: RequestInit, allowLocalAiLoopback = false): Promise<NodeExecutorOutput> {
   const start = Date.now()
   try {
     const method = String(init.method || 'GET').toUpperCase()
@@ -1158,7 +1175,7 @@ async function customConnectorFetch(url: string, init: RequestInit): Promise<Nod
     // A blocked target is a definitive, non-retryable failure (nothing was sent), not an
     // "outcome unknown" write. safeFetch connects to the IP it validated (no DNS rebinding).
     let response: Response
-    try { response = await safeFetch(url, init) }
+    try { response = await safeFetch(url, init, allowLocalAiLoopback ? { allowHttp: true, allowPrivate: true } : {}) }
     catch (err) {
       if (err instanceof UnsafeUrlError) return { output: {}, error: { message: 'Custom connector target is not allowed', code: 'UNSAFE_URL', retryable: false }, durationMs: Date.now()-start }
       throw err
