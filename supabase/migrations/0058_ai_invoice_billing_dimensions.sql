@@ -91,7 +91,7 @@ begin
         (select count(*) from jsonb_each(v_dimensions)) > 30
         or exists (
           select 1 from jsonb_each(v_dimensions) d
-          where char_length(d.key) > 80
+          where d.key = '' or char_length(d.key) > 80
             or jsonb_typeof(d.value) not in ('string','number','boolean','null')
             or char_length(coalesce(d.value #>> '{}','')) > 300
         )
