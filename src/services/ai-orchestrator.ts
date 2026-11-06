@@ -124,7 +124,7 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
     // (see api/v1/ai/agent/run/route.ts). Without this check the server
     // would fetch whatever URL an attacker supplies, including internal
     // network addresses, and reflect the response back to them (SSRF).
-    assertSafeOutboundUrl(`${url}/chat/completions`, { allowPrivate: provider === 'local' })
+    assertSafeOutboundUrl(`${url}/chat/completions`, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
     const response = await fetch(`${url}/chat/completions`, {
       method: 'POST',
       headers: {
