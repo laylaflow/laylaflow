@@ -94,9 +94,10 @@ const handlers = createHandlers({
 
     let raw: unknown
     const budgetRunId = `workflow-generate:${crypto.randomUUID()}`
+    const reservedBudgetTokens = Math.min(327680, Math.ceil(description.length / 3) + 4096)
     let budgetFinalized = false
     try {
-      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, Math.min(327680, Math.ceil(description.length / 3) + 4096), { operation: 'workflow_generation', provider: 'openai', model: process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini' })
+      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'workflow_generation', provider: 'openai', model: process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini' })
       if (!reservation.allowed) return forbidden(`Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       const completion = await completeText({
         config,
@@ -107,7 +108,7 @@ const handlers = createHandlers({
       budgetFinalized = true
       raw = parseModelJson(completion.content)
     } catch {
-      if (!budgetFinalized) { try { await finalizeAiRunBudget(ctx.orgId, budgetRunId, 0, 'failed') } catch { /* retain reservation if finalization is ambiguous */ } }
+      if (!budgetFinalized) { try { await finalizeAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, 'failed') } catch { /* retain reservation if finalization is ambiguous */ } }
       return serverError('Could not generate a workflow draft. Please simplify the request and try again.')
     }
 
