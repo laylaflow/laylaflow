@@ -406,6 +406,82 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error('RAG workflow node did not reconcile embedding and completion usage/request IDs through the shared budget ledger')
   }
 
+  const failingCompletionWorkflowId = await createActiveWorkflow(`E2E OpenAI Completion Failure ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'completion-failure', type: 'openai_completion', position: { x: 300, y: 0 }, data: {
+        model: 'gpt-4o-mini', prompt: 'provider-error', maxTokens: 32, temperature: 0,
+      } },
+    ],
+    edges: [{ id: 'trigger-completion-failure', source: 'trigger', target: 'completion-failure' }],
+    variables: [],
+  })
+  const failingCompletionStart = await request(`/api/v1/workflows/${failingCompletionWorkflowId}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-completion-failure-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const failingCompletionId = failingCompletionStart?.data?.executionId
+  if (!failingCompletionId) throw new Error('Failing OpenAI completion node did not create an execution')
+  let failingCompletionStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${failingCompletionId}`)
+    failingCompletionStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(failingCompletionStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (failingCompletionStatus !== 'failed') throw new Error('OpenAI completion provider failure did not fail the workflow')
+  const { data: failingCompletionReservation, error: failingCompletionReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,reserved_tokens,provider')
+    .eq('org_id', localOrgId)
+    .eq('provider', 'local')
+    .like('run_id', `${failingCompletionId}:%`)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (failingCompletionReservationError || failingCompletionReservation?.status !== 'failed'
+    || failingCompletionReservation.actual_tokens !== null || Number(failingCompletionReservation.reserved_tokens) < 1) {
+    throw new Error('Failed OpenAI completion node did not retain its conservative reservation')
+  }
+
+  const failingRagWorkflowId = await createActiveWorkflow(`E2E RAG Node Failure ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'rag-failure', type: 'rag_query', position: { x: 300, y: 0 }, data: {
+        query: 'provider-error', topK: 5, minScore: 0, model: 'gpt-4o-mini',
+      } },
+    ],
+    edges: [{ id: 'trigger-rag-failure', source: 'trigger', target: 'rag-failure' }],
+    variables: [],
+  })
+  const failingRagStart = await request(`/api/v1/workflows/${failingRagWorkflowId}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-rag-failure-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const failingRagId = failingRagStart?.data?.executionId
+  if (!failingRagId) throw new Error('Failing RAG workflow node did not create an execution')
+  let failingRagStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${failingRagId}`)
+    failingRagStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(failingRagStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (failingRagStatus !== 'failed') throw new Error('RAG embedding provider failure did not fail the workflow')
+  const { data: failingRagReservation, error: failingRagReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,reserved_tokens,provider')
+    .eq('org_id', localOrgId)
+    .eq('provider', 'local')
+    .like('run_id', `${failingRagId}:%`)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (failingRagReservationError || failingRagReservation?.status !== 'failed'
+    || failingRagReservation.actual_tokens !== null || Number(failingRagReservation.reserved_tokens) < 1) {
+    throw new Error('Failed RAG workflow node did not retain its conservative reservation')
+  }
+
   const failingAiNodeWorkflowId = await createActiveWorkflow(`E2E AI Node Provider Failure ${Date.now()}`, {
     nodes: [
       { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
