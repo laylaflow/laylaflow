@@ -38,11 +38,13 @@ async function readBoundedJson(response: Response): Promise<Record<string, unkno
 export async function embedTextWithUsage(text: string, config: LLMConfig): Promise<{ embedding: number[]; usageTokens: number | null; providerRequestIds: string[] }> {
   const provider = config.provider
 
-  if (provider === 'openai') {
-    // Keep public-provider destinations fixed; a configurable URL would allow
-    // a caller to redirect an API key to an attacker-controlled host.
-    const url = 'https://api.openai.com/v1/embeddings'
-    assertSafeOutboundUrl(url)
+  if (provider === 'openai' || provider === 'local') {
+    // Public OpenAI destinations remain fixed. A custom URL is accepted only
+    // for the explicitly configured local provider and is still URL-pinned.
+    const url = provider === 'local'
+      ? `${String(config.baseUrl || '').replace(/\\/+$/, '')}/embeddings`
+      : 'https://api.openai.com/v1/embeddings'
+    assertSafeOutboundUrl(url, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
