@@ -13,6 +13,7 @@ import { resolveWorkflowTemplates } from './workflow-template'
 import { estimateWorkflowAiNodeBudget, extractAiUsageDetails, finalizeAiRunBudget, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
 import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { runWithSafeRetries } from './safe-node-retry'
+import { mergeWorkflowNodeOutput } from './workflow-context'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
 
 // Credential cache per execution to avoid re-decrypting the same credential
@@ -562,19 +563,6 @@ async function executeSubWorkflow(
   return { output: { childExecutionId: childId }, error: { message: 'Sub Workflow timed out', code: 'SUBWORKFLOW_TIMEOUT', retryable: true }, durationMs: Date.now() - start }
 }
 
-/**
- * Merge a node's public output into workflow context without allowing user
- * data to overwrite engine-owned routing metadata or the original trigger.
- */
-export function mergeWorkflowNodeOutput(
-  context: Record<string, unknown>,
-  nodeId: string,
-  output: Record<string, unknown>,
-): Record<string, unknown> {
-  const protectedKeys = new Set(['triggerData', ...Object.keys(context).filter(key => key.startsWith('__flowpilot_'))])
-  const publicOutput = Object.fromEntries(Object.entries(output).filter(([key]) => !protectedKeys.has(key)))
-  return { ...context, [nodeId]: output, ...publicOutput }
-}
 
 // Full workflow execution (topological)
 export async function runWorkflowExecution(
