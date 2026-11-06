@@ -701,10 +701,13 @@ const aiAgentExecutor: NodeExecutor = {
     let apiKey = ''
     const provider = String(node.data.provider || 'openai')
     const model = normalizeAiModelId(provider, String(modelValue || defaultAiModelId(provider)))
-    if (!(WORKFLOW_AI_PROVIDERS as readonly string[]).includes(provider)) return { output: {}, error: { message: 'Unsupported AI provider', code: 'UNSUPPORTED_AI_PROVIDER', retryable: false }, durationMs: 0 }
+    const localTestProvider = provider === 'local' && Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)
+    if (!(WORKFLOW_AI_PROVIDERS as readonly string[]).includes(provider) && !localTestProvider) return { output: {}, error: { message: 'Unsupported AI provider', code: 'UNSUPPORTED_AI_PROVIDER', retryable: false }, durationMs: 0 }
     // The model ID becomes part of the Gemini request path, so only plain model IDs are accepted.
     if (provider === 'gemini' && !/^[a-z0-9][a-z0-9._-]{0,79}$/.test(model)) return { output: {}, error: { message: 'Invalid Gemini model ID', code: 'INVALID_AI_MODEL', retryable: false }, durationMs: 0 }
-    const baseUrl = provider === 'anthropic' ? 'https://api.anthropic.com' : provider === 'gemini' ? 'https://generativelanguage.googleapis.com' : 'https://api.openai.com'
+    const baseUrl = localTestProvider
+      ? String(process.env.FLOWPILOT_LOCAL_AI_BASE_URL).replace(/\\/v1\\/?$/, '')
+      : provider === 'anthropic' ? 'https://api.anthropic.com' : provider === 'gemini' ? 'https://generativelanguage.googleapis.com' : 'https://api.openai.com'
 
     if (credentialVault) {
       const vault = credentialVault as Record<string, unknown>
@@ -749,7 +752,7 @@ const aiAgentExecutor: NodeExecutor = {
       // set it to an internal address, and the server would fetch it when
       // this node runs. Validate it the same way as the ai/agent/run route.
       try {
-        assertSafeOutboundUrl(provider === 'anthropic' ? `${baseUrl}/v1/messages` : provider === 'gemini' ? `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent` : `${baseUrl}/v1/chat/completions`)
+        assertSafeOutboundUrl(provider === 'anthropic' ? `${baseUrl}/v1/messages` : provider === 'gemini' ? `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent` : `${baseUrl}/v1/chat/completions`, { allowPrivate: localTestProvider, allowHttp: localTestProvider })
       } catch (err) {
         if (err instanceof UnsafeUrlError) {
           return {
