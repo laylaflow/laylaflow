@@ -149,6 +149,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 - Verified and corrected Anthropic Claude Sonnet 5.5 and Opus 5.5 cache-read rates against the official pricing page; catalog v4 and exact-cost regression assertions are now committed. This updates standard estimates, not invoice actuals.
 - Hardened the hard-restart E2E harness to terminate the full worker process tree (not just a package-script wrapper), start the replacement worker directly, and test process-tree traversal independently. The change is committed; runtime execution is still required to verify real process behavior.
+- Hardened invoice period validation against year zero and timezone offsets beyond ±14:00; added boundary tests. Added provider-native OpenAI/Anthropic export guidance and explicit limits for aggregate cost reports that lack request IDs.
 ### Latest Phase 1 implementation notes — 2026-11-06
 
 - Corrected invoice CSV regression fixtures so extended billing rows are separated by actual newline delimiters; added an empty-dimension-key regression and matching SQL-side validation.
