@@ -9,8 +9,12 @@ const source = fs.readFileSync(path.join(root, 'src/lib/ai-invoice-csv.ts'), 'ut
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText
 const sandbox = { exports: {} }
 vm.runInNewContext(compiled, sandbox, { filename: 'src/lib/ai-invoice-csv.ts' })
-const { parseAiInvoiceCsv } = sandbox.exports
+const { parseAiInvoiceCsv, AI_INVOICE_CSV_TEMPLATE } = sandbox.exports
 const header = 'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit\n'
+const templateResult = parseAiInvoiceCsv(AI_INVOICE_CSV_TEMPLATE)
+assert.equal(templateResult.errors.length, 0, 'normalized invoice template must parse')
+assert.equal(templateResult.lines[0].dimensions.cache, 'none')
+
 const valid = header + 'openai,inv_1,line_1,2026-10-01,2026-11-01,USD,12.340001,gpt-4o-mini,input_tokens,1000000,tokens\n'
 let parsed = parseAiInvoiceCsv(valid)
 assert.equal(parsed.errors.length, 0)
