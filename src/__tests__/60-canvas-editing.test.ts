@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { autoLayoutWorkflow, cloneCanvasSelection, instantiateCanvasClipboard, parseCanvasClipboard } from '../lib/canvas-editing'
+import { autoLayoutWorkflow, cloneCanvasSelection, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, MAX_CANVAS_HISTORY } from '../lib/canvas-editing'
 import type { WorkflowDefinition } from '../lib/types'
 
 const workflow = (): WorkflowDefinition => ({
@@ -15,6 +15,43 @@ const workflow = (): WorkflowDefinition => ({
 } as WorkflowDefinition)
 
 describe('canvas editing operations', () => {
+  test('complex undo and redo restore node data, positions, edges, and workflow metadata', () => {
+    const before = workflow()
+    const after = structuredClone(before)
+    after.name = 'edited workflow'
+    after.nodes[1].position = { x: 960, y: 640 }
+    after.nodes[1].data = { value: 42, nested: { enabled: true, labels: ['alpha', 'beta'] } }
+    after.nodes.push({ id: 'd', type: 'delay', position: { x: 900, y: 900 }, data: { seconds: 12 } } as WorkflowDefinition['nodes'][number])
+    after.edges.push({ id: 'cd', source: 'c', target: 'd', sourceHandle: 'success', data: { label: 'continue' } } as WorkflowDefinition['edges'][number])
+
+    const history = createCanvasHistory()
+    recordCanvasHistory(history, before)
+    const undone = takeCanvasUndo(history, after)
+    expect(undone).toEqual(before)
+    expect(history.undo).toHaveLength(0)
+    expect(history.redo).toHaveLength(1)
+
+    const redone = takeCanvasRedo(history, undone!)
+    expect(redone).toEqual(after)
+    expect(history.undo).toHaveLength(1)
+    expect(history.redo).toHaveLength(0)
+  })
+
+  test('new edits clear redo and history remains bounded', () => {
+    const history = createCanvasHistory()
+    const first = workflow()
+    for (let index = 0; index < MAX_CANVAS_HISTORY + 5; index += 1) {
+      const snapshot = structuredClone(first)
+      snapshot.nodes[0].data = { revision: index }
+      recordCanvasHistory(history, snapshot)
+    }
+    expect(history.undo).toHaveLength(MAX_CANVAS_HISTORY)
+    const current = structuredClone(first)
+    expect(takeCanvasUndo(history, current)).not.toBeNull()
+    recordCanvasHistory(history, first)
+    expect(history.redo).toHaveLength(0)
+  })
+
   test('auto layout places DAG layers in left-to-right order without changing graph identity', () => {
     const before = workflow()
     const result = autoLayoutWorkflow(before)
