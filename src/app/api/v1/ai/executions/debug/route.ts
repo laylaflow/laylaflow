@@ -1,7 +1,7 @@
 import { createHandlers, badRequest, forbidden, ok, rateLimited, serverError, serviceUnavailable, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { redactSensitive, sanitizeErrorMessage } from '@/lib/redaction'
-import { completeText, type LLMConfig } from '@/services/ai-orchestrator'
+import { buildServerAiConfig, completeText } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import crypto from 'node:crypto'
@@ -103,18 +103,12 @@ export const { POST } = createHandlers({
       return badRequest('Execution diagnostic context is invalid')
     }
 
-    const config: LLMConfig = {
-      provider: 'openai',
-      model: process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini',
-      apiKey,
-      temperature: 0.1,
-      maxTokens: 1800,
-    }
+    const config = buildServerAiConfig(apiKey, process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.1, maxTokens: 1800 })
     const budgetRunId = `execution-debug:${crypto.randomUUID()}`
     const reservedBudgetTokens = Math.min(327680, Math.ceil(serialized.length / 3) + 1800)
     let budgetFinalized = false
     try {
-      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'execution_diagnosis', provider: 'openai', model: process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini' })
+      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'execution_diagnosis', provider: config.provider, model: config.model })
       if (!reservation.allowed) return forbidden(`Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       const completion = await completeText({
         config,
