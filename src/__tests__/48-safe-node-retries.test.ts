@@ -1,5 +1,25 @@
 import { describe, expect, test } from 'bun:test'
 import { runWithSafeRetries } from '../services/safe-node-retry'
+import { findUnsafeWorkflowRetryNode } from '../services/execution-retry-policy'
+
+describe('safe full-workflow retry policy', () => {
+  test('blocks retry after a successful external action using the persisted success status', () => {
+    const completedAction = { node_type: 'gmail_send', status: 'success', input: {}, error: null }
+    expect(findUnsafeWorkflowRetryNode([completedAction])).toBe(completedAction)
+  })
+
+  test('allows completed pure nodes and safe HTTP reads but blocks HTTP mutations', () => {
+    expect(findUnsafeWorkflowRetryNode([{ node_type: 'formula', status: 'success' }])).toBeUndefined()
+    expect(findUnsafeWorkflowRetryNode([{ node_type: 'http_request', status: 'success', input: { method: 'GET' } }])).toBeUndefined()
+    const mutation = { node_type: 'http_request', status: 'success', input: { method: 'POST' } }
+    expect(findUnsafeWorkflowRetryNode([mutation])).toBe(mutation)
+  })
+
+  test('blocks retry when a prior node has an unknown provider outcome', () => {
+    const unknown = { node_type: 'gmail_send', status: 'error', error: { code: 'WORKER_CRASH_DURING_NODE', outcome: 'unknown' } }
+    expect(findUnsafeWorkflowRetryNode([unknown])).toBe(unknown)
+  })
+})
 
 describe('safe workflow node retry policy', () => {
   test('retries a retryable safe read and reports attempt count plus cumulative duration', async () => {
