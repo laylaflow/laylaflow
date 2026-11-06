@@ -81,6 +81,16 @@ describe('workflow AI node budget coverage', () => {
     expect(engine).toContain('await finalizeAiRunBudget(executionOrgId, aiReservationId, chargedTokens, budgetStatus, extractAiUsageDetails(result.output))')
   })
 
+  test('all workflow AI node types preserve local provider attribution and RAG usage details', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    const executors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+    expect(engine).toContain('localAiTestProvider')
+    expect(executors).toContain("provider: localBase ? 'local' : 'openai'")
+    expect(executors).toContain('usage: result.totalTokens')
+    expect(executors).toContain('providerRequestIds')
+    expect(executors).toContain('assertLoopbackHttpUrl(configuredLocalUrl)')
+  })
+
   test('workflow estimator covers agent, completion, and legacy knowledge-base nodes', () => {
     const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
     expect(budget).toContain("['ai_agent', 'openai_completion', 'rag_query']")
