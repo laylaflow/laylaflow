@@ -18,9 +18,11 @@ export function executionQueueFor(
 ): string {
   if (triggeredBy !== 'sub_workflow') return 'executions'
   const rawDepth = triggerData.__flowpilot_subflow_depth
-  const depth = Number.isSafeInteger(rawDepth) ? Number(rawDepth) : 1
-  const boundedDepth = Math.max(1, Math.min(SUBWORKFLOW_MAX_DEPTH, depth))
-  return SUBWORKFLOW_QUEUE_NAMES[boundedDepth - 1]
+  const depth = rawDepth === undefined ? 1 : rawDepth
+  if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || depth > SUBWORKFLOW_MAX_DEPTH) {
+    throw new Error('Invalid internal sub-workflow nesting depth')
+  }
+  return SUBWORKFLOW_QUEUE_NAMES[depth - 1]
 }
 
 
