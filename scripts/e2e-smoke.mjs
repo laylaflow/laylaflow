@@ -325,6 +325,87 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error('Workflow AI node bypassed shared budget enforcement or provider request attribution')
   }
 
+  const completionNodeWorkflowId = await createActiveWorkflow(`E2E OpenAI Completion Node ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'completion', type: 'openai_completion', position: { x: 300, y: 0 }, data: {
+        model: 'gpt-4o-mini', prompt: 'Verify the OpenAI completion workflow node budget.', maxTokens: 32, temperature: 0,
+      } },
+    ],
+    edges: [{ id: 'trigger-completion', source: 'trigger', target: 'completion' }],
+    variables: [],
+  })
+  const completionNodeStart = await request(`/api/v1/workflows/${completionNodeWorkflowId}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-completion-node-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const completionNodeExecutionId = completionNodeStart?.data?.executionId
+  if (!completionNodeExecutionId) throw new Error('OpenAI completion workflow node did not create an execution')
+  let completionNodeStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${completionNodeExecutionId}`)
+    completionNodeStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(completionNodeStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (completionNodeStatus !== 'completed') throw new Error(`OpenAI completion workflow node did not complete: ${completionNodeStatus}`)
+  const { data: completionNodeReservation, error: completionNodeReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,provider,provider_request_ids')
+    .eq('org_id', localOrgId)
+    .eq('provider', 'local')
+    .like('run_id', `${completionNodeExecutionId}:%`)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (completionNodeReservationError || completionNodeReservation?.status !== 'completed'
+    || Number(completionNodeReservation.actual_tokens) !== 15
+    || !completionNodeReservation.provider_request_ids?.some(id => String(id).startsWith('phase1-local-provider-'))) {
+    throw new Error('OpenAI completion workflow node did not use the shared local-provider budget ledger')
+  }
+
+  const ragNodeWorkflowId = await createActiveWorkflow(`E2E RAG Workflow Node ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'rag-node', type: 'rag_query', position: { x: 300, y: 0 }, data: {
+        query: 'A local fixture used to verify knowledge-base embedding budgets and provider request attribution.',
+        topK: 5,
+        minScore: 0,
+        model: 'gpt-4o-mini',
+      } },
+    ],
+    edges: [{ id: 'trigger-rag', source: 'trigger', target: 'rag-node' }],
+    variables: [],
+  })
+  const ragNodeStart = await request(`/api/v1/workflows/${ragNodeWorkflowId}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-rag-node-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const ragNodeExecutionId = ragNodeStart?.data?.executionId
+  if (!ragNodeExecutionId) throw new Error('RAG workflow node did not create an execution')
+  let ragNodeStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${ragNodeExecutionId}`)
+    ragNodeStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(ragNodeStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (ragNodeStatus !== 'completed') throw new Error(`RAG workflow node did not complete: ${ragNodeStatus}`)
+  const { data: ragNodeReservation, error: ragNodeReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,provider,embedding_tokens,provider_request_ids')
+    .eq('org_id', localOrgId)
+    .eq('provider', 'local')
+    .like('run_id', `${ragNodeExecutionId}:%`)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (ragNodeReservationError || ragNodeReservation?.status !== 'completed'
+    || Number(ragNodeReservation.actual_tokens) !== 25 || Number(ragNodeReservation.embedding_tokens) !== 10
+    || !Array.isArray(ragNodeReservation.provider_request_ids) || ragNodeReservation.provider_request_ids.length < 2) {
+    throw new Error('RAG workflow node did not reconcile embedding and completion usage/request IDs through the shared budget ledger')
+  }
+
   const failingAiNodeWorkflowId = await createActiveWorkflow(`E2E AI Node Provider Failure ${Date.now()}`, {
     nodes: [
       { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
