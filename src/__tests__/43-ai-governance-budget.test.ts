@@ -39,6 +39,20 @@ describe('AI governance token budget', () => {
     }
   })
 
+  test('ambiguous provider failures retain conservative reservations across completion routes', () => {
+    const routes = [
+      'src/app/api/v1/ai/rag/query/route.ts',
+      'src/app/api/v1/ai/workflows/generate/route.ts',
+      'src/app/api/v1/ai/workflows/explain/route.ts',
+      'src/app/api/v1/ai/executions/debug/route.ts',
+    ]
+    for (const relativePath of routes) {
+      const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
+      expect(source).toContain("finalizeAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, 'failed')")
+      expect(source).not.toContain("finalizeAiRunBudget(ctx.orgId, budgetRunId, 0, 'failed')")
+    }
+  })
+
   test('budget reservation identifiers support non-agent AI routes', () => {
     const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0039_ai_usage_budgets.sql'), 'utf8')
     expect(migration).toContain('run_id text primary key,')
