@@ -187,3 +187,11 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Source: https://platform.claude.com/docs/en/about-claude/pricing.
 - **Changed files:** `src/services/ai-pricing.ts`, `src/__tests__/45-ai-cost-accounting.test.ts`, `docs/AI_PRICING_CATALOG.md`.
 - **Verification:** code and regression assertions committed; not executed in this session. This corrects standard cache-read estimates only; provider invoice reconciliation still requires sanitized real invoice exports.
+### Phase 1 continuation — invoice SQL regression and shutdown failure handling (2026-11-06)
+
+- Added a disposable PostgreSQL regression case proving the invoice import RPC rejects empty provider-dimension keys; this exercises the SQL guard rather than only asserting its source text.
+- Updated the invoice reconciliation guide to document all extended normalized columns (`billing_category`, `region`, `tier`, `rate_type`, `description`, and bounded `dimensions`) and explicitly prohibit guessing when a provider line combines multiple request IDs.
+- Hardened worker shutdown failure handling: if queue/Redis closure fails, the worker logs the failure and exits nonzero instead of remaining alive with a rejected shutdown promise.
+- **Changed files:** `supabase/tests/0043_ai_provider_invoice_reconciliation.sql`, `docs/AI_INVOICE_RECONCILIATION.md`, `src/worker.ts`.
+- **Commits:** `20aacc8`, `c852ca7`, `7dfde5f`.
+- **Verification:** test and implementation changes are committed but not executed in this session. No CI checks were run or reviewed.
