@@ -193,7 +193,7 @@ export function parseAiInvoiceCsv(text: string): AiInvoiceParseResult {
             rowErrors.push('dimensions must be a JSON object')
           } else {
             const entries = Object.entries(parsedDimensions as Record<string, unknown>)
-            if (entries.length > 30 || entries.some(([key, value]) => !key || key.length > 80 || !(value === null || typeof value === 'string' && value.length <= 300 || typeof value === 'number' && Number.isFinite(value) || typeof value === 'boolean'))) {
+            if (entries.length > 30 || entries.some(([key, value]) => !key.trim() || key.length > 80 || !(value === null || typeof value === 'string' && value.length <= 300 || typeof value === 'number' && Number.isFinite(value) || typeof value === 'boolean'))) {
               rowErrors.push('dimensions must contain at most 30 bounded primitive values')
             } else {
               dimensions = Object.fromEntries(entries) as Record<string, string | number | boolean | null>
