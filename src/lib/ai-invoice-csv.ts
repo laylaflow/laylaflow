@@ -126,7 +126,7 @@ function normalizePeriod(raw: string): string | null {
     ? { year: Number(dateOnly[1]), month: Number(dateOnly[2]), day: Number(dateOnly[3]), hour: 0, minute: 0, second: 0, millis: 0 }
     : { year: Number(timestamp![1]), month: Number(timestamp![2]), day: Number(timestamp![3]), hour: Number(timestamp![4]), minute: Number(timestamp![5]), second: Number(timestamp![6]), millis: Number((timestamp![7] || '').padEnd(3, '0')) }
 
-  if (parts.month < 1 || parts.month > 12 || parts.day < 1 || parts.day > 31 || parts.hour > 23 || parts.minute > 59 || parts.second > 59) return null
+  if (parts.year < 1 || parts.month < 1 || parts.month > 12 || parts.day < 1 || parts.day > 31 || parts.hour > 23 || parts.minute > 59 || parts.second > 59) return null
   // Validate the wall-clock calendar fields before applying a timezone offset.
   const wallClock = new Date(0)
   wallClock.setUTCFullYear(parts.year, parts.month - 1, parts.day)
@@ -136,7 +136,7 @@ function normalizePeriod(raw: string): string | null {
   if (timestamp && timestamp[8] !== 'Z') {
     const offsetHour = Number(timestamp[8].slice(1, 3))
     const offsetMinute = Number(timestamp[8].slice(4, 6))
-    if (offsetHour > 23 || offsetMinute > 59) return null
+    if (offsetHour > 14 || offsetMinute > 59 || (offsetHour === 14 && offsetMinute !== 0)) return null
   }
   const date = new Date(dateOnly ? `${value}T00:00:00.000Z` : value)
   if (!Number.isFinite(date.getTime())) return null
