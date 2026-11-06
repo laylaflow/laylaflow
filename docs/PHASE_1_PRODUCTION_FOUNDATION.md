@@ -77,6 +77,7 @@ These changes still require execution of the Bun, lint/typecheck/build, disposab
 ### Additional Phase 1 implementation work — 2026-11-06
 
 - Canvas clipboard creation now caps the selected nodes before selecting edges, preventing a selection larger than 100 nodes from retaining edges to nodes omitted by the clipboard limit. The bounded clipboard builder is shared and has a regression test for dangling-edge prevention.
+- Dashboard New Workflow now creates a persisted workflow in the selected/first project before opening Canvas. Previously it only opened an empty draft with no selected workflow ID, so save and run could not work. The store creation path has a regression test for selected ID, empty clean draft, and API persistence.
 - Replay confirmation is enforced by the execution service itself, not only by the HTTP route. A caller cannot invoke the replay service without explicitly passing `confirmSideEffects: true`; the runtime smoke now checks that unconfirmed replay is rejected and confirmed replay creates a distinct completed run.
 - Nested cancellation is idempotent and can repair a partially cancelled tree: repeated cancellation reopens already-cancelled parent/child records to find still-active descendants, including children that were already marked cancelled. Runtime E2E repeats parent cancellation.
 - RAG runtime assertions now require both embedding and completion provider request IDs.
