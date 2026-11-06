@@ -22,3 +22,29 @@ export function executionQueueFor(
   const boundedDepth = Math.max(1, Math.min(SUBWORKFLOW_MAX_DEPTH, depth))
   return SUBWORKFLOW_QUEUE_NAMES[boundedDepth - 1]
 }
+
+
+/**
+ * The nesting marker is an internal execution-control field, never caller
+ * input. External triggers cannot choose their own depth. Child executions
+ * must carry a valid depth; legacy child payloads without one start at depth 1
+ * so recovery cannot accidentally reset the nesting guard to zero.
+ */
+export function normalizeExecutionTriggerData(
+  triggeredBy: string,
+  triggerData: Record<string, unknown>,
+): Record<string, unknown> {
+  const normalized = { ...triggerData }
+  if (triggeredBy !== 'sub_workflow') {
+    delete normalized.__flowpilot_subflow_depth
+    return normalized
+  }
+
+  const rawDepth = normalized.__flowpilot_subflow_depth
+  const depth = rawDepth === undefined ? 1 : rawDepth
+  if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || depth > SUBWORKFLOW_MAX_DEPTH) {
+    throw new Error('Invalid internal sub-workflow nesting depth')
+  }
+  normalized.__flowpilot_subflow_depth = depth
+  return normalized
+}
