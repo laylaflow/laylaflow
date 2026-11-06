@@ -71,6 +71,32 @@ begin
   begin
     perform public.import_ai_provider_invoice_lines(v_org, null, jsonb_build_array(
       jsonb_build_object(
+        'provider','openai','invoice_id',E'invoice\\nforged','line_item_id','line-control',
+        'period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z',
+        'currency','USD','amount_microusd','100'
+      )
+    ));
+    raise exception 'invoice identity containing a control character was accepted';
+  exception when others then
+    if sqlerrm <> 'invalid invoice line' then raise; end if;
+  end;
+
+  begin
+    perform public.import_ai_provider_invoice_lines(v_org, null, jsonb_build_array(
+      jsonb_build_object(
+        'provider','openai','invoice_id','invoice-control','line_item_id',E'line\\tforged',
+        'period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z',
+        'currency','USD','amount_microusd','100'
+      )
+    ));
+    raise exception 'line item identity containing a control character was accepted';
+  exception when others then
+    if sqlerrm <> 'invalid invoice line' then raise; end if;
+  end;
+
+  begin
+    perform public.import_ai_provider_invoice_lines(v_org, null, jsonb_build_array(
+      jsonb_build_object(
         'provider','openai','invoice_id','invoice-invalid-dimension','line_item_id','empty-key',
         'period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z',
         'currency','USD','amount_microusd','100','dimensions',jsonb_build_object('', 1)
