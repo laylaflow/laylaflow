@@ -1,4 +1,4 @@
-import { assertSafeOutboundUrl } from '@/lib/url-safety'
+import { assertLoopbackHttpUrl, assertSafeOutboundUrl } from '@/lib/url-safety'
 
 /** Validate and normalize a connector base URL before it is persisted. */
 export function validateCustomConnectorBaseUrl(value: string): string {
@@ -18,10 +18,20 @@ export function resolveCustomConnectorTarget(
   baseUrlValue: string,
   operationPathValue: string,
   input: Record<string, unknown> = {},
+  options: { localAiBaseUrl?: string } = {},
 ): string {
   const baseUrl = new URL(baseUrlValue)
   if (baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash) {
     throw new Error('Connector base URL must not contain credentials, query parameters, or fragments')
+  }
+  let localAiBase: URL | null = null
+  if (options.localAiBaseUrl) {
+    localAiBase = assertLoopbackHttpUrl(options.localAiBaseUrl)
+    const localPath = localAiBase.pathname.replace(/\/+$/, '') || '/'
+    const basePath = baseUrl.pathname.replace(/\/+$/, '') || '/'
+    if (baseUrl.origin !== localAiBase.origin || (basePath !== localPath && !basePath.startsWith(`${localPath}/`))) {
+      throw new Error('Local AI connector base must remain within the explicitly configured loopback AI endpoint')
+    }
   }
 
   let operationPath = operationPathValue.trim()
@@ -40,7 +50,14 @@ export function resolveCustomConnectorTarget(
 
   const resolved = new URL(operationPath, baseUrl)
   if (resolved.origin !== baseUrl.origin) throw new Error('Connector operation cannot change the configured origin')
-  assertSafeOutboundUrl(resolved.toString())
+  if (localAiBase) {
+    const localPath = localAiBase.pathname.replace(/\/+$/, '') || '/'
+    if (resolved.origin !== localAiBase.origin || (resolved.pathname !== localPath && !resolved.pathname.startsWith(`${localPath}/`))) {
+      throw new Error('Local AI connector operation escaped the configured loopback AI endpoint')
+    }
+  } else {
+    assertSafeOutboundUrl(resolved.toString())
+  }
   return resolved.toString()
 }
 
