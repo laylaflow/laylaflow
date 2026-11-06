@@ -24,7 +24,7 @@ import { useAppStore } from '@/lib/store'
 import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types'
 import { resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
-import { autoLayoutWorkflow, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
+import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
 import { NodePalette } from './node-palette'
@@ -548,15 +548,7 @@ function CanvasArea() {
     const selectedIds = nodes.filter(node => node.selected).map(node => node.id)
     if (!selectedIds.length) return
     const definition = useAppStore.getState().workflowDefinition
-    // Enforce the clipboard node limit before selecting edges. Filtering edges
-    // against the full UI selection could otherwise leave dangling endpoints
-    // when more than 100 nodes are selected, producing an invalid clipboard.
-    const selectedNodes = definition.nodes.filter(node => selectedIds.includes(node.id)).slice(0, 100)
-    const copiedIds = new Set(selectedNodes.map(node => node.id))
-    clipboard.current = {
-      nodes: structuredClone(selectedNodes),
-      edges: structuredClone(definition.edges.filter(edge => copiedIds.has(edge.source) && copiedIds.has(edge.target))).slice(0, 500),
-    }
+    clipboard.current = createCanvasClipboard(definition, selectedIds)
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(JSON.stringify(clipboard.current)).catch(() => {
         // The in-memory clipboard remains available when browser permissions deny access.
