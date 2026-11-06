@@ -731,6 +731,67 @@ try {
     })
     return id
   }
+
+  const branchWorkflowId = await createActiveWorkflow(`E2E Branch Checkpoint ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'condition', type: 'condition', position: { x: 300, y: 0 }, data: { condition: 'true' } },
+      { id: 'selected', type: 'formula', position: { x: 600, y: -100 }, data: { expression: '1 + 1' } },
+      { id: 'not-selected', type: 'formula', position: { x: 600, y: 100 }, data: { expression: '(' } },
+    ],
+    edges: [
+      { id: 'trigger-condition', source: 'trigger', target: 'condition' },
+      { id: 'condition-true', source: 'condition', target: 'selected', sourceHandle: 'true' },
+      { id: 'condition-false', source: 'condition', target: 'not-selected', sourceHandle: 'false' },
+    ],
+    variables: [],
+  })
+  const branchStart = await request(`/api/v1/workflows/${branchWorkflowId}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-branch-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const branchExecutionId = branchStart?.data?.executionId
+  if (!branchExecutionId) throw new Error('Branch checkpoint workflow did not create an execution')
+  let branchStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${branchExecutionId}`)
+    branchStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(branchStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (branchStatus !== 'completed') throw new Error(`Branch checkpoint workflow did not complete: ${branchStatus}`)
+  const branchLogs = await request(`/api/v1/executions/${branchExecutionId}/logs?limit=200`)
+  const branchRows = branchLogs?.data || []
+  const conditionRow = branchRows.find(row => row.node_id === 'condition')
+  const selectedRow = branchRows.find(row => row.node_id === 'selected')
+  const skippedRow = branchRows.find(row => row.node_id === 'not-selected')
+  if (conditionRow?.status !== 'success' || conditionRow.output?.branch !== 'true'
+    || selectedRow?.status !== 'success' || skippedRow?.status !== 'skipped'
+    || skippedRow.error?.code !== 'BRANCH_NOT_SELECTED') {
+    throw new Error('Branch decision, selected node output, or skipped-node reason was not persisted consistently')
+  }
+
+  const replayWithoutConfirmation = await request(`/api/v1/executions/${branchExecutionId}/replay`, {
+    method: 'POST',
+    expectedStatus: 400,
+    body: JSON.stringify({}),
+  })
+  if (replayWithoutConfirmation?.success !== false) throw new Error('Replay started without explicit side-effect acknowledgement')
+  const replayWithConfirmation = await request(`/api/v1/executions/${branchExecutionId}/replay`, {
+    method: 'POST',
+    body: JSON.stringify({ confirmSideEffects: true }),
+  })
+  const replayExecutionId = replayWithConfirmation?.data?.executionId
+  if (!replayExecutionId || replayExecutionId === branchExecutionId) throw new Error('Confirmed replay did not create a distinct execution')
+  let replayStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${replayExecutionId}`)
+    replayStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(replayStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (replayStatus !== 'completed') throw new Error(`Confirmed safe-fixture replay did not complete: ${replayStatus}`)
   const triggerOnly = () => ({
     nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} }],
     edges: [],
