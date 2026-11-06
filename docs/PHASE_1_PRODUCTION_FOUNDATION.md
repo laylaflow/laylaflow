@@ -89,6 +89,10 @@ These changes still require execution of the Bun, lint/typecheck/build, disposab
 
 These are implementation and test additions, not test-pass claims. The local runtime, browser, full test suite, lint/typecheck/build, and disposable database checks must execute successfully before their respective requirements are marked passed.
 
+- **Invoice parser regression correction (2026-11-06):** corrected extended billing-dimension fixtures to use actual CSV row delimiters; the prior fixtures encoded literal backslash-n text and therefore did not exercise the intended separate invoice rows. Added a regression for empty dimension keys and aligned the SQL import validator to reject empty keys too. Commits: `b6a9cbd`, `0dae61a`, `87a944e`, `92d68ad`.
+- **Worker shutdown ownership (2026-11-06):** removed duplicate signal-handler registration between the worker entrypoint and queue manager. The worker entrypoint now owns graceful shutdown, stops the stuck-execution cleanup timer, closes the queue manager once, and memoizes the shutdown promise so repeated SIGTERM/SIGINT cannot race multiple close operations. Commit: `bc1beef`.
+
+
 ## Invoice reconciliation coverage and remaining verification
 
 The invoice SQL coverage includes idempotent duplicate import, signed credit adjustments, exact request matching, missing request IDs, and deliberately ambiguous request IDs. Ambiguous matches remain unallocated; reconciliation must never guess a run.
