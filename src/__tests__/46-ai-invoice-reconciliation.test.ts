@@ -16,21 +16,21 @@ describe('provider invoice reconciliation', () => {
 
   test('rejects calendar year zero and out-of-range ISO timezone offsets before database import', () => {
     const yearZero = parseAiInvoiceCsv(
-      header + 'openai,inv_bad_year,line_1,0000-01-01,0000-02-01,USD,1.00,model,usage,1,tokens\\n',
+      header + 'openai,inv_bad_year,line_1,0000-01-01,0000-02-01,USD,1.00,model,usage,1,tokens\n',
     )
     expect(yearZero.lines).toEqual([])
     expect(yearZero.errors.join(' ')).toContain('period_start/period_end must be valid')
 
     const offsetPastMaximum = parseAiInvoiceCsv(
-      'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd\\n' +
-      'openai,inv_bad_offset,line_1,2026-10-01T00:00:00+14:01,2026-11-01T00:00:00+14:01,USD,1.00\\n',
+      'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd\n' +
+      'openai,inv_bad_offset,line_1,2026-10-01T00:00:00+14:01,2026-11-01T00:00:00+14:01,USD,1.00\n',
     )
     expect(offsetPastMaximum.lines).toEqual([])
     expect(offsetPastMaximum.errors.join(' ')).toContain('period_start/period_end must be valid')
 
     const maximumOffset = parseAiInvoiceCsv(
-      'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd\\n' +
-      'openai,inv_valid_offset,line_1,2026-10-01T00:00:00+14:00,2026-11-01T00:00:00+14:00,USD,1.00\\n',
+      'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd\n' +
+      'openai,inv_valid_offset,line_1,2026-10-01T00:00:00+14:00,2026-11-01T00:00:00+14:00,USD,1.00\n',
     )
     expect(maximumOffset.errors).toEqual([])
     expect(maximumOffset.lines).toHaveLength(1)
