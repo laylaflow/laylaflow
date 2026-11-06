@@ -31,10 +31,13 @@ export function collectProcessDescendants(rootPid, processTable) {
 }
 
 function processIsAlive(pid) {
-  try { process.kill(pid, 0); return true }
-  catch (error) {
-    if (error?.code === 'EPERM') return true
-    if (error?.code === 'ESRCH') return false
+  try {
+    const state = execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).trim()
+    // A killed orphan can remain briefly as a zombie until its parent reaps it.
+    // Zombies no longer execute work and must not make shutdown appear hung.
+    return Boolean(state) && !/^[ZX]/.test(state)
+  } catch (error) {
+    if (error?.status === 1) return false
     throw error
   }
 }
