@@ -69,6 +69,7 @@ Implemented directly on `main`:
 - Preserved provider request IDs from response IDs and `x-request-id` headers for managed OpenAI completion and embedding integrations.
 - Corrected integration API error mapping so budget denial returns 403 and budget-service unavailability returns 503.
 - Added controlled local health-alert delivery/recovery tests to the runtime-integration job.
+- Expanded the authenticated Playwright browser E2E to create a workflow in the dashboard, add nodes through the palette, exercise clipboard and undo/redo, auto-layout, save, reload, and verify persisted graph restoration.
 - The local instrumented provider receiver now checks the durable budget ledger at request arrival, proving reservation-before-outbound ordering for every exercised AI request.
 - Expanded invoice parser and SQL fixtures to cover refund, adjustment, and discount categories and their contribution to unallocated actual invoice totals.
 
