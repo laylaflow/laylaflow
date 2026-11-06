@@ -228,4 +228,4 @@ export function parseAiInvoiceCsv(text: string): AiInvoiceParseResult {
   return { lines, errors: [] }
 }
 
-export const AI_INVOICE_CSV_TEMPLATE = 'provider,invoice_id,line_item_id,request_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit,billing_category,region,tier,rate_type,description,dimensions\nopenai,inv_example,line_001,req_example,2026-10-01,2026-11-01,USD,12.340000,gpt-4o-mini,input_tokens,1000000,tokens,usage,us-east-1,batch,negotiated,Example metered usage,"{\"cache\":\"none\"}"\n'
+export const AI_INVOICE_CSV_TEMPLATE = 'provider,invoice_id,line_item_id,request_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit,billing_category,region,tier,rate_type,description,dimensions\nopenai,inv_example,line_001,req_example,2026-10-01,2026-11-01,USD,12.340000,gpt-4o-mini,input_tokens,1000000,tokens,usage,us-east-1,batch,negotiated,Example metered usage,"{""cache"":""none""}"\n'
