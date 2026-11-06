@@ -14,8 +14,13 @@ const shutdown = (): Promise<void> => {
   if (!shutdownPromise) {
     shutdownPromise = (async () => {
       stopStuckExecutionCleanup()
-      await closeQueueManager()
-      process.exit(0)
+      try {
+        await closeQueueManager()
+        process.exit(0)
+      } catch (error) {
+        logger.error({ error }, 'Worker graceful shutdown failed')
+        process.exit(1)
+      }
     })()
   }
   return shutdownPromise
