@@ -492,6 +492,23 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     if (response?.success !== false) throw new Error(`AI budget exhaustion did not deny ${route}`)
   }
   if (fakeLlmCalls !== callsBeforeDeniedRun) throw new Error('An AI route called the provider after budget exhaustion')
+  const deniedCustomStart = await request(`/api/v1/workflows/${customAiWorkflowId}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-custom-ai-denied-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const deniedCustomExecutionId = deniedCustomStart?.data?.executionId
+  if (!deniedCustomExecutionId) throw new Error('Budget-denied custom connector AI workflow did not create an execution')
+  let deniedCustomStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${deniedCustomExecutionId}`)
+    deniedCustomStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(deniedCustomStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (deniedCustomStatus !== 'failed' || fakeLlmCalls !== callsBeforeDeniedRun) {
+    throw new Error('Custom connector AI path bypassed organization budget exhaustion')
+  }
 }
 
 function waitFor(predicate, timeoutMs, description) {
