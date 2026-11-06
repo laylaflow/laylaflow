@@ -465,6 +465,46 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error('Custom connector AI path bypassed shared budget reservation, usage finalization, or request attribution')
   }
 
+  const failingCustomAiWorkflowId = await createActiveWorkflow(`E2E Custom Connector AI Failure ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'custom-ai-failure', type: 'custom_connector', position: { x: 300, y: 0 }, data: {
+        connectorId: customConnectorId,
+        operation: 'chat_completion',
+        input: { model: 'phase1-instrumented-model', messages: [{ role: 'user', content: 'provider-error' }], max_tokens: 32 },
+      } },
+    ],
+    edges: [{ id: 'trigger-custom-ai-failure', source: 'trigger', target: 'custom-ai-failure' }],
+    variables: [],
+  })
+  const failingCustomStart = await request(`/api/v1/workflows/${failingCustomAiWorkflowId}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-custom-ai-failure-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const failingCustomExecutionId = failingCustomStart?.data?.executionId
+  if (!failingCustomExecutionId) throw new Error('Failing custom connector AI workflow did not create an execution')
+  let failingCustomStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${failingCustomExecutionId}`)
+    failingCustomStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(failingCustomStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (failingCustomStatus !== 'failed') throw new Error(`Custom connector AI provider failure did not fail the workflow: ${failingCustomStatus}`)
+  const { data: failingCustomReservation, error: failingCustomReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,reserved_tokens,provider')
+    .eq('org_id', localOrgId)
+    .eq('provider', 'local')
+    .like('run_id', 'custom-connector-ai:%')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (failingCustomReservationError || failingCustomReservation?.status !== 'failed'
+    || failingCustomReservation.actual_tokens !== null || Number(failingCustomReservation.reserved_tokens) < 1) {
+    throw new Error('Custom connector AI failure did not retain its conservative budget reservation')
+  }
+
   // Provider errors must not release a reservation: the provider may have
   // accepted and billed the request before the application received the error.
   const ragFailure = await request('/api/v1/ai/rag/query', {
