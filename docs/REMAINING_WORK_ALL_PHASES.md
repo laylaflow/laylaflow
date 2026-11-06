@@ -31,6 +31,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - [x] Versioned standard-rate pricing catalogue and integer micro-USD arithmetic.
 - [x] Shared AI budget reservation/finalization paths and source inventory.
 - [x] Local instrumented E2E scenarios authored for RAG embeddings/completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, managed OpenAI completion/embedding integrations, and custom-connector AI execution, including failure retention and budget-denial/no-outbound assertions. Runtime execution remains pending.
+- [x] Authenticated Playwright canvas browser scenario authored for dashboard workflow creation, palette node insertion, multi-selection clipboard, undo/redo, auto-layout, save, reload, and graph restoration. Runtime execution remains pending.
 - [x] Provider request-ID attribution and request-level invoice matching.
 - [x] Invoice duplicate-import, credit adjustment, missing-ID, and ambiguous-ID SQL coverage.
 - [x] Main CI quality job on 2026-11-05, run #120.
