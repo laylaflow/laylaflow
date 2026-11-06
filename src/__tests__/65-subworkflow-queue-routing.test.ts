@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { executionQueueFor, SUBWORKFLOW_MAX_DEPTH, SUBWORKFLOW_QUEUE_NAMES } from '@/services/execution-queue-routing'
+import { executionQueueFor, normalizeExecutionTriggerData, SUBWORKFLOW_MAX_DEPTH, SUBWORKFLOW_QUEUE_NAMES } from '@/services/execution-queue-routing'
 
 const root = process.cwd()
 
@@ -24,6 +24,7 @@ describe('depth-isolated sub-workflow queues', () => {
   test('execution enqueue and both recovery scans preserve the child queue lane', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     const worker = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
+    expect(engine).toContain("normalizeExecutionTriggerData(params.triggeredBy, validatedTriggerData)")
     expect(engine).toContain("enqueue(executionQueueFor(params.triggeredBy, safeTriggerData)")
     expect(worker).toContain('for (const queueName of SUBWORKFLOW_QUEUE_NAMES)')
     expect(worker).toContain('executionQueueFor(triggeredBy, triggerData)')
@@ -37,4 +38,32 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(engine).toContain('const depthRaw = context.__flowpilot_subflow_depth')
   })
 
+})
+
+
+describe('sub-workflow depth trust boundary', () => {
+  test('external triggers cannot forge or reset the internal nesting marker', () => {
+    for (const triggeredBy of ['manual', 'webhook', 'schedule', 'api']) {
+      const normalized = normalizeExecutionTriggerData(triggeredBy, {
+        payload: 'kept',
+        __flowpilot_subflow_depth: -1,
+      })
+      expect(normalized).toEqual({ payload: 'kept' })
+    }
+  })
+
+  test('internal child executions preserve only valid positive bounded depths', () => {
+    expect(normalizeExecutionTriggerData('sub_workflow', {}).__flowpilot_subflow_depth).toBe(1)
+    expect(normalizeExecutionTriggerData('sub_workflow', { __flowpilot_subflow_depth: 1 }).__flowpilot_subflow_depth).toBe(1)
+    expect(normalizeExecutionTriggerData('sub_workflow', { __flowpilot_subflow_depth: 2 }).__flowpilot_subflow_depth).toBe(2)
+    expect(normalizeExecutionTriggerData('sub_workflow', { __flowpilot_subflow_depth: 3 }).__flowpilot_subflow_depth).toBe(3)
+  })
+
+  test('invalid internal depth cannot bypass the maximum nesting guard', () => {
+    for (const depth of [-1, 0, 1.5, 4, Number.MAX_SAFE_INTEGER + 1, '2']) {
+      expect(() => normalizeExecutionTriggerData('sub_workflow', {
+        __flowpilot_subflow_depth: depth,
+      })).toThrow('Invalid internal sub-workflow nesting depth')
+    }
+  })
 })
