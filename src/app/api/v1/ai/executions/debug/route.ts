@@ -111,9 +111,10 @@ export const { POST } = createHandlers({
       maxTokens: 1800,
     }
     const budgetRunId = `execution-debug:${crypto.randomUUID()}`
+    const reservedBudgetTokens = Math.min(327680, Math.ceil(serialized.length / 3) + 1800)
     let budgetFinalized = false
     try {
-      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, Math.min(327680, Math.ceil(serialized.length / 3) + 1800), { operation: 'execution_diagnosis', provider: 'openai', model: process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini' })
+      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'execution_diagnosis', provider: 'openai', model: process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini' })
       if (!reservation.allowed) return forbidden(`Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       const completion = await completeText({
         config,
@@ -126,7 +127,7 @@ export const { POST } = createHandlers({
       if (!diagnosis) return serverError('The diagnostic model returned an invalid response. Please try again.')
       return ok({ executionId, diagnosis, applied: false, executionChanged: false })
     } catch {
-      if (!budgetFinalized) { try { await finalizeAiRunBudget(ctx.orgId, budgetRunId, 0, 'failed') } catch { /* retain reservation if finalization is ambiguous */ } }
+      if (!budgetFinalized) { try { await finalizeAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, 'failed') } catch { /* retain reservation if finalization is ambiguous */ } }
       return serverError('Could not diagnose this execution. Please try again later.')
     }
   },
