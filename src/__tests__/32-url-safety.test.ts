@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { assertSafeOutboundUrl, assertSafeOutboundUrlResolved, isPrivateAddress } from '@/lib/url-safety'
+import { assertLoopbackHttpUrl, assertSafeOutboundUrl, assertSafeOutboundUrlResolved, isPrivateAddress } from '@/lib/url-safety'
 
 describe('outbound URL safety', () => {
   it('rejects loopback, private, link-local, and reserved IP ranges', () => {
@@ -22,6 +22,18 @@ describe('outbound URL safety', () => {
     expect(() => assertSafeOutboundUrl('https://user:pass@example.com/')).toThrow(/embedded credentials/i)
     expect(() => assertSafeOutboundUrl('http://example.com/')).toThrow(/https/i)
     expect(assertSafeOutboundUrl('http://example.com/', { allowHttp: true }).hostname).toBe('example.com')
+  })
+
+  it('allows local AI endpoints only on explicit HTTP loopback', () => {
+    expect(assertLoopbackHttpUrl('http://127.0.0.1:4010/v1').pathname).toBe('/v1')
+    expect(assertLoopbackHttpUrl('http://localhost:11434/api').hostname).toBe('localhost')
+    for (const url of [
+      'http://10.0.0.5:4010/v1',
+      'http://192.168.1.20:4010/v1',
+      'https://api.example.com/v1',
+      'http://127.0.0.1:4010/v1?token=secret',
+      'http://user:pass@127.0.0.1:4010/v1',
+    ]) expect(() => assertLoopbackHttpUrl(url)).toThrow()
   })
 
   it('allows normal public HTTPS URLs', () => {
