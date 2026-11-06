@@ -126,7 +126,7 @@ export function assertSafeOutboundUrl(rawUrl: string, opts?: { allowHttp?: boole
 
   if (url.username || url.password) throw new UnsafeUrlError('URLs containing embedded credentials are not allowed')
 
-  const hostname = url.hostname.toLowerCase().replace(/\.$/, '')
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
 
   if (BLOCKED_EXACT_IPS.has(hostname)) {
     throw new UnsafeUrlError('Requests to internal metadata endpoints are not allowed')
