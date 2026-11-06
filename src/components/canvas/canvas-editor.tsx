@@ -23,6 +23,7 @@ import '@xyflow/react/dist/style.css'
 import { useAppStore } from '@/lib/store'
 import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types'
 import { resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
+import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, instantiateCanvasClipboard, MAX_CANVAS_HISTORY, parseCanvasClipboard, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
@@ -223,8 +224,18 @@ function TopBar() {
   // Unsaved edits must reach the server before the server decides whether the
   // workflow is valid, active or runnable. A failed save aborts the action and
   // has already told the user why.
+  const revalidatedWorkflows = useRef(new Set<string>())
   const ensureSaved = useCallback(async () => {
-    if (!useAppStore.getState().isDirty) return true
+    const state = useAppStore.getState()
+    const id = state.selectedWorkflowId
+    const workflow = state.workflows.find((item) => item.id === id)
+    const needsSave = needsSaveBeforeRun({
+      isDirty: state.isDirty,
+      workflow,
+      revalidated: id ? revalidatedWorkflows.current.has(id) : true,
+    })
+    if (!needsSave) return true
+    if (id) revalidatedWorkflows.current.add(id)
     return saveWorkflow()
   }, [saveWorkflow])
 
@@ -246,14 +257,14 @@ function TopBar() {
       return
     }
     if (!(await ensureSaved())) return
-    const workflow = useAppStore.getState().workflows.find((item) => item.id === selectedWorkflowId)
-    if (workflow && !workflow.isValid) {
+    const blocker = runBlocker(useAppStore.getState().workflows.find((item) => item.id === selectedWorkflowId))
+    if (blocker === 'invalid') {
       toast.error('This workflow has configuration errors', {
         description: 'Connect every node to a trigger and complete required settings, then run it again.',
       })
       return
     }
-    if (workflow && !workflow.isActive) {
+    if (blocker === 'inactive') {
       toast.error('Activate this workflow to run it', {
         description: 'Only active workflows can run.',
         action: { label: 'Activate', onClick: () => { void handleActiveChange(true) } },

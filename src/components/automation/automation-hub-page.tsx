@@ -123,11 +123,23 @@ export default function AutomationHubPage() {
     if (res.success) { setConnectorDialog(false); setConnector({ name:'',key:'',description:'',baseUrl:'',authType:'none',operationKey:'get',operationName:'Request',method:'GET',path:'/' }); await load() }
   }
 
-  const install = async (templateId: string) => {
+  const install = async (template: PlatformTemplate) => {
     const projectId = selectedProjectId
     if (!projectId) return
-    await api.post(`/api/v1/templates/${templateId}/install?projectId=${encodeURIComponent(projectId)}`, { name: 'Installed workflow' })
-    await load()
+    try {
+      const res = await api.post(`/api/v1/templates/${template.id}/install?projectId=${encodeURIComponent(projectId)}`, { name: template.name })
+      if (!res.success) {
+        toast.error('Could not install the template', { description: res.error })
+        return
+      }
+      toast.success(`Installed "${template.name}"`, {
+        description: 'Open it from your project, check its settings, then activate it to run.',
+      })
+      await load()
+    } catch (error) {
+      // Template install is limited to organization owners and admins; the server's reason is shown as-is.
+      toast.error('Could not install the template', { description: error instanceof Error ? error.message : 'Please try again.' })
+    }
   }
 
   if (loading) return <div className="flex items-center justify-center py-24 text-slate-500"><Loader2 className="mr-2 size-5 animate-spin" /> Loading Automation Platform…</div>
@@ -165,7 +177,7 @@ export default function AutomationHubPage() {
 
         <TabsContent value="templates" className="space-y-4 mt-4">
           <div className="flex gap-2"><Input placeholder="Search templates…" value={search} onChange={e=>setSearch(e.target.value)} /> <Button variant="outline" onClick={()=>setSearch('')}>Clear</Button></div>
-          <div className="grid lg:grid-cols-3 gap-4">{filteredTemplates.map(t => <Card key={t.id} className="hover:shadow-md transition-shadow"><CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="text-base">{t.name}</CardTitle><div className="text-xs text-slate-500 mt-1">{t.category}</div></div>{t.isFeatured && <Badge>Featured</Badge>}</div></CardHeader><CardContent className="space-y-3"><p className="text-sm text-slate-600 line-clamp-3">{t.description}</p><div className="flex flex-wrap gap-1">{t.tags.map(tag=><Badge key={tag} variant="secondary" className="text-[10px]">{tag}</Badge>)}</div><Button className="w-full" onClick={()=>void install(t.id)} disabled={!selectedProjectId}>Install to selected project <ArrowRight className="ml-2 size-4" /></Button></CardContent></Card>)}</div>
+          <div className="grid lg:grid-cols-3 gap-4">{filteredTemplates.map(t => <Card key={t.id} className="hover:shadow-md transition-shadow"><CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="text-base">{t.name}</CardTitle><div className="text-xs text-slate-500 mt-1">{t.category}</div></div>{t.isFeatured && <Badge>Featured</Badge>}</div></CardHeader><CardContent className="space-y-3"><p className="text-sm text-slate-600 line-clamp-3">{t.description}</p><div className="flex flex-wrap gap-1">{t.tags.map(tag=><Badge key={tag} variant="secondary" className="text-[10px]">{tag}</Badge>)}</div><Button className="w-full" onClick={()=>void install(t)} disabled={!selectedProjectId}>Install to selected project <ArrowRight className="ml-2 size-4" /></Button></CardContent></Card>)}</div>
         </TabsContent>
 
         <TabsContent value="connectors" className="space-y-4 mt-4">
