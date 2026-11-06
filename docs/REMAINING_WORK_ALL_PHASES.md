@@ -34,7 +34,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ### Remaining implementation and verification
 - [ ] Reconfirm replay behavior across branch decisions, skipped steps, failed nodes, retries, and interrupted workers; ensure inspection never replays external side effects.
-- [ ] Verify subworkflow depth propagation and queue routing under nested execution, concurrency, failure, and recovery.
+- [ ] Verify subworkflow depth propagation and queue routing under concurrent nested parents, parent/child cancellation, interrupted child execution, and worker restart/recovery. The local runtime E2E now covers a depth-three successful chain and depth-four rejection.
 - [ ] Complete authenticated two-user browser E2E using a locally hosted or disposable test deployment, including Virtual Office presence/broadcast and persisted cross-user changes. The new `runtime-integration` CI job provisions local Supabase and Redis, builds and starts the application and worker, bootstraps two users, and runs API plus two-browser E2E.
 - [ ] Complete production-like smoke tests against a local/disposable deployment: auth/session, health, API, worker, Redis/queue, workflow trigger and execution, integration callback, and failure responses.
 - [ ] Do not provision or connect hosted Supabase, Vercel staging, or any remote deployment during Phases 1–5. After all five phases, the user creates the FlowPilot Supabase account/project; only then prepare hosted deployment and apply reviewed migrations with explicit authorization.
