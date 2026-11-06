@@ -265,7 +265,16 @@ export async function startExecution(params: {
   return id
 }
 
-export async function replayExecution(executionId: string, userId: string): Promise<string> {
+export async function replayExecution(
+  executionId: string,
+  userId: string,
+  options: { confirmSideEffects: boolean },
+): Promise<string> {
+  // Enforce this at the service boundary as well as the HTTP route. Replay is
+  // a new execution, not inspection, and can repeat external provider actions.
+  if (options?.confirmSideEffects !== true) {
+    throw new Error('Explicit confirmation is required before replaying external side effects')
+  }
   const { data: origExec } = await safeSingle(
     supabaseAdmin
       .from(TABLES.executions)
