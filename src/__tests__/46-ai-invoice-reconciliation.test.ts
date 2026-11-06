@@ -1,12 +1,19 @@
 import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { parseAiInvoiceCsv } from '@/lib/ai-invoice-csv'
+import { AI_INVOICE_CSV_TEMPLATE, parseAiInvoiceCsv } from '@/lib/ai-invoice-csv'
 
 const root = process.cwd()
 const header = 'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit\n'
 
 describe('provider invoice reconciliation', () => {
+  test('the downloadable normalized invoice template is valid CSV with parseable dimensions', () => {
+    const parsed = parseAiInvoiceCsv(AI_INVOICE_CSV_TEMPLATE)
+    expect(parsed.errors).toEqual([])
+    expect(parsed.lines[0].dimensions).toEqual({ cache: 'none' })
+    expect(parsed.lines[0].tier).toBe('batch')
+  })
+
   test('parses USD to exact integer micro-dollars and accepts credits', () => {
     const parsed = parseAiInvoiceCsv(header + 'openai,inv_1,line_1,2026-10-01,2026-11-01,USD,12.340001,gpt-4o-mini,input_tokens,1000000,tokens\nopenai,inv_1,line_2,2026-10-01,2026-11-01,USD,-1.250000,gpt-4o-mini,credit,,\n')
     expect(parsed.errors).toEqual([])
