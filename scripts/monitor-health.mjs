@@ -25,6 +25,7 @@ try {
     alertUrl: process.env.ALERT_WEBHOOK_URL,
     timeoutMs: Number.parseInt(process.env.MONITOR_TIMEOUT_MS || '10000', 10),
     alertCooldownMs: Number.parseInt(process.env.MONITOR_ALERT_COOLDOWN_MS || '900000', 10),
+    allowInsecureLoopback: process.env.MONITOR_ALLOW_INSECURE_LOOPBACK === '1',
     state,
   })
   await mkdir(path.dirname(stateFile), { recursive: true })
