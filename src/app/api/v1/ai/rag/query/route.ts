@@ -1,13 +1,11 @@
 import { createHandlers, ok, badRequest, forbidden, serverError, getOrgProjectIds, AuthContext, rateLimited, serviceUnavailable } from '@/lib/api-handler'
-import { runRAGPipeline } from '@/services/ai-orchestrator'
-import type { LLMConfig } from '@/services/ai-orchestrator'
+import { buildServerAiConfig, runRAGPipeline } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { decryptCredentialAsync } from '@/services/credential-vault'
 import crypto from 'node:crypto'
 import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
-import { normalizeAiModelId } from '@/services/ai-models'
 
 const handlers = createHandlers({
   async POST(req, ctx, _params) {
@@ -61,18 +59,13 @@ const handlers = createHandlers({
       if (!apiKey) return badRequest('The selected OpenAI credential does not contain an API key')
     }
     if (!apiKey) return serviceUnavailable('Configure OPENAI_API_KEY or select a project-scoped OpenAI credential')
-    const providerValue = 'openai'
-
     const topKValue = topK === undefined ? 5 : Number(topK)
     const minScoreValue = minScore === undefined ? 0.5 : Number(minScore)
     if (!Number.isInteger(topKValue) || topKValue < 1 || topKValue > 50) return badRequest('topK must be an integer between 1 and 50')
     if (!Number.isFinite(minScoreValue) || minScoreValue < 0 || minScoreValue > 1) return badRequest('minScore must be between 0 and 1')
 
-    const config: LLMConfig = {
-      provider: providerValue as LLMConfig['provider'],
-      model: normalizeAiModelId('openai', String(model || 'gpt-4o-mini')),
-      apiKey,
-    }
+    const config = buildServerAiConfig(apiKey, String(model || 'gpt-4o-mini'), { maxTokens: 2048, embeddingModel: 'text-embedding-3-small' })
+    const providerValue = config.provider
 
     let budgetRunId = ''
     let finalized = false
