@@ -44,12 +44,16 @@ const tokenFor = (label: string) => `fp_live_${label.padEnd(44, 'x')}`
 const TOKEN_FULL = tokenFor('full')
 const TOKEN_ONLY_MCP = tokenFor('onlymcp')
 const TOKEN_NO_MCP = tokenFor('nomcp')
+const TOKEN_RUN = tokenFor('canrun')
+const TOKEN_RUN_EMPTY = tokenFor('runempty')
 
 const tables: Record<string, Row[]> = {
   api_tokens: [
     { id: 'tok-full', org_id: 'org-a', user_id: 'u1', scopes: ['mcp:access', 'workflows:read', 'executions:read'], token_hash: sha(TOKEN_FULL), expires_at: null, revoked_at: null },
     { id: 'tok-onlymcp', org_id: 'org-a', user_id: 'u1', scopes: ['mcp:access'], token_hash: sha(TOKEN_ONLY_MCP), expires_at: null, revoked_at: null },
     { id: 'tok-nomcp', org_id: 'org-a', user_id: 'u1', scopes: ['workflows:read', 'executions:read'], token_hash: sha(TOKEN_NO_MCP), expires_at: null, revoked_at: null },
+    { id: 'tok-run', org_id: 'org-a', user_id: 'u1', scopes: ['mcp:access', 'mcp:execute'], mcp_allowed_workflow_ids: ['w-a'], token_hash: sha(TOKEN_RUN), expires_at: null, revoked_at: null },
+    { id: 'tok-runempty', org_id: 'org-a', user_id: 'u1', scopes: ['mcp:access', 'mcp:execute'], mcp_allowed_workflow_ids: [], token_hash: sha(TOKEN_RUN_EMPTY), expires_at: null, revoked_at: null },
   ],
   organization_members: [{ org_id: 'org-a', user_id: 'u1', status: 'active', role: 'admin', email: 'a@example.com' }],
   projects: [{ id: 'p-a', org_id: 'org-a' }, { id: 'p-b', org_id: 'org-b' }],
@@ -145,15 +149,34 @@ describe('POST /api/v1/mcp (real handler)', () => {
     expect(other.result.content[0].text).toBe('Execution not found')
   })
 
+  test('run_workflow is hidden without mcp:execute and refused for workflows outside the token allowlist', async () => {
+    const listed = async (token: string) => ((await (await rpc(token, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json()) as any).result.tools.map((t: any) => t.name)
+    expect(await listed(TOKEN_FULL)).not.toContain('run_workflow')
+    expect(await listed(TOKEN_RUN)).toEqual(['run_workflow'])
+    const run = (token: string, workflowId: string) => rpc(token, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'run_workflow', arguments: { workflowId, idempotencyKey: 'k1' } } })
+    const hidden = (await (await run(TOKEN_FULL, 'w-a')).json()) as any
+    expect(hidden.error.code).toBe(-32602)
+    for (const [token, id] of [[TOKEN_RUN, 'w-b'], [TOKEN_RUN_EMPTY, 'w-a'], [TOKEN_RUN, 'does-not-exist']] as const) {
+      const res = (await (await run(token, id)).json()) as any
+      expect(res.result.isError).toBe(true)
+      expect(res.result.content[0].text).toBe('This workflow is not enabled for this token')
+    }
+    expect(tables.executions.length).toBe(2)
+  })
+
   test('a token without the tool scope cannot call the tool', async () => {
     const res = (await (await rpc(TOKEN_ONLY_MCP, { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'list_workflows', arguments: {} } })).json()) as any
     expect(res.error.code).toBe(-32602)
   })
 
-  test('tool calls are audited with the token id', async () => {
+  test('tool calls are audited with the calling token id, and denied runs are recorded as failures', async () => {
     const entries = tables.audit_logs.filter((row) => row.action === 'mcp.tool_call')
-    expect(entries.length).toBeGreaterThan(0)
-    expect(entries.every((row) => row.metadata.apiTokenId === 'tok-full')).toBe(true)
-    expect(entries.map((row) => row.resource_id)).toContain('list_workflows')
+    const byToken = (id: string) => entries.filter((row) => row.metadata.apiTokenId === id)
+    expect(byToken('tok-full').map((row) => row.resource_id)).toContain('list_workflows')
+    expect(byToken('tok-run').length).toBeGreaterThan(0)
+    expect(byToken('tok-run').every((row) => row.resource_id === 'run_workflow' && row.metadata.ok === false)).toBe(true)
+    // Tokens that never reached a visible tool leave no tool-call entries.
+    expect(byToken('tok-nomcp')).toEqual([])
+    expect(byToken('tok-onlymcp')).toEqual([])
   })
 })

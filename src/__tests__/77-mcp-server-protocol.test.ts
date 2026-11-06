@@ -78,12 +78,14 @@ describe('MCP tool scope isolation', () => {
     expect(hidden.error.message.replace('secret', 'X')).toBe(missing.error.message.replace('does-not-exist', 'X'))
   })
 
-  test('shipped tools declare read scopes only and no tool needs a write scope', () => {
+  test('only the run tool needs a non-read scope, and it needs mcp:execute alone', () => {
     for (const tool of FLOWPILOT_MCP_TOOLS) {
       expect(tool.requiredScopes.length).toBeGreaterThan(0)
-      for (const scope of tool.requiredScopes) expect(scope.endsWith(':read')).toBe(true)
+      if (tool.name === 'run_workflow') expect(tool.requiredScopes).toEqual(['mcp:execute'])
+      else for (const scope of tool.requiredScopes) expect(scope.endsWith(':read')).toBe(true)
     }
     expect(toolsVisibleTo(FLOWPILOT_MCP_TOOLS, ['mcp:access'])).toEqual([])
+    expect(toolsVisibleTo(FLOWPILOT_MCP_TOOLS, ['mcp:access', 'workflows:write']).map(t => t.name)).toEqual([])
   })
 })
 

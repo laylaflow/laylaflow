@@ -92,6 +92,16 @@ Requested direction: FlowPilot should have its own MCP support, built in-house, 
 - **Verification (local, Bun 1.4.4):** typecheck, lint (0 errors, no new warnings in changed lines), `verifyProduction`, `openapi:check` and `bun test` (401 pass, 0 fail, up from 353) exit 0. Test 78 drives the real route handler, real token verification and the real scope gate against an in-memory database holding two organizations, and was mutation checked: removing the org filter from `list_workflows` makes it fail. Not run: a real MCP client against a deployed instance, a staging database, load or abuse testing, or the CI result for the commit (see the main CI run).
 - **Open, not built:** workflow-running tools, SSE transport, OAuth client authorization, and the whole MCP client side (registry, vault credentials, safe outbound calls, approval for write tools).
 
+### Job 5: MCP server, run_workflow slice 2 (2026-11-06)
+
+Second slice of the MCP server. Adds the first tool with side effects, kept opt-in and narrow.
+
+- **Added:** `run_workflow` MCP tool; `mcp:execute` token scope; per-token workflow allowlist (`api_tokens.mcp_allowed_workflow_ids`, migration `0056_api_token_mcp_workflow_allowlist.sql`, default empty, capped at 50); token creation validates the grant and that every listed workflow belongs to the organization; token settings page shows a workflow picker when "Run workflows" is ticked. Behaviour and rules are in `docs/MCP_SERVER.md`.
+- **Safety properties:** fail closed on an unreadable allowlist; one message for every denial reason so ids cannot be probed; idempotency key required and namespaced per token; shared per-user execution rate limit; engine gates (active and valid) unchanged; audit entry per run. `verifyApiToken` was not changed, so existing tokens never depend on the new column.
+- **Changed files:** src/lib/api-token-scopes.ts, src/app/api/v1/api-tokens/route.ts, src/components/settings/api-tokens-page.tsx, src/services/mcp-run-tool.ts, src/services/mcp-tools.ts, supabase/migrations/0056_api_token_mcp_workflow_allowlist.sql, supabase/tests/0056_api_token_mcp_workflow_allowlist.sql (wired into `.github/workflows/ci.yml` and `package.json` test:db), src/__tests__/77, 78 and 79 MCP tests, docs/MCP_SERVER.md.
+- **Verification (local, Bun 1.4.4):** typecheck, lint (0 errors, no new warnings), `verifyProduction`, `openapi:check` and `bun test` exit 0. The migration and its SQL test were run on a real Postgres engine (PGlite): it applies twice cleanly, the default is empty, the 50-workflow cap is enforced, and the SQL test fails when the default is removed. Disabling the allowlist check makes the unit test fail. **Not run:** the migration against a local Supabase stack (CI does this), the picker in a rendered browser, a real MCP client, a run against a real workflow, or the CI result for the commit (see the main CI run).
+- **Open:** approval gates for MCP-started runs, retry and cancel tools, SSE transport, OAuth client authorization, and the MCP client side.
+
 ## Phase 2 — Advanced automation expansion
 
 Existing foundations: `src/services/execution-engine.ts`, `src/services/queue-manager.ts`, `src/services/execution-worker.ts`, `src/services/dag-validator.ts`, `src/services/workflow-template.ts`, `src/services/integration-manager.ts`, and `src/services/connector-sdk.ts`.

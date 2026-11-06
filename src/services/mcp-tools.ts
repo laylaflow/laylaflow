@@ -3,6 +3,7 @@ import { getOrgProjectIds, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { redactSensitive } from '@/lib/redaction'
 import { McpToolError, type McpToolDefinition } from './mcp-protocol'
+import { runWorkflowTool } from './mcp-run-tool'
 
 function parseArgs<T extends z.ZodType>(schema: T, args: Record<string, unknown>): z.infer<T> {
   const parsed = schema.safeParse(args)
@@ -97,4 +98,4 @@ export const getExecutionTool: McpToolDefinition = {
   },
 }
 
-export const FLOWPILOT_MCP_TOOLS: readonly McpToolDefinition[] = [listWorkflowsTool, getExecutionTool]
+export const FLOWPILOT_MCP_TOOLS: readonly McpToolDefinition[] = [listWorkflowsTool, getExecutionTool, runWorkflowTool]

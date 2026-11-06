@@ -19,12 +19,25 @@ FlowPilot exposes a Model Context Protocol (MCP) endpoint so external AI clients
 4. Session (browser) logins are rejected on this endpoint. Only service tokens work.
 5. Per-token rate limit: 120 requests per minute (`MCP_RATE_LIMIT_PER_MIN`). Browser requests carrying an `Origin` header are only accepted from the app's own origin or origins listed in `MCP_ALLOWED_ORIGINS` (comma separated).
 
-## Tools (read only)
+## Tools
 
 | Tool | Required scopes | Purpose |
 |---|---|---|
 | `list_workflows` | `workflows:read` | List workflows (limit 1 to 50, optional name search and project id). |
 | `get_execution` | `executions:read` | Status and timing of one execution. Context is omitted unless `includeContext` is true. Sensitive values are redacted. |
+| `run_workflow` | `mcp:execute` | Start one execution of an allowlisted workflow. Returns the execution id; use `get_execution` to follow it. |
+
+### Running workflows (`run_workflow`)
+
+Running is opt-in per workflow, because it has side effects:
+
+1. The token needs `mcp:execute` and `mcp:access`, plus an explicit allowlist of 1 to 50 workflow ids chosen by an owner or admin when the token is created. The ids are stored in `api_tokens.mcp_allowed_workflow_ids` (migration 0056). The default is empty, which means nothing can be run.
+2. The allowlist is checked on every call. If it cannot be read, or the workflow is not on it, or the workflow does not exist, the caller gets the same message: "This workflow is not enabled for this token". Existing tokens and read-only tokens are unaffected.
+3. `idempotencyKey` is required. Repeating a call with the same key and the same input returns the same execution instead of starting another. Keys are namespaced per token. A reused key with different input is refused.
+4. The workflow must be active and valid, exactly like the REST execute route. The per-user execution rate limit (`EXEC_RATE_LIMIT_PER_MIN`, default 20 per minute) is shared with the REST route, so MCP cannot exceed it.
+5. Each start writes an `mcp.workflow_run` audit log entry with the token id and execution id.
+
+**Deployment note:** apply migration `0056_api_token_mcp_workflow_allowlist.sql` before issuing tokens with `mcp:execute`. Without the column, only the run tool and creating such tokens fail (closed); every other MCP and API token path keeps working.
 
 Every tool call writes an `mcp.tool_call` audit log entry with the token id, tool name and outcome. Unexpected errors are logged server side and returned to the client as a generic message.
 
@@ -47,6 +60,6 @@ curl -s https://YOUR_HOST/api/v1/mcp \
 
 ## Not built yet
 
-- Tools that run workflows (needs `workflows:write`, idempotency keys, and a decision on approvals).
+- Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
 - The MCP client (FlowPilot calling external MCP servers): registry table, credential storage in the vault, safe outbound calls, untrusted tool descriptions, approval for write tools.

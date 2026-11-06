@@ -88,6 +88,7 @@ jobs:
           sudo apt-get install -y postgresql-client
           supabase db reset --local
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0053_virtual_office_workspace.sql
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0056_api_token_mcp_workflow_allowlist.sql
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0043_ai_provider_invoice_reconciliation.sql
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0046_stale_execution_recovery.sql
           bash scripts/test-execution-lease-concurrency.sh

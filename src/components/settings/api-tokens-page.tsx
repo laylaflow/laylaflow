@@ -5,7 +5,7 @@ import { KeyRound, Plus, RefreshCw, Copy, Check, Trash2, ShieldAlert, Clock3 } f
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { api, ApiClientError } from '@/lib/api-client'
-import { API_TOKEN_SCOPES, type ApiTokenScope } from '@/lib/api-token-scopes'
+import { API_TOKEN_SCOPES, MCP_MAX_ALLOWED_WORKFLOWS, type ApiTokenScope } from '@/lib/api-token-scopes'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -37,6 +37,9 @@ export default function ApiTokensPage() {
   const [name, setName] = useState('')
   const [expiryDays, setExpiryDays] = useState('90')
   const [scopes, setScopes] = useState<ApiTokenScope[]>(['workflows:read', 'executions:read'])
+  const [workflowOptions, setWorkflowOptions] = useState<Array<{ id: string; name: string }>>([])
+  const [mcpWorkflowIds, setMcpWorkflowIds] = useState<string[]>([])
+  const [loadingWorkflows, setLoadingWorkflows] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [issued, setIssued] = useState<IssuedToken | null>(null)
   const [revokeTarget, setRevokeTarget] = useState<ApiTokenRecord | null>(null)
@@ -57,15 +60,31 @@ export default function ApiTokensPage() {
 
   const activeCount = useMemo(() => items.filter(item => !item.revoked_at && (!item.expires_at || Date.parse(item.expires_at) > Date.now())).length, [items])
   const toggleScope = (scope: ApiTokenScope) => setScopes(current => current.includes(scope) ? current.filter(value => value !== scope) : [...current, scope])
+  const wantsMcpRun = scopes.includes('mcp:execute')
+  useEffect(() => {
+    if (!isAdmin) return
+    if (!wantsMcpRun) { setMcpWorkflowIds([]); return }
+    if (workflowOptions.length > 0) return
+    let cancelled = false
+    setLoadingWorkflows(true)
+    api.get<{ data: Array<{ id: string; name: string }> }>('/api/v1/workflows?pageSize=100')
+      .then(response => { if (!cancelled && response.success && response.data) setWorkflowOptions((response.data.data || []).map(item => ({ id: String(item.id), name: String(item.name) }))) })
+      .catch(() => { if (!cancelled) toast.error('Could not load workflows') })
+      .finally(() => { if (!cancelled) setLoadingWorkflows(false) })
+    return () => { cancelled = true }
+  }, [isAdmin, wantsMcpRun, workflowOptions.length])
+  const toggleMcpWorkflow = (id: string) => setMcpWorkflowIds(current => current.includes(id) ? current.filter(value => value !== id) : current.length >= MCP_MAX_ALLOWED_WORKFLOWS ? current : [...current, id])
 
   const createToken = async () => {
     if (name.trim().length < 2) { toast.error('Enter a token name with at least 2 characters'); return }
     if (!scopes.length) { toast.error('Select at least one permission'); return }
+    if (wantsMcpRun && !scopes.includes('mcp:access')) { toast.error('Running workflows through MCP also needs the MCP endpoint Access permission'); return }
+    if (wantsMcpRun && mcpWorkflowIds.length === 0) { toast.error('Choose at least one workflow this token may run'); return }
     setSubmitting(true)
     try {
-      const response = await api.post<IssuedToken>('/api/v1/api-tokens', { name: name.trim(), scopes, expiryDays: Number(expiryDays) })
+      const response = await api.post<IssuedToken>('/api/v1/api-tokens', { name: name.trim(), scopes, expiryDays: Number(expiryDays), ...(wantsMcpRun ? { mcpWorkflowIds } : {}) })
       if (!response.success || !response.data) throw new Error(response.success ? 'Missing token response' : response.error)
-      setIssued(response.data); setName(''); toast.success('Service token created. Copy it now; it will not be shown again.'); await load(true)
+      setIssued(response.data); setName(''); setMcpWorkflowIds([]); toast.success('Service token created. Copy it now; it will not be shown again.'); await load(true)
     } catch (error) { toast.error(error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : 'Could not create token') }
     finally { setSubmitting(false) }
   }
@@ -99,7 +118,8 @@ export default function ApiTokensPage() {
       <Card><CardHeader><CardTitle className="flex items-center gap-2"><Plus className="size-4" />Create service token</CardTitle><CardDescription>New tokens expire within 1–365 days.</CardDescription></CardHeader><CardContent className="space-y-4">
         <div className="space-y-2"><Label htmlFor="api-token-name">Token name</Label><Input id="api-token-name" value={name} onChange={event => setName(event.target.value)} maxLength={80} placeholder="Production worker" /></div>
         <div className="space-y-2"><Label htmlFor="api-token-expiry">Expires after</Label><select id="api-token-expiry" value={expiryDays} onChange={event => setExpiryDays(event.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">365 days</option></select></div>
-        <div className="space-y-3"><div><Label>Permissions</Label><p className="text-xs text-slate-500">Read and write are separate permissions.</p></div>{SCOPE_GROUPS.map(group => { const available = API_TOKEN_SCOPES.filter(scope => scope.startsWith(`${group.prefix}:`)); return <div key={group.prefix} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 last:border-0"><span className="text-sm font-medium">{group.title}</span><div className="flex gap-3">{available.map(scope => <label key={scope} className="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />{scope.endsWith(':read') ? 'Read' : scope.endsWith(':write') ? 'Write' : 'Access'}</label>)}</div></div> })}</div>
+        <div className="space-y-3"><div><Label>Permissions</Label><p className="text-xs text-slate-500">Read and write are separate permissions.</p></div>{SCOPE_GROUPS.map(group => { const available = API_TOKEN_SCOPES.filter(scope => scope.startsWith(`${group.prefix}:`)); return <div key={group.prefix} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 last:border-0"><span className="text-sm font-medium">{group.title}</span><div className="flex gap-3">{available.map(scope => <label key={scope} className="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />{scope.endsWith(':read') ? 'Read' : scope.endsWith(':write') ? 'Write' : scope.endsWith(':execute') ? 'Run workflows' : 'Access'}</label>)}</div></div> })}</div>
+        {wantsMcpRun && <div className="space-y-2 rounded-md border p-3"><div><Label>Workflows this token may run</Label><p className="text-xs text-slate-500">MCP clients can only start the workflows you tick here, and only while they are active. Up to {MCP_MAX_ALLOWED_WORKFLOWS}. Also tick MCP endpoint Access.</p></div>{loadingWorkflows ? <p className="text-xs text-slate-500">Loading workflows…</p> : workflowOptions.length === 0 ? <p className="text-xs text-slate-500">No workflows found in this organization.</p> : <div className="max-h-48 space-y-1 overflow-y-auto">{workflowOptions.map(workflow => <label key={workflow.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={mcpWorkflowIds.includes(workflow.id)} onChange={() => toggleMcpWorkflow(workflow.id)} /><span className="truncate">{workflow.name}</span></label>)}</div>}<p className="text-xs text-slate-500">{mcpWorkflowIds.length} selected</p></div>}
         <Button className="w-full" onClick={() => void createToken()} disabled={submitting || scopes.length === 0}><Plus className="mr-2 size-4" />{submitting ? 'Creating…' : 'Create token'}</Button>
       </CardContent></Card>
       <Card><CardHeader><CardTitle>Existing tokens</CardTitle><CardDescription>{activeCount} active · {items.length} total shown (maximum 100)</CardDescription></CardHeader><CardContent>

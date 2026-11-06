@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { createHandlers, ok, created, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, created, badRequest, serverError, requireOrgRole, getOrgProjectIds } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { API_TOKEN_SCOPES } from '@/lib/api-token-scopes'
+import { API_TOKEN_SCOPES, validateMcpExecuteGrant } from '@/lib/api-token-scopes'
 
 export const { GET, POST } = createHandlers({
   async GET(_req, ctx) {
@@ -24,6 +24,18 @@ export const { GET, POST } = createHandlers({
     if (!Array.isArray(scopes) || scopes.length < 1 || scopes.length > 20 || scopes.some(scope => typeof scope !== 'string' || !API_TOKEN_SCOPES.includes(scope as typeof API_TOKEN_SCOPES[number]))) {
       return badRequest('Choose between 1 and 20 supported scopes')
     }
+    const grantedScopes = [...new Set(scopes as string[])]
+    const grant = validateMcpExecuteGrant(grantedScopes, body.mcpWorkflowIds)
+    if ('error' in grant) return badRequest(grant.error)
+    const mcpWorkflowIds = grant.workflowIds
+    if (mcpWorkflowIds.length > 0) {
+      const projectIds = await getOrgProjectIds(ctx.orgId)
+      const { data: owned, error: ownedError } = projectIds.length === 0
+        ? { data: [], error: null }
+        : await supabaseAdmin.from(TABLES.workflows).select('id').in('id', mcpWorkflowIds).in('project_id', projectIds)
+      if (ownedError) return serverError('Could not verify workflows')
+      if ((owned || []).length !== mcpWorkflowIds.length) return badRequest('One or more workflows were not found in your organization')
+    }
     const expiryDays = Number(body.expiryDays ?? 90)
     if (!Number.isInteger(expiryDays) || expiryDays < 1 || expiryDays > 365) return badRequest('expiryDays must be an integer from 1 to 365')
     const token = `fp_live_${randomBytes(32).toString('base64url')}`
@@ -31,7 +43,9 @@ export const { GET, POST } = createHandlers({
     const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000).toISOString()
     const { data, error } = await supabaseAdmin.from(TABLES.api_tokens).insert({
       org_id: ctx.orgId, user_id: ctx.userId, name, token_prefix: token.slice(0, 16),
-      token_hash: tokenHash, scopes: [...new Set(scopes as string[])], expires_at: expiresAt,
+      token_hash: tokenHash, scopes: grantedScopes, expires_at: expiresAt,
+      // Only written when used, so tokens without MCP execution never depend on the 0056 column.
+      ...(mcpWorkflowIds.length > 0 ? { mcp_allowed_workflow_ids: mcpWorkflowIds } : {}),
     }).select('id,name,token_prefix,scopes,expires_at,created_at').single()
     if (error || !data) return serverError('Could not create service token')
     return created({ ...data, token, warning: 'Copy this token now. It cannot be displayed again.' })

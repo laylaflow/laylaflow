@@ -14,7 +14,7 @@ export type ApiTokenScope =
   | 'templates:read' | 'templates:write'
   | 'schedules:read' | 'schedules:write'
   | 'stats:read'
-  | 'mcp:access'
+  | 'mcp:access' | 'mcp:execute'
 
 export const API_TOKEN_SCOPES: ApiTokenScope[] = [
   'projects:read','projects:write','workflows:read','workflows:write',
@@ -23,7 +23,7 @@ export const API_TOKEN_SCOPES: ApiTokenScope[] = [
   'credentials:read','credentials:write','contacts:read','contacts:write',
   'conversations:read','conversations:write','knowledge_base:read','knowledge_base:write',
   'webhooks:read','webhooks:write','templates:read','templates:write','stats:read',
-  'mcp:access',
+  'mcp:access','mcp:execute',
 ]
 
 export const MCP_ENDPOINT_PATH = '/api/v1/mcp'
@@ -58,4 +58,30 @@ export function tokenHasScope(scopes: readonly string[], required: ApiTokenScope
 
 export function isApiTokenRequest(req: Pick<NextRequest, 'headers'>): boolean {
   return (req.headers.get('authorization') || '').startsWith('Bearer fp_live_')
+}
+
+export const MCP_MAX_ALLOWED_WORKFLOWS = 50
+
+/**
+ * Rules for the MCP run allowlist at token issuance. Running workflows through
+ * MCP is opt-in per workflow: mcp:execute needs mcp:access plus an explicit
+ * allowlist, and an allowlist without the scope is refused.
+ */
+export function validateMcpExecuteGrant(scopes: readonly string[], rawWorkflowIds: unknown): { error: string } | { workflowIds: string[] } {
+  let workflowIds: string[] = []
+  if (rawWorkflowIds !== undefined) {
+    if (!Array.isArray(rawWorkflowIds) || rawWorkflowIds.some(id => typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(id))) {
+      return { error: 'mcpWorkflowIds must be an array of workflow ids' }
+    }
+    workflowIds = [...new Set(rawWorkflowIds as string[])]
+  }
+  if (scopes.includes('mcp:execute')) {
+    if (!scopes.includes('mcp:access')) return { error: 'mcp:execute requires mcp:access' }
+    if (workflowIds.length < 1 || workflowIds.length > MCP_MAX_ALLOWED_WORKFLOWS) {
+      return { error: `Choose between 1 and ${MCP_MAX_ALLOWED_WORKFLOWS} workflows that this token may run` }
+    }
+  } else if (workflowIds.length > 0) {
+    return { error: 'mcpWorkflowIds requires the mcp:execute scope' }
+  }
+  return { workflowIds }
 }
