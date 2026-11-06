@@ -195,3 +195,11 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - **Changed files:** `supabase/tests/0043_ai_provider_invoice_reconciliation.sql`, `docs/AI_INVOICE_RECONCILIATION.md`, `src/worker.ts`.
 - **Commits:** `20aacc8`, `c852ca7`, `7dfde5f`.
 - **Verification:** test and implementation changes are committed but not executed in this session. No CI checks were run or reviewed.
+
+### Phase 1 continuation — worker restart harness process ownership (2026-11-06)
+
+- Fixed a reliability hole in the hard-restart runtime scenario: CI stores the PID returned by the `bun run worker` package-script invocation, which may be a wrapper. Killing only that PID can leave the actual worker child alive and cause two workers to consume the same queue after restart.
+- Added `scripts/worker-process-tree.mjs` to discover descendants from the process table, terminate deepest descendants before the wrapper, and wait for process exit. The E2E restart path now uses it and starts the replacement directly as `bun src/worker.ts`, so the rewritten PID file points to the actual worker process.
+- Added deterministic tests for nested process trees, sibling isolation, unrelated processes, and invalid PIDs, plus `.d.mts` declarations for TypeScript consumers.
+- **Changed files:** `scripts/worker-process-tree.mjs`, `scripts/worker-process-tree.d.mts`, `scripts/e2e-smoke.mjs`, `src/__tests__/66-worker-process-tree.test.ts`.
+- **Verification:** code and tests are committed but not executed in this session. No CI workflow or CI status was changed or reviewed. The process restart scenario still requires execution in its disposable local runtime environment.
