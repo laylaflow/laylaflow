@@ -45,7 +45,10 @@ describe('provider invoice reconciliation', () => {
       'openai,inv_2,line_usage,req_usage,2026-10-01,2026-11-01,USD,2.500000,gpt-4o-mini,cached_input_tokens,500000,tokens,usage,us-east-1,batch,negotiated,Cached batch input,"{""cache_type"":""read"",""region_code"":""us-east-1""}"\\n' +
       'openai,inv_2,line_tax,,2026-10-01,2026-11-01,USD,0.200000,,,,,tax,,,,Sales tax,{}\\n' +
       'openai,inv_2,line_fee,,2026-10-01,2026-11-01,USD,0.100000,,,,,fee,,,,Platform fee,{}\\n' +
-      'openai,inv_2,line_credit,,2026-10-01,2026-11-01,USD,-0.500000,,,,,credit,,,,Service credit,{}\\n',
+      'openai,inv_2,line_credit,,2026-10-01,2026-11-01,USD,-0.500000,,,,,credit,,,,Service credit,{}\\n' +
+      'openai,inv_2,line_refund,,2026-10-01,2026-11-01,USD,-0.250000,,,,,refund,,,,Usage refund,{}\\n' +
+      'openai,inv_2,line_adjustment,,2026-10-01,2026-11-01,USD,0.050000,,,,,adjustment,,,,Billing adjustment,{}\\n' +
+      'openai,inv_2,line_discount,,2026-10-01,2026-11-01,USD,-0.100000,,,,,discount,,,,Volume discount,{}\\n',
     )
     expect(parsed.errors).toEqual([])
     expect(parsed.lines[0]).toMatchObject({
@@ -56,8 +59,8 @@ describe('provider invoice reconciliation', () => {
       description: 'Cached batch input',
       dimensions: { cache_type: 'read', region_code: 'us-east-1' },
     })
-    expect(parsed.lines.map(line => line.billing_category)).toEqual(['usage', 'tax', 'fee', 'credit'])
-    expect(parsed.lines.map(line => line.amount_microusd)).toEqual([2500000, 200000, 100000, -500000])
+    expect(parsed.lines.map(line => line.billing_category)).toEqual(['usage', 'tax', 'fee', 'credit', 'refund', 'adjustment', 'discount'])
+    expect(parsed.lines.map(line => line.amount_microusd)).toEqual([2500000, 200000, 100000, -500000, -250000, 50000, -100000])
   })
 
   test('rejects unbounded or non-primitive provider billing dimensions', () => {
