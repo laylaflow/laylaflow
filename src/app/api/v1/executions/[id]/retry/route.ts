@@ -27,7 +27,7 @@ const handlers = createHandlers({
       'filter', 'delay', 'merge', 'split', 'loop', 'wait', 'transform', 'trigger',
     ])
     const unsafeCompletedNode = (priorNodes || []).find((node: Record<string, unknown>) => {
-      if (node.status === 'completed') {
+      if (node.status === 'success' || node.status === 'completed') {
         const nodeType = String(node.node_type || '')
         if (nodeType === 'http_request') {
           const input = node.input && typeof node.input === 'object' ? node.input as Record<string, unknown> : {}
