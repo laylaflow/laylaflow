@@ -315,8 +315,25 @@ export async function cancelExecution(executionId: string): Promise<void> {
       .select('id,project_id')
       .maybeSingle()
     if (error) throw error
+
+    let projectId = data?.project_id ? String(data.project_id) : ''
     if (!data) {
-      if (currentId === executionId) throw new Error('Execution cannot be cancelled in its current state')
+      // Cancellation is idempotent. If a previous parent cancellation could
+      // not enumerate its children, retrying must still repair the subtree.
+      const { data: existing, error: lookupError } = await supabaseAdmin
+        .from(TABLES.executions)
+        .select('status,project_id')
+        .eq('id', currentId)
+        .maybeSingle()
+      if (lookupError) throw lookupError
+      if (!existing || existing.status !== 'cancelled') {
+        if (currentId === executionId) throw new Error('Execution cannot be cancelled in its current state')
+        return
+      }
+      projectId = String(existing.project_id || '')
+    }
+    if (!projectId) {
+      if (currentId === executionId) throw new Error('Execution project association is missing')
       return
     }
 
@@ -326,7 +343,7 @@ export async function cancelExecution(executionId: string): Promise<void> {
     const { data: children, error: childLookupError } = await supabaseAdmin
       .from(TABLES.executions)
       .select('id')
-      .eq('project_id', data.project_id)
+      .eq('project_id', projectId)
       .contains('trigger_data', { parentExecutionId: currentId })
       .in('status', ['pending', 'running', 'interrupted', 'waiting'])
     if (childLookupError) {
