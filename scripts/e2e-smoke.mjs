@@ -414,6 +414,28 @@ try {
     throw new Error('Parent did not persist the child execution failure and diagnostic details')
   }
 
+  // A failed workflow containing only a failed nested orchestration step
+  // can be retried, and duplicate retry requests converge on one new run.
+  const retryKey = `phase1-retry-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const retryRequest = () => request(`/api/v1/executions/${failingExecutionId}/retry`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': retryKey },
+    body: JSON.stringify({}),
+  })
+  const [retryStart, duplicateRetryStart] = await Promise.all([retryRequest(), retryRequest()])
+  const retriedExecutionId = retryStart?.data?.executionId
+  if (!retriedExecutionId || duplicateRetryStart?.data?.executionId !== retriedExecutionId) {
+    throw new Error('Duplicate safe retry requests did not converge on the same execution')
+  }
+  let retriedStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${retriedExecutionId}`)
+    retriedStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(retriedStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (retriedStatus !== 'failed') throw new Error(`Retried nested failure scenario ended in an unexpected state: ${retriedStatus}`)
+
   // Cancelling a parent while it waits on a child must cancel the actual
   // persisted child execution, not only the parent polling loop.
   const slowChild = await createActiveWorkflow(`E2E Nested Slow Child ${Date.now()}`, {
