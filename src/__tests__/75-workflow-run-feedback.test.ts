@@ -1,0 +1,107 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { useAppStore } from '@/lib/store'
+
+// These tests drive the real store with a stubbed `fetch`, so they cover the
+// save -> validity -> run/activate path the canvas header depends on without
+// mocking any module (module mocks are process-global in Bun).
+
+type Call = { url: string; method: string; body: unknown }
+
+const originalFetch = globalThis.fetch
+let calls: Call[] = []
+
+function stubFetch(handler: (call: Call) => { status?: number; json: unknown }) {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const call: Call = {
+      url: String(input),
+      method: init?.method ?? 'GET',
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    }
+    calls.push(call)
+    const { status = 200, json } = handler(call)
+    return new Response(JSON.stringify(json), { status, headers: { 'Content-Type': 'application/json' } })
+  }) as typeof fetch
+}
+
+const baseWorkflow = {
+  id: 'wf-1',
+  name: 'Demo',
+  description: '',
+  projectId: 'p-1',
+  isActive: false,
+  isValid: true,
+  version: 1,
+  updatedAt: '2026-11-05T00:00:00Z',
+}
+
+beforeEach(() => {
+  calls = []
+  useAppStore.setState({
+    workflows: [{ ...baseWorkflow }],
+    selectedWorkflowId: 'wf-1',
+    isDirty: true,
+    isSaving: false,
+    executions: [],
+  })
+})
+
+afterEach(() => {
+  globalThis.fetch = originalFetch
+})
+
+describe('workflow save, activate and run feedback', () => {
+  it('mirrors the server validity verdict into the workflow list after a save', async () => {
+    stubFetch(() => ({
+      json: {
+        success: true,
+        data: { id: 'wf-1', name: 'Demo', project_id: 'p-1', is_active: false, is_valid: false, version: 2, validation_errors: ['Node x is unreachable'] },
+      },
+    }))
+    const saved = await useAppStore.getState().saveWorkflow()
+    expect(saved).toBe(true)
+    const workflow = useAppStore.getState().workflows[0]
+    expect(workflow.isValid).toBe(false)
+    expect(workflow.version).toBe(2)
+    expect(useAppStore.getState().isDirty).toBe(false)
+  })
+
+  it('keeps the workflow dirty and returns false when a save fails', async () => {
+    stubFetch(() => ({ status: 500, json: { success: false, error: 'Failed to update workflow' } }))
+    const saved = await useAppStore.getState().saveWorkflow()
+    expect(saved).toBe(false)
+    expect(useAppStore.getState().isDirty).toBe(true)
+    expect(useAppStore.getState().isSaving).toBe(false)
+  })
+
+  it('activates a workflow and updates the list', async () => {
+    stubFetch(() => ({
+      json: { success: true, data: { id: 'wf-1', name: 'Demo', project_id: 'p-1', is_active: true, is_valid: true, version: 1 } },
+    }))
+    const ok = await useAppStore.getState().updateWorkflow('wf-1', { isActive: true })
+    expect(ok).toBe(true)
+    expect(useAppStore.getState().workflows[0].isActive).toBe(true)
+    expect(calls[0]).toMatchObject({ method: 'PUT', url: '/api/v1/workflows/wf-1', body: { isActive: true } })
+  })
+
+  it('reports failure without changing the list when activation is rejected', async () => {
+    stubFetch(() => ({ status: 400, json: { success: false, error: 'Cannot activate an invalid workflow' } }))
+    const ok = await useAppStore.getState().updateWorkflow('wf-1', { isActive: true })
+    expect(ok).toBe(false)
+    expect(useAppStore.getState().workflows[0].isActive).toBe(false)
+  })
+
+  it('returns false and adds no execution when the server refuses to run an inactive workflow', async () => {
+    stubFetch(() => ({ status: 500, json: { success: false, error: 'Workflow is inactive and cannot be executed' } }))
+    const started = await useAppStore.getState().runWorkflow('wf-1')
+    expect(started).toBe(false)
+    expect(useAppStore.getState().executions).toHaveLength(0)
+  })
+
+  it('records a pending execution when a run starts', async () => {
+    stubFetch(() => ({ status: 201, json: { success: true, data: { executionId: 'ex-1' } } }))
+    const started = await useAppStore.getState().runWorkflow('wf-1')
+    expect(started).toBe(true)
+    expect(useAppStore.getState().executions[0]).toMatchObject({ id: 'ex-1', workflowId: 'wf-1', status: 'pending' })
+    expect(calls[0].body).toMatchObject({ triggerType: 'manual' })
+  })
+})

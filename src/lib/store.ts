@@ -2,6 +2,12 @@ import { create } from 'zustand'
 import { AppPage, WorkflowDefinition, Execution, WorkflowSummary, ProjectSummary, DashboardStats, KnowledgeBaseItem, Credential, Integration, OrgMember, Organization } from './types'
 import { NodeExecution } from './types'
 import { api, fetchWithTimeout, setTokens, clearTokens } from './api-client'
+import { toast } from 'sonner'
+
+/** Server-provided message from a failed API call, or a fallback. */
+function actionErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback
+}
 
 // ─── Types ──────────────────────────────────────────────
 
@@ -479,11 +485,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   updateWorkflow: async (id, updates) => {
     try {
       const res = await api.put<Record<string, unknown>>(`/api/v1/workflows/${id}`, updates)
-      if (!res.success || !res.data) return false
+      if (!res.success || !res.data) {
+        toast.error('Could not update the workflow', { description: res.success ? undefined : res.error })
+        return false
+      }
       const workflow = mapWorkflowRow(res.data)
       set((state) => ({ workflows: state.workflows.map((item) => item.id === id ? { ...item, ...workflow } : item) }))
       return true
-    } catch {
+    } catch (error) {
+      toast.error('Could not update the workflow', { description: actionErrorMessage(error, 'Please try again.') })
       return false
     }
   },
@@ -547,22 +557,37 @@ export const useAppStore = create<AppState>((set, get) => ({
     const submittedDefinition = workflowDefinition
     set({ isSaving: true })
     try {
-      const res = await api.put(`/api/v1/workflows/${selectedWorkflowId}`, {
+      const res = await api.put<Record<string, unknown>>(`/api/v1/workflows/${selectedWorkflowId}`, {
         definition: submittedDefinition,
       })
       if (!res.success) {
         set({ isSaving: false })
+        toast.error('Could not save the workflow', { description: res.error })
         return false
       }
+      // The server re-validates every save. Mirror its verdict into the
+      // workflow list so Run/Activate decisions use current validity.
+      const savedRow = res.data && res.data.id === selectedWorkflowId ? mapWorkflowRow(res.data) : null
       set((state) => ({
         isSaving: false,
         isDirty: state.selectedWorkflowId === selectedWorkflowId &&
           state.workflowDefinition === submittedDefinition ? false : state.isDirty,
+        workflows: savedRow
+          ? state.workflows.map((item) => item.id === selectedWorkflowId ? { ...item, ...savedRow } : item)
+          : state.workflows,
       }))
+      if (savedRow && !savedRow.isValid) {
+        const errors = res.data?.validation_errors
+        const firstError = Array.isArray(errors) && typeof errors[0] === 'string' ? errors[0] : undefined
+        toast.warning('Saved, but this workflow has validation errors', {
+          description: firstError ?? 'Fix the errors before activating or running it.',
+        })
+      }
       return true
-    } catch {
+    } catch (error) {
       // A failed save must never clear the dirty indicator.
       set({ isSaving: false })
+      toast.error('Could not save the workflow', { description: actionErrorMessage(error, 'Please try again.') })
       return false
     }
   },
@@ -696,8 +721,10 @@ export const useAppStore = create<AppState>((set, get) => ({
         setTimeout(() => get().fetchExecutions(), 5000)
         return true
       }
+      toast.error('Could not start the run', { description: res.success ? undefined : res.error })
       return false
-    } catch {
+    } catch (error) {
+      toast.error('Could not start the run', { description: actionErrorMessage(error, 'Please try again.') })
       return false
     }
   },

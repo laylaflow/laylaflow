@@ -1,6 +1,7 @@
 import { createHandlers, forbidden, ok, serverError } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import logger from '@/lib/logger'
+import { ensureVirtualOffice } from '@/lib/virtual-office'
 
 type OfficeDeskRow = {
   id: string
@@ -18,24 +19,7 @@ const handlers = createHandlers({
   async GET(_req, ctx) {
     if (ctx.apiTokenId) return forbidden('Virtual office requires an interactive user session')
     try {
-      const { data: inserted, error: insertError } = await supabaseAdmin
-        .from('virtual_offices')
-        .upsert({ org_id: ctx.orgId, name: 'Virtual Office' }, { onConflict: 'org_id', ignoreDuplicates: true })
-        .select('id, org_id, name')
-        .maybeSingle()
-      if (insertError) throw insertError
-
-      let office = inserted
-      if (!office) {
-        const { data, error } = await supabaseAdmin
-          .from('virtual_offices')
-          .select('id, org_id, name, revision')
-          .eq('org_id', ctx.orgId)
-          .maybeSingle()
-        if (error) throw error
-        office = data
-      }
-      if (!office) throw new Error('Unable to initialize virtual office')
+      const office = await ensureVirtualOffice(supabaseAdmin, ctx.orgId)
 
       // The database locks the office row while assigning free grid cells.
       const { error: provisionError } = await supabaseAdmin.rpc('ensure_virtual_office_desks', {

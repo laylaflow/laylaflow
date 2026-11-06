@@ -63,6 +63,23 @@ The earlier run #119 failed on the pre-correction invoice reconciliation fixture
 - Invoice SQL verification: `supabase/tests/0043_ai_provider_invoice_reconciliation.sql`.
 - Production/staging verification: `docs/PHASE_1_PRODUCTION_FOUNDATION.md`.
 
+### Job 3 — Launch-readiness fixes: Virtual Office load, Run/Activate flow, canvas click-to-add (2026-11-06)
+
+Found by code inspection of the Virtual Office, canvas drag-and-drop and job-start paths (code was read, not executed against a live Supabase project).
+
+- **Fixed — Virtual Office failed on every load after the first.** `GET /api/v1/virtual-office` read the office back with a `revision` column that does not exist on `virtual_offices`, so any organization whose office already existed got a 500. The office lookup is now `ensureVirtualOffice()` in `src/lib/virtual-office.ts`, selecting only real columns. Regression test: `src/__tests__/74-virtual-office-provisioning.test.ts` (fails 3 of 4 when the bad column is reintroduced).
+- **Fixed — a new workflow could never be run from the UI.** Workflows are created inactive (`create_workflow_with_version` hard-codes `is_active = false`), the execute route requires an active and valid workflow, and no screen set a workflow active. Run also failed silently because the store swallowed every error. Changes: an Active switch in the canvas top bar; Run saves unsaved edits first, explains invalid or inactive workflows (with a one-click Activate action) and confirms when a run starts; `saveWorkflow`, `updateWorkflow` and `runWorkflow` now show the server's error message and `saveWorkflow` refreshes the workflow's validity from the save response. Return values are unchanged. Backend gating is unchanged. Tests: `src/__tests__/75-workflow-run-feedback.test.ts`.
+- **Added — click, tap or Enter on a palette item adds the node** at the centre of the canvas and selects it. HTML5 drag-and-drop does not fire from touch screens, so this is the only way to add nodes on a phone. It reuses the same catalog validation as drop. Drag-and-drop is unchanged.
+- **Added — unsaved-changes warning** on browser tab close or reload. In-app page switches are not guarded.
+- **Changed files:** src/lib/virtual-office.ts, src/app/api/v1/virtual-office/route.ts, src/lib/store.ts, src/components/canvas/canvas-editor.tsx, src/components/canvas/node-palette.tsx, plus the two test files above.
+- **Verification (local, Bun 1.4.4):** typecheck, lint (0 errors, 122 warnings, none added), `verifyProduction`, all `test:*` scripts and `bun test` (358 pass, 0 fail) exit 0; `bun run build` exits 0 with the Google Fonts import temporarily stubbed (reverted). **Not run in a browser:** the Active switch, Run toasts and click-to-add are covered by typecheck, build and store-level tests but have not been exercised in a rendered UI.
+
+Open findings from the same inspection, not yet fixed:
+
+- **Virtual Office:** dropping a desk on an occupied cell returns a misleading "changed in another session" 409 instead of a swap or a collision message; drop-position maths ignores padding and row gaps; cells of removed members stay occupied; desk drag does not work on touch and there is no keyboard move; the realtime token is read once and never refreshed; any org member can spoof `desk-updated` broadcasts and cursor identities; GET writes (upsert plus provisioning RPC) and every `desk-updated` makes all clients refetch; no route-level tests for 403/404/409.
+- **Canvas:** selection is cleared when nodes are moved or edited (the store sync rebuilds nodes without `selected`); deleting N nodes and each property-panel keystroke are separate undo steps; duplicate trigger nodes are allowed; pasted or undone graphs skip connection validation; box/Ctrl-click selection does not drive the property panel; no live connection feedback (`isValidConnection`), no edge labels, no autosave; `panOnDrag={[1, 2]}` prevents touch panning.
+- **Job start, not yet inspected:** webhook and schedule trigger setup, template install, AI workflow draft, first-run onboarding and empty states.
+
 ## Phase 2 — Advanced automation expansion
 
 Existing foundations: `src/services/execution-engine.ts`, `src/services/queue-manager.ts`, `src/services/execution-worker.ts`, `src/services/dag-validator.ts`, `src/services/workflow-template.ts`, `src/services/integration-manager.ts`, and `src/services/connector-sdk.ts`.

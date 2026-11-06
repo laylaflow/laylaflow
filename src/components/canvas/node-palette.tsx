@@ -1,8 +1,12 @@
 'use client'
 
 import { useState, useCallback } from 'react'
+import { useReactFlow } from '@xyflow/react'
+import { toast } from 'sonner'
 import { NODE_CATEGORIES } from '@/lib/node-config'
-import { type NodeTypeConfig } from '@/lib/types'
+import { type NodeTypeConfig, type WorkflowNode } from '@/lib/types'
+import { resolveCanvasDropConfig } from '@/lib/canvas-graph'
+import { useAppStore } from '@/lib/store'
 import {
   Accordion,
   AccordionContent,
@@ -79,6 +83,34 @@ interface NodePaletteProps {
 
 export function NodePalette({ className }: NodePaletteProps) {
   const [search, setSearch] = useState('')
+  const { screenToFlowPosition } = useReactFlow()
+  const addNode = useAppStore(s => s.addNode)
+  const setSelectedNode = useAppStore(s => s.setSelectedNode)
+
+  // Click / tap / Enter alternative to drag-and-drop. HTML5 drag does not fire
+  // from touch screens, so this is the only way to add nodes on a phone.
+  const addNodeToCanvas = useCallback((nodeConfig: NodeTypeConfig) => {
+    // Re-resolve against the catalog exactly like a drop does.
+    const config = resolveCanvasDropConfig(JSON.stringify({ type: nodeConfig.type }))
+    if (!config) {
+      toast.error('Node could not be added', { description: 'Choose a supported node from the FlowPilot node library.' })
+      return
+    }
+    const pane = document.querySelector('.react-flow')?.getBoundingClientRect()
+    const centre = pane
+      ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 }
+      : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+    // Stagger successive nodes so they don't stack on the same spot.
+    const stagger = (useAppStore.getState().workflowDefinition.nodes.length % 6) * 24
+    const newNode: WorkflowNode = {
+      id: `node-${crypto.randomUUID()}`,
+      type: config.type,
+      position: screenToFlowPosition({ x: centre.x - 80 + stagger, y: centre.y - 30 + stagger }),
+      data: structuredClone(config.defaultData),
+    }
+    addNode(newNode)
+    setSelectedNode(newNode.id)
+  }, [addNode, screenToFlowPosition, setSelectedNode])
 
   const filteredCategories = NODE_CATEGORIES.map(cat => ({
     ...cat,
@@ -154,7 +186,17 @@ export function NodePalette({ className }: NodePaletteProps) {
                         <div
                           key={`${nodeConfig.type}-${idx}`}
                           draggable
+                          role="button"
+                          tabIndex={0}
+                          title="Drag onto the canvas, or click to add"
                           onDragStart={(e) => onDragStart(e, nodeConfig)}
+                          onClick={() => addNodeToCanvas(nodeConfig)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              addNodeToCanvas(nodeConfig)
+                            }
+                          }}
                           className="flex items-start gap-2.5 rounded-md border border-transparent p-2 cursor-grab active:cursor-grabbing hover:bg-slate-50 hover:border-slate-200 transition-colors group"
                         >
                           <div className="flex items-center justify-center w-7 h-7 rounded-md shrink-0 mt-0.5"

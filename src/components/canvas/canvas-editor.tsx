@@ -32,6 +32,7 @@ import { WorkflowTestRunner } from './workflow-test-runner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   ResizablePanelGroup,
@@ -215,11 +216,53 @@ function TopBar() {
     } catch { /* saveWorkflow handles its own errors internally */ }
   }, [saveWorkflow])
 
-  const handleRun = useCallback(async () => {
-    if (selectedWorkflowId) {
-      await runWorkflow(selectedWorkflowId)
+  const currentWorkflow = workflows.find((item) => item.id === selectedWorkflowId)
+  const isActive = currentWorkflow?.isActive ?? false
+  const [isTogglingActive, setIsTogglingActive] = useState(false)
+
+  // Unsaved edits must reach the server before the server decides whether the
+  // workflow is valid, active or runnable. A failed save aborts the action and
+  // has already told the user why.
+  const ensureSaved = useCallback(async () => {
+    if (!useAppStore.getState().isDirty) return true
+    return saveWorkflow()
+  }, [saveWorkflow])
+
+  const handleActiveChange = useCallback(async (nextActive: boolean) => {
+    if (!selectedWorkflowId || isTogglingActive) return
+    setIsTogglingActive(true)
+    try {
+      if (!(await ensureSaved())) return
+      const ok = await updateWorkflow(selectedWorkflowId, { isActive: nextActive })
+      if (ok) toast.success(nextActive ? 'Workflow activated' : 'Workflow deactivated')
+    } finally {
+      setIsTogglingActive(false)
     }
-  }, [selectedWorkflowId, runWorkflow])
+  }, [selectedWorkflowId, isTogglingActive, ensureSaved, updateWorkflow])
+
+  const handleRun = useCallback(async () => {
+    if (!selectedWorkflowId) {
+      toast.error('Select or create a workflow first')
+      return
+    }
+    if (!(await ensureSaved())) return
+    const workflow = useAppStore.getState().workflows.find((item) => item.id === selectedWorkflowId)
+    if (workflow && !workflow.isValid) {
+      toast.error('This workflow has configuration errors', {
+        description: 'Connect every node to a trigger and complete required settings, then run it again.',
+      })
+      return
+    }
+    if (workflow && !workflow.isActive) {
+      toast.error('Activate this workflow to run it', {
+        description: 'Only active workflows can run.',
+        action: { label: 'Activate', onClick: () => { void handleActiveChange(true) } },
+      })
+      return
+    }
+    const started = await runWorkflow(selectedWorkflowId)
+    if (started) toast.success('Run started', { description: 'Follow its progress in the Executions panel.' })
+  }, [selectedWorkflowId, ensureSaved, handleActiveChange, runWorkflow])
 
   return (
     <header className="h-12 flex items-center justify-between px-3 border-b border-slate-200 bg-white shrink-0 z-10">
@@ -244,6 +287,19 @@ function TopBar() {
 
       {/* Right section */}
       <div className="flex items-center gap-2">
+        <label
+          className="flex items-center gap-1.5 mr-1 text-[10px] text-slate-500"
+          title="Only active workflows can run and respond to their triggers"
+        >
+          <Switch
+            checked={isActive}
+            onCheckedChange={(checked) => { void handleActiveChange(checked) }}
+            disabled={!selectedWorkflowId || isTogglingActive}
+            aria-label="Workflow active"
+          />
+          {isActive ? 'Active' : 'Inactive'}
+        </label>
+
         {/* Auto-save indicator */}
         <div className="flex items-center gap-1.5 mr-1">
           <div
@@ -764,6 +820,18 @@ function CanvasEditorInner() {
   const bottomOpen = useAppStore(s => s.canvasBottomPanelOpen)
   const toggleBottom = useAppStore(s => s.toggleCanvasBottomPanel)
   const leftOpen = useAppStore(s => s.sidebarOpen)
+  const hasUnsavedChanges = useAppStore(s => s.isDirty)
+
+  // Warn before a tab close or reload throws away unsaved canvas edits.
+  useEffect(() => {
+    if (!hasUnsavedChanges) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [hasUnsavedChanges])
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-white">
