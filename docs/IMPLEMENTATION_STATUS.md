@@ -16,7 +16,7 @@ This document is the working implementation reference for the five requested Flo
 
 | Phase | Status | Gate |
 |---|---|---|
-| Phase 1 — Production foundation and core automation engine | **In progress; automated CI green, staging/runtime gates open** | Must pass staging migrations, authenticated two-user browser E2E, production smoke, real AI budget-path verification, real invoice reconciliation, and monitoring. |
+| Phase 1 — Production foundation and core automation engine | **In progress; local runtime gate added, verification pending** | Must pass local/disposable authenticated two-user browser E2E, production-like smoke, nested execution recovery, instrumented AI budget-path verification, real invoice reconciliation, and local monitoring/alert tests. Hosted deployment checks are post-phase. |
 | Phase 2 — Advanced automation expansion | **Not started** | Blocked until Phase 1 exit gate passes. |
 | Phase 3 — Advanced AI expansion | **Not started** | Blocked until Phase 2 exit gate passes. |
 | Phase 4 — Enterprise expansion | **Not started** | Blocked until Phase 3 exit gate passes. |
@@ -91,6 +91,16 @@ Requested direction: FlowPilot should have its own MCP support, built in-house, 
 - **Changed files:** src/lib/api-token-scopes.ts, src/components/settings/api-tokens-page.tsx (MCP endpoint scope group and "Access" label), src/services/mcp-protocol.ts, src/services/mcp-tools.ts, src/app/api/v1/mcp/route.ts, src/app/api/v1/docs/openapi.generated.json, src/__tests__/77-mcp-server-protocol.test.ts, src/__tests__/78-mcp-endpoint-integration.test.ts, docs/MCP_SERVER.md.
 - **Verification (local, Bun 1.4.4):** typecheck, lint (0 errors, no new warnings in changed lines), `verifyProduction`, `openapi:check` and `bun test` (401 pass, 0 fail, up from 353) exit 0. Test 78 drives the real route handler, real token verification and the real scope gate against an in-memory database holding two organizations, and was mutation checked: removing the org filter from `list_workflows` makes it fail. Not run: a real MCP client against a deployed instance, a staging database, load or abuse testing, or the CI result for the commit (see the main CI run).
 - **Open, not built:** workflow-running tools, SSE transport, OAuth client authorization, and the whole MCP client side (registry, vault credentials, safe outbound calls, approval for write tools).
+
+### Phase 1 continuation — nested workflow trust boundary and local runtime E2E (2026-11-06)
+
+- Hardened `__flowpilot_subflow_depth` as an internal execution-control field. External trigger payloads have the marker removed; child executions require a positive safe integer within the configured maximum, with legacy missing values defaulted to depth 1.
+- Added regression tests for forged external values, valid child depths, invalid/fractional/out-of-range values, and the execution-start enforcement point.
+- Added local authenticated E2E bootstrap: register a temporary owner through the real auth route, invite a second member through the real organization-members API, set the invited user's password only in disposable local Supabase, and run the existing two-user workflow/collaboration checks.
+- Added a `runtime-integration` CI job that starts disposable Supabase and Redis, builds and starts the production app and worker, waits for a healthy dependency probe, and runs API plus two-browser E2E. The release-readiness job now depends on this local runtime job.
+- **Changed files:** `src/services/execution-queue-routing.ts`, `src/services/execution-engine.ts`, `src/__tests__/65-subworkflow-queue-routing.test.ts`, `scripts/e2e-smoke.mjs`, `.github/workflows/ci.yml`, `docs/PHASE_1_SUBWORKFLOW_DEPTH_FIX.md`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`.
+- **Verification:** pending CI run `42229585981` for commit `c9e81b1167580c1baee26a66830705687eb1ac2c`. Earlier current-main checks have not yet completed. No hosted Supabase, Vercel, remote migration, or production deployment was used.
+- **Remaining:** runtime CI must prove local auth bootstrap, Redis-backed worker execution, health, workflow idempotency, Realtime collaboration, and browser presence. Nested child cancellation/failure/recovery tests and instrumented AI budget/invoice/monitoring verification remain open.
 
 ### Job 5: MCP server, run_workflow slice 2 (2026-11-06)
 
