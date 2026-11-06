@@ -301,7 +301,7 @@ export async function cancelExecution(executionId: string): Promise<void> {
       .from(TABLES.executions)
       .update({ status: 'cancelled', finished_at: new Date().toISOString(), worker_lease_id: null, worker_heartbeat_at: null })
       .eq('id', currentId)
-      .in('status', ['pending', 'running', 'interrupted'])
+      .in('status', ['pending', 'running', 'interrupted', 'waiting'])
       .select('id,project_id')
       .maybeSingle()
     if (error) throw error
@@ -318,7 +318,7 @@ export async function cancelExecution(executionId: string): Promise<void> {
       .select('id')
       .eq('project_id', data.project_id)
       .contains('trigger_data', { parentExecutionId: currentId })
-      .in('status', ['pending', 'running', 'interrupted'])
+      .in('status', ['pending', 'running', 'interrupted', 'waiting'])
     if (childLookupError) {
       logger.error({ executionId: currentId, error: childLookupError }, 'Cancelled parent but could not enumerate nested child executions')
       return
