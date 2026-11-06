@@ -147,6 +147,20 @@ export function assertSafeOutboundUrl(rawUrl: string, opts?: { allowHttp?: boole
 }
 
 
+/**
+ * Validate the explicitly configured local model endpoint. Unlike a generic
+ * private-network exception, this permits only HTTP loopback and cannot be
+ * used to reach LAN services, metadata endpoints, or arbitrary private hosts.
+ */
+export function assertLoopbackHttpUrl(rawUrl: string): URL {
+  const url = assertSafeOutboundUrl(rawUrl, { allowHttp: true, allowPrivate: true })
+  const hostname = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '')
+  if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '::1'].includes(hostname) || url.search || url.hash) {
+    throw new UnsafeUrlError('Local model endpoints must use HTTP loopback without query strings or fragments')
+  }
+  return url
+}
+
 /** True when a resolved IP address (v4 or v6) is private, loopback, link-local or reserved. */
 export function isPrivateAddress(address: string): boolean {
   return isPrivateOrReservedIPv4(address) || isPrivateOrReservedIPv6(address)
