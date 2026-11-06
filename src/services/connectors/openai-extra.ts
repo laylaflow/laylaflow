@@ -2,6 +2,7 @@ import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { assertLoopbackHttpUrl } from '@/lib/url-safety'
 /**
  * OpenAI extra operations (embedding) — the chat_completion is already
  * implemented in integration-manager.ts but we add it here too for the
@@ -28,7 +29,12 @@ const openaiExtraConnector: ConnectorDefinition = {
         if (encoding_format) body.encoding_format = String(encoding_format)
 
         try {
-          const response = await fetchWithoutRedirects('https://api.openai.com/v1/embeddings', {
+          const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
+          const localBase = configuredLocalUrl ? assertLoopbackHttpUrl(configuredLocalUrl) : null
+          const endpoint = localBase
+            ? `${localBase.origin}${localBase.pathname.replace(/\/+$/, '')}/embeddings`
+            : 'https://api.openai.com/v1/embeddings'
+          const response = await fetchWithoutRedirects(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             body: JSON.stringify(body),
