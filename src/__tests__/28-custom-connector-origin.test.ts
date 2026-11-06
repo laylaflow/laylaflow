@@ -25,7 +25,7 @@ describe('custom connector URL resolution', () => {
 
   it('allows only paths inside an explicitly configured loopback AI endpoint', () => {
     const localAiBaseUrl = 'http://127.0.0.1:4010/v1'
-    expect(resolveCustomConnectorTarget(localAiBaseUrl, 'chat/completions', {}, { localAiBaseUrl }))
+    expect(resolveCustomConnectorTarget(`${localAiBaseUrl}/`, 'chat/completions', {}, { localAiBaseUrl }))
       .toBe('http://127.0.0.1:4010/v1/chat/completions')
     expect(() => resolveCustomConnectorTarget(localAiBaseUrl, '../admin', {}, { localAiBaseUrl })).toThrow()
     expect(() => resolveCustomConnectorTarget('http://127.0.0.1:4010/other', 'chat/completions', {}, { localAiBaseUrl })).toThrow()
