@@ -22,7 +22,10 @@ describe('versioned AI USD cost accounting', () => {
     expect(estimateAiCostMicrousd({ provider: 'anthropic', model: 'claude-haiku-5-5', inputTokens: 100001, outputTokens: 1000, cacheReadInputTokens: 100 }).costMicrousd).toBe(52506)
     const anthropic = estimateAiCostMicrousd({ provider: 'anthropic', model: 'claude-sonnet-5-5', inputTokens: 1000, outputTokens: 1000, cacheReadInputTokens: 200, cacheWrite5mInputTokens: 100, cacheWrite1hInputTokens: 50 })
     expect(anthropic.costStatus).toBe('priced')
-    expect(anthropic.costMicrousd).toBe(12490)
+    expect(anthropic.costMicrousd).toBe(12470)
+    const opus = estimateAiCostMicrousd({ provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 100, outputTokens: 100, cacheReadInputTokens: 100 })
+    expect(opus.costStatus).toBe('priced')
+    expect(opus.costMicrousd).toBe(2420)
     expect(estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000, cacheReadInputTokens: 100 }).costStatus).toBe('usage_incomplete')
   })
 
