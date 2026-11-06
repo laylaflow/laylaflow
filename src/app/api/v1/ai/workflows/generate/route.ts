@@ -1,6 +1,6 @@
 import { createHandlers, badRequest, forbidden, ok, rateLimited, serverError, serviceUnavailable, getOrgProjectIds, requireOrgRole } from '@/lib/api-handler'
 import { WorkflowDefinitionSchema } from '@/lib/validations'
-import { completeText, type LLMConfig } from '@/services/ai-orchestrator'
+import { buildServerAiConfig, completeText } from '@/services/ai-orchestrator'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { list as listNodeExecutors } from '@/services/node-executor-registry'
 import { checkRateLimit } from '@/services/rate-limiter'
@@ -84,20 +84,14 @@ const handlers = createHandlers({
     const apiKey = process.env.OPENAI_API_KEY
     if (!apiKey) return serviceUnavailable('AI workflow generation is not configured on this deployment')
 
-    const config: LLMConfig = {
-      provider: 'openai',
-      model: process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini',
-      apiKey,
-      temperature: 0.1,
-      maxTokens: 4096,
-    }
+    const config = buildServerAiConfig(apiKey, process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.1, maxTokens: 4096 })
 
     let raw: unknown
     const budgetRunId = `workflow-generate:${crypto.randomUUID()}`
     const reservedBudgetTokens = Math.min(327680, Math.ceil(description.length / 3) + 4096)
     let budgetFinalized = false
     try {
-      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'workflow_generation', provider: 'openai', model: process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini' })
+      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'workflow_generation', provider: config.provider, model: config.model })
       if (!reservation.allowed) return forbidden(`Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       const completion = await completeText({
         config,
