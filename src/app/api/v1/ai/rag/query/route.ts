@@ -101,7 +101,7 @@ const handlers = createHandlers({
       return ok(result)
     } catch {
       // A reservation is retained on ambiguous provider/database failure.
-      if (Boolean(budgetRunId) && !finalized) { try { await finalizeAiRunBudget(ctx.orgId, budgetRunId, 0, 'failed') } catch { /* fail closed; original error wins */ } }
+      if (Boolean(budgetRunId) && !finalized && reservedBudgetTokens > 0) { try { await finalizeAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, 'failed') } catch { /* preserve the reservation if finalization is ambiguous */ } }
       return serverError('RAG query failed')
     }
   },
