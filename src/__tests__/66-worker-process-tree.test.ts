@@ -10,7 +10,7 @@ describe('worker process-tree recovery harness', () => {
       '103 100',
       '200 1',
       '201 200',
-    ].join('\\n')
+    ].join('\n')
 
     expect(collectProcessDescendants(100, processTable)).toEqual([
       { pid: 102, depth: 2 },
@@ -20,7 +20,7 @@ describe('worker process-tree recovery harness', () => {
   })
 
   test('does not include sibling workers or unrelated processes', () => {
-    const processTable = ['300 1', '301 300', '400 1', '401 400', '500 7'].join('\\n')
+    const processTable = ['300 1', '301 300', '400 1', '401 400', '500 7'].join('\n')
     expect(collectProcessDescendants(300, processTable)).toEqual([{ pid: 301, depth: 1 }])
   })
 
