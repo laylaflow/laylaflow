@@ -98,6 +98,19 @@ describe('versioned AI USD cost accounting', () => {
     expect(nodeExecutors.indexOf('reserveAiRunBudget(orgId, runId, spec.requestedTokens')).toBeLessThan(nodeExecutors.indexOf('const result = await customConnectorFetch(target, requestInit)'))
   })
 
+  test('managed integration routes expose budget denials and retain request IDs from provider headers', () => {
+    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/integrations/[key]/execute/route.ts'), 'utf8')
+    const manager = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
+    const embedding = fs.readFileSync(path.join(root, 'src/services/connectors/openai-extra.ts'), 'utf8')
+    expect(route).toContain("result.code === 'AI_DAILY_BUDGET_EXCEEDED'")
+    expect(route).toContain("result.code === 'AI_BUDGET_UNAVAILABLE'")
+    expect(manager).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
+    expect(manager).toContain('response.headers.get(\'x-request-id\')')
+    expect(manager).toContain('record.providerRequestIds')
+    expect(embedding).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
+    expect(embedding).toContain('response.headers.get(\'x-request-id\')')
+  })
+
   test('metered integrations retain reserved tokens when provider usage is absent', () => {
     const manager = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
     expect(manager).toContain("usage.details.usageReported === false ? reservedTokens : usage.actualTokens")
