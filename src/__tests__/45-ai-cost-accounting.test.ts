@@ -95,6 +95,12 @@ describe('versioned AI USD cost accounting', () => {
     expect(nodeExecutors.indexOf('reserveAiRunBudget(orgId, runId, spec.requestedTokens')).toBeLessThan(nodeExecutors.indexOf('const result = await customConnectorFetch(target, requestInit)'))
   })
 
+  test('metered integrations retain reserved tokens when provider usage is absent', () => {
+    const manager = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
+    expect(manager).toContain("usage.details.usageReported === false ? reservedTokens : usage.actualTokens")
+    expect(manager).toContain("await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, chargedTokens, 'completed', usage.details)")
+  })
+
   test('local provider instrumentation is loopback-only and remains under shared workflow budgets', () => {
     const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
     const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
