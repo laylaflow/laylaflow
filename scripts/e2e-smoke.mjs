@@ -150,6 +150,33 @@ async function verifyLocalAiBudgetRuntime(primary) {
   }
   if (fakeLlmCalls !== before + 1) throw new Error('Expected exactly one instrumented provider request')
 
+  const callsBeforeProviderFailure = fakeLlmCalls
+  const providerFailure = await request('/api/v1/ai/agent/run', {
+    token: primary.token,
+    method: 'POST',
+    expectedStatus: 500,
+    body: JSON.stringify({
+      provider: 'local',
+      model: 'phase1-instrumented-model',
+      userMessage: 'provider-error',
+      maxTokens: 32,
+      maxIterations: 1,
+    }),
+  })
+  if (providerFailure?.success !== false || fakeLlmCalls !== callsBeforeProviderFailure + 1) {
+    throw new Error('Instrumented provider failure did not reach and fail the AI execution path')
+  }
+  const { data: failedRun, error: failedRunError } = await localAdmin.from('agent_runs')
+    .select('id,status').eq('org_id', localOrgId).eq('user_id', primary.user.id)
+    .eq('status', 'failed').order('created_at', { ascending: false }).limit(1).maybeSingle()
+  if (failedRunError || !failedRun?.id) throw new Error('Failed instrumented AI run was not persisted')
+  const { data: failedReservation, error: failedReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,reserved_tokens').eq('org_id', localOrgId).eq('run_id', failedRun.id).maybeSingle()
+  if (failedReservationError || failedReservation?.status !== 'failed'
+    || failedReservation.actual_tokens !== null || Number(failedReservation.reserved_tokens) < 1) {
+    throw new Error('Failed AI provider request did not retain its conservative budget reservation')
+  }
+
   const { error: limitError } = await localAdmin.from('org_ai_budgets')
     .update({ daily_token_limit: 1 }).eq('org_id', localOrgId)
   if (limitError) throw new Error('Could not set a restrictive disposable AI budget for the enforcement test')
