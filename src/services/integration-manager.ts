@@ -256,7 +256,8 @@ export async function executeIntegrationOperation(
       return result
     }
     const usage = extractMeteredAiUsage(manifest.key, operation, result.data)
-    await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, usage.actualTokens, 'completed', usage.details)
+    const chargedTokens = usage.details.usageReported === false ? reservedTokens : usage.actualTokens
+    await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, chargedTokens, 'completed', usage.details)
     return result
   } catch (error) {
     try { await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, reservedTokens, 'failed') }
