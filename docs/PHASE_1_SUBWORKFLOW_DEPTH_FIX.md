@@ -26,8 +26,8 @@ Child executions stored `__flowpilot_subflow_depth` inside their `trigger_data`.
 
 - Pending: CI for the implementation commit on `main`.
 - Existing depth-lane routing tests remain part of the full Bun test suite.
-- Hosted multi-user and production smoke tests remain deferred until all five development phases are complete and the user creates the Supabase account/project.
+- Local runtime E2E now exercises a three-level nested child chain through the depth-specific worker queues and verifies that a fourth nested level fails. Hosted multi-user and production smoke tests remain deferred until all five development phases are complete and the user creates the Supabase account/project.
 
 ## Remaining limitation
 
-This fix closes the context propagation defect. Full runtime validation of nested child execution, queue concurrency, cancellation, failure, and worker recovery remains part of the Phase 1 local/disposable integration verification.
+This fix closes the context propagation defect. Remaining local runtime verification: concurrent nested parents, parent-to-child cancellation, interrupted child execution, and worker restart/recovery. The depth-three success and depth-four rejection paths are covered by the local runtime E2E gate.
