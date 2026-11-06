@@ -90,26 +90,51 @@ async function startFakeLocalLlm() {
   fakeLlmServer = createServer(async (req, res) => {
     let raw = ''
     for await (const chunk of req) raw += chunk
-    if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
+    if (req.method !== 'POST') {
       res.writeHead(404, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ error: { message: 'Not found' } }))
       return
     }
     fakeLlmCalls += 1
+    const requestId = `phase1-local-provider-${fakeLlmCalls}`
+    res.setHeader('Content-Type', 'application/json')
+    res.setHeader('x-request-id', requestId)
+    if (req.url === '/v1/embeddings') {
+      res.writeHead(200)
+      res.end(JSON.stringify({
+        id: requestId,
+        data: [{ embedding: Array.from({ length: 1536 }, (_, index) => index === 0 ? 1 : 0) }],
+        usage: { prompt_tokens: 10, total_tokens: 10 },
+      }))
+      return
+    }
+    if (req.url !== '/v1/chat/completions') {
+      res.writeHead(404)
+      res.end(JSON.stringify({ error: { message: 'Not found' } }))
+      return
+    }
     let requestBody = {}
     try { requestBody = JSON.parse(raw) } catch {}
     const userText = Array.isArray(requestBody.messages)
       ? requestBody.messages.map(message => String(message.content || '')).join(' ')
       : ''
     if (userText.includes('provider-error')) {
-      res.writeHead(503, { 'Content-Type': 'application/json' })
+      res.writeHead(503)
       res.end(JSON.stringify({ error: { message: 'Instrumented provider unavailable' } }))
       return
     }
-    res.writeHead(200, { 'Content-Type': 'application/json', 'x-request-id': `phase1-local-provider-${fakeLlmCalls}` })
+    let content = 'Local instrumented provider response.'
+    if (userText.includes('Return only the JSON workflow definition')) {
+      content = JSON.stringify({ nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} }], edges: [], variables: [] })
+    } else if (userText.includes('Diagnose this execution')) {
+      content = JSON.stringify({ summary: 'Instrumented diagnosis', likelyCause: 'No failing step', confidence: 'high', findings: [], suggestedFixes: [], safeToRetry: false })
+    } else if (userText.includes('Explain this workflow')) {
+      content = 'This instrumented workflow starts with a trigger and has no configured actions.'
+    }
+    res.writeHead(200)
     res.end(JSON.stringify({
-      id: `phase1-local-provider-${fakeLlmCalls}`,
-      choices: [{ message: { role: 'assistant', content: 'Local instrumented provider response.' } }],
+      id: requestId,
+      choices: [{ message: { role: 'assistant', content } }],
       usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
     }))
   })
