@@ -2,7 +2,7 @@
 
 **Repository:** `jyinka66/flowpilot-automation`  
 **Working branch:** `main` (direct commits only)  
-**Status date:** 2026-11-05  
+**Status date:** 2026-11-06  
 **Current main before this documentation update:** `ce5dfb774525d6ba0d3c9cf5717a503e72c22d11`
 
 This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested FlowPilot AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
@@ -25,8 +25,12 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - [x] Execution replay and step inspection foundations.
 - [x] Persisted execution checkpoints and replay-oriented SQL coverage.
 - [x] Canvas undo/redo, multi-select drag persistence, clipboard copy/paste, and auto-layout foundations.
+- [x] Bounded canvas clipboard construction preserves only edges whose endpoints are in the capped copied-node set; regression test added.
+- [x] Replay confirmation is enforced at both the API and execution-service boundary; branch checkpoint and confirmed replay runtime scenarios added.
+- [x] Nested cancellation is idempotent and traverses already-cancelled descendants so repeated cancellation can repair partial child cancellation.
 - [x] Versioned standard-rate pricing catalogue and integer micro-USD arithmetic.
 - [x] Shared AI budget reservation/finalization paths and source inventory.
+- [x] Local instrumented E2E scenarios authored for RAG embeddings/completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, managed OpenAI completion/embedding integrations, and custom-connector AI execution, including failure retention and budget-denial/no-outbound assertions. Runtime execution remains pending.
 - [x] Provider request-ID attribution and request-level invoice matching.
 - [x] Invoice duplicate-import, credit adjustment, missing-ID, and ambiguous-ID SQL coverage.
 - [x] Main CI quality job on 2026-11-05, run #120.
@@ -34,14 +38,14 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ### Remaining implementation and verification
 - [ ] Reconfirm replay behavior across branch decisions, skipped steps, failed nodes, retries, and interrupted workers; ensure inspection never replays external side effects.
-- [ ] Verify subworkflow depth propagation and queue routing under concurrent nested parents, parent/child cancellation, interrupted child execution, and worker restart/recovery. The local runtime E2E now covers a depth-three successful chain and depth-four rejection.
+- [ ] Execute and pass the expanded nested workflow runtime scenarios: concurrent depth-three parents, depth-four rejection, child failure propagation, repeated parent/child cancellation, interrupted child execution, and worker restart/recovery. The tests are authored; runtime pass evidence is still pending.
 - [ ] Complete authenticated two-user browser E2E using a locally hosted or disposable test deployment, including Virtual Office presence/broadcast and persisted cross-user changes. The new `runtime-integration` CI job provisions local Supabase and Redis, builds and starts the application and worker, bootstraps two users, and runs API plus two-browser E2E.
 - [ ] Complete production-like smoke tests against a local/disposable deployment: auth/session, health, API, worker, Redis/queue, workflow trigger and execution, integration callback, and failure responses.
 - [ ] Do not provision or connect hosted Supabase, Vercel staging, or any remote deployment during Phases 1–5. After all five phases, the user creates the FlowPilot Supabase account/project; only then prepare hosted deployment and apply reviewed migrations with explicit authorization.
-- [ ] Verify all AI provider execution paths with local/instrumented provider transports: Agent Playground/ReAct is now exercised by runtime E2E for success, provider error, usage/request-ID finalization, conservative failed reservation retention, and budget denial before outbound calls. Still exercise RAG embedding/completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, metered integrations, and custom connector AI paths.
+- [ ] Execute and pass the expanded instrumented AI runtime suite. It now exercises Agent Playground, RAG embedding/completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, managed OpenAI completion/embedding integrations, and custom-connector AI success/failure/budget-denial paths. Confirm reservation-before-provider ordering, actual usage/request-ID finalization, conservative failure retention, and no outbound calls after budget exhaustion.
 - [ ] For each AI path, prove budget reservation happens before outbound provider calls and finalization records actual usage/request IDs for success, provider error, timeout, cancellation, and unknown outcome. Prove missing organization context fails closed.
 - [ ] Reconcile representative sanitized real provider invoice exports at request level; validate provider billing tiers, credits/refunds, fees/taxes, negotiated rates, duplicate imports, missing IDs, ambiguous IDs, and unallocated charges. Never infer actual invoice charges from standard-rate estimates. If exports are not yet available, keep this gate open rather than inventing invoice evidence.
-- [ ] Verify health monitoring schedule logic, alert delivery, recovery notifications, and alert payload redaction using a controlled local test endpoint and webhook receiver; hosted monitoring is post-phase.
+- [ ] Execute and pass the controlled local health-monitor test suite (healthy/unhealthy transitions, alert delivery, recovery notification, cooldown suppression, and payload redaction); it is now included in the runtime-integration job. Hosted monitoring is post-phase.
 - [ ] Publish the Phase 1 completion report with local runtime/browser artifacts, provider reconciliation totals, monitoring evidence, and CI links. Hosted deployment/migration evidence belongs to the post-phase deployment gate.
 
 **Exit gate:** all Phase 1 local/disposable runtime, browser, accounting, invoice, recovery, and monitoring checks above pass on the same release candidate. Hosted Supabase/staging/production checks are not performed during Phases 1–5 and are tracked as post-phase deployment gates. Until the Phase 1 exit gate passes, Phase 2 is blocked.
