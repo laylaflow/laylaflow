@@ -1,4 +1,5 @@
 import { embedTextWithUsage } from './rag-service'
+import { buildServerAiConfig } from './ai-orchestrator'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import crypto from 'node:crypto'
@@ -46,13 +47,7 @@ export async function ingestKnowledgeBaseDocument(params: {
   let usageReported = true
   const providerRequestIds: string[] = []
   for (const chunk of chunks) {
-    const embeddingResult = await embedTextWithUsage(chunk, {
-      provider: 'openai',
-      model,
-      embeddingModel: model,
-      apiKey,
-      baseUrl: process.env.OPENAI_BASE_URL || 'https://api.openai.com',
-    })
+    const embeddingResult = await embedTextWithUsage(chunk, buildServerAiConfig(apiKey, model, { embeddingModel: model }))
     const embedding = embeddingResult.embedding
     if (embeddingResult.usageTokens === null) usageReported = false
     else usageTokens += embeddingResult.usageTokens
@@ -74,7 +69,7 @@ export async function ingestKnowledgeBaseDocument(params: {
     chunk_count: chunks.length,
     content: chunk,
     metadata: {
-      ingestedBy: 'openai',
+      ingestedBy: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai',
       embeddingModel: model,
     },
     embedding: embeddings[index],
