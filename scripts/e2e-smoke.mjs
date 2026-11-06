@@ -31,6 +31,8 @@ let localAdmin = null
 let localOrgId = null
 let fakeLlmServer = null
 let fakeLlmCalls = 0
+let fakeLlmReservationChecks = 0
+let fakeLlmCallsWithoutReservation = 0
 
 async function request(path, options = {}) {
   const { token, expectedStatus, ...fetchOptions } = options
@@ -98,6 +100,17 @@ async function startFakeLocalLlm() {
       return
     }
     fakeLlmCalls += 1
+    // Inspect the durable budget ledger at the instant the provider receives
+    // the request. This proves reservation-before-outbound ordering rather
+    // than merely observing a reservation after the call has finished.
+    if (localAdmin && localOrgId) {
+      fakeLlmReservationChecks += 1
+      const { count, error: reservationCheckError } = await localAdmin.from('ai_budget_reservations')
+        .select('run_id', { count: 'exact', head: true })
+        .eq('org_id', localOrgId)
+        .eq('status', 'reserved')
+      if (reservationCheckError || !count) fakeLlmCallsWithoutReservation += 1
+    }
     const requestId = `phase1-local-provider-${fakeLlmCalls}`
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('x-request-id', requestId)
@@ -681,6 +694,9 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   }
   if (deniedCustomStatus !== 'failed' || fakeLlmCalls !== callsBeforeDeniedRun) {
     throw new Error('Custom connector AI path bypassed organization budget exhaustion')
+  }
+  if (fakeLlmReservationChecks === 0 || fakeLlmCallsWithoutReservation !== 0) {
+    throw new Error(`Observed ${fakeLlmCallsWithoutReservation} provider calls without a durable pre-request AI budget reservation`)
   }
 }
 
