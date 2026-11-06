@@ -177,7 +177,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   const assertFailedReservation = async prefix => {
     const reservation = await latestReservation(prefix)
     if (reservation.status !== 'failed' || Number(reservation.reserved_tokens) <= 0
-      || Number(reservation.actual_tokens) !== Number(reservation.reserved_tokens)) {
+      || reservation.actual_tokens !== null) {
       throw new Error(`Ambiguous ${prefix} provider failure did not retain its full conservative reservation`)
     }
     return reservation
