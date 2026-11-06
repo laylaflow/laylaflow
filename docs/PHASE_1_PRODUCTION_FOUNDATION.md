@@ -156,3 +156,12 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 
 - **Invoice timestamp validation (2026-11-06):** the normalized CSV parser now rejects year zero and timezone offsets beyond the supported ISO-8601 maximum (`+14:00`/`-14:00`) before sending data to PostgreSQL. Added regressions for year zero, `+14:01`, and the valid `+14:00` boundary. This prevents malformed timestamps from passing JavaScript validation only to fail during database casting. Commits: `dcc6989`, `61706cc`, `a898d25`.
 - The worker process-tree shutdown helper also recognizes zombie/exited Linux process states as stopped, avoiding false timeouts while a killed orphan awaits reaping (`148d59f`).
+
+
+## Additional Phase 1 implementation — 2026-11-07
+
+- Hardened normalized invoice import identity validation at both boundaries: the CSV parser rejects control characters in `invoice_id` and `line_item_id`, and the database import RPC independently rejects the same values.
+- Added parser regression tests for quoted embedded newline/tab identity values and disposable SQL regression cases for database-side rejection.
+- Commits: `3df90e7`, `73b87ef`, `4d2ff46`, `513835e`, `6b0ad1a`.
+- Verification: committed but not executed in this continuation. Do not treat the new regression tests as passing until run against the local/disposable environment.
+- Still open: real provider-native invoice export mapping and reconciliation; runtime/browser/worker-recovery/AI-budget/monitoring acceptance evidence. No hosted Supabase, remote migration, or deployment was used.
