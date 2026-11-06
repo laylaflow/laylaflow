@@ -1,19 +1,24 @@
 import { requireValidEnv } from '@/lib/env'
 import { startExecutionWorker } from '@/services/execution-worker'
 import { startStuckExecutionCleanup, stopStuckExecutionCleanup } from '@/services/stuck-execution-cleanup'
-import { setupCrashRecovery, closeQueueManager } from '@/services/queue-manager'
+import { closeQueueManager } from '@/services/queue-manager'
 import logger from '@/lib/logger'
 
 requireValidEnv()
-setupCrashRecovery()
-
 await startExecutionWorker()
 startStuckExecutionCleanup()
 
-const shutdown = async () => {
-  stopStuckExecutionCleanup()
-  await closeQueueManager()
-  process.exit(0)
+let shutdownPromise: Promise<void> | null = null
+
+const shutdown = (): Promise<void> => {
+  if (!shutdownPromise) {
+    shutdownPromise = (async () => {
+      stopStuckExecutionCleanup()
+      await closeQueueManager()
+      process.exit(0)
+    })()
+  }
+  return shutdownPromise
 }
 
 process.on('SIGTERM', () => { void shutdown() })
