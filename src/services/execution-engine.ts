@@ -345,7 +345,7 @@ export async function cancelExecution(executionId: string): Promise<void> {
       .select('id')
       .eq('project_id', projectId)
       .contains('trigger_data', { parentExecutionId: currentId })
-      .in('status', ['pending', 'running', 'interrupted', 'waiting'])
+      .in('status', ['pending', 'running', 'interrupted', 'waiting', 'cancelled'])
     if (childLookupError) {
       logger.error({ executionId: currentId, error: childLookupError }, 'Cancelled parent but could not enumerate nested child executions')
       return
