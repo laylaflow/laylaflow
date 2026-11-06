@@ -147,6 +147,12 @@ This is the master remaining-work register. It distinguishes implemented foundat
 4. **Monitoring secrets:** configure `APP_HEALTH_URL` and `ALERT_WEBHOOK_URL` for controlled test monitoring; production monitoring follows infrastructure setup.
 5. **Provider invoice fixtures/accounts:** provide sanitized representative provider invoice exports through a secure project workflow; do not paste API keys or billing credentials into chat.
 
+### Latest Phase 1 implementation notes — 2026-11-06
+
+- Corrected invoice CSV regression fixtures so extended billing rows are separated by actual newline delimiters; added an empty-dimension-key regression and matching SQL-side validation.
+- Removed duplicate worker signal-handler registration; graceful worker shutdown is now single-owner and idempotent.
+- These changes are implementation updates only; they have not been executed in this session. Phase 1 remains open. Real provider invoice exports and successful local runtime/browser evidence remain outstanding. No CI audit was performed and no hosted Supabase was used.
+
 ## Current verification snapshot
 
 | Check | Result |
