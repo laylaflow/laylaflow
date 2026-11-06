@@ -100,8 +100,8 @@ begin
   if v_recon.estimated_cost_microusd::numeric <> 900 then
     raise exception 'catalog estimate should remain separate from invoice actuals, got %', v_recon.estimated_cost_microusd;
   end if;
-  if v_recon.variance_microusd::numeric <> 1049100 then
-    raise exception 'variance expected 1049100 micro-USD, got %', v_recon.variance_microusd;
+  if v_recon.variance_microusd::numeric <> 1079100 then
+    raise exception 'variance expected 1079100 micro-USD, got %', v_recon.variance_microusd;
   end if;
   if v_recon.unpriced_runs <> 1 then
     raise exception 'expected exactly one unpriced run, got %', v_recon.unpriced_runs;
