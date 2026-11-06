@@ -37,7 +37,7 @@ Rates below are USD per 1,000,000 tokens, for standard first-party API inference
 | Anthropic | `claude-sonnet-5-5` | $2.00 | $10.00 | Standard catalog rate; cached input $0.10, 5-minute cache writes $2.50, 1-hour cache writes $4.00. |
 | Anthropic | `claude-haiku-5-5` | $0.10 | $0.50 | Prompts over 100,000 tokens use $0.50 input / $2.50 output; cache rates are explicitly cataloged. |
 | Anthropic | `claude-sonnet-5` | $2.00 | $10.00 | Standard catalog rate; cache reads $0.20, 5-minute writes $5.00, 1-hour writes $8.00. |
-| Anthropic | `claude-opus-5-5` | $4.00 | $20.00 | Standard catalog rate; cache rates are explicitly cataloged. |
+| Anthropic | `claude-opus-5-5` | $4.00 | $20.00 | Standard catalog rate; cache reads $0.20, 5-minute writes $5.00, 1-hour writes $8.00. |
 | Gemini | `gemini-3.5-flash-lite` | $0.30 | $2.50 | Standard catalog rate. |
 | Gemini | `gemini-3.1-flash-lite` | $0.25 | $1.50 | Standard catalog rate. |
 | Gemini | `gemini-3.1-pro-preview` | $2.00 | $12.00 | Inputs over 200,000 tokens use $4.00 input / $18.00 output. |
