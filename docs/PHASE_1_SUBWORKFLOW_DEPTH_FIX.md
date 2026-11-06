@@ -1,6 +1,6 @@
 # Phase 1 — Subworkflow nesting-depth propagation fix
 
-**Date:** 2026-11-05
+**Date:** 2026-11-06
 
 ## Defect
 
@@ -9,6 +9,8 @@ Child executions stored `__flowpilot_subflow_depth` inside their `trigger_data`.
 ## Change
 
 - Promote the reserved depth marker from child `triggerData` into the root execution context when a new execution context is initialized.
+- Treat `__flowpilot_subflow_depth` as an internal control field: manual, webhook, schedule, and API-triggered executions have any caller-supplied copy removed before persistence or queue routing.
+- Accept the marker only for `sub_workflow` child executions, require a safe integer from 1 through the configured maximum, and default legacy child payloads with a missing marker to depth 1. Invalid internal values fail closed rather than being clamped into a runnable queue lane.
 - Preserve the marker when resuming from a persisted context that predates the marker.
 - Add a regression assertion covering the handoff between trigger data, execution context, and the subworkflow depth guard.
 - Keep the existing queue lanes and maximum depth; no new execution or queue subsystem was introduced.
@@ -16,12 +18,13 @@ Child executions stored `__flowpilot_subflow_depth` inside their `trigger_data`.
 ## Files changed
 
 - `src/services/execution-engine.ts`
+- `src/services/execution-queue-routing.ts`
 - `src/__tests__/65-subworkflow-queue-routing.test.ts`
 - `docs/PHASE_1_SUBWORKFLOW_DEPTH_FIX.md`
 
 ## Verification
 
-- Pending: main CI for the implementation commit.
+- Pending: CI for the implementation branch.
 - Existing depth-lane routing tests remain part of the full Bun test suite.
 - Hosted multi-user and production smoke tests remain deferred until all five development phases are complete and the user creates the Supabase account/project.
 
