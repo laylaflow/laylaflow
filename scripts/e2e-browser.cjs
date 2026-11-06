@@ -50,13 +50,14 @@ async function verifyCanvasEditing(page) {
   // pure helper functions. Copy/paste must add a new node; undo/redo must
   // restore the previous graph without losing its node data.
   await nodes.first().click()
+  await nodes.nth(1).click({ modifiers: ['Control'] })
   await page.getByRole('button', { name: 'Copy', exact: true }).click()
   await page.getByRole('button', { name: 'Paste', exact: true }).click()
-  await waitForCount(nodes, 3, 10000, 'pasted canvas node')
+  await waitForCount(nodes, 4, 10000, 'pasted multi-selection')
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await waitForCount(nodes, 2, 10000, 'canvas undo')
   await page.getByRole('button', { name: 'Redo', exact: true }).click()
-  await waitForCount(nodes, 3, 10000, 'canvas redo')
+  await waitForCount(nodes, 4, 10000, 'canvas redo')
   await page.getByRole('button', { name: 'Auto-layout', exact: true }).click()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByText('Saved!', { exact: true }).waitFor({ state: 'visible', timeout: 15000 })
@@ -68,7 +69,7 @@ async function verifyCanvasEditing(page) {
   const workflowRow = page.getByText(workflowName, { exact: true })
   await workflowRow.waitFor({ state: 'visible', timeout: 20000 })
   await workflowRow.click()
-  await waitForCount(page.locator('.react-flow__node'), 3, 15000, 'saved canvas graph after reload')
+  await waitForCount(page.locator('.react-flow__node'), 4, 15000, 'saved canvas graph after reload')
 }
 
 async function main() {
