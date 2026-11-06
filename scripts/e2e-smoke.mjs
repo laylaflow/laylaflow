@@ -99,7 +99,14 @@ async function startFakeLocalLlm() {
     const requestId = `phase1-local-provider-${fakeLlmCalls}`
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('x-request-id', requestId)
+    let requestBody = {}
+    try { requestBody = JSON.parse(raw) } catch {}
     if (req.url === '/v1/embeddings') {
+      if (String(requestBody.input || '').includes('provider-error')) {
+        res.writeHead(503)
+        res.end(JSON.stringify({ error: { message: 'Instrumented embedding provider unavailable' } }))
+        return
+      }
       res.writeHead(200)
       res.end(JSON.stringify({
         id: requestId,
@@ -113,8 +120,6 @@ async function startFakeLocalLlm() {
       res.end(JSON.stringify({ error: { message: 'Not found' } }))
       return
     }
-    let requestBody = {}
-    try { requestBody = JSON.parse(raw) } catch {}
     const userText = Array.isArray(requestBody.messages)
       ? requestBody.messages.map(message => String(message.content || '')).join(' ')
       : ''
