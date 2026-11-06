@@ -11,9 +11,12 @@ declare
   v_skip_node_exec text := 'test-recovery-skip-' || v_suffix;
   v_begin_exec text := 'test-recovery-begin-' || v_suffix;
   v_ambiguous_exec text := 'test-recovery-ambiguous-' || v_suffix;
+  v_nested_parent_exec text := 'test-recovery-nested-parent-' || v_suffix;
+  v_nested_child_exec text := 'test-recovery-nested-child-' || v_suffix;
   v_worker uuid := gen_random_uuid();
   v_safe_recovery_worker uuid := gen_random_uuid();
   v_ambiguous_recovery_worker uuid := gen_random_uuid();
+  v_nested_recovery_worker uuid := gen_random_uuid();
   v_wrong_worker uuid := gen_random_uuid();
   v_claimed public.executions%rowtype;
   v_result text;
@@ -109,6 +112,41 @@ begin
   end if;
   if exists (select 1 from public.node_executions where execution_id = v_safe_exec and node_id = 'forged-skip') then
     raise exception 'wrong worker must not leave a skipped checkpoint behind';
+  end if;
+
+  -- A parent interrupted while waiting on a durable child is safe to
+  -- resume: the engine must reattach to this child rather than create another.
+  insert into public.executions(id, workflow_id, project_id, status, started_at, worker_lease_id, worker_heartbeat_at)
+  values (v_nested_parent_exec, v_workflow, v_project, 'running', now() - interval '10 minutes', v_worker, now() - interval '5 minutes');
+  insert into public.executions(id, workflow_id, project_id, status, trigger_data, started_at)
+  values (
+    v_nested_child_exec, v_workflow, v_project, 'running',
+    jsonb_build_object('parentExecutionId', v_nested_parent_exec, 'parentNodeId', 'nested-node'),
+    now() - interval '8 minutes'
+  );
+  insert into public.node_executions(id, execution_id, node_id, node_type, status, started_at, worker_lease_id)
+  values ('nested-node-' || v_suffix, v_nested_parent_exec, 'nested-node', 'sub_workflow', 'running', now() - interval '5 minutes', v_worker);
+
+  select * into v_claimed
+  from public.claim_execution(v_nested_parent_exec, v_nested_recovery_worker, 90);
+  if v_claimed.id is distinct from v_nested_parent_exec
+     or v_claimed.worker_lease_id is distinct from v_nested_recovery_worker then
+    raise exception 'recovery worker failed to claim stale nested parent';
+  end if;
+  v_result := public.reconcile_stale_execution(v_nested_parent_exec, v_nested_recovery_worker);
+  if v_result <> 'safe_to_resume' then
+    raise exception 'persisted child workflow should allow safe parent recovery, got %', v_result;
+  end if;
+  if (select status from public.executions where id = v_nested_parent_exec) <> 'running' then
+    raise exception 'nested parent should remain running after safe recovery';
+  end if;
+  select status, error into v_node_status, v_error
+  from public.node_executions where execution_id = v_nested_parent_exec and node_id = 'nested-node';
+  if v_node_status <> 'error' or v_error->>'code' <> 'SUBWORKFLOW_PARENT_RECOVERY' or v_error->>'outcome' <> 'child_persisted' then
+    raise exception 'interrupted subworkflow node was not marked reattachable: status %, error %', v_node_status, v_error;
+  end if;
+  if (select status from public.executions where id = v_nested_child_exec) <> 'running' then
+    raise exception 'safe parent recovery must not cancel or mutate its existing child';
   end if;
 
   -- A node left running has an ambiguous provider outcome and must fail atomically.
