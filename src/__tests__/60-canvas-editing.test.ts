@@ -18,7 +18,7 @@ describe('canvas editing operations', () => {
   test('complex undo and redo restore node data, positions, edges, and workflow metadata', () => {
     const before = workflow()
     const after = structuredClone(before)
-    after.name = 'edited workflow'
+    after.variables.push({ id: 'v1', name: 'limit', type: 'number', defaultValue: 7 })
     after.nodes[1].position = { x: 960, y: 640 }
     after.nodes[1].data = { value: 42, nested: { enabled: true, labels: ['alpha', 'beta'] } }
     after.nodes.push({ id: 'd', type: 'delay', position: { x: 900, y: 900 }, data: { seconds: 12 } } as WorkflowDefinition['nodes'][number])
