@@ -112,6 +112,63 @@ test('rejects non-HTTPS endpoints and query-bearing health URLs', async () => {
   await assert.rejects(runHealthMonitor({ healthUrl, alertUrl: 'http://alerts.example/hook', fetchImpl }), /HTTPS/)
 })
 
+
+test('suppresses repeated unhealthy alerts and sends a recovery notification on transition', async () => {
+  const calls = []
+  const state = { status: 'healthy', lastAlertAt: 0, consecutiveFailures: 0 }
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options })
+    if (url === healthUrl) return response(503, { status: 'unhealthy', checks: { queue: { status: 'down' } } })
+    return response(202, {})
+  }
+  const first = await runHealthMonitor({ healthUrl, alertUrl, state, fetchImpl, logger: { log: () => {}, error: () => {} } })
+  const second = await runHealthMonitor({ healthUrl, alertUrl, state, fetchImpl, logger: { log: () => {}, error: () => {} } })
+  assert.deepEqual(first, { status: 'unhealthy', alertDelivered: true })
+  assert.deepEqual(second, { status: 'unhealthy', alertSuppressed: true, consecutiveFailures: 2 })
+  assert.equal(calls.filter(call => call.url === alertUrl).length, 1)
+
+  const recovered = await runHealthMonitor({
+    healthUrl, alertUrl, state,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options })
+      return url === healthUrl ? response(200, { status: 'healthy' }) : response(202, {})
+    },
+    logger: { log: () => {}, error: () => {} },
+  })
+  assert.deepEqual(recovered, { status: 'healthy', recoveryDelivered: true })
+  const recovery = JSON.parse(calls.filter(call => call.url === alertUrl)[1].options.body)
+  assert.equal(recovery.status, 'healthy')
+  assert.match(recovery.title, /recovered/)
+  assert.equal(state.status, 'healthy')
+  assert.equal(state.consecutiveFailures, 0)
+})
+
+test('redacts credentials embedded in health diagnostic strings', async () => {
+  let alertBody
+  await runHealthMonitor({
+    healthUrl, alertUrl,
+    fetchImpl: async (url, options) => {
+      if (url === healthUrl) return response(200, {
+        status: 'degraded',
+        checks: {
+          provider: {
+            status: 'down',
+            error: 'Authorization: Bearer abc.def.ghi api_key=sk-123456789abcdef password=hunter2',
+          },
+        },
+      })
+      alertBody = JSON.parse(options.body)
+      return response(202, {})
+    },
+    logger: { log: () => {}, error: () => {} },
+  })
+  const payload = JSON.stringify(alertBody)
+  assert.equal(payload.includes('abc.def.ghi'), false)
+  assert.equal(payload.includes('sk-123456789abcdef'), false)
+  assert.equal(payload.includes('hunter2'), false)
+  assert.match(alertBody.details.provider.error, /REDACTED/)
+})
+
 test('rejects unsafe timeout values', async () => {
   await assert.rejects(runHealthMonitor({ healthUrl, alertUrl, timeoutMs: 0 }), /between 1000 and 60000/)
   await assert.rejects(runHealthMonitor({ healthUrl, alertUrl, timeoutMs: 1000.5 }), /between 1000 and 60000/)
