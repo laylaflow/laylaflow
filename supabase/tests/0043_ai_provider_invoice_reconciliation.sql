@@ -29,11 +29,11 @@ begin
 
   select * into v_first from public.import_ai_provider_invoice_lines(v_org, null, v_lines);
   if v_first.imported_count <> 8 or v_first.duplicate_count <> 0 then
-    raise exception 'first invoice import expected 5 inserted/0 duplicate, got %/%', v_first.imported_count, v_first.duplicate_count;
+    raise exception 'first invoice import expected 8 inserted/0 duplicate, got %/%', v_first.imported_count, v_first.duplicate_count;
   end if;
   select * into v_repeat from public.import_ai_provider_invoice_lines(v_org, null, v_lines);
   if v_repeat.imported_count <> 0 or v_repeat.duplicate_count <> 8 then
-    raise exception 'repeat invoice import expected 0 inserted/5 duplicate, got %/%', v_repeat.imported_count, v_repeat.duplicate_count;
+    raise exception 'repeat invoice import expected 0 inserted/8 duplicate, got %/%', v_repeat.imported_count, v_repeat.duplicate_count;
   end if;
   if (select count(*) from public.ai_provider_invoice_lines where org_id = v_org) <> 8 then
     raise exception 'idempotent import must leave exactly eight invoice lines';
@@ -118,7 +118,7 @@ begin
     or v_request_recon.unallocated_actual_microusd::numeric <> -205000
     or v_request_recon.matched_request_lines <> 1
     or v_request_recon.unallocated_request_lines <> 7 then
-    raise exception 'request allocation expected 1250000 matched / -205000 unallocated (credits, taxes, fees, and ambiguous request), got % / % across % / % lines',
+    raise exception 'request allocation expected 1250000 matched / -205000 unallocated (credits, refunds, adjustments, discounts, taxes, fees, and ambiguous request), got % / % across % / % lines',
       v_request_recon.matched_actual_microusd, v_request_recon.unallocated_actual_microusd,
       v_request_recon.matched_request_lines, v_request_recon.unallocated_request_lines;
   end if;
