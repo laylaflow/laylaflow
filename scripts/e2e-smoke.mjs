@@ -219,6 +219,43 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   if (!diagnosis?.success || !diagnosis?.data?.diagnosis) throw new Error('Instrumented execution diagnosis did not return a structured result')
   await assertCompletedReservation('execution-debug')
 
+  const providerErrorWorkflowId = await createActiveWorkflow(`provider-error Phase 1 diagnostic fixture ${Date.now()}`, {
+    nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} }],
+    edges: [],
+    variables: [],
+  })
+  const providerErrorStart = await request(`/api/v1/workflows/${providerErrorWorkflowId}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-diagnostic-error-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const providerErrorExecutionId = providerErrorStart?.data?.executionId
+  if (!providerErrorExecutionId) throw new Error('Diagnostic provider-error fixture did not create an execution')
+  let providerErrorStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${providerErrorExecutionId}`)
+    providerErrorStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(providerErrorStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (providerErrorStatus !== 'completed') throw new Error('Diagnostic provider-error fixture execution did not complete')
+  const failedExplanation = await request('/api/v1/ai/workflows/explain', {
+    token: primary.token,
+    method: 'POST',
+    expectedStatus: 500,
+    body: JSON.stringify({ projectId, workflowId: providerErrorWorkflowId }),
+  })
+  if (failedExplanation?.success !== false) throw new Error('Workflow explanation provider failure was not surfaced')
+  await assertFailedReservation('workflow-explain')
+  const failedDiagnosis = await request('/api/v1/ai/executions/debug', {
+    token: primary.token,
+    method: 'POST',
+    expectedStatus: 500,
+    body: JSON.stringify({ executionId: providerErrorExecutionId }),
+  })
+  if (failedDiagnosis?.success !== false) throw new Error('Execution diagnosis provider failure was not surfaced')
+  await assertFailedReservation('execution-debug')
+
   const ingestion = await request('/api/v1/knowledge-base', {
     token: primary.token,
     method: 'POST',
