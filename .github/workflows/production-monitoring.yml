@@ -44,7 +44,7 @@ jobs:
         if: steps.config.outputs.configured == 'true'
         run: node scripts/monitor-health.mjs
       - name: Persist health alert state for the next scheduled run
-        if: always() && steps.config.outputs.configured == 'true'
+        if: always() && steps.config.outputs.configured == 'true' && hashFiles('.flowpilot-monitor-state.json') != ''
         uses: actions/cache/save@v4
         with:
           path: .flowpilot-monitor-state.json
