@@ -2,6 +2,7 @@ import { createHandlers, ok, notFound, badRequest, verifyOrgAccess, AuthContext 
 import { startExecution } from '@/services/execution-engine'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { NextResponse } from 'next/server'
+import { findUnsafeWorkflowRetryNode } from '@/services/execution-retry-policy'
 
 const handlers = createHandlers({
   async POST(req, ctx, params) {
@@ -22,23 +23,7 @@ const handlers = createHandlers({
       .select('node_type, status, input, error')
       .eq('execution_id', id)
     if (priorNodesError) throw priorNodesError
-    const safeCompletedTypes = new Set([
-      'manual_trigger', 'webhook_trigger', 'set_variable', 'formula', 'condition',
-      'filter', 'delay', 'merge', 'split', 'loop', 'wait', 'transform', 'trigger',
-    ])
-    const unsafeCompletedNode = (priorNodes || []).find((node: Record<string, unknown>) => {
-      if (node.status === 'success' || node.status === 'completed') {
-        const nodeType = String(node.node_type || '')
-        if (nodeType === 'http_request') {
-          const input = node.input && typeof node.input === 'object' ? node.input as Record<string, unknown> : {}
-          return !['GET', 'HEAD', 'OPTIONS'].includes(String(input.method || input.httpMethod || 'GET').toUpperCase())
-        }
-        return !safeCompletedTypes.has(nodeType)
-      }
-      const error = node.error && typeof node.error === 'object' ? node.error as Record<string, unknown> : {}
-      return error.code === 'EXECUTION_OUTCOME_UNKNOWN' || error.code === 'PROVIDER_OUTCOME_UNKNOWN' || error.code === 'WORKER_CRASH_DURING_NODE'
-        || error.outcome === 'unknown'
-    })
+    const unsafeCompletedNode = findUnsafeWorkflowRetryNode(priorNodes || [])
     if (unsafeCompletedNode) {
       return NextResponse.json({
         success: false,
