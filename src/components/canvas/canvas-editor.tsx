@@ -548,10 +548,14 @@ function CanvasArea() {
     const selectedIds = nodes.filter(node => node.selected).map(node => node.id)
     if (!selectedIds.length) return
     const definition = useAppStore.getState().workflowDefinition
-    const selected = new Set(selectedIds)
+    // Enforce the clipboard node limit before selecting edges. Filtering edges
+    // against the full UI selection could otherwise leave dangling endpoints
+    // when more than 100 nodes are selected, producing an invalid clipboard.
+    const selectedNodes = definition.nodes.filter(node => selectedIds.includes(node.id)).slice(0, 100)
+    const copiedIds = new Set(selectedNodes.map(node => node.id))
     clipboard.current = {
-      nodes: structuredClone(definition.nodes.filter(node => selected.has(node.id))).slice(0, 100),
-      edges: structuredClone(definition.edges.filter(edge => selected.has(edge.source) && selected.has(edge.target))).slice(0, 500),
+      nodes: structuredClone(selectedNodes),
+      edges: structuredClone(definition.edges.filter(edge => copiedIds.has(edge.source) && copiedIds.has(edge.target))).slice(0, 500),
     }
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(JSON.stringify(clipboard.current)).catch(() => {
