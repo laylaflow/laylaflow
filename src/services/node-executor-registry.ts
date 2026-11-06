@@ -706,7 +706,7 @@ const aiAgentExecutor: NodeExecutor = {
     // The model ID becomes part of the Gemini request path, so only plain model IDs are accepted.
     if (provider === 'gemini' && !/^[a-z0-9][a-z0-9._-]{0,79}$/.test(model)) return { output: {}, error: { message: 'Invalid Gemini model ID', code: 'INVALID_AI_MODEL', retryable: false }, durationMs: 0 }
     const baseUrl = localTestProvider
-      ? String(process.env.FLOWPILOT_LOCAL_AI_BASE_URL).replace(/\\/v1\\/?$/, '')
+      ? String(process.env.FLOWPILOT_LOCAL_AI_BASE_URL).replace(/\/v1\/?$/, '')
       : provider === 'anthropic' ? 'https://api.anthropic.com' : provider === 'gemini' ? 'https://generativelanguage.googleapis.com' : 'https://api.openai.com'
 
     if (credentialVault) {
