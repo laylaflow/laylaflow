@@ -54,3 +54,26 @@ Migration `0044_ai_invoice_numeric_aggregates.sql` sums money using PostgreSQL `
 ## Extended normalized billing fields
 
 The extended columns are stored as immutable invoice facts and participate in duplicate-import conflict detection. Preserve distinctions such as standard versus batch/flex/priority processing, cached versus uncached usage, regional endpoints, negotiated rates, and provider-specific SKU dimensions. If a provider export combines multiple request IDs in one line, do not split or guess attribution; leave `request_id` blank and let the amount remain unallocated until a defensible provider-supported mapping exists. Provider-native exports must be mapped and validated against a sanitized real export before claiming reconciliation coverage for that provider.
+
+## Provider-native export guidance
+
+### OpenAI API usage and cost export
+
+For a monthly cost breakdown intended to reconcile to API consumption charges, use the OpenAI Platform Usage dashboard's **Cost data** export, grouped by **Line item**, with **Projects = All**, **CSV**, the invoice service-period boundaries in **UTC**, and a **1 day** interval. Include every billed organization/project and organization-level costs. The Activity export is useful for usage dimensions such as model, batch, and service tier, but the Cost data export is the source for billed cost amounts. OpenAI documents that detailed monthly API costs for Enterprise invoices issued from April 1, 2026 are obtained through this export flow.
+
+The OpenAI organization Costs API returns daily aggregate buckets and optional grouping fields such as line item, project, API key, and API source. These are aggregate cost facts, not request-level invoice rows. Unless a provider-native record contains an exact request ID that maps uniquely to a FlowPilot reservation, leave request_id empty; the amount must remain unallocated rather than being apportioned across runs. When the export spans multiple organizations, reconcile each organization separately and include organization-level charges.
+
+Official references:
+- https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
+- https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+
+### Anthropic organization cost reports
+
+Anthropic's organization Cost API provides daily USD cost breakdowns, with grouping such as workspace or description. Description grouping can include model and inference geography. The Cost API excludes Priority Tier costs; those must be tracked through the usage endpoint instead. Treat these organization/day aggregates as provider cost facts, not per-request invoice charges. Do not assign request IDs or split aggregate amounts among FlowPilot runs without a provider-supported request-level mapping.
+
+Official reference:
+- https://platform.claude.com/docs/en/manage-claude/usage-cost-api
+
+### Provider export acceptance checklist
+
+For each provider, keep a sanitized original export and record the export source, organization/workspace, service period, timezone, currency, grouping dimensions, and any excluded charge classes. Map only fields that are actually present in the source. Confirm the normalized line totals against the provider's displayed report/invoice total before import. For line items without request-level IDs, expect unallocated actual cost; this is correct attribution behavior, not a failed match. Do not claim request-level invoice reconciliation is complete for a provider until a real sanitized export demonstrates the field mapping and the totals reconcile.
