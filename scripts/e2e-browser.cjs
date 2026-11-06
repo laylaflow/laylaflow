@@ -33,6 +33,44 @@ async function signInAndOpenOffice(page, email, password) {
   await page.getByTestId('office-connection-status').getByText(/connected/).waitFor({ state: 'visible', timeout: 20000 })
 }
 
+async function verifyCanvasEditing(page) {
+  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor({ state: 'visible', timeout: 30000 })
+
+  const workflowName = `Canvas Browser E2E ${Date.now()}`
+  page.once('dialog', dialog => dialog.accept(workflowName))
+  await page.getByRole('button', { name: 'New Workflow', exact: true }).click()
+  await page.getByRole('button', { name: /Manual Trigger/ }).waitFor({ state: 'visible', timeout: 30000 })
+  await page.getByRole('button', { name: /Manual Trigger/ }).click()
+  await page.getByRole('button', { name: /If \/ Else/ }).click()
+  const nodes = page.locator('.react-flow__node')
+  await waitForCount(nodes, 2, 10000, 'two canvas nodes after palette insertion')
+
+  // Exercise the actual editor history and clipboard controls, not just the
+  // pure helper functions. Copy/paste must add a new node; undo/redo must
+  // restore the previous graph without losing its node data.
+  await nodes.first().click()
+  await page.getByRole('button', { name: 'Copy', exact: true }).click()
+  await page.getByRole('button', { name: 'Paste', exact: true }).click()
+  await waitForCount(nodes, 3, 10000, 'pasted canvas node')
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await waitForCount(nodes, 2, 10000, 'canvas undo')
+  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await waitForCount(nodes, 3, 10000, 'canvas redo')
+  await page.getByRole('button', { name: 'Auto-layout', exact: true }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByText('Saved!', { exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+
+  // Reload the app, reopen the saved workflow from the dashboard and verify
+  // that the edited graph is restored from the backend.
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor({ state: 'visible', timeout: 30000 })
+  const workflowRow = page.getByText(workflowName, { exact: true })
+  await workflowRow.waitFor({ state: 'visible', timeout: 20000 })
+  await workflowRow.click()
+  await waitForCount(page.locator('.react-flow__node'), 3, 15000, 'saved canvas graph after reload')
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] })
   const contextA = await browser.newContext()
@@ -56,8 +94,9 @@ async function main() {
     await pageB.getByRole('button', { name: 'Set Online', exact: true }).click()
     await waitForCount(pageA.getByTestId('office-member-status').filter({ hasText: /· online$/ }), 2, 15000, 'both members online presence in the first browser')
 
+    await verifyCanvasEditing(pageA)
     if (pageErrors.length) throw new Error(`Browser runtime errors: ${pageErrors.join('; ')}`)
-    console.log('Browser E2E passed: two authenticated users joined the same office and observed live presence status changes.')
+    console.log('Browser E2E passed: two authenticated users observed live Virtual Office presence; the owner edited, copied, pasted, undid, redid, auto-laid out, saved and reloaded a workflow canvas.')
   } finally {
     await Promise.all([contextA.close(), contextB.close()])
     await browser.close()
