@@ -38,7 +38,7 @@ The local authenticated runtime gate is implemented in `.github/workflows/ci.yml
 - Builds the production application and worker, then starts both against local Supabase/Redis.
 - Waits for `/api/v1/health` to report `healthy` (environment, database, and Redis).
 - Registers a temporary owner through the real auth route, invites a second user through the real organization-members API, sets the invited user's password through the disposable local Supabase admin API, and signs in through the real auth route.
-- Runs the authenticated workflow smoke and collaboration test, then runs the two-browser Virtual Office presence test with separate browser contexts.
+- Runs the authenticated workflow smoke, including a three-level nested subworkflow chain that must complete and a fourth-level chain that must fail closed; then verifies collaboration and runs the two-browser Virtual Office presence test with separate browser contexts.
 - Prints application/worker logs on failure and stops the local Supabase stack.
 
 The CI result is the evidence. A configured job or a successful YAML parse is not a pass. Any failed bootstrap, health probe, workflow, collaboration, or browser assertion keeps the Phase 1 gate open.
