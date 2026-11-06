@@ -14,6 +14,29 @@ export interface LLMConfig {
   embeddingModel?: string
 }
 
+/**
+ * Build a server-owned OpenAI-compatible configuration. Tests may point this
+ * at an explicit loopback provider; arbitrary external custom base URLs are
+ * never accepted through this switch.
+ */
+export function buildServerAiConfig(
+  apiKey: string,
+  model: string,
+  options: Pick<LLMConfig, 'temperature' | 'maxTokens' | 'embeddingModel'> = {},
+): LLMConfig {
+  const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
+  if (configuredLocalUrl) {
+    let parsed: URL
+    try { parsed = new URL(configuredLocalUrl) } catch { throw new Error('FLOWPILOT_LOCAL_AI_BASE_URL must be a valid loopback URL') }
+    if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '::1'].includes(parsed.hostname)
+      || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error('FLOWPILOT_LOCAL_AI_BASE_URL must use HTTP on loopback without credentials, query, or fragment')
+    }
+    return { provider: 'local', model, apiKey, baseUrl: `${parsed.origin}${parsed.pathname.replace(/\\/+$/, '')}`, ...options }
+  }
+  return { provider: 'openai', model: normalizeAiModelId('openai', model), apiKey, ...options }
+}
+
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
   content: string | Array<Record<string, unknown>>
