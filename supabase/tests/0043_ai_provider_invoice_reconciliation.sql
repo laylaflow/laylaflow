@@ -17,8 +17,8 @@ begin
   values (v_org, 'AI invoice reconciliation test', v_org);
 
   v_lines := jsonb_build_array(
-    jsonb_build_object('provider','openai','invoice_id','invoice-test-1','line_item_id','usage-1','request_id','req-invoice-match-1','period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z','currency','USD','amount_microusd','1250000','model','gpt-4o-mini','usage_type','input_tokens','quantity','1000000','unit','tokens'),
-    jsonb_build_object('provider','openai','invoice_id','invoice-test-1','line_item_id','credit-1','period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z','currency','USD','amount_microusd','-250000','model',null,'usage_type','credit','quantity',null,'unit',null),
+    jsonb_build_object('provider','openai','invoice_id','invoice-test-1','line_item_id','usage-1','request_id','req-invoice-match-1','period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z','currency','USD','amount_microusd','1250000','model','gpt-4o-mini','usage_type','cached_input_tokens','quantity','1000000','unit','tokens','billing_category','usage','region','us-east-1','tier','batch','rate_type','negotiated','description','Cached batch input','dimensions',jsonb_build_object('cache_type','read','priority','standard')),
+    jsonb_build_object('provider','openai','invoice_id','invoice-test-1','line_item_id','credit-1','period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z','currency','USD','amount_microusd','-250000','model',null,'usage_type','credit','quantity',null,'unit',null,'billing_category','credit'),
     jsonb_build_object('provider','openai','invoice_id','invoice-test-1','line_item_id','ambiguous-1','request_id','req-ambiguous-1','period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z','currency','USD','amount_microusd','50000','model','gpt-4o-mini','usage_type','input_tokens','quantity','100','unit','tokens')
   );
 
@@ -33,6 +33,30 @@ begin
   if (select count(*) from public.ai_provider_invoice_lines where org_id = v_org) <> 3 then
     raise exception 'idempotent import must leave exactly three invoice lines';
   end if;
+  if not exists (
+    select 1 from public.ai_provider_invoice_lines
+    where org_id = v_org and line_item_id = 'usage-1'
+      and billing_category = 'usage' and region = 'us-east-1'
+      and tier = 'batch' and rate_type = 'negotiated'
+      and dimensions->>'cache_type' = 'read'
+  ) then
+    raise exception 'provider billing tier, region, negotiated rate, and dimensions were not persisted';
+  end if;
+  if not exists (
+    select 1 from public.ai_provider_invoice_lines
+    where org_id = v_org and line_item_id = 'credit-1' and billing_category = 'credit'
+  ) then
+    raise exception 'credit billing category was not persisted';
+  end if;
+  begin
+    perform public.import_ai_provider_invoice_lines(v_org, null, jsonb_build_array(
+      jsonb_build_object('provider','openai','invoice_id','invoice-test-1','line_item_id','usage-1','request_id','req-invoice-match-1','period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z','currency','USD','amount_microusd','1250000','model','gpt-4o-mini','usage_type','cached_input_tokens','quantity','1000000','unit','tokens','billing_category','usage','region','us-east-1','tier','priority','rate_type','negotiated','description','Cached batch input','dimensions',jsonb_build_object('cache_type','read','priority','standard'))
+    ));
+    raise exception 'reusing an invoice line ID with a different tier must fail';
+  exception when others then
+    if sqlerrm not like 'invoice line identity conflict%' then raise; end if;
+  end;
+
 
   insert into public.ai_budget_reservations (
     run_id, org_id, reserved_tokens, actual_tokens, status, created_at,
