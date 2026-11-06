@@ -61,6 +61,7 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(engine).toContain(".contains('trigger_data', { parentExecutionId: currentId })")
     expect(engine).toContain(".select('status,project_id')")
     expect(engine).toContain("existing.status !== 'cancelled'")
+    expect(engine).toContain(".in('status', ['pending', 'running', 'interrupted', 'waiting', 'cancelled'])")
     expect(engine).toContain("if (depth > 3) return")
     expect(engine).toContain('requestExecutionAbort(currentId)')
   })
