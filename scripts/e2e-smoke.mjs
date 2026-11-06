@@ -384,7 +384,7 @@ try {
   const failingChild = await createActiveWorkflow(`E2E Nested Failure Child ${Date.now()}`, {
     nodes: [
       { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
-      { id: 'formula', type: 'formula', position: { x: 300, y: 0 }, data: {} },
+      { id: 'formula', type: 'formula', position: { x: 300, y: 0 }, data: { expression: '(' } },
     ],
     edges: [{ id: 'trigger-formula', source: 'trigger', target: 'formula' }],
     variables: [],
