@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { autoLayoutWorkflow, cloneCanvasSelection, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, MAX_CANVAS_HISTORY } from '../lib/canvas-editing'
+import { autoLayoutWorkflow, cloneCanvasSelection, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, MAX_CANVAS_HISTORY } from '../lib/canvas-editing'
 import type { WorkflowDefinition } from '../lib/types'
 
 const workflow = (): WorkflowDefinition => ({
@@ -77,6 +77,23 @@ describe('canvas editing operations', () => {
   test('empty and oversized selections are safely bounded', () => {
     expect(cloneCanvasSelection(workflow(), []).nodes).toHaveLength(0)
     expect(cloneCanvasSelection(workflow(), ['missing']).edges).toHaveLength(0)
+  })
+
+  test('bounded clipboard selection never retains edges to nodes omitted by the 100-node cap', () => {
+    const definition = workflow()
+    definition.nodes = Array.from({ length: 101 }, (_, index) => ({
+      id: `node-${index}`, type: 'transform', position: { x: index, y: index }, data: { index },
+    })) as WorkflowDefinition['nodes']
+    definition.edges = [
+      { id: 'inside', source: 'node-0', target: 'node-1' },
+      { id: 'dangling', source: 'node-99', target: 'node-100' },
+    ] as WorkflowDefinition['edges']
+    const clipboard = createCanvasClipboard(definition, definition.nodes.map(node => node.id))
+    expect(clipboard.nodes).toHaveLength(100)
+    expect(clipboard.edges.map(edge => edge.id)).toEqual(['inside'])
+    expect(clipboard.edges.every(edge => clipboard.nodes.some(node => node.id === edge.source)
+      && clipboard.nodes.some(node => node.id === edge.target))).toBe(true)
+    expect(clipboard.nodes[99].data).toEqual({ index: 99 })
   })
 
   test('clipboard parsing rejects malformed, oversized, duplicate and dangling graph payloads', () => {
