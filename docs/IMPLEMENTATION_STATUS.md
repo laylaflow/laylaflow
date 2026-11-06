@@ -203,3 +203,11 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added deterministic tests for nested process trees, sibling isolation, unrelated processes, and invalid PIDs, plus `.d.mts` declarations for TypeScript consumers.
 - **Changed files:** `scripts/worker-process-tree.mjs`, `scripts/worker-process-tree.d.mts`, `scripts/e2e-smoke.mjs`, `src/__tests__/66-worker-process-tree.test.ts`.
 - **Verification:** code and tests are committed but not executed in this session. No CI workflow or CI status was changed or reviewed. The process restart scenario still requires execution in its disposable local runtime environment.
+
+### Phase 1 continuation — invoice timestamp boundary validation (2026-11-06)
+
+- Hardened normalized invoice CSV period parsing to reject year zero and timezone offsets outside the supported ISO-8601 maximum of 14:00. Previously these values could pass the JavaScript date parser and fail later at PostgreSQL timestamptz conversion.
+- Added regression coverage for year zero, invalid +14:01, and valid +14:00 boundaries.
+- Added provider-native reconciliation guidance from official documentation: OpenAI monthly Cost data exports must use Line item grouping, all projects, UTC service dates and daily intervals; OpenAI and Anthropic organization cost APIs are aggregate reports, not request-level charges. Anthropic Priority Tier costs are not included in its Cost API and require the usage endpoint. Aggregate charges remain unallocated unless exact request attribution is present.
+- **Changed files:** `src/lib/ai-invoice-csv.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `docs/AI_INVOICE_RECONCILIATION.md`.
+- **Verification:** implementation and tests committed but not executed in this session. Provider-native export adapters and request-level reconciliation still require sanitized real provider exports; no invoice amounts have been fabricated.
