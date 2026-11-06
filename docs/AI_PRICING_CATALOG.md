@@ -1,7 +1,7 @@
 # FlowPilot AI pricing catalog
 
-- **Catalog version:** `flowpilot-usd-standard-2026-11-04-v3`
-- **Reviewed:** 2026-11-04
+- **Catalog version:** `flowpilot-usd-standard-2026-11-06-v4`
+- **Reviewed:** 2026-11-06
 - **Implementation:** `src/services/ai-pricing.ts`
 - **Persistence:** integer micro-USD in `ai_budget_reservations.estimated_cost_microusd`; catalog version stored per reservation.
 
@@ -22,11 +22,11 @@ Rates below are USD per 1,000,000 tokens, for standard first-party API inference
 | OpenAI | `text-embedding-3-small` | $0.02 | $0.00 | Embedding usage is counted as input tokens. |
 | OpenAI | `text-embedding-3-large` | $0.13 | $0.00 | Embedding usage is counted as input tokens. |
 | OpenAI | `text-embedding-ada-002` | $0.10 | $0.00 | Legacy embedding model. |
-| Anthropic | `claude-sonnet-5-5` | $2.00 | $10.00 | Current Sonnet model. |
+| Anthropic | `claude-sonnet-5-5` | $2.00 | $10.00 | Current Sonnet model; cache reads $0.10 / MTok. |
 | Anthropic | `claude-haiku-5-5` | $0.10 | $0.50 | Prompts over 100,000 tokens use $0.50 input / $2.50 output rates. |
 | Anthropic | `claude-sonnet-5` | $2.00 | $10.00 | Previous Sonnet model. |
 | Anthropic | `claude-sonnet-4-6` | $3.00 | $15.00 | Legacy but currently active model. |
-| Anthropic | `claude-opus-5-5` | $4.00 | $20.00 | Cataloged for custom model selection. |
+| Anthropic | `claude-opus-5-5` | $4.00 | $20.00 | Cataloged for custom model selection; cache reads $0.20 / MTok. |
 | Anthropic | `claude-sonnet-4-20250514` | $3.00 | $15.00 | Historical model ID retained for ledger interpretation; retired on the Claude API. |
 | Anthropic | `claude-sonnet-4-5` | $3.00 | $15.00 | Historical alias retained for existing ledger rows; model is deprecated. |
 | Anthropic | `claude-sonnet-4-5-20250929` | $3.00 | $15.00 | Historical snapshot retained for ledger interpretation. |
@@ -34,9 +34,9 @@ Rates below are USD per 1,000,000 tokens, for standard first-party API inference
 | Anthropic | `claude-haiku-4-5-20251001` | $1.00 | $5.00 | Pinned snapshot. |
 | Anthropic | `claude-opus-4-5` | $5.00 | $25.00 | Historical/current legacy model rate. |
 | Anthropic | `claude-opus-4-5-20251101` | $5.00 | $25.00 | Pinned snapshot. |
-| Anthropic | `claude-sonnet-5-5` | $2.00 | $10.00 | Standard catalog rate; cached input $0.20, 5-minute cache writes $2.50, 1-hour cache writes $4.00. |
+| Anthropic | `claude-sonnet-5-5` | $2.00 | $10.00 | Standard catalog rate; cached input $0.10, 5-minute cache writes $2.50, 1-hour cache writes $4.00. |
 | Anthropic | `claude-haiku-5-5` | $0.10 | $0.50 | Prompts over 100,000 tokens use $0.50 input / $2.50 output; cache rates are explicitly cataloged. |
-| Anthropic | `claude-sonnet-5` | $2.00 | $10.00 | Standard catalog rate; cache rates are explicitly cataloged. |
+| Anthropic | `claude-sonnet-5` | $2.00 | $10.00 | Standard catalog rate; cache reads $0.20, 5-minute writes $5.00, 1-hour writes $8.00. |
 | Anthropic | `claude-opus-5-5` | $4.00 | $20.00 | Standard catalog rate; cache rates are explicitly cataloged. |
 | Gemini | `gemini-3.5-flash-lite` | $0.30 | $2.50 | Standard catalog rate. |
 | Gemini | `gemini-3.1-flash-lite` | $0.25 | $1.50 | Standard catalog rate. |
@@ -74,3 +74,8 @@ The runtime converts catalog decimal rates into exact base-10 integer ratios and
 ## Phase 1 accounting implementation note
 
 The November 2026 implementation uses exact base-10 rational arithmetic for token-rate multiplication and aggregation. The final total is rounded upward once into integer micro-USD; binary floating-point accumulation is not used for monetary totals. A regression test covers the fractional Anthropic cached-input rate that previously could round 3 micro-USD to 4. The catalog remains a standard-rate estimator. It does not turn provider invoice totals into per-request actual costs where the provider export lacks a stable request-level identifier.
+
+
+## 2026-11-06 pricing correction
+
+The current Anthropic pricing table lists Claude Sonnet 5.5 cache hits at $0.10/MTok and Claude Opus 5.5 cache hits at $0.20/MTok. Catalog v4 uses those exact rates; the prior v3 entries were double the published cache-read prices. Cache-write rates remain $2.50/$4.00 for Sonnet 5.5 and $5.00/$8.00 for Opus 5.5. Source: https://platform.claude.com/docs/en/about-claude/pricing.
