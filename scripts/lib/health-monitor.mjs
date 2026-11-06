@@ -14,12 +14,21 @@ function parseHttpsUrl(value, name, { allowQuery = true } = {}) {
   return parsed
 }
 
+function sanitizeDiagnosticText(value) {
+  if (typeof value !== 'string') return undefined
+  return value
+    .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
+    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\\s*[:=]\\s*)[^\\s,;]+/gi, '$1[REDACTED]')
+    .replace(/\\bsk-[A-Za-z0-9_-]{8,}\\b/g, '[REDACTED]')
+    .slice(0, 300)
+}
+
 function sanitizeChecks(checks) {
   if (!checks || typeof checks !== 'object' || Array.isArray(checks)) return {}
   return Object.fromEntries(Object.entries(checks).slice(0, 30).map(([name, check]) => {
-    const safeName = String(name).slice(0, 80)
+    const safeName = String(name).replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 80)
     const status = typeof check?.status === 'string' ? check.status.slice(0, 32) : 'unknown'
-    const error = typeof check?.error === 'string' ? check.error.slice(0, 300) : undefined
+    const error = sanitizeDiagnosticText(check?.error)
     const latencyMs = Number.isFinite(check?.latencyMs) && check.latencyMs >= 0
       ? check.latencyMs
       : undefined
@@ -32,10 +41,25 @@ function safeHealthUrl(value) {
   return `${parsed.origin}${parsed.pathname}`
 }
 
+async function sendAlert(alertUrl, alert, fetchImpl, timeoutMs) {
+  const response = await fetchImpl(alertUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(alert),
+    redirect: 'error',
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (!response.ok) {
+    throw new Error(`Alert webhook returned HTTP ${response.status}; notification was not delivered`)
+  }
+}
+
 export async function runHealthMonitor({
   healthUrl,
   alertUrl,
   timeoutMs = 10_000,
+  alertCooldownMs = 15 * 60_000,
+  state = { status: 'unknown', lastAlertAt: 0, consecutiveFailures: 0 },
   fetchImpl = fetch,
   logger = console,
 }) {
@@ -47,9 +71,14 @@ export async function runHealthMonitor({
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 60_000) {
     throw new Error('MONITOR_TIMEOUT_MS must be an integer between 1000 and 60000')
   }
+  if (!Number.isInteger(alertCooldownMs) || alertCooldownMs < 0 || alertCooldownMs > 86_400_000) {
+    throw new Error('MONITOR_ALERT_COOLDOWN_MS must be an integer between 0 and 86400000')
+  }
+  if (!state || typeof state !== 'object') throw new Error('Monitor state must be a mutable object')
 
   const startedAt = Date.now()
   let failure = null
+  let checks = {}
   try {
     const response = await fetchImpl(healthUrl, {
       headers: { Accept: 'application/json' },
@@ -58,7 +87,7 @@ export async function runHealthMonitor({
       signal: AbortSignal.timeout(timeoutMs),
     })
     const payload = await response.json().catch(() => null)
-    const checks = sanitizeChecks(payload?.checks)
+    checks = sanitizeChecks(payload?.checks)
     if (!response.ok || payload?.status !== 'healthy') {
       const reportedStatus = typeof payload?.status === 'string' ? payload.status.slice(0, 32) : null
       const failureStatus = !response.ok ? `HTTP ${response.status}` : reportedStatus || `HTTP ${response.status}`
@@ -67,14 +96,6 @@ export async function runHealthMonitor({
         message: `FlowPilot health check returned ${failureStatus}`,
         details: checks,
       }
-    } else {
-      logger.log(JSON.stringify({
-        status: 'healthy',
-        latencyMs: Date.now() - startedAt,
-        checks,
-        checkedAt: new Date().toISOString(),
-      }))
-      return { status: 'healthy' }
     }
   } catch {
     failure = {
@@ -82,6 +103,44 @@ export async function runHealthMonitor({
       message: 'FlowPilot health endpoint request failed or timed out',
       details: {},
     }
+  }
+
+  if (!failure) {
+    const wasUnhealthy = state.status === 'unhealthy'
+    if (wasUnhealthy) {
+      const recovery = {
+        title: 'FlowPilot health check recovered',
+        text: 'FlowPilot health checks have returned to healthy.',
+        status: 'healthy',
+        checkedAt: new Date().toISOString(),
+        healthUrl: safeHealthUrl(healthUrl),
+        details: checks,
+      }
+      await sendAlert(alertUrl, recovery, fetchImpl, timeoutMs)
+      state.status = 'healthy'
+      state.consecutiveFailures = 0
+      state.lastAlertAt = 0
+      logger.log(JSON.stringify({ status: 'healthy', recovered: true, latencyMs: Date.now() - startedAt, checkedAt: recovery.checkedAt }))
+      return { status: 'healthy', recoveryDelivered: true }
+    }
+    state.status = 'healthy'
+    state.consecutiveFailures = 0
+    state.lastAlertAt = 0
+    logger.log(JSON.stringify({
+      status: 'healthy',
+      latencyMs: Date.now() - startedAt,
+      checks,
+      checkedAt: new Date().toISOString(),
+    }))
+    return { status: 'healthy' }
+  }
+
+  state.consecutiveFailures = Math.max(0, Number(state.consecutiveFailures) || 0) + 1
+  const now = Date.now()
+  const isTransition = state.status !== 'unhealthy'
+  const cooldownElapsed = !Number.isFinite(state.lastAlertAt) || now - state.lastAlertAt >= alertCooldownMs
+  if (!isTransition && !cooldownElapsed) {
+    return { status: 'unhealthy', alertSuppressed: true, consecutiveFailures: state.consecutiveFailures }
   }
 
   const alert = {
@@ -92,17 +151,9 @@ export async function runHealthMonitor({
     healthUrl: safeHealthUrl(healthUrl),
     details: failure.details,
   }
-  const alertResponse = await fetchImpl(alertUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(alert),
-    redirect: 'error',
-    signal: AbortSignal.timeout(timeoutMs),
-  })
-  if (!alertResponse.ok) {
-    throw new Error(`Alert webhook returned HTTP ${alertResponse.status}; health failure notification was not delivered`)
-  }
-
+  await sendAlert(alertUrl, alert, fetchImpl, timeoutMs)
+  state.status = 'unhealthy'
+  state.lastAlertAt = now
   logger.error(JSON.stringify(alert))
   return { status: 'unhealthy', alertDelivered: true }
 }
