@@ -52,11 +52,11 @@ describe('provider invoice reconciliation', () => {
   })
 
   test('rejects control characters in invoice and line identity fields', () => {
-    const invoiceId = parseAiInvoiceCsv(header + 'openai,"inv\\nforged",line_1,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens\\n')
+    const invoiceId = parseAiInvoiceCsv(header + 'openai,"inv\nforged",line_1,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens\n')
     expect(invoiceId.lines).toEqual([])
     expect(invoiceId.errors.join(' ')).toContain('invoice_id must contain')
 
-    const lineItemId = parseAiInvoiceCsv(header + 'openai,inv_1,"line\\tforged",2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens\\n')
+    const lineItemId = parseAiInvoiceCsv(header + 'openai,inv_1,"line\tforged",2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens\n')
     expect(lineItemId.lines).toEqual([])
     expect(lineItemId.errors.join(' ')).toContain('line_item_id must contain')
   })
