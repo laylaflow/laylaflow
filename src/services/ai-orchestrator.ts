@@ -1,5 +1,5 @@
 import logger from '@/lib/logger'
-import { assertSafeOutboundUrl } from '@/lib/url-safety'
+import { assertLoopbackHttpUrl, assertSafeOutboundUrl } from '@/lib/url-safety'
 import { embedTextWithUsage, vectorSearch } from './rag-service'
 import { normalizeAiModelId } from './ai-models'
 import { sanitizeErrorMessage } from '@/lib/redaction'
@@ -26,12 +26,7 @@ export function buildServerAiConfig(
 ): LLMConfig {
   const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
   if (configuredLocalUrl) {
-    let parsed: URL
-    try { parsed = new URL(configuredLocalUrl) } catch { throw new Error('FLOWPILOT_LOCAL_AI_BASE_URL must be a valid loopback URL') }
-    if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '::1'].includes(parsed.hostname)
-      || parsed.username || parsed.password || parsed.search || parsed.hash) {
-      throw new Error('FLOWPILOT_LOCAL_AI_BASE_URL must use HTTP on loopback without credentials, query, or fragment')
-    }
+    const parsed = assertLoopbackHttpUrl(configuredLocalUrl)
     return { provider: 'local', model, apiKey, baseUrl: `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`, ...options }
   }
   return { provider: 'openai', model: normalizeAiModelId('openai', model), apiKey, ...options }
@@ -142,7 +137,7 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
   }
 
   if (provider === 'openai' || provider === 'local') {
-    const url = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '')
+    const url = (provider === 'local' ? assertLoopbackHttpUrl(baseUrl!).toString() : baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '')
     // AUDIT-004 fix: baseUrl can come from a client request body
     // (see api/v1/ai/agent/run/route.ts). Without this check the server
     // would fetch whatever URL an attacker supplies, including internal
