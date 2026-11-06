@@ -25,7 +25,7 @@ Required columns:
 - `currency`: `USD` only.
 - `amount_usd`: signed USD amount with up to six decimal places. Credits can be negative.
 
-Optional columns: `request_id`, `model`, `usage_type`, `quantity`, and `unit`. Use the exact provider request ID for the line item when the provider export supplies one. Lines with no matching request ID, or with an ambiguous match, remain unallocated. Do not place API keys, prompts, customer data, or credentials in any column.
+Optional columns: `request_id`, `model`, `usage_type`, `quantity`, `unit`, `billing_category`, `region`, `tier`, `rate_type`, `description`, and `dimensions`. Use the exact provider request ID for the line item when the provider export supplies one. Lines with no matching request ID, or with an ambiguous match, remain unallocated. `billing_category` accepts `usage`, `credit`, `refund`, `tax`, `fee`, `adjustment`, or `discount` (defaults to `usage`). Use `region`, `tier`, and `rate_type` to preserve the provider's actual region, processing tier, and negotiated/standard rate class. `dimensions` is a JSON object with at most 30 bounded primitive values; it preserves provider-specific billing facts without guessing their meaning. Do not place API keys, prompts, customer data, or credentials in any column.
 
 Limits: 2 MB per upload and 5,000 lines per import. The database enforces the organization boundary and uniqueness again, and the import is one transaction.
 
@@ -49,3 +49,8 @@ All integer micro-dollar amounts returned by governance APIs are serialized as b
 ## Exact aggregate totals
 
 Migration `0044_ai_invoice_numeric_aggregates.sql` sums money using PostgreSQL `numeric`, then returns aggregate money as decimal text (not a JSON number). Individual line items remain bounded integer micro-dollars, while sums across multiple imports can exceed the signed 64-bit range. The UI uses `BigInt`; monetary values must never pass through JavaScript `Number`. Migration `0045_ai_budget_money_text_rpc.sql` applies the same contract to the governance summary and recent per-run history.
+
+
+## Extended normalized billing fields
+
+The extended columns are stored as immutable invoice facts and participate in duplicate-import conflict detection. Preserve distinctions such as standard versus batch/flex/priority processing, cached versus uncached usage, regional endpoints, negotiated rates, and provider-specific SKU dimensions. If a provider export combines multiple request IDs in one line, do not split or guess attribution; leave `request_id` blank and let the amount remain unallocated until a defensible provider-supported mapping exists. Provider-native exports must be mapped and validated against a sanitized real export before claiming reconciliation coverage for that provider.
