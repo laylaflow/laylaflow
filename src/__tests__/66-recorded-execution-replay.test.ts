@@ -33,6 +33,16 @@ describe('recorded execution replay inspection', () => {
     expect(engine).toContain('replayOf: executionId')
   })
 
+  test('replay requires explicit acknowledgement that external side effects may repeat', () => {
+    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/replay/route.ts'), 'utf8')
+    const page = fs.readFileSync(path.join(root, 'src/components/executions/execution-detail-page.tsx'), 'utf8')
+    expect(route).toContain("confirmSideEffects !== true")
+    expect(route).toContain('Explicit confirmation is required')
+    expect(page).toContain('window.confirm(')
+    expect(page).toContain('It can repeat external actions')
+    expect(page).toContain('{ confirmSideEffects: true }')
+  })
+
   test('exposes retry lineage and makes interrupted provider outcomes explicit', () => {
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/route.ts'), 'utf8')
     const store = fs.readFileSync(path.join(root, 'src/lib/store.ts'), 'utf8')
