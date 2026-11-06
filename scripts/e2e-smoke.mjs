@@ -373,6 +373,33 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     || !integrationReservation.provider_request_ids.some(id => String(id).startsWith('phase1-local-provider-'))) {
     throw new Error('Managed OpenAI integration did not persist actual usage and provider request attribution')
   }
+
+  const embeddingIntegration = await request('/api/v1/integrations/openai/execute', {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({
+      credentialId: integrationCredentialId,
+      operation: 'embedding',
+      input: { model: 'text-embedding-3-small', input: 'Verify managed embedding integration budget.' },
+    }),
+  })
+  if (!embeddingIntegration?.success || !Array.isArray(embeddingIntegration?.data?.embedding)) {
+    throw new Error('Managed OpenAI embedding integration did not complete against the local instrumented provider')
+  }
+  const { data: embeddingIntegrationReservation, error: embeddingIntegrationReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,provider,provider_request_ids')
+    .eq('org_id', localOrgId)
+    .eq('provider', 'local')
+    .like('run_id', 'integration-ai:%')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (embeddingIntegrationReservationError || embeddingIntegrationReservation?.status !== 'completed'
+    || Number(embeddingIntegrationReservation.actual_tokens) !== 10
+    || !Array.isArray(embeddingIntegrationReservation.provider_request_ids)
+    || !embeddingIntegrationReservation.provider_request_ids.some(id => String(id).startsWith('phase1-local-provider-'))) {
+    throw new Error('Managed OpenAI embedding integration did not persist actual usage and provider request attribution')
+  }
   const failedIntegration = await request('/api/v1/integrations/openai/execute', {
     token: primary.token,
     method: 'POST',
@@ -554,6 +581,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     ['/api/v1/ai/executions/debug', { executionId }],
     ['/api/v1/knowledge-base', { projectId, source: 'phase1-budget-denial', sourcePath: 'phase1/budget-denial.txt', content: 'budget must block this ingestion' }],
     ['/api/v1/integrations/openai/execute', { credentialId: integrationCredentialId, operation: 'chat_completion', input: integrationInput }],
+    ['/api/v1/integrations/openai/execute', { credentialId: integrationCredentialId, operation: 'embedding', input: { model: 'text-embedding-3-small', input: 'budget must block this embedding' } }],
   ]
   for (const [route, body] of deniedRoutes) {
     const response = await request(route, { token: primary.token, method: 'POST', expectedStatus: 403, body: JSON.stringify(body) })
