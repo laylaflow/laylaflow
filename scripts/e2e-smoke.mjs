@@ -379,6 +379,85 @@ try {
     waitForNestedCompletion(concurrentNestedExecutionId),
   ])
 
+  // A failed child must return its own execution reference and diagnostic
+  // context through the parent's persisted sub-workflow node output.
+  const failingChild = await createActiveWorkflow(`E2E Nested Failure Child ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'formula', type: 'formula', position: { x: 300, y: 0 }, data: {} },
+    ],
+    edges: [{ id: 'trigger-formula', source: 'trigger', target: 'formula' }],
+    variables: [],
+  })
+  const failingParent = await createActiveWorkflow(`E2E Nested Failure Parent ${Date.now()}`, callsChild(failingChild))
+  const failingStart = await request(`/api/v1/workflows/${failingParent}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-nested-failure-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const failingExecutionId = failingStart?.data?.executionId
+  if (!failingExecutionId) throw new Error('Nested failure parent did not return an execution id')
+  let failingStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${failingExecutionId}`)
+    failingStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(failingStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (failingStatus !== 'failed') throw new Error(`Parent did not fail when its child failed: ${failingStatus}`)
+  const failureLogs = await request(`/api/v1/executions/${failingExecutionId}/logs?limit=200`)
+  const failedChildNode = (failureLogs?.data || []).find(row => row.node_type === 'sub_workflow')
+  const failedChildOutput = failedChildNode?.output && typeof failedChildNode.output === 'object' ? failedChildNode.output : {}
+  if (failedChildNode?.status !== 'error' || typeof failedChildOutput.childExecutionId !== 'string' ||
+      !['failed', 'timeout', 'cancelled'].includes(failedChildOutput.status) ||
+      typeof failedChildOutput.error?.message !== 'string') {
+    throw new Error('Parent did not persist the child execution failure and diagnostic details')
+  }
+
+  // Cancelling a parent while it waits on a child must cancel the actual
+  // persisted child execution, not only the parent polling loop.
+  const slowChild = await createActiveWorkflow(`E2E Nested Slow Child ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 30 } },
+    ],
+    edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
+    variables: [],
+  })
+  const cancellingParent = await createActiveWorkflow(`E2E Nested Cancelling Parent ${Date.now()}`, callsChild(slowChild))
+  const cancellingStart = await request(`/api/v1/workflows/${cancellingParent}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-nested-cancel-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const cancellingExecutionId = cancellingStart?.data?.executionId
+  if (!cancellingExecutionId) throw new Error('Nested cancellation parent did not return an execution id')
+  let runningChildId = null
+  for (let i = 0; i < 40 && !runningChildId; i += 1) {
+    const logs = await request(`/api/v1/executions/${cancellingExecutionId}/logs?limit=200`)
+    const childNode = (logs?.data || []).find(row => row.node_type === 'sub_workflow')
+    const output = childNode?.output && typeof childNode.output === 'object' ? childNode.output : {}
+    if (typeof output.childExecutionId === 'string') runningChildId = output.childExecutionId
+    else await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  if (!runningChildId) throw new Error('Nested cancellation test did not observe a persisted child execution')
+  await request(`/api/v1/executions/${cancellingExecutionId}/cancel`, { method: 'POST', body: JSON.stringify({}) })
+  for (let i = 0; i < 20; i += 1) {
+    const [parentDetail, childDetail] = await Promise.all([
+      request(`/api/v1/executions/${cancellingExecutionId}`),
+      request(`/api/v1/executions/${runningChildId}`),
+    ])
+    if (parentDetail?.data?.status === 'cancelled' && childDetail?.data?.status === 'cancelled') break
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  const [cancelledParent, cancelledChild] = await Promise.all([
+    request(`/api/v1/executions/${cancellingExecutionId}`),
+    request(`/api/v1/executions/${runningChildId}`),
+  ])
+  if (cancelledParent?.data?.status !== 'cancelled' || cancelledChild?.data?.status !== 'cancelled') {
+    throw new Error(`Parent cancellation did not reach the nested child (parent=${cancelledParent?.data?.status}, child=${cancelledChild?.data?.status})`)
+  }
+
   const overflowLeaf = await createActiveWorkflow(`E2E Nested Overflow Leaf ${Date.now()}`, triggerOnly())
   const overflowDepth3 = await createActiveWorkflow(`E2E Nested Overflow Depth 3 ${Date.now()}`, callsChild(overflowLeaf))
   const overflowDepth2 = await createActiveWorkflow(`E2E Nested Overflow Depth 2 ${Date.now()}`, callsChild(overflowDepth3))
