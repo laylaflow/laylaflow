@@ -22,6 +22,12 @@ This document is the working implementation reference for the five requested Flo
 | Phase 4 — Enterprise expansion | **Not started** | Blocked until Phase 3 exit gate passes. |
 | Phase 5 — Ecosystem expansion | **Not started** | Blocked until Phase 4 exit gate passes. |
 
+### Latest Phase 1 work — 2026-11-07
+
+- Hardened provider invoice identity validation in the normalized CSV parser and database import RPC; embedded control characters in invoice and line-item IDs are rejected.
+- Added parser and disposable SQL regression tests. They are committed but not executed in this continuation.
+- The master [remaining-work register](REMAINING_WORK_ALL_PHASES.md) now includes the current remaining checklist for all five phases. Phase 1 is the only active phase; Phases 2–5 remain blocked in sequence.
+
 See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md) for the master checklist, [PHASE_1_PRODUCTION_FOUNDATION.md](PHASE_1_PRODUCTION_FOUNDATION.md) for Phase 1, and the detailed not-yet-started phase plans: [Phase 2](PHASE_2_ADVANCED_AUTOMATION.md), [Phase 3](PHASE_3_ADVANCED_AI.md), [Phase 4](PHASE_4_ENTERPRISE.md), and [Phase 5](PHASE_5_ECOSYSTEM.md).
 
 ## Phase 1 — Completed implementation foundations
