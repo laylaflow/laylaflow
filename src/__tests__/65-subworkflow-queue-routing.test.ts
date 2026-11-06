@@ -33,6 +33,14 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), executionId, jobData)')
     expect(worker).toContain('await requeue(executionQueueFor(triggeredBy, triggerData), recoveryJobId, jobData)')
   })
+  test('parent recovery reattaches to the persisted child instead of spawning another child', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    expect(engine).toContain(".contains('trigger_data', { parentExecutionId, parentNodeId: node.id })")
+    expect(engine).toContain(".order('created_at', { ascending: false })")
+    expect(engine).toContain('if (existingChild?.id)')
+    expect(engine).toContain('childId = String(existingChild.id)')
+  })
+
   test('parent sub-workflow result retains child failure context and diagnostics', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     expect(engine).toContain('context: childContext')
