@@ -22,7 +22,7 @@ function sanitizeDiagnosticText(value) {
   return value
     .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
     .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
-    .replace(/\\bsk-[A-Za-z0-9_-]{8,}\\b/g, '[REDACTED]')
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, '[REDACTED]')
     .slice(0, 300)
 }
 
