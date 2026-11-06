@@ -1,4 +1,4 @@
-import { createHandlers, ok, badRequest, serverError, safeSingle, AuthContext, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, serverError, forbidden, serviceUnavailable, safeSingle, AuthContext, requireOrgRole } from '@/lib/api-handler'
 import { executeIntegrationOperation } from '@/services/integration-manager'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, ExecuteIntegrationSchema } from '@/lib/validations'
@@ -46,6 +46,8 @@ const handlers = createHandlers({
 
     if (result.error) {
       if (result.code === 'INVALID_INPUT') return badRequest(result.error)
+      if (result.code === 'AI_DAILY_BUDGET_EXCEEDED' || result.code === 'AI_BUDGET_CONTEXT_REQUIRED') return forbidden(result.error)
+      if (result.code === 'AI_BUDGET_UNAVAILABLE') return serviceUnavailable('AI usage budget is unavailable; the provider request was blocked')
       return serverError('Operation failed')
     }
 
