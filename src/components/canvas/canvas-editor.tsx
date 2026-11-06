@@ -24,7 +24,7 @@ import { useAppStore } from '@/lib/store'
 import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types'
 import { resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
-import { autoLayoutWorkflow, instantiateCanvasClipboard, MAX_CANVAS_HISTORY, parseCanvasClipboard, type CanvasClipboard } from '@/lib/canvas-editing'
+import { autoLayoutWorkflow, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
 import { NodePalette } from './node-palette'
@@ -475,8 +475,7 @@ function CanvasArea() {
     onDeskUpdate: () => {},
     onWorkflowNodePosition: applyRemoteNodePosition,
   })
-  const undoStack = useRef<WorkflowDefinition[]>([])
-  const redoStack = useRef<WorkflowDefinition[]>([])
+  const history = useRef(createCanvasHistory())
   const previousDefinition = useRef(workflowDefinition)
   const restoringHistory = useRef(false)
   const clipboard = useRef<CanvasClipboard | null>(null)
@@ -491,8 +490,8 @@ function CanvasArea() {
     const unsubscribe = useAppStore.subscribe((state, previousState) => {
       if (historyWorkflowId.current !== state.selectedWorkflowId) {
         historyWorkflowId.current = state.selectedWorkflowId
-        undoStack.current = []
-        redoStack.current = []
+        history.current.undo = []
+        history.current.redo = []
         clipboard.current = null
         previousDefinition.current = state.workflowDefinition
         awaitingWorkflowSwitchDefinition = state.workflowDefinition === previousState.workflowDefinition
@@ -510,15 +509,13 @@ function CanvasArea() {
         return
       }
       if (!restoringHistory.current) {
-        undoStack.current.push(structuredClone(previousDefinition.current))
-        if (undoStack.current.length > MAX_CANVAS_HISTORY) undoStack.current.shift()
-        redoStack.current = []
+        recordCanvasHistory(history.current, previousDefinition.current)
       }
       previousDefinition.current = state.workflowDefinition
       restoringHistory.current = false
       setHistoryAvailability({
-        canUndo: undoStack.current.length > 0,
-        canRedo: redoStack.current.length > 0,
+        canUndo: history.current.undo.length > 0,
+        canRedo: history.current.redo.length > 0,
         canPaste: Boolean(clipboard.current?.nodes.length),
       })
     })
@@ -530,20 +527,20 @@ function CanvasArea() {
     previousDefinition.current = definition
     useAppStore.getState().applyWorkflowDraft(structuredClone(definition))
     setSelectedNode(null)
-    setHistoryAvailability({ canUndo: undoStack.current.length > 0, canRedo: redoStack.current.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
+    setHistoryAvailability({ canUndo: history.current.undo.length > 0, canRedo: history.current.redo.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
   }, [setSelectedNode])
 
   const undo = useCallback(() => {
-    const previous = undoStack.current.pop()
+    const current = useAppStore.getState().workflowDefinition
+    const previous = takeCanvasUndo(history.current, current)
     if (!previous) return
-    redoStack.current.push(structuredClone(useAppStore.getState().workflowDefinition))
     restoreDefinition(previous)
   }, [restoreDefinition])
 
   const redo = useCallback(() => {
-    const next = redoStack.current.pop()
+    const current = useAppStore.getState().workflowDefinition
+    const next = takeCanvasRedo(history.current, current)
     if (!next) return
-    undoStack.current.push(structuredClone(useAppStore.getState().workflowDefinition))
     restoreDefinition(next)
   }, [restoreDefinition])
 
@@ -561,7 +558,7 @@ function CanvasArea() {
         // The in-memory clipboard remains available when browser permissions deny access.
       })
     }
-    setHistoryAvailability({ canUndo: undoStack.current.length > 0, canRedo: redoStack.current.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
+    setHistoryAvailability({ canUndo: history.current.undo.length > 0, canRedo: history.current.redo.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
     toast.success(`${selectedIds.length} node${selectedIds.length === 1 ? '' : 's'} copied`)
   }, [nodes])
 
