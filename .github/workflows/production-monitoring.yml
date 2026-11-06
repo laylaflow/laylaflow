@@ -32,6 +32,20 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.config.outputs.configured == 'true'
+      - name: Restore health alert state
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .flowpilot-monitor-state.json
+          key: flowpilot-health-monitor-${{ github.run_id }}
+          restore-keys: |
+            flowpilot-health-monitor-
       - name: Probe health endpoint and alert on failure
         if: steps.config.outputs.configured == 'true'
         run: node scripts/monitor-health.mjs
+      - name: Persist health alert state for the next scheduled run
+        if: always() && steps.config.outputs.configured == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .flowpilot-monitor-state.json
+          key: flowpilot-health-monitor-${{ github.run_id }}
