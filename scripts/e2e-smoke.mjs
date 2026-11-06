@@ -191,7 +191,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     body: JSON.stringify({ projectId, query: 'What does this automation workflow do?' }),
   })
   if (!rag?.success) throw new Error('Instrumented RAG query did not complete')
-  await assertCompletedReservation('rag')
+  await assertCompletedReservation('rag', 2)
 
   const generated = await request('/api/v1/ai/workflows/generate', {
     token: primary.token,
