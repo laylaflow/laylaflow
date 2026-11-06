@@ -74,6 +74,19 @@ The following implementation changes have been made on `main`; they are not desc
 
 These changes still require execution of the Bun, lint/typecheck/build, disposable PostgreSQL, local runtime, and browser tests. No hosted Supabase or deployment has been used.
 
+### Additional Phase 1 implementation work — 2026-11-06
+
+- Canvas clipboard creation now caps the selected nodes before selecting edges, preventing a selection larger than 100 nodes from retaining edges to nodes omitted by the clipboard limit. The bounded clipboard builder is shared and has a regression test for dangling-edge prevention.
+- Replay confirmation is enforced by the execution service itself, not only by the HTTP route. A caller cannot invoke the replay service without explicitly passing `confirmSideEffects: true`; the runtime smoke now checks that unconfirmed replay is rejected and confirmed replay creates a distinct completed run.
+- Nested cancellation is idempotent and can repair a partially cancelled tree: repeated cancellation reopens already-cancelled parent/child records to find still-active descendants, including children that were already marked cancelled. Runtime E2E repeats parent cancellation.
+- RAG runtime assertions now require both embedding and completion provider request IDs.
+- Managed OpenAI integrations now preserve request IDs from response IDs and `x-request-id` headers. The explicit local test-provider configuration is loopback-validated and supports instrumented chat-completion and embedding integration calls. Integration budget exhaustion and unavailable budget states now return appropriate 403/503 API responses instead of a generic 500.
+- Custom-connector AI requests can use the explicitly configured loopback AI endpoint only when the connector base and resolved operation remain within that exact configured origin/path. The runtime E2E fixture is inserted only into disposable local Supabase; public connector creation continues to reject private/loopback endpoints. Success, provider-outcome-unknown failure, and budget-exhaustion/no-outbound-call scenarios are included.
+- The local runtime E2E now covers Agent Playground, RAG embedding + completion, workflow AI nodes (success and provider failure), workflow generation, explanation, execution diagnosis, knowledge-base ingestion, managed OpenAI chat and embedding integrations, and custom-connector AI execution. It asserts conservative reservations for ambiguous provider failures and verifies that budget exhaustion prevents provider calls across these paths.
+- The runtime-integration job now executes the controlled local health/alert delivery, cooldown suppression, and recovery test suite.
+
+These are implementation and test additions, not test-pass claims. The local runtime, browser, full test suite, lint/typecheck/build, and disposable database checks must execute successfully before their respective requirements are marked passed.
+
 ## Invoice reconciliation coverage and remaining verification
 
 The invoice SQL coverage includes idempotent duplicate import, signed credit adjustments, exact request matching, missing request IDs, and deliberately ambiguous request IDs. Ambiguous matches remain unallocated; reconciliation must never guess a run.
