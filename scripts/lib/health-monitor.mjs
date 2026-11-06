@@ -20,7 +20,7 @@ function parseHttpsUrl(value, name, { allowQuery = true, allowInsecureLoopback =
 function sanitizeDiagnosticText(value) {
   if (typeof value !== 'string') return undefined
   return value
-    .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
+    .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
     .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\\s*[:=]\\s*)[^\\s,;]+/gi, '$1[REDACTED]')
     .replace(/\\bsk-[A-Za-z0-9_-]{8,}\\b/g, '[REDACTED]')
     .slice(0, 300)
