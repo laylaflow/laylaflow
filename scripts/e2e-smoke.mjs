@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { createServer } from 'node:http'
 
 const baseUrl = process.env.E2E_BASE_URL || process.env.NEXT_PUBLIC_APP_URL
 const email = process.env.E2E_EMAIL
@@ -24,6 +25,10 @@ let officeChannelA = null
 let officeChannelB = null
 let secondUser = null
 let secondUserDesk = null
+let localAdmin = null
+let localOrgId = null
+let fakeLlmServer = null
+let fakeLlmCalls = 0
 
 async function request(path, options = {}) {
   const { token, expectedStatus, ...fetchOptions } = options
@@ -60,6 +65,10 @@ async function bootstrapLocalUsers() {
   })
 
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  localAdmin = admin
+  const { data: ownerProfile, error: ownerProfileError } = await admin.from('profiles').select('org_id').eq('id', owner.user.id).single()
+  if (ownerProfileError || !ownerProfile?.org_id) throw new Error('Local E2E owner profile has no organization')
+  localOrgId = String(ownerProfile.org_id)
   let invitedUser = null
   for (let page = 1; page <= 10 && !invitedUser; page += 1) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 100 })
@@ -74,6 +83,92 @@ async function bootstrapLocalUsers() {
   })
   if (passwordError) throw new Error(`Could not activate local invited test user: ${passwordError.message}`)
   return { owner, secondUserId: invitedUser.id }
+}
+
+async function startFakeLocalLlm() {
+  if (!localBootstrap) return
+  fakeLlmServer = createServer(async (req, res) => {
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
+      res.writeHead(404, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: { message: 'Not found' } }))
+      return
+    }
+    fakeLlmCalls += 1
+    let requestBody = {}
+    try { requestBody = JSON.parse(raw) } catch {}
+    const userText = Array.isArray(requestBody.messages)
+      ? requestBody.messages.map(message => String(message.content || '')).join(' ')
+      : ''
+    if (userText.includes('provider-error')) {
+      res.writeHead(503, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: { message: 'Instrumented provider unavailable' } }))
+      return
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'x-request-id': `phase1-local-provider-${fakeLlmCalls}` })
+    res.end(JSON.stringify({
+      id: `phase1-local-provider-${fakeLlmCalls}`,
+      choices: [{ message: { role: 'assistant', content: 'Local instrumented provider response.' } }],
+      usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+    }))
+  })
+  await new Promise((resolve, reject) => {
+    fakeLlmServer.once('error', reject)
+    fakeLlmServer.listen(4010, '127.0.0.1', resolve)
+  })
+}
+
+async function verifyLocalAiBudgetRuntime(primary) {
+  if (!localBootstrap || !localAdmin || !localOrgId) return
+  await startFakeLocalLlm()
+  const before = fakeLlmCalls
+  const completed = await request('/api/v1/ai/agent/run', {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({
+      provider: 'local',
+      model: 'phase1-instrumented-model',
+      userMessage: 'Return a short confirmation.',
+      maxTokens: 32,
+      maxIterations: 1,
+    }),
+  })
+  const runId = completed?.data?.runId
+  if (!runId || completed?.data?.totalTokens?.totalTokens !== 15) {
+    throw new Error('Instrumented AI run did not return the expected provider usage')
+  }
+  const { data: reservation, error: reservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,input_tokens,output_tokens,provider_request_ids,reserved_tokens')
+    .eq('org_id', localOrgId).eq('run_id', runId).maybeSingle()
+  if (reservationError || !reservation) throw new Error('Instrumented AI run did not persist its budget reservation')
+  if (reservation.status !== 'completed' || Number(reservation.actual_tokens) !== 15
+    || Number(reservation.input_tokens) !== 10 || Number(reservation.output_tokens) !== 5
+    || !Array.isArray(reservation.provider_request_ids)
+    || !reservation.provider_request_ids.some(id => String(id).startsWith('phase1-local-provider-'))) {
+    throw new Error('Instrumented AI run did not finalize actual usage and provider request attribution')
+  }
+  if (fakeLlmCalls !== before + 1) throw new Error('Expected exactly one instrumented provider request')
+
+  const { error: limitError } = await localAdmin.from('org_ai_budgets')
+    .update({ daily_token_limit: 1 }).eq('org_id', localOrgId)
+  if (limitError) throw new Error('Could not set a restrictive disposable AI budget for the enforcement test')
+  const callsBeforeDeniedRun = fakeLlmCalls
+  const denied = await request('/api/v1/ai/agent/run', {
+    token: primary.token,
+    method: 'POST',
+    expectedStatus: 403,
+    body: JSON.stringify({
+      provider: 'local',
+      model: 'phase1-instrumented-model',
+      userMessage: 'This request must be blocked before provider execution.',
+      maxTokens: 32,
+      maxIterations: 1,
+    }),
+  })
+  if (denied?.success !== false || fakeLlmCalls !== callsBeforeDeniedRun) {
+    throw new Error('AI budget denial did not block the provider call before outbound execution')
+  }
 }
 
 function waitFor(predicate, timeoutMs, description) {
@@ -255,6 +350,8 @@ try {
   }
   if (overflowStatus !== 'failed') throw new Error(`Nested workflow beyond the supported depth was not rejected: ${overflowStatus}`)
 
+  await verifyLocalAiBudgetRuntime(primary)
+
   const primaryOffice = await request('/api/v1/virtual-office')
   const secondaryOffice = await request('/api/v1/virtual-office', { token: secondUser.token })
   const primaryOfficeData = primaryOffice?.data
@@ -304,6 +401,7 @@ try {
   }
   if (officeClientA && officeChannelA) await officeClientA.removeChannel(officeChannelA).catch(() => {})
   if (officeClientB && officeChannelB) await officeClientB.removeChannel(officeChannelB).catch(() => {})
+  if (fakeLlmServer) await new Promise(resolve => fakeLlmServer.close(resolve))
   if (accessToken) {
     for (const id of [...new Set(workflowIds)].reverse()) {
       await request(`/api/v1/workflows/${id}`, { method: 'DELETE' }).catch(() => {})
