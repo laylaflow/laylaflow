@@ -17,8 +17,10 @@ describe('depth-isolated sub-workflow queues', () => {
   test('bounds routing to the same maximum nesting depth enforced by the executor', () => {
     expect(SUBWORKFLOW_MAX_DEPTH).toBe(3)
     expect(SUBWORKFLOW_QUEUE_NAMES).toEqual(['sub-workflows-1', 'sub-workflows-2', 'sub-workflows-3'])
-    expect(executionQueueFor('sub_workflow', { __flowpilot_subflow_depth: 99 })).toBe('sub-workflows-3')
-    expect(executionQueueFor('sub_workflow', { __flowpilot_subflow_depth: 0 })).toBe('sub-workflows-1')
+    expect(executionQueueFor('sub_workflow', {})).toBe('sub-workflows-1')
+    expect(() => executionQueueFor('sub_workflow', { __flowpilot_subflow_depth: 99 })).toThrow('Invalid internal sub-workflow nesting depth')
+    expect(() => executionQueueFor('sub_workflow', { __flowpilot_subflow_depth: 0 })).toThrow('Invalid internal sub-workflow nesting depth')
+    expect(() => executionQueueFor('sub_workflow', { __flowpilot_subflow_depth: 1.5 })).toThrow('Invalid internal sub-workflow nesting depth')
   })
 
   test('execution enqueue and both recovery scans preserve the child queue lane', () => {
