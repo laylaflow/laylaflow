@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createHandlers, badRequest, forbidden, serverError } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
-import { VirtualOfficeDeskUpdateSchema } from '@/lib/virtual-office'
+import { VirtualOfficeDeskUpdateSchema, mapDeskUpdateError } from '@/lib/virtual-office'
 import logger from '@/lib/logger'
 
 const handlers = createHandlers({
@@ -46,17 +46,11 @@ const handlers = createHandlers({
     })
 
     if (error) {
-      if (error.code === '40001' || error.code === '23505') {
-        return NextResponse.json(
-          { success: false, error: 'This desk position changed in another session. Refresh the office and try again.' },
-          { status: 409 },
-        )
-      }
-      if (error.code === 'P0002') {
-        return NextResponse.json({ success: false, error: 'Desk or office not found' }, { status: 404 })
-      }
-      if (error.code === '42501') {
-        return NextResponse.json({ success: false, error: 'Assigned workflow is outside this organization' }, { status: 403 })
+      // A stale revision and a taken cell are different problems with
+      // different fixes, so they get different messages and codes.
+      const failure = mapDeskUpdateError(error.code)
+      if (failure) {
+        return NextResponse.json({ success: false, error: failure.error, code: failure.code }, { status: failure.status })
       }
       logger.error({ error, deskId: params.deskId, orgId: ctx.orgId }, 'Failed to update virtual office desk')
       return serverError('Failed to update desk')

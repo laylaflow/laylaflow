@@ -15,6 +15,7 @@ import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { runWithSafeRetries } from './safe-node-retry'
 import { mergeWorkflowNodeOutput } from './workflow-context'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
+import { executionGate } from '@/lib/workflow-run-gate'
 
 // Credential cache per execution to avoid re-decrypting the same credential
 const executionCredentialCache = new Map<string, Map<string, Record<string, unknown>>>()
@@ -116,6 +117,8 @@ export async function startExecution(params: {
   workflowVersion?: number
   executionId?: string
   requireActive?: boolean
+  /** With requireActive: still run an inactive workflow (interactive manual runs only). Invalid workflows never run. */
+  allowInactive?: boolean
   replayOf?: string
   retryRequestKey?: string
   scheduleRunKey?: string
@@ -139,9 +142,13 @@ export async function startExecution(params: {
     .single()
   if (workflowLookupError || !workflow) throw new Error('Workflow not found for the requested project')
 
-  if (params.requireActive && (!workflow.is_active || !workflow.is_valid)) {
-    throw new Error(workflow.is_active ? 'Workflow is invalid and cannot be executed' : 'Workflow is inactive and cannot be executed')
-  }
+  const gateFailure = executionGate({
+    requireActive: Boolean(params.requireActive),
+    allowInactive: params.allowInactive,
+    isActive: Boolean(workflow.is_active),
+    isValid: Boolean(workflow.is_valid),
+  })
+  if (gateFailure) throw new Error(gateFailure.message)
 
   const workflowDefinition = params.workflowDefinition || (workflow.definition as WorkflowDefinition)
   const workflowVersion = params.workflowVersion || Number(workflow.version || 1)

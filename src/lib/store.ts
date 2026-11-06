@@ -329,6 +329,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       const membersRes = await api.get<{ data: OrgMember[] }>('/api/v1/organizations/members?pageSize=100')
       const members = (membersRes.success && membersRes.data ? membersRes.data.data : []) as OrgMember[]
 
+      // The app starts on the login page. A restored session must leave it,
+      // otherwise reloading while signed in shows the login form again.
+      const startsOnAuthPage = ['login', 'register', 'forgot-password'].includes(get().currentPage)
       set({
         isAuthenticated: true,
         user,
@@ -337,6 +340,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         isInitialized: true,
         isLoading: false,
         initError: null,
+        ...(startsOnAuthPage ? { currentPage: 'dashboard' as const, currentPageParams: {} } : {}),
       })
 
       // Fire-and-forget data loading

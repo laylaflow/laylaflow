@@ -1,22 +1,62 @@
 import { describe, expect, it } from 'bun:test'
-import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
+import { executionGate, needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 
-describe('runBlocker', () => {
+describe('runBlocker (editor Run button)', () => {
   it('allows an active, valid workflow', () => {
     expect(runBlocker({ isActive: true, isValid: true })).toBeNull()
   })
 
-  it('reports invalid before inactive, matching what the user must fix first', () => {
+  it('allows a valid but inactive workflow, because Run is a manual test run', () => {
+    expect(runBlocker({ isActive: false, isValid: true })).toBeNull()
+  })
+
+  it('blocks an invalid workflow whether or not it is active', () => {
     expect(runBlocker({ isActive: false, isValid: false })).toBe('invalid')
     expect(runBlocker({ isActive: true, isValid: false })).toBe('invalid')
   })
 
-  it('reports a valid but inactive workflow as inactive', () => {
-    expect(runBlocker({ isActive: false, isValid: true })).toBe('inactive')
-  })
-
   it('does not block when the workflow is not in the list yet', () => {
     expect(runBlocker(undefined)).toBeNull()
+  })
+})
+
+describe('executionGate (server-side)', () => {
+  const INACTIVE = 'Workflow is inactive and cannot be executed'
+  const INVALID = 'Workflow is invalid and cannot be executed'
+
+  it('does nothing when the caller does not enforce the gate (test runs)', () => {
+    expect(executionGate({ requireActive: false, isActive: false, isValid: false })).toBeNull()
+  })
+
+  it('lets an active, valid workflow run for any trigger', () => {
+    expect(executionGate({ requireActive: true, isActive: true, isValid: true })).toBeNull()
+  })
+
+  it('refuses an inactive workflow for webhooks, schedules, API tokens and MCP (allowInactive unset)', () => {
+    expect(executionGate({ requireActive: true, isActive: false, isValid: true })).toEqual({ status: 409, message: INACTIVE })
+  })
+
+  it('lets an interactive manual run execute an inactive but valid workflow', () => {
+    expect(executionGate({ requireActive: true, allowInactive: true, isActive: false, isValid: true })).toBeNull()
+  })
+
+  it('never runs an invalid workflow, even for an interactive manual run', () => {
+    expect(executionGate({ requireActive: true, allowInactive: true, isActive: false, isValid: false })).toEqual({ status: 400, message: INVALID })
+    expect(executionGate({ requireActive: true, allowInactive: true, isActive: true, isValid: false })).toEqual({ status: 400, message: INVALID })
+  })
+
+  it('reports an active but invalid workflow as invalid', () => {
+    expect(executionGate({ requireActive: true, isActive: true, isValid: false })).toEqual({ status: 400, message: INVALID })
+  })
+
+  it('keeps the established precedence: inactive and invalid without allowInactive is reported as inactive', () => {
+    expect(executionGate({ requireActive: true, isActive: false, isValid: false })).toEqual({ status: 409, message: INACTIVE })
+  })
+
+  it('keeps messages the MCP run tool matches on ("inactive" / "invalid")', () => {
+    const matcher = /not active|inactive|invalid|not valid|Invalid trigger data/i
+    expect(matcher.test(executionGate({ requireActive: true, isActive: false, isValid: true })!.message)).toBe(true)
+    expect(matcher.test(executionGate({ requireActive: true, isActive: true, isValid: false })!.message)).toBe(true)
   })
 })
 

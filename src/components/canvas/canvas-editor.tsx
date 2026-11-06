@@ -22,7 +22,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { useAppStore } from '@/lib/store'
 import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types'
-import { resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
+import { preserveFlowNodeState, propertyPanelNodeId, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
@@ -264,15 +264,17 @@ function TopBar() {
       })
       return
     }
-    if (blocker === 'inactive') {
-      toast.error('Activate this workflow to run it', {
-        description: 'Only active workflows can run.',
-        action: { label: 'Activate', onClick: () => { void handleActiveChange(true) } },
-      })
-      return
-    }
     const started = await runWorkflow(selectedWorkflowId)
-    if (started) toast.success('Run started', { description: 'Follow its progress in the Executions panel.' })
+    if (!started) return
+    // Run is a manual test run and works whether or not the workflow is
+    // active. Activation only controls webhooks, schedules and API/MCP runs.
+    const stillInactive = !useAppStore.getState().workflows.find((item) => item.id === selectedWorkflowId)?.isActive
+    toast.success('Run started', {
+      description: stillInactive
+        ? 'Follow it in the Executions panel. Activate the workflow so webhooks and schedules can trigger it.'
+        : 'Follow its progress in the Executions panel.',
+      ...(stillInactive ? { action: { label: 'Activate', onClick: () => { void handleActiveChange(true) } } } : {}),
+    })
   }, [selectedWorkflowId, ensureSaved, handleActiveChange, runWorkflow])
 
   return (
@@ -300,7 +302,7 @@ function TopBar() {
       <div className="flex items-center gap-2">
         <label
           className="flex items-center gap-1.5 mr-1 text-[10px] text-slate-500"
-          title="Only active workflows can run and respond to their triggers"
+          title="Active workflows respond to webhooks and schedules. You can still run an inactive workflow manually."
         >
           <Switch
             checked={isActive}
@@ -609,8 +611,11 @@ function CanvasArea() {
   }, [undo, redo, copySelection, pasteSelection])
 
   // Sync from store → React Flow (when nodes/edges change externally)
+  // Keep React Flow's own per-node state (selection, measured size) across
+  // store changes. Replacing the nodes wholesale cleared a multi-selection as
+  // soon as the nodes were moved or edited.
   useEffect(() => {
-    setNodes(workflowDefinition.nodes.map(toFlowNode))
+    setNodes(current => preserveFlowNodeState(current, workflowDefinition.nodes.map(toFlowNode)))
   }, [workflowDefinition.nodes, setNodes])
 
   useEffect(() => {
@@ -626,6 +631,13 @@ function CanvasArea() {
 
   const onPaneClick = useCallback(() => {
     setSelectedNode(null)
+  }, [setSelectedNode])
+
+  // The property panel edits one node. Follow React Flow's real selection so
+  // box-select and Ctrl/Cmd-click (which never fire onNodeClick for every node)
+  // cannot leave the panel showing a different node than the one highlighted.
+  const onSelectionChange = useCallback(({ nodes: selected }: { nodes: Node[] }) => {
+    setSelectedNode(propertyPanelNodeId(selected.map(node => node.id)))
   }, [setSelectedNode])
 
   const onNodesDelete = useCallback(
@@ -760,6 +772,7 @@ function CanvasArea() {
         panOnDrag={[1, 2]}
         onNodeClick={onNodeClick}
         onPaneClick={onPaneClick}
+        onSelectionChange={onSelectionChange}
         onNodesDelete={onNodesDelete}
         onConnect={onConnect}
         onNodeDrag={onNodeDrag}
