@@ -55,6 +55,24 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md) for the master 
 
 The earlier run #119 failed on the pre-correction invoice reconciliation fixture; run #120 validates the corrected main commit. A green local database integration job does not constitute a staging migration.
 
+### Job 4 — Phase 1 replay, canvas, nested cancellation, and AI accounting completion work (2026-11-06)
+
+Implemented directly on `main`:
+
+- Enforced explicit side-effect acknowledgement at the replay service boundary; the API route passes the validated acknowledgement and regression tests cover missing confirmation.
+- Added a real local runtime scenario for persisted condition-branch decisions, successful selected-node output, skipped-node reason, and confirmed replay.
+- Fixed bounded canvas clipboard construction so edges cannot reference nodes omitted by the 100-node selection cap; added helper-level regression coverage.
+- Made nested cancellation idempotent and capable of traversing already-cancelled descendants to repair partial cancellation; added source regression coverage and repeated-cancel runtime assertion.
+- Expanded local instrumented AI E2E across RAG embedding/completion, workflow AI node failure, managed OpenAI chat/embedding integrations, custom-connector AI success/failure, and budget-exhaustion denial before outbound calls.
+- Added a local-only loopback path for managed OpenAI integration tests and custom connector AI tests. Both are constrained to the exact configured `FLOWPILOT_LOCAL_AI_BASE_URL`; public connector URL validation remains strict.
+- Preserved provider request IDs from response IDs and `x-request-id` headers for managed OpenAI completion and embedding integrations.
+- Corrected integration API error mapping so budget denial returns 403 and budget-service unavailability returns 503.
+- Added controlled local health-alert delivery/recovery tests to the runtime-integration job.
+
+**Changed areas:** `src/services/execution-engine.ts`, `src/app/api/v1/executions/[id]/replay/route.ts`, `src/lib/canvas-editing.ts`, `src/components/canvas/canvas-editor.tsx`, `src/services/custom-connector-url.ts`, `src/services/node-executor-registry.ts`, `src/services/integration-manager.ts`, `src/services/connectors/openai-extra.ts`, `src/app/api/v1/integrations/[key]/execute/route.ts`, `scripts/e2e-smoke.mjs`, `scripts/monitor-health.test.mjs`, `.github/workflows/ci.yml`, and associated tests.
+
+**Verification status:** tests have been authored and wired into local runtime/CI, but they have not been executed in this session. Do not mark these paths passed until the disposable runtime and relevant test jobs actually complete. Real provider invoice reconciliation remains blocked on sanitized invoice exports.
+
 ## Phase 1 — Existing implementation references
 
 - Canvas editing: `src/lib/canvas-editing.ts`, `src/components/canvas/canvas-editor.tsx`, `src/__tests__/60-canvas-editing.test.ts`, `docs/PHASE_1_CANVAS_EDITING.md`.
