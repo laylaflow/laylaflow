@@ -19,7 +19,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ## Phase 1 — Production foundation and core automation engine
 
-**State:** Implementation work exists and main CI/disposable database verification now passes. Phase 1 remains open because staging, authenticated multi-user E2E, production smoke, real provider billing, and operational monitoring are not verified.
+**State:** Implementation work and automated CI/disposable database checks are in place. Phase 1 remains open until local/disposable authenticated E2E, production-like runtime smoke, instrumented AI budget-path verification, representative provider invoice reconciliation, nested execution recovery, and monitoring/alert tests pass. Hosted staging and live Supabase are explicitly deferred until all five development phases are complete.
 
 ### Completed / automated evidence
 - [x] Execution replay and step inspection foundations.
@@ -35,17 +35,16 @@ This is the master remaining-work register. It distinguishes implemented foundat
 ### Remaining implementation and verification
 - [ ] Reconfirm replay behavior across branch decisions, skipped steps, failed nodes, retries, and interrupted workers; ensure inspection never replays external side effects.
 - [ ] Verify subworkflow depth propagation and queue routing under nested execution, concurrency, failure, and recovery.
-- [ ] Complete authenticated two-user browser E2E using a locally hosted or disposable test deployment, including Virtual Office presence/broadcast and persisted cross-user changes.
+- [ ] Complete authenticated two-user browser E2E using a locally hosted or disposable test deployment, including Virtual Office presence/broadcast and persisted cross-user changes. The new `runtime-integration` CI job provisions local Supabase and Redis, builds and starts the application and worker, bootstraps two users, and runs API plus two-browser E2E.
 - [ ] Complete production-like smoke tests against a local/disposable deployment: auth/session, health, API, worker, Redis/queue, workflow trigger and execution, integration callback, and failure responses.
-- [ ] Provision or restore dedicated staging Supabase; connect a staging Vercel deployment; configure staging-only environment variables and protected deployment environment.
-- [ ] After all five phases, the user creates the Supabase account/project; only then prepare hosted deployment and apply reviewed migrations with explicit authorization.
+- [ ] Do not provision or connect hosted Supabase, Vercel staging, or any remote deployment during Phases 1–5. After all five phases, the user creates the FlowPilot Supabase account/project; only then prepare hosted deployment and apply reviewed migrations with explicit authorization.
 - [ ] Verify all AI provider execution paths with local/instrumented provider transports and test credentials where available: Agent Playground/ReAct, RAG embedding and completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, metered integrations, and custom connector AI paths.
 - [ ] For each AI path, prove budget reservation happens before outbound provider calls and finalization records actual usage/request IDs for success, provider error, timeout, cancellation, and unknown outcome. Prove missing organization context fails closed.
-- [ ] Reconcile representative real provider invoice exports at request level; validate provider billing tiers, credits/refunds, fees/taxes, negotiated rates, duplicate imports, missing IDs, ambiguous IDs, and unallocated charges. Never infer actual invoice charges from standard-rate estimates.
-- [ ] Verify health monitoring schedule, alert delivery, recovery notifications, and alert payload redaction in a controlled test environment.
-- [ ] Publish Phase 1 completion report with staging deployment ID, migration evidence, browser artifacts, provider reconciliation totals, and CI links.
+- [ ] Reconcile representative sanitized real provider invoice exports at request level; validate provider billing tiers, credits/refunds, fees/taxes, negotiated rates, duplicate imports, missing IDs, ambiguous IDs, and unallocated charges. Never infer actual invoice charges from standard-rate estimates. If exports are not yet available, keep this gate open rather than inventing invoice evidence.
+- [ ] Verify health monitoring schedule logic, alert delivery, recovery notifications, and alert payload redaction using a controlled local test endpoint and webhook receiver; hosted monitoring is post-phase.
+- [ ] Publish the Phase 1 completion report with local runtime/browser artifacts, provider reconciliation totals, monitoring evidence, and CI links. Hosted deployment/migration evidence belongs to the post-phase deployment gate.
 
-**Exit gate:** all above checks pass on the same release candidate. Until then, Phase 2 is blocked.
+**Exit gate:** all Phase 1 local/disposable runtime, browser, accounting, invoice, recovery, and monitoring checks above pass on the same release candidate. Hosted Supabase/staging/production checks are not performed during Phases 1–5 and are tracked as post-phase deployment gates. Until the Phase 1 exit gate passes, Phase 2 is blocked.
 
 ## Phase 2 — Advanced automation expansion
 
@@ -155,5 +154,5 @@ This is the master remaining-work register. It distinguishes implemented foundat
 | CI run #120 release-readiness | Skipped |
 | Supabase project/account | Not created by design until all five phases finish |
 | Real provider invoice reconciliation | Not yet verified |
-| Phase 1 | Open; local/disposable verification and local authenticated E2E remain required; hosted Supabase is deferred |
+| Phase 1 | Open; local/disposable runtime E2E, provider runtime/invoice evidence, and monitoring verification remain required; hosted Supabase is deferred |
 | Phase 2–5 | Not started; blocked by phase sequence |
