@@ -823,6 +823,12 @@ try {
     ],
     variables: [],
   })
+  const reloadedBranchWorkflow = await request(`/api/v1/workflows/${branchWorkflowId}`)
+  if (reloadedBranchWorkflow?.data?.definition?.nodes?.length !== 4
+    || reloadedBranchWorkflow.data.definition.edges?.length !== 3
+    || reloadedBranchWorkflow.data.definition.nodes.find(node => node.id === 'not-selected')?.data?.expression !== '(') {
+    throw new Error('Canvas workflow graph or node data did not persist correctly after a server reload')
+  }
   const branchStart = await request(`/api/v1/workflows/${branchWorkflowId}/execute`, {
     method: 'POST',
     headers: { 'Idempotency-Key': `phase1-branch-${Date.now()}` },
