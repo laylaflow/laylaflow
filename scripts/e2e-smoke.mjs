@@ -19,6 +19,7 @@ let accessToken = null
 let createdProjectId = null
 let workflowId = null
 const workflowIds = []
+const customConnectorIds = []
 let officeClientA = null
 let officeClientB = null
 let officeChannelA = null
@@ -308,6 +309,66 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   if (failingAiNodeReservationError || failingAiNodeReservation?.status !== 'failed'
     || failingAiNodeReservation.actual_tokens !== null || Number(failingAiNodeReservation.reserved_tokens) < 1) {
     throw new Error('Failed workflow AI node did not retain its conservative reservation')
+  }
+
+  // Exercise the custom-connector AI-aware execution path against the
+  // explicitly configured local provider. The fixture is inserted directly
+  // into the disposable local database because the public connector editor
+  // correctly rejects private/loopback destinations.
+  const customConnectorId = `cc-phase1-local-${Date.now()}`
+  const { error: customConnectorInsertError } = await localAdmin.from('custom_connectors').insert({
+    id: customConnectorId,
+    org_id: localOrgId,
+    name: 'Phase 1 local AI test connector',
+    key: `phase1_local_ai_${Date.now()}`,
+    description: 'Disposable local-only test fixture',
+    base_url: 'http://127.0.0.1:4010/v1',
+    auth_type: 'none',
+    operations: [{ key: 'chat_completion', method: 'POST', path: 'chat/completions' }],
+    status: 'published',
+    created_by: primary.user.id,
+  })
+  if (customConnectorInsertError) throw new Error(`Could not create disposable custom AI connector: ${customConnectorInsertError.message}`)
+  customConnectorIds.push(customConnectorId)
+  const customAiWorkflowId = await createActiveWorkflow(`E2E Custom Connector AI Budget ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'custom-ai', type: 'custom_connector', position: { x: 300, y: 0 }, data: {
+        connectorId: customConnectorId,
+        operation: 'chat_completion',
+        input: { model: 'phase1-instrumented-model', messages: [{ role: 'user', content: 'Verify custom connector AI budget.' }], max_tokens: 32 },
+      } },
+    ],
+    edges: [{ id: 'trigger-custom-ai', source: 'trigger', target: 'custom-ai' }],
+    variables: [],
+  })
+  const customAiStart = await request(`/api/v1/workflows/${customAiWorkflowId}/execute`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': `phase1-custom-ai-${Date.now()}` },
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const customAiExecutionId = customAiStart?.data?.executionId
+  if (!customAiExecutionId) throw new Error('Custom connector AI workflow did not create an execution')
+  let customAiStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${customAiExecutionId}`)
+    customAiStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(customAiStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (customAiStatus !== 'completed') throw new Error(`Custom connector AI workflow did not complete: ${customAiStatus}`)
+  const { data: customAiReservation, error: customAiReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,provider,provider_request_ids')
+    .eq('org_id', localOrgId)
+    .like('run_id', 'custom-connector-ai:%')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (customAiReservationError || customAiReservation?.status !== 'completed'
+    || Number(customAiReservation.actual_tokens) !== 15 || customAiReservation.provider !== 'local'
+    || !Array.isArray(customAiReservation.provider_request_ids)
+    || !customAiReservation.provider_request_ids.some(id => String(id).startsWith('phase1-local-provider-'))) {
+    throw new Error('Custom connector AI path bypassed shared budget reservation, usage finalization, or request attribution')
   }
 
   // Provider errors must not release a reservation: the provider may have
@@ -798,6 +859,9 @@ try {
   if (officeClientA && officeChannelA) await officeClientA.removeChannel(officeChannelA).catch(() => {})
   if (officeClientB && officeChannelB) await officeClientB.removeChannel(officeChannelB).catch(() => {})
   if (fakeLlmServer) await new Promise(resolve => fakeLlmServer.close(resolve))
+  if (localAdmin && customConnectorIds.length) {
+    await localAdmin.from('custom_connectors').delete().in('id', customConnectorIds).catch(() => {})
+  }
   if (accessToken) {
     for (const id of [...new Set(workflowIds)].reverse()) {
       await request(`/api/v1/workflows/${id}`, { method: 'DELETE' }).catch(() => {})
