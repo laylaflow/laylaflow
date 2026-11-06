@@ -13,7 +13,7 @@ import { resolveWorkflowTemplates } from './workflow-template'
 import { estimateWorkflowAiNodeBudget, extractAiUsageDetails, finalizeAiRunBudget, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
 import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { runWithSafeRetries } from './safe-node-retry'
-import { executionQueueFor } from './execution-queue-routing'
+import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
 
 // Credential cache per execution to avoid re-decrypting the same credential
 const executionCredentialCache = new Map<string, Map<string, Record<string, unknown>>>()
@@ -121,10 +121,14 @@ export async function startExecution(params: {
   triggerIdempotencyKey?: string
 }): Promise<string> {
   // C6: Validate and sanitize trigger data to prevent injection
-  const { sanitized: safeTriggerData, errors: validationErrors } = validateTriggerData(params.triggerData)
+  const { sanitized: validatedTriggerData, errors: validationErrors } = validateTriggerData(params.triggerData)
   if (validationErrors.length > 0) {
     throw new Error(`Invalid trigger data: ${validationErrors.map(e => `${e.path}: ${e.message}`).join('; ')}`)
   }
+  // The nesting marker controls execution depth and queue routing. Never let
+  // an external trigger forge or reset it; only internal child executions
+  // may carry a validated depth marker.
+  const safeTriggerData = normalizeExecutionTriggerData(params.triggeredBy, validatedTriggerData)
 
   const { data: workflow, error: workflowLookupError } = await supabaseAdmin
     .from(TABLES.workflows)
