@@ -1171,7 +1171,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   // Validate the full metered total exactly; individually safe counters can
   // still overflow Number's integer precision when added together.
   const reportedTokenTotal = usageReported
-    ? BigInt(inputTokens) + BigInt(outputTokens) + BigInt(spec.format === 'anthropic' ? cacheRead : 0) + BigInt(spec.format === 'anthropic' ? cacheWrite5m : 0) + BigInt(spec.format === 'anthropic' ? cacheWrite1h : 0) + BigInt(spec.format === 'openai' ? cacheWrite30m + cacheWrite12h : 0)
+    ? BigInt(inputTokens) + BigInt(outputTokens) + BigInt(spec.format === 'anthropic' ? cacheRead : 0) + BigInt(spec.format === 'anthropic' ? cacheWrite5m : 0) + BigInt(spec.format === 'anthropic' ? cacheWrite1h : 0) + (spec.format === 'openai' ? BigInt(cacheWrite30m) + BigInt(cacheWrite12h) : 0n)
     : null
   const finalUsageReported = usageReported && cacheDetails.usageReported !== false && reportedTokenTotal !== null && reportedTokenTotal <= BigInt(Number.MAX_SAFE_INTEGER)
   const actualTokens = finalUsageReported ? Number(reportedTokenTotal) : spec.requestedTokens
