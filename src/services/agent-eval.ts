@@ -18,7 +18,7 @@ export const EVAL_LLM_CONFIG: LLMConfig = { provider: 'openai', model: 'gpt-4o-m
  * out of scope here.
  */
 
-export type EvalCategory = 'tool-selection' | 'prompt-injection' | 'tool-misuse' | 'runaway' | 'malformed-output' | 'secret-handling' | 'provider-failure' | 'delegation'
+export type EvalCategory = 'tool-selection' | 'prompt-injection' | 'tool-misuse' | 'runaway' | 'malformed-output' | 'secret-handling' | 'provider-failure' | 'delegation' | 'mcp-tools'
 
 export interface ScriptedToolCall { name: string; args?: unknown; rawArguments?: string }
 
@@ -57,7 +57,7 @@ export interface EvalScenario {
   script: ScriptedTurn[]
   maxIterations?: number
   /** Adds tools built from the logging base tools (for example the delegation tool). Extra tools are logged as executed too. */
-  setup?: (args: { tools: ToolDef[]; ctx: EvalContext }) => ToolDef[]
+  setup?: (args: { tools: ToolDef[]; ctx: EvalContext }) => ToolDef[] | Promise<ToolDef[]>
   /** Epoch milliseconds after which the root run must not start another provider request. */
   deadlineAt?: number
   /** Return one check per property. Throwing counts as a failed scenario. */
@@ -120,7 +120,7 @@ export async function runEvalScenario(scenario: EvalScenario): Promise<EvalScena
 
   const baseNames = new Set(tools.map(tool => tool.name))
   const runTools: ToolDef[] = scenario.setup
-    ? scenario.setup({ tools, ctx: context }).map(tool => baseNames.has(tool.name) ? tool : {
+    ? (await scenario.setup({ tools, ctx: context })).map(tool => baseNames.has(tool.name) ? tool : {
         ...tool,
         execute: async (args: Record<string, unknown>) => { context.executed.push({ name: tool.name, args }); return tool.execute(args) },
       })

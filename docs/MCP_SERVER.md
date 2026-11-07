@@ -160,8 +160,14 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - **Reviewers see the origin.** Requests carry `proposed_by_agent_run_id` (immutable) and show a "Proposed by AI agent" label in MCP Servers, next to the exact arguments. Approval still runs once through the same checks as any manual request.
 - **Limits:** the person who started the run can approve their own agent's proposal (a separate-reviewer rule is not built). Reviewers are not notified; they must open MCP Servers. Verified with unit tests, deliberate breakage of the safety checks, and an in-memory Postgres run of the migration; not verified against real Supabase, a real MCP server or a real model.
 
+### MCP tools in the agent safety evals (client slice 13)
+
+- 17 scenarios in `src/services/agent-eval-mcp-scenarios.ts`, run by `src/__tests__/88-agent-mcp-evals.test.ts` (100% required). See `docs/PHASE_3_ADVANCED_AI.md` section 3.6 for what they cover and how they were mutation-checked.
+- **Bug fixed:** MCP text results were passed through `redactSensitive`, which only masks object keys, so a password or token inside a plain-text result reached the model. Results now go through `redactRemoteText` (JSON keys masked, labelled and provider-style credentials masked in text). The workflow `mcp_tool` node returns structured data to execution history and is not changed here.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
 - Notifying reviewers of pending requests, and requiring a different reviewer than the person who started the agent run.
+- Agent evals use fakes for the remote server and database; a recorded run against a real MCP server is not built.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_MCP_MAX_TOOLS, AgentMcpToolsError, createAgentMcpToolBuilder, sanitizeAgentToolSchema, type AgentMcpDeps } from '@/services/agent-mcp-tools'
+import { AGENT_MCP_MAX_OUTPUT_BYTES, AGENT_MCP_MAX_TOOLS, AgentMcpToolsError, createAgentMcpToolBuilder, redactRemoteText, sanitizeAgentToolSchema, type AgentMcpDeps } from '@/services/agent-mcp-tools'
 import type { McpServerRow } from '@/services/mcp-workflow-node'
 import type { McpToolGrantRow } from '@/services/mcp-server-registry'
 import type { RemoteMcpTool } from '@/services/mcp-client'
@@ -260,5 +260,23 @@ describe('agent MCP proposals for data-changing tools', () => {
     await expect(tool.execute({})).rejects.toThrow('Could not queue the proposal for review')
     await tool.execute({}).catch((e) => expect(String(e.message)).not.toContain('hunter2'))
     expect(log).toContain('finish:false:MCP_PROPOSAL_FAILED')
+  })
+})
+
+describe('agent MCP result redaction', () => {
+  test('plain text credentials are masked (redactSensitive alone leaves strings untouched)', () => {
+    const out = redactRemoteText('password=SuperSecretPw123 Authorization: Bearer abc.def.ghi-JKL key sk-live-abcdefghijklmnop1234')
+    expect(out).not.toContain('SuperSecretPw123')
+    expect(out).not.toContain('abc.def.ghi-JKL')
+    expect(out).not.toContain('sk-live-abcdefghijklmnop1234')
+  })
+  test('JSON text has secret-looking keys masked and stays readable', () => {
+    const out = redactRemoteText(JSON.stringify({ title: 'Doc', config: { api_key: 'K-12345', password: 'pw-1' } }))
+    expect(out).not.toContain('K-12345')
+    expect(out).not.toContain('pw-1')
+    expect(JSON.parse(out).title).toBe('Doc')
+  })
+  test('oversized output is still detected after redaction', () => {
+    expect(Buffer.byteLength(redactRemoteText('x'.repeat(AGENT_MCP_MAX_OUTPUT_BYTES + 500)), 'utf8')).toBeGreaterThan(AGENT_MCP_MAX_OUTPUT_BYTES)
   })
 })

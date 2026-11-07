@@ -503,3 +503,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** migration 0067 (opt-in `agent_may_propose` per grant, `proposed_by_agent_run_id` on requests, database caps 10 per org and 3 per run), propose-only agent tools, settings switch, "Proposed by AI agent" label. Agents still never run data-changing tools.
 - **Verification (local):** typecheck, 664 tests, gate, OpenAPI check clean; 4 deliberate breakages of the safety checks were caught; migration run twice in an in-memory Postgres with cap, immutability and constraint checks. Not run against real Supabase, a real MCP server or a real model. CI is not running (GitHub billing).
+
+### Job 16: MCP tools in the agent safety evals, slice 13 (2026-11-07)
+
+- **Added:** 17 `mcp-tools` eval scenarios on the real MCP tool builder and agent loop; the eval harness now accepts an async `setup`. **Fixed:** MCP text results were not redacted (only object keys were), now scrubbed by `redactRemoteText`.
+- **Verification (local):** 13 deliberate weakenings of the builder, 12 caught by the evals and the 13th by a unit test; the new tests pass. Fakes stand in for the remote server and database, so this is not a test against a real MCP server or model. The 21 failing tests, type error, gate and OpenAPI failures on upstream `main` are unchanged and not from this work.
