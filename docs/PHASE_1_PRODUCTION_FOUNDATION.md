@@ -221,3 +221,13 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Tests authored but not executed.
 
 - Follow-up: failed routed agent runs also record the last attempted provider/model in the audit row, rather than leaving the initial provider attribution (`c4169c6`, `ed220dc`). Regression coverage added; tests not executed.
+
+
+### 2026-11-07 — Extended cache-write usage persistence
+
+- Added durable `cache_write_30m_input_tokens` and `cache_write_12h_input_tokens` fields to AI budget reservations and introduced `finalize_ai_run_cost_v3` so these dimensions are atomically persisted with the existing usage, cost estimate, and pricing version.
+- The shared usage extractor accepts only explicit normalized 30-minute/12-hour counts; it does not infer missing provider usage. The pricing calculator receives the same fields and applies only catalogued rates.
+- Added regression coverage for extraction, pricing arithmetic, and RPC/migration wiring.
+- Changed files: `src/services/ai-budget.ts`, `supabase/migrations/0059_ai_extended_cache_write_accounting.sql`, `src/__tests__/45-ai-cost-accounting.test.ts`.
+- Commits: `944dd25`, `4906756`, `359b764`.
+- Tests are authored but not executed. Existing Anthropic cache-read/5m/1h usage remains supported. Provider-native export mapping and actual invoice reconciliation still require sanitized provider exports.
