@@ -255,3 +255,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Corrected invoice identity SQL fixtures to generate real newline/tab characters with PostgreSQL `chr(10)` and `chr(9)`; added a request-ID control-character regression.
 - This fixes a test-quality defect: the prior doubled-backslash E-string fixtures represented literal backslash sequences and did not exercise the database validator's control-character branch.
 - Commit: `51c1dd1`. The disposable SQL test has not been executed in this session; Phase 1 remains open.
+
+### Phase 1 follow-up — invoice request-ID validation parity (2026-11-07)
+
+- Added a parser regression rejecting a quoted provider request ID containing a newline, matching the SQL RPC test.
+- Commit: `95a7ddc`. Regression tests are authored but have not been executed in this session.
