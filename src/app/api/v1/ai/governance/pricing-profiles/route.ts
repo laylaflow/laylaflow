@@ -75,7 +75,7 @@ export const { GET, POST } = createHandlers({
     }).select('profile_id,profile_version,provider,model,region,tier,rate_type,effective_from,effective_to,rates,created_at').single()
     if (error || !data) {
       const message = error?.message ?? ''
-      if (/overlap|unique|duplicate/i.test(message)) return badRequest('Pricing profile version already exists or its effective period overlaps an existing profile with the same scope')
+      if (/effective start|unique|duplicate/i.test(message)) return badRequest('Pricing profile version already exists or its effective period overlaps an existing profile with the same scope')
       return serverError('Could not create immutable organization pricing profile')
     }
     return ok({ profile:data })
