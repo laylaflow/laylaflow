@@ -55,6 +55,19 @@ describe('versioned AI USD cost accounting', () => {
     expect(estimateAiCostMicrousd({ provider: 'anthropic', model: 'claude-sonnet-5-5', inputTokens: 1000, outputTokens: 0, cacheWrite30mInputTokens: 10 }).costStatus).toBe('usage_incomplete')
   })
 
+  test('rejects OpenAI cache token totals beyond prompt tokens without floating-point overflow', () => {
+    const result = estimateAiCostMicrousd({
+      provider: 'openai',
+      model: 'gpt-6-astra',
+      inputTokens: Number.MAX_SAFE_INTEGER,
+      outputTokens: 0,
+      cacheReadInputTokens: Number.MAX_SAFE_INTEGER,
+      cacheWrite30mInputTokens: 1,
+    })
+    expect(result.costStatus).toBe('usage_incomplete')
+    expect(result.costMicrousd).toBeNull()
+  })
+
   test('uses exact decimal arithmetic for fractional cache rates and rounds only once', () => {
     const cost = estimateAiCostMicrousd({
       provider: 'anthropic',
