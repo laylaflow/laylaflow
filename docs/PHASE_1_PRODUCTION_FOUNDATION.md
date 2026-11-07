@@ -250,3 +250,15 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Changed files: `src/services/ai-orchestrator.ts`, `src/services/agent-run-audit.ts`, `src/app/api/v1/ai/agent/run/route.ts`, `src/__tests__/44-ai-usage-attribution.test.ts`.
 - Commits: `1447856`, `15a9898`, `4bcf69b`, `809ef99`.
 - Verification: regression test authored but not executed in this continuation. This closes only the in-memory/API propagation gap; provider export validation and actual invoice matching remain open.
+
+
+### 2026-11-07 — Cache usage dimensions propagated across governed AI paths
+
+- [x] Extended the ReAct result contract and Agent Playground audit settlement to preserve OpenAI-compatible 30m/12h cache-write counters.
+- [x] Extended RAG result typing and budget finalization for RAG query, workflow explain/generate, and execution diagnosis so both cache-write lifetime dimensions reach the existing persisted usage columns and pricing estimator.
+- [x] Extended custom connector AI node settlement and managed integration usage extraction to preserve both lifetime dimensions.
+- [x] Made the custom connector and managed integration usage totals add token dimensions with `BigInt` before conversion, failing closed when the exact total is outside the safe integer range.
+- [x] Added source regression coverage for all affected routes and adapter settlement paths.
+- Changed files: `src/services/ai-orchestrator.ts`, `src/services/agent-run-audit.ts`, `src/app/api/v1/ai/agent/run/route.ts`, `src/app/api/v1/ai/rag/query/route.ts`, `src/app/api/v1/ai/workflows/explain/route.ts`, `src/app/api/v1/ai/workflows/generate/route.ts`, `src/app/api/v1/ai/executions/debug/route.ts`, `src/services/node-executor-registry.ts`, `src/services/integration-manager.ts`, `src/__tests__/44-ai-usage-attribution.test.ts`.
+- Commits: `1447856`, `15a9898`, `4bcf69b`, `809ef99`, `bb57756`, `82910f2`, `bb4d02b`, `8b61033`, `7eb9ac2`, `853f14a`, `2d023f7`, `90d4813`, `5fb2c5e`.
+- Verification: regression tests authored but not executed in this continuation. This fixes propagation through the identified governed paths; provider-native invoice export validation, other provider-specific dimensions not represented by current APIs, and actual billed reconciliation remain open.
