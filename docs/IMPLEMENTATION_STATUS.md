@@ -283,3 +283,10 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Fixed Anthropic cache-write lifetime total validation to use exact `BigInt` addition rather than potentially lossy JavaScript `Number` arithmetic.
 - Added regression coverage through `extractAiUsageDetails` for complete and mismatched provider lifetime totals.
 - Commits: `7664ce1` and `979412e`. Tests are authored but not executed in this continuation.
+
+
+### Latest Phase 1 work — invoice reconciliation consistency
+
+- Import POST now refreshes the same request-level reconciliation function used by GET, so matched/unallocated figures and counts are consistent after import.
+- Added route regression coverage and corrected the control-character CSV fixture to include a real newline.
+- Commits: `e12f207`, `0b2733c`, `491137d`. Tests authored but not executed.
