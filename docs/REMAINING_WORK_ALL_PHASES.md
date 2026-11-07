@@ -69,6 +69,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - [ ] Execute and pass the expanded instrumented AI runtime suite. It now exercises Agent Playground, RAG embedding/completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, managed OpenAI completion/embedding integrations, and custom-connector AI success/failure/budget-denial paths. Confirm reservation-before-provider ordering, actual usage/request-ID finalization, conservative failure retention, and no outbound calls after budget exhaustion.
 - [x] Agent Playground now carries OpenAI-compatible cache-write lifetime counters (30m/12h) from provider response through ReAct aggregation and durable budget settlement; regression test authored, execution pending. Other AI paths and provider-specific export coverage still require verification.
 - [ ] For each AI path, prove budget reservation happens before outbound provider calls and finalization records actual usage/request IDs for success, provider error, timeout, cancellation, and unknown outcome. Prove missing organization context fails closed.
+- [x] Propagate 30m/12h cache-write counters from the provider response through Agent Playground, RAG, workflow explain/generate, execution diagnosis, custom connector AI nodes, and managed AI integrations into durable budget settlement; source regression coverage added, runtime execution pending.
 - [ ] Reconcile representative sanitized real provider invoice exports at request level; validate provider billing tiers, credits/refunds, fees/taxes, negotiated rates, duplicate imports, missing IDs, ambiguous IDs, and unallocated charges. Never infer actual invoice charges from standard-rate estimates. If exports are not yet available, keep this gate open rather than inventing invoice evidence.
 - [ ] Execute and pass the controlled local health-monitor test suite (healthy/unhealthy transitions, alert delivery, recovery notification, cooldown suppression, and payload redaction); it is now included in the runtime-integration job. Hosted monitoring is post-phase.
 - [ ] Publish the Phase 1 completion report with local runtime/browser artifacts, provider reconciliation totals, monitoring evidence, and CI links. Hosted deployment/migration evidence belongs to the post-phase deployment gate.
@@ -291,3 +292,15 @@ Commits: `944dd25`, `4906756`, `359b764` plus documentation updates.
 - Changed files: `src/services/ai-orchestrator.ts`, `src/services/agent-run-audit.ts`, `src/app/api/v1/ai/agent/run/route.ts`, `src/__tests__/44-ai-usage-attribution.test.ts`.
 - Commits: `1447856`, `15a9898`, `4bcf69b`, `809ef99`.
 - Verification: regression test authored but not executed in this continuation. This closes only the in-memory/API propagation gap; provider export validation and actual invoice matching remain open.
+
+
+### 2026-11-07 — Cache usage dimensions propagated across governed AI paths
+
+- [x] Extended the ReAct result contract and Agent Playground audit settlement to preserve OpenAI-compatible 30m/12h cache-write counters.
+- [x] Extended RAG result typing and budget finalization for RAG query, workflow explain/generate, and execution diagnosis so both cache-write lifetime dimensions reach the existing persisted usage columns and pricing estimator.
+- [x] Extended custom connector AI node settlement and managed integration usage extraction to preserve both lifetime dimensions.
+- [x] Made the custom connector and managed integration usage totals add token dimensions with `BigInt` before conversion, failing closed when the exact total is outside the safe integer range.
+- [x] Added source regression coverage for all affected routes and adapter settlement paths.
+- Changed files: `src/services/ai-orchestrator.ts`, `src/services/agent-run-audit.ts`, `src/app/api/v1/ai/agent/run/route.ts`, `src/app/api/v1/ai/rag/query/route.ts`, `src/app/api/v1/ai/workflows/explain/route.ts`, `src/app/api/v1/ai/workflows/generate/route.ts`, `src/app/api/v1/ai/executions/debug/route.ts`, `src/services/node-executor-registry.ts`, `src/services/integration-manager.ts`, `src/__tests__/44-ai-usage-attribution.test.ts`.
+- Commits: `1447856`, `15a9898`, `4bcf69b`, `809ef99`, `bb57756`, `82910f2`, `bb4d02b`, `8b61033`, `7eb9ac2`, `853f14a`, `2d023f7`, `90d4813`, `5fb2c5e`.
+- Verification: regression tests authored but not executed in this continuation. This fixes propagation through the identified governed paths; provider-native invoice export validation, other provider-specific dimensions not represented by current APIs, and actual billed reconciliation remain open.
