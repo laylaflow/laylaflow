@@ -5,6 +5,18 @@ import path from 'node:path'
 const root = process.cwd()
 
  describe('AI usage metadata attribution', () => {
+  test('agent provider usage derives exact totals and fails closed on malformed or overflowing counters', () => {
+    const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+    expect(orchestrator).toContain('const totalTokens = promptTokens === null || completionTokens === null ? null : sumProviderTokenCounts(promptTokens, completionTokens)')
+    expect(orchestrator).toContain('totalTokens: totalTokens ?? 0')
+    expect(orchestrator).toContain('cacheBreakdownKnown =')
+    expect(orchestrator).toContain('sumProviderTokenCounts(input, output, read, write5m, write1h)')
+    expect(orchestrator).toContain('promptTotal !== null && completionTotal !== null && requestTotal !== null')
+    expect(orchestrator).toContain('totalTokens.usageReported = totalTokens.usageReported && response.usage.usageReported')
+    expect(orchestrator).toContain('Number.MAX_SAFE_INTEGER')
+    expect(orchestrator).toContain('if (/^\\\\d+$/.test(value.trim()))')
+  })
+
   test('migration adds bounded metadata without storing prompt or credential fields', () => {
     const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0040_ai_usage_attribution.sql'), 'utf8')
     expect(migration).toContain('add column if not exists operation text')
