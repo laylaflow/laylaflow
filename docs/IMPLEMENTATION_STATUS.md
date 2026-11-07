@@ -267,3 +267,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added unit and dependency-light runtime-script cases for standard/long context, 30-minute/12-hour cache writes, and rejecting cache-token totals that exceed prompt tokens.
 - Commits: `aad89f1`, `963510a`, `bba8fe9`, `48bb5e1`, `42f0ce3`.
 - Verification remains outstanding. OpenAI provider usage extraction does not yet supply cache-write lifetime counts; catalog rates do not constitute provider invoice reconciliation.
+
+### Phase 1 follow-up — long-context pricing test correction (2026-11-07)
+
+- Corrected GPT-6.1 Sol and Terra expected long-context totals: the higher rate applies to all tokens once the request exceeds 272K, not just the portion above the threshold.
+- Commits: `581ea73`, `f97729a`. Expected values were checked arithmetically; runtime tests remain unexecuted.
