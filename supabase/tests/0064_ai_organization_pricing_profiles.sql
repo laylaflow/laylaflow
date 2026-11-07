@@ -13,12 +13,18 @@ begin
   ) values
     (v_org,'enterprise','v1','openai','gpt-4o-mini',null,null,null,
      '2026-01-01T00:00:00Z','2027-01-01T00:00:00Z','{"inputUsdPerMillion":0.10,"outputUsdPerMillion":0.40}'::jsonb),
+    (v_org,'enterprise','v2','openai','gpt-4o-mini',null,null,null,
+     '2026-07-01T00:00:00Z','2027-01-01T00:00:00Z','{"inputUsdPerMillion":0.08,"outputUsdPerMillion":0.32}'::jsonb),
     (v_org,'enterprise-us-east','v1','openai','gpt-4o-mini','us-east-1','batch','negotiated',
      '2026-01-01T00:00:00Z','2027-01-01T00:00:00Z','{"inputUsdPerMillion":0.05,"outputUsdPerMillion":0.20}'::jsonb);
 
-  select * into v_row from public.get_ai_pricing_profile(v_org,'openai','gpt-4o-mini',null,null,null,'2026-10-01T00:00:00Z');
+  select * into v_row from public.get_ai_pricing_profile(v_org,'openai','gpt-4o-mini',null,null,null,'2026-06-01T00:00:00Z');
   if v_row.profile_id <> 'enterprise' or v_row.profile_version <> 'v1' or v_row.rates->>'inputUsdPerMillion' <> '0.10' then
-    raise exception 'default organization negotiated rate was not selected: %',row_to_json(v_row);
+    raise exception 'historical organization pricing version was not selected: %',row_to_json(v_row);
+  end if;
+  select * into v_row from public.get_ai_pricing_profile(v_org,'openai','gpt-4o-mini',null,null,null,'2026-10-01T00:00:00Z');
+  if v_row.profile_id <> 'enterprise' or v_row.profile_version <> 'v2' or v_row.rates->>'inputUsdPerMillion' <> '0.08' then
+    raise exception 'latest effective organization pricing version was not selected: %',row_to_json(v_row);
   end if;
 
   select * into v_row from public.get_ai_pricing_profile(v_org,'openai','gpt-4o-mini','us-east-1','batch','negotiated','2026-10-01T00:00:00Z');
@@ -32,12 +38,12 @@ begin
   begin
     insert into public.ai_pricing_profiles(
       org_id,profile_id,profile_version,provider,model,effective_from,effective_to,rates
-    ) values(v_org,'overlap','v1','openai','gpt-4o-mini','2026-06-01T00:00:00Z','2026-08-01T00:00:00Z','{"inputUsdPerMillion":0.01}'::jsonb);
+    ) values(v_org,'duplicate-start','v1','openai','gpt-4o-mini','2026-01-01T00:00:00Z','2026-08-01T00:00:00Z','{"inputUsdPerMillion":0.01}'::jsonb);
   exception when others then
-    if sqlerrm not like '%effective periods overlap%' then raise; end if;
+    if sqlerrm not like '%distinct effective start times%' then raise; end if;
     v_rejected := true;
   end;
-  if not v_rejected then raise exception 'overlapping effective pricing period was accepted'; end if;
+  if not v_rejected then raise exception 'duplicate effective start time was accepted'; end if;
 
   v_rejected := false;
   begin
