@@ -49,7 +49,8 @@ export async function finishAgentRunAudit(params: {
   providerRequestIds?: string[]
   /** Reservation to settle when it is not the run id (a fallback attempt reserves under its own id). */
   budgetRunId?: string
-  /** Model that actually served the run, when governed routing chose a fallback. */
+  /** Provider/model that actually served the run, when governed routing chose a fallback. */
+  provider?: 'openai' | 'anthropic' | 'local'
   model?: string
   /** Metadata-only model attempts; only written when an AI model policy applied. */
   routing?: RouteAttempt[]
@@ -62,6 +63,7 @@ export async function finishAgentRunAudit(params: {
     total_tokens: Math.max(0, Math.trunc(params.totalTokens || 0)),
     error_code: params.errorCode || null,
     finished_at: new Date().toISOString(),
+    ...(params.provider ? { provider: params.provider } : {}),
     ...(params.model ? { model: params.model.slice(0, 120) } : {}),
     ...(params.routing ? { routing: params.routing.slice(0, 6).map(attempt => ({ provider: attempt.provider, model: attempt.model, role: attempt.role, outcome: attempt.outcome, ...(attempt.code ? { code: attempt.code } : {}) })) } : {}),
   }).eq('id', params.runId).eq('org_id', params.orgId).eq('user_id', params.userId)
