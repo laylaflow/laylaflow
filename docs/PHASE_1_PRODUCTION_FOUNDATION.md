@@ -240,3 +240,13 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - The shared budget finalizer persists both dimensions through migration `0059_ai_extended_cache_write_accounting.sql` and `finalize_ai_run_cost_v3`; the pricing calculator receives them for exact catalog costing.
 - Regression coverage added for extraction, pricing, aggregation wiring and migration/RPC persistence. Tests authored, not executed.
 - Commits: `fe7ee4b`, `9732cad`, `47afa1d`, `944dd25`, `4906756`, `359b764`, `0348910`, `1f0e2fd`, `4d6cb20`, `da15838`, `a8aa74d`.
+
+
+### 2026-11-07 — Agent cache-lifetime usage propagation
+
+- [x] Fixed a provider-accounting data-loss gap: the ReAct result contract now exposes OpenAI-compatible 30-minute and 12-hour cache-write counters already parsed and aggregated by the orchestrator.
+- [x] Agent Playground completion now forwards both counters through the durable agent-run audit settlement into `finalizeAiRunBudget`, which persists them in the existing cache-dimension columns and uses them in the versioned cost estimator.
+- [x] Added a regression test asserting the full orchestrator → API route → audit → budget settlement propagation for both cache-write lifetimes.
+- Changed files: `src/services/ai-orchestrator.ts`, `src/services/agent-run-audit.ts`, `src/app/api/v1/ai/agent/run/route.ts`, `src/__tests__/44-ai-usage-attribution.test.ts`.
+- Commits: `1447856`, `15a9898`, `4bcf69b`, `809ef99`.
+- Verification: regression test authored but not executed in this continuation. This closes only the in-memory/API propagation gap; provider export validation and actual invoice matching remain open.
