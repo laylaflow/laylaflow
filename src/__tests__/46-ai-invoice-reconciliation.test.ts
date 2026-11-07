@@ -410,3 +410,18 @@ test('native provider API imports reject incomplete paginated reports', () => {
   const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/invoices/route.ts'), 'utf8')
   expect(route).toContain('Anthropic Analytics Cost report is paginated')
 })
+
+
+test('long-context negotiated profiles require explicit long-context input and output rates', () => {
+  const incomplete = estimateAiCostMicrousd({
+    provider:'anthropic',model:'claude-sonnet-4-6',inputTokens:100_001,outputTokens:1,
+    pricingProfile:{id:'long-context',version:'v1',rates:{inputUsdPerMillion:1,outputUsdPerMillion:5}},
+  })
+  expect(incomplete.costStatus).toBe('usage_incomplete')
+  const complete = estimateAiCostMicrousd({
+    provider:'anthropic',model:'claude-sonnet-4-6',inputTokens:100_001,outputTokens:1,
+    pricingProfile:{id:'long-context',version:'v2',rates:{inputUsdPerMillion:1,outputUsdPerMillion:5,longContextInputUsdPerMillion:2,longContextOutputUsdPerMillion:8}},
+  })
+  expect(complete.costStatus).toBe('priced')
+  expect(complete.costMicrousd).toBe(200018)
+})
