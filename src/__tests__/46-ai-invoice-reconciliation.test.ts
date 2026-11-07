@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { AI_INVOICE_CSV_TEMPLATE, parseAiInvoiceCsv } from '@/lib/ai-invoice-csv'
-import { mapAnthropicCostReportRows, mapOpenAiCostExportCsv, mapOpenAiCostExportRows } from '@/lib/ai-provider-export-mappers'
+import { mapAnthropicCostReportRows, mapOpenAiCostExportCsv, mapOpenAiCostExportRows, validateProviderExportTotal } from '@/lib/ai-provider-export-mappers'
 import { estimateAiCostMicrousd } from '@/services/ai-pricing'
 
 const root = process.cwd()
@@ -248,3 +248,17 @@ describe('provider invoice reconciliation', () => {
     expect(estimate.costMicrousd).toBeNull()
     expect(estimate.costStatus).toBe('usage_incomplete')
   })
+
+
+test('provider export total validation uses exact signed micro-USD and catches discrepancies', () => {
+  const mapped = mapOpenAiCostExportRows([
+    {line_item:'usage',amount:'10.25',date:'2026-10-01'},
+    {line_item:'credit',amount:'-0.25',date:'2026-10-01'},
+  ],'inv','2026-10-01','2026-11-01')
+  expect(mapped.errors).toEqual([])
+  const exact = validateProviderExportTotal(mapped.lines,'10.00')
+  expect(exact).toMatchObject({lineTotalMicrousd:'10000000',expectedTotalMicrousd:'10000000',differenceMicrousd:'0',matches:true})
+  const mismatch = validateProviderExportTotal(mapped.lines,'10.01')
+  expect(mismatch?.differenceMicrousd).toBe('10000')
+  expect(mismatch?.matches).toBe(false)
+})
