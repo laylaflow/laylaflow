@@ -15,9 +15,12 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 
 interface AiUsageEntry { status: 'reserved' | 'completed' | 'failed'; operation: string; provider: string | null; model: string | null; reservedTokens: number; actualTokens: number | null; inputTokens: number | null; outputTokens: number | null; cacheReadInputTokens: number | null; cacheWrite5mInputTokens: number | null; cacheWrite1hInputTokens: number | null; embeddingTokens: number | null; embeddingModel: string | null; estimatedCostMicrousd: string | null; costStatus: 'priced' | 'unpriced_model' | 'usage_incomplete'; pricingCatalogVersion: string | null; createdAt: string; finalizedAt: string | null }
 interface GovernanceData { dailyTokenLimit: number; usedTokens: number; remainingTokens: number; estimatedCostMicrousd: string; pricedRuns: number; unpricedRuns: number; pricingCatalogVersion: string; updatedAt: string | null; recentUsage: AiUsageEntry[] }
+interface PricingProfileRow { profile_id: string; profile_version: string; provider: string; model: string; region: string | null; tier: string | null; rate_type: string | null; effective_from: string; effective_to: string | null; rates: Record<string, number>; created_at: string }
+interface PricingProfileDraft { profileId: string; version: string; provider: string; model: string; region: string; tier: string; rateType: string; effectiveFrom: string; inputRate: string; outputRate: string; cachedInputRate: string; cacheWrite5mRate: string; cacheWrite1hRate: string; cacheWrite30mRate: string; cacheWrite12hRate: string }
 interface InvoiceReconciliation { provider: string; periodStart: string; periodEnd: string; invoiceCount: number; lineCount: number; actualCostMicrousd: string; estimatedCostMicrousd: string; varianceMicrousd: string; unpricedRuns: number; matchedActualMicrousd: string; unallocatedActualMicrousd: string; matchedRequestLines: number; unallocatedRequestLines: number; matchedEstimatedMicrousd: string; unmatchedEstimatedMicrousd: string; unmatchedActualMicrousd: string; ambiguousActualMicrousd: string; unmatchedRequestLines: number; ambiguousRequestLines: number }
 const number = (value: number) => new Intl.NumberFormat().format(value)
 const usd = (microusd: string | number) => formatUsdMicrousd(microusd)
+const localDateTimeInput = () => { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0,16) }
 
 export default function AiGovernancePage() {
   const user = useAppStore(s => s.user)
@@ -30,6 +33,9 @@ export default function AiGovernancePage() {
   const [invoiceFileName, setInvoiceFileName] = useState('')
   const [invoiceImporting, setInvoiceImporting] = useState(false)
   const [invoiceReconciliation, setInvoiceReconciliation] = useState<InvoiceReconciliation[]>([])
+  const [pricingProfiles, setPricingProfiles] = useState<PricingProfileRow[]>([])
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [profileDraft, setProfileDraft] = useState<PricingProfileDraft>({ profileId:'organization-default', version:'v1', provider:'openai', model:'gpt-4o-mini', region:'', tier:'', rateType:'negotiated', effectiveFrom:localDateTimeInput(), inputRate:'', outputRate:'', cachedInputRate:'', cacheWrite5mRate:'', cacheWrite1hRate:'', cacheWrite30mRate:'', cacheWrite12hRate:'' })
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
 
   const load = useCallback(async (manual = false) => {
@@ -41,6 +47,9 @@ export default function AiGovernancePage() {
       const invoices = await api.get<{ rows: InvoiceReconciliation[] }>('/api/v1/ai/governance/invoices')
       if (!invoices.success) throw new Error(invoices.error)
       setInvoiceReconciliation(invoices.data?.rows || [])
+      const profiles = await api.get<{ profiles: PricingProfileRow[] }>('/api/v1/ai/governance/pricing-profiles')
+      if (!profiles.success) throw new Error(profiles.error)
+      setPricingProfiles(profiles.data?.profiles || [])
     } catch (error) {
       toast.error(error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : 'Could not load AI governance settings')
     } finally { setLoading(false); setRefreshing(false) }
@@ -59,6 +68,45 @@ export default function AiGovernancePage() {
     finally { setSaving(false) }
   }
 
+
+
+  const savePricingProfile = async () => {
+    const input = Number(profileDraft.inputRate), output = Number(profileDraft.outputRate)
+    if (!profileDraft.profileId.trim() || !profileDraft.version.trim() || !profileDraft.model.trim() ||
+      profileDraft.inputRate.trim() === '' || profileDraft.outputRate.trim() === '' ||
+      !Number.isFinite(input) || input < 0 || !Number.isFinite(output) || output < 0) {
+      toast.error('Enter a profile ID, version, exact model, and non-negative input/output rates'); return
+    }
+    const rates: Record<string, number> = { inputUsdPerMillion:input, outputUsdPerMillion:output }
+    const optionalRates: Array<[keyof PricingProfileDraft,string]> = [
+      ['cachedInputRate','cachedInputUsdPerMillion'],['cacheWrite5mRate','cacheWrite5mInputUsdPerMillion'],
+      ['cacheWrite1hRate','cacheWrite1hInputUsdPerMillion'],['cacheWrite30mRate','cacheWrite30mInputUsdPerMillion'],
+      ['cacheWrite12hRate','cacheWrite12hInputUsdPerMillion'],
+    ]
+    for (const [field,key] of optionalRates) {
+      const raw = profileDraft[field]
+      if (raw.trim() !== '') {
+        const value = Number(raw)
+        if (!Number.isFinite(value) || value < 0) { toast.error('All optional cache rates must be non-negative numbers'); return }
+        rates[key] = value
+      }
+    }
+    const effectiveFrom = new Date(profileDraft.effectiveFrom)
+    if (!Number.isFinite(effectiveFrom.getTime())) { toast.error('Choose a valid effective start date'); return }
+    setProfileSaving(true)
+    try {
+      const response = await api.post<{ profile: PricingProfileRow }>('/api/v1/ai/governance/pricing-profiles', {
+        profileId:profileDraft.profileId.trim(), version:profileDraft.version.trim(), provider:profileDraft.provider,
+        model:profileDraft.model.trim(), region:profileDraft.region.trim() || null, tier:profileDraft.tier.trim() || null,
+        rateType:profileDraft.rateType.trim() || null, effectiveFrom:effectiveFrom.toISOString(), effectiveTo:null, rates,
+      })
+      if (!response.success) throw new Error(response.error)
+      toast.success('Immutable pricing profile version created')
+      setProfileDraft(current => ({ ...current, version: current.version === 'v1' ? 'v2' : current.version + '-next', effectiveFrom:localDateTimeInput() }))
+      await load(true)
+    } catch (error) { toast.error(error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : 'Could not save pricing profile') }
+    finally { setProfileSaving(false) }
+  }
 
   const importInvoices = async () => {
     if (!invoiceCsv.trim()) { toast.error('Choose a normalized provider invoice CSV first'); return }
@@ -101,6 +149,30 @@ export default function AiGovernancePage() {
       <Button onClick={() => void save()} disabled={saving || loading}><Save className="mr-2 h-4 w-4" />{saving ? 'Saving…' : 'Save budget'}</Button>
       {data?.updatedAt && <p className="text-xs text-slate-400">Last updated {new Date(data.updatedAt).toLocaleString()}</p>}
     </CardContent></Card>
+
+    <Card><CardHeader><CardTitle className="flex items-center gap-2"><Coins className="h-5 w-5 text-emerald-600" />Organization pricing profiles</CardTitle><CardDescription>Append-only, effective-dated rates scoped to an exact provider, model, region, processing tier and rate type. A matching profile is used during settlement; missing regional or tier-specific rates are not silently replaced with standard prices.</CardDescription></CardHeader><CardContent className="space-y-4">
+      <Alert><ShieldCheck className="h-4 w-4" /><AlertTitle>Versioned rates</AlertTitle><AlertDescription>Rates are USD per million tokens. New versions take effect from the timestamp below; historical runs retain the pricing version selected when they were finalized. Include input, output and every cache rate used by the model. A profile with missing billed dimensions is marked usage-incomplete rather than borrowing standard rates.</AlertDescription></Alert>
+      <div className="grid gap-3 md:grid-cols-3">
+        <div className="space-y-1"><Label>Profile ID</Label><Input value={profileDraft.profileId} onChange={e => setProfileDraft(v => ({...v,profileId:e.target.value}))} placeholder="enterprise-us-east" /></div>
+        <div className="space-y-1"><Label>Version</Label><Input value={profileDraft.version} onChange={e => setProfileDraft(v => ({...v,version:e.target.value}))} placeholder="v1" /></div>
+        <div className="space-y-1"><Label>Provider</Label><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={profileDraft.provider} onChange={e => setProfileDraft(v => ({...v,provider:e.target.value}))}><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Gemini</option></select></div>
+        <div className="space-y-1"><Label>Exact model ID</Label><Input value={profileDraft.model} onChange={e => setProfileDraft(v => ({...v,model:e.target.value}))} placeholder="gpt-4o-mini" /></div>
+        <div className="space-y-1"><Label>Region (optional)</Label><Input value={profileDraft.region} onChange={e => setProfileDraft(v => ({...v,region:e.target.value}))} placeholder="us-east-1" /></div>
+        <div className="space-y-1"><Label>Processing tier (optional)</Label><Input value={profileDraft.tier} onChange={e => setProfileDraft(v => ({...v,tier:e.target.value}))} placeholder="batch / priority / standard" /></div>
+        <div className="space-y-1"><Label>Rate type (optional)</Label><Input value={profileDraft.rateType} onChange={e => setProfileDraft(v => ({...v,rateType:e.target.value}))} placeholder="negotiated / standard" /></div>
+        <div className="space-y-1"><Label>Effective from</Label><Input type="datetime-local" value={profileDraft.effectiveFrom} onChange={e => setProfileDraft(v => ({...v,effectiveFrom:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Input USD / 1M tokens</Label><Input type="number" min="0" step="any" value={profileDraft.inputRate} onChange={e => setProfileDraft(v => ({...v,inputRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Output USD / 1M tokens</Label><Input type="number" min="0" step="any" value={profileDraft.outputRate} onChange={e => setProfileDraft(v => ({...v,outputRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Cached input USD / 1M (optional)</Label><Input type="number" min="0" step="any" value={profileDraft.cachedInputRate} onChange={e => setProfileDraft(v => ({...v,cachedInputRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Cache write 5m USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.cacheWrite5mRate} onChange={e => setProfileDraft(v => ({...v,cacheWrite5mRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Cache write 1h USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.cacheWrite1hRate} onChange={e => setProfileDraft(v => ({...v,cacheWrite1hRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Cache write 30m USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.cacheWrite30mRate} onChange={e => setProfileDraft(v => ({...v,cacheWrite30mRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Cache write 12h USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.cacheWrite12hRate} onChange={e => setProfileDraft(v => ({...v,cacheWrite12hRate:e.target.value}))} /></div>
+      </div>
+      <Button onClick={() => void savePricingProfile()} disabled={profileSaving || loading}><Save className="mr-2 h-4 w-4" />{profileSaving ? 'Saving profile…' : 'Add pricing version'}</Button>
+      {!pricingProfiles.length ? <p className="text-sm text-slate-500">No organization-specific pricing profiles configured. Standard catalog pricing remains the default for unscoped usage.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b text-xs text-slate-500"><th className="py-2 pr-3">Profile / version</th><th className="py-2 pr-3">Provider / model</th><th className="py-2 pr-3">Region / tier / rate type</th><th className="py-2 pr-3">Effective from</th><th className="py-2 text-right">Input / output USD per 1M</th></tr></thead><tbody>{pricingProfiles.map((profile,index) => <tr key={profile.profile_id + profile.profile_version + index} className="border-b last:border-0"><td className="py-3 pr-3 font-medium">{profile.profile_id} <span className="text-xs text-slate-500">{profile.profile_version}</span></td><td className="py-3 pr-3">{profile.provider} · {profile.model}</td><td className="py-3 pr-3 text-slate-600">{[profile.region,profile.tier,profile.rate_type].filter(Boolean).join(' / ') || 'Default scope'}</td><td className="py-3 pr-3 text-slate-600">{new Date(profile.effective_from).toLocaleString()}</td><td className="py-3 text-right tabular-nums">{profile.rates.inputUsdPerMillion ?? '—'} / {profile.rates.outputUsdPerMillion ?? '—'}</td></tr>)}</tbody></table></div>}
+    </CardContent></Card>
+
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><FileUp className="h-5 w-5 text-emerald-600" />Provider invoice reconciliation</CardTitle><CardDescription>Import normalized AI-usage invoice lines to compare actual billed USD with FlowPilot's standard-rate estimates. Actual invoice costs remain separate from estimates; they are not falsely allocated to individual runs.</CardDescription></CardHeader><CardContent className="space-y-4">
       <Alert><Coins className="h-4 w-4" /><AlertTitle>Actual invoice data, not a model-rate guess</AlertTitle><AlertDescription>Export your provider billing data, normalize AI-usage line items to the CSV template, and import it here. Only USD is accepted; convert non-USD invoices under your finance team's documented FX policy first. Import only AI usage charges, not unrelated cloud services, taxes, or credits unless they belong to the AI usage subtotal. Re-importing the same provider/invoice/line IDs is idempotent.</AlertDescription></Alert>
       <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={downloadInvoiceTemplate}><Download className="mr-2 h-4 w-4" />Download CSV template</Button><label className="inline-flex cursor-pointer items-center rounded-md border px-4 py-2 text-sm font-medium hover:bg-slate-50"><FileUp className="mr-2 h-4 w-4" />Choose invoice CSV<input type="file" accept=".csv,text/csv" className="sr-only" disabled={invoiceImporting} onChange={async event => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 2_000_000) { toast.error('CSV must be 2 MB or smaller'); event.target.value = ''; return } try { setInvoiceCsv(await file.text()); setInvoiceFileName(file.name) } catch { toast.error('Could not read the selected CSV') } event.target.value = '' }} /></label><span className="self-center text-xs text-slate-500">{invoiceFileName || 'Maximum 2 MB · 5,000 lines'}</span></div>
