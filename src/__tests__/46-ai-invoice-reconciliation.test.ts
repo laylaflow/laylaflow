@@ -232,7 +232,7 @@ describe('provider invoice reconciliation', () => {
     const standard = estimateAiCostMicrousd({provider:'openai',model:'gpt-4o-mini',inputTokens:1_000_000,outputTokens:0})
     const negotiated = estimateAiCostMicrousd({
       provider:'openai',model:'gpt-4o-mini',inputTokens:1_000_000,outputTokens:0,
-      pricingProfile:{id:'enterprise-us-east',version:'2026-10-r2',rates:{inputUsdPerMillion:0.10}},
+      pricingProfile:{id:'enterprise-us-east',version:'2026-10-r2',rates:{inputUsdPerMillion:0.10,outputUsdPerMillion:0.40}},
     })
     expect(standard.costStatus).toBe('priced')
     expect(negotiated.costStatus).toBe('priced')
@@ -332,4 +332,28 @@ test('pricing profile API is owner/admin-only and inserts immutable scoped versi
   expect(route).toContain("from('ai_pricing_profiles')")
   expect(route).toContain('profile_version:version')
   expect(route).toContain('effective_from:effectiveFrom.toISOString()')
+})
+
+
+test('negotiated profiles cannot silently inherit standard cache or long-context prices', () => {
+  const missingCacheRate = estimateAiCostMicrousd({
+    provider:'openai',model:'gpt-4o-mini',inputTokens:1000,outputTokens:100,
+    cacheReadInputTokens:100,
+    pricingProfile:{id:'negotiated-no-cache',version:'v1',rates:{inputUsdPerMillion:0.10,outputUsdPerMillion:0.40}},
+  })
+  expect(missingCacheRate.costMicrousd).toBeNull()
+  expect(missingCacheRate.costStatus).toBe('usage_incomplete')
+})
+
+test('embedding pricing profiles override the embedding SKU independently', () => {
+  const estimate = estimateAiCostMicrousd({
+    provider:'anthropic',model:'claude-sonnet-4-6',inputTokens:1000,outputTokens:100,
+    embeddingModel:'text-embedding-3-small',embeddingTokens:1_000_000,
+    pricingProfile:{id:'chat-negotiated',version:'v1',rates:{inputUsdPerMillion:1,outputUsdPerMillion:5}},
+    embeddingPricingProfile:{id:'embedding-negotiated',version:'v2',rates:{inputUsdPerMillion:0.01}},
+  })
+  expect(estimate.costStatus).toBe('priced')
+  expect(estimate.pricingVersion).toContain('chat-negotiated@v1')
+  expect(estimate.pricingVersion).toContain('embedding-negotiated@v2')
+  expect(estimate.costMicrousd).toBe(11000)
 })
