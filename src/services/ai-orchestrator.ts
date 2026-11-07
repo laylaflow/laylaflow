@@ -209,7 +209,8 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
     const promptDetails = usage.prompt_tokens_details && typeof usage.prompt_tokens_details === 'object' ? usage.prompt_tokens_details as Record<string, unknown> : {}
     const promptTokens = readProviderTokenCount(usage.prompt_tokens)
     const completionTokens = readProviderTokenCount(usage.completion_tokens)
-    const cacheRead = readProviderTokenCount(promptDetails.cached_tokens) ?? 0
+    const cacheReadCount = readProviderTokenCount(promptDetails.cached_tokens)
+    const cacheRead = cacheReadCount ?? 0
     const totalTokens = promptTokens === null || completionTokens === null ? null : sumProviderTokenCounts(promptTokens, completionTokens)
     return {
       content: (message?.content as string) || '',
@@ -226,7 +227,8 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         cacheReadInputTokens: cacheRead,
         cacheWrite5mInputTokens: 0,
         cacheWrite1hInputTokens: 0,
-        usageReported: promptTokens !== null && completionTokens !== null && totalTokens !== null,
+        usageReported: promptTokens !== null && completionTokens !== null && totalTokens !== null &&
+          (promptDetails.cached_tokens === undefined || cacheReadCount !== null),
         providerRequestIds: collectProviderRequestIds(data, response),
       },
     }
