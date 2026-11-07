@@ -89,7 +89,7 @@ const handlers = createHandlers({
       const chargedTokens = result.totalTokens.usageReported && result.totalTokens.embeddingTokens !== null
         ? result.totalTokens.totalTokens + result.totalTokens.embeddingTokens
         : reservedBudgetTokens
-      await finalizeAiRunBudget(ctx.orgId, budgetRunId, chargedTokens, 'completed', { inputTokens: result.totalTokens.promptTokens, outputTokens: result.totalTokens.completionTokens, embeddingTokens: result.totalTokens.embeddingTokens, embeddingModel: result.totalTokens.embeddingModel, cacheReadInputTokens: result.totalTokens.cacheReadInputTokens, cacheWrite5mInputTokens: result.totalTokens.cacheWrite5mInputTokens, cacheWrite1hInputTokens: result.totalTokens.cacheWrite1hInputTokens, usageReported: result.totalTokens.usageReported, providerRequestIds: result.totalTokens.providerRequestIds })
+      await finalizeAiRunBudget(ctx.orgId, budgetRunId, chargedTokens, 'completed', { inputTokens: result.totalTokens.promptTokens, outputTokens: result.totalTokens.completionTokens, embeddingTokens: result.totalTokens.embeddingTokens, embeddingModel: result.totalTokens.embeddingModel, cacheReadInputTokens: result.totalTokens.cacheReadInputTokens, cacheWrite5mInputTokens: result.totalTokens.cacheWrite5mInputTokens, cacheWrite1hInputTokens: result.totalTokens.cacheWrite1hInputTokens, cacheWrite30mInputTokens: result.totalTokens.cacheWrite30mInputTokens, cacheWrite12hInputTokens: result.totalTokens.cacheWrite12hInputTokens, usageReported: result.totalTokens.usageReported, providerRequestIds: result.totalTokens.providerRequestIds })
       finalized = true
       return ok(result)
     } catch {
