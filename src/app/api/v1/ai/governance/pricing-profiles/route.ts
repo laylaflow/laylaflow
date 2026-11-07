@@ -57,7 +57,7 @@ export const { GET, POST } = createHandlers({
       return badRequest('rates must contain only supported non-negative numeric USD-per-million rate fields')
     }
     const parseIsoTimestamp = (value: unknown): Date | null => {
-      if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value)) return null
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null
       const parsed = new Date(value)
       return Number.isFinite(parsed.getTime()) ? parsed : null
     }
