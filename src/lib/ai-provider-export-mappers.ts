@@ -82,11 +82,12 @@ export function mapOpenAiCostExportRows(rows: JsonRecord[], invoiceId: string, p
  const lines:AiInvoiceLine[]=[]; const errors:string[]=[]
  rows.forEach((row,index)=>{
   const amount=amountMicrousd(row.amount_usd ?? row.amount ?? row.cost)
+  const currency=row.currency
   const rawStart=iso(row.start_time ?? row.start_date ?? row.date)
   const bucketStart=rawStart ?? start
   const bucketEnd=iso(row.end_time ?? row.end_date) ?? (rawStart ? nextUtcDay(bucketStart) ?? end : end)
-  if(amount===null || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid OpenAI cost amount or out-of-period time bucket`);return}
-  const dimensions=safeDimensions({line_item:row.line_item??row.description??null,project_id:row.project_id??null,organization_id:row.organization_id??null,api_source:row.api_source??null,interval_start:bucketStart,interval_end:bucketEnd})
+  if((currency!==undefined && String(currency).toLowerCase()!=='usd') || amount===null || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid USD OpenAI cost amount or out-of-period time bucket`);return}
+  const dimensions=safeDimensions({line_item:row.line_item??row.description??null,project_id:row.project_id??null,organization_id:row.organization_id??null,user_id:row.user_id??null,api_key_id:row.api_key_id??null,api_source:row.api_source??null,interval_start:bucketStart,interval_end:bucketEnd})
   lines.push(line({provider:'openai',invoiceId,id:stableId('openai_cost',index,dimensions),start:bucketStart,end:bucketEnd,amount,usageType:String(row.line_item??'cost').slice(0,200),description:typeof row.line_item==='string'?row.line_item:'OpenAI aggregated cost line',dimensions}))
  })
  return {lines:errors.length?[]:lines,errors}
