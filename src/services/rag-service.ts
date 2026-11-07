@@ -35,7 +35,15 @@ async function readBoundedJson(response: Response): Promise<Record<string, unkno
   return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>
 }
 
-export async function embedTextWithUsage(text: string, config: LLMConfig): Promise<{ embedding: number[]; usageTokens: number | null; providerRequestIds: string[] }> {
+function readEmbeddingPricingDimension(...values: unknown[]): string | null | undefined {
+  const supplied=values.filter(value=>value!==undefined&&value!==null&&value!=='')
+  if(!supplied.length)return null
+  const normalized=supplied.map(value=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=80&&!/[\\u0000-\\u001f\\u007f]/.test(value)?value.trim():undefined)
+  if(normalized.some(value=>value===undefined)||new Set(normalized).size>1)return undefined
+  return normalized[0]??null
+}
+
+export async function embedTextWithUsage(text: string, config: LLMConfig): Promise<{ embedding: number[]; usageTokens: number | null; providerRequestIds: string[]; pricingRegion: string | null; pricingTier: string | null; pricingRateType: string | null }> {
   const provider = config.provider
 
   if (provider === 'openai' || provider === 'local') {
@@ -58,9 +66,13 @@ export async function embedTextWithUsage(text: string, config: LLMConfig): Promi
     const item = ((data.data as unknown[]) || [])[0] as Record<string, unknown> | undefined
     const usage = data.usage && typeof data.usage === 'object' ? data.usage as Record<string, unknown> : {}
     const rawTokens = Number(usage.total_tokens ?? usage.prompt_tokens)
-    const usageTokens = Number.isSafeInteger(rawTokens) && rawTokens >= 0 ? rawTokens : null
+    const rawUsageTokens = Number.isSafeInteger(rawTokens) && rawTokens >= 0 ? rawTokens : null
+    const pricingRegion = readEmbeddingPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo)
+    const pricingTier = readEmbeddingPricingDimension(usage.pricingTier, usage.service_tier, data.pricingTier, data.service_tier)
+    const pricingRateType = readEmbeddingPricingDimension(usage.pricingRateType, usage.rate_type, data.pricingRateType, data.rate_type)
+    const usageTokens = pricingRegion !== undefined && pricingTier !== undefined && pricingRateType !== undefined ? rawUsageTokens : null
     const requestIds = [data.id, data.responseId, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')].filter((value): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value))
-    return { embedding: (item?.embedding as number[]) || [], usageTokens, providerRequestIds: [...new Set(requestIds)].slice(0, 5) }
+    return { embedding: (item?.embedding as number[]) || [], usageTokens, providerRequestIds: [...new Set(requestIds)].slice(0, 5), pricingRegion:pricingRegion ?? null, pricingTier:pricingTier ?? null, pricingRateType:pricingRateType ?? null }
   }
 
   throw new Error(`Embeddings are not supported for provider: ${provider}`)
