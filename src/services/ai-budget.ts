@@ -283,6 +283,7 @@ export async function finalizeAiRunBudget(
         version: String(embeddingProfile.profile_version),
         rates: embeddingProfile.rates as AiPricingProfile['rates'],
       }
+      else if (usage.pricingRegion || usage.pricingTier || usage.pricingRateType) scopedRateMissing = true
     }
     const estimate = estimateAiCostMicrousd({
       provider, model,
