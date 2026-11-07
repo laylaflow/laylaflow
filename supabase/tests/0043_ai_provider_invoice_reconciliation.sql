@@ -71,7 +71,7 @@ begin
   begin
     perform public.import_ai_provider_invoice_lines(v_org, null, jsonb_build_array(
       jsonb_build_object(
-        'provider','openai','invoice_id',E'invoice\\nforged','line_item_id','line-control',
+        'provider','openai','invoice_id',('invoice-' || chr(10) || 'forged'),'line_item_id','line-control',
         'period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z',
         'currency','USD','amount_microusd','100'
       )
@@ -84,12 +84,26 @@ begin
   begin
     perform public.import_ai_provider_invoice_lines(v_org, null, jsonb_build_array(
       jsonb_build_object(
-        'provider','openai','invoice_id','invoice-control','line_item_id',E'line\\tforged',
+        'provider','openai','invoice_id','invoice-control','line_item_id',('line-' || chr(9) || 'forged'),
         'period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z',
         'currency','USD','amount_microusd','100'
       )
     ));
     raise exception 'line item identity containing a control character was accepted';
+  exception when others then
+    if sqlerrm <> 'invalid invoice line' then raise; end if;
+  end;
+
+  begin
+    perform public.import_ai_provider_invoice_lines(v_org, null, jsonb_build_array(
+      jsonb_build_object(
+        'provider','openai','invoice_id','invoice-request-control','line_item_id','line-request-control',
+        'request_id',('request-' || chr(10) || 'forged'),
+        'period_start','2026-10-01T00:00:00.000Z','period_end','2026-11-01T00:00:00.000Z',
+        'currency','USD','amount_microusd','100'
+      )
+    ));
+    raise exception 'request ID containing a control character was accepted';
   exception when others then
     if sqlerrm <> 'invalid invoice line' then raise; end if;
   end;
