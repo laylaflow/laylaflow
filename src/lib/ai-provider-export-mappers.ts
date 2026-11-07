@@ -28,6 +28,16 @@ function iso(value: unknown): string | null {
     return Number.isFinite(epochDate.getTime()) ? epochDate.toISOString() : null
   }
   if (typeof value !== 'string' || !value.trim()) return null
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value)
+  const dateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+  if (!dateOnly && !dateTime) return null
+  const datePart = value.slice(0,10)
+  const calendar = new Date(datePart + 'T00:00:00Z')
+  if (!Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0,10) !== datePart) return null
+  if (dateTime) {
+    const offset = /(Z|[+-](\d{2}):(\d{2}))$/.exec(value)
+    if (!offset || (offset[2] && (Number(offset[2]) > 14 || Number(offset[3]) > 59 || (Number(offset[2]) === 14 && Number(offset[3]) !== 0)))) return null
+  }
   const date = new Date(value)
   return Number.isFinite(date.getTime()) ? date.toISOString() : null
 }
