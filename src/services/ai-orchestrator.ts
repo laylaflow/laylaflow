@@ -100,7 +100,7 @@ async function readBoundedJson(response: Response): Promise<Record<string, unkno
 interface LLMResponse {
   content: string
   toolCalls: ToolCall[]
-  usage: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; usageReported: boolean; providerRequestIds: string[] }
+  usage: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; cacheWrite30mInputTokens: number; cacheWrite12hInputTokens: number; usageReported: boolean; providerRequestIds: string[] }
 }
 function collectProviderRequestIds(data: Record<string, unknown>, response: Response): string[] {
   const values = [data.id, data.responseId, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')]
@@ -227,6 +227,8 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         cacheReadInputTokens: cacheRead,
         cacheWrite5mInputTokens: 0,
         cacheWrite1hInputTokens: 0,
+        cacheWrite30mInputTokens: readProviderTokenCount(usage.cache_write_30m_input_tokens) ?? 0,
+        cacheWrite12hInputTokens: readProviderTokenCount(usage.cache_write_12h_input_tokens) ?? 0,
         usageReported: promptTokens !== null && completionTokens !== null && totalTokens !== null &&
           (promptDetails.cached_tokens === undefined || cacheReadCount !== null),
         providerRequestIds: collectProviderRequestIds(data, response),
@@ -333,6 +335,8 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
           cacheReadInputTokens: read,
           cacheWrite5mInputTokens: write5m,
           cacheWrite1hInputTokens: write1h,
+          cacheWrite30mInputTokens: 0,
+          cacheWrite12hInputTokens: 0,
           usageReported: inputCount !== null && outputCount !== null && total !== null && cacheBreakdownKnown,
           providerRequestIds: collectProviderRequestIds(data, response),
         }
@@ -383,7 +387,7 @@ export async function runReActLoop(params: {
 
   const iterations: ReActResult['iterations'] = []
   const allToolCalls: ToolCall[] = []
-  const totalTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, usageReported: true, providerRequestIds: [] as string[] }
+  const totalTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, cacheWrite30mInputTokens: 0, cacheWrite12hInputTokens: 0, usageReported: true, providerRequestIds: [] as string[] }
 
   for (let i = 0; i < maxIterations; i++) {
     let response: LLMResponse
@@ -401,15 +405,19 @@ export async function runReActLoop(params: {
     const cacheReadTotal = sumProviderTokenCounts(totalTokens.cacheReadInputTokens, response.usage.cacheReadInputTokens)
     const cacheWrite5mTotal = sumProviderTokenCounts(totalTokens.cacheWrite5mInputTokens, response.usage.cacheWrite5mInputTokens)
     const cacheWrite1hTotal = sumProviderTokenCounts(totalTokens.cacheWrite1hInputTokens, response.usage.cacheWrite1hInputTokens)
+    const cacheWrite30mTotal = sumProviderTokenCounts(totalTokens.cacheWrite30mInputTokens, response.usage.cacheWrite30mInputTokens)
+    const cacheWrite12hTotal = sumProviderTokenCounts(totalTokens.cacheWrite12hInputTokens, response.usage.cacheWrite12hInputTokens)
     totalTokens.promptTokens = promptTotal ?? Number.MAX_SAFE_INTEGER
     totalTokens.completionTokens = completionTotal ?? Number.MAX_SAFE_INTEGER
     totalTokens.totalTokens = requestTotal ?? Number.MAX_SAFE_INTEGER
     totalTokens.cacheReadInputTokens = cacheReadTotal ?? Number.MAX_SAFE_INTEGER
     totalTokens.cacheWrite5mInputTokens = cacheWrite5mTotal ?? Number.MAX_SAFE_INTEGER
     totalTokens.cacheWrite1hInputTokens = cacheWrite1hTotal ?? Number.MAX_SAFE_INTEGER
+    totalTokens.cacheWrite30mInputTokens = cacheWrite30mTotal ?? Number.MAX_SAFE_INTEGER
+    totalTokens.cacheWrite12hInputTokens = cacheWrite12hTotal ?? Number.MAX_SAFE_INTEGER
     totalTokens.usageReported = totalTokens.usageReported && response.usage.usageReported &&
       promptTotal !== null && completionTotal !== null && requestTotal !== null &&
-      cacheReadTotal !== null && cacheWrite5mTotal !== null && cacheWrite1hTotal !== null
+      cacheReadTotal !== null && cacheWrite5mTotal !== null && cacheWrite1hTotal !== null && cacheWrite30mTotal !== null && cacheWrite12hTotal !== null
     totalTokens.providerRequestIds = [...new Set([...totalTokens.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100)
 
     if (response.toolCalls.length === 0) {
