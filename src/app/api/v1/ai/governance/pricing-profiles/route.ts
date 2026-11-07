@@ -48,7 +48,7 @@ export const { GET, POST } = createHandlers({
     if (!body.rates || typeof body.rates !== 'object' || Array.isArray(body.rates)) return badRequest('rates must be a non-empty object')
     const rates = body.rates as Record<string,unknown>
     const entries = Object.entries(rates)
-    if (!entries.length || entries.some(([key,value]) => !RATE_KEYS.has(key) || typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
+    if (!entries.length || entries.some(([key,value]) => !RATE_KEYS.has(key) || typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000_000 || (key === 'longContextThreshold' && !Number.isSafeInteger(value)))) {
       return badRequest('rates must contain only supported non-negative numeric USD-per-million rate fields')
     }
     const effectiveFrom = typeof body.effectiveFrom === 'string' ? new Date(body.effectiveFrom) : null
