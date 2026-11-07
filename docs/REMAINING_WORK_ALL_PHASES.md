@@ -244,3 +244,11 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - [x] Added source regression coverage in `src/__tests__/44-ai-usage-attribution.test.ts`.
 - Commits: `7ff425a`, `6c0893a`, `e9f625f`, `d93455c`, `a988aca`.
 - Verification: regression tests authored but not executed; this remains an implementation change, not a production acceptance claim.
+
+
+### Phase 1 — Actual provider attribution for routed agents
+
+- [x] Completed agent runs now persist the provider that actually served the successful routed attempt, not only the provider selected before fallback routing.
+- [x] Added regression coverage for the route-to-audit provider handoff.
+- Commits: `109fe31`, `d4678a1`, `0dae6af`.
+- Verification: tests authored, not executed. Failed-attempt attribution and live provider reconciliation remain acceptance work.
