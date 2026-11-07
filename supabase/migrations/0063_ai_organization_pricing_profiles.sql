@@ -79,10 +79,10 @@ for each row execute function public.validate_ai_pricing_profile_insert();
 
 create or replace function public.reject_ai_pricing_profile_mutation()
 returns trigger language plpgsql set search_path=pg_catalog
-as $ begin
+as $$ begin
   if tg_op='DELETE' and pg_trigger_depth()>1 then return old; end if;
   raise exception 'pricing profiles are immutable; insert a new version';
-end $;
+end $$;
 
 create trigger ai_pricing_profiles_immutable
 before update or delete on public.ai_pricing_profiles
