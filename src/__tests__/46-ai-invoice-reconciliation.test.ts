@@ -462,3 +462,23 @@ test('RAG embedding and completion pricing scopes must agree before settlement',
   expect(orchestrator).toContain('embedding.usageTokens !== null')
   expect(orchestrator).toContain('usageReported: response.usage.usageReported && embedding.usageTokens !== null && embeddingPricingScopeMatches')
 })
+
+
+test('all governed AI routes pass provider pricing scope into durable budget settlement', () => {
+  const files = [
+    'src/app/api/v1/knowledge-base/route.ts',
+    'src/app/api/v1/ai/rag/query/route.ts',
+    'src/app/api/v1/ai/workflows/explain/route.ts',
+    'src/app/api/v1/ai/workflows/generate/route.ts',
+    'src/app/api/v1/ai/executions/debug/route.ts',
+  ]
+  for (const file of files) {
+    const source = fs.readFileSync(path.join(root,file),'utf8')
+    expect(source).toContain('pricingRegion:')
+    expect(source).toContain('pricingTier:')
+    expect(source).toContain('pricingRateType:')
+  }
+  const ingestion = fs.readFileSync(path.join(root,'src/services/knowledge-base-ingestion.ts'),'utf8')
+  expect(ingestion).toContain('pricingScopeConsistent')
+  expect(ingestion).toContain('pricingRegion, pricingTier, pricingRateType')
+})
