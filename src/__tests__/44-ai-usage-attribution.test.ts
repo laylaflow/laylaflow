@@ -87,3 +87,15 @@ test('agent provider usage carries OpenAI cache-write lifetime counters through 
   expect(orchestrator).toContain('cacheWrite12hTotal')
   expect(orchestrator).toContain('cacheWrite30mTotal !== null && cacheWrite12hTotal !== null')
 })
+
+
+test('agent run persists every cache-write lifetime category into the durable budget settlement', () => {
+  const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+  const audit = fs.readFileSync(path.join(root, 'src/services/agent-run-audit.ts'), 'utf8')
+  const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
+  expect(orchestrator).toContain('cacheWrite30mInputTokens: number; cacheWrite12hInputTokens: number; usageReported: boolean')
+  expect(audit).toContain('cacheWrite30mInputTokens: params.cacheWrite30mInputTokens')
+  expect(audit).toContain('cacheWrite12hInputTokens: params.cacheWrite12hInputTokens')
+  expect(route).toContain('cacheWrite30mInputTokens: result.totalTokens.cacheWrite30mInputTokens')
+  expect(route).toContain('cacheWrite12hInputTokens: result.totalTokens.cacheWrite12hInputTokens')
+})
