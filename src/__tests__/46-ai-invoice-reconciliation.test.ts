@@ -298,6 +298,8 @@ test('organization pricing profiles are immutable, scoped, effective-dated and s
   expect(migration).toContain('effective periods overlap')
   expect(migration).toContain('pricing profiles are immutable')
   expect(migration).toContain('get_ai_pricing_profile')
+  expect(migration).toContain('scope_required boolean')
+  expect(migration).toContain('do not silently choose a null-scope/default rate')
 })
 
 test('budget settlement selects an exact organization pricing profile and persists its version', () => {
