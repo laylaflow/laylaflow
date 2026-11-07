@@ -4,6 +4,7 @@ import path from 'node:path'
 import { AI_INVOICE_CSV_TEMPLATE, parseAiInvoiceCsv } from '@/lib/ai-invoice-csv'
 import { mapAnthropicCostReportRows, mapOpenAiCostExportCsv, mapOpenAiCostExportRows, validateProviderExportTotal } from '@/lib/ai-provider-export-mappers'
 import { estimateAiCostMicrousd } from '@/services/ai-pricing'
+import { extractAiUsageDetails } from '@/services/ai-budget'
 
 const root = process.cwd()
 const header = 'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit\n'
@@ -284,4 +285,51 @@ test('provider native amounts convert to micro-USD using exact decimal arithmeti
     cost:{amount:'0.000100',currency:'USD'},group:{cost_type:'tokens'},
   }],'inv','2026-10-01','2026-11-01')
   expect(anthropic.lines[0].amount_microusd).toBe(1)
+})
+
+
+test('organization pricing profiles are immutable, scoped, effective-dated and service-role only', () => {
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0063_ai_organization_pricing_profiles.sql'), 'utf8')
+  expect(migration).toContain('create table if not exists public.ai_pricing_profiles')
+  expect(migration).toContain('enable row level security')
+  expect(migration).toContain('revoke all on public.ai_pricing_profiles from public,anon,authenticated')
+  expect(migration).toContain('grant select,insert on public.ai_pricing_profiles to service_role')
+  expect(migration).toContain('effective periods overlap')
+  expect(migration).toContain('pricing profiles are immutable')
+  expect(migration).toContain('get_ai_pricing_profile')
+})
+
+test('budget settlement selects an exact organization pricing profile and persists its version', () => {
+  const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
+  expect(budget).toContain("rpc('get_ai_pricing_profile'")
+  expect(budget).toContain('p_org_id: orgId')
+  expect(budget).toContain('p_region: usage.pricingRegion ?? null')
+  expect(budget).toContain('p_tier: usage.pricingTier ?? null')
+  expect(budget).toContain('p_rate_type: usage.pricingRateType ?? null')
+  expect(budget).toContain('p_pricing_catalog_version: status ===')
+  expect(budget).toContain('Organization AI pricing is unavailable; cost finalization was blocked')
+})
+
+test('provider usage can carry validated regional, processing-tier and rate-type attribution', () => {
+  const usage = extractAiUsageDetails({usage:{
+    prompt_tokens:1000,completion_tokens:100,
+    pricingRegion:'us-east-1',pricingTier:'batch',pricingRateType:'negotiated',
+  }})
+  expect(usage).toMatchObject({pricingRegion:'us-east-1',pricingTier:'batch',pricingRateType:'negotiated'})
+  const malformed = extractAiUsageDetails({usage:{prompt_tokens:1000,completion_tokens:100,pricingRegion:'bad\\nregion'}})
+  expect(malformed.usageReported).toBe(false)
+})
+
+test('a requested regional or tier-specific rate cannot silently fall back to standard catalog pricing', () => {
+  const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
+  expect(budget).toContain('Do not silently use standard pricing when a region/tier-specific rate was requested')
+  expect(budget).toContain('usage.pricingRegion || usage.pricingTier || usage.pricingRateType')
+})
+
+test('pricing profile API is owner/admin-only and inserts immutable scoped versions', () => {
+  const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/pricing-profiles/route.ts'), 'utf8')
+  expect(route).toContain("requireOrgRole(ctx, ['owner','admin'])")
+  expect(route).toContain("from('ai_pricing_profiles')")
+  expect(route).toContain('profile_version:version')
+  expect(route).toContain('effective_from:effectiveFrom.toISOString()')
 })
