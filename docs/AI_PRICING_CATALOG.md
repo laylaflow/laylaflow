@@ -1,7 +1,7 @@
 # FlowPilot AI pricing catalog
 
-- **Catalog version:** `flowpilot-usd-standard-2026-11-06-v4`
-- **Reviewed:** 2026-11-06
+- **Catalog version:** `flowpilot-usd-standard-2026-11-07-v5`
+- **Reviewed:** 2026-11-07
 - **Implementation:** `src/services/ai-pricing.ts`
 - **Persistence:** integer micro-USD in `ai_budget_reservations.estimated_cost_microusd`; catalog version stored per reservation.
 
@@ -11,7 +11,10 @@ Rates below are USD per 1,000,000 tokens, for standard first-party API inference
 
 | Provider | Model ID | Input | Output | Notes |
 |---|---|---:|---:|---|
-| OpenAI | `gpt-6-luna` | $0.10 | $0.50 | Inputs over 272,000 tokens use $0.20 input / $0.75 output rates. |
+| OpenAI | `gpt-6-astra` | $10.00 | $50.00 | Cached input $1.00; 30-minute/12-hour cache writes $12.50/$25.00. Above 272,000 input tokens: $20.00 input / $75.00 output. |
+| OpenAI | `gpt-6.1-sol` | $2.00 | $10.00 | Cached input $0.10; 30-minute/12-hour cache writes $2.50/$5.00. Above 272,000 input tokens: $4.00 input / $15.00 output. |
+| OpenAI | `gpt-6.1-terra` | $1.00 | $5.00 | Cached input $0.05; 30-minute/12-hour cache writes $1.25/$2.50. Above 272,000 input tokens: $2.00 input / $7.50 output. |
+| OpenAI | `gpt-6-luna` | $0.10 | $0.50 | Cached input $0.01; 30-minute/12-hour cache writes $0.125/$0.25. Above 272,000 input tokens: $0.20 input / $0.75 output. |
 | OpenAI | `gpt-4o` | $2.50 | $10.00 | Standard text-token rates. |
 | OpenAI | `gpt-4o-2024-08-06` | $2.50 | $10.00 | Pinned snapshot. |
 | OpenAI | `gpt-4o-2024-11-20` | $2.50 | $10.00 | Pinned snapshot. |
@@ -52,7 +55,7 @@ Rates below are USD per 1,000,000 tokens, for standard first-party API inference
 - Provider-reported input/output token counts are required for a priced run. If usage is absent or incomplete, the run is marked `usage_incomplete`; the token budget still charges the full reservation when provider usage is absent.
 - A model absent from the exact-ID catalog is marked `unpriced_model`, not assigned a similar model's price.
 - RAG embedding token usage is tracked separately from generation input/output and priced using its own embedding model.
-- Estimates exclude cached-input/cache-write discounts, batch/flex/fast processing tiers, regional/data-residency uplifts, negotiated discounts, provider-side tool fees, taxes, and cloud-provider markups. They are **not provider invoices**.
+- Estimates apply cache-read and cache-write rates only when the exact token categories and cache lifetime are available to the caller. The catalog now distinguishes OpenAI 30-minute/12-hour writes from Anthropic 5-minute/1-hour writes. Current provider usage extraction does not yet supply OpenAI write-lifetime token counts, so those categories remain unpriced until an exact count is supplied. Estimates still exclude batch/flex/fast processing tiers, regional/data-residency uplifts, negotiated discounts, provider-side tool fees, taxes, and cloud-provider markups. They are **not provider invoices**.
 - For custom provider gateways, local models, or other vendors without an exact rate card, monetary cost remains unpriced while applicable organization token reservations still apply.
 
 ## Maintenance procedure
@@ -66,7 +69,7 @@ Rates below are USD per 1,000,000 tokens, for standard first-party API inference
 
 ## Prompt-cache accounting (catalog v2 extension)
 
-The ledger records OpenAI cached input tokens and Anthropic cache-read, 5-minute cache-write, and 1-hour cache-write tokens when provider usage payloads expose them. Rates are applied only where this catalog has explicit rates. If a provider reports cache usage for a model whose cache rate is not explicitly cataloged, the run is marked `usage_incomplete` rather than charging the uncached rate as though it were exact. Anthropic aggregate cache-write usage without a lifetime breakdown is also not priced. The estimate remains standard-rate, not invoice reconciliation.
+The ledger records OpenAI cached input tokens and Anthropic cache-read, 5-minute cache-write, and 1-hour cache-write tokens when provider usage payloads expose them. The pricing calculator additionally supports explicit OpenAI 30-minute and 12-hour cache-write counts, but the standard OpenAI usage adapter does not yet extract those counts from provider responses. Rates are applied only where this catalog has explicit rates. If a provider reports cache usage for a model whose cache rate is not explicitly cataloged, the run is marked `usage_incomplete` rather than charging the uncached rate as though it were exact. Anthropic aggregate cache-write usage without a lifetime breakdown is also not priced. The estimate remains standard-rate, not invoice reconciliation.
 ## Monetary calculation precision
 
 The runtime converts catalog decimal rates into exact base-10 integer ratios and performs token-rate multiplication and summation with BigInt. It rounds the combined result upward once to the nearest micro-USD. It does not use binary floating-point arithmetic for monetary totals. Catalog entries must use ordinary decimal literals (for example, `0.3`, not a binary-float expansion such as `0.30000000000000004`). Values beyond JavaScript's safe integer range remain explicitly `usage_incomplete` rather than being serialized as an imprecise amount.
@@ -79,3 +82,10 @@ The November 2026 implementation uses exact base-10 rational arithmetic for toke
 ## 2026-11-06 pricing correction
 
 The current Anthropic pricing table lists Claude Sonnet 5.5 cache hits at $0.10/MTok and Claude Opus 5.5 cache hits at $0.20/MTok. Catalog v4 uses those exact rates; the prior v3 entries were double the published cache-read prices. Cache-write rates remain $2.50/$4.00 for Sonnet 5.5 and $5.00/$8.00 for Opus 5.5. Source: https://platform.claude.com/docs/en/about-claude/pricing.
+
+
+## 2026-11-07 OpenAI catalog expansion
+
+Catalog v5 adds exact standard-tier entries for `gpt-6-astra`, `gpt-6.1-sol`, and `gpt-6.1-terra`, including the documented 272K long-context rate change, cached-input rates, and separate 30-minute/12-hour cache-write prices. GPT-6 Luna's cache-write fields are now represented with the correct OpenAI lifetime names instead of Anthropic's 5-minute/1-hour names. The estimator subtracts OpenAI cache-read/write token categories from uncached prompt tokens and rejects category totals that exceed reported prompt tokens. Anthropic's distinct 5-minute/1-hour accounting remains unchanged.
+
+Official sources: <https://developers.openai.com/api/docs/pricing> and the model pages for <https://developers.openai.com/api/docs/models/gpt-6-astra>, <https://developers.openai.com/api/docs/models/gpt-6.1-sol>, and <https://developers.openai.com/api/docs/models/gpt-6.1-terra>. This is a standard-rate catalog update, not invoice reconciliation.
