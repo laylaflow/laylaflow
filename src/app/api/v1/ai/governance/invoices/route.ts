@@ -62,6 +62,7 @@ export const { GET, POST } = createHandlers({
       if (mapped.errors.length) return badRequest('OpenAI native cost export validation failed', { errors: mapped.errors })
       lines = mapped.lines
     } else if (format === 'anthropic_cost_json') {
+      if (body.report && typeof body.report === 'object' && (body.report as Record<string,unknown>).has_more === true) return badRequest('Anthropic Analytics Cost report is paginated; combine all pages before importing')
       const rows = Array.isArray(body.rows) ? body.rows : body.report && typeof body.report === 'object' && Array.isArray((body.report as Record<string, unknown>).data) ? (body.report as Record<string, unknown>).data as unknown[] : null
       if (!rows || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row)) || typeof body.invoiceId !== 'string' || typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string') return badRequest('Anthropic import requires rows (or report.data), invoiceId, periodStart and periodEnd')
       const mapped = mapAnthropicCostReportRows(rows as Record<string, unknown>[], body.invoiceId, body.periodStart, body.periodEnd)
