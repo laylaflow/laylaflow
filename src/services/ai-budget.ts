@@ -162,7 +162,7 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
   const cacheMetadataValid = suppliedCountersValid && cacheLifetimeBreakdownComplete
   const readPricingDimension = (value: unknown): string | null | undefined => {
     if (value === undefined || value === null || value === '') return null
-    return typeof value === 'string' && value.length <= 80 && !/[\\u0000-\\u001f\\u007f]/.test(value) ? value : undefined
+    return typeof value === 'string' && value.length <= 80 && !/[\u0000-\u001f\u007f]/.test(value) ? value : undefined
   }
   const pricingRegion = readPricingDimension(usage.pricingRegion)
   const pricingTier = readPricingDimension(usage.pricingTier)
