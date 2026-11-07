@@ -44,6 +44,7 @@ export const { GET, POST } = createHandlers({
       return badRequest('Provide valid profileId, version, supported provider and exact model ID')
     }
     const region = nullableScope(body.region), tier = nullableScope(body.tier), rateType = nullableScope(body.rateType)
+    if (region === undefined || tier === undefined || rateType === undefined) return badRequest('region, tier and rateType must be null or safe strings of at most 80 characters')
     if (!body.rates || typeof body.rates !== 'object' || Array.isArray(body.rates)) return badRequest('rates must be a non-empty object')
     const rates = body.rates as Record<string,unknown>
     const entries = Object.entries(rates)
