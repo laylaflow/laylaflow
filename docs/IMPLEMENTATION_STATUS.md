@@ -366,3 +366,13 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Changed files: `src/services/node-executor-registry.ts`, `src/services/integration-manager.ts`, `src/__tests__/44-ai-usage-attribution.test.ts`.
 - Commits: `78a702c`, `44ec1f4`, `a07d047`.
 - Verification: regression tests authored but not executed. Provider invoice exports and reconciliation validation remain open.
+
+
+### 2026-11-07 — Fail-closed validation for cache usage dimensions
+
+- [x] Hardened shared provider-usage extraction so a cache counter that is present but malformed, or conflicting aliases for the same counter, marks usage incomplete instead of being silently converted to zero.
+- [x] Anthropic aggregate cache-creation usage remains unpriceable unless the 5m and 1h lifetime counters are both present and sum exactly to the aggregate.
+- [x] Added regression coverage for malformed and conflicting cache metadata. Tests are authored, not executed.
+- Changed files: `src/services/ai-budget.ts`, `src/__tests__/44-ai-usage-attribution.test.ts`.
+- Commits: `1b06d17`, `d1fc83b`, `cb2e566`, `d701a68`.
+- Remaining: actual provider invoice exports, invoice line matching, and runtime execution of accounting tests.
