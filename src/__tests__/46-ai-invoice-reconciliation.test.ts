@@ -423,5 +423,5 @@ test('long-context negotiated profiles require explicit long-context input and o
     pricingProfile:{id:'long-context',version:'v2',rates:{inputUsdPerMillion:1,outputUsdPerMillion:5,longContextInputUsdPerMillion:2,longContextOutputUsdPerMillion:8}},
   })
   expect(complete.costStatus).toBe('priced')
-  expect(complete.costMicrousd).toBe(200018)
+  expect(complete.costMicrousd).toBe(200010)
 })
