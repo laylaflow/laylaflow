@@ -17,6 +17,14 @@ const root = process.cwd()
     expect(orchestrator).toContain('if (/^\\d+$/.test(value.trim()))')
   })
 
+  test('durable agent audit records the provider that actually served a routed run', () => {
+    const audit = fs.readFileSync(path.join(root, 'src/services/agent-run-audit.ts'), 'utf8')
+    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
+    expect(audit).toContain("provider?: 'openai' | 'anthropic' | 'local'")
+    expect(audit).toContain('...(params.provider ? { provider: params.provider } : {})')
+    expect(route).toContain('{ provider: used.provider, model: used.model, routing: attempts }')
+  })
+
   test('migration adds bounded metadata without storing prompt or credential fields', () => {
     const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0040_ai_usage_attribution.sql'), 'utf8')
     expect(migration).toContain('add column if not exists operation text')
