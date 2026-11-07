@@ -262,3 +262,15 @@ test('provider export total validation uses exact signed micro-USD and catches d
   expect(mismatch?.differenceMicrousd).toBe('10000')
   expect(mismatch?.matches).toBe(false)
 })
+
+
+test('invoice API exposes native OpenAI and Anthropic export import formats', () => {
+  const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/invoices/route.ts'), 'utf8')
+  expect(route).toContain("format === 'openai_cost_csv'")
+  expect(route).toContain("format === 'anthropic_cost_json'")
+  expect(route).toContain('mapOpenAiCostExportCsv')
+  expect(route).toContain('mapAnthropicCostReportRows')
+  expect(route).toContain('expectedExportTotalUsd')
+  expect(route).toContain('validateProviderExportTotal')
+  expect(route).toContain('p_lines: lines')
+})
