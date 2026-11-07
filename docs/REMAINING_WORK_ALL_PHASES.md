@@ -269,3 +269,14 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 Changed files: `src/services/ai-budget.ts`, `supabase/migrations/0059_ai_extended_cache_write_accounting.sql`, `src/__tests__/45-ai-cost-accounting.test.ts`, `docs/AI_PRICING_CATALOG.md`, `docs/AI_INVOICE_RECONCILIATION.md`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`.
 Commits: `944dd25`, `4906756`, `359b764` plus documentation updates.
+
+
+### Section 1 follow-up — provider cache usage propagation (2026-11-07)
+
+- [x] Extended the OpenAI-compatible response parser for explicit 30-minute and 12-hour cache-write counters; malformed supplied values make usage untrusted.
+- [x] Extended exact multi-iteration agent usage aggregation and RAG usage typing for both counters.
+- [x] Persisted the dimensions through the new v3 budget finalization RPC and the versioned pricing calculator.
+- [x] Added regression coverage for extraction, pricing, overflow-safe aggregation wiring and database migration/RPC wiring.
+- [ ] Run the new Bun tests and disposable PostgreSQL migration tests; they have not been executed in this work session.
+- [ ] Validate that the actual provider response format used by configured OpenAI models reports these optional counters; absent fields remain zero/unknown and are never inferred.
+
