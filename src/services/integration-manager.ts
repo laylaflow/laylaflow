@@ -309,7 +309,7 @@ function extractMeteredAiUsage(
   const cacheWrite1h = cacheDetails.cacheWrite1hInputTokens || 0
   const cacheWrite30m = cacheDetails.cacheWrite30mInputTokens || 0
   const cacheWrite12h = cacheDetails.cacheWrite12hInputTokens || 0
-  const meteredTotal = usageReported ? BigInt(inputTokens) + BigInt(outputTokens) + (integrationKey === 'anthropic' ? BigInt(cacheRead) + BigInt(cacheWrite5m) + BigInt(cacheWrite1h) : BigInt(cacheWrite30m) + BigInt(cacheWrite12h)) : null
+  const meteredTotal = usageReported ? BigInt(inputTokens) + BigInt(outputTokens) + (integrationKey === 'anthropic' ? BigInt(cacheRead) + BigInt(cacheWrite5m) + BigInt(cacheWrite1h) : 0n) : null
   const actualTokens = meteredTotal !== null && meteredTotal <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(meteredTotal) : 0
   const finalUsageReported = usageReported && meteredTotal !== null && meteredTotal <= BigInt(Number.MAX_SAFE_INTEGER)
   const providerRequestIds = [...(Array.isArray(record.providerRequestIds) ? record.providerRequestIds : []), record.id, record.responseId].filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id))
