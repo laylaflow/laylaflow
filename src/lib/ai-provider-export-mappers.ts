@@ -34,7 +34,7 @@ function iso(value: unknown): string | null {
 function amountMicrousd(value: unknown, divisor = 1): number | null {
   if ((typeof value !== 'string' && typeof value !== 'number') || ![1, 100].includes(divisor)) return null
   const raw = String(value).trim()
-  const match = /^(-?)(0|[1-9]\\d*)(?:\\.(\\d{1,6}))?$/.exec(raw)
+  const match = /^(-?)(0|[1-9]\d*)(?:\.(\d{1,6}))?$/.exec(raw)
   if (!match) return null
   const whole = BigInt(match[2])
   if (whole > 1_000_000_000n) return null
