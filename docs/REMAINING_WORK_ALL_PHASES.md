@@ -67,6 +67,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - [ ] Complete production-like smoke tests against a local/disposable deployment: auth/session, health, API, worker, Redis/queue, workflow trigger and execution, integration callback, and failure responses.
 - [ ] Do not provision or connect hosted Supabase, Vercel staging, or any remote deployment during Phases 1–5. After all five phases, the user creates the FlowPilot Supabase account/project; only then prepare hosted deployment and apply reviewed migrations with explicit authorization.
 - [ ] Execute and pass the expanded instrumented AI runtime suite. It now exercises Agent Playground, RAG embedding/completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, managed OpenAI completion/embedding integrations, and custom-connector AI success/failure/budget-denial paths. Confirm reservation-before-provider ordering, actual usage/request-ID finalization, conservative failure retention, and no outbound calls after budget exhaustion.
+- [x] Agent Playground now carries OpenAI-compatible cache-write lifetime counters (30m/12h) from provider response through ReAct aggregation and durable budget settlement; regression test authored, execution pending. Other AI paths and provider-specific export coverage still require verification.
 - [ ] For each AI path, prove budget reservation happens before outbound provider calls and finalization records actual usage/request IDs for success, provider error, timeout, cancellation, and unknown outcome. Prove missing organization context fails closed.
 - [ ] Reconcile representative sanitized real provider invoice exports at request level; validate provider billing tiers, credits/refunds, fees/taxes, negotiated rates, duplicate imports, missing IDs, ambiguous IDs, and unallocated charges. Never infer actual invoice charges from standard-rate estimates. If exports are not yet available, keep this gate open rather than inventing invoice evidence.
 - [ ] Execute and pass the controlled local health-monitor test suite (healthy/unhealthy transitions, alert delivery, recovery notification, cooldown suppression, and payload redaction); it is now included in the runtime-integration job. Hosted monitoring is post-phase.
@@ -280,3 +281,13 @@ Commits: `944dd25`, `4906756`, `359b764` plus documentation updates.
 - [ ] Run the new Bun tests and disposable PostgreSQL migration tests; they have not been executed in this work session.
 - [ ] Validate that the actual provider response format used by configured OpenAI models reports these optional counters; absent fields remain zero/unknown and are never inferred.
 
+
+
+### 2026-11-07 — Agent cache-lifetime usage propagation
+
+- [x] Fixed a provider-accounting data-loss gap: the ReAct result contract now exposes OpenAI-compatible 30-minute and 12-hour cache-write counters already parsed and aggregated by the orchestrator.
+- [x] Agent Playground completion now forwards both counters through the durable agent-run audit settlement into `finalizeAiRunBudget`, which persists them in the existing cache-dimension columns and uses them in the versioned cost estimator.
+- [x] Added a regression test asserting the full orchestrator → API route → audit → budget settlement propagation for both cache-write lifetimes.
+- Changed files: `src/services/ai-orchestrator.ts`, `src/services/agent-run-audit.ts`, `src/app/api/v1/ai/agent/run/route.ts`, `src/__tests__/44-ai-usage-attribution.test.ts`.
+- Commits: `1447856`, `15a9898`, `4bcf69b`, `809ef99`.
+- Verification: regression test authored but not executed in this continuation. This closes only the in-memory/API propagation gap; provider export validation and actual invoice matching remain open.
