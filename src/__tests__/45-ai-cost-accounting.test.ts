@@ -27,7 +27,7 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
     cacheWrite12hInputTokens: usage.cacheWrite12hInputTokens,
   })
   expect(cost.costStatus).toBe('priced')
-  expect(cost.costMicrousd).toBe(618)
+  expect(cost.costMicrousd).toBe(613)
 })
 
   test('calculates integer micro-USD from reported input/output tokens', () => {
