@@ -164,9 +164,9 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     if (value === undefined || value === null || value === '') return null
     return typeof value === 'string' && value.length <= 80 && !/[\u0000-\u001f\u007f]/.test(value) ? value : undefined
   }
-  const pricingRegion = readPricingDimension(usage.pricingRegion)
-  const pricingTier = readPricingDimension(usage.pricingTier)
-  const pricingRateType = readPricingDimension(usage.pricingRateType)
+  const pricingRegion = readPricingDimension(usage.pricingRegion ?? usage.inference_geo ?? output.pricingRegion ?? output.inference_geo)
+  const pricingTier = readPricingDimension(usage.pricingTier ?? usage.service_tier ?? output.pricingTier ?? output.service_tier ?? output.serviceTier ?? output.tier)
+  const pricingRateType = readPricingDimension(usage.pricingRateType ?? usage.rate_type ?? output.pricingRateType ?? output.rate_type)
   const pricingDimensionsValid = pricingRegion !== undefined && pricingTier !== undefined && pricingRateType !== undefined
   return {
     inputTokens: readNonNegativeInteger(usage.promptTokens, usage.prompt_tokens, usage.inputTokens, usage.input_tokens),
