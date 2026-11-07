@@ -1166,10 +1166,12 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   const cacheRead = cacheDetails.cacheReadInputTokens || 0
   const cacheWrite5m = cacheDetails.cacheWrite5mInputTokens || 0
   const cacheWrite1h = cacheDetails.cacheWrite1hInputTokens || 0
+  const cacheWrite30m = cacheDetails.cacheWrite30mInputTokens || 0
+  const cacheWrite12h = cacheDetails.cacheWrite12hInputTokens || 0
   // Validate the full metered total exactly; individually safe counters can
   // still overflow Number's integer precision when added together.
   const reportedTokenTotal = usageReported
-    ? BigInt(inputTokens) + BigInt(outputTokens) + BigInt(spec.format === 'anthropic' ? cacheRead : 0) + BigInt(spec.format === 'anthropic' ? cacheWrite5m : 0) + BigInt(spec.format === 'anthropic' ? cacheWrite1h : 0)
+    ? BigInt(inputTokens) + BigInt(outputTokens) + BigInt(spec.format === 'anthropic' ? cacheRead : 0) + BigInt(spec.format === 'anthropic' ? cacheWrite5m : 0) + BigInt(spec.format === 'anthropic' ? cacheWrite1h : 0) + BigInt(spec.format === 'openai' ? cacheWrite30m + cacheWrite12h : 0)
     : null
   const finalUsageReported = usageReported && cacheDetails.usageReported !== false && reportedTokenTotal !== null && reportedTokenTotal <= BigInt(Number.MAX_SAFE_INTEGER)
   const actualTokens = finalUsageReported ? Number(reportedTokenTotal) : spec.requestedTokens
@@ -1180,6 +1182,8 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
       cacheReadInputTokens: cacheRead,
       cacheWrite5mInputTokens: cacheWrite5m,
       cacheWrite1hInputTokens: cacheWrite1h,
+      cacheWrite30mInputTokens: cacheWrite30m,
+      cacheWrite12hInputTokens: cacheWrite12h,
       usageReported: finalUsageReported,
       providerRequestIds: providerIds,
     })
