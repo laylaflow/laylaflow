@@ -442,3 +442,30 @@ Commits: `944dd25`, `4906756`, `359b764` plus documentation updates.
 - [x] Anthropic Analytics Cost JSON mapping supports both the newer flattened rows (cost/group) and legacy bucketed Cost Report rows (data[].results), carrying each bucket's exclusive UTC start/end boundaries into the mapped lines.
 - [x] Anthropic reports require data_refreshed_at and a fresh complete snapshot; final imports are gated beyond the provider's approximate seven-day revision window.
 - [ ] Validate both Anthropic response variants and OpenAI CSV/Costs API outputs against real sanitized organization exports; documentation-backed adapters are not a substitute for actual invoice reconciliation evidence.
+
+
+### 2026-11-07 — Section 1 accounting verification blockers and migration ordering repair
+
+- [x] Corrected duplicate Supabase migration version prefixes. The MCP migrations formerly sharing versions 0059, 0060 and 0061 are now ordered as 0064, 0065 and 0066, after the existing AI governance migrations. The two duplicate prefixes (0059 and 0060) are eliminated.
+- [x] Added `scripts/check-migration-versions.mjs` and made `test:db` run it before the local Supabase reset. This catches invalid migration filenames and duplicate numeric versions before the database test command starts.
+- [x] Rechecked the repository migration tree after the rename: 65 migration files and no duplicate numeric version prefixes.
+- [ ] Execute `bun run test:db` on a machine with Bun, Docker and Supabase CLI; this execution environment has none of those tools and no PostgreSQL client, so neither SQL test has been run here.
+- [ ] Execute runtime tests for native imports, effective pricing-profile selection, and shared budget settlement after the disposable database reset.
+- [ ] Validate OpenAI Cost CSV and all-page Organization Costs API JSON using sanitized real exports; validate both flattened and legacy bucketed Anthropic Analytics Cost JSON using sanitized real exports.
+- [ ] Reconcile export subtotals to actual provider invoices, separately accounting for credits, refunds, taxes, fees and Anthropic Priority Tier commitment charges. Do not add Anthropic list_amount to net cost or count discounts twice.
+- [ ] Validate regional and negotiated rates against signed contracts and invoice line items; no contract rates or actual invoices have been supplied, so profile values remain configuration capability, not verified customer rates.
+- [ ] Validate third-party native billing exports and their signed adjustments against actual source invoices. Generic normalized signed-line import is available but is not evidence that any specific third-party export has been validated.
+- [ ] Supply trusted region, processing tier and rate type from server-side request configuration on provider paths that do not return those dimensions. Missing required scope must continue to fail closed rather than infer a value from model names or endpoint URLs.
+- Verification boundary: no hosted Supabase project was connected, no hosted migration was applied, no CI audit was performed, and no tests are claimed as passing.
+
+### Remaining work across all five phases — current gate
+
+| Phase | State | Remaining work before exit |
+|---|---|---|
+| 1 — Production foundation and core automation engine | In progress; blocking | Run disposable SQL/runtime/browser tests; finish the eight accounting validation items above; verify end-to-end trigger, queue, worker recovery, AI budget, idempotent side effects and multi-user behavior on local disposable infrastructure. |
+| 2 — Advanced automation | Not started | Build and test advanced scheduling, reusable workflow composition, richer event triggers, data transformation and robust cross-workflow orchestration after Phase 1 passes. |
+| 3 — Advanced AI | Not started | Complete governed model routing, agent/tool permissions, memory/RAG quality controls, evaluations and AI observability after Phase 1 passes. |
+| 4 — Enterprise | Not started | Complete enterprise tenancy, SSO/SCIM, policy administration, audit/compliance exports, retention controls and enterprise operations after earlier phases are complete. |
+| 5 — Ecosystem | Not started | Complete public developer integrations, connector SDK/catalog, API/webhook ecosystem, marketplace/publishing and partner documentation after earlier phases are complete. |
+
+All phase exit criteria remain subject to real runtime and integration tests. Hosted Supabase setup and deployment remain deferred until all five phases are implemented.
