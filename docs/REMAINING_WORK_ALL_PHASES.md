@@ -233,3 +233,14 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - Verification: tests authored, not executed in this continuation. This closes unsafe arithmetic paths; provider invoice reconciliation still requires real sanitized provider exports and runtime verification.
 
 - Follow-up test-fixture correction: the source-level request-ID regex assertion now uses the correctly escaped TypeScript string literal (`6e6cb37`).
+
+
+### Phase 1 — Agent provider usage integrity
+
+- [x] OpenAI agent usage no longer trusts a missing or inconsistent provider `total_tokens`; it derives the total from validated prompt and completion counters.
+- [x] Anthropic cache-write lifetime counts and aggregate totals are validated with exact integer arithmetic; malformed cache counters make usage untrusted.
+- [x] OpenAI cached-token metadata is validated when present; malformed values no longer silently become zero-cost cache usage.
+- [x] ReAct multi-iteration token aggregation uses exact integer sums. If any accumulated counter exceeds the safe integer range, usage is marked incomplete so budget finalization retains the reservation.
+- [x] Added source regression coverage in `src/__tests__/44-ai-usage-attribution.test.ts`.
+- Commits: `7ff425a`, `6c0893a`, `e9f625f`, `d93455c`, `a988aca`.
+- Verification: regression tests authored but not executed; this remains an implementation change, not a production acceptance claim.
