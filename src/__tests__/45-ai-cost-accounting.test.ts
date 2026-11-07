@@ -29,6 +29,32 @@ describe('versioned AI USD cost accounting', () => {
     expect(estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000, cacheReadInputTokens: 100 }).costStatus).toBe('usage_incomplete')
   })
 
+  test('prices current OpenAI flagship models and long-context thresholds from the standard catalog', () => {
+    for (const [model, expectedShort, expectedLong] of [
+      ['gpt-6-astra', 60000, 5515020],
+      ['gpt-6.1-sol', 12000, 19000],
+      ['gpt-6.1-terra', 6000, 9500],
+    ] as const) {
+      const short = estimateAiCostMicrousd({ provider: 'openai', model, inputTokens: 1000, outputTokens: 1000 })
+      expect(short.costStatus).toBe('priced')
+      expect(short.costMicrousd).toBe(expectedShort)
+      const long = estimateAiCostMicrousd({ provider: 'openai', model, inputTokens: 272001, outputTokens: 1000 })
+      expect(long.costStatus).toBe('priced')
+      expect(long.costMicrousd).toBe(expectedLong)
+    }
+  })
+
+  test('prices OpenAI 30-minute and 12-hour cache writes separately, including long context', () => {
+    const short30m = estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-astra', inputTokens: 1000, outputTokens: 0, cacheWrite30mInputTokens: 1000 })
+    const short12h = estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-astra', inputTokens: 1000, outputTokens: 0, cacheWrite12hInputTokens: 1000 })
+    const long30m = estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-astra', inputTokens: 272001, outputTokens: 0, cacheWrite30mInputTokens: 272001 })
+    const long12h = estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-astra', inputTokens: 272001, outputTokens: 0, cacheWrite12hInputTokens: 272001 })
+    expect([short30m.costMicrousd, short12h.costMicrousd, long30m.costMicrousd, long12h.costMicrousd]).toEqual([12500, 25000, 6800025, 13600050])
+    expect([short30m.costStatus, short12h.costStatus, long30m.costStatus, long12h.costStatus]).toEqual(['priced', 'priced', 'priced', 'priced'])
+    expect(estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-astra', inputTokens: 1000, outputTokens: 0, cacheWrite30mInputTokens: 1001 }).costStatus).toBe('usage_incomplete')
+    expect(estimateAiCostMicrousd({ provider: 'anthropic', model: 'claude-sonnet-5-5', inputTokens: 1000, outputTokens: 0, cacheWrite30mInputTokens: 10 }).costStatus).toBe('usage_incomplete')
+  })
+
   test('uses exact decimal arithmetic for fractional cache rates and rounds only once', () => {
     const cost = estimateAiCostMicrousd({
       provider: 'anthropic',
