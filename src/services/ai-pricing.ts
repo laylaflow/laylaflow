@@ -162,7 +162,7 @@ export function estimateAiCostMicrousd(params: {
   if (!mainPrice || provider === 'local') return { costMicrousd: null, pricingVersion: version, costStatus: 'unpriced_model' }
   // OpenAI prompt_tokens includes cached tokens. Anthropic input_tokens excludes
   // cache reads/writes. Normalize to the same base: uncached + cache categories.
-  if (provider === 'openai' && cacheRead + cacheWrite30m + cacheWrite12h > Number(inputTokens)) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
+  if (provider === 'openai' && BigInt(cacheRead) + BigInt(cacheWrite30m) + BigInt(cacheWrite12h) > BigInt(Number(inputTokens))) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
   const contextInput = provider === 'anthropic'
     ? BigInt(Number(inputTokens)) + BigInt(cacheRead) + BigInt(cacheWrite5m) + BigInt(cacheWrite1h)
     : BigInt(Number(inputTokens))
