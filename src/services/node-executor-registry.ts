@@ -1153,8 +1153,8 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
     ? responseData.usage as Record<string, unknown>
     : {}
   const providerIds = Array.isArray(result.output.providerRequestIds)
-    ? result.output.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(id))
-    : typeof responseData.id === 'string' && responseData.id.length > 0 && responseData.id.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(responseData.id) ? [responseData.id] : []
+    ? result.output.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id))
+    : typeof responseData.id === 'string' && responseData.id.length > 0 && responseData.id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(responseData.id) ? [responseData.id] : []
   const embedding = spec.kind === 'embedding'
   const rawInput = embedding ? (usage.total_tokens ?? usage.prompt_tokens) : spec.format === 'anthropic' ? usage.input_tokens : usage.prompt_tokens
   const rawOutput = embedding ? 0 : spec.format === 'anthropic' ? usage.output_tokens : usage.completion_tokens
