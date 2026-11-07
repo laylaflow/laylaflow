@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { AI_INVOICE_CSV_TEMPLATE, parseAiInvoiceCsv } from '@/lib/ai-invoice-csv'
-import { mapAnthropicCostReportRows, mapOpenAiCostExportCsv, mapOpenAiCostExportRows, validateProviderExportTotal } from '@/lib/ai-provider-export-mappers'
+import { mapAnthropicCostReportRows, mapOpenAiCostApiReport, mapOpenAiCostExportCsv, mapOpenAiCostExportRows, validateProviderExportTotal } from '@/lib/ai-provider-export-mappers'
 import { estimateAiCostMicrousd } from '@/services/ai-pricing'
 import { extractAiUsageDetails } from '@/services/ai-budget'
 
@@ -372,4 +372,18 @@ test('third-party provider charges, fees, discounts and credits remain signed an
   expect(parsed.lines.every(line => line.provider === 'aws_bedrock')).toBe(true)
   expect(parsed.lines.map(line => line.billing_category)).toEqual(['usage','fee','discount','credit'])
   expect(validateProviderExportTotal(parsed.lines,'0.85')).toMatchObject({lineTotalMicrousd:'850000',matches:true})
+})
+
+
+test('maps OpenAI native Costs API daily buckets, USD amounts and billing dimensions', () => {
+  const mapped = mapOpenAiCostApiReport({
+    data:[{start_time:1790812800,end_time:1790899200,results:[{
+      amount:{value:1.234567,currency:'usd'},
+      line_item:'gpt-4o-mini, input tokens',project_id:'proj_abc',api_source:'agents_api',api_key_id:'key_1',
+    }]}],
+  },'openai-api-oct','2026-10-01','2026-11-01')
+  expect(mapped.errors).toEqual([])
+  expect(mapped.lines).toHaveLength(1)
+  expect(mapped.lines[0]).toMatchObject({provider:'openai',amount_microusd:1234567,request_id:null})
+  expect(mapped.lines[0].dimensions).toMatchObject({line_item:'gpt-4o-mini, input tokens',project_id:'proj_abc',api_source:'agents_api',api_key_id:'key_1'})
 })
