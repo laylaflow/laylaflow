@@ -315,3 +315,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** `mcpServerIds` on the agent run route (owner/admin). Agents get only admin-enabled read-only MCP tools, with fixed descriptions, rebuilt structural schemas, untrusted-result wrapping, call-time re-checks, rate limit and durable audit. Data-changing MCP tools are never offered to a model. Shared MCP lookups moved into `mcp-workflow-node.ts` helpers (behaviour unchanged).
 - **Verification (local):** typecheck clean, 13 new tests, two deliberate mutations of the safety rules were caught by the tests. Not run against a real MCP server or model; no UI picker yet. CI is not running (GitHub billing).
+
+### Job 14: MCP server picker in the agent playground, slice 11 (2026-11-07)
+
+- **Added:** owner/admin-only "MCP server tools" card in the AI Agent playground (max 5 servers, only servers with read-only tools selectable), sends `mcpServerIds`; the playground now shows the API's own error message when a run is refused. No backend change.
+- **Verification (local):** typecheck clean, 2 new tests, rendered-browser run with a mocked API (13 checks, owner and member). Not run against the real backend, a real MCP server or a real model; not checked at phone width. CI is not running (GitHub billing).

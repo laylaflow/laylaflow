@@ -1,10 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Bot, Check, CircleAlert, Clock3, History, Loader2, Play, RefreshCw, ShieldCheck, Wrench } from 'lucide-react'
+import { Bot, Check, CircleAlert, Clock3, History, Loader2, Play, Plug, RefreshCw, ShieldCheck, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiClientError } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
+import { AGENT_MCP_PICKER_MAX, countAgentReadyTools, type ToolGrant } from '@/lib/mcp-tool-rows'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -41,6 +42,10 @@ export default function AgentPlaygroundPage() {
   const [credentials, setCredentials] = useState<CredentialOption[]>([])
   const [credentialIds, setCredentialIds] = useState<string[]>([])
   const [credentialsLoading, setCredentialsLoading] = useState(false)
+  const isAdmin = user?.role === 'owner' || user?.role === 'admin'
+  const [mcpOptions, setMcpOptions] = useState<Array<{ id: string; name: string; readyTools: number }>>([])
+  const [mcpServerIds, setMcpServerIds] = useState<string[]>([])
+  const [mcpLoading, setMcpLoading] = useState(false)
   const [provider, setProvider] = useState<'openai' | 'anthropic' | 'local'>('openai')
   const [model, setModel] = useState('gpt-4o-mini')
   const [apiKey, setApiKey] = useState('')
@@ -82,6 +87,38 @@ export default function AgentPlaygroundPage() {
   }, [projectId])
 
   useEffect(() => { void loadCredentials() }, [loadCredentials])
+
+  // MCP servers are organization-level. Only owners and admins can hand them to an agent, and only
+  // servers with at least one tool enabled as read-only can be used, so others are listed as unavailable.
+  useEffect(() => {
+    if (!isAdmin) { setMcpOptions([]); setMcpServerIds([]); return }
+    let active = true
+    setMcpLoading(true)
+    ;(async () => {
+      try {
+        const response = await api.get<Array<{ id: string; name: string; status: string }>>('/api/v1/mcp-servers')
+        if (!response.success) throw new Error('Could not load MCP servers')
+        const servers = (response.data || []).filter((server) => server.status === 'active')
+        const options = await Promise.all(servers.map(async (server) => {
+          const grants = await api.get<{ grants: ToolGrant[] }>(`/api/v1/mcp-servers/${encodeURIComponent(server.id)}/tool-grants`)
+          return { id: server.id, name: server.name, readyTools: grants.success && grants.data ? countAgentReadyTools(grants.data.grants) : 0 }
+        }))
+        if (!active) return
+        setMcpOptions(options)
+        setMcpServerIds((current) => current.filter((id) => options.some((option) => option.id === id && option.readyTools > 0)))
+      } catch {
+        if (active) { setMcpOptions([]); setMcpServerIds([]) }
+      } finally {
+        if (active) setMcpLoading(false)
+      }
+    })()
+    return () => { active = false }
+  }, [isAdmin])
+
+  const toggleMcpServer = (id: string) => {
+    setMcpServerIds((current) => current.includes(id) ? current.filter((item) => item !== id) : current.length >= AGENT_MCP_PICKER_MAX ? current : [...current, id])
+    setResult(null)
+  }
 
   const selectedCredentials = useMemo(() => credentials.filter((credential) => credentialIds.includes(credential.id)), [credentials, credentialIds])
 
@@ -159,8 +196,9 @@ export default function AgentPlaygroundPage() {
         userMessage: userMessage.trim(),
         maxIterations,
         ...(credentialIds.length > 0 ? { projectId, credentialIds } : {}),
+        ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
       })
-      if (!response.success || !response.data) throw new Error('The agent did not return a result.')
+      if (!response.success || !response.data) throw new Error(!response.success && response.error ? response.error : 'The agent did not return a result.')
       setResult(response.data)
       void loadRunHistory()
       if (user?.role === 'owner' || user?.role === 'admin') void loadProposals()
@@ -238,6 +276,25 @@ export default function AgentPlaygroundPage() {
             <p className="text-xs text-slate-500">Read operations include Gmail messages, Airtable records, Stripe customers, Google Sheets rows, Notion database results, and GitHub pull requests. Proposal-only writes are currently limited to Google Sheets append-row, Notion create-page, and GitHub create-issue.</p>
           </CardContent>
         </Card>
+
+        {isAdmin && <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" /> MCP server tools</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-start gap-2 rounded-md border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-900"><ShieldCheck className="mt-0.5 size-4 shrink-0" /><span>Agents only get MCP tools that an admin enabled and marked read-only. They never get tools that can change data. Results from remote servers are treated as untrusted data.</span></div>
+            {mcpLoading ? <div className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="size-4 animate-spin" /> Loading MCP servers…</div>
+              : mcpOptions.length === 0 ? <div className="rounded-md border border-dashed p-5 text-sm text-slate-500">No active MCP servers. Add one under MCP Servers in settings. You can still run the agent without tools.</div>
+                : <div className="space-y-2">{mcpOptions.map((option) => {
+                  const checked = mcpServerIds.includes(option.id)
+                  const usable = option.readyTools > 0
+                  return <label key={option.id} className={`flex items-start gap-3 rounded-md border p-3 ${usable ? 'cursor-pointer hover:bg-slate-50' : 'opacity-60'}`}>
+                    <input type="checkbox" checked={checked} onChange={() => toggleMcpServer(option.id)} disabled={!usable || (!checked && mcpServerIds.length >= AGENT_MCP_PICKER_MAX)} className="mt-1 size-4 accent-emerald-600" />
+                    <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-800">{option.name}</span><span className="block text-xs text-slate-500">{usable ? `${option.readyTools} read-only tool${option.readyTools === 1 ? '' : 's'} available` : 'No tools enabled as read-only. Enable some under MCP Servers to use this server.'}</span></span>
+                    {checked && <Check className="size-4 text-emerald-600" />}
+                  </label>
+                })}</div>}
+            <div className="text-xs text-slate-500">{mcpServerIds.length}/{AGENT_MCP_PICKER_MAX} servers selected</div>
+          </CardContent>
+        </Card>}
       </div>
 
       {result && <Card>
@@ -248,7 +305,7 @@ export default function AgentPlaygroundPage() {
           {result.actions.length > 0 && <div className="space-y-3"><h3 className="text-sm font-semibold">Tool activity</h3>{result.actions.map((action, index) => <div key={`${action.toolName}-${index}`} className="rounded-lg border p-3"><div className="mb-2 flex items-center gap-2 text-sm font-medium"><Wrench className="size-4 text-emerald-600" />{action.toolName}</div><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-slate-50 p-3 text-xs text-slate-700">{action.observation}</pre></div>)}</div>}
         </CardContent>
       </Card>}
-      {!result && !running && <div className="flex items-start gap-2 rounded-md border border-slate-200 bg-white p-4 text-sm text-slate-500"><CircleAlert className="mt-0.5 size-4 shrink-0" />Tool access is limited to explicitly selected, valid project credentials. Write requests create immutable proposals. Approved actions require a separate explicit execution step and are never automatically retried.</div>}
+      {!result && !running && <div className="flex items-start gap-2 rounded-md border border-slate-200 bg-white p-4 text-sm text-slate-500"><CircleAlert className="mt-0.5 size-4 shrink-0" />Tool access is limited to explicitly selected, valid project credentials and MCP servers with tools an admin enabled as read-only. Write requests create immutable proposals. Approved actions require a separate explicit execution step and are never automatically retried.</div>}
 
       {(user?.role === 'owner' || user?.role === 'admin') && <Card>
         <CardHeader><CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base"><span className="flex items-center gap-2"><ShieldCheck className="size-4" />Pending agent action proposals</span><Button type="button" variant="outline" size="sm" onClick={() => void loadProposals()} disabled={proposalsLoading}><RefreshCw className={`mr-2 size-3.5 ${proposalsLoading ? 'animate-spin' : ''}`} />Refresh</Button></CardTitle></CardHeader>

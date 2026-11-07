@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { mergeToolRows, previewArguments, suggestServerKey } from '@/lib/mcp-tool-rows'
+import { AGENT_MCP_PICKER_MAX, countAgentReadyTools, mergeToolRows, previewArguments, suggestServerKey } from '@/lib/mcp-tool-rows'
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8')
 
@@ -73,5 +73,31 @@ describe('MCP servers page wiring and safety', () => {
       'src/app/api/v1/mcp-servers/[id]/tool-grants/route.ts', 'src/app/api/v1/mcp-servers/[id]/tools/route.ts',
       'src/app/api/v1/mcp-servers/[id]/requests/route.ts', 'src/app/api/v1/mcp-servers/[id]/requests/[requestId]/route.ts',
     ]) expect(() => read(routeFile)).not.toThrow()
+  })
+})
+
+describe('agent playground MCP picker', () => {
+  test('a server is usable only for tools enabled by an admin AND marked read-only', () => {
+    expect(countAgentReadyTools([])).toBe(0)
+    expect(countAgentReadyTools([
+      { tool_name: 'a', enabled: true, read_only: true },
+      { tool_name: 'b', enabled: true, read_only: false },
+      { tool_name: 'c', enabled: false, read_only: true },
+      { tool_name: 'd', enabled: true, read_only: true },
+    ])).toBe(2)
+    expect(AGENT_MCP_PICKER_MAX).toBe(5)
+  })
+
+  test('the picker is admin-only, capped, and only sends selected servers', () => {
+    const page = read('src/components/agents/agent-playground-page.tsx')
+    expect(page).toContain("const isAdmin = user?.role === 'owner' || user?.role === 'admin'")
+    expect(page).toContain('{isAdmin && <Card>')
+    expect(page).toContain('...(mcpServerIds.length > 0 ? { mcpServerIds } : {})')
+    expect(page).toContain('disabled={!usable ||')
+    expect(page).toContain('current.length >= AGENT_MCP_PICKER_MAX ? current')
+    expect(page).not.toContain('dangerouslySetInnerHTML')
+    // the limit shown in the UI matches the API limit
+    const service = read('src/services/agent-mcp-tools.ts')
+    expect(service).toContain('AGENT_MCP_MAX_SERVERS = 5')
   })
 })

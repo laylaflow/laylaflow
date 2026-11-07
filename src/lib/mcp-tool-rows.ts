@@ -65,3 +65,11 @@ export function previewArguments(args: unknown, max = 2000): { text: string; tru
   try { text = JSON.stringify(args, null, 2) ?? '{}' } catch { text = '[unreadable arguments]' }
   return text.length > max ? { text: text.slice(0, max), truncated: true } : { text, truncated: false }
 }
+
+/** How many tools a server offers to AI agents: enabled by an admin AND classified read-only. */
+export function countAgentReadyTools(grants: readonly ToolGrant[]): number {
+  return grants.filter((grant) => grant.enabled && grant.read_only).length
+}
+
+/** Agents can use at most this many MCP servers per run (the API enforces the same limit). */
+export const AGENT_MCP_PICKER_MAX = 5

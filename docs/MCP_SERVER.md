@@ -147,11 +147,12 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - **Results are untrusted data:** returned as `{ source: "mcp", untrusted: true, notice, text }`, secret-looking keys redacted, 32 KiB cap. A tool error is reported to the model only as "The MCP tool reported an error".
 - **Every call is re-checked** right before it is sent: server active in the organization, tool still enabled and read-only, URL unchanged. It is rate limited (60 per minute per organization), a durable audit row (`agent_tool_actions`, integration `mcp`) is written first and if that fails nothing is sent, and cancelling the run cancels the request.
 - Setup connects to each selected server once to read its tool list. An unreachable server fails the request with 503.
-- **Limits:** the agent playground screen does not offer a server picker yet (API only). Remote text cannot be fully prevented from carrying instructions in results; the controls above reduce, not remove, that risk, which is why only read-only tools are allowed. Not run against a real MCP server or a real model.
+- **Playground picker:** the AI Agent playground has an "MCP server tools" card for owners and admins. It lists active servers, shows how many read-only tools each offers, greys out servers with none (with a hint to enable some), and allows at most 5. Plain members do not see it and the page never requests MCP servers for them. Server errors from the run (for example an unreachable server) are shown as written by the API. Verified in a rendered browser with a mocked API (13 checks); `src/components/agents/agent-playground-page.tsx`, helper `countAgentReadyTools` in `src/lib/mcp-tool-rows.ts`.
+- **Limits:** Remote text cannot be fully prevented from carrying instructions in results; the controls above reduce, not remove, that risk, which is why only read-only tools are allowed. Not run against a real MCP server or a real model.
 - **Code:** `src/services/agent-mcp-tools.ts`, route wiring in the agent run route, tests `src/__tests__/86-agent-mcp-tools.test.ts`.
 
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- An MCP server picker in the agent playground, a way for agents to propose data-changing MCP calls for human review, and notifying reviewers of pending requests.
+- A way for agents to propose data-changing MCP calls for human review, and notifying reviewers of pending requests.
