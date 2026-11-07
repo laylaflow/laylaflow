@@ -28,11 +28,19 @@ function iso(value: unknown): string | null {
   return Number.isFinite(date.getTime()) ? date.toISOString() : null
 }
 function amountMicrousd(value: unknown, divisor = 1): number | null {
-  if (typeof value !== 'string' && typeof value !== 'number') return null
-  const n = Number(value)
-  if (!Number.isFinite(n) || Math.abs(n) > 1_000_000_000) return null
-  const micros = Math.round(n / divisor * 1_000_000)
-  return Number.isSafeInteger(micros) ? micros : null
+  if ((typeof value !== 'string' && typeof value !== 'number') || ![1, 100].includes(divisor)) return null
+  const raw = String(value).trim()
+  const match = /^(-?)(0|[1-9]\\d*)(?:\\.(\\d{1,6}))?$/.exec(raw)
+  if (!match) return null
+  const whole = BigInt(match[2])
+  if (whole > 1_000_000_000n) return null
+  const fraction = match[3] ?? ''
+  const denominator = 10n ** BigInt(fraction.length)
+  const numerator = (whole * denominator + BigInt(fraction || '0')) * 1_000_000n
+  const scaledDenominator = denominator * BigInt(divisor)
+  const rounded = (numerator + scaledDenominator / 2n) / scaledDenominator
+  const signed = match[1] === '-' ? -rounded : rounded
+  return signed <= BigInt(Number.MAX_SAFE_INTEGER) && signed >= BigInt(Number.MIN_SAFE_INTEGER) ? Number(signed) : null
 }
 function safeDimensions(input: Record<string, unknown>): Record<string, Primitive> {
   return Object.fromEntries(Object.entries(input).filter(([,v]) => v === null || ['string','number','boolean'].includes(typeof v))
