@@ -134,7 +134,8 @@ export function mapOpenAiCostApiReport(report: unknown, invoiceId: string, perio
   }
  }
  if(errors.length)return {lines:[],errors}
- if(!invoiceId.trim()||!iso(periodStart)||!iso(periodEnd)||iso(periodEnd)!>iso(periodStart)!)return {lines:[],errors:['A valid invoice ID and service period are required']}
+ const periodStartIso=iso(periodStart),periodEndIso=iso(periodEnd)
+ if(!invoiceId.trim()||!periodStartIso||!periodEndIso||periodEndIso<=periodStartIso)return {lines:[],errors:['A valid invoice ID and service period are required']}
  const lines=rows.map((row,index)=>line({
   provider:'openai',invoiceId,id:stableId('openai_api_cost',index,row.__dimensions as Record<string,Primitive>),
   start:row.__start as string,end:row.__end as string,amount:row.__amount as number,
