@@ -127,15 +127,33 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     ? usage.prompt_tokens_details as Record<string, unknown> : {}
   const cacheCreation = usage.cache_creation && typeof usage.cache_creation === 'object' && !Array.isArray(usage.cache_creation)
     ? usage.cache_creation as Record<string, unknown> : {}
-  const cacheReadInputTokens = readNonNegativeInteger(usage.cacheReadInputTokens, usage.cache_read_input_tokens, promptDetails.cached_tokens)
-  const cacheWrite5mInputTokens = readNonNegativeInteger(usage.cacheWrite5mInputTokens, cacheCreation.ephemeral_5m_input_tokens)
-  const cacheWrite1hInputTokens = readNonNegativeInteger(usage.cacheWrite1hInputTokens, cacheCreation.ephemeral_1h_input_tokens)
-  const cacheWrite30mInputTokens = readNonNegativeInteger(usage.cacheWrite30mInputTokens, usage.cache_write_30m_input_tokens)
-  const cacheWrite12hInputTokens = readNonNegativeInteger(usage.cacheWrite12hInputTokens, usage.cache_write_12h_input_tokens)
+  const hasAny = (...values: unknown[]) => values.some(value => value !== undefined && value !== null)
+  const cacheReadValues = [usage.cacheReadInputTokens, usage.cache_read_input_tokens, promptDetails.cached_tokens]
+  const cacheWrite5mValues = [usage.cacheWrite5mInputTokens, cacheCreation.ephemeral_5m_input_tokens]
+  const cacheWrite1hValues = [usage.cacheWrite1hInputTokens, cacheCreation.ephemeral_1h_input_tokens]
+  const cacheWrite30mValues = [usage.cacheWrite30mInputTokens, usage.cache_write_30m_input_tokens]
+  const cacheWrite12hValues = [usage.cacheWrite12hInputTokens, usage.cache_write_12h_input_tokens]
+  const cacheReadInputTokens = readNonNegativeInteger(...cacheReadValues)
+  const cacheWrite5mInputTokens = readNonNegativeInteger(...cacheWrite5mValues)
+  const cacheWrite1hInputTokens = readNonNegativeInteger(...cacheWrite1hValues)
+  const cacheWrite30mInputTokens = readNonNegativeInteger(...cacheWrite30mValues)
+  const cacheWrite12hInputTokens = readNonNegativeInteger(...cacheWrite12hValues)
   const cacheWriteAggregate = readNonNegativeInteger(usage.cache_creation_input_tokens)
+  // A supplied-but-malformed cache counter must never be silently normalized
+  // to zero: doing so would understate actual billed usage.
+  const suppliedCountersValid =
+    (!hasAny(...cacheReadValues) || cacheReadInputTokens !== null) &&
+    (!hasAny(...cacheWrite5mValues) || cacheWrite5mInputTokens !== null) &&
+    (!hasAny(...cacheWrite1hValues) || cacheWrite1hInputTokens !== null) &&
+    (!hasAny(...cacheWrite30mValues) || cacheWrite30mInputTokens !== null) &&
+    (!hasAny(...cacheWrite12hValues) || cacheWrite12hInputTokens !== null) &&
+    (usage.cache_creation_input_tokens === undefined || usage.cache_creation_input_tokens === null || cacheWriteAggregate !== null)
   // Anthropic's aggregate cache-write count is insufficient to price safely if
-  // the provider omits the cache lifetime breakdown (5m vs 1h).
-  const cacheLifetimeBreakdownComplete = cacheWriteAggregate === null || (cacheWrite5mInputTokens !== null && cacheWrite1hInputTokens !== null && BigInt(cacheWrite5mInputTokens) + BigInt(cacheWrite1hInputTokens) === BigInt(cacheWriteAggregate))
+  // the provider omits either lifetime counter or reports an inconsistent sum.
+  const cacheLifetimeBreakdownComplete = cacheWriteAggregate === null ||
+    (cacheWrite5mInputTokens !== null && cacheWrite1hInputTokens !== null &&
+      BigInt(cacheWrite5mInputTokens) + BigInt(cacheWrite1hInputTokens) === BigInt(cacheWriteAggregate))
+  const cacheMetadataValid = suppliedCountersValid && cacheLifetimeBreakdownComplete
   return {
     inputTokens: readNonNegativeInteger(usage.promptTokens, usage.prompt_tokens, usage.inputTokens, usage.input_tokens),
     outputTokens: readNonNegativeInteger(usage.completionTokens, usage.completion_tokens, usage.outputTokens, usage.output_tokens),
@@ -146,7 +164,7 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     cacheWrite30mInputTokens,
     cacheWrite12hInputTokens,
     embeddingModel: typeof usage.embeddingModel === 'string' ? usage.embeddingModel : undefined,
-    usageReported: typeof usage.usageReported === 'boolean' ? usage.usageReported : cacheLifetimeBreakdownComplete ? undefined : false,
+    usageReported: usage.usageReported === false || !cacheMetadataValid ? false : usage.usageReported,
     providerRequestIds: Array.isArray(usage.providerRequestIds) ? [...new Set(usage.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id)))].slice(0, 100) : [],
   }
 }
