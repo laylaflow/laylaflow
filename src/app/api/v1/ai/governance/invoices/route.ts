@@ -1,7 +1,7 @@
 import { createHandlers, ok, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { parseAiInvoiceCsv, type AiInvoiceLine } from '@/lib/ai-invoice-csv'
-import { mapAnthropicCostReportRows, mapOpenAiCostExportCsv, validateProviderExportTotal } from '@/lib/ai-provider-export-mappers'
+import { mapAnthropicCostReportRows, mapOpenAiCostApiReport, mapOpenAiCostExportCsv, validateProviderExportTotal } from '@/lib/ai-provider-export-mappers'
 import { readTextBodyLimited } from '@/lib/request-body'
 
 export const { GET, POST } = createHandlers({
@@ -50,7 +50,13 @@ export const { GET, POST } = createHandlers({
     } catch { return badRequest('Request body must be valid JSON') }
     let lines: AiInvoiceLine[]
     const format = body.format ?? 'normalized_csv'
-    if (format === 'openai_cost_csv') {
+    if (format === 'openai_cost_json') {
+      const report = body.report ?? { data: body.rows }
+      if (typeof body.invoiceId !== 'string' || typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string') return badRequest('OpenAI Costs API import requires invoiceId, periodStart and periodEnd')
+      const mapped = mapOpenAiCostApiReport(report, body.invoiceId, body.periodStart, body.periodEnd)
+      if (mapped.errors.length) return badRequest('OpenAI native Costs API validation failed', { errors: mapped.errors })
+      lines = mapped.lines
+    } else if (format === 'openai_cost_csv') {
       if (typeof body.csv !== 'string' || new TextEncoder().encode(body.csv).byteLength > 2_000_000 || typeof body.invoiceId !== 'string' || typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string') return badRequest('OpenAI import requires csv, invoiceId, periodStart and periodEnd')
       const mapped = mapOpenAiCostExportCsv(body.csv, body.invoiceId, body.periodStart, body.periodEnd)
       if (mapped.errors.length) return badRequest('OpenAI native cost export validation failed', { errors: mapped.errors })
