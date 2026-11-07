@@ -391,3 +391,17 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Anthropic Analytics Cost JSON mapping supports both the newer flattened rows (cost/group) and legacy bucketed Cost Report rows (data[].results), carrying each bucket's exclusive UTC start/end boundaries into the mapped lines.
 - [x] Anthropic reports require data_refreshed_at and a fresh complete snapshot; final imports are gated beyond the provider's approximate seven-day revision window.
 - [ ] Validate both Anthropic response variants and OpenAI CSV/Costs API outputs against real sanitized organization exports; documentation-backed adapters are not a substitute for actual invoice reconciliation evidence.
+
+
+### 2026-11-07 — Section 1 verification preparation
+
+- [x] Removed duplicate Supabase migration versions by moving the three MCP migrations to 0064, 0065 and 0066, preserving their dependency order after the existing AI migrations.
+- [x] Added a migration-version uniqueness guard to the local database test command.
+- [ ] Run `bun run test:db` with local Supabase/Docker/Bun/PostgreSQL. Not run in this environment because Bun, Supabase CLI, Docker and psql are unavailable.
+- [ ] Run runtime tests for native provider import, pricing-profile selection and budget settlement.
+- [ ] Validate OpenAI CSV/Costs API JSON and both Anthropic Cost JSON shapes against sanitized real exports.
+- [ ] Reconcile those exports against actual invoices, including credits, taxes, fees and separately billed Priority Tier commitments.
+- [ ] Validate negotiated/regional rates against actual contracts and invoice lines.
+- [ ] Validate third-party native billing and adjustment treatment using real source exports.
+- [ ] Supply trusted server-side region/tier/rate-type metadata where provider responses omit it; fail closed when required metadata is absent.
+- No hosted Supabase project was connected and no remote migrations were applied.
