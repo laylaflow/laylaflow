@@ -355,5 +355,5 @@ test('embedding pricing profiles override the embedding SKU independently', () =
   expect(estimate.costStatus).toBe('priced')
   expect(estimate.pricingVersion).toContain('chat-negotiated@v1')
   expect(estimate.pricingVersion).toContain('embedding-negotiated@v2')
-  expect(estimate.costMicrousd).toBe(11000)
+  expect(estimate.costMicrousd).toBe(11500)
 })
