@@ -131,8 +131,8 @@ test('all governed AI entry points persist cache lifetime counters and exact tot
 test('malformed supplied cache counters cannot be silently treated as zero usage', () => {
   const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
   expect(budget).toContain('const suppliedCountersValid =')
-  expect(budget).toContain('(!hasAny(...cacheReadValues) || cacheReadInputTokens !== null)')
-  expect(budget).toContain('(!hasAny(...cacheWrite30mValues) || cacheWrite30mInputTokens !== null)')
-  expect(budget).toContain('(!hasAny(...cacheWrite12hValues) || cacheWrite12hInputTokens !== null)')
+  expect(budget).toContain('suppliedCounterValuesValid(...cacheReadValues)')
+  expect(budget).toContain('suppliedCounterValuesValid(...cacheWrite30mValues)')
+  expect(budget).toContain('suppliedCounterValuesValid(...cacheWrite12hValues)')
   expect(budget).toContain('usageReported: usage.usageReported === false || !cacheMetadataValid ? false : usage.usageReported')
 })
