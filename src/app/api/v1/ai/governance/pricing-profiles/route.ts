@@ -1,5 +1,6 @@
 import { createHandlers, ok, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
+import { readTextBodyLimited } from '@/lib/request-body'
 
 const RATE_KEYS = new Set([
   'inputUsdPerMillion','outputUsdPerMillion','cachedInputUsdPerMillion',
@@ -28,11 +29,15 @@ export const { GET, POST } = createHandlers({
   async POST(req, ctx) {
     const denied = requireOrgRole(ctx, ['owner','admin'])
     if (denied) return denied
+    const requestBody = await readTextBodyLimited(req, 32_000)
+    if (!requestBody.ok) {
+      if (requestBody.reason === 'too_large') return badRequest('Pricing profile request exceeds 32 KB')
+      if (requestBody.reason === 'invalid_utf8') return badRequest('Request body must be valid UTF-8')
+      return badRequest('Could not read pricing profile request')
+    }
     let body: Record<string,unknown>
     try {
-      const raw = await req.text()
-      if (new TextEncoder().encode(raw).byteLength > 32_000) return badRequest('Pricing profile request exceeds 32 KB')
-      const parsed: unknown = JSON.parse(raw)
+      const parsed: unknown = JSON.parse(requestBody.text)
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return badRequest('Request body must be a JSON object')
       body = parsed as Record<string,unknown>
     } catch { return badRequest('Request body must be valid JSON') }
@@ -51,10 +56,15 @@ export const { GET, POST } = createHandlers({
     if (!entries.length || entries.some(([key,value]) => !RATE_KEYS.has(key) || typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000_000 || (key === 'longContextThreshold' && !Number.isSafeInteger(value)))) {
       return badRequest('rates must contain only supported non-negative numeric USD-per-million rate fields')
     }
-    const effectiveFrom = typeof body.effectiveFrom === 'string' ? new Date(body.effectiveFrom) : null
-    const effectiveTo = body.effectiveTo === null || body.effectiveTo === undefined ? null : typeof body.effectiveTo === 'string' ? new Date(body.effectiveTo) : new Date(NaN)
-    if (!effectiveFrom || !Number.isFinite(effectiveFrom.getTime()) ||
-      (effectiveTo && (!Number.isFinite(effectiveTo.getTime()) || effectiveTo <= effectiveFrom))) {
+    const parseIsoTimestamp = (value: unknown): Date | null => {
+      if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(value)) return null
+      const parsed = new Date(value)
+      return Number.isFinite(parsed.getTime()) ? parsed : null
+    }
+    const effectiveFrom = parseIsoTimestamp(body.effectiveFrom)
+    const effectiveTo = body.effectiveTo === null || body.effectiveTo === undefined ? null : parseIsoTimestamp(body.effectiveTo)
+    if (!effectiveFrom || (body.effectiveTo !== null && body.effectiveTo !== undefined && !effectiveTo) ||
+      (effectiveTo && effectiveTo <= effectiveFrom)) {
       return badRequest('effectiveFrom and optional effectiveTo must be valid ISO timestamps with a positive interval')
     }
     const { data, error } = await supabaseAdmin.from('ai_pricing_profiles').insert({
