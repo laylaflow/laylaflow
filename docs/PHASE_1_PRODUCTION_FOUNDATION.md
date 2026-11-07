@@ -184,3 +184,11 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Added a focused regression test for exact matching and mismatching cache lifetime totals.
 - Commits: `7664ce1` and `979412e`.
 - Tests have been authored but not run in this continuation. No hosted Supabase, remote migration, deployment, or CI audit was performed.
+
+
+## Latest implementation update — invoice reconciliation
+
+- The invoice import endpoint now refreshes the request-level reconciliation summary after import, matching the GET endpoint and UI; it no longer reports the legacy period-only summary count.
+- Added a static regression assertion for this route contract and fixed a CSV test fixture so its embedded newline is real at runtime.
+- Commits: `e12f207`, `0b2733c`, `491137d`.
+- Tests authored but not executed. Actual provider-export reconciliation remains unverified pending sanitized exports.
