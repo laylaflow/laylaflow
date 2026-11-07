@@ -68,14 +68,14 @@ export const { GET, POST } = createHandlers({
       return badRequest('effectiveFrom and optional effectiveTo must be valid ISO timestamps with a positive interval')
     }
     const { data, error } = await supabaseAdmin.from('ai_pricing_profiles').insert({
-      org_id:ctx.orgId, profile_id:profileId, profile_version:version, provider:String(provider), model,
+      org_id:ctx.orgId, profile_id:profileId, profile_version:version, provider:String(provider), model:model.trim(),
       region:region ?? null, tier:tier ?? null, rate_type:rateType ?? null,
       effective_from:effectiveFrom.toISOString(), effective_to:effectiveTo?.toISOString() ?? null,
       rates:rates as Record<string,number>, created_by:ctx.userId,
     }).select('profile_id,profile_version,provider,model,region,tier,rate_type,effective_from,effective_to,rates,created_at').single()
     if (error || !data) {
       const message = error?.message ?? ''
-      if (/effective start|unique|duplicate/i.test(message)) return badRequest('Pricing profile version already exists or its effective period overlaps an existing profile with the same scope')
+      if (/effective start|unique|duplicate/i.test(message)) return badRequest('Pricing profile version already exists or another version uses the same effective start for this exact scope')
       return serverError('Could not create immutable organization pricing profile')
     }
     return ok({ profile:data })
