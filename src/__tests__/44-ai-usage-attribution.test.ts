@@ -14,7 +14,7 @@ const root = process.cwd()
     expect(orchestrator).toContain('promptTotal !== null && completionTotal !== null && requestTotal !== null')
     expect(orchestrator).toContain('totalTokens.usageReported = totalTokens.usageReported && response.usage.usageReported')
     expect(orchestrator).toContain('Number.MAX_SAFE_INTEGER')
-    expect(orchestrator).toContain('if (/^\\\\d+$/.test(value.trim()))')
+    expect(orchestrator).toContain('if (/^\\d+$/.test(value.trim()))')
   })
 
   test('migration adds bounded metadata without storing prompt or credential fields', () => {
