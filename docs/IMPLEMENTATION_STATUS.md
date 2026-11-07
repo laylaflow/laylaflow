@@ -229,3 +229,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - **Verification:** implementation and tests committed but not executed in this session. Provider-native export adapters and request-level reconciliation still require sanitized real provider exports; no invoice amounts have been fabricated.
 
 - **Process exit edge case:** the restart helper now treats Linux zombie/exited process states as stopped, rather than waiting for `kill(pid, 0)` to fail. This avoids false restart timeouts when a killed orphan is awaiting reaping. Commit: `148d59f`.
+
+### Job 7: MCP client connect and tool discovery, slice 4 (2026-11-07)
+
+- **Added:** `src/services/mcp-client.ts` (handshake, tool listing with pagination, bounded `callRemoteTool`) and `POST /api/v1/mcp-servers/:id/tools` for owner/admin discovery. No remote tool can be called over HTTP yet.
+- **Verification (local, Bun 1.4.4):** typecheck clean, OpenAPI current (72 paths, 106 operations), 10 new tests pass; `bun test` is 505 pass and 22 fail, the same 22 that fail on clean main. CI is not running (GitHub billing). Not tested against a real third-party MCP server.

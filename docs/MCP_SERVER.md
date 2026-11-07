@@ -60,7 +60,7 @@ curl -s https://YOUR_HOST/api/v1/mcp \
 
 ## MCP server registry (FlowPilot as an MCP client, slice 3)
 
-Organizations register the external MCP servers that FlowPilot is allowed to call. This slice is the registry only. FlowPilot does not connect to or call these servers yet; that is the next slice.
+Organizations register the external MCP servers that FlowPilot is allowed to call. Slice 3 is the registry; slice 4 (below) adds connecting and tool discovery. FlowPilot still cannot call a remote tool.
 
 Routes (session login only, never service API tokens):
 
@@ -80,8 +80,18 @@ Rules:
 - **Table:** `mcp_servers` (migration `0059_mcp_servers.sql`), service role access only, unique key per organization. Apply the migration before using the routes.
 - **Code:** `src/services/mcp-server-registry.ts` (rules), `src/app/api/v1/mcp-servers/` (routes), tests in `src/__tests__/80-mcp-server-registry.test.ts`.
 
+## Connecting to registered servers (slice 4)
+
+`POST /api/v1/mcp-servers/:id/tools` (owner/admin, 10 per minute per user, not reachable with API tokens) connects to a registered server, performs the MCP handshake and returns its tool list. It never calls a tool.
+
+- **Transport:** Streamable HTTP, request/response. JSON replies and SSE replies to a single request are both accepted. Protocol versions 2025-06-18, 2025-03-26 and 2024-11-05. The server's `Mcp-Session-Id` is carried on later requests.
+- **Safety:** the call goes through `safeFetch` (DNS pinning, public addresses only), redirects are refused, 15 second timeout, 1 MB response cap, credential sent only in the configured header and never placed in errors.
+- **Untrusted metadata:** at most 100 tools; names must match `[A-Za-z0-9_.-]{1,128}`; duplicates dropped; titles and descriptions have control and bidi characters stripped and are length capped; schemas over 16 KB are replaced by `{"type":"object"}`. `readOnlyHint` is returned as the server's claim only and is not used for any security decision.
+- **Code:** `src/services/mcp-client.ts` (also contains `callRemoteTool`, deliberately not exposed over HTTP yet), tests in `src/__tests__/81-mcp-client.test.ts`.
+- **Not verified:** against a real third-party MCP server. Tests use an in-memory fake transport.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- The MCP client calls: connecting to registered servers, listing and calling their tools with size and time limits, treating tool descriptions as untrusted, read-only by default with approval for write tools, and using MCP tools in workflows and agents. A settings page for the registry.
+- Calling remote tools: needs a per-tool allowlist (new migration), read-only by default, approval for write tools, and use in workflows and agents. A settings page for the registry.
