@@ -77,8 +77,9 @@ export function mapAnthropicCostReportRows(rows: JsonRecord[], invoiceId: string
   const bucketStart=iso(row.starting_at)??start, bucketEnd=iso(row.ending_at)??end
   const cost=(row.cost && typeof row.cost==='object'?row.cost:row) as JsonRecord
   const amount=amountMicrousd(cost.amount,100)
+  const currency=cost.currency??'USD'
   const group=(row.group && typeof row.group==='object'?row.group:{}) as JsonRecord
-  if(amount===null || bucketEnd<=bucketStart){errors.push(`Row ${index+1}: invalid Anthropic cost amount or time bucket`);return}
+  if(currency!=='USD' || amount===null || bucketEnd<=bucketStart){errors.push(`Row ${index+1}: invalid Anthropic USD cost amount or time bucket`);return}
   const dimensions=safeDimensions({model:group.model??null,inference_geo:group.inference_geo??null,workspace_id:group.workspace_id??null,cost_type:group.cost_type??null,token_type:group.token_type??null,list_amount_microusd:amountMicrousd(cost.list_amount,100)===null?null:String(amountMicrousd(cost.list_amount,100)),currency:cost.currency??'USD'})
   const category = group.cost_type==='web_search' || group.cost_type==='code_execution' || group.cost_type==='session_usage' ? 'fee' : 'usage'
   lines.push(line({provider:'anthropic',invoiceId,id:stableId('anthropic_cost',index,dimensions),start:bucketStart,end:bucketEnd,amount,model:typeof group.model==='string'?group.model:null,usageType:typeof group.token_type==='string'?group.token_type:typeof group.cost_type==='string'?group.cost_type:'cost',region:typeof group.inference_geo==='string'?group.inference_geo:null,description:'Anthropic aggregated organization cost',dimensions,category}))
