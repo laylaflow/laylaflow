@@ -127,11 +127,11 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     ? usage.prompt_tokens_details as Record<string, unknown> : {}
   const cacheCreation = usage.cache_creation && typeof usage.cache_creation === 'object' && !Array.isArray(usage.cache_creation)
     ? usage.cache_creation as Record<string, unknown> : {}
-  const cacheReadInputTokens = readNonNegativeInteger(usage.cacheReadInputTokens, usage.cache_read_input_tokens, usage.input_cached_tokens, promptDetails.cached_tokens)
+  const cacheReadInputTokens = readNonNegativeInteger(usage.cacheReadInputTokens, usage.cache_read_input_tokens, promptDetails.cached_tokens)
   const cacheWrite5mInputTokens = readNonNegativeInteger(usage.cacheWrite5mInputTokens, cacheCreation.ephemeral_5m_input_tokens)
   const cacheWrite1hInputTokens = readNonNegativeInteger(usage.cacheWrite1hInputTokens, cacheCreation.ephemeral_1h_input_tokens)
-  const cacheWrite30mInputTokens = readNonNegativeInteger(usage.cacheWrite30mInputTokens, usage.cache_write_30m_input_tokens, usage.input_cache_write_30m_tokens)
-  const cacheWrite12hInputTokens = readNonNegativeInteger(usage.cacheWrite12hInputTokens, usage.cache_write_12h_input_tokens, usage.input_cache_write_12h_tokens)
+  const cacheWrite30mInputTokens = readNonNegativeInteger(usage.cacheWrite30mInputTokens, usage.cache_write_30m_input_tokens)
+  const cacheWrite12hInputTokens = readNonNegativeInteger(usage.cacheWrite12hInputTokens, usage.cache_write_12h_input_tokens)
   const cacheWriteAggregate = readNonNegativeInteger(usage.cache_creation_input_tokens)
   // Anthropic's aggregate cache-write count is insufficient to price safely if
   // the provider omits the cache lifetime breakdown (5m vs 1h).
