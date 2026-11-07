@@ -252,7 +252,8 @@ export async function finalizeAiRunBudget(
         throw new Error('Organization AI pricing is unavailable; cost finalization was blocked')
       }
       const profile = Array.isArray(profileRows) ? profileRows[0] : profileRows
-      if (profile) pricingProfile = {
+      if (profile?.scope_required === true) scopedRateMissing = true
+      else if (profile?.profile_id) pricingProfile = {
         id: String(profile.profile_id),
         version: String(profile.profile_version),
         rates: profile.rates as AiPricingProfile['rates'],
@@ -278,7 +279,8 @@ export async function finalizeAiRunBudget(
         throw new Error('Embedding pricing is unavailable; cost finalization was blocked')
       }
       const embeddingProfile = Array.isArray(embeddingProfileRows) ? embeddingProfileRows[0] : embeddingProfileRows
-      if (embeddingProfile) embeddingPricingProfile = {
+      if (embeddingProfile?.scope_required === true) scopedRateMissing = true
+      else if (embeddingProfile?.profile_id) embeddingPricingProfile = {
         id: String(embeddingProfile.profile_id),
         version: String(embeddingProfile.profile_version),
         rates: embeddingProfile.rates as AiPricingProfile['rates'],
