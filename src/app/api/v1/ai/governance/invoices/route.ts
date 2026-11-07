@@ -58,7 +58,7 @@ export const { GET, POST } = createHandlers({
     }
     const result = Array.isArray(data) ? data[0] : data
     if (!result) return serverError('Provider invoice import returned no result')
-    const { data: reconciliation, error: reconciliationError } = await supabaseAdmin.rpc('get_ai_invoice_reconciliation', { p_org_id: ctx.orgId })
+    const { data: reconciliation, error: reconciliationError } = await supabaseAdmin.rpc('get_ai_invoice_request_reconciliation', { p_org_id: ctx.orgId })
     return ok({
       importedCount: Number(result.imported_count),
       duplicateCount: Number(result.duplicate_count),
