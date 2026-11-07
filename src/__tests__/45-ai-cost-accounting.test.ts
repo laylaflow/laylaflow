@@ -32,8 +32,8 @@ describe('versioned AI USD cost accounting', () => {
   test('prices current OpenAI flagship models and long-context thresholds from the standard catalog', () => {
     for (const [model, expectedShort, expectedLong] of [
       ['gpt-6-astra', 60000, 5515020],
-      ['gpt-6.1-sol', 12000, 19000],
-      ['gpt-6.1-terra', 6000, 9500],
+      ['gpt-6.1-sol', 12000, 1103004],
+      ['gpt-6.1-terra', 6000, 551502],
     ] as const) {
       const short = estimateAiCostMicrousd({ provider: 'openai', model, inputTokens: 1000, outputTokens: 1000 })
       expect(short.costStatus).toBe('priced')
