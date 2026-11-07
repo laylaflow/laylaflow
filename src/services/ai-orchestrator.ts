@@ -3,6 +3,7 @@ import { assertLoopbackHttpUrl, assertSafeOutboundUrl } from '@/lib/url-safety'
 import { embedTextWithUsage, vectorSearch } from './rag-service'
 import { normalizeAiModelId } from './ai-models'
 import { sanitizeErrorMessage } from '@/lib/redaction'
+import { LlmProviderError } from './llm-provider-error'
 
 export interface LLMConfig {
   provider: 'openai' | 'anthropic' | 'local'
@@ -125,6 +126,25 @@ export function toToolDefinitions(tools: ToolDef[] = []): ToolDefinition[] {
 
 // ─── LLM Provider ───────────────────────────────────────
 
+/** fetch() for provider calls: a missing response (network failure, timeout) becomes a typed, fallback-eligible error. */
+async function providerFetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  } catch {
+    throw new LlmProviderError('LLM provider request failed or timed out', null)
+  }
+}
+
+/** Parse the bounded provider body; a non-JSON error body must still surface the HTTP status. */
+async function readProviderJson(response: Response): Promise<Record<string, unknown>> {
+  try {
+    return await readBoundedJson(response)
+  } catch (error) {
+    if (!response.ok) throw new LlmProviderError(`LLM request failed with status ${response.status}`, response.status)
+    throw error
+  }
+}
+
 async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDef[] = []): Promise<LLMResponse> {
   const { provider, apiKey, baseUrl, temperature = 0.7, maxTokens = 2048 } = config
   const model = provider === 'local' ? config.model : normalizeAiModelId(provider, config.model)
@@ -143,7 +163,7 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
     // would fetch whatever URL an attacker supplies, including internal
     // network addresses, and reflect the response back to them (SSRF).
     assertSafeOutboundUrl(`${url}/chat/completions`, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
-    const response = await fetch(`${url}/chat/completions`, {
+    const response = await providerFetch(`${url}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -160,10 +180,10 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
       redirect: 'manual',
     })
     if (response.status >= 300 && response.status < 400) throw new Error('LLM provider redirects are not followed for authenticated requests')
-    const data = await readBoundedJson(response)
+    const data = await readProviderJson(response)
     if (!response.ok) {
       const error = data.error as Record<string, unknown> | undefined
-      throw new Error(sanitizeErrorMessage(typeof error?.message === 'string' ? error.message : `LLM request failed with status ${response.status}`))
+      throw new LlmProviderError(sanitizeErrorMessage(typeof error?.message === 'string' ? error.message : `LLM request failed with status ${response.status}`), response.status)
     }
     const choices = Array.isArray(data.choices) ? data.choices : []
     const choice = choices[0] as Record<string, unknown> | undefined
@@ -231,7 +251,7 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         input_schema: t.parameters,
       }))
     }
-    const response = await fetch(`${url}/messages`, {
+    const response = await providerFetch(`${url}/messages`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -243,10 +263,10 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
       redirect: 'manual',
     })
     if (response.status >= 300 && response.status < 400) throw new Error('LLM provider redirects are not followed for authenticated requests')
-    const data = await readBoundedJson(response)
+    const data = await readProviderJson(response)
     if (!response.ok) {
       const error = data.error as Record<string, unknown> | undefined
-      throw new Error(sanitizeErrorMessage(typeof error?.message === 'string' ? error.message : `LLM request failed with status ${response.status}`))
+      throw new LlmProviderError(sanitizeErrorMessage(typeof error?.message === 'string' ? error.message : `LLM request failed with status ${response.status}`), response.status)
     }
     const content = Array.isArray(data.content) ? data.content : []
     const blocks = content.filter((b): b is Record<string, unknown> => typeof b === 'object' && b !== null)
@@ -334,7 +354,15 @@ export async function runReActLoop(params: {
   const totalTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, usageReported: true, providerRequestIds: [] as string[] }
 
   for (let i = 0; i < maxIterations; i++) {
-    const response = await callLLM(config, messages, tools)
+    let response: LLMResponse
+    try {
+      response = await callLLM(config, messages, tools)
+    } catch (error) {
+      // A tool already ran in an earlier iteration: re-running this request on
+      // another model would repeat it, so mark the failure as not retryable.
+      if (error instanceof LlmProviderError && allToolCalls.length > 0) error.afterToolExecution = true
+      throw error
+    }
     totalTokens.promptTokens += response.usage.promptTokens
     totalTokens.completionTokens += response.usage.completionTokens
     totalTokens.totalTokens += response.usage.totalTokens

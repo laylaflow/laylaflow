@@ -124,6 +124,16 @@ function exactCostMicrousd(terms: Array<{ tokens: number; rate: number }>): numb
   return Number(rounded)
 }
 
+/** Priced chat/completion models (embedding models excluded), for policy validation and UI pickers. */
+export function listPricedChatModels(): Array<{ provider: string; model: string; inputUsdPerMillion: number; outputUsdPerMillion: number }> {
+  return Object.entries(TOKEN_PRICES)
+    .filter(([key]) => !/:text-embedding-/.test(key))
+    .map(([key, price]) => {
+      const index = key.indexOf(':')
+      return { provider: key.slice(0, index), model: key.slice(index + 1), inputUsdPerMillion: price.inputUsdPerMillion, outputUsdPerMillion: price.outputUsdPerMillion }
+    })
+}
+
 function getPrice(provider: string | null | undefined, model: string | null | undefined): TokenPrice | null {
   if (!provider || !model) return null
   return TOKEN_PRICES[`${provider.trim().toLowerCase()}:${model.trim()}`] ?? null

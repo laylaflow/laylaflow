@@ -1,4 +1,5 @@
 import { createHandlers, ok, badRequest, forbidden, serverError, AuthContext, rateLimited, serviceUnavailable, requireOrgRole } from '@/lib/api-handler'
+import { NextResponse } from 'next/server'
 import crypto from 'node:crypto'
 import logger from '@/lib/logger'
 import { sanitizeErrorMessage } from '@/lib/redaction'
@@ -9,7 +10,9 @@ import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { normalizeAiModelId } from '@/services/ai-models'
-import { reserveAiRunBudget } from '@/services/ai-budget'
+import { finalizeAiRunBudget, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
+import { AiModelPolicyUnavailableError, loadAiModelPolicy } from '@/services/ai-model-policy'
+import { describeRouteRefusal, planModelRoute, runWithModelRoute, RouteExhaustedError, type RoutePlan } from '@/services/ai-routing'
 
 const handlers = createHandlers({
   async POST(req, ctx, _params) {
@@ -114,7 +117,50 @@ const handlers = createHandlers({
       }
     }
 
-    let budgetReserved = false
+    // Estimate once: the policy cost ceiling and the budget reservation use the same worst case.
+    const contextChars = context === undefined ? 0 : JSON.stringify(context).length
+    const estimatedInputTokens = Math.ceil((String(systemPrompt || '').length + String(userMessage).length + contextChars) / 3)
+    const requestedBudgetTokens = Math.min(327680, Math.max(1, estimatedInputTokens + maxTokensValue * maxIterationsValue))
+
+    // Governed model routing. With no organization policy the requested model is
+    // used exactly as before and there is never an automatic fallback. If the
+    // policy cannot be read the run is refused (fail closed): it may have
+    // forbidden this model.
+    let policy: Awaited<ReturnType<typeof loadAiModelPolicy>>
+    try {
+      policy = await loadAiModelPolicy(ctx.orgId)
+    } catch (error) {
+      if (error instanceof AiModelPolicyUnavailableError) return serviceUnavailable('AI model policy is temporarily unavailable')
+      return serverError('Unable to evaluate the AI model policy')
+    }
+    let plan: RoutePlan = { candidates: [{ provider: config.provider, model: config.model, role: 'primary', estimatedCostMicrousd: null }], rejected: [] }
+    if (policy) {
+      plan = planModelRoute({
+        primary: { provider: config.provider, model: config.model },
+        estimatedInputTokens,
+        maxOutputTokens: maxTokensValue * maxIterationsValue,
+        policy,
+        // This endpoint is bring-your-own-key: the caller's key is only ever
+        // sent to the provider it was issued for, so fallback stays within it.
+        hasCredential: (candidateProvider) => candidateProvider === config.provider,
+      })
+      if (plan.candidates.length === 0) {
+        const refusal = describeRouteRefusal(plan)
+        return NextResponse.json({ success: false, error: refusal.message, code: refusal.code }, { status: 403 })
+      }
+    }
+    const primaryModel = plan.candidates[0].model
+
+    // Each attempt reserves under its own id so a failed attempt can be settled
+    // without touching the attempt that eventually serves the request.
+    const budgetRunIdFor = (attemptIndex: number) => (attemptIndex === 0 ? runId : `${runId}:fb${attemptIndex}`)
+    let lastBudget: AiBudgetReservationResult | null = null
+    const budgetMessage = (budget: AiBudgetReservationResult | null) => budget
+      ? `Daily AI token budget reached (${budget.used_tokens.toLocaleString()} of ${budget.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`
+      : 'Daily AI token budget reached. Ask an organization admin to adjust the limit.'
+    // Failed attempts are settled by the routing callbacks below, so the final
+    // audit must not settle a reservation again.
+    let reservationToSettle: string | null = null
     try {
       // Persist a metadata-only run record before the model or tools execute.
       // Prompts, API keys, tool arguments, observations and model reasoning are
@@ -125,29 +171,33 @@ const handlers = createHandlers({
         userId: ctx.userId,
         projectId: typeof projectId === 'string' ? projectId : undefined,
         provider: config.provider,
-        model: config.model,
+        model: primaryModel,
         enabledToolCount: serverTools.length,
       })
-      const contextChars = context === undefined ? 0 : JSON.stringify(context).length
-      const estimatedInputTokens = Math.ceil((String(systemPrompt || '').length + String(userMessage).length + contextChars) / 3)
-      const requestedBudgetTokens = Math.min(327680, Math.max(1, estimatedInputTokens + maxTokensValue * maxIterationsValue))
-      const budget = await reserveAiRunBudget(ctx.orgId, runId, requestedBudgetTokens, { operation: 'agent_playground', provider: config.provider, model: config.model })
-      if (!budget.allowed) {
-        await finishAgentRunAudit({ runId, orgId: ctx.orgId, userId: ctx.userId, status: 'failed', errorCode: 'AI_DAILY_BUDGET_EXCEEDED', budgetReserved: false })
-        return forbidden(`Daily AI token budget reached (${budget.used_tokens.toLocaleString()} of ${budget.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
-      }
-      budgetReserved = true
-      const result = await createAgentRun({
-        config,
-        systemPrompt: String(systemPrompt || 'You are a helpful assistant.'),
-        userMessage: String(userMessage),
-        // Tool functions and credential bindings are constructed only on the
-        // server after verifying project/org scope. Exposed operations are
-        // explicitly reviewed read operations and proposal-only write capabilities.
-        tools: serverTools,
-        maxIterations: maxIterationsValue,
-        context: context as Record<string, unknown> | undefined,
+      const routed = await runWithModelRoute({
+        plan,
+        reserve: async (candidate, attemptIndex) => {
+          const budget = await reserveAiRunBudget(ctx.orgId, budgetRunIdFor(attemptIndex), requestedBudgetTokens, { operation: 'agent_playground', provider: candidate.provider, model: candidate.model })
+          lastBudget = budget
+          return budget.allowed
+        },
+        finalizeFailed: async (_candidate, attemptIndex) => {
+          await finalizeAiRunBudget(ctx.orgId, budgetRunIdFor(attemptIndex), 0, 'failed')
+        },
+        attempt: (candidate) => createAgentRun({
+          config: { ...config, model: candidate.model },
+          systemPrompt: String(systemPrompt || 'You are a helpful assistant.'),
+          userMessage: String(userMessage),
+          // Tool functions and credential bindings are constructed only on the
+          // server after verifying project/org scope. Exposed operations are
+          // explicitly reviewed read operations and proposal-only write capabilities.
+          tools: serverTools,
+          maxIterations: maxIterationsValue,
+          context: context as Record<string, unknown> | undefined,
+        }),
       })
+      const { result, used, usedIndex, attempts } = routed
+      reservationToSettle = budgetRunIdFor(usedIndex)
       const actions = result.iterations.flatMap((iteration) => {
         if (!iteration.action) return []
         const separator = iteration.action.indexOf('(')
@@ -157,17 +207,36 @@ const handlers = createHandlers({
       await finishAgentRunAudit({
         runId, orgId: ctx.orgId, userId: ctx.userId, status: 'completed', toolCount: actions.length,
         promptTokens: result.totalTokens.promptTokens, completionTokens: result.totalTokens.completionTokens,
-        totalTokens: result.totalTokens.totalTokens, cacheReadInputTokens: result.totalTokens.cacheReadInputTokens, cacheWrite5mInputTokens: result.totalTokens.cacheWrite5mInputTokens, cacheWrite1hInputTokens: result.totalTokens.cacheWrite1hInputTokens, usageReported: result.totalTokens.usageReported, providerRequestIds: result.totalTokens.providerRequestIds, budgetReserved,
+        totalTokens: result.totalTokens.totalTokens, cacheReadInputTokens: result.totalTokens.cacheReadInputTokens, cacheWrite5mInputTokens: result.totalTokens.cacheWrite5mInputTokens, cacheWrite1hInputTokens: result.totalTokens.cacheWrite1hInputTokens, usageReported: result.totalTokens.usageReported, providerRequestIds: result.totalTokens.providerRequestIds, budgetReserved: true,
+        budgetRunId: reservationToSettle,
+        ...(policy ? { model: used.model, routing: attempts } : {}),
       })
-      logger.info({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, provider: config.provider, model: config.model, toolCount: serverTools.length, iterations: result.iterations.length, totalTokens: result.totalTokens.totalTokens }, 'AI agent run completed')
-      return ok({ finalAnswer: result.finalAnswer, actions, runId, totalTokens: result.totalTokens, toolPolicy: { directWritesEnabled: false, approvalProposalsEnabled: true, enabledToolCount: serverTools.length, enabledTools: serverTools.map((tool) => tool.name) } })
-    } catch (err) {
+      logger.info({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, provider: used.provider, model: used.model, attempts: attempts.length, toolCount: serverTools.length, iterations: result.iterations.length, totalTokens: result.totalTokens.totalTokens }, 'AI agent run completed')
+      return ok({
+        finalAnswer: result.finalAnswer, actions, runId, totalTokens: result.totalTokens,
+        toolPolicy: { directWritesEnabled: false, approvalProposalsEnabled: true, enabledToolCount: serverTools.length, enabledTools: serverTools.map((tool) => tool.name) },
+        ...(policy ? { routing: { used: { provider: used.provider, model: used.model, role: used.role }, attempts } } : {}),
+      })
+    } catch (caught) {
+      const routeError = caught instanceof RouteExhaustedError ? caught : null
+      const err = routeError ? routeError.cause : caught
+      // A budget refusal is not an agent failure: nothing was reserved for the refused attempt.
+      const budgetRefused = routeError?.budgetBlocked === true
       try {
-        await finishAgentRunAudit({ runId, orgId: ctx.orgId, userId: ctx.userId, status: 'failed', errorCode: err instanceof Error && err.message.includes('maximum') ? 'EXECUTION_LIMIT_REACHED' : 'AGENT_EXECUTION_FAILED', budgetReserved })
+        await finishAgentRunAudit({
+          runId, orgId: ctx.orgId, userId: ctx.userId, status: 'failed',
+          errorCode: budgetRefused ? 'AI_DAILY_BUDGET_EXCEEDED' : err instanceof Error && err.message.includes('maximum') ? 'EXECUTION_LIMIT_REACHED' : routeError ? routeError.attempts[routeError.attempts.length - 1]?.code || 'AGENT_EXECUTION_FAILED' : 'AGENT_EXECUTION_FAILED',
+          // Failed routed attempts already settled their own reservations. Only an
+          // attempt that completed (and then failed to be recorded) is still open.
+          budgetReserved: reservationToSettle !== null,
+          ...(reservationToSettle !== null ? { budgetRunId: reservationToSettle } : {}),
+          ...(policy && routeError ? { routing: routeError.attempts } : {}),
+        })
       } catch (auditError) {
         logger.error({ runId, auditError }, 'Could not finalize failed agent run audit record')
       }
-      logger.warn({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, toolCount: serverTools.length, error: sanitizeErrorMessage(err instanceof Error ? err.message : 'Unknown error') }, 'AI agent run failed')
+      logger.warn({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, toolCount: serverTools.length, attempts: routeError?.attempts.length, error: sanitizeErrorMessage(err instanceof Error ? err.message : 'Unknown error') }, 'AI agent run failed')
+      if (budgetRefused) return forbidden(budgetMessage(lastBudget))
       if (err instanceof Error && (err.message.includes('maximum iterations') || err.message.includes('maximum tool-call limit'))) {
         return serverError('Agent reached its execution limit')
       }

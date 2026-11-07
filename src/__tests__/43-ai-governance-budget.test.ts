@@ -25,10 +25,15 @@ describe('AI governance token budget', () => {
 
   test('agent run reserves the worst-case token budget before invoking the model', () => {
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
-    expect(route.indexOf('reserveAiRunBudget(')).toBeLessThan(route.indexOf('const result = await createAgentRun('))
+    expect(route.indexOf('reserveAiRunBudget(')).toBeGreaterThan(-1)
+    expect(route.indexOf('reserveAiRunBudget(')).toBeLessThan(route.indexOf('attempt: (candidate) => createAgentRun('))
+    // The router itself must reserve before every provider attempt (behaviour is covered in 83-ai-model-routing).
+    const router = fs.readFileSync(path.join(root, 'src/services/ai-routing.ts'), 'utf8')
+    expect(router.indexOf('await params.reserve(candidate, index)')).toBeLessThan(router.indexOf('await params.attempt(candidate, index)'))
     expect(route).toContain('maxTokensValue * maxIterationsValue')
-    expect(route).toContain("errorCode: 'AI_DAILY_BUDGET_EXCEEDED'")
-    expect(route).toContain('if (!budget.allowed)')
+    expect(route).toContain("'AI_DAILY_BUDGET_EXCEEDED'")
+    expect(route).toContain('return budget.allowed')
+    expect(route).toContain('forbidden(budgetMessage(lastBudget))')
   })
 
   test('all server-side AI completion routes reserve budget before provider calls', () => {

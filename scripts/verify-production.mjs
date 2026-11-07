@@ -687,8 +687,10 @@ for (const required of [
   'public.get_ai_budget_usage',
 ]) if (!aiBudgetMigration.includes(required)) throw new Error(`AI usage budget migration is missing ${required}`)
 const aiAgentRunRoute = read('src/app/api/v1/ai/agent/run/route.ts')
-if (aiAgentRunRoute.indexOf('reserveAiRunBudget(') > aiAgentRunRoute.indexOf('const result = await createAgentRun(')) throw new Error('AI agent run must reserve budget before model execution')
-if (!aiAgentRunRoute.includes('maxTokensValue * maxIterationsValue') || !aiAgentRunRoute.includes("errorCode: 'AI_DAILY_BUDGET_EXCEEDED'")) throw new Error('AI agent run budget reservation or exhaustion handling is missing')
+const aiRoutingSource = read('src/services/ai-routing.ts')
+if (aiAgentRunRoute.indexOf('reserveAiRunBudget(') < 0 || aiAgentRunRoute.indexOf('reserveAiRunBudget(') > aiAgentRunRoute.indexOf('attempt: (candidate) => createAgentRun(')) throw new Error('AI agent run must reserve budget before model execution')
+if (aiRoutingSource.indexOf('await params.reserve(candidate, index)') < 0 || aiRoutingSource.indexOf('await params.reserve(candidate, index)') > aiRoutingSource.indexOf('await params.attempt(candidate, index)')) throw new Error('Model routing must reserve budget before every provider attempt, including fallback')
+if (!aiAgentRunRoute.includes('maxTokensValue * maxIterationsValue') || !aiAgentRunRoute.includes("'AI_DAILY_BUDGET_EXCEEDED'") || !aiAgentRunRoute.includes('return budget.allowed') || !aiAgentRunRoute.includes('forbidden(budgetMessage(lastBudget))')) throw new Error('AI agent run budget reservation or exhaustion handling is missing')
 const aiGovernanceRoute = read('src/app/api/v1/ai/governance/route.ts')
 if (!aiGovernanceRoute.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !aiGovernanceRoute.includes('1_000_000_000')) throw new Error('AI governance controls must be bounded and admin-only')
 if (!read('src/components/layout/app-shell.tsx').includes("case 'ai-governance': return <AiGovernancePage />") || !read('src/components/layout/sidebar.tsx').includes("page: 'ai-governance'")) throw new Error('AI governance page is not reachable from application navigation')

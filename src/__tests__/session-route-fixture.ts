@@ -1,0 +1,100 @@
+import { SignJWT, exportJWK, generateKeyPair } from 'jose'
+
+// Test fixture for driving REAL route handlers that require a signed-in user.
+// Nothing about authentication is faked: tokens are genuine RS256 JWTs and the
+// handler verifies them against a JWKS endpoint served from a local socket. Only
+// the database and the outbound provider fetch are replaced by the caller.
+
+export type Row = Record<string, any>
+export type Tables = Record<string, Row[]>
+
+export async function startSessionAuth() {
+  const { publicKey, privateKey } = await generateKeyPair('RS256')
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'test-key', alg: 'RS256', use: 'sig' }
+  const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({ keys: [jwk] }) })
+  const origin = `http://127.0.0.1:${server.port}`
+  const previousUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  process.env.NEXT_PUBLIC_SUPABASE_URL = origin
+  return {
+    origin,
+    async mint(userId: string, email = `${userId}@example.com`) {
+      return new SignJWT({ email })
+        .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
+        .setSubject(userId).setIssuer(`${origin}/auth/v1`).setAudience('authenticated')
+        .setIssuedAt().setExpirationTime('10m').sign(privateKey)
+    },
+    stop() {
+      server.stop(true)
+      if (previousUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL
+      else process.env.NEXT_PUBLIC_SUPABASE_URL = previousUrl
+    },
+  }
+}
+
+const getPath = (row: Row, path: string): unknown => path.split('.').reduce<any>((acc, key) => (acc && typeof acc === 'object' ? acc[key] : undefined), row)
+
+export interface FakeDbOptions {
+  /** Return an error to simulate a failing table operation. */
+  failure?: (table: string, op: string) => { code?: string; message: string } | null
+  /** Called for every rpc; return the rpc result or undefined for the default. */
+  rpc?: (name: string, args: Row) => { data: unknown; error: null | { message: string } } | undefined
+}
+
+/** In-memory stand-in for the PostgREST builder with persistent insert/update/upsert/delete. */
+export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
+  const rpcCalls: Array<{ name: string; args: Row }> = []
+  const from = (table: string) => {
+    const filters: Array<[string, unknown]> = []
+    let op: 'select' | 'insert' | 'update' | 'upsert' | 'delete' = 'select'
+    let payload: Row | Row[] | null = null
+    let upsertKey: string | null = null
+    const matches = () => (tables[table] || []).filter(row => filters.every(([field, value]) => getPath(row, field) === value))
+    const run = (single: 'none' | 'maybe' | 'one') => {
+      const failure = options.failure?.(table, op)
+      if (failure) return Promise.resolve({ data: null, error: failure })
+      let result: Row[] = []
+      if (op === 'insert') {
+        const rows = (Array.isArray(payload) ? payload : [payload as Row]).map(row => ({ ...row }))
+        tables[table] = [...(tables[table] || []), ...rows]
+        result = rows
+      } else if (op === 'upsert') {
+        const row = { ...(payload as Row) }
+        const existing = (tables[table] || []).find(candidate => upsertKey && candidate[upsertKey] === row[upsertKey])
+        if (existing) Object.assign(existing, row)
+        else tables[table] = [...(tables[table] || []), row]
+        result = [row]
+      } else if (op === 'update') {
+        result = matches()
+        for (const row of result) Object.assign(row, payload)
+      } else if (op === 'delete') {
+        const doomed = new Set(matches())
+        tables[table] = (tables[table] || []).filter(row => !doomed.has(row))
+        result = [...doomed]
+      } else {
+        result = matches()
+      }
+      if (single === 'none') return Promise.resolve({ data: result, error: null })
+      if (single === 'maybe') return Promise.resolve({ data: result[0] ?? null, error: null })
+      return Promise.resolve(result.length ? { data: result[0], error: null } : { data: null, error: { code: 'PGRST116', message: 'no rows' } })
+    }
+    const builder: any = {
+      select() { return builder },
+      eq(field: string, value: unknown) { filters.push([field, value]); return builder },
+      is(field: string, value: unknown) { filters.push([field, value]); return builder },
+      in() { return builder }, order() { return builder }, limit() { return builder },
+      insert(row: Row | Row[]) { op = 'insert'; payload = row; return builder },
+      update(row: Row) { op = 'update'; payload = row; return builder },
+      upsert(row: Row, opts?: { onConflict?: string }) { op = 'upsert'; payload = row; upsertKey = opts?.onConflict ?? null; return builder },
+      delete() { op = 'delete'; return builder },
+      maybeSingle() { return run('maybe') },
+      single() { return run('one') },
+      then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) { return run('none').then(resolve, reject) },
+    }
+    return builder
+  }
+  const rpc = (name: string, args: Row) => {
+    rpcCalls.push({ name, args })
+    return Promise.resolve(options.rpc?.(name, args) ?? { data: null, error: { message: `unexpected rpc ${name}` } })
+  }
+  return { from, rpc, rpcCalls }
+}

@@ -19,6 +19,7 @@ export const TABLES = {
   mcp_servers: 'mcp_servers',
   mcp_server_tool_grants: 'mcp_server_tool_grants',
   mcp_tool_call_requests: 'mcp_tool_call_requests',
+  ai_model_policies: 'ai_model_policies',
   workflow_templates: 'workflow_templates',
   workflow_schedules: 'workflow_schedules',
   human_approvals: 'human_approvals',

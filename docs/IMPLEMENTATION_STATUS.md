@@ -18,7 +18,7 @@ This document is the working implementation reference for the five requested Flo
 |---|---|---|
 | Phase 1 — Production foundation and core automation engine | **In progress; local runtime gate added, verification pending** | Must pass local/disposable authenticated two-user browser E2E, production-like smoke, nested execution recovery, instrumented AI budget-path verification, real invoice reconciliation, and local monitoring/alert tests. Hosted deployment checks are post-phase. |
 | Phase 2 — Advanced automation expansion | **Not started** | Blocked until Phase 1 exit gate passes. |
-| Phase 3 — Advanced AI expansion | **Not started** | Blocked until Phase 2 exit gate passes. |
+| Phase 3 — Advanced AI expansion | **In progress (owner-directed; earlier gates still open)** | Started out of order at the owner's request on 2026-11-07. Phase 1 and 2 exit gates have not been satisfied. |
 | Phase 4 — Enterprise expansion | **Not started** | Blocked until Phase 3 exit gate passes. |
 | Phase 5 — Ecosystem expansion | **Not started** | Blocked until Phase 4 exit gate passes. |
 
@@ -172,7 +172,7 @@ Status: **Not started as a phase.** Remaining work includes gap inventory, advan
 
 Existing foundations: `src/services/agent-service.ts`, `src/services/ai-orchestrator.ts`, `src/services/agent-tool-broker.ts`, `src/services/ai-models.ts`, `src/services/rag-service.ts`, `src/services/knowledge-base-ingestion.ts`, and `src/services/ai-budget.ts`.
 
-Status: **Not started as a phase.** Remaining work includes bounded multi-agent delegation/handoffs, policy-limited autonomous execution, safe memory lifecycle, governed model routing/fallback, agent evaluation, and adversarial security/runtime tests. Existing budget, approval, tool, and tenant controls must remain authoritative.
+Status: **In progress (first slice done, 2026-11-07).** Governed model routing/fallback exists for the agent run endpoint only (see [PHASE_3_ADVANCED_AI.md](PHASE_3_ADVANCED_AI.md) 3.5). Remaining work includes bounded multi-agent delegation/handoffs, policy-limited autonomous execution, safe memory lifecycle, routing for the other AI paths, agent evaluation, and adversarial security/runtime tests. Existing budget, approval, tool, and tenant controls must remain authoritative.
 
 ## Phase 4 — Enterprise expansion
 

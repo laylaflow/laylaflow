@@ -1,6 +1,6 @@
 # Phase 3 — Advanced AI expansion
 
-**Status:** Not started. Phase 3 is gated on successful completion of Phase 2.  
+**Status:** In progress (started 2026-11-07 at the owner's direction, with the Phase 1 and Phase 2 exit gates still open; the roadmap order was deliberately overridden). First slice: governed model routing for the agent run endpoint (3.5). Everything else below is not started.  
 **Scope:** Extend the existing agent, orchestrator, tool broker, model/provider, RAG, memory, and budget services. No parallel agent or accounting system.
 
 ## Existing foundations to preserve
@@ -42,6 +42,13 @@
 - [ ] Verify deletion and retention behavior across indexes, caches, derived summaries, and logs.
 
 ### 3.5 Model routing and cost governance
+
+**Slice 1 (implemented): organization model policy and governed fallback for `POST /api/v1/ai/agent/run` only.**
+- Optional per-organization policy (`ai_model_policies`, migration `0062`; `GET/PUT/DELETE /api/v1/ai/model-policy`, session-only, owners/admins write, any member reads): allowed-model list, ordered fallback list, per-request cost ceiling (micro-USD). No policy means the old behaviour exactly: the requested model is used and there is never an automatic fallback.
+- With a policy: a disallowed, over-ceiling or (when a ceiling is set) unpriced model is refused with a 403 and a stable code; it is never silently rerouted. Fallback happens only when enabled, only to listed models that are also allowed and priced, only on transient provider failures (no response, 408, 429, 5xx), never after a tool call has already run, at most two fallbacks, and never to a different provider than the caller's own key. An unreadable policy refuses the run (fail closed).
+- Budget is reserved separately for each attempt before its provider request; a failed attempt's reservation is released. The models tried are recorded as metadata only (`agent_runs.routing`, at most 6 entries / 4 KB).
+- Tests: `src/__tests__/83-ai-model-routing.test.ts` (planner and runner), `84-ai-agent-model-routing-route.test.ts` (real route handler, mutation-checked), `supabase/tests/0062_ai_model_policy.sql` (constraints, privileges; run on PGlite and checked to fail when the fallback-in-allowlist check, the browser-role lock or the routing size check is removed). The SQL test is wired into CI and `test:db`.
+- **Not covered yet:** workflow AI nodes, RAG/embeddings, custom-connector AI and the managed integration routes do not consult the policy; there is no UI for editing the policy; provider-side billing of a request that timed out is not captured (the failed attempt is settled at zero tokens); capability and context-window metadata, and per-task constraints, are not modelled.
 - [ ] Extend existing model abstractions with capability, availability, context-window, and policy metadata.
 - [ ] Route only to models/providers explicitly allowed by organization policy and task constraints.
 - [ ] Apply budget reservation before every provider request, including embeddings, reranking, fallback, and delegated agents.

@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/db'
 import logger from '@/lib/logger'
 import { finalizeAiRunBudget } from '@/services/ai-budget'
+import type { RouteAttempt } from '@/services/ai-routing'
 
 export type AgentRunStatus = 'running' | 'completed' | 'failed'
 export type AgentToolActionStatus = 'running' | 'succeeded' | 'failed'
@@ -46,6 +47,12 @@ export async function finishAgentRunAudit(params: {
   budgetReserved?: boolean
   usageReported?: boolean
   providerRequestIds?: string[]
+  /** Reservation to settle when it is not the run id (a fallback attempt reserves under its own id). */
+  budgetRunId?: string
+  /** Model that actually served the run, when governed routing chose a fallback. */
+  model?: string
+  /** Metadata-only model attempts; only written when an AI model policy applied. */
+  routing?: RouteAttempt[]
 }) {
   const { error } = await supabaseAdmin.from('agent_runs').update({
     status: params.status,
@@ -55,13 +62,15 @@ export async function finishAgentRunAudit(params: {
     total_tokens: Math.max(0, Math.trunc(params.totalTokens || 0)),
     error_code: params.errorCode || null,
     finished_at: new Date().toISOString(),
+    ...(params.model ? { model: params.model.slice(0, 120) } : {}),
+    ...(params.routing ? { routing: params.routing.slice(0, 6).map(attempt => ({ provider: attempt.provider, model: attempt.model, role: attempt.role, outcome: attempt.outcome, ...(attempt.code ? { code: attempt.code } : {}) })) } : {}),
   }).eq('id', params.runId).eq('org_id', params.orgId).eq('user_id', params.userId)
   if (error) {
     logger.error({ runId: params.runId, error }, 'Could not finalize durable agent run audit record')
     throw new Error('Could not finalize agent run audit record')
   }
   if (params.budgetReserved) {
-    await finalizeAiRunBudget(params.orgId, params.runId, params.totalTokens || 0, params.status, { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, usageReported: params.usageReported, providerRequestIds: params.providerRequestIds })
+    await finalizeAiRunBudget(params.orgId, params.budgetRunId || params.runId, params.totalTokens || 0, params.status, { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, usageReported: params.usageReported, providerRequestIds: params.providerRequestIds })
   }
 }
 

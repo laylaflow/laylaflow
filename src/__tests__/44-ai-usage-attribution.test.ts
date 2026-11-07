@@ -21,7 +21,11 @@ const root = process.cwd()
     expect(service).toContain(".eq('org_id', orgId).eq('run_id', runId).select('run_id').maybeSingle()")
     expect(service).toContain('AI usage attribution is unavailable; the run was blocked')
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
-    expect(route.indexOf('reserveAiRunBudget(')).toBeLessThan(route.indexOf('const result = await createAgentRun('))
+    expect(route.indexOf('reserveAiRunBudget(')).toBeGreaterThan(-1)
+    expect(route.indexOf('reserveAiRunBudget(')).toBeLessThan(route.indexOf('attempt: (candidate) => createAgentRun('))
+    // The router itself must reserve before every provider attempt (behaviour is covered in 83-ai-model-routing).
+    const router = fs.readFileSync(path.join(root, 'src/services/ai-routing.ts'), 'utf8')
+    expect(router.indexOf('await params.reserve(candidate, index)')).toBeLessThan(router.indexOf('await params.attempt(candidate, index)'))
     expect(route).toContain("operation: 'agent_playground'")
   })
 
