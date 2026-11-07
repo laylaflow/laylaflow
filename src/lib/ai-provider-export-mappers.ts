@@ -87,7 +87,7 @@ export function mapOpenAiCostExportRows(rows: JsonRecord[], invoiceId: string, p
   const bucketStart=rawStart ?? start
   const bucketEnd=iso(row.end_time ?? row.end_date) ?? (rawStart ? nextUtcDay(bucketStart) ?? end : end)
   if((currency!==undefined && String(currency).toLowerCase()!=='usd') || amount===null || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid USD OpenAI cost amount or out-of-period time bucket`);return}
-  const dimensions=safeDimensions({line_item:row.line_item??row.description??null,project_id:row.project_id??null,organization_id:row.organization_id??null,user_id:row.user_id??null,api_key_id:row.api_key_id??null,api_source:row.api_source??null,interval_start:bucketStart,interval_end:bucketEnd})
+  const dimensions=safeDimensions({line_item:row.line_item??row.description??null,project_id:row.project_id??null,organization_id:row.organization_id??null,user_id:row.user_id??null,api_key_id:row.api_key_id??null,api_source:row.api_source??null,service_tier:row.service_tier??null,batch:row.batch??null,quantity:row.quantity??null,quantity_unit:row.quantity_unit??null,interval_start:bucketStart,interval_end:bucketEnd})
   lines.push(line({provider:'openai',invoiceId,id:stableId('openai_cost',index,dimensions),start:bucketStart,end:bucketEnd,amount,usageType:String(row.line_item??'cost').slice(0,200),description:typeof row.line_item==='string'?row.line_item:'OpenAI aggregated cost line',dimensions}))
  })
  return {lines:errors.length?[]:lines,errors}
@@ -148,7 +148,7 @@ export function mapOpenAiCostApiReport(report: unknown, invoiceId: string, perio
    if(String(amountObject.currency??'usd').toLowerCase()!=='usd'){errors.push(`Bucket ${bucketIndex+1}: only USD OpenAI cost rows are supported`);continue}
    const amount=amountMicrousd(amountObject.value)
    if(amount===null){errors.push(`Bucket ${bucketIndex+1}: invalid OpenAI amount value`);continue}
-   const dimensions=safeDimensions({line_item:row.line_item??null,project_id:row.project_id??null,user_id:row.user_id??null,api_key_id:row.api_key_id??null,api_source:row.api_source??null})
+   const dimensions=safeDimensions({line_item:row.line_item??null,project_id:row.project_id??null,user_id:row.user_id??null,api_key_id:row.api_key_id??null,api_source:row.api_source??null,service_tier:row.service_tier??null,batch:row.batch??null,quantity:row.quantity??null,quantity_unit:row.quantity_unit??null})
    rows.push({__start:start,__end:end,__amount:amount,__dimensions:dimensions,__line_item:row.line_item??null})
    if(rows.length>5000){errors.push('OpenAI Costs API report exceeds 5000 result rows');break}
   }
@@ -159,6 +159,7 @@ export function mapOpenAiCostApiReport(report: unknown, invoiceId: string, perio
   provider:'openai',invoiceId,id:stableId('openai_api_cost',index,row.__dimensions as Record<string,Primitive>),
   start:row.__start as string,end:row.__end as string,amount:row.__amount as number,
   usageType:typeof row.__line_item==='string'?row.__line_item:'cost',
+  tier:typeof (row.__dimensions as Record<string,Primitive>).service_tier==='string'?String((row.__dimensions as Record<string,Primitive>).service_tier):(row.__dimensions as Record<string,Primitive>).batch===true?'batch':(row.__dimensions as Record<string,Primitive>).batch===false?'standard':null,
   description:typeof row.__line_item==='string'?row.__line_item:'OpenAI aggregated Costs API line',
   dimensions:row.__dimensions as Record<string,Primitive>,
  }))
