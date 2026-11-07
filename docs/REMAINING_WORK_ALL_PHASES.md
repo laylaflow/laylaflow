@@ -212,3 +212,12 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - Changed files: `src/services/ai-budget.ts` and `src/__tests__/45-ai-cost-accounting.test.ts`.
 - Commits: `7664ce1` (service), `979412e` (regression test).
 - Verification: code and tests committed; tests were not executed in this continuation. This is usage-integrity validation only; it does not establish actual provider invoice reconciliation.
+
+
+### Phase 1 — Invoice reconciliation response consistency and CSV regression fidelity
+
+- [x] Fixed the invoice-import POST handler to refresh the same request-level reconciliation RPC used by GET, instead of calling the legacy period-only summary. This keeps import response metadata aligned with the UI's matched/unallocated request attribution view.
+- [x] Added a regression assertion that the POST handler uses request-level reconciliation.
+- [x] Corrected the request-ID control-character CSV fixture to contain an actual newline at runtime; the previous fixture encoded a literal backslash-plus-n and did not exercise the parser's control-character rejection.
+- Commits: `e12f207` (route), `0b2733c` (fixture), `491137d` (route regression).
+- Verification: tests authored; not executed here. Real sanitized provider-native exports are still required to prove invoice mapping and totals.
