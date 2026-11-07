@@ -100,6 +100,8 @@ export interface AiUsageDetails {
   cacheReadInputTokens?: number | null
   cacheWrite5mInputTokens?: number | null
   cacheWrite1hInputTokens?: number | null
+  cacheWrite30mInputTokens?: number | null
+  cacheWrite12hInputTokens?: number | null
   embeddingModel?: string | null
   usageReported?: boolean
   providerRequestIds?: string[]
@@ -128,6 +130,8 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
   const cacheReadInputTokens = readNonNegativeInteger(usage.cacheReadInputTokens, usage.cache_read_input_tokens, promptDetails.cached_tokens)
   const cacheWrite5mInputTokens = readNonNegativeInteger(usage.cacheWrite5mInputTokens, cacheCreation.ephemeral_5m_input_tokens)
   const cacheWrite1hInputTokens = readNonNegativeInteger(usage.cacheWrite1hInputTokens, cacheCreation.ephemeral_1h_input_tokens)
+  const cacheWrite30mInputTokens = readNonNegativeInteger(usage.cacheWrite30mInputTokens, usage.cache_write_30m_input_tokens)
+  const cacheWrite12hInputTokens = readNonNegativeInteger(usage.cacheWrite12hInputTokens, usage.cache_write_12h_input_tokens)
   const cacheWriteAggregate = readNonNegativeInteger(usage.cache_creation_input_tokens)
   // Anthropic's aggregate cache-write count is insufficient to price safely if
   // the provider omits the cache lifetime breakdown (5m vs 1h).
@@ -139,6 +143,8 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     cacheReadInputTokens,
     cacheWrite5mInputTokens,
     cacheWrite1hInputTokens,
+    cacheWrite30mInputTokens,
+    cacheWrite12hInputTokens,
     embeddingModel: typeof usage.embeddingModel === 'string' ? usage.embeddingModel : undefined,
     usageReported: typeof usage.usageReported === 'boolean' ? usage.usageReported : cacheLifetimeBreakdownComplete ? undefined : false,
     providerRequestIds: Array.isArray(usage.providerRequestIds) ? [...new Set(usage.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id)))].slice(0, 100) : [],
@@ -162,6 +168,8 @@ export async function finalizeAiRunBudget(
   let cacheReadInputTokens: number | null = null
   let cacheWrite5mInputTokens: number | null = null
   let cacheWrite1hInputTokens: number | null = null
+  let cacheWrite30mInputTokens: number | null = null
+  let cacheWrite12hInputTokens: number | null = null
   let embeddingModel: string | null = null
   let costMicrousd: number | null = null
   let costStatus: 'priced' | 'unpriced_model' | 'usage_incomplete' = 'usage_incomplete'
@@ -188,6 +196,8 @@ export async function finalizeAiRunBudget(
     cacheReadInputTokens = readNonNegativeInteger(usage.cacheReadInputTokens) ?? 0
     cacheWrite5mInputTokens = readNonNegativeInteger(usage.cacheWrite5mInputTokens) ?? 0
     cacheWrite1hInputTokens = readNonNegativeInteger(usage.cacheWrite1hInputTokens) ?? 0
+    cacheWrite30mInputTokens = readNonNegativeInteger(usage.cacheWrite30mInputTokens) ?? 0
+    cacheWrite12hInputTokens = readNonNegativeInteger(usage.cacheWrite12hInputTokens) ?? 0
     embeddingModel = usage.embeddingModel || null
     const estimate = estimateAiCostMicrousd({
       provider: typeof attribution.provider === 'string' ? attribution.provider : null,
@@ -197,6 +207,8 @@ export async function finalizeAiRunBudget(
       cacheReadInputTokens,
       cacheWrite5mInputTokens,
       cacheWrite1hInputTokens,
+      cacheWrite30mInputTokens,
+      cacheWrite12hInputTokens,
       embeddingModel,
       embeddingTokens,
     })
@@ -209,7 +221,7 @@ export async function finalizeAiRunBudget(
     const { error: requestIdError } = await supabaseAdmin.from('ai_budget_reservations').update({ provider_request_ids: requestIds }).eq('org_id', orgId).eq('run_id', runId)
     if (requestIdError) throw new Error('Could not persist provider request attribution')
   }
-  const { data, error } = await supabaseAdmin.rpc('finalize_ai_run_cost_v2', {
+  const { data, error } = await supabaseAdmin.rpc('finalize_ai_run_cost_v3', {
     p_org_id: orgId,
     p_run_id: runId,
     p_actual_tokens: tokensToFinalize,
@@ -219,6 +231,8 @@ export async function finalizeAiRunBudget(
     p_cache_read_input_tokens: cacheReadInputTokens,
     p_cache_write_5m_input_tokens: cacheWrite5mInputTokens,
     p_cache_write_1h_input_tokens: cacheWrite1hInputTokens,
+    p_cache_write_30m_input_tokens: cacheWrite30mInputTokens,
+    p_cache_write_12h_input_tokens: cacheWrite12hInputTokens,
     p_embedding_tokens: embeddingTokens,
     p_embedding_model: embeddingModel,
     p_estimated_cost_microusd: costMicrousd,
