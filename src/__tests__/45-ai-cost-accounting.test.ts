@@ -13,12 +13,14 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
   const usage = extractAiUsageDetails({ usage: {
     prompt_tokens: 1000,
     completion_tokens: 1000,
-    cache_write_30m_input_tokens: 100,
-    cache_write_12h_input_tokens: 100,
+    input_cache_write_30m_tokens: 100,
+    input_cache_write_12h_tokens: 100,
+    input_cached_tokens: 50,
     usageReported: true,
   } })
   expect(usage.cacheWrite30mInputTokens).toBe(100)
   expect(usage.cacheWrite12hInputTokens).toBe(100)
+  expect(usage.cacheReadInputTokens).toBe(50)
   const cost = estimateAiCostMicrousd({
     provider: 'openai', model: 'gpt-6-luna', inputTokens: 1000, outputTokens: 1000,
     cacheWrite30mInputTokens: usage.cacheWrite30mInputTokens,
