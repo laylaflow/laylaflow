@@ -47,8 +47,11 @@ declare
   v_lock_key bigint;
 begin
   for v_key,v_value in select key,value from jsonb_each(new.rates) loop
-    if jsonb_typeof(v_value) <> 'number' or (v_value #>> '{}')::numeric < 0 then
-      raise exception 'pricing profile rates must be non-negative JSON numbers';
+    if jsonb_typeof(v_value) <> 'number' or (v_value #>> '{}')::numeric < 0 or (v_value #>> '{}')::numeric > 1000000000 then
+      raise exception 'pricing profile rates must be bounded non-negative JSON numbers';
+    end if;
+    if v_key='longContextThreshold' and (v_value #>> '{}')::numeric <> trunc((v_value #>> '{}')::numeric) then
+      raise exception 'longContextThreshold must be an integer';
     end if;
   end loop;
   v_lock_key := hashtextextended(
