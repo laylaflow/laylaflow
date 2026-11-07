@@ -47,6 +47,17 @@ begin
 
   v_rejected := false;
   begin
+    insert into public.ai_pricing_profiles(
+      org_id,profile_id,profile_version,provider,model,effective_from,rates
+    ) values(v_org,'invalid-rate','v1','openai','gpt-4o-mini','2026-02-01T00:00:00Z','{"inputUsdPerMillion":-0.01}'::jsonb);
+  exception when others then
+    if sqlerrm not like '%bounded non-negative%' then raise; end if;
+    v_rejected := true;
+  end;
+  if not v_rejected then raise exception 'negative pricing rate was accepted'; end if;
+
+  v_rejected := false;
+  begin
     update public.ai_pricing_profiles set rates='{"inputUsdPerMillion":0.01}'::jsonb
     where org_id=v_org and profile_id='enterprise' and profile_version='v1';
   exception when others then
