@@ -96,9 +96,9 @@ export function mapOpenAiCostExportRows(rows: JsonRecord[], invoiceId: string, p
 /** Maps Anthropic Organization Cost API rows. API amount values are USD cents
  * represented as decimal strings; priority commitment charges are not in this feed.
  */
-export function mapAnthropicCostReportRows(rows: JsonRecord[], invoiceId: string, periodStart: string, periodEnd: string): ProviderExportMappingResult {
- const start=iso(periodStart), end=iso(periodEnd)
- if (!invoiceId.trim() || !start || !end || end<=start) return {lines:[],errors:['A valid invoice ID and service period are required']}
+export function mapAnthropicCostReportRows(rows: JsonRecord[], invoiceId: string, periodStart: string, periodEnd: string, dataRefreshedAt?: string | null): ProviderExportMappingResult {
+ const start=iso(periodStart), end=iso(periodEnd), refreshed= dataRefreshedAt ? iso(dataRefreshedAt) : null
+ if (!invoiceId.trim() || !start || !end || end<=start || (dataRefreshedAt && !refreshed)) return {lines:[],errors:['A valid invoice ID, service period and optional data refresh timestamp are required']}
  if (!rows.length || rows.length>5000) return {lines:[],errors:['Anthropic cost report must contain 1–5000 rows']}
  const lines:AiInvoiceLine[]=[]; const errors:string[]=[]
  rows.forEach((row,index)=>{
@@ -108,7 +108,7 @@ export function mapAnthropicCostReportRows(rows: JsonRecord[], invoiceId: string
   const currency=cost.currency??'USD'
   const group=(row.group && typeof row.group==='object'?row.group:{}) as JsonRecord
   if(currency!=='USD' || amount===null || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid Anthropic USD cost amount or out-of-period time bucket`);return}
-  const dimensions=safeDimensions({model:group.model??null,inference_geo:group.inference_geo??null,workspace_id:group.workspace_id??null,cost_type:group.cost_type??null,token_type:group.token_type??null,service_tier:group.service_tier??null,speed:group.speed??null,context_window:group.context_window??null,product:group.product??null,api_key_id:group.api_key_id??null,actor_type:group.actor_type??null,list_amount_microusd:amountMicrousd(cost.list_amount,100)===null?null:String(amountMicrousd(cost.list_amount,100)),amount_basis:'net_after_discounts_before_credits',discount_included:true,credits_included:false,currency:cost.currency??'USD'})
+  const dimensions=safeDimensions({model:group.model??null,inference_geo:group.inference_geo??null,workspace_id:group.workspace_id??null,cost_type:group.cost_type??null,token_type:group.token_type??null,service_tier:group.service_tier??null,speed:group.speed??null,context_window:group.context_window??null,product:group.product??null,api_key_id:group.api_key_id??null,actor_type:group.actor_type??null,list_amount_microusd:amountMicrousd(cost.list_amount,100)===null?null:String(amountMicrousd(cost.list_amount,100)),amount_basis:'net_after_discounts_before_credits',discount_included:true,credits_included:false,data_refreshed_at:refreshed,currency:cost.currency??'USD'})
   const category = group.cost_type==='web_search' || group.cost_type==='code_execution' || group.cost_type==='session_usage' ? 'fee' : 'usage'
   lines.push(line({provider:'anthropic',invoiceId,id:stableId('anthropic_cost',index,dimensions),start:bucketStart,end:bucketEnd,amount,model:typeof group.model==='string'?group.model:null,usageType:typeof group.token_type==='string'?group.token_type:typeof group.cost_type==='string'?group.cost_type:'cost',region:typeof group.inference_geo==='string'?group.inference_geo:null,tier:typeof group.service_tier==='string'?group.service_tier:null,description:'Anthropic aggregated organization cost',dimensions,category}))
  })
