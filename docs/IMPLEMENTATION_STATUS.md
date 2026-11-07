@@ -249,3 +249,9 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** Settings page for the MCP registry, tool grants and approval queue (owner/admin only), registered as the `mcp-servers` page. No backend change.
 - **Verification (local):** typecheck clean, lint 0 errors, 7 new tests, rendered-browser run with a mocked API (17 checks pass). Not run against the real backend; not checked at phone width. CI is not running (GitHub billing).
+
+### Phase 1 follow-up — invoice SQL regression fidelity (2026-11-07)
+
+- Corrected invoice identity SQL fixtures to generate real newline/tab characters with PostgreSQL `chr(10)` and `chr(9)`; added a request-ID control-character regression.
+- This fixes a test-quality defect: the prior doubled-backslash E-string fixtures represented literal backslash sequences and did not exercise the database validator's control-character branch.
+- Commit: `51c1dd1`. The disposable SQL test has not been executed in this session; Phase 1 remains open.
