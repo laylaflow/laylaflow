@@ -233,7 +233,7 @@ export async function finalizeAiRunBudget(
     cacheWrite30mInputTokens = readNonNegativeInteger(usage.cacheWrite30mInputTokens) ?? 0
     cacheWrite12hInputTokens = readNonNegativeInteger(usage.cacheWrite12hInputTokens) ?? 0
     embeddingModel = usage.embeddingModel || null
-    const provider = typeof attribution.provider === 'string' ? attribution.provider : null
+    const provider = typeof attribution.provider === 'string' ? attribution.provider.trim().toLowerCase() : null
     const model = typeof attribution.model === 'string' ? attribution.model : null
     let pricingProfile: AiPricingProfile | null = null
     let scopedRateMissing = false
