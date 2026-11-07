@@ -58,6 +58,7 @@ export type NodeType =
   | 'mapper'
   | 'human_approval'
   | 'custom_connector'
+  | 'mcp_tool'
 
 export interface WorkflowEdge {
   id: string

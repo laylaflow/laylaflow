@@ -993,7 +993,7 @@ if (!propertyPanelV49.includes('fieldsByEditor[config.editor]')) throw new Error
 if (propertyPanelV49.includes('fieldsByType[selectedNode.type]')) throw new Error('Legacy per-node property editor mapping remains')
 const catalogV49 = nodeConfigV49.split('/**\n * Runtime support')[0]
 const nodesV49 = [...catalogV49.matchAll(/type: '([^']+)'[^\n]*editor: '([^']+)'/g)]
-if (nodesV49.length !== 26) throw new Error(`Expected editor metadata for all 26 catalog nodes, found ${nodesV49.length}`)
+if (nodesV49.length !== 27) throw new Error(`Expected editor metadata for all 27 catalog nodes, found ${nodesV49.length}`)
 if (!nodeContractTestV49.includes('requires every catalogued node to declare a property editor')) throw new Error('Missing canonical property editor contract regression test')
 console.log(`Shared node-definition/editor contract passed (${nodesV49.length} nodes)`)
 

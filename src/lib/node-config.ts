@@ -43,6 +43,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         type: 'custom_connector', editor: 'advanced', label: 'Custom Connector', description: 'Call an organization-owned REST connector', icon: 'Puzzle', color: '#6366f1',
         defaultData: { label: 'Custom Connector', connectorId: '', operation: '', credentialId: '', input: {} }, inputs: ['connectorId', 'operation', 'input'], outputs: ['data', 'status'],
       },
+      {
+        type: 'mcp_tool', editor: 'advanced', label: 'MCP Tool', description: 'Call an enabled tool on a registered MCP server. Tools that can change data need a Human Approval step directly before this node', icon: 'Plug', color: '#10b981',
+        defaultData: { label: 'MCP Tool', serverId: '', operation: '', arguments: {} }, inputs: ['serverId', 'operation', 'arguments'], outputs: ['text', 'truncated'],
+      },
     ],
   },
   {
@@ -150,6 +154,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   gmail_send: 'executor',
   slack_message: 'executor',
   custom_connector: 'executor',
+  mcp_tool: 'executor',
   ai_agent: 'executor',
   openai_completion: 'executor',
   rag_query: 'executor',

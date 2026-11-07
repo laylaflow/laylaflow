@@ -15,6 +15,7 @@ import {
   Timer,
   Merge,
   Hourglass,
+  Plug,
   Webhook,
   Clock,
   Play,
@@ -59,6 +60,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?:
   Code,
   Braces,
   Hourglass,
+  Plug,
   Variable: Puzzle,
 }
 
@@ -93,6 +95,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'mapper': return 'Wand2'
     case 'human_approval': return 'Hourglass'
     case 'custom_connector': return 'Puzzle'
+    case 'mcp_tool': return 'Plug'
     case 'sub_workflow': return 'Puzzle'
     case 'delay': return 'Hourglass'
     default: return iconHint || 'Puzzle'
@@ -170,6 +173,7 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     case 'mapper': return String(data.mapping || 'Field mapping')
     case 'human_approval': return String(data.approvers || 'Human approval')
     case 'custom_connector': return String(data.operation || data.connectorKey || 'Custom connector')
+    case 'mcp_tool': return String(data.operation || 'MCP tool')
     case 'sub_workflow': return String(data.workflowId || 'Select workflow')
     case 'merge': {
       const mode = (data.mode as string) || 'append'
@@ -349,6 +353,7 @@ const FormulaNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="
 const MapperNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mapper" />)
 const HumanApprovalNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="human_approval" />)
 const CustomConnectorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="custom_connector" />)
+const McpToolNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mcp_tool" />)
 const SubWorkflowNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="sub_workflow" />)
 const WebhookTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="webhook_trigger" />)
 const ManualTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="manual_trigger" />)
@@ -386,4 +391,5 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   mapper: MapperNode,
   human_approval: HumanApprovalNode,
   custom_connector: CustomConnectorNode,
+  mcp_tool: McpToolNode,
 }

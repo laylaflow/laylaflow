@@ -11,7 +11,7 @@ import crypto from 'node:crypto'
 import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 
 const MAX_DESCRIPTION_CHARS = 12_000
-const EXECUTABLE_NODE_TYPES = new Set([...listNodeExecutors().map(executor => executor.type).filter(type => type !== 'merge' && type !== 'transform'), 'manual_trigger', 'human_approval', 'sub_workflow'])
+const EXECUTABLE_NODE_TYPES = new Set([...listNodeExecutors().map(executor => executor.type).filter(type => type !== 'merge' && type !== 'transform' && type !== 'mcp_tool'), 'manual_trigger', 'human_approval', 'sub_workflow'])
 const SIDE_EFFECT_TYPES = new Set(['http_request', 'gmail_send', 'slack_message', 'custom_connector'])
 
 const SYSTEM_PROMPT = `You are FlowPilot's workflow designer. Return only a JSON object matching this exact shape:

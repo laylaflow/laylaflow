@@ -41,6 +41,8 @@ export interface McpServerTarget {
 export interface McpClientDeps {
   fetchImpl?: McpFetch
   timeoutMs?: number
+  /** Cancels the call (for example when a workflow execution is aborted). */
+  signal?: AbortSignal
 }
 
 export interface RemoteMcpTool {
@@ -133,7 +135,9 @@ class McpConnection {
     try {
       response = await fetchImpl(this.target.url, {
         method: 'POST', headers, body: JSON.stringify(body),
-        signal: AbortSignal.timeout(this.deps.timeoutMs ?? MCP_CLIENT_TIMEOUT_MS),
+        signal: this.deps.signal
+          ? AbortSignal.any([AbortSignal.timeout(this.deps.timeoutMs ?? MCP_CLIENT_TIMEOUT_MS), this.deps.signal])
+          : AbortSignal.timeout(this.deps.timeoutMs ?? MCP_CLIENT_TIMEOUT_MS),
       })
     } catch (error) {
       const name = error instanceof Error ? error.name : ''

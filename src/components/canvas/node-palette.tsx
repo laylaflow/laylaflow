@@ -27,6 +27,7 @@ import {
   Timer,
   Merge,
   Hourglass,
+  Plug,
   Webhook,
   Clock,
   Play,
@@ -66,6 +67,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?:
   Code,
   Braces,
   Hourglass,
+  Plug,
   Variable: Puzzle,
 }
 

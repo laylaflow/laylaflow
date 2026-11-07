@@ -120,6 +120,7 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   mapper: 'Data Mapper',
   human_approval: 'Human Approval',
   custom_connector: 'Custom Connector',
+  mcp_tool: 'MCP Tool',
 }
 
 // ---- Helpers ----

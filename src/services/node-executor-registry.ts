@@ -13,6 +13,7 @@ import { reserveAiRunBudget, finalizeAiRunBudget, extractAiUsageDetails } from '
 import { defaultAiModelId, normalizeAiModelId, WORKFLOW_AI_PROVIDERS } from './ai-models'
 
 import { readBoundedData, readBoundedJson } from '@/services/http-utils'
+import { mcpToolExecutor } from './mcp-workflow-node'
 export interface NodeExecutor {
   type: string
   execute(input: NodeExecutorInput): Promise<NodeExecutorOutput>
@@ -1254,6 +1255,7 @@ const builtInExecutors: NodeExecutor[] = [
   formulaExecutor,
   mapperExecutor,
   customConnectorExecutor,
+  mcpToolExecutor,
 ]
 
 for (const executor of builtInExecutors) {

@@ -122,8 +122,22 @@ Settings sidebar, "MCP Servers" (owners and admins only). It covers the whole re
 - **Code:** `src/components/settings/mcp-servers-page.tsx`, pure helpers in `src/lib/mcp-tool-rows.ts`, tests `src/__tests__/84-mcp-servers-page.test.ts`.
 - **Verified in a rendered browser** (Playwright Chromium, dev server, API mocked with `page.route`, 17 checks): empty state, add form validation, discovery, grant requests sent for enable / read-only / disable, a script tag in a tool description is not executed, approval confirmation, and the result dialog. **Not verified:** against the real backend, on a phone-width screen, or with keyboard-only use. The browser script is not in the repo.
 
+## Using MCP tools in workflows (slice 8)
+
+A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool on a registered server. Node data: `serverId`, `operation` (the tool name, so the approval screen shows it), `arguments` (JSON object, templates allowed, max 100 KB). Pick the server and an enabled tool in the node's side panel.
+
+- **Read-only tools** (classified by an owner/admin) run directly.
+- **Tools that can change data** run only when a **Human Approval step directly before the node was approved for this same run**. The existing approval step is what pauses the run; rejection ends the run as it already does. The node checks the `human_approvals` table (same organization, same execution, status approved, node id among its direct predecessors). It does not trust node output, which another node could fake. Without an approved step the node fails with `MCP_APPROVAL_REQUIRED` and sends nothing.
+- Every run re-checks that the server belongs to the run's organization and is active, and that the tool is still enabled for the server's current URL.
+- **Never retried automatically** (existing retry rules only retry plain HTTP reads, and a completed `mcp_tool` blocks whole-workflow retry). If a call to a data-changing tool fails after it may have reached the server, the node fails with `PROVIDER_OUTCOME_UNKNOWN` so it is handled by the existing reconcile flow. A rejected credential is a definite failure (`MCP_AUTH_FAILED`).
+- Cancelling the run cancels the in-flight call. 60 MCP tool calls per minute per organization from workflows.
+- **Output** is `{ serverId, toolName, text, truncated, untrusted: true }`. The text comes from a remote server. Do not feed it straight into an AI step or another action without checking it.
+- The AI workflow generator never produces this node.
+- **Known limits:** the approver sees the node label and tool name, not the final arguments (they can be built from earlier steps at run time). Approval here is per workflow run through the existing step, not through the request queue above. Nothing was run against a real MCP server or the real database in this slice; the canvas panel was type-checked and linted but not opened in a browser.
+- **Code:** `src/services/mcp-workflow-node.ts`, registered in `node-executor-registry.ts`; tests `src/__tests__/85-mcp-workflow-node.test.ts`.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- Use of remote tools inside workflows and agents, and notifying reviewers of pending requests.
+- Use of remote tools inside AI agents, showing final arguments to workflow approvers, and notifying reviewers of pending requests.

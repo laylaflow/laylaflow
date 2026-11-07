@@ -300,3 +300,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Commits: `c95bd5d`, `574a4ca`, `51554fd`, `9156d23`, `99d05e8`, `fa8b350`. Tests authored but not executed.
 
 - Follow-up test-fixture correction: the source-level request-ID regex assertion now uses the correctly escaped TypeScript string literal (`6e6cb37`).
+
+### Job 11: MCP Tool workflow node, slice 8 (2026-11-07)
+
+- **Added:** `mcp_tool` node executor, registered in types, validation, node catalog, DAG validator, canvas and property panel. Read-only tools run; data-changing tools need an approved Human Approval step directly upstream, verified in `human_approvals`. No engine change: existing retry and replay rules already treat unknown node types as unsafe.
+- **Verification (local):** typecheck clean, lint 0 errors, 12 new tests (fake dependencies). Not run against a real MCP server or database; canvas panel not opened in a browser. CI is not running (GitHub billing).

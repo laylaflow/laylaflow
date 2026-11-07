@@ -787,6 +787,8 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const [customConnectors, setCustomConnectors] = useState<Array<{ id: string; name: string; status: string; auth_type: string; operations: Array<{ key: string; name: string; method: string; path: string }> }>>([])
   const [connectorsLoading, setConnectorsLoading] = useState(false)
+  const [mcpServers, setMcpServers] = useState<Array<{ id: string; name: string; status: string }>>([])
+  const [mcpGrants, setMcpGrants] = useState<Array<{ tool_name: string; enabled: boolean; read_only: boolean }>>([])
   const update = useCallback((patch: Record<string, unknown>) => updateNodeData(nodeId, patch), [nodeId, updateNodeData])
   const childWorkflows = workflows.filter(workflow => workflow.projectId === selectedProjectId && workflow.id !== selectedWorkflowId && workflow.isActive && workflow.isValid)
 
@@ -801,6 +803,26 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
       .finally(() => { if (active) setConnectorsLoading(false) })
     return () => { active = false }
   }, [data.__nodeType])
+
+  useEffect(() => {
+    if (data.__nodeType !== 'mcp_tool') return
+    let active = true
+    api.get<Array<{ id: string; name: string; status: string }>>('/api/v1/mcp-servers')
+      .then(response => { if (active && response.success && Array.isArray(response.data)) setMcpServers(response.data.filter(server => server.status === 'active')) })
+      .catch(() => { if (active) setMcpServers([]) })
+    return () => { active = false }
+  }, [data.__nodeType])
+
+  const mcpServerId = String(data.serverId || '')
+  useEffect(() => {
+    if (data.__nodeType !== 'mcp_tool' || !mcpServerId) return
+    let active = true
+    api.get<{ grants: Array<{ tool_name: string; enabled: boolean; read_only: boolean }> }>(`/api/v1/mcp-servers/${encodeURIComponent(mcpServerId)}/tool-grants`)
+      .then(response => { if (active) setMcpGrants(response.success && response.data ? response.data.grants.filter(grant => grant.enabled) : []) })
+      .catch(() => { if (active) setMcpGrants([]) })
+    return () => { active = false }
+  }, [data.__nodeType, mcpServerId])
+  const selectedMcpGrant = mcpGrants.find(grant => grant.tool_name === String(data.operation || ''))
 
   const publishedConnectors = customConnectors.filter(connector => connector.status === 'published')
   const selectedConnector = publishedConnectors.find(connector => connector.id === String(data.connectorId || ''))
@@ -819,6 +841,12 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
       <FieldWrapper><Label className="text-xs text-slate-500">Operation</Label><Select value={String(data.operation || 'none')} onValueChange={value=>update({operation:value==='none'?'':value})} disabled={!selectedConnector}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select operation"/></SelectTrigger><SelectContent><SelectItem value="none">Select operation</SelectItem>{connectorOperations.map(operation=><SelectItem key={operation.key} value={operation.key}>{operation.name} · {operation.method}</SelectItem>)}</SelectContent></Select></FieldWrapper>
       {selectedConnector && selectedConnector.auth_type !== 'none' && <CredentialSelect nodeId={nodeId} data={data} label="Connector credential" authTypes={[selectedConnector.auth_type]} />}
       <FieldWrapper><Label className="text-xs text-slate-500">Input JSON</Label><Textarea value={typeof data.input==='string'?data.input:JSON.stringify(data.input||{},null,2)} onChange={e=>{try{update({input:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/></FieldWrapper>
+    </>}
+    {data.__nodeType==='mcp_tool' && <>
+      <FieldWrapper><Label className="text-xs text-slate-500">MCP server</Label><Select value={mcpServerId || 'none'} onValueChange={value=>{ setMcpGrants([]); update({serverId:value==='none'?'':value,operation:''}) }}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select server"/></SelectTrigger><SelectContent><SelectItem value="none">Select server</SelectItem>{mcpServers.map(server=><SelectItem key={server.id} value={server.id}>{server.name}</SelectItem>)}</SelectContent></Select>{mcpServers.length===0&&<p className="text-[10px] text-slate-400">No active MCP servers. An owner or admin can add one under MCP Servers.</p>}</FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Tool</Label><Select value={String(data.operation || 'none')} onValueChange={value=>update({operation:value==='none'?'':value})} disabled={!mcpServerId}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select tool"/></SelectTrigger><SelectContent><SelectItem value="none">Select tool</SelectItem>{mcpGrants.map(grant=><SelectItem key={grant.tool_name} value={grant.tool_name}>{grant.tool_name}{grant.read_only?' · read-only':' · needs approval'}</SelectItem>)}</SelectContent></Select>{mcpServerId&&mcpGrants.length===0&&<p className="text-[10px] text-slate-400">No tools are enabled for this server. Enable tools under MCP Servers.</p>}</FieldWrapper>
+      {selectedMcpGrant && !selectedMcpGrant.read_only && <p className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">This tool can change data. Put a Human Approval step directly before this node. Without an approved step the node fails and sends nothing.</p>}
+      <FieldWrapper><Label className="text-xs text-slate-500">Arguments JSON</Label><Textarea value={typeof data.arguments==='string'?data.arguments:JSON.stringify(data.arguments||{},null,2)} onChange={e=>{try{update({arguments:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/><p className="text-[10px] text-slate-400">Reviewers see the tool name, not these arguments. Output from this node is untrusted text from a remote server.</p></FieldWrapper>
     </>}
     {data.__nodeType==='human_approval' && <><FieldWrapper><Label className="text-xs text-slate-500">Approval message</Label><Textarea value={String(data.message||'')} onChange={e=>update({message:e.target.value})} className="text-xs min-h-[80px]"/></FieldWrapper><FieldWrapper><Label className="text-xs text-slate-500">Expires in minutes</Label><Input type="number" min={5} max={10080} value={Number(data.expiresInMinutes||1440)} onChange={e=>update({expiresInMinutes:Number(e.target.value)||1440})} className="h-8 text-xs"/></FieldWrapper></>}
   </>
