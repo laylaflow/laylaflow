@@ -449,3 +449,14 @@ test('agent provider responses retain pricing dimensions through ReAct aggregati
   expect(audit).toContain('pricingRegion: params.pricingRegion')
   expect(route).toContain('pricingRateType: result.totalTokens.pricingRateType')
 })
+
+
+test('RAG embedding and completion pricing scopes must agree before settlement', () => {
+  const rag = fs.readFileSync(path.join(root, 'src/services/rag-service.ts'), 'utf8')
+  const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+  expect(rag).toContain('pricingRegion:pricingRegion ?? null')
+  expect(rag).toContain('pricingTier:pricingTier ?? null')
+  expect(orchestrator).toContain('embeddingPricingScopeMatches')
+  expect(orchestrator).toContain('embedding.usageTokens !== null')
+  expect(orchestrator).toContain('usageReported: response.usage.usageReported && embedding.usageTokens !== null && embeddingPricingScopeMatches')
+})
