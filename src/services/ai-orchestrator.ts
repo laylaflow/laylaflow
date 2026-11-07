@@ -573,7 +573,7 @@ export async function runRAGPipeline(params: {
   return {
     answer: response.content,
     sources,
-    totalTokens: { ...response.usage, usageReported: response.usage.usageReported && embeddingPricingScopeMatches, providerRequestIds: [...new Set([...embedding.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100), embeddingTokens: embedding.usageTokens, embeddingModel },
+    totalTokens: { ...response.usage, usageReported: response.usage.usageReported && embedding.usageTokens !== null && embeddingPricingScopeMatches, providerRequestIds: [...new Set([...embedding.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100), embeddingTokens: embedding.usageTokens, embeddingModel },
     durationMs: Date.now() - start,
   }
 }
