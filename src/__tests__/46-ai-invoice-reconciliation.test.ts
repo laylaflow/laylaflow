@@ -389,3 +389,15 @@ test('maps OpenAI native Costs API daily buckets, USD amounts and billing dimens
   expect(mapped.lines[0]).toMatchObject({provider:'openai',amount_microusd:1234567,request_id:null})
   expect(mapped.lines[0].dimensions).toMatchObject({line_item:'gpt-4o-mini, input tokens',project_id:'proj_abc',api_source:'agents_api',api_key_id:'key_1'})
 })
+
+
+test('AI governance UI exposes native provider imports and organization pricing profiles', () => {
+  const page = fs.readFileSync(path.join(root, 'src/components/settings/ai-governance-page.tsx'), 'utf8')
+  expect(page).toContain('Organization pricing profiles')
+  expect(page).toContain('Add pricing version')
+  expect(page).toContain('openai_cost_csv')
+  expect(page).toContain('openai_cost_json')
+  expect(page).toContain('anthropic_cost_json')
+  expect(page).toContain('expectedExportTotalUsd')
+  expect(page).toContain('service period end (exclusive)')
+})
