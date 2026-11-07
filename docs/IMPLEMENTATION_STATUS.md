@@ -276,3 +276,10 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - Replaced floating-point cache category addition with `BigInt` comparison; added a `Number.MAX_SAFE_INTEGER` regression to ensure aggregate cache counts cannot exceed reported prompt tokens through numeric rounding.
 - Commits: `fda81af`, `3db1079`. Authored test not yet executed.
+
+
+### Latest Phase 1 work — 2026-11-07 (continued)
+
+- Fixed Anthropic cache-write lifetime total validation to use exact `BigInt` addition rather than potentially lossy JavaScript `Number` arithmetic.
+- Added regression coverage through `extractAiUsageDetails` for complete and mismatched provider lifetime totals.
+- Commits: `7664ce1` and `979412e`. Tests are authored but not executed in this continuation.
