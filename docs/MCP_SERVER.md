@@ -94,7 +94,7 @@ Rules:
 
 Default deny. A remote tool can run only when an owner or admin has enabled it. Read-only tools run immediately; every other enabled tool is queued for approval (slice 6, below).
 
-- `GET /api/v1/mcp-servers/:id/tool-grants` lists grants (any member). `PUT` (owner/admin) enables, disables or reclassifies one tool: `{ toolName, enabled, readOnly }`. Max 100 grants per server. Nothing is enabled by default.
+- `GET /api/v1/mcp-servers/:id/tool-grants` lists grants (any member). `PUT` (owner/admin) enables, disables or reclassifies one tool: `{ toolName, enabled, readOnly, agentMayPropose? }`. Max 100 grants per server. Nothing is enabled by default.
 - `POST /api/v1/mcp-servers/:id/call` (owner/admin session, 30 per minute per user, never reachable with API tokens) runs `{ toolName, arguments }` (arguments up to 100 KB). The grant check (`decideRemoteToolCall`) runs before the credential is decrypted or any network call is made.
 - **Read-only is the admin's classification.** The remote server's own `readOnlyHint` is never used to decide anything.
 - **Tools that can change data** are not called. The call is queued as a request instead (see below).
@@ -142,7 +142,7 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 
 `POST /api/v1/ai/agent/run` accepts `mcpServerIds` (1 to 5 registered server ids). Owner/admin only, like project credentials. It can be combined with `projectId`/`credentialIds`.
 
-- **Only read-only tools.** The model is offered only tools an owner/admin enabled **and** classified read-only for the server's current URL. No data-changing MCP tool is ever given to a model, matching how the built-in agent tools work. At most 20 MCP tools per run.
+- **Run vs propose.** Tools an owner/admin enabled **and** classified read-only (for the server's current URL) run directly. A data-changing MCP tool is never run by an agent. At most 20 MCP tools per run.
 - **Nothing the remote server wrote reaches the model as instructions.** Tool descriptions are replaced by one fixed sentence. The input schema is rebuilt from structural keys only (type, properties, required, items, enum, numeric limits): descriptions, titles, examples and odd property names are dropped, depth and enum sizes are bounded. Tool names are prefixed `mcp_<server hash>_`.
 - **Results are untrusted data:** returned as `{ source: "mcp", untrusted: true, notice, text }`, secret-looking keys redacted, 32 KiB cap. A tool error is reported to the model only as "The MCP tool reported an error".
 - **Every call is re-checked** right before it is sent: server active in the organization, tool still enabled and read-only, URL unchanged. It is rate limited (60 per minute per organization), a durable audit row (`agent_tool_actions`, integration `mcp`) is written first and if that fails nothing is sent, and cancelling the run cancels the request.
@@ -151,8 +151,17 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - **Limits:** Remote text cannot be fully prevented from carrying instructions in results; the controls above reduce, not remove, that risk, which is why only read-only tools are allowed. Not run against a real MCP server or a real model.
 - **Code:** `src/services/agent-mcp-tools.ts`, route wiring in the agent run route, tests `src/__tests__/86-agent-mcp-tools.test.ts`.
 
+### Agent proposals for data-changing tools (client slice 12)
+
+- **Opt-in per tool.** A data-changing tool (enabled, not read-only) has a separate admin switch, "Let AI agents propose it (a person still approves)", off by default. It cannot be on for a read-only tool (database constraint), and saving a tool without the flag turns it off. Enabling a tool for manual or workflow use never exposes it to agents.
+- **Propose, never run.** For an opted-in tool the model gets a `mcp_propose_*` tool. Calling it only inserts a pending row in the existing approval queue with the exact arguments (hash frozen) and returns `proposed: true, executed: false`. The code path never contacts the remote server, and the tool text tells the model nothing has happened until a person approves.
+- **Re-checked at call time:** server active, same URL, grant still enabled, still data-changing, opt-in still on. Rate limited and audited first, like read-only calls. A failure returns a generic message.
+- **Caps in the database** (migration 0067): at most 10 agent proposals pending per organization and 3 per agent run, serialised per organization with an advisory lock so concurrent runs cannot overshoot. Rejected, expired or finished requests free capacity. An identical pending request is reused instead of queued twice.
+- **Reviewers see the origin.** Requests carry `proposed_by_agent_run_id` (immutable) and show a "Proposed by AI agent" label in MCP Servers, next to the exact arguments. Approval still runs once through the same checks as any manual request.
+- **Limits:** the person who started the run can approve their own agent's proposal (a separate-reviewer rule is not built). Reviewers are not notified; they must open MCP Servers. Verified with unit tests, deliberate breakage of the safety checks, and an in-memory Postgres run of the migration; not verified against real Supabase, a real MCP server or a real model.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- A way for agents to propose data-changing MCP calls for human review, and notifying reviewers of pending requests.
+- Notifying reviewers of pending requests, and requiring a different reviewer than the person who started the agent run.

@@ -88,6 +88,28 @@ describe('agent playground MCP picker', () => {
     expect(AGENT_MCP_PICKER_MAX).toBe(5)
   })
 
+  test('data-changing tools count only when an admin opted in to agent proposals', () => {
+    expect(countAgentReadyTools([
+      { tool_name: 'w1', enabled: true, read_only: false, agent_may_propose: true },
+      { tool_name: 'w2', enabled: true, read_only: false },
+      { tool_name: 'w3', enabled: true, read_only: false, agent_may_propose: false },
+      { tool_name: 'w4', enabled: false, read_only: false, agent_may_propose: true },
+    ])).toBe(1)
+    const rows = mergeToolRows([], [
+      { tool_name: 'on', enabled: true, read_only: false, agent_may_propose: true },
+      { tool_name: 'off', enabled: false, read_only: false, agent_may_propose: true },
+      { tool_name: 'ro', enabled: true, read_only: true, agent_may_propose: true },
+    ])
+    expect(Object.fromEntries(rows.map((r) => [r.name, r.agentMayPropose]))).toEqual({ off: false, on: true, ro: false })
+  })
+
+  test('the settings page has the opt-in switch and labels agent proposals for reviewers', () => {
+    const page = read('src/components/settings/mcp-servers-page.tsx')
+    expect(page).toContain('Let AI agents propose it (a person still approves)')
+    expect(page).toContain('Proposed by AI agent')
+    expect(page).toContain('agentMayPropose: enabled && !readOnly && agentMayPropose')
+  })
+
   test('the picker is admin-only, capped, and only sends selected servers', () => {
     const page = read('src/components/agents/agent-playground-page.tsx')
     expect(page).toContain("const isAdmin = user?.role === 'owner' || user?.role === 'admin'")

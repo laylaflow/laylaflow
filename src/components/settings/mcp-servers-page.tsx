@@ -21,7 +21,7 @@ interface McpServer {
 }
 interface CallRequest {
   id: string; tool_name: string; arguments: unknown; status: string; requested_by: string | null
-  outcome_summary: string | null; expires_at: string; created_at: string
+  outcome_summary: string | null; expires_at: string; created_at: string; proposed_by_agent_run_id?: string | null
 }
 interface DecisionResult { id: string; status: string; text?: string; isError?: boolean; truncated?: boolean }
 
@@ -195,10 +195,10 @@ function ServerDetail({ server, busy, onToggle, onDelete }: { server: McpServer;
     finally { setDiscovering(false) }
   }
 
-  const saveGrant = async (toolName: string, enabled: boolean, readOnly: boolean) => {
+  const saveGrant = async (toolName: string, enabled: boolean, readOnly: boolean, agentMayPropose = false) => {
     setSavingTool(toolName)
     try {
-      const response = await api.put(`${base}/tool-grants`, { toolName, enabled, readOnly: enabled ? readOnly : false })
+      const response = await api.put(`${base}/tool-grants`, { toolName, enabled, readOnly: enabled ? readOnly : false, agentMayPropose: enabled && !readOnly && agentMayPropose })
       if (!response.success) throw new Error(response.error)
       await loadGrants()
     } catch (error) { toast.error(errorMessage(error, 'Could not save the tool setting')) }
@@ -237,8 +237,9 @@ function ServerDetail({ server, busy, onToggle, onDelete }: { server: McpServer;
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0"><p className="truncate font-mono text-sm font-medium">{row.name}</p>{row.title && <p className="text-xs text-slate-500">{row.title}</p>}</div>
               <div className="flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={row.enabled} disabled={savingTool === row.name} onChange={e => void saveGrant(row.name, e.target.checked, row.readOnly)} />Enabled</label>
+                <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={row.enabled} disabled={savingTool === row.name} onChange={e => void saveGrant(row.name, e.target.checked, row.readOnly, row.agentMayPropose)} />Enabled</label>
                 <label className={`flex items-center gap-1.5 text-xs ${row.enabled ? '' : 'opacity-50'}`}><input type="checkbox" checked={row.readOnly} disabled={!row.enabled || savingTool === row.name} onChange={e => void saveGrant(row.name, true, e.target.checked)} />Run without approval (read-only)</label>
+                {row.enabled && !row.readOnly && <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={row.agentMayPropose} disabled={savingTool === row.name} onChange={e => void saveGrant(row.name, true, false, e.target.checked)} />Let AI agents propose it (a person still approves)</label>}
               </div>
             </div>
             {row.description && <p className="mt-2 whitespace-pre-wrap break-words text-xs text-slate-600">{row.description}</p>}
@@ -246,6 +247,7 @@ function ServerDetail({ server, busy, onToggle, onDelete }: { server: McpServer;
               {row.serverClaimsReadOnly && <Badge variant="outline" className="text-[10px]">Server claims read-only (unverified)</Badge>}
               {!row.discovered && <Badge variant="outline" className="text-[10px]">Not listed by the server anymore</Badge>}
               {row.enabled && !row.readOnly && <Badge variant="secondary" className="text-[10px]">Needs approval</Badge>}
+              {row.enabled && !row.readOnly && row.agentMayPropose && <Badge variant="outline" className="text-[10px]">Agents can propose</Badge>}
             </div>
           </div>)}
       </CardContent></Card>
@@ -255,7 +257,7 @@ function ServerDetail({ server, busy, onToggle, onDelete }: { server: McpServer;
         {requests.length === 0 ? <p className="py-4 text-center text-sm text-slate-500">No requests yet.</p> : requests.map(request => {
           const preview = previewArguments(request.arguments)
           return <div key={request.id} className="rounded-lg border p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-mono text-sm font-medium">{request.tool_name}</p><Badge variant={request.status === 'pending' ? 'default' : 'outline'}>{request.status}</Badge></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><p className="font-mono text-sm font-medium">{request.tool_name}</p>{request.proposed_by_agent_run_id && <Badge variant="secondary" className="text-[10px]">Proposed by AI agent</Badge>}</div><Badge variant={request.status === 'pending' ? 'default' : 'outline'}>{request.status}</Badge></div>
             <pre className="mt-2 max-h-40 overflow-auto rounded bg-slate-50 p-2 text-xs">{preview.text}{preview.truncated ? '\n… (shortened)' : ''}</pre>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>Requested {new Date(request.created_at).toLocaleString()}</span>{request.outcome_summary && <span>{request.outcome_summary}</span>}</div>
             {request.status === 'pending' && <div className="mt-3 flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => setDecide({ request, decision: 'reject' })}><X className="mr-2 size-3.5" />Reject</Button><Button size="sm" onClick={() => setDecide({ request, decision: 'approve' })}><Check className="mr-2 size-3.5" />Approve and run</Button></div>}

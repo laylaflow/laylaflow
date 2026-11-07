@@ -1,7 +1,7 @@
 import { createHandlers, ok, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 
-const COLUMNS = 'id,server_id,tool_name,arguments,arguments_sha256,requested_by,status,reviewed_by,review_note,reviewed_at,finished_at,outcome_summary,expires_at,created_at'
+const COLUMNS = 'id,server_id,tool_name,arguments,arguments_sha256,requested_by,status,reviewed_by,review_note,reviewed_at,finished_at,outcome_summary,expires_at,created_at,proposed_by_agent_run_id'
 
 /** Owner/admin only: reviewers need the exact arguments, which may contain private data. */
 export const { GET } = createHandlers({

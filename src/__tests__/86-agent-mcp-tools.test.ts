@@ -21,6 +21,8 @@ function setup(over: { server?: McpServerRow | null; granted?: string[]; remote?
     async loadServer(org, id) { log.push(`server:${org}:${id}`); return over.server === undefined ? server() : over.server },
     async loadGrant() { return over.grant === undefined ? { enabled: true, read_only: true, server_url: URL_A } : over.grant },
     async listReadOnlyGrantNames() { return over.granted ?? ['search'] },
+    async listProposeGrantNames() { return [] },
+    async createProposal() { throw new Error('read-only setup must not create proposals') },
     async listTools() { log.push('list'); if (over.listFails) throw new Error('down'); return over.remote ?? [remoteTool('search'), remoteTool('delete_page'), remoteTool('lookup')] },
     async call(target, tool, args) { log.push(`call:${tool}`); return over.callResult ?? { isError: false, text: 'doc text', truncated: false } },
     async readSecret() { return 'sekret' },
@@ -111,7 +113,7 @@ describe('agent MCP tools: every call is re-checked', () => {
     const log: string[] = []
     const build = createAgentMcpToolBuilder({
       async loadServer() { return server() }, async loadGrant() { return currentGrant },
-      async listReadOnlyGrantNames() { return ['search'] }, async listTools() { return [remoteTool('search')] },
+      async listReadOnlyGrantNames() { return ['search'] }, async listProposeGrantNames() { return [] }, async createProposal() { throw new Error('unused') }, async listTools() { return [remoteTool('search')] },
       async call() { log.push('call'); return { isError: false, text: 'ok', truncated: false } }, async readSecret() { return 's' },
       async allowRate() { return true }, async auditStart() { return 'a' }, async auditFinish() {},
     })
@@ -168,8 +170,95 @@ describe('agent run route wiring', () => {
   })
   test('the agent module never imports anything that can write through MCP', () => {
     const src = readFileSync(join(process.cwd(), 'src/services/agent-mcp-tools.ts'), 'utf8')
-    expect(src).not.toContain('mcp_tool_call_requests')
+    // The only thing this module may do with the request queue is INSERT a pending proposal. It must
+    // never claim, approve or update one, and never contact the remote server on the propose path.
+    expect(src).not.toContain('.update({')
+    expect(src).not.toContain('.delete(')
+    expect(src).not.toContain("status: 'running'")
     expect(src).toContain("decision.allow !== true")
     expect(src).toContain('eq(\'read_only\', true)')
+  })
+})
+
+describe('agent MCP proposals for data-changing tools', () => {
+  const WRITE_GRANT: McpToolGrantRow = { enabled: true, read_only: false, server_url: URL_A, agent_may_propose: true }
+  function proposeSetup(over: { grant?: McpToolGrantRow | null; outcome?: any; proposable?: string[]; allow?: boolean } = {}) {
+    const log: string[] = []
+    const proposals: any[] = []
+    const build = createAgentMcpToolBuilder({
+      async loadServer() { return server() },
+      async loadGrant() { return over.grant === undefined ? WRITE_GRANT : over.grant },
+      async listReadOnlyGrantNames() { return ['search'] },
+      async listProposeGrantNames() { return over.proposable ?? ['delete_page'] },
+      async createProposal(entry) { proposals.push(entry); return over.outcome ?? { requestId: 'mcr-1', deduplicated: false } },
+      async listTools() { return [remoteTool('search'), remoteTool('delete_page'), remoteTool('lookup')] },
+      async call(_t, tool) { log.push(`call:${tool}`); return { isError: false, text: 'x', truncated: false } },
+      async readSecret() { return 's' }, async allowRate() { return over.allow ?? true },
+      async auditStart(e) { log.push(`audit-start:${e.operation}`); return 'a' }, async auditFinish(e) { log.push(`audit-finish:${e.ok}:${e.errorCode ?? ''}`) },
+    })
+    return { build, log, proposals }
+  }
+
+  test('an opted-in data-changing tool becomes a propose-only tool next to the read-only one', async () => {
+    const { build } = proposeSetup()
+    const tools = await build(params)
+    expect(tools.map((t) => t.name.replace(/^mcp_(propose_)?[a-f0-9]{8}_/, (m, p) => (p ? 'propose:' : 'run:')))).toEqual(['run:search', 'propose:delete_page'])
+    const propose = tools.find((t) => t.name.includes('propose'))!
+    expect(propose.description).toContain('does NOT run')
+    expect(propose.description).not.toContain('IGNORE')
+    expect(JSON.stringify(propose.parameters)).not.toContain('IGNORE')
+  })
+
+  test('proposing queues the exact arguments and NEVER contacts the remote server', async () => {
+    const { build, log, proposals } = proposeSetup()
+    const propose = (await build(params)).find((t) => t.name.includes('propose'))!
+    const result = await propose.execute({ query: 'page-9' }) as any
+    expect(result).toMatchObject({ proposed: true, executed: false, requestId: 'mcr-1' })
+    expect(proposals).toEqual([{ orgId: 'org-a', serverId: 'mcp-1', serverUrl: URL_A, toolName: 'delete_page', args: { query: 'page-9' }, userId: 'u1', runId: 'run-1' }])
+    expect(log.some((l) => l.startsWith('call:'))).toBe(false)
+    expect(log[0]).toBe('audit-start:propose:docs:delete_page')
+  })
+
+  test('without the admin opt-in (or after it is withdrawn) nothing is queued', async () => {
+    const off = proposeSetup({ proposable: [] })
+    expect((await off.build(params)).some((t) => t.name.includes('propose'))).toBe(false)
+
+    for (const grant of [null, { ...WRITE_GRANT, agent_may_propose: false }, { ...WRITE_GRANT, enabled: false }, { ...WRITE_GRANT, read_only: true }, { ...WRITE_GRANT, server_url: 'https://other.example.com/' }] as Array<McpToolGrantRow | null>) {
+      const run = proposeSetup({ grant })
+      const tool = (await run.build(params)).find((t) => t.name.includes('propose'))!
+      await expect(tool.execute({})).rejects.toThrow('no longer propose')
+      expect(run.proposals.length).toBe(0)
+    }
+  })
+
+  test('cap reached, bad arguments, rate limit and cancellation are refused safely', async () => {
+    const capped = proposeSetup({ outcome: { capReached: true } })
+    const tool = (await capped.build(params)).find((t) => t.name.includes('propose'))!
+    const refused = await tool.execute({}) as any
+    expect(refused).toMatchObject({ proposed: false, executed: false })
+    expect(capped.log.at(-1)).toBe('audit-finish:false:AGENT_PROPOSAL_CAP')
+
+    const limited = proposeSetup({ allow: false })
+    const t2 = (await limited.build(params)).find((t) => t.name.includes('propose'))!
+    await expect(t2.execute({})).rejects.toThrow('Too many')
+    await expect(t2.execute([] as any)).rejects.toThrow('must be an object')
+    await expect(t2.execute({ big: 'x'.repeat(40 * 1024) })).rejects.toThrow('32 KiB')
+    expect(limited.proposals.length).toBe(0)
+  })
+
+  test('a queue failure is reported without leaking details and is audited as failed', async () => {
+    const log: string[] = []
+    const failing = createAgentMcpToolBuilder({
+      async loadServer() { return server() }, async loadGrant() { return WRITE_GRANT },
+      async listReadOnlyGrantNames() { return [] }, async listProposeGrantNames() { return ['delete_page'] },
+      async createProposal() { throw new Error('password=hunter2 connection refused') },
+      async listTools() { return [remoteTool('delete_page')] }, async call() { throw new Error('must not call') },
+      async readSecret() { return 's' }, async allowRate() { return true },
+      async auditStart() { return 'a' }, async auditFinish(e) { log.push(`finish:${e.ok}:${e.errorCode}`) },
+    })
+    const tool = (await failing(params))[0]
+    await expect(tool.execute({})).rejects.toThrow('Could not queue the proposal for review')
+    await tool.execute({}).catch((e) => expect(String(e.message)).not.toContain('hunter2'))
+    expect(log).toContain('finish:false:MCP_PROPOSAL_FAILED')
   })
 })

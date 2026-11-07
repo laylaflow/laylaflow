@@ -314,7 +314,9 @@ export const SetMcpToolGrantSchema = z.object({
   toolName: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/, 'Invalid tool name'),
   enabled: z.boolean(),
   readOnly: z.boolean().default(false),
-}).strict()
+  /** Admin opt-in: an AI agent may queue calls to this data-changing tool for human review. Off unless sent. */
+  agentMayPropose: z.boolean().default(false),
+}).strict().refine((v) => !(v.readOnly && v.agentMayPropose), { message: 'Read-only tools do not need agent proposals', path: ['agentMayPropose'] })
 
 export const CallMcpToolSchema = z.object({
   toolName: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/, 'Invalid tool name'),

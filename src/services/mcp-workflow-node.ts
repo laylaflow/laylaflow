@@ -131,7 +131,7 @@ export async function loadMcpServer(orgId: string, serverId: string): Promise<Mc
 
 export async function loadMcpGrant(orgId: string, serverId: string, toolName: string): Promise<McpToolGrantRow | null> {
   const { data } = await supabaseAdmin.from(TABLES.mcp_server_tool_grants)
-    .select('enabled,read_only,server_url').eq('server_id', serverId).eq('org_id', orgId).eq('tool_name', toolName).maybeSingle()
+    .select('enabled,read_only,server_url,agent_may_propose').eq('server_id', serverId).eq('org_id', orgId).eq('tool_name', toolName).maybeSingle()
   return (data as McpToolGrantRow | null) ?? null
 }
 

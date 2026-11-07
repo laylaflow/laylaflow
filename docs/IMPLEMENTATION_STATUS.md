@@ -498,3 +498,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - [ ] Real sanitized OpenAI/Anthropic exports, actual invoices, negotiated contracts and third-party billing samples remain outstanding inputs for empirical reconciliation.
 - [ ] Trusted server-side region/tier/rate-type configuration remains required on provider paths whose responses omit billing scope.
 - This is not a production-readiness declaration. No hosted Supabase project was connected, no remote migration was applied and no CI audit was performed.
+
+### Job 15: Agent proposals for data-changing MCP tools, slice 12 (2026-11-07)
+
+- **Added:** migration 0067 (opt-in `agent_may_propose` per grant, `proposed_by_agent_run_id` on requests, database caps 10 per org and 3 per run), propose-only agent tools, settings switch, "Proposed by AI agent" label. Agents still never run data-changing tools.
+- **Verification (local):** typecheck, 664 tests, gate, OpenAPI check clean; 4 deliberate breakages of the safety checks were caught; migration run twice in an in-memory Postgres with cap, immutability and constraint checks. Not run against real Supabase, a real MCP server or a real model. CI is not running (GitHub billing).

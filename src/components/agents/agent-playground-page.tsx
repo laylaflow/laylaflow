@@ -280,7 +280,7 @@ export default function AgentPlaygroundPage() {
         {isAdmin && <Card>
           <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" /> MCP server tools</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-start gap-2 rounded-md border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-900"><ShieldCheck className="mt-0.5 size-4 shrink-0" /><span>Agents only get MCP tools that an admin enabled and marked read-only. They never get tools that can change data. Results from remote servers are treated as untrusted data.</span></div>
+            <div className="flex items-start gap-2 rounded-md border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-900"><ShieldCheck className="mt-0.5 size-4 shrink-0" /><span>Read-only tools an admin enabled run directly. Agents can never run a tool that changes data: if an admin allowed proposals, the agent can only queue the call, and nothing happens until a person approves it. Results from remote servers are treated as untrusted data.</span></div>
             {mcpLoading ? <div className="flex items-center gap-2 py-4 text-sm text-slate-500"><Loader2 className="size-4 animate-spin" /> Loading MCP servers…</div>
               : mcpOptions.length === 0 ? <div className="rounded-md border border-dashed p-5 text-sm text-slate-500">No active MCP servers. Add one under MCP Servers in settings. You can still run the agent without tools.</div>
                 : <div className="space-y-2">{mcpOptions.map((option) => {
@@ -288,7 +288,7 @@ export default function AgentPlaygroundPage() {
                   const usable = option.readyTools > 0
                   return <label key={option.id} className={`flex items-start gap-3 rounded-md border p-3 ${usable ? 'cursor-pointer hover:bg-slate-50' : 'opacity-60'}`}>
                     <input type="checkbox" checked={checked} onChange={() => toggleMcpServer(option.id)} disabled={!usable || (!checked && mcpServerIds.length >= AGENT_MCP_PICKER_MAX)} className="mt-1 size-4 accent-emerald-600" />
-                    <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-800">{option.name}</span><span className="block text-xs text-slate-500">{usable ? `${option.readyTools} read-only tool${option.readyTools === 1 ? '' : 's'} available` : 'No tools enabled as read-only. Enable some under MCP Servers to use this server.'}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-slate-800">{option.name}</span><span className="block text-xs text-slate-500">{usable ? `${option.readyTools} tool${option.readyTools === 1 ? '' : 's'} available to agents` : 'No tools enabled for agents. Enable read-only tools (or allow proposals) under MCP Servers.'}</span></span>
                     {checked && <Check className="size-4 text-emerald-600" />}
                   </label>
                 })}</div>}

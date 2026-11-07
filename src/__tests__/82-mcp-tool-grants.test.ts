@@ -23,10 +23,13 @@ describe('MCP remote tool grants', () => {
   })
 
   test('input schemas are strict and bounded', () => {
-    expect(SetMcpToolGrantSchema.safeParse({ toolName: 'search', enabled: true }).data).toEqual({ toolName: 'search', enabled: true, readOnly: false })
+    expect(SetMcpToolGrantSchema.safeParse({ toolName: 'search', enabled: true }).data).toEqual({ toolName: 'search', enabled: true, readOnly: false, agentMayPropose: false })
     expect(SetMcpToolGrantSchema.safeParse({ toolName: 'bad name', enabled: true }).success).toBe(false)
     expect(SetMcpToolGrantSchema.safeParse({ toolName: 'a', enabled: true, extra: 1 }).success).toBe(false)
     expect(SetMcpToolGrantSchema.safeParse({ toolName: 'a' }).success).toBe(false)
+    // Agent proposals are opt-in and only make sense for data-changing tools.
+    expect(SetMcpToolGrantSchema.safeParse({ toolName: 'a', enabled: true, agentMayPropose: true }).data?.agentMayPropose).toBe(true)
+    expect(SetMcpToolGrantSchema.safeParse({ toolName: 'a', enabled: true, readOnly: true, agentMayPropose: true }).success).toBe(false)
     expect(CallMcpToolSchema.safeParse({ toolName: 'a' }).data).toEqual({ toolName: 'a', arguments: {} })
     expect(CallMcpToolSchema.safeParse({ toolName: 'a', arguments: [] }).success).toBe(false)
     expect(CallMcpToolSchema.safeParse({ toolName: '../a' }).success).toBe(false)
@@ -49,6 +52,12 @@ describe('MCP remote tool grants', () => {
     expect(route.match(/requireOrgRole\(ctx, \['owner', 'admin'\]\)/g)?.length).toBe(1)
     expect(route).toContain('server_url: String(server.server_url)')
     expect(route).toContain('MCP_TOOL_GRANT_LIMIT_PER_SERVER')
+  })
+
+  test('the grant route always writes the agent switch and only for enabled data-changing tools', () => {
+    const route = read('src/app/api/v1/mcp-servers/[id]/tool-grants/route.ts')
+    expect(route).toContain('agent_may_propose: parsed.data.enabled && !parsed.data.readOnly && parsed.data.agentMayPropose')
+    expect(route).toContain('agent_may_propose,created_at')
   })
 
   test('changing a server URL removes its grants, and nothing here is reachable with API tokens', () => {

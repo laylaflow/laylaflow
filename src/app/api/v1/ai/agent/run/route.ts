@@ -121,7 +121,8 @@ const handlers = createHandlers({
     if (body.mcpServerIds !== undefined) {
       // MCP servers are organization-level integrations that can hold credentials. Like project
       // credentials, only owners and admins may hand them to an agent. Only tools an admin enabled
-      // as read-only are offered; the model never receives data-changing MCP tools.
+      // as read-only run directly. A data-changing tool is never run by the agent: only if an admin also switched
+      // on "agents may propose" does the model get a propose-only tool that queues the call for human review.
       const denied = requireOrgRole(ctx, ['owner', 'admin'])
       if (denied) return denied
       const mcpServerIds = body.mcpServerIds

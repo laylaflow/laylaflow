@@ -155,7 +155,7 @@ export function toPublicMcpServer(row: Record<string, unknown>): Record<string, 
 export const MCP_TOOL_GRANT_LIMIT_PER_SERVER = 100
 export const MCP_CALL_ARGS_MAX_BYTES = 100 * 1024
 
-export interface McpToolGrantRow { enabled: boolean; read_only: boolean; server_url: string }
+export interface McpToolGrantRow { enabled: boolean; read_only: boolean; server_url: string; agent_may_propose?: boolean }
 
 export type RemoteToolDecision =
   | { allow: true }

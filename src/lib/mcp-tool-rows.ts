@@ -14,6 +14,8 @@ export interface ToolGrant {
   tool_name: string
   enabled: boolean
   read_only: boolean
+  /** Admin opt-in for agents to queue (not run) this data-changing tool. */
+  agent_may_propose?: boolean
 }
 
 export interface ToolRow {
@@ -25,6 +27,7 @@ export interface ToolRow {
   enabled: boolean
   /** The admin's own classification. */
   readOnly: boolean
+  agentMayPropose: boolean
   /** False when a grant exists for a tool the server no longer lists. */
   discovered: boolean
 }
@@ -35,7 +38,7 @@ export function mergeToolRows(discovered: readonly DiscoveredTool[], grants: rea
   for (const tool of discovered) {
     byName.set(tool.name, {
       name: tool.name, title: tool.title, description: tool.description,
-      serverClaimsReadOnly: tool.readOnlyHint, enabled: false, readOnly: false, discovered: true,
+      serverClaimsReadOnly: tool.readOnlyHint, enabled: false, readOnly: false, agentMayPropose: false, discovered: true,
     })
   }
   for (const grant of grants) {
@@ -43,10 +46,11 @@ export function mergeToolRows(discovered: readonly DiscoveredTool[], grants: rea
     if (existing) {
       existing.enabled = grant.enabled
       existing.readOnly = grant.read_only
+      existing.agentMayPropose = grant.enabled && !grant.read_only && grant.agent_may_propose === true
     } else {
       byName.set(grant.tool_name, {
         name: grant.tool_name, title: null, description: '', serverClaimsReadOnly: false,
-        enabled: grant.enabled, readOnly: grant.read_only, discovered: false,
+        enabled: grant.enabled, readOnly: grant.read_only, agentMayPropose: grant.enabled && !grant.read_only && grant.agent_may_propose === true, discovered: false,
       })
     }
   }
@@ -66,9 +70,9 @@ export function previewArguments(args: unknown, max = 2000): { text: string; tru
   return text.length > max ? { text: text.slice(0, max), truncated: true } : { text, truncated: false }
 }
 
-/** How many tools a server offers to AI agents: enabled by an admin AND classified read-only. */
+/** How many tools a server offers to AI agents: enabled by an admin and either read-only (run) or opted in for proposals (queued for review). */
 export function countAgentReadyTools(grants: readonly ToolGrant[]): number {
-  return grants.filter((grant) => grant.enabled && grant.read_only).length
+  return grants.filter((grant) => grant.enabled && (grant.read_only || grant.agent_may_propose === true)).length
 }
 
 /** Agents can use at most this many MCP servers per run (the API enforces the same limit). */
