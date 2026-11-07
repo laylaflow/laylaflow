@@ -6,7 +6,7 @@
  * and third-party cloud-provider markups. Unknown models are intentionally NOT
  * guessed: costMicrousd is null until the catalog explicitly prices the model.
  *
- * Reviewed: 2026-11-06. Sources:
+ * Reviewed: 2026-11-07. Sources:
  * - https://developers.openai.com/api/docs/pricing
  * - https://platform.claude.com/docs/en/about-claude/pricing
  * - https://ai.google.dev/gemini-api/docs/pricing
@@ -17,8 +17,8 @@
  * gemini-3.6-flash) are intentionally left unpriced until the catalog is reviewed
  * for a single stable rate.
  */
-export const AI_PRICING_CATALOG_VERSION = 'flowpilot-usd-standard-2026-11-06-v4'
-export const AI_PRICING_CATALOG_REVIEWED_AT = '2026-11-06'
+export const AI_PRICING_CATALOG_VERSION = 'flowpilot-usd-standard-2026-11-07-v5'
+export const AI_PRICING_CATALOG_REVIEWED_AT = '2026-11-07'
 export const AI_PRICING_SOURCES = {
   openai: 'https://developers.openai.com/api/docs/pricing',
   anthropic: 'https://platform.claude.com/docs/en/about-claude/pricing',
@@ -35,15 +35,22 @@ export interface TokenPrice {
   cachedInputUsdPerMillion?: number
   cacheWrite5mInputUsdPerMillion?: number
   cacheWrite1hInputUsdPerMillion?: number
+  cacheWrite30mInputUsdPerMillion?: number
+  cacheWrite12hInputUsdPerMillion?: number
   longContextCachedInputUsdPerMillion?: number
   longContextCacheWrite5mInputUsdPerMillion?: number
   longContextCacheWrite1hInputUsdPerMillion?: number
+  longContextCacheWrite30mInputUsdPerMillion?: number
+  longContextCacheWrite12hInputUsdPerMillion?: number
 }
 
 // Exact model IDs/aliases only. We deliberately avoid prefix matching because
 // fine-tuned, regional, batch, and future model IDs may have different prices.
 const TOKEN_PRICES: Readonly<Record<string, TokenPrice>> = Object.freeze({
-  'openai:gpt-6-luna': { inputUsdPerMillion: 0.1, outputUsdPerMillion: 0.5, cachedInputUsdPerMillion: 0.01, cacheWrite5mInputUsdPerMillion: 0.125, cacheWrite1hInputUsdPerMillion: 0.25, longContextThreshold: 272_000, longContextInputUsdPerMillion: 0.2, longContextOutputUsdPerMillion: 0.75, longContextCachedInputUsdPerMillion: 0.02, longContextCacheWrite5mInputUsdPerMillion: 0.25, longContextCacheWrite1hInputUsdPerMillion: 0.5, source: 'openai' },
+  'openai:gpt-6-astra': { inputUsdPerMillion: 10, outputUsdPerMillion: 50, cachedInputUsdPerMillion: 1, cacheWrite30mInputUsdPerMillion: 12.5, cacheWrite12hInputUsdPerMillion: 25, longContextThreshold: 272_000, longContextInputUsdPerMillion: 20, longContextOutputUsdPerMillion: 75, longContextCachedInputUsdPerMillion: 2, longContextCacheWrite30mInputUsdPerMillion: 25, longContextCacheWrite12hInputUsdPerMillion: 50, source: 'openai' },
+  'openai:gpt-6.1-sol': { inputUsdPerMillion: 2, outputUsdPerMillion: 10, cachedInputUsdPerMillion: 0.1, cacheWrite30mInputUsdPerMillion: 2.5, cacheWrite12hInputUsdPerMillion: 5, longContextThreshold: 272_000, longContextInputUsdPerMillion: 4, longContextOutputUsdPerMillion: 15, longContextCachedInputUsdPerMillion: 0.2, longContextCacheWrite30mInputUsdPerMillion: 5, longContextCacheWrite12hInputUsdPerMillion: 10, source: 'openai' },
+  'openai:gpt-6.1-terra': { inputUsdPerMillion: 1, outputUsdPerMillion: 5, cachedInputUsdPerMillion: 0.05, cacheWrite30mInputUsdPerMillion: 1.25, cacheWrite12hInputUsdPerMillion: 2.5, longContextThreshold: 272_000, longContextInputUsdPerMillion: 2, longContextOutputUsdPerMillion: 7.5, longContextCachedInputUsdPerMillion: 0.1, longContextCacheWrite30mInputUsdPerMillion: 2.5, longContextCacheWrite12hInputUsdPerMillion: 5, source: 'openai' },
+  'openai:gpt-6-luna': { inputUsdPerMillion: 0.1, outputUsdPerMillion: 0.5, cachedInputUsdPerMillion: 0.01, cacheWrite30mInputUsdPerMillion: 0.125, cacheWrite12hInputUsdPerMillion: 0.25, longContextThreshold: 272_000, longContextInputUsdPerMillion: 0.2, longContextOutputUsdPerMillion: 0.75, longContextCachedInputUsdPerMillion: 0.02, longContextCacheWrite30mInputUsdPerMillion: 0.25, longContextCacheWrite12hInputUsdPerMillion: 0.5, source: 'openai' },
   'openai:gpt-4o': { inputUsdPerMillion: 2.5, outputUsdPerMillion: 10, source: 'openai' },
   'openai:gpt-4o-2024-08-06': { inputUsdPerMillion: 2.5, outputUsdPerMillion: 10, source: 'openai' },
   'openai:gpt-4o-2024-11-20': { inputUsdPerMillion: 2.5, outputUsdPerMillion: 10, source: 'openai' },
@@ -134,6 +141,8 @@ export function estimateAiCostMicrousd(params: {
   cacheReadInputTokens?: number | null
   cacheWrite5mInputTokens?: number | null
   cacheWrite1hInputTokens?: number | null
+  cacheWrite30mInputTokens?: number | null
+  cacheWrite12hInputTokens?: number | null
   embeddingModel?: string | null
   embeddingTokens?: number | null
 }): AiCostEstimate {
@@ -141,8 +150,10 @@ export function estimateAiCostMicrousd(params: {
   const cacheRead = params.cacheReadInputTokens ?? 0
   const cacheWrite5m = params.cacheWrite5mInputTokens ?? 0
   const cacheWrite1h = params.cacheWrite1hInputTokens ?? 0
+  const cacheWrite30m = params.cacheWrite30mInputTokens ?? 0
+  const cacheWrite12h = params.cacheWrite12hInputTokens ?? 0
   const version = AI_PRICING_CATALOG_VERSION
-  const counters = [inputTokens, outputTokens, cacheRead, cacheWrite5m, cacheWrite1h]
+  const counters = [inputTokens, outputTokens, cacheRead, cacheWrite5m, cacheWrite1h, cacheWrite30m, cacheWrite12h]
   if (counters.some(value => !Number.isSafeInteger(value) || Number(value) < 0)) {
     return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
   }
@@ -150,7 +161,7 @@ export function estimateAiCostMicrousd(params: {
   if (!mainPrice || provider === 'local') return { costMicrousd: null, pricingVersion: version, costStatus: 'unpriced_model' }
   // OpenAI prompt_tokens includes cached tokens. Anthropic input_tokens excludes
   // cache reads/writes. Normalize to the same base: uncached + cache categories.
-  if (provider === 'openai' && cacheRead > Number(inputTokens)) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
+  if (provider === 'openai' && cacheRead + cacheWrite30m + cacheWrite12h > Number(inputTokens)) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
   const contextInput = provider === 'anthropic'
     ? BigInt(Number(inputTokens)) + BigInt(cacheRead) + BigInt(cacheWrite5m) + BigInt(cacheWrite1h)
     : BigInt(Number(inputTokens))
@@ -160,11 +171,13 @@ export function estimateAiCostMicrousd(params: {
   if (inputRate === undefined || outputRate === undefined) return { costMicrousd: null, pricingVersion: version, costStatus: 'unpriced_model' }
   if ((cacheRead > 0 && (longContext ? mainPrice.longContextCachedInputUsdPerMillion : mainPrice.cachedInputUsdPerMillion) === undefined)
     || (cacheWrite5m > 0 && (longContext ? mainPrice.longContextCacheWrite5mInputUsdPerMillion : mainPrice.cacheWrite5mInputUsdPerMillion) === undefined)
-    || (cacheWrite1h > 0 && (longContext ? mainPrice.longContextCacheWrite1hInputUsdPerMillion : mainPrice.cacheWrite1hInputUsdPerMillion) === undefined)) {
+    || (cacheWrite1h > 0 && (longContext ? mainPrice.longContextCacheWrite1hInputUsdPerMillion : mainPrice.cacheWrite1hInputUsdPerMillion) === undefined)
+    || (cacheWrite30m > 0 && (longContext ? mainPrice.longContextCacheWrite30mInputUsdPerMillion : mainPrice.cacheWrite30mInputUsdPerMillion) === undefined)
+    || (cacheWrite12h > 0 && (longContext ? mainPrice.longContextCacheWrite12hInputUsdPerMillion : mainPrice.cacheWrite12hInputUsdPerMillion) === undefined)) {
     return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
   }
   const terms: Array<{ tokens: number; rate: number }> = [{
-    tokens: provider === 'openai' ? Number(inputTokens) - cacheRead : Number(inputTokens),
+    tokens: provider === 'openai' ? Number(inputTokens) - cacheRead - cacheWrite30m - cacheWrite12h : Number(inputTokens),
     rate: inputRate,
   }, {
     tokens: Number(outputTokens),
@@ -180,6 +193,11 @@ export function estimateAiCostMicrousd(params: {
   if ((cacheWrite5m > 0 && cacheWrite5mRate === undefined) || (cacheWrite1h > 0 && cacheWrite1hRate === undefined)) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
   if (cacheWrite5m > 0) terms.push({ tokens: cacheWrite5m, rate: cacheWrite5mRate! })
   if (cacheWrite1h > 0) terms.push({ tokens: cacheWrite1h, rate: cacheWrite1hRate! })
+  const cacheWrite30mRate = longContext ? mainPrice.longContextCacheWrite30mInputUsdPerMillion : mainPrice.cacheWrite30mInputUsdPerMillion
+  const cacheWrite12hRate = longContext ? mainPrice.longContextCacheWrite12hInputUsdPerMillion : mainPrice.cacheWrite12hInputUsdPerMillion
+  if ((cacheWrite30m > 0 && cacheWrite30mRate === undefined) || (cacheWrite12h > 0 && cacheWrite12hRate === undefined)) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
+  if (cacheWrite30m > 0) terms.push({ tokens: cacheWrite30m, rate: cacheWrite30mRate! })
+  if (cacheWrite12h > 0) terms.push({ tokens: cacheWrite12h, rate: cacheWrite12hRate! })
   if (embeddingModel !== undefined && embeddingModel !== null) {
     if (!Number.isSafeInteger(embeddingTokens) || Number(embeddingTokens) < 0) {
       return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
