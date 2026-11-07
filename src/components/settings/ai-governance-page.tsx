@@ -40,7 +40,7 @@ export default function AiGovernancePage() {
   const [invoiceReconciliation, setInvoiceReconciliation] = useState<InvoiceReconciliation[]>([])
   const [pricingProfiles, setPricingProfiles] = useState<PricingProfileRow[]>([])
   const [profileSaving, setProfileSaving] = useState(false)
-  const [profileDraft, setProfileDraft] = useState<PricingProfileDraft>({ profileId:'organization-default', version:'v1', provider:'openai', model:'gpt-4o-mini', region:'', tier:'', rateType:'negotiated', effectiveFrom:localDateTimeInput(), inputRate:'', outputRate:'', cachedInputRate:'', cacheWrite5mRate:'', cacheWrite1hRate:'', cacheWrite30mRate:'', cacheWrite12hRate:'' })
+  const [profileDraft, setProfileDraft] = useState<PricingProfileDraft>({ profileId:'organization-default', version:'v1', provider:'openai', model:'gpt-4o-mini', region:'', tier:'', rateType:'', effectiveFrom:localDateTimeInput(), inputRate:'', outputRate:'', cachedInputRate:'', cacheWrite5mRate:'', cacheWrite1hRate:'', cacheWrite30mRate:'', cacheWrite12hRate:'' })
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
 
   const load = useCallback(async (manual = false) => {
