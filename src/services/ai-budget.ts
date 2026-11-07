@@ -128,6 +128,10 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
   const cacheCreation = usage.cache_creation && typeof usage.cache_creation === 'object' && !Array.isArray(usage.cache_creation)
     ? usage.cache_creation as Record<string, unknown> : {}
   const hasAny = (...values: unknown[]) => values.some(value => value !== undefined && value !== null)
+  const suppliedCounterValuesValid = (...values: unknown[]) => {
+    const supplied = values.filter(value => value !== undefined && value !== null).map(value => readNonNegativeInteger(value))
+    return supplied.every(value => value !== null) && new Set(supplied).size <= 1
+  }
   const cacheReadValues = [usage.cacheReadInputTokens, usage.cache_read_input_tokens, promptDetails.cached_tokens]
   const cacheWrite5mValues = [usage.cacheWrite5mInputTokens, cacheCreation.ephemeral_5m_input_tokens]
   const cacheWrite1hValues = [usage.cacheWrite1hInputTokens, cacheCreation.ephemeral_1h_input_tokens]
@@ -142,11 +146,11 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
   // A supplied-but-malformed cache counter must never be silently normalized
   // to zero: doing so would understate actual billed usage.
   const suppliedCountersValid =
-    (!hasAny(...cacheReadValues) || cacheReadInputTokens !== null) &&
-    (!hasAny(...cacheWrite5mValues) || cacheWrite5mInputTokens !== null) &&
-    (!hasAny(...cacheWrite1hValues) || cacheWrite1hInputTokens !== null) &&
-    (!hasAny(...cacheWrite30mValues) || cacheWrite30mInputTokens !== null) &&
-    (!hasAny(...cacheWrite12hValues) || cacheWrite12hInputTokens !== null) &&
+    suppliedCounterValuesValid(...cacheReadValues) &&
+    suppliedCounterValuesValid(...cacheWrite5mValues) &&
+    suppliedCounterValuesValid(...cacheWrite1hValues) &&
+    suppliedCounterValuesValid(...cacheWrite30mValues) &&
+    suppliedCounterValuesValid(...cacheWrite12hValues) &&
     (usage.cache_creation_input_tokens === undefined || usage.cache_creation_input_tokens === null || cacheWriteAggregate !== null)
   // Anthropic's aggregate cache-write count is insufficient to price safely if
   // the provider omits either lifetime counter or reports an inconsistent sum.
