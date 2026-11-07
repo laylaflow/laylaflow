@@ -43,6 +43,8 @@ export async function finishAgentRunAudit(params: {
   cacheReadInputTokens?: number
   cacheWrite5mInputTokens?: number
   cacheWrite1hInputTokens?: number
+  cacheWrite30mInputTokens?: number
+  cacheWrite12hInputTokens?: number
   errorCode?: string
   budgetReserved?: boolean
   usageReported?: boolean
@@ -72,7 +74,7 @@ export async function finishAgentRunAudit(params: {
     throw new Error('Could not finalize agent run audit record')
   }
   if (params.budgetReserved) {
-    await finalizeAiRunBudget(params.orgId, params.budgetRunId || params.runId, params.totalTokens || 0, params.status, { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, usageReported: params.usageReported, providerRequestIds: params.providerRequestIds })
+    await finalizeAiRunBudget(params.orgId, params.budgetRunId || params.runId, params.totalTokens || 0, params.status, { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, cacheWrite30mInputTokens: params.cacheWrite30mInputTokens, cacheWrite12hInputTokens: params.cacheWrite12hInputTokens, usageReported: params.usageReported, providerRequestIds: params.providerRequestIds })
   }
 }
 
