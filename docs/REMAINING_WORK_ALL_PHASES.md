@@ -194,3 +194,5 @@ This is the master remaining-work register. It distinguishes implemented foundat
 | Real provider invoice reconciliation | Not yet verified |
 | Phase 1 | Open; local/disposable runtime E2E, provider runtime/invoice evidence, and monitoring verification remain required; hosted Supabase is deferred |
 | Phase 2–5 | Not started; blocked by phase sequence |
+
+- **Invoice SQL regression fidelity (2026-11-07):** corrected the database-side control-character regression fixtures to construct actual newline/tab characters with PostgreSQL `chr(10)` and `chr(9)`; the earlier escaped E-string fixtures represented literal backslash sequences and did not prove rejection. Added the same database-side regression for a request ID containing a newline. Commit: `51c1dd1`. The SQL suite remains authored but unexecuted in this session.
