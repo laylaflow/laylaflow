@@ -320,3 +320,10 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** owner/admin-only "MCP server tools" card in the AI Agent playground (max 5 servers, only servers with read-only tools selectable), sends `mcpServerIds`; the playground now shows the API's own error message when a run is refused. No backend change.
 - **Verification (local):** typecheck clean, 2 new tests, rendered-browser run with a mocked API (13 checks, owner and member). Not run against the real backend, a real MCP server or a real model; not checked at phone width. CI is not running (GitHub billing).
+
+
+### Latest Phase 1 work — agent provider usage integrity
+
+- Agent usage parsing derives OpenAI totals from validated prompt/completion counters; it no longer trusts a missing or inconsistent `total_tokens` value.
+- Anthropic cache lifetimes and aggregates and OpenAI cached-token metadata fail closed when malformed. Multi-iteration aggregation uses exact integer sums and marks overflow as incomplete, retaining the reservation.
+- Added regression coverage in `src/__tests__/44-ai-usage-attribution.test.ts`. Commits: `7ff425a`, `6c0893a`, `e9f625f`, `d93455c`, `a988aca`. Tests authored, not executed.
