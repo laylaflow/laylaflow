@@ -70,6 +70,15 @@ describe('provider invoice reconciliation', () => {
     expect(lineItemId.errors.join(' ')).toContain('line_item_id must contain')
   })
 
+  test('rejects control characters in provider request IDs before database import', () => {
+    const parsed = parseAiInvoiceCsv(
+      'provider,invoice_id,line_item_id,request_id,period_start,period_end,currency,amount_usd\\n' +
+      'openai,inv_1,line_1,"request\\nforged",2026-10-01,2026-11-01,USD,1.00\\n',
+    )
+    expect(parsed.lines).toEqual([])
+    expect(parsed.errors.join(' ')).toContain('request_id must be at most 200 characters and contain no control characters')
+  })
+
   test('rejects the whole file if a line is invalid or duplicated', () => {
     const parsed = parseAiInvoiceCsv(header + 'openai,inv_1,line_1,2026-10-01,2026-11-01,EUR,1.00,model,usage,1,tokens\n')
     expect(parsed.lines).toEqual([])
