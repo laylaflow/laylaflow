@@ -437,3 +437,15 @@ test('integration and workflow connector settlement preserve provider pricing sc
   expect(nodes).toContain('pricingTier: cacheDetails.pricingTier')
   expect(execution).toContain('extractAiUsageDetails(result.output)')
 })
+
+
+test('agent provider responses retain pricing dimensions through ReAct aggregation and budget finalization', () => {
+  const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+  const audit = fs.readFileSync(path.join(root, 'src/services/agent-run-audit.ts'), 'utf8')
+  const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
+  expect(orchestrator).toContain('readProviderPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo)')
+  expect(orchestrator).toContain('pricingScopeConsistent')
+  expect(orchestrator).toContain('pricingRegion, pricingTier, pricingRateType')
+  expect(audit).toContain('pricingRegion: params.pricingRegion')
+  expect(route).toContain('pricingRateType: result.totalTokens.pricingRateType')
+})
