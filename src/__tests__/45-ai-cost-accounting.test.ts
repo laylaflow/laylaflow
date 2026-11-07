@@ -228,3 +228,20 @@ describe('versioned AI USD cost accounting', () => {
     expect(orchestrator).toContain('embeddingModel')
   })
 })
+
+
+describe('extended provider cache-write persistence', () => {
+  test('extracts and persists 30-minute and 12-hour cache-write dimensions without dropping them before pricing', () => {
+    const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
+    expect(budget).toContain('cacheWrite30mInputTokens')
+    expect(budget).toContain('cacheWrite12hInputTokens')
+    expect(budget).toContain("rpc('finalize_ai_run_cost_v3'")
+    expect(budget).toContain('p_cache_write_30m_input_tokens: cacheWrite30mInputTokens')
+    expect(budget).toContain('p_cache_write_12h_input_tokens: cacheWrite12hInputTokens')
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0059_ai_extended_cache_write_accounting.sql'), 'utf8')
+    expect(migration).toContain('cache_write_30m_input_tokens bigint')
+    expect(migration).toContain('cache_write_12h_input_tokens bigint')
+    expect(migration).toContain('p_cache_write_30m_input_tokens')
+    expect(migration).toContain('p_cache_write_12h_input_tokens')
+  })
+})
