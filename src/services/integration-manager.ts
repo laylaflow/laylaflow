@@ -307,11 +307,15 @@ function extractMeteredAiUsage(
   const cacheRead = cacheDetails.cacheReadInputTokens || 0
   const cacheWrite5m = cacheDetails.cacheWrite5mInputTokens || 0
   const cacheWrite1h = cacheDetails.cacheWrite1hInputTokens || 0
-  const actualTokens = usageReported ? inputTokens + outputTokens + (integrationKey === 'anthropic' ? cacheRead + cacheWrite5m + cacheWrite1h : 0) : 0
+  const cacheWrite30m = cacheDetails.cacheWrite30mInputTokens || 0
+  const cacheWrite12h = cacheDetails.cacheWrite12hInputTokens || 0
+  const meteredTotal = usageReported ? BigInt(inputTokens) + BigInt(outputTokens) + BigInt(integrationKey === 'anthropic' ? cacheRead + cacheWrite5m + cacheWrite1h : cacheWrite30m + cacheWrite12h) : null
+  const actualTokens = meteredTotal !== null && meteredTotal <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(meteredTotal) : 0
+  const finalUsageReported = usageReported && meteredTotal !== null && meteredTotal <= BigInt(Number.MAX_SAFE_INTEGER)
   const providerRequestIds = [...(Array.isArray(record.providerRequestIds) ? record.providerRequestIds : []), record.id, record.responseId].filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id))
   return {
     actualTokens,
-    details: { inputTokens: usageReported ? inputTokens : null, outputTokens: usageReported ? outputTokens : null, cacheReadInputTokens: cacheRead, cacheWrite5mInputTokens: cacheWrite5m, cacheWrite1hInputTokens: cacheWrite1h, usageReported, providerRequestIds: [...new Set(providerRequestIds)].slice(0, 5) },
+    details: { inputTokens: finalUsageReported ? inputTokens : null, outputTokens: finalUsageReported ? outputTokens : null, cacheReadInputTokens: cacheRead, cacheWrite5mInputTokens: cacheWrite5m, cacheWrite1hInputTokens: cacheWrite1h, cacheWrite30mInputTokens: cacheWrite30m, cacheWrite12hInputTokens: cacheWrite12h, usageReported: finalUsageReported, providerRequestIds: [...new Set(providerRequestIds)].slice(0, 5) },
   }
 }
 
