@@ -248,6 +248,7 @@ const handlers = createHandlers({
       const err = routeError ? routeError.cause : caught
       // A budget refusal is not an agent failure: nothing was reserved for the refused attempt.
       const budgetRefused = routeError?.budgetBlocked === true
+      const lastAttempt = routeError?.attempts[routeError.attempts.length - 1]
       try {
         await finishAgentRunAudit({
           runId, orgId: ctx.orgId, userId: ctx.userId, status: 'failed',
@@ -256,7 +257,10 @@ const handlers = createHandlers({
           // attempt that completed (and then failed to be recorded) is still open.
           budgetReserved: reservationToSettle !== null,
           ...(reservationToSettle !== null ? { budgetRunId: reservationToSettle } : {}),
-          ...(policy && routeError ? { routing: routeError.attempts } : {}),
+          ...(policy && routeError ? {
+            ...(lastAttempt ? { provider: lastAttempt.provider, model: lastAttempt.model } : {}),
+            routing: routeError.attempts,
+          } : {}),
         })
       } catch (auditError) {
         logger.error({ runId, auditError }, 'Could not finalize failed agent run audit record')
