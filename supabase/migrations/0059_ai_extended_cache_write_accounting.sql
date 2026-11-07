@@ -61,5 +61,5 @@ begin
   return found;
 end;
 $$;
-revoke all on function public.finalize_ai_run_cost_v2(text,text,integer,text,bigint,bigint,bigint,bigint,bigint,bigint,text,bigint,text,text) from public, anon, authenticated;
-grant execute on function public.finalize_ai_run_cost_v2(text,text,integer,text,bigint,bigint,bigint,bigint,bigint,bigint,text,bigint,text,text) to service_role;
+revoke all on function public.finalize_ai_run_cost_v3(text,text,integer,text,bigint,bigint,bigint,bigint,bigint,bigint,bigint,bigint,text,bigint,text,text) from public, anon, authenticated;
+grant execute on function public.finalize_ai_run_cost_v3(text,text,integer,text,bigint,bigint,bigint,bigint,bigint,bigint,bigint,bigint,text,bigint,text,text) to service_role;
