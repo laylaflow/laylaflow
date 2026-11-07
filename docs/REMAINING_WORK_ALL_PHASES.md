@@ -203,3 +203,12 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 - **Pricing regression expectation correction (2026-11-07):** corrected the GPT-6.1 Sol and Terra long-context test totals to multiply the entire 272,001-token request at the long-context rate, as the provider specifies. Commits: `581ea73`, `f97729a`. Expected values were checked arithmetically; the TypeScript/runtime tests remain unexecuted.
 - **Exact cache-token validation (2026-11-07):** changed OpenAI prompt/cache category comparison to `BigInt` arithmetic so individually safe token counters cannot overflow a JavaScript `Number` sum and bypass validation. Added a `Number.MAX_SAFE_INTEGER` boundary regression. Commits: `fda81af`, `3db1079`. Tests are authored, not executed.
+
+
+### Phase 1 — Exact provider cache-usage validation
+
+- [x] Replaced JavaScript floating-point addition in Anthropic cache-write lifetime reconciliation with exact `BigInt` arithmetic before accepting a reported usage breakdown.
+- [x] Added regression coverage for matching and mismatching aggregate versus 5-minute/1-hour lifetime counts through the real exported usage extractor.
+- Changed files: `src/services/ai-budget.ts` and `src/__tests__/45-ai-cost-accounting.test.ts`.
+- Commits: `7664ce1` (service), `979412e` (regression test).
+- Verification: code and tests committed; tests were not executed in this continuation. This is usage-integrity validation only; it does not establish actual provider invoice reconciliation.
