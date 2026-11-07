@@ -425,3 +425,15 @@ test('long-context negotiated profiles require explicit long-context input and o
   expect(complete.costStatus).toBe('priced')
   expect(complete.costMicrousd).toBe(200010)
 })
+
+
+test('integration and workflow connector settlement preserve provider pricing scope metadata', () => {
+  const integrations = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
+  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+  const execution = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+  expect(integrations).toContain('extractAiUsageDetails({ ...record, usage })')
+  expect(integrations).toContain('pricingRegion: cacheDetails.pricingRegion')
+  expect(nodes).toContain('extractAiUsageDetails({ ...responseData, ...result.output, usage })')
+  expect(nodes).toContain('pricingTier: cacheDetails.pricingTier')
+  expect(execution).toContain('extractAiUsageDetails(result.output)')
+})
