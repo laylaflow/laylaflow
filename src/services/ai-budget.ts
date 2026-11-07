@@ -32,21 +32,23 @@ export function estimateWorkflowAiNodeBudget(nodeType: string, nodeData: Record<
 /** Use provider-reported usage when present; otherwise charge the full reservation. */
 export function reportedWorkflowAiUsageTokens(output: Record<string, unknown>, reservedTokens: number): number {
   const usage = output.usage
-  if (typeof usage === 'number' && Number.isFinite(usage) && usage >= 0) return Math.min(2_147_483_647, Math.trunc(usage))
+  const maxBudgetTokens = 2_147_483_647n
+  const boundedTotal = (value: bigint) => Number(value > maxBudgetTokens ? maxBudgetTokens : value)
+  if (typeof usage === 'number' && Number.isSafeInteger(usage) && usage >= 0) return Math.min(2_147_483_647, usage)
   if (usage && typeof usage === 'object' && !Array.isArray(usage)) {
     const record = usage as Record<string, unknown>
     if (record.usageReported === false) return reservedTokens
-    const total = Number(record.total_tokens ?? record.totalTokens)
+    const total = readNonNegativeInteger(record.total_tokens, record.totalTokens)
     const hasEmbeddingModel = typeof record.embeddingModel === 'string' && record.embeddingModel.length > 0
     const embedding = readNonNegativeInteger(record.embeddingTokens, record.embedding_tokens)
     // If RAG's embedding provider omitted usage, keep the full reservation. Do
     // not silently undercharge based only on the completion response.
     if (hasEmbeddingModel && embedding === null) return reservedTokens
-    if (Number.isFinite(total) && total >= 0) return Math.min(2_147_483_647, Math.trunc(total) + (embedding || 0))
-    const input = Number(record.prompt_tokens ?? record.promptTokens ?? record.input_tokens ?? record.inputTokens)
-    const outputTokens = Number(record.completion_tokens ?? record.completionTokens ?? record.output_tokens ?? record.outputTokens)
-    if (Number.isFinite(input) && input >= 0 && Number.isFinite(outputTokens) && outputTokens >= 0) {
-      return Math.min(2_147_483_647, Math.trunc(input) + Math.trunc(outputTokens) + (embedding || 0))
+    if (total !== null) return boundedTotal(BigInt(total) + BigInt(embedding || 0))
+    const input = readNonNegativeInteger(record.prompt_tokens, record.promptTokens, record.input_tokens, record.inputTokens)
+    const outputTokens = readNonNegativeInteger(record.completion_tokens, record.completionTokens, record.output_tokens, record.outputTokens)
+    if (input !== null && outputTokens !== null) {
+      return boundedTotal(BigInt(input) + BigInt(outputTokens) + BigInt(embedding || 0))
     }
   }
   return reservedTokens
