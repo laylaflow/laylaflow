@@ -127,7 +127,6 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     ? usage.prompt_tokens_details as Record<string, unknown> : {}
   const cacheCreation = usage.cache_creation && typeof usage.cache_creation === 'object' && !Array.isArray(usage.cache_creation)
     ? usage.cache_creation as Record<string, unknown> : {}
-  const hasAny = (...values: unknown[]) => values.some(value => value !== undefined && value !== null)
   const suppliedCounterValuesValid = (...values: unknown[]) => {
     const supplied = values.filter(value => value !== undefined && value !== null).map(value => readNonNegativeInteger(value))
     return supplied.every(value => value !== null) && new Set(supplied).size <= 1
