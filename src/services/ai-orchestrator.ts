@@ -97,10 +97,18 @@ async function readBoundedJson(response: Response): Promise<Record<string, unkno
   return JSON.parse(new TextDecoder().decode(merged)) as Record<string, unknown>
 }
 
+function readProviderPricingDimension(...values: unknown[]): string | null | undefined {
+  const supplied = values.filter(value => value !== undefined && value !== null && value !== '')
+  if (!supplied.length) return null
+  const normalized = supplied.map(value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 80 && !/[\\u0000-\\u001f\\u007f]/.test(value) ? value.trim() : undefined)
+  if (normalized.some(value => value === undefined) || new Set(normalized).size > 1) return undefined
+  return normalized[0] ?? null
+}
+
 interface LLMResponse {
   content: string
   toolCalls: ToolCall[]
-  usage: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; cacheWrite30mInputTokens: number; cacheWrite12hInputTokens: number; usageReported: boolean; providerRequestIds: string[] }
+  usage: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; cacheWrite30mInputTokens: number; cacheWrite12hInputTokens: number; usageReported: boolean; providerRequestIds: string[]; pricingRegion?: string | null; pricingTier?: string | null; pricingRateType?: string | null }
 }
 function collectProviderRequestIds(data: Record<string, unknown>, response: Response): string[] {
   const values = [data.id, data.responseId, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')]
@@ -214,6 +222,9 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
     const cacheWrite30mCount = readProviderTokenCount(usage.cache_write_30m_input_tokens)
     const cacheWrite12hCount = readProviderTokenCount(usage.cache_write_12h_input_tokens)
     const totalTokens = promptTokens === null || completionTokens === null ? null : sumProviderTokenCounts(promptTokens, completionTokens)
+    const pricingRegion = readProviderPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo)
+    const pricingTier = readProviderPricingDimension(usage.pricingTier, usage.service_tier, data.pricingTier, data.service_tier)
+    const pricingRateType = readProviderPricingDimension(usage.pricingRateType, usage.rate_type, data.pricingRateType, data.rate_type)
     return {
       content: (message?.content as string) || '',
       toolCalls: ((message?.tool_calls as ToolCall[]) || []).map(tc => ({
@@ -234,8 +245,10 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         usageReported: promptTokens !== null && completionTokens !== null && totalTokens !== null &&
           (promptDetails.cached_tokens === undefined || cacheReadCount !== null) &&
           (usage.cache_write_30m_input_tokens === undefined || cacheWrite30mCount !== null) &&
-          (usage.cache_write_12h_input_tokens === undefined || cacheWrite12hCount !== null),
+          (usage.cache_write_12h_input_tokens === undefined || cacheWrite12hCount !== null) &&
+          pricingRegion !== undefined && pricingTier !== undefined && pricingRateType !== undefined,
         providerRequestIds: collectProviderRequestIds(data, response),
+        pricingRegion, pricingTier, pricingRateType,
       },
     }
   }
@@ -332,6 +345,9 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         const input = inputCount ?? 0
         const output = outputCount ?? 0
         const total = sumProviderTokenCounts(input, output, read, write5m, write1h)
+        const pricingRegion = readProviderPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo)
+        const pricingTier = readProviderPricingDimension(usage.pricingTier, usage.service_tier, data.pricingTier, data.service_tier)
+        const pricingRateType = readProviderPricingDimension(usage.pricingRateType, usage.rate_type, data.pricingRateType, data.rate_type)
         return {
           promptTokens: input,
           completionTokens: output,
@@ -341,8 +357,10 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
           cacheWrite1hInputTokens: write1h,
           cacheWrite30mInputTokens: 0,
           cacheWrite12hInputTokens: 0,
-          usageReported: inputCount !== null && outputCount !== null && total !== null && cacheBreakdownKnown,
+          usageReported: inputCount !== null && outputCount !== null && total !== null && cacheBreakdownKnown &&
+            pricingRegion !== undefined && pricingTier !== undefined && pricingRateType !== undefined,
           providerRequestIds: collectProviderRequestIds(data, response),
+          pricingRegion, pricingTier, pricingRateType,
         }
       })(),
     }
@@ -368,7 +386,7 @@ export interface ReActResult {
   finalAnswer: string
   iterations: Array<{ thought: string; action?: string; observation?: string }>
   toolCalls: ToolCall[]
-  totalTokens: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; cacheWrite30mInputTokens: number; cacheWrite12hInputTokens: number; usageReported: boolean; providerRequestIds: string[] }
+  totalTokens: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; cacheWrite30mInputTokens: number; cacheWrite12hInputTokens: number; usageReported: boolean; providerRequestIds: string[]; pricingRegion?: string | null; pricingTier?: string | null; pricingRateType?: string | null }
 }
 
 export async function runReActLoop(params: {
@@ -391,7 +409,9 @@ export async function runReActLoop(params: {
 
   const iterations: ReActResult['iterations'] = []
   const allToolCalls: ToolCall[] = []
-  const totalTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, cacheWrite30mInputTokens: 0, cacheWrite12hInputTokens: 0, usageReported: true, providerRequestIds: [] as string[] }
+  const totalTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, cacheWrite30mInputTokens: 0, cacheWrite12hInputTokens: 0, usageReported: true, providerRequestIds: [] as string[], pricingRegion: null as string | null, pricingTier: null as string | null, pricingRateType: null as string | null }
+  let pricingScopeInitialized = false
+  let pricingScopeConsistent = true
 
   for (let i = 0; i < maxIterations; i++) {
     let response: LLMResponse
@@ -419,7 +439,17 @@ export async function runReActLoop(params: {
     totalTokens.cacheWrite1hInputTokens = cacheWrite1hTotal ?? Number.MAX_SAFE_INTEGER
     totalTokens.cacheWrite30mInputTokens = cacheWrite30mTotal ?? Number.MAX_SAFE_INTEGER
     totalTokens.cacheWrite12hInputTokens = cacheWrite12hTotal ?? Number.MAX_SAFE_INTEGER
-    totalTokens.usageReported = totalTokens.usageReported && response.usage.usageReported &&
+    if (!pricingScopeInitialized) {
+      totalTokens.pricingRegion = response.usage.pricingRegion ?? null
+      totalTokens.pricingTier = response.usage.pricingTier ?? null
+      totalTokens.pricingRateType = response.usage.pricingRateType ?? null
+      pricingScopeInitialized = true
+    } else if (totalTokens.pricingRegion !== (response.usage.pricingRegion ?? null) ||
+      totalTokens.pricingTier !== (response.usage.pricingTier ?? null) ||
+      totalTokens.pricingRateType !== (response.usage.pricingRateType ?? null)) {
+      pricingScopeConsistent = false
+    }
+    totalTokens.usageReported = totalTokens.usageReported && response.usage.usageReported && pricingScopeConsistent &&
       promptTotal !== null && completionTotal !== null && requestTotal !== null &&
       cacheReadTotal !== null && cacheWrite5mTotal !== null && cacheWrite1hTotal !== null && cacheWrite30mTotal !== null && cacheWrite12hTotal !== null
     totalTokens.providerRequestIds = [...new Set([...totalTokens.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100)
