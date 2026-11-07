@@ -63,9 +63,14 @@ export const { GET, POST } = createHandlers({
       lines = mapped.lines
     } else if (format === 'anthropic_cost_json') {
       if (body.report && typeof body.report === 'object' && (body.report as Record<string,unknown>).has_more === true) return badRequest('Anthropic Analytics Cost report is paginated; combine all pages before importing')
-      const rows = Array.isArray(body.rows) ? body.rows : body.report && typeof body.report === 'object' && Array.isArray((body.report as Record<string, unknown>).data) ? (body.report as Record<string, unknown>).data as unknown[] : null
-      if (!rows || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row)) || typeof body.invoiceId !== 'string' || typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string') return badRequest('Anthropic import requires rows (or report.data), invoiceId, periodStart and periodEnd')
-      const mapped = mapAnthropicCostReportRows(rows as Record<string, unknown>[], body.invoiceId, body.periodStart, body.periodEnd)
+      const report = body.report && typeof body.report === 'object' && !Array.isArray(body.report) ? body.report as Record<string,unknown> : {}
+      const rows = Array.isArray(body.rows) ? body.rows : Array.isArray(report.data) ? report.data : null
+      const refreshedAt = body.dataRefreshedAt ?? report.data_refreshed_at
+      if (!rows || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row)) || typeof body.invoiceId !== 'string' || typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string' || typeof refreshedAt !== 'string') return badRequest('Anthropic import requires rows, invoiceId, periodStart, periodEnd and data_refreshed_at')
+      const periodEnd = new Date(body.periodEnd), dataRefreshedAt = new Date(refreshedAt), now = Date.now()
+      if (!Number.isFinite(periodEnd.getTime()) || !Number.isFinite(dataRefreshedAt.getTime()) || dataRefreshedAt.getTime() > now + 5 * 60_000 || now - dataRefreshedAt.getTime() > 24 * 60 * 60_000) return badRequest('Anthropic cost data must have a valid data_refreshed_at timestamp no older than 24 hours')
+      if (now < periodEnd.getTime() + 7 * 24 * 60 * 60_000) return badRequest('Wait at least seven days after the exclusive service-period end before importing final Anthropic cost totals; the provider may revise earlier data')
+      const mapped = mapAnthropicCostReportRows(rows as Record<string, unknown>[], body.invoiceId, body.periodStart, body.periodEnd, refreshedAt)
       if (mapped.errors.length) return badRequest('Anthropic native cost report validation failed', { errors: mapped.errors })
       lines = mapped.lines
     } else if (format === 'normalized_csv') {
