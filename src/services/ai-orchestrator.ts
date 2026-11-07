@@ -109,7 +109,7 @@ function collectProviderRequestIds(data: Record<string, unknown>, response: Resp
 
 function readProviderTokenCount(value: unknown): number | null {
   if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : null
-  if (typeof value === 'string' && /^\\d+$/.test(value.trim())) {
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
     const parsed = Number(value.trim())
     return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null
   }
@@ -312,7 +312,13 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         const write1h = readProviderTokenCount(cacheCreation.ephemeral_1h_input_tokens) ?? 0
         const writeAggregate = readProviderTokenCount(usage.cache_creation_input_tokens)
         const cacheWriteTotal = sumProviderTokenCounts(write5m, write1h)
-        const cacheBreakdownKnown = writeAggregate === null || (cacheWriteTotal !== null && cacheWriteTotal === writeAggregate && cacheCreation.ephemeral_5m_input_tokens !== undefined && cacheCreation.ephemeral_1h_input_tokens !== undefined)
+        const cacheBreakdownKnown =
+          (usage.cache_creation_input_tokens === undefined || (writeAggregate !== null &&
+            cacheWriteTotal !== null && cacheWriteTotal === writeAggregate &&
+            cacheCreation.ephemeral_5m_input_tokens !== undefined && cacheCreation.ephemeral_1h_input_tokens !== undefined)) &&
+          (cacheCreation.ephemeral_5m_input_tokens === undefined || readProviderTokenCount(cacheCreation.ephemeral_5m_input_tokens) !== null) &&
+          (cacheCreation.ephemeral_1h_input_tokens === undefined || readProviderTokenCount(cacheCreation.ephemeral_1h_input_tokens) !== null) &&
+          (usage.cache_read_input_tokens === undefined || readProviderTokenCount(usage.cache_read_input_tokens) !== null)
         const inputCount = readProviderTokenCount(usage.input_tokens)
         const outputCount = readProviderTokenCount(usage.output_tokens)
         const input = inputCount ?? 0
