@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { AI_INVOICE_CSV_TEMPLATE, parseAiInvoiceCsv } from '@/lib/ai-invoice-csv'
 import { mapAnthropicCostReportRows, mapOpenAiCostExportCsv, mapOpenAiCostExportRows } from '@/lib/ai-provider-export-mappers'
+import { estimateAiCostMicrousd } from '@/services/ai-pricing'
 
 const root = process.cwd()
 const header = 'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit\n'
@@ -223,4 +224,27 @@ describe('provider invoice reconciliation', () => {
     const mapped = mapOpenAiCostExportCsv('start_time,end_time,line_item,amount\\n2026-10-01,2026-10-02,usage\\n','inv','2026-10-01','2026-11-01')
     expect(mapped.lines).toEqual([])
     expect(mapped.errors).toContain('OpenAI cost CSV rows have inconsistent column counts')
+  })
+
+
+  test('versioned pricing profiles support explicit negotiated and regional SKU rates', () => {
+    const standard = estimateAiCostMicrousd({provider:'openai',model:'gpt-4o-mini',inputTokens:1_000_000,outputTokens:0})
+    const negotiated = estimateAiCostMicrousd({
+      provider:'openai',model:'gpt-4o-mini',inputTokens:1_000_000,outputTokens:0,
+      pricingProfile:{id:'enterprise-us-east',version:'2026-10-r2',rates:{inputUsdPerMillion:0.10}},
+    })
+    expect(standard.costStatus).toBe('priced')
+    expect(negotiated.costStatus).toBe('priced')
+    expect(negotiated.costMicrousd).toBe(100000)
+    expect(negotiated.pricingVersion).toContain('+enterprise-us-east@2026-10-r2')
+    expect(negotiated.costMicrousd).toBeLessThan(standard.costMicrousd!)
+  })
+
+  test('invalid pricing profile rates fail closed rather than falling back to standard rates', () => {
+    const estimate = estimateAiCostMicrousd({
+      provider:'openai',model:'gpt-4o-mini',inputTokens:1000,outputTokens:100,
+      pricingProfile:{id:'bad-rate',version:'v1',rates:{inputUsdPerMillion:-1}},
+    })
+    expect(estimate.costMicrousd).toBeNull()
+    expect(estimate.costStatus).toBe('usage_incomplete')
   })
