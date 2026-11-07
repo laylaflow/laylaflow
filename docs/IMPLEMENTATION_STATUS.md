@@ -310,3 +310,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Changed:** the engine records a hash and redacted preview of each downstream MCP Tool node's final arguments in the approval request (`request_data.downstreamActions`); the Approvals inbox shows the preview; the node refuses to run unless its final arguments match an approved hash. Small additive engine change (one spread in the approval request).
 - **Verification (local):** typecheck clean, 15 tests in the MCP node suite. Not run against the real database or a real MCP server; inbox and canvas changes not opened in a browser. CI is not running (GitHub billing).
+
+### Job 13: MCP read-only tools for AI agents, slice 10 (2026-11-07)
+
+- **Added:** `mcpServerIds` on the agent run route (owner/admin). Agents get only admin-enabled read-only MCP tools, with fixed descriptions, rebuilt structural schemas, untrusted-result wrapping, call-time re-checks, rate limit and durable audit. Data-changing MCP tools are never offered to a model. Shared MCP lookups moved into `mcp-workflow-node.ts` helpers (behaviour unchanged).
+- **Verification (local):** typecheck clean, 13 new tests, two deliberate mutations of the safety rules were caught by the tests. Not run against a real MCP server or model; no UI picker yet. CI is not running (GitHub billing).

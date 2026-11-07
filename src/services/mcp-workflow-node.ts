@@ -27,6 +27,8 @@ import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node
 export interface McpServerRow {
   id: string
   org_id: string
+  name?: string
+  key?: string
   server_url: string
   auth_type: 'none' | 'bearer_token' | 'api_key'
   auth_header_name: string | null
@@ -120,17 +122,27 @@ export function createMcpToolExecutor(deps: McpWorkflowDeps): NodeExecutor {
   }
 }
 
+/** Shared, organization-scoped lookups used by both the workflow node and agent tools. */
+export async function loadMcpServer(orgId: string, serverId: string): Promise<McpServerRow | null> {
+  const { data } = await supabaseAdmin.from(TABLES.mcp_servers)
+    .select('id,org_id,name,key,server_url,auth_type,auth_header_name,encrypted_auth,status').eq('id', serverId).eq('org_id', orgId).maybeSingle()
+  return (data as McpServerRow | null) ?? null
+}
+
+export async function loadMcpGrant(orgId: string, serverId: string, toolName: string): Promise<McpToolGrantRow | null> {
+  const { data } = await supabaseAdmin.from(TABLES.mcp_server_tool_grants)
+    .select('enabled,read_only,server_url').eq('server_id', serverId).eq('org_id', orgId).eq('tool_name', toolName).maybeSingle()
+  return (data as McpToolGrantRow | null) ?? null
+}
+
+export async function readMcpSecret(encrypted: string): Promise<string | null> {
+  const decrypted = await decryptCredentialAsync(encrypted)
+  return typeof decrypted.secret === 'string' ? decrypted.secret : null
+}
+
 export const mcpToolExecutor = createMcpToolExecutor({
-  async loadServer(orgId, serverId) {
-    const { data } = await supabaseAdmin.from(TABLES.mcp_servers)
-      .select('id,org_id,server_url,auth_type,auth_header_name,encrypted_auth,status').eq('id', serverId).eq('org_id', orgId).maybeSingle()
-    return (data as McpServerRow | null) ?? null
-  },
-  async loadGrant(orgId, serverId, toolName) {
-    const { data } = await supabaseAdmin.from(TABLES.mcp_server_tool_grants)
-      .select('enabled,read_only,server_url').eq('server_id', serverId).eq('org_id', orgId).eq('tool_name', toolName).maybeSingle()
-    return (data as McpToolGrantRow | null) ?? null
-  },
+  loadServer: loadMcpServer,
+  loadGrant: loadMcpGrant,
   async approvedGates(orgId, executionId, upstreamNodeIds, nodeId) {
     const { data, error } = await supabaseAdmin.from(TABLES.human_approvals).select('request_data')
       .eq('org_id', orgId).eq('execution_id', executionId).eq('status', 'approved').in('node_id', upstreamNodeIds).limit(10)
@@ -141,10 +153,7 @@ export const mcpToolExecutor = createMcpToolExecutor({
       return typeof entry?.argumentsSha256 === 'string' && /^[a-f0-9]{64}$/.test(entry.argumentsSha256) ? entry.argumentsSha256 : null
     })
   },
-  async readSecret(encrypted) {
-    const decrypted = await decryptCredentialAsync(encrypted)
-    return typeof decrypted.secret === 'string' ? decrypted.secret : null
-  },
+  readSecret: readMcpSecret,
   call: (target, toolName, args, signal) => callRemoteTool(target, toolName, args, { signal }),
   async allowRate(orgId) {
     const rate = await checkRateLimit(`mcp-wf:${orgId}`, 60, 60_000)

@@ -5,6 +5,7 @@ import logger from '@/lib/logger'
 import { sanitizeErrorMessage } from '@/lib/redaction'
 import { createAgentRun } from '@/services/agent-service'
 import { AgentToolBrokerError, buildAgentActionProposalTools, buildReadOnlyAgentTools } from '@/services/agent-tool-broker'
+import { AgentMcpToolsError, buildMcpReadOnlyAgentTools, AGENT_MCP_MAX_SERVERS } from '@/services/agent-mcp-tools'
 import type { LLMConfig } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
@@ -114,6 +115,31 @@ const handlers = createHandlers({
         }
         logger.error({ runId, userId: ctx.userId, projectId, error }, 'Failed to initialize agent tools')
         return serverError('Unable to initialize selected agent tools')
+      }
+    }
+
+    if (body.mcpServerIds !== undefined) {
+      // MCP servers are organization-level integrations that can hold credentials. Like project
+      // credentials, only owners and admins may hand them to an agent. Only tools an admin enabled
+      // as read-only are offered; the model never receives data-changing MCP tools.
+      const denied = requireOrgRole(ctx, ['owner', 'admin'])
+      if (denied) return denied
+      const mcpServerIds = body.mcpServerIds
+      if (!Array.isArray(mcpServerIds) || mcpServerIds.length < 1 || mcpServerIds.length > AGENT_MCP_MAX_SERVERS
+        || mcpServerIds.some((id) => typeof id !== 'string' || !id.trim())) {
+        return badRequest(`mcpServerIds must list 1–${AGENT_MCP_MAX_SERVERS} MCP server ids`)
+      }
+      try {
+        const mcpTools = await buildMcpReadOnlyAgentTools({ orgId: ctx.orgId, userId: ctx.userId, runId, serverIds: mcpServerIds as string[], signal: req.signal })
+        serverTools = [...serverTools, ...mcpTools]
+      } catch (error) {
+        if (error instanceof AgentMcpToolsError) {
+          if (error.code === 'INVALID_SCOPE') return forbidden(error.message)
+          if (error.code === 'UNREACHABLE') return serviceUnavailable(error.message)
+          return badRequest(error.message)
+        }
+        logger.error({ runId, userId: ctx.userId, error }, 'Failed to initialize agent MCP tools')
+        return serverError('Unable to initialize selected MCP tools')
       }
     }
 

@@ -138,8 +138,20 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - **Known limits:** approval is per workflow run through the existing step, not through the request queue above. Nothing was run against a real MCP server or the real database in this slice; the canvas panel and the Approvals inbox change were type-checked and linted but not opened in a browser.
 - **Code:** `src/services/mcp-workflow-node.ts`, registered in `node-executor-registry.ts`; tests `src/__tests__/85-mcp-workflow-node.test.ts`.
 
+## MCP tools for AI agents (slice 10)
+
+`POST /api/v1/ai/agent/run` accepts `mcpServerIds` (1 to 5 registered server ids). Owner/admin only, like project credentials. It can be combined with `projectId`/`credentialIds`.
+
+- **Only read-only tools.** The model is offered only tools an owner/admin enabled **and** classified read-only for the server's current URL. No data-changing MCP tool is ever given to a model, matching how the built-in agent tools work. At most 20 MCP tools per run.
+- **Nothing the remote server wrote reaches the model as instructions.** Tool descriptions are replaced by one fixed sentence. The input schema is rebuilt from structural keys only (type, properties, required, items, enum, numeric limits): descriptions, titles, examples and odd property names are dropped, depth and enum sizes are bounded. Tool names are prefixed `mcp_<server hash>_`.
+- **Results are untrusted data:** returned as `{ source: "mcp", untrusted: true, notice, text }`, secret-looking keys redacted, 32 KiB cap. A tool error is reported to the model only as "The MCP tool reported an error".
+- **Every call is re-checked** right before it is sent: server active in the organization, tool still enabled and read-only, URL unchanged. It is rate limited (60 per minute per organization), a durable audit row (`agent_tool_actions`, integration `mcp`) is written first and if that fails nothing is sent, and cancelling the run cancels the request.
+- Setup connects to each selected server once to read its tool list. An unreachable server fails the request with 503.
+- **Limits:** the agent playground screen does not offer a server picker yet (API only). Remote text cannot be fully prevented from carrying instructions in results; the controls above reduce, not remove, that risk, which is why only read-only tools are allowed. Not run against a real MCP server or a real model.
+- **Code:** `src/services/agent-mcp-tools.ts`, route wiring in the agent run route, tests `src/__tests__/86-agent-mcp-tools.test.ts`.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- Use of remote tools inside AI agents and notifying reviewers of pending requests.
+- An MCP server picker in the agent playground, a way for agents to propose data-changing MCP calls for human review, and notifying reviewers of pending requests.
