@@ -274,3 +274,14 @@ test('invoice API exposes native OpenAI and Anthropic export import formats', ()
   expect(route).toContain('validateProviderExportTotal')
   expect(route).toContain('p_lines: lines')
 })
+
+
+test('provider native amounts convert to micro-USD using exact decimal arithmetic', () => {
+  const openai = mapOpenAiCostExportRows([{amount:'0.000001',date:'2026-10-01'}],'inv','2026-10-01','2026-11-01')
+  expect(openai.lines[0].amount_microusd).toBe(1)
+  const anthropic = mapAnthropicCostReportRows([{
+    starting_at:'2026-10-01T00:00:00Z',ending_at:'2026-10-02T00:00:00Z',
+    cost:{amount:'0.000100',currency:'USD'},group:{cost_type:'tokens'},
+  }],'inv','2026-10-01','2026-11-01')
+  expect(anthropic.lines[0].amount_microusd).toBe(1)
+})
