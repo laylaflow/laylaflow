@@ -78,7 +78,7 @@ describe('custom connector AI usage accounting', () => {
     expect(executors).toContain('reportedTokenTotal = usageReported')
     expect(executors).toContain('BigInt(inputTokens) + BigInt(outputTokens)')
     expect(executors).toContain('reportedTokenTotal <= BigInt(Number.MAX_SAFE_INTEGER)')
-    expect(executors).toContain('!/[\\\\u0000-\\\\u001f\\\\u007f]/.test(id)')
+    expect(executors).toContain('!/[\\u0000-\\u001f\\u007f]/.test(id)')
     expect(executors).toContain(': spec.requestedTokens')
   })
 })
