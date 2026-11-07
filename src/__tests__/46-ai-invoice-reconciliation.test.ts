@@ -401,3 +401,12 @@ test('AI governance UI exposes native provider imports and organization pricing 
   expect(page).toContain('expectedExportTotalUsd')
   expect(page).toContain('service period end (exclusive)')
 })
+
+
+test('native provider API imports reject incomplete paginated reports', () => {
+  const openai = mapOpenAiCostApiReport({has_more:true,data:[{start_time:1790812800,end_time:1790899200,results:[]}]},'inv','2026-10-01','2026-11-01')
+  expect(openai.lines).toEqual([])
+  expect(openai.errors.join(' ')).toContain('all pages are combined')
+  const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/invoices/route.ts'), 'utf8')
+  expect(route).toContain('Anthropic Analytics Cost report is paginated')
+})
