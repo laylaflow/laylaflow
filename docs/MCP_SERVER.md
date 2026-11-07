@@ -90,8 +90,20 @@ Rules:
 - **Code:** `src/services/mcp-client.ts` (also contains `callRemoteTool`, deliberately not exposed over HTTP yet), tests in `src/__tests__/81-mcp-client.test.ts`.
 - **Not verified:** against a real third-party MCP server. Tests use an in-memory fake transport.
 
+## Calling remote tools (slice 5)
+
+Default deny. A remote tool can run only when an owner or admin has enabled it, and for now only if the admin also classified it read-only.
+
+- `GET /api/v1/mcp-servers/:id/tool-grants` lists grants (any member). `PUT` (owner/admin) enables, disables or reclassifies one tool: `{ toolName, enabled, readOnly }`. Max 100 grants per server. Nothing is enabled by default.
+- `POST /api/v1/mcp-servers/:id/call` (owner/admin session, 30 per minute per user, never reachable with API tokens) runs `{ toolName, arguments }` (arguments up to 100 KB). The grant check (`decideRemoteToolCall`) runs before the credential is decrypted or any network call is made.
+- **Read-only is the admin's classification.** The remote server's own `readOnlyHint` is never used to decide anything.
+- **Tools that can change data are refused** ("needs approval, not available yet") until approvals are connected.
+- A grant records the server URL it was made for. Changing the URL voids the grants (checked at call time and deleted by the update).
+- Results are text only, capped at 100 KB, with other content types reported as omitted. Treat result text as untrusted data.
+- **Code:** migration `0060_mcp_server_tool_grants.sql`, routes under `src/app/api/v1/mcp-servers/[id]/`, tests in `src/__tests__/82-mcp-tool-grants.test.ts` and `supabase/tests/0060_mcp_server_tool_grants.sql`.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- Calling remote tools: needs a per-tool allowlist (new migration), read-only by default, approval for write tools, and use in workflows and agents. A settings page for the registry.
+- Approval flow for write tools, use of remote tools inside workflows and agents, and a settings page for the registry and tool grants.

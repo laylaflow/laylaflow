@@ -149,3 +149,28 @@ export function toPublicMcpServer(row: Record<string, unknown>): Record<string, 
   void _omit
   return { ...rest, hasCredential: row.auth_type !== 'none' }
 }
+
+export const MCP_TOOL_GRANT_LIMIT_PER_SERVER = 100
+export const MCP_CALL_ARGS_MAX_BYTES = 100 * 1024
+
+export interface McpToolGrantRow { enabled: boolean; read_only: boolean; server_url: string }
+
+export type RemoteToolDecision =
+  | { allow: true }
+  | { allow: false; status: 403 | 409; message: string }
+
+/**
+ * Whether a remote tool call may run. Default deny. Only tools an admin enabled AND classified
+ * read-only run for now; every other enabled tool is refused until approvals are connected.
+ * A grant made for a different URL than the server has today is void.
+ */
+export function decideRemoteToolCall(serverStatus: string, serverUrl: string, grant: McpToolGrantRow | null): RemoteToolDecision {
+  if (serverStatus !== 'active') return { allow: false, status: 409, message: 'This MCP server is disabled' }
+  if (!grant || !grant.enabled || grant.server_url !== serverUrl) {
+    return { allow: false, status: 403, message: 'This tool is not enabled for this server' }
+  }
+  if (!grant.read_only) {
+    return { allow: false, status: 403, message: 'This tool is not marked read-only. Tools that can change data need approval, which is not available yet' }
+  }
+  return { allow: true }
+}

@@ -309,3 +309,14 @@ export const UpdateMcpServerSchema = z.object({
   authHeaderName: z.string().max(64).optional(),
   secret: z.string().min(1).max(4096).optional(),
 }).strict()
+
+export const SetMcpToolGrantSchema = z.object({
+  toolName: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/, 'Invalid tool name'),
+  enabled: z.boolean(),
+  readOnly: z.boolean().default(false),
+}).strict()
+
+export const CallMcpToolSchema = z.object({
+  toolName: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/, 'Invalid tool name'),
+  arguments: z.record(z.string(), z.unknown()).default({}),
+}).strict()

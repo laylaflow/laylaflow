@@ -71,6 +71,11 @@ export const { GET, PATCH, DELETE } = createHandlers({
       .maybeSingle()
     if (error) return serverError('Failed to update MCP server')
     if (!data) return notFound('MCP server not found')
+    // Tool grants were made for the old URL. They are already void at call time (the grant
+    // records its URL); remove them so the admin has to review the tools again.
+    if (update.server_url !== undefined) {
+      await supabaseAdmin.from(TABLES.mcp_server_tool_grants).delete().eq('server_id', params.id).eq('org_id', ctx.orgId)
+    }
     return ok(toPublicMcpServer(data as Record<string, unknown>))
   },
 

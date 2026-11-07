@@ -234,3 +234,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** `src/services/mcp-client.ts` (handshake, tool listing with pagination, bounded `callRemoteTool`) and `POST /api/v1/mcp-servers/:id/tools` for owner/admin discovery. No remote tool can be called over HTTP yet.
 - **Verification (local, Bun 1.4.4):** typecheck clean, OpenAPI current (72 paths, 106 operations), 10 new tests pass; `bun test` is 505 pass and 22 fail, the same 22 that fail on clean main. CI is not running (GitHub billing). Not tested against a real third-party MCP server.
+
+### Job 8: MCP client tool grants and read-only calls, slice 5 (2026-11-07)
+
+- **Added:** migration 0060 `mcp_server_tool_grants` (default deny), grant routes, `POST /api/v1/mcp-servers/:id/call`. Only admin-enabled, admin-classified read-only tools run; write tools are refused until approvals exist. Product owner chose the per-tool allowlist with approval for non-read-only tools.
+- **Verification (local):** typecheck clean; 7 new tests; migration applied twice and SQL test run on PGlite with mutation checks (default-deny broken makes the test fail). Not run on a real Supabase or against a real third-party MCP server. CI is not running (GitHub billing).
