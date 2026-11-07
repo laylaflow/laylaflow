@@ -212,3 +212,10 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Multi-iteration agent usage aggregation uses exact integer arithmetic. Overflow marks usage incomplete, preserving the reservation rather than settling an unsafe total.
 - Regression coverage added in `src/__tests__/44-ai-usage-attribution.test.ts`. Commits: `7ff425a`, `6c0893a`, `e9f625f`, `d93455c`, `a988aca`.
 - Tests authored, not executed. Provider invoice matching still needs real provider export validation.
+
+
+## Latest implementation update — actual routed provider attribution
+
+- When model routing falls back to a different provider, the completed agent audit row now stores the provider and model that actually served the run. Previously the provider column could retain the initial configured provider even though cost reservation attribution correctly reflected the fallback provider.
+- Added regression coverage for the route-to-audit handoff. Commits: `109fe31`, `d4678a1`, `0dae6af`.
+- Tests authored but not executed.
