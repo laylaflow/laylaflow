@@ -203,7 +203,7 @@ export function estimateAiCostMicrousd(params: {
     if (cacheWrite1h > 0) requiredProfileRates.push(longContext ? 'longContextCacheWrite1hInputUsdPerMillion' : 'cacheWrite1hInputUsdPerMillion')
     if (cacheWrite30m > 0) requiredProfileRates.push(longContext ? 'longContextCacheWrite30mInputUsdPerMillion' : 'cacheWrite30mInputUsdPerMillion')
     if (cacheWrite12h > 0) requiredProfileRates.push(longContext ? 'longContextCacheWrite12hInputUsdPerMillion' : 'cacheWrite12hInputUsdPerMillion')
-    if (requiredProfileRates.some(key => typeof (profile.rates as Record<string, unknown>)[key] !== 'number')) {
+    if (requiredProfileRates.some(key => typeof (profile.rates as unknown as Record<string, unknown>)[key] !== 'number')) {
       return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
     }
   }
