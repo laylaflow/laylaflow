@@ -40,7 +40,7 @@ export default function AiGovernancePage() {
   const [invoiceReconciliation, setInvoiceReconciliation] = useState<InvoiceReconciliation[]>([])
   const [pricingProfiles, setPricingProfiles] = useState<PricingProfileRow[]>([])
   const [profileSaving, setProfileSaving] = useState(false)
-  const [profileDraft, setProfileDraft] = useState<PricingProfileDraft>({ profileId:'organization-default', version:'v1', provider:'openai', model:'gpt-4o-mini', region:'', tier:'', rateType:'', effectiveFrom:localDateTimeInput(), inputRate:'', outputRate:'', cachedInputRate:'', cacheWrite5mRate:'', cacheWrite1hRate:'', cacheWrite30mRate:'', cacheWrite12hRate:'', longContextThreshold:'', longContextInputRate:'', longContextOutputRate:'', longContextCachedInputRate:'', longContextCacheWrite5mRate:'', longContextCacheWrite1hRate:'', longContextCacheWrite30mRate:'', longContextCacheWrite12hRate:'' })
+  const [profileDraft, setProfileDraft] = useState<PricingProfileDraft>({ profileId:'organization-default', version:'v1', provider:'openai', model:'gpt-4o-mini', region:'', tier:'', rateType:'', effectiveFrom:'', inputRate:'', outputRate:'', cachedInputRate:'', cacheWrite5mRate:'', cacheWrite1hRate:'', cacheWrite30mRate:'', cacheWrite12hRate:'', longContextThreshold:'', longContextInputRate:'', longContextOutputRate:'', longContextCachedInputRate:'', longContextCacheWrite5mRate:'', longContextCacheWrite1hRate:'', longContextCacheWrite30mRate:'', longContextCacheWrite12hRate:'' })
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
 
   const load = useCallback(async (manual = false) => {
@@ -59,6 +59,7 @@ export default function AiGovernancePage() {
       toast.error(error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : 'Could not load AI governance settings')
     } finally { setLoading(false); setRefreshing(false) }
   }, [])
+  useEffect(() => { setProfileDraft(current => ({ ...current, effectiveFrom: current.effectiveFrom || localDateTimeInput() })) }, [])
   useEffect(() => { if (isAdmin) void load() }, [isAdmin, load])
 
   const save = async () => {
