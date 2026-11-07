@@ -260,3 +260,10 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - Added a parser regression rejecting a quoted provider request ID containing a newline, matching the SQL RPC test.
 - Commit: `95a7ddc`. Regression tests are authored but have not been executed in this session.
+
+### Phase 1 follow-up — versioned OpenAI pricing expansion (2026-11-07)
+
+- Catalog v5 adds official standard rates for GPT-6 Astra, GPT-6.1 Sol, and GPT-6.1 Terra, including the 272K long-context bands and separate 30-minute/12-hour cache-write rates. GPT-6 Luna's cache-write entries now use the OpenAI lifetime names.
+- Added unit and dependency-light runtime-script cases for standard/long context, 30-minute/12-hour cache writes, and rejecting cache-token totals that exceed prompt tokens.
+- Commits: `aad89f1`, `963510a`, `bba8fe9`, `48bb5e1`, `42f0ce3`.
+- Verification remains outstanding. OpenAI provider usage extraction does not yet supply cache-write lifetime counts; catalog rates do not constitute provider invoice reconciliation.
