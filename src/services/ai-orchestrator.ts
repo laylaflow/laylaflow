@@ -498,7 +498,7 @@ export async function runRAGPipeline(params: {
   topK?: number
   minScore?: number
   systemPrompt?: string
-}): Promise<{ answer: string; sources: Array<{ content: string; source: string; score: number }>; totalTokens: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; usageReported: boolean; embeddingTokens: number | null; embeddingModel: string; providerRequestIds: string[] }; durationMs: number }> {
+}): Promise<{ answer: string; sources: Array<{ content: string; source: string; score: number }>; totalTokens: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; cacheWrite30mInputTokens: number; cacheWrite12hInputTokens: number; usageReported: boolean; embeddingTokens: number | null; embeddingModel: string; providerRequestIds: string[] }; durationMs: number }> {
   const { projectId, query, config, topK = 5, minScore = 0.5, systemPrompt = 'Answer based on the provided context.' } = params
 
   // AUDIT-FOLLOWUP fix: this pipeline previously never actually retrieved
