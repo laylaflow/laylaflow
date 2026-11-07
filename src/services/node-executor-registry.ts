@@ -1153,8 +1153,8 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
     ? responseData.usage as Record<string, unknown>
     : {}
   const providerIds = Array.isArray(result.output.providerRequestIds)
-    ? result.output.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200)
-    : typeof responseData.id === 'string' && responseData.id.length > 0 && responseData.id.length <= 200 ? [responseData.id] : []
+    ? result.output.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(id))
+    : typeof responseData.id === 'string' && responseData.id.length > 0 && responseData.id.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(responseData.id) ? [responseData.id] : []
   const embedding = spec.kind === 'embedding'
   const rawInput = embedding ? (usage.total_tokens ?? usage.prompt_tokens) : spec.format === 'anthropic' ? usage.input_tokens : usage.prompt_tokens
   const rawOutput = embedding ? 0 : spec.format === 'anthropic' ? usage.output_tokens : usage.completion_tokens
@@ -1162,11 +1162,16 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   const outputTokens = Number(rawOutput)
   const usageReported = rawInput !== undefined && rawInput !== null && Number.isSafeInteger(inputTokens) && inputTokens >= 0 && Number.isSafeInteger(outputTokens) && outputTokens >= 0
   const cacheDetails = extractAiUsageDetails({ usage })
-  const finalUsageReported = usageReported && cacheDetails.usageReported !== false
   const cacheRead = cacheDetails.cacheReadInputTokens || 0
   const cacheWrite5m = cacheDetails.cacheWrite5mInputTokens || 0
   const cacheWrite1h = cacheDetails.cacheWrite1hInputTokens || 0
-  const actualTokens = finalUsageReported ? inputTokens + outputTokens + (spec.format === 'anthropic' ? cacheRead + cacheWrite5m + cacheWrite1h : 0) : spec.requestedTokens
+  // Validate the full metered total exactly; individually safe counters can
+  // still overflow Number's integer precision when added together.
+  const reportedTokenTotal = usageReported
+    ? BigInt(inputTokens) + BigInt(outputTokens) + BigInt(spec.format === 'anthropic' ? cacheRead : 0) + BigInt(spec.format === 'anthropic' ? cacheWrite5m : 0) + BigInt(spec.format === 'anthropic' ? cacheWrite1h : 0)
+    : null
+  const finalUsageReported = usageReported && cacheDetails.usageReported !== false && reportedTokenTotal !== null && reportedTokenTotal <= BigInt(Number.MAX_SAFE_INTEGER)
+  const actualTokens = finalUsageReported ? Number(reportedTokenTotal) : spec.requestedTokens
   try {
     await finalizeAiRunBudget(orgId, runId, actualTokens, 'completed', {
       inputTokens: finalUsageReported ? inputTokens : null,
