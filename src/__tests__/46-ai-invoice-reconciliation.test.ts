@@ -52,7 +52,10 @@ describe('provider invoice reconciliation', () => {
   })
 
   test('rejects whitespace-only provider dimension keys', () => {
-    const parsed = parseAiInvoiceCsv(header + 'openai,inv_1,line_1,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens,,,,,,,,"{"" "":1}"\\n')
+    const whitespaceKey = JSON.stringify({ ' ': 1 }).replaceAll('"', '""')
+    const parsed = parseAiInvoiceCsv(
+      header.trimEnd() + ',dimensions\n' + `openai,inv_1,line_1,2026-10-01,2026-11-01,USD,1.00,model,usage,1,tokens,"${whitespaceKey}"\n`,
+    )
     expect(parsed.lines).toEqual([])
     expect(parsed.errors.join(' ')).toContain('dimensions must contain')
   })
@@ -115,7 +118,7 @@ describe('provider invoice reconciliation', () => {
     expect(emptyKey.errors.join(' ')).toContain('primitive values')
 
     const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0058_ai_invoice_billing_dimensions.sql'), 'utf8')
-    expect(migration).toContain("where d.key = ''")
+    expect(migration).toContain("where btrim(d.key) = ''")
   })
 
   test('makes imported invoice facts append-only and rejects conflicting idempotency keys', () => {

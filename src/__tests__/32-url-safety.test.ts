@@ -27,12 +27,14 @@ describe('outbound URL safety', () => {
   it('allows local AI endpoints only on explicit HTTP loopback', () => {
     expect(assertLoopbackHttpUrl('http://127.0.0.1:4010/v1').pathname).toBe('/v1')
     expect(assertLoopbackHttpUrl('http://localhost:11434/api').hostname).toBe('localhost')
+    expect(assertLoopbackHttpUrl('http://[::1]:11434/v1').pathname).toBe('/v1')
     for (const url of [
       'http://10.0.0.5:4010/v1',
       'http://192.168.1.20:4010/v1',
       'https://api.example.com/v1',
       'http://127.0.0.1:4010/v1?token=secret',
       'http://user:pass@127.0.0.1:4010/v1',
+      'http://localhost.:4010/v1',
     ]) expect(() => assertLoopbackHttpUrl(url)).toThrow()
   })
 

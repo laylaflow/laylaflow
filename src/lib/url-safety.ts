@@ -126,7 +126,7 @@ export function assertSafeOutboundUrl(rawUrl: string, opts?: { allowHttp?: boole
 
   if (url.username || url.password) throw new UnsafeUrlError('URLs containing embedded credentials are not allowed')
 
-  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  const hostname = url.hostname.toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '')
 
   if (BLOCKED_EXACT_IPS.has(hostname)) {
     throw new UnsafeUrlError('Requests to internal metadata endpoints are not allowed')
@@ -154,7 +154,7 @@ export function assertSafeOutboundUrl(rawUrl: string, opts?: { allowHttp?: boole
  */
 export function assertLoopbackHttpUrl(rawUrl: string): URL {
   const url = assertSafeOutboundUrl(rawUrl, { allowHttp: true, allowPrivate: true })
-  const hostname = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '')
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
   if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '::1'].includes(hostname) || url.search || url.hash) {
     throw new UnsafeUrlError('Local model endpoints must use HTTP loopback without query strings or fragments')
   }

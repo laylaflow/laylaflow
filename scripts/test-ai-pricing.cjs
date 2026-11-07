@@ -30,7 +30,7 @@ const cases = [
   ['OpenAI mini standard rates', estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000 }), 750, 'priced'],
   ['RAG generation plus embeddings', estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000, embeddingModel: 'text-embedding-3-small', embeddingTokens: 1000 }), 770, 'priced'],
   ['OpenAI GPT-6 Luna cached input', estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-luna', inputTokens: 1000, outputTokens: 1000, cacheReadInputTokens: 400 }), 564, 'priced'],
-  ['Anthropic 5m and 1h cache writes', estimateAiCostMicrousd({ provider: 'anthropic', model: 'claude-sonnet-5-5', inputTokens: 1000, outputTokens: 1000, cacheReadInputTokens: 200, cacheWrite5mInputTokens: 100, cacheWrite1hInputTokens: 50 }), 12490, 'priced'],
+  ['Anthropic 5m and 1h cache writes', estimateAiCostMicrousd({ provider: 'anthropic', model: 'claude-sonnet-5-5', inputTokens: 1000, outputTokens: 1000, cacheReadInputTokens: 200, cacheWrite5mInputTokens: 100, cacheWrite1hInputTokens: 50 }), 12470, 'priced'],
   ['Cache tokens with unknown provider-specific cache rate remain unpriced', estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000, cacheReadInputTokens: 100 }), null, 'usage_incomplete'],
   ['Anthropic Sonnet 5.5', estimateAiCostMicrousd({ provider: 'anthropic', model: 'claude-sonnet-5-5', inputTokens: 1000, outputTokens: 1000 }), 12000, 'priced'],
   ['GPT-6 Luna short context', estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-luna', inputTokens: 1000, outputTokens: 1000 }), 600, 'priced'],

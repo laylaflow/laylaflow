@@ -94,7 +94,8 @@ export async function runHealthMonitor({
     checks = sanitizeChecks(payload?.checks)
     if (!response.ok || payload?.status !== 'healthy') {
       const reportedStatus = typeof payload?.status === 'string' ? payload.status.slice(0, 32) : null
-      const failureStatus = !response.ok ? `HTTP ${response.status}` : reportedStatus || `HTTP ${response.status}`
+      // A non-2xx response whose body claims "healthy" is contradictory: report the HTTP status.
+      const failureStatus = reportedStatus && reportedStatus !== 'healthy' ? reportedStatus : `HTTP ${response.status}`
       failure = {
         status: failureStatus,
         message: `FlowPilot health check returned ${failureStatus}`,

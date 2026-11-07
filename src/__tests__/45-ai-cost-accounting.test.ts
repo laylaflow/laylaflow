@@ -98,7 +98,7 @@ describe('versioned AI USD cost accounting', () => {
     expect(nodeExecutors).toContain("url.hostname === 'api.openai.com' ? 'openai' : 'custom'")
     expect(nodeExecutors).toContain('spec.provider === \'local\'')
     expect(nodeExecutors).toContain('AI_DAILY_BUDGET_EXCEEDED')
-    expect(nodeExecutors.indexOf('reserveAiRunBudget(orgId, runId, spec.requestedTokens')).toBeLessThan(nodeExecutors.indexOf('const result = await customConnectorFetch(target, requestInit)'))
+    expect(nodeExecutors.indexOf('reserveAiRunBudget(orgId, runId, spec.requestedTokens')).toBeLessThan(nodeExecutors.indexOf("const result = await customConnectorFetch(target, requestInit, spec.provider === 'local')"))
   })
 
   test('managed integration routes expose budget denials and retain request IDs from provider headers', () => {
@@ -131,7 +131,7 @@ describe('versioned AI USD cost accounting', () => {
     expect(urlSafety).toContain("['127.0.0.1', 'localhost', '::1'].includes(hostname)")
     expect(nodeExecutors).toContain("provider === 'local' && Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)")
     expect(nodeExecutors).toContain('allowPrivate: localTestProvider, allowHttp: localTestProvider')
-    expect(nodeExecutors).toContain('reserveAiRunBudget(executionOrgId, aiReservationId')
+    expect(fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')).toContain('reserveAiRunBudget(executionOrgId, aiReservationId')
   })
 
   test('provider request IDs reach the shared budget finalizer across AI paths', () => {

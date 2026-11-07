@@ -8,6 +8,7 @@ const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts
 const registry = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0048_fenced_skipped_node_checkpoints.sql'), 'utf8')
 const retryRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/retry/route.ts'), 'utf8')
+  + fs.readFileSync(path.join(root, 'src/services/execution-retry-policy.ts'), 'utf8')
 
 describe('durable checkpoint and provider action identity contracts', () => {
   test('skipped-node checkpoints are fenced through a database RPC when a worker lease exists', () => {

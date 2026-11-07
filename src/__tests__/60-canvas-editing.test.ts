@@ -12,6 +12,7 @@ const workflow = (): WorkflowDefinition => ({
     { id: 'ab', source: 'a', target: 'b' },
     { id: 'bc', source: 'b', target: 'c' },
   ],
+  variables: [],
 } as WorkflowDefinition)
 
 describe('canvas editing operations', () => {

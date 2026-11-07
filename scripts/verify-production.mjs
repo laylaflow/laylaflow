@@ -897,7 +897,7 @@ console.log('API trigger request idempotency and key-reuse conflict invariants p
 // A full-workflow retry must not replay completed side effects or nodes whose
 // provider outcome is unknown. The retry API currently creates a fresh run,
 // so it blocks unsafe retries until checkpoint-aware resume exists.
-const retryRouteSafety = read('src/app/api/v1/executions/[id]/retry/route.ts')
+const retryRouteSafety = read('src/app/api/v1/executions/[id]/retry/route.ts') + read('src/services/execution-retry-policy.ts')
 for (const required of ['TABLES.node_executions', 'EXECUTION_OUTCOME_UNKNOWN', 'WORKER_CRASH_DURING_NODE', 'RETRY_MAY_DUPLICATE_SIDE_EFFECT', 'status: 409']) {
   if (!retryRouteSafety.includes(required)) throw new Error(`Unsafe full-workflow retry protection is missing ${required}`)
 }
@@ -916,7 +916,7 @@ if (!nodeRegistrySourceV39.includes('flowpilot-action:v1:${provider}:${execution
 if (!nodeRegistrySourceV39.includes("stableActionUuid(executionId, node.id, 'slack.chat.postMessage')")) throw new Error('Slack client_msg_id idempotency is missing')
 if (!nodeRegistrySourceV39.includes("stableActionKey(executionId, node.id, 'gmail.messages.send')")) throw new Error('Gmail stable reconciliation identity is missing')
 if (!nodeRegistrySourceV39.includes("code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false")) throw new Error('Ambiguous provider write outcomes must not auto-retry')
-if (!read('src/app/api/v1/executions/[id]/retry/route.ts').includes("error.code === 'PROVIDER_OUTCOME_UNKNOWN'")) throw new Error('Full-workflow retry must be blocked after an ambiguous provider outcome')
+if (!(read('src/app/api/v1/executions/[id]/retry/route.ts') + read('src/services/execution-retry-policy.ts')).includes("error.code === 'PROVIDER_OUTCOME_UNKNOWN'")) throw new Error('Full-workflow retry must be blocked after an ambiguous provider outcome')
 if (!fs.existsSync(path.join(root, 'supabase/tests/0048_fenced_skipped_node_checkpoints.sql'))) throw new Error('PostgreSQL regression test for skipped-node lease fencing is missing')
 console.log('Fenced skipped-node checkpoints and stable provider action identity invariants passed.')
 
@@ -1056,7 +1056,7 @@ console.log('Workflow test runner execution, assertion, access-control and histo
 // Recorded execution replay (v54) is an inspection player over persisted node checkpoints,
 // never an automatic side-effect replay.
 const executionReplayV54 = read('src/components/executions/execution-detail-page.tsx')
-for (const marker of ['Recorded execution replay', 'Choose recorded execution step', 'Recorded input', 'Recorded output', 'Play steps', 'Keyboard: ← / → step · Space play/pause', 'Replay snapshot']) {
+for (const marker of ['Recorded execution replay', 'Choose recorded execution step', 'Recorded input', 'Recorded output', 'Play steps', 'Keyboard: ← / → step · Space play/pause', 'Run snapshot again']) {
   if (!executionReplayV54.includes(marker)) throw new Error(`Execution replay is missing ${marker}`)
 }
 if (executionReplayV54.includes('Replay</Button>')) throw new Error('Execution replay must not label a new workflow execution as a recorded replay')

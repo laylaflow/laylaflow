@@ -40,13 +40,13 @@ describe('Replay Non-Duplicate (Idempotency) — real replayExecution()', () => 
   beforeEach(resetFixtures)
 
   it('generates a new execution ID distinct from the original', async () => {
-    const newId = await replayExecution('exec-orig-1', 'user-1')
+    const newId = await replayExecution('exec-orig-1', 'user-1', { confirmSideEffects: true })
     expect(newId).not.toBe('exec-orig-1')
     expect(newId).toMatch(/^exec-[0-9a-f-]{36}$/)
   })
 
   it('creates a new row in the executions table rather than mutating the original', async () => {
-    const newId = await replayExecution('exec-orig-1', 'user-1')
+    const newId = await replayExecution('exec-orig-1', 'user-1', { confirmSideEffects: true })
     const ids = rowsByTable[TABLES.executions].map(r => r.id)
     expect(ids).toContain('exec-orig-1')
     expect(ids).toContain(newId)
@@ -54,20 +54,20 @@ describe('Replay Non-Duplicate (Idempotency) — real replayExecution()', () => 
   })
 
   it('preserves workflow_id and project_id from the original execution', async () => {
-    const newId = await replayExecution('exec-orig-1', 'user-1')
+    const newId = await replayExecution('exec-orig-1', 'user-1', { confirmSideEffects: true })
     const created = rowsByTable[TABLES.executions].find(r => r.id === newId)!
     expect(created.workflow_id).toBe('wf-ABC')
     expect(created.project_id).toBe('proj-XYZ')
   })
 
   it('marks the new execution as triggered_by "replay"', async () => {
-    const newId = await replayExecution('exec-orig-1', 'user-1')
+    const newId = await replayExecution('exec-orig-1', 'user-1', { confirmSideEffects: true })
     const created = rowsByTable[TABLES.executions].find(r => r.id === newId)!
     expect(created.triggered_by).toBe('replay')
   })
 
   it('copies trigger_data without sharing the original reference', async () => {
-    const newId = await replayExecution('exec-orig-1', 'user-1')
+    const newId = await replayExecution('exec-orig-1', 'user-1', { confirmSideEffects: true })
     const created = rowsByTable[TABLES.executions].find(r => r.id === newId)!
     expect(created.trigger_data).toEqual({ amount: 100 })
 
@@ -77,8 +77,8 @@ describe('Replay Non-Duplicate (Idempotency) — real replayExecution()', () => 
   })
 
   it('two consecutive replays of the same execution get different IDs', async () => {
-    const id1 = await replayExecution('exec-orig-1', 'user-1')
-    const id2 = await replayExecution('exec-orig-1', 'user-1')
+    const id1 = await replayExecution('exec-orig-1', 'user-1', { confirmSideEffects: true })
+    const id2 = await replayExecution('exec-orig-1', 'user-1', { confirmSideEffects: true })
     expect(id1).not.toBe(id2)
   })
 
@@ -97,7 +97,7 @@ describe('Replay Non-Duplicate (Idempotency) — real replayExecution()', () => 
       variables: [],
     }
 
-    const replayId = await replayExecution('exec-orig-1', 'user-1')
+    const replayId = await replayExecution('exec-orig-1', 'user-1', { confirmSideEffects: true })
     const replay = rowsByTable[TABLES.executions].find(row => row.id === replayId)!
 
     expect(replay.workflow_definition).toEqual(originalSnapshot)
@@ -105,7 +105,14 @@ describe('Replay Non-Duplicate (Idempotency) — real replayExecution()', () => 
   })
 
   it('throws when replaying an execution that does not exist', async () => {
-    await expect(replayExecution('exec-does-not-exist', 'user-1')).rejects.toThrow('Execution not found')
+    await expect(replayExecution('exec-does-not-exist', 'user-1', { confirmSideEffects: true })).rejects.toThrow('Execution not found')
+  })
+
+  it('refuses to replay without explicit side-effect confirmation and creates nothing', async () => {
+    // @ts-expect-error the options argument is required by the service contract
+    await expect(replayExecution('exec-orig-1', 'user-1')).rejects.toThrow('Explicit confirmation is required')
+    await expect(replayExecution('exec-orig-1', 'user-1', { confirmSideEffects: false })).rejects.toThrow('Explicit confirmation is required')
+    expect(rowsByTable[TABLES.executions]).toHaveLength(1)
   })
 
   it('startExecution itself always generates a fresh, unique ID', async () => {

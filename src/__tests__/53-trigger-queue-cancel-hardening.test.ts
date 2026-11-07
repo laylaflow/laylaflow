@@ -32,6 +32,6 @@ describe('trigger and execution reliability hardening', () => {
     expect(cancel).toContain("status: 'cancelled'")
     expect(cancel).toContain('worker_lease_id: null')
     expect(cancel).toContain('worker_heartbeat_at: null')
-    expect(cancel).toContain(".in('status', ['pending', 'running', 'interrupted'])")
+    expect(cancel).toContain(".in('status', ['pending', 'running', 'interrupted', 'waiting'])")
   })
 })

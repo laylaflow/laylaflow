@@ -10,7 +10,7 @@ describe('user-controlled outbound requests use pinned safeFetch', () => {
   test('HTTP node and custom connector node send via safeFetch', () => {
     expect(registry).toContain("from '@/lib/safe-fetch'")
     expect(registry).toContain('safeFetch(String(url)')
-    expect(registry).toContain('safeFetch(url, init)')
+    expect(registry).toContain('safeFetch(url, init,')
   })
 
   test('custom connector execute route sends via safeFetch', () => {

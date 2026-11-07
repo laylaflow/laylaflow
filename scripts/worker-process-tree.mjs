@@ -6,7 +6,7 @@ export function collectProcessDescendants(rootPid, processTable) {
   }
   const children = new Map()
   for (const line of String(processTable).split('\n')) {
-    const match = /^\\s*(\\d+)\\s+(\\d+)\\s*$/.exec(line)
+    const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line)
     if (!match) continue
     const pid = Number(match[1])
     const ppid = Number(match[2])
