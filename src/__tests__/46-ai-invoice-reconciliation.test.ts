@@ -325,7 +325,8 @@ test('provider usage can carry validated regional, processing-tier and rate-type
 test('a requested regional or tier-specific rate cannot silently fall back to standard catalog pricing', () => {
   const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
   expect(budget).toContain('Do not silently use standard pricing when a region/tier-specific rate was requested')
-  expect(budget).toContain('usage.pricingRegion || usage.pricingTier || usage.pricingRateType')
+  expect(budget).toContain('requiresScopedPricingProfile')
+  expect(budget).toContain("!['standard','default'].includes(usage.pricingTier.toLowerCase())")
 })
 
 test('pricing profile API is owner/admin-only and inserts immutable scoped versions', () => {
@@ -481,4 +482,11 @@ test('all governed AI routes pass provider pricing scope into durable budget set
   const ingestion = fs.readFileSync(path.join(root,'src/services/knowledge-base-ingestion.ts'),'utf8')
   expect(ingestion).toContain('pricingScopeConsistent')
   expect(ingestion).toContain('pricingRegion, pricingTier, pricingRateType')
+})
+
+
+test('standard/default service tiers retain standard catalog fallback when no scoped profile applies', () => {
+  const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
+  expect(budget).toContain("(usage.pricingTier && !['standard','default'].includes(usage.pricingTier.toLowerCase()))")
+  expect(budget).toContain("(usage.pricingRateType && !['standard','default'].includes(usage.pricingRateType.toLowerCase()))")
 })
