@@ -176,3 +176,11 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 
 - **Pricing regression expectation correction (2026-11-07):** corrected Sol/Terra long-context expected micro-USD totals to apply the higher rate to the full 272,001-token request. Commits: `581ea73`, `f97729a`. Arithmetic checked; test execution remains outstanding.
 - **Exact cache-token validation (2026-11-07):** OpenAI prompt/cache category totals are now compared using `BigInt` to prevent unsafe `Number` addition from accepting cache counts larger than reported prompt tokens. Added a max-safe-integer regression. Commits: `fda81af`, `3db1079`. Test execution remains outstanding.
+
+
+## Latest implementation update — 2026-11-07
+
+- Hardened Anthropic cache-write usage validation: lifetime token counts are now summed with exact integer arithmetic before they are compared with the provider aggregate. A mismatched or incomplete breakdown continues to mark usage as unreported so the full reservation is retained rather than undercharging.
+- Added a focused regression test for exact matching and mismatching cache lifetime totals.
+- Commits: `7664ce1` and `979412e`.
+- Tests have been authored but not run in this continuation. No hosted Supabase, remote migration, deployment, or CI audit was performed.
