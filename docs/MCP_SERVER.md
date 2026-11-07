@@ -77,7 +77,7 @@ Rules:
 - **Authentication:** `none`, `bearer_token`, or `api_key` sent in a header you name (default `X-API-Key`). Headers that control framing, routing, identity or the MCP transport (Host, Authorization, Cookie, X-Forwarded-For, Mcp-Session-Id and similar) cannot carry a credential.
 - **Credential storage:** encrypted with the existing vault key (`CREDENTIAL_ENCRYPTION_KEY`) before it reaches the database. No read route selects it. The database also enforces that the auth type and stored credential agree.
 - **No silent redirect of a secret:** moving a server to a different host (origin) or changing its auth type requires sending the secret again in the same request.
-- **Table:** `mcp_servers` (migration `0059_mcp_servers.sql`), service role access only, unique key per organization. Apply the migration before using the routes.
+- **Table:** `mcp_servers` (migration `0064_mcp_servers.sql`), service role access only, unique key per organization. Apply the migration before using the routes.
 - **Code:** `src/services/mcp-server-registry.ts` (rules), `src/app/api/v1/mcp-servers/` (routes), tests in `src/__tests__/80-mcp-server-registry.test.ts`.
 
 ## Connecting to registered servers (slice 4)
@@ -100,7 +100,7 @@ Default deny. A remote tool can run only when an owner or admin has enabled it. 
 - **Tools that can change data** are not called. The call is queued as a request instead (see below).
 - A grant records the server URL it was made for. Changing the URL voids the grants (checked at call time and deleted by the update).
 - Results are text only, capped at 100 KB, with other content types reported as omitted. Treat result text as untrusted data.
-- **Code:** migration `0060_mcp_server_tool_grants.sql`, routes under `src/app/api/v1/mcp-servers/[id]/`, tests in `src/__tests__/82-mcp-tool-grants.test.ts` and `supabase/tests/0060_mcp_server_tool_grants.sql`.
+- **Code:** migration `0065_mcp_server_tool_grants.sql`, routes under `src/app/api/v1/mcp-servers/[id]/`, tests in `src/__tests__/82-mcp-tool-grants.test.ts` and `supabase/tests/0060_mcp_server_tool_grants.sql`.
 
 ## Approval for non read-only tools (slice 6)
 
@@ -112,7 +112,7 @@ Default deny. A remote tool can run only when an owner or admin has enabled it. 
 - If the process dies after the claim, the request stays `running` and is never retried automatically.
 - The database freezes the request content and allows only `pending` to `running`/`rejected`/`expired` and `running` to `succeeded`/`failed` (migration 0061).
 - **Decision to revisit:** the person who made the request may also approve it. Today only owners and admins can request, so approval acts as an "are you sure" showing exact arguments. When agents, workflows or tokens can request calls, require a different reviewer. `requested_by` and `reviewed_by` are both recorded.
-- **Code:** `src/app/api/v1/mcp-servers/[id]/requests/`, rules in `src/services/mcp-server-registry.ts`, tests `src/__tests__/83-mcp-tool-approvals.test.ts`, `supabase/tests/0061_mcp_tool_call_requests.sql`.
+- **Code:** `src/app/api/v1/mcp-servers/[id]/requests/`, rules in `src/services/mcp-server-registry.ts`, tests `src/__tests__/83-mcp-tool-approvals.test.ts`, `supabase/tests/0061_mcp_tool_call_requests.sql` (schema migration `0066_mcp_tool_call_requests.sql`).
 
 ## Settings page (slice 7)
 
