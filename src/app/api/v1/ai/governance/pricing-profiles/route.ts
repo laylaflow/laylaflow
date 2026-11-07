@@ -58,10 +58,10 @@ export const { GET, POST } = createHandlers({
       return badRequest('effectiveFrom and optional effectiveTo must be valid ISO timestamps with a positive interval')
     }
     const { data, error } = await supabaseAdmin.from('ai_pricing_profiles').insert({
-      org_id:ctx.orgId, profile_id:profileId, profile_version:version, provider, model,
+      org_id:ctx.orgId, profile_id:profileId, profile_version:version, provider:String(provider), model,
       region:region ?? null, tier:tier ?? null, rate_type:rateType ?? null,
       effective_from:effectiveFrom.toISOString(), effective_to:effectiveTo?.toISOString() ?? null,
-      rates, created_by:ctx.userId,
+      rates:rates as Record<string,number>, created_by:ctx.userId,
     }).select('profile_id,profile_version,provider,model,region,tier,rate_type,effective_from,effective_to,rates,created_at').single()
     if (error || !data) {
       const message = error?.message ?? ''
