@@ -1,6 +1,7 @@
 import { createHandlers, ok, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
-import { parseAiInvoiceCsv } from '@/lib/ai-invoice-csv'
+import { parseAiInvoiceCsv, type AiInvoiceLine } from '@/lib/ai-invoice-csv'
+import { mapAnthropicCostReportRows, mapOpenAiCostExportCsv, validateProviderExportTotal } from '@/lib/ai-provider-export-mappers'
 import { readTextBodyLimited } from '@/lib/request-body'
 
 export const { GET, POST } = createHandlers({
@@ -47,14 +48,36 @@ export const { GET, POST } = createHandlers({
       if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) return badRequest('Request body must be a JSON object')
       body = parsedBody as Record<string, unknown>
     } catch { return badRequest('Request body must be valid JSON') }
-    if (typeof body.csv !== 'string') return badRequest('Provide the normalized provider invoice CSV in the csv field')
-    if (new TextEncoder().encode(body.csv).byteLength > 2_000_000) return badRequest('CSV exceeds the 2 MB limit')
-    const parsed = parseAiInvoiceCsv(body.csv)
-    if (parsed.errors.length) return badRequest('Invoice CSV validation failed', { errors: parsed.errors })
+    let lines: AiInvoiceLine[]
+    const format = body.format ?? 'normalized_csv'
+    if (format === 'openai_cost_csv') {
+      if (typeof body.csv !== 'string' || new TextEncoder().encode(body.csv).byteLength > 2_000_000 || typeof body.invoiceId !== 'string' || typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string') return badRequest('OpenAI import requires csv, invoiceId, periodStart and periodEnd')
+      const mapped = mapOpenAiCostExportCsv(body.csv, body.invoiceId, body.periodStart, body.periodEnd)
+      if (mapped.errors.length) return badRequest('OpenAI native cost export validation failed', { errors: mapped.errors })
+      lines = mapped.lines
+    } else if (format === 'anthropic_cost_json') {
+      const rows = Array.isArray(body.rows) ? body.rows : body.report && typeof body.report === 'object' && Array.isArray((body.report as Record<string, unknown>).data) ? (body.report as Record<string, unknown>).data as unknown[] : null
+      if (!rows || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row)) || typeof body.invoiceId !== 'string' || typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string') return badRequest('Anthropic import requires rows (or report.data), invoiceId, periodStart and periodEnd')
+      const mapped = mapAnthropicCostReportRows(rows as Record<string, unknown>[], body.invoiceId, body.periodStart, body.periodEnd)
+      if (mapped.errors.length) return badRequest('Anthropic native cost report validation failed', { errors: mapped.errors })
+      lines = mapped.lines
+    } else if (format === 'normalized_csv') {
+      if (typeof body.csv !== 'string') return badRequest('Provide normalized provider invoice CSV or a supported native provider export')
+      if (new TextEncoder().encode(body.csv).byteLength > 2_000_000) return badRequest('CSV exceeds the 2 MB limit')
+      const parsed = parseAiInvoiceCsv(body.csv)
+      if (parsed.errors.length) return badRequest('Invoice CSV validation failed', { errors: parsed.errors })
+      lines = parsed.lines
+    } else return badRequest('Unsupported provider export format')
+    let exportTotalCheck = null
+    if (body.expectedExportTotalUsd !== undefined) {
+      exportTotalCheck = validateProviderExportTotal(lines, body.expectedExportTotalUsd as string | number)
+      if (!exportTotalCheck) return badRequest('expectedExportTotalUsd must be a valid USD amount and mapped export lines must be present')
+      if (!exportTotalCheck.matches) return badRequest('Provider export line total does not match the independently supplied export total', { exportTotalCheck })
+    }
     const { data, error } = await supabaseAdmin.rpc('import_ai_provider_invoice_lines', {
       p_org_id: ctx.orgId,
       p_imported_by: ctx.userId,
-      p_lines: parsed.lines,
+      p_lines: lines,
     })
     if (error) {
       // Avoid exposing raw database/provider errors to the client.
@@ -67,6 +90,7 @@ export const { GET, POST } = createHandlers({
       importedCount: Number(result.imported_count),
       duplicateCount: Number(result.duplicate_count),
       rejectedCount: 0,
+      exportTotalCheck,
       reconciliationRows: reconciliationError ? null : Array.isArray(reconciliation) ? reconciliation.length : 0,
       ...(reconciliationError ? { warning: 'Invoice lines were imported successfully, but the reconciliation summary could not be refreshed. Use Refresh usage to retry.' } : {}),
     })
