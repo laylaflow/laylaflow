@@ -1,9 +1,10 @@
 /**
  * Versioned first-party USD token price catalog.
  *
- * Prices are USD per 1,000,000 tokens for standard API inference, excluding tax,
- * negotiated discounts, regional/priority multipliers, cached-token discounts,
- * and third-party cloud-provider markups. Unknown models are intentionally NOT
+ * Prices are USD per 1,000,000 tokens for standard API inference, including only
+ * explicitly cataloged cache token categories. Estimates exclude tax, negotiated
+ * discounts, regional/priority multipliers, unmodeled service tiers, and third-party
+ * cloud-provider markups. Unknown models are intentionally NOT
  * guessed: costMicrousd is null until the catalog explicitly prices the model.
  *
  * Reviewed: 2026-11-07. Sources:
