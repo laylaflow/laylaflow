@@ -6,7 +6,7 @@ type JsonRecord = Record<string, unknown>
 
 function csvRows(text: string): { rows: string[][]; error: string | null } {
  const rows:string[][]=[];let row:string[]=[];let field='';let quoted=false
- for(let i=0;i<text.length;i++){const ch=text[i];if(quoted){if(ch==='"'&&text[i+1]==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch}else if(ch==='"'&&field===''){quoted=true}else if(ch===','){row.push(field);field=''}else if(ch==='\\n'||ch==='\\r'){if(ch==='\\r'&&text[i+1]==='\\n')i++;row.push(field);if(row.some(v=>v.trim()))rows.push(row);row=[];field=''}else field+=ch}
+ for(let i=0;i<text.length;i++){const ch=text[i];if(quoted){if(ch==='"'&&text[i+1]==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch}else if(ch==='"'&&field===''){quoted=true}else if(ch===','){row.push(field);field=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(field);if(row.some(v=>v.trim()))rows.push(row);row=[];field=''}else field+=ch}
  if(quoted)return {rows:[],error:'OpenAI cost CSV has an unterminated quoted field'}
  if(field.length||row.length){row.push(field);if(row.some(v=>v.trim()))rows.push(row)}
  return {rows,error:null}
@@ -14,7 +14,7 @@ function csvRows(text: string): { rows: string[][]; error: string | null } {
 
 export function mapOpenAiCostExportCsv(csv: string, invoiceId: string, periodStart: string, periodEnd: string): ProviderExportMappingResult {
  if(typeof csv!=='string'||csv.length>2_000_000)return {lines:[],errors:['OpenAI cost CSV is empty or exceeds 2 MB']}
- const parsed=csvRows(csv.replace(/^\\uFEFF/,''));if(parsed.error)return {lines:[],errors:[parsed.error]}
+ const parsed=csvRows(csv.replace(/^\uFEFF/,''));if(parsed.error)return {lines:[],errors:[parsed.error]}
  if(parsed.rows.length<2)return {lines:[],errors:['OpenAI cost CSV must contain headers and data rows']}
  const headers=parsed.rows[0].map(v=>v.trim().toLowerCase());if(new Set(headers).size!==headers.length)return {lines:[],errors:['OpenAI cost CSV has duplicate headers']}
  if(parsed.rows.slice(1).some(cells=>cells.length!==headers.length))return {lines:[],errors:['OpenAI cost CSV rows have inconsistent column counts']}
