@@ -21,6 +21,14 @@
 - [ ] Define agent/task contracts and bounded delegation semantics.
 
 ### 3.2 Multi-agent collaboration
+
+**Slice 3a (implemented, NOT yet reachable from any API route): the bounded delegation engine and its safety evals.**
+- `src/services/agent-delegation.ts` provides a `delegate_task` tool a parent agent can call. The model chooses what to delegate; the server enforces everything else: the child gets only tools the parent was allowed to lend (never the delegation tool itself, never more than the parent holds, and a child can lend onward only what it was itself lent), receives only the task and optional context (never the parent conversation or system prompt), and runs with its own limits. Defaults (overrides can only tighten them): max depth 2, 3 children per agent, 6 descendants per request, 4 iterations and 2,048 output tokens per child, 120 s per child, task 4,000 / context 8,000 / result 8,000 characters.
+- Budget is reserved before the child's first provider request and settled exactly once, as failed when the child fails. A child failure, refusal or budget denial is returned to the parent as data; it never fails the parent. A child's answer is treated as untrusted tool output.
+- The agent loop gained an optional `signal` (cancel at the next iteration boundary) and `deadlineAt` (start no new provider request after it). An in-flight provider call is not interrupted.
+- Evals: `src/services/agent-eval-delegation-scenarios.ts` (15 scenarios) and `src/__tests__/87-agent-delegation.test.ts`. Mutation-checked against 13 weakened versions of the engine and loop (each is caught by the scenarios that should catch it).
+- **Not done in this slice:** wiring into `POST /api/v1/ai/agent/run` (an opt-in request flag, budget reservation through `ai-budget`, grantable tools limited to the read-only set), durable provenance (`parent_run_id` and depth on `agent_runs`, which needs a migration), an organization-level switch for delegation, a streaming/UI view of child runs, and workflow-node use. Until the route wiring lands, nothing in the product can start a sub-agent.
+- **Known limits:** children run sequentially inside the parent's tool call, so there is no parallel fan-out; a child's in-flight provider request is not cancellable; the child uses the same model as its parent; no shared task state between agents exists.
 - [ ] Implement bounded delegation and handoff using existing orchestration and durable execution primitives.
 - [ ] Define typed task inputs/outputs, parent-child run relationships, context transfer, and provenance.
 - [ ] Enforce depth, fan-out, token, time, and tool-call limits.

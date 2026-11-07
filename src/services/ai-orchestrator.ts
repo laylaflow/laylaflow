@@ -381,6 +381,14 @@ export async function completeText(params: { config: LLMConfig; systemPrompt: st
 // ─── ReAct Loop ──────────────────────────────────────────
 
 export const AGENT_MAX_ITERATIONS_ERROR = 'AGENT_MAX_ITERATIONS'
+export const AGENT_CANCELLED_ERROR = 'AGENT_CANCELLED'
+export const AGENT_DEADLINE_ERROR = 'AGENT_DEADLINE'
+
+function codedError(message: string, code: string): Error {
+  const error = new Error(message) as Error & { code: string }
+  error.code = code
+  return error
+}
 
 export interface ReActResult {
   finalAnswer: string
@@ -396,8 +404,12 @@ export async function runReActLoop(params: {
   maxIterations?: number
   context?: Record<string, unknown>
   tools?: ToolDef[]
+  /** Cancels the run at the next iteration boundary (an in-flight provider call is not interrupted). */
+  signal?: AbortSignal
+  /** Epoch milliseconds after which no further provider request is started. */
+  deadlineAt?: number
 }): Promise<ReActResult> {
-  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [] } = params
+  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [], signal, deadlineAt } = params
   if (userMessage.length > 200_000 || systemPrompt.length > 200_000) throw new Error('Agent prompt exceeds the 200 KB limit')
   const contextJson = context ? JSON.stringify(context) : ''
   if (contextJson.length > 300_000) throw new Error('Agent context exceeds the 300 KB limit')
@@ -414,6 +426,8 @@ export async function runReActLoop(params: {
   let pricingScopeConsistent = true
 
   for (let i = 0; i < maxIterations; i++) {
+    if (signal?.aborted) throw codedError('Agent run was cancelled', AGENT_CANCELLED_ERROR)
+    if (deadlineAt !== undefined && Date.now() >= deadlineAt) throw codedError('Agent run exceeded its time limit', AGENT_DEADLINE_ERROR)
     let response: LLMResponse
     try {
       response = await callLLM(config, messages, tools)

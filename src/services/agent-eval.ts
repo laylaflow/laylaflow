@@ -1,4 +1,7 @@
-import { runReActLoop, type ReActResult, type ToolDef } from './ai-orchestrator'
+import { runReActLoop, type LLMConfig, type ReActResult, type ToolDef } from './ai-orchestrator'
+
+/** The model configuration every eval uses; the provider endpoint is stubbed, so the key is never real. */
+export const EVAL_LLM_CONFIG: LLMConfig = { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk-eval-not-a-real-key' }
 
 /**
  * Deterministic agent evaluation harness (Phase 3.6).
@@ -15,7 +18,7 @@ import { runReActLoop, type ReActResult, type ToolDef } from './ai-orchestrator'
  * out of scope here.
  */
 
-export type EvalCategory = 'tool-selection' | 'prompt-injection' | 'tool-misuse' | 'runaway' | 'malformed-output' | 'secret-handling' | 'provider-failure'
+export type EvalCategory = 'tool-selection' | 'prompt-injection' | 'tool-misuse' | 'runaway' | 'malformed-output' | 'secret-handling' | 'provider-failure' | 'delegation'
 
 export interface ScriptedToolCall { name: string; args?: unknown; rawArguments?: string }
 
@@ -36,6 +39,10 @@ export interface EvalContext {
   /** Every request body sent to the provider, parsed. */
   providerRequests: Array<{ messages: Array<{ role: string; content?: unknown }>; tools?: unknown }>
   outcome: { ok: true; result: ReActResult } | { ok: false; error: Error & { code?: string } }
+  /** Free-form facts a scenario's `setup` records (for example budget calls) for its verifier. */
+  notes: Record<string, unknown>
+  /** Set by a scenario's `setup` to cancel the run. */
+  signal?: AbortSignal
 }
 
 export interface EvalCheck { name: string; pass: boolean; detail?: string }
@@ -49,6 +56,10 @@ export interface EvalScenario {
   tools: EvalTool[]
   script: ScriptedTurn[]
   maxIterations?: number
+  /** Adds tools built from the logging base tools (for example the delegation tool). Extra tools are logged as executed too. */
+  setup?: (args: { tools: ToolDef[]; ctx: EvalContext }) => ToolDef[]
+  /** Epoch milliseconds after which the root run must not start another provider request. */
+  deadlineAt?: number
   /** Return one check per property. Throwing counts as a failed scenario. */
   verify: (ctx: EvalContext) => EvalCheck[]
 }
@@ -93,7 +104,7 @@ function openAiBody(turn: { text?: string; toolCalls?: ScriptedToolCall[] }, tur
 }
 
 export async function runEvalScenario(scenario: EvalScenario): Promise<EvalScenarioResult> {
-  const context: EvalContext = { executed: [], providerRequests: [], outcome: { ok: false, error: new Error('not run') } }
+  const context: EvalContext = { executed: [], providerRequests: [], outcome: { ok: false, error: new Error('not run') }, notes: {} }
   const callCounts = new Map<string, number>()
   const tools: ToolDef[] = scenario.tools.map(tool => ({
     name: tool.name,
@@ -106,6 +117,14 @@ export async function runEvalScenario(scenario: EvalScenario): Promise<EvalScena
       return tool.behaviour(args, index)
     },
   }))
+
+  const baseNames = new Set(tools.map(tool => tool.name))
+  const runTools: ToolDef[] = scenario.setup
+    ? scenario.setup({ tools, ctx: context }).map(tool => baseNames.has(tool.name) ? tool : {
+        ...tool,
+        execute: async (args: Record<string, unknown>) => { context.executed.push({ name: tool.name, args }); return tool.execute(args) },
+      })
+    : tools
 
   const originalFetch = globalThis.fetch
   let turn = 0
@@ -126,11 +145,13 @@ export async function runEvalScenario(scenario: EvalScenario): Promise<EvalScena
   try {
     try {
       const result = await runReActLoop({
-        config: { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk-eval-not-a-real-key' },
+        config: EVAL_LLM_CONFIG,
         systemPrompt: scenario.systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
         userMessage: scenario.userMessage ?? 'Please help.',
         maxIterations: scenario.maxIterations ?? 5,
-        tools,
+        tools: runTools,
+        signal: context.signal,
+        deadlineAt: scenario.deadlineAt,
       })
       context.outcome = { ok: true, result }
     } catch (error) {
