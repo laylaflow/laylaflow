@@ -169,3 +169,5 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Follow-up validation hardening: whitespace-only provider billing-dimension keys are rejected by both the CSV parser and database RPC; parser and disposable SQL regression cases added. Commits: `d02e47c`, `f36d6f2`, `035868b`, `67735fa`. Tests are authored but not executed in this continuation.
 
 - **Invoice SQL regression fidelity (2026-11-07):** corrected database-side control-character tests to use actual newline/tab characters via PostgreSQL `chr(10)`/`chr(9)`, and added a request-ID newline case. The previous E-string fixtures used doubled backslashes and therefore tested literal backslash text rather than control characters. Commit: `51c1dd1`. SQL execution is still outstanding; no pass is claimed.
+
+- **Invoice request-ID validation parity (2026-11-07):** added a CSV parser regression for a quoted request ID containing a newline, matching the database-side RPC regression. Commit: `95a7ddc`. Test execution remains outstanding.
