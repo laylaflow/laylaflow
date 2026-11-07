@@ -97,3 +97,14 @@ OpenAI's organization Costs API and monthly Cost data export are aggregated by d
 Anthropic's Console exports may provide model/user/request-count aggregates and gross/net spend, but aggregated reports likewise do not establish an exact provider request ID for every line. Exact per-run matching is only possible when the supplied provider export contains a stable request identifier that can be joined to a stored FlowPilot provider request ID. Otherwise reconcile at provider/period/line-item level and disclose the unallocated amount.
 
 Official references: [OpenAI monthly usage and cost exports](https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard), [OpenAI organization Costs API](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs), [Anthropic spend reports](https://support.claude.com/en/articles/12883420-view-usage-analytics-for-team-and-enterprise-plans).
+
+
+### 2026-11-07 — Explicit unmatched vs ambiguous invoice attribution
+
+- [x] Added migration `0060_ai_invoice_match_classification.sql` with a versioned request-level reconciliation RPC that separately reports exact matched, unmatched (zero candidate runs), and ambiguous (multiple candidate runs) invoice line amounts and counts.
+- [x] Preserved the total unallocated amount as the sum of unmatched and ambiguous lines; aggregate cost lines without request IDs remain unmatched/unallocated rather than being guessed onto runs.
+- [x] Updated the owner/admin invoice API and governance UI to expose unmatched and ambiguous actual amounts and line counts separately.
+- [x] Added regression coverage for the new migration, API RPC name and classification fields.
+- Changed files: `supabase/migrations/0060_ai_invoice_match_classification.sql`, `src/app/api/v1/ai/governance/invoices/route.ts`, `src/components/settings/ai-governance-page.tsx`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`.
+- Commits: `14d2496`, `657b55f`, `3bb8812`, `b77b629`.
+- Verification: tests authored but not executed; migration not applied to any hosted Supabase project. Real provider invoice exports are still required to validate source mappings and totals.
