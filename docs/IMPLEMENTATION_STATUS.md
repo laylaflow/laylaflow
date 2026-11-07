@@ -335,3 +335,13 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added route/audit regression coverage. Commits: `109fe31`, `d4678a1`, `0dae6af`. Tests authored, not executed.
 
 - Follow-up: failed routed agent runs also record the last attempted provider/model in the audit row, rather than leaving the initial provider attribution (`c4169c6`, `ed220dc`). Regression coverage added; tests not executed.
+
+
+### 2026-11-07 — Agent cache-lifetime usage propagation
+
+- [x] Fixed a provider-accounting data-loss gap: the ReAct result contract now exposes OpenAI-compatible 30-minute and 12-hour cache-write counters already parsed and aggregated by the orchestrator.
+- [x] Agent Playground completion now forwards both counters through the durable agent-run audit settlement into `finalizeAiRunBudget`, which persists them in the existing cache-dimension columns and uses them in the versioned cost estimator.
+- [x] Added a regression test asserting the full orchestrator → API route → audit → budget settlement propagation for both cache-write lifetimes.
+- Changed files: `src/services/ai-orchestrator.ts`, `src/services/agent-run-audit.ts`, `src/app/api/v1/ai/agent/run/route.ts`, `src/__tests__/44-ai-usage-attribution.test.ts`.
+- Commits: `1447856`, `15a9898`, `4bcf69b`, `809ef99`.
+- Verification: regression test authored but not executed in this continuation. This closes only the in-memory/API propagation gap; provider export validation and actual invoice matching remain open.
