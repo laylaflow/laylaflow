@@ -201,3 +201,5 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Regression tests cover malformed counters, exact totals, embedding additions, capping and request-ID validation.
 - Commits: `c95bd5d`, `574a4ca`, `51554fd`, `9156d23`, `99d05e8`, `fa8b350`.
 - Tests authored but not executed. No claim of actual invoice reconciliation or production readiness.
+
+- Follow-up test-fixture correction: the source-level request-ID regex assertion now uses the correctly escaped TypeScript string literal (`6e6cb37`).
