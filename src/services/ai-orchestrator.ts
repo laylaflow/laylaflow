@@ -565,11 +565,15 @@ export async function runRAGPipeline(params: {
   ]
 
   const response = await callLLM(config, messages)
+  const embeddingPricingScopeMatches =
+    embedding.pricingRegion === (response.usage.pricingRegion ?? null) &&
+    embedding.pricingTier === (response.usage.pricingTier ?? null) &&
+    embedding.pricingRateType === (response.usage.pricingRateType ?? null)
 
   return {
     answer: response.content,
     sources,
-    totalTokens: { ...response.usage, providerRequestIds: [...new Set([...embedding.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100), embeddingTokens: embedding.usageTokens, embeddingModel },
+    totalTokens: { ...response.usage, usageReported: response.usage.usageReported && embeddingPricingScopeMatches, providerRequestIds: [...new Set([...embedding.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100), embeddingTokens: embedding.usageTokens, embeddingModel },
     durationMs: Date.now() - start,
   }
 }
