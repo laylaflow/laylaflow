@@ -262,6 +262,28 @@ export async function finalizeAiRunBudget(
         scopedRateMissing = true
       }
     }
+    let embeddingPricingProfile: AiPricingProfile | null = null
+    if (embeddingModel && Number(embeddingTokens) > 0) {
+      const { data: embeddingProfileRows, error: embeddingProfileError } = await supabaseAdmin.rpc('get_ai_pricing_profile', {
+        p_org_id: orgId,
+        p_provider: 'openai',
+        p_model: embeddingModel,
+        p_region: usage.pricingRegion ?? null,
+        p_tier: usage.pricingTier ?? null,
+        p_rate_type: usage.pricingRateType ?? null,
+        p_at: attribution.created_at,
+      })
+      if (embeddingProfileError) {
+        logger.error({ orgId, runId, error: embeddingProfileError }, 'Embedding pricing profile lookup failed')
+        throw new Error('Embedding pricing is unavailable; cost finalization was blocked')
+      }
+      const embeddingProfile = Array.isArray(embeddingProfileRows) ? embeddingProfileRows[0] : embeddingProfileRows
+      if (embeddingProfile) embeddingPricingProfile = {
+        id: String(embeddingProfile.profile_id),
+        version: String(embeddingProfile.profile_version),
+        rates: embeddingProfile.rates as AiPricingProfile['rates'],
+      }
+    }
     const estimate = estimateAiCostMicrousd({
       provider, model,
       inputTokens,
@@ -274,6 +296,7 @@ export async function finalizeAiRunBudget(
       embeddingModel,
       embeddingTokens,
       pricingProfile,
+      embeddingPricingProfile,
     })
     if (scopedRateMissing) {
       costMicrousd = null
