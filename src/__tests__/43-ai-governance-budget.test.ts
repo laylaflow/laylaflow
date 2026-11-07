@@ -71,6 +71,18 @@ describe('AI governance token budget', () => {
 })
 
 
+
+describe('custom connector AI usage accounting', () => {
+  test('uses exact bounded totals and rejects unsafe provider request IDs', () => {
+    const executors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+    expect(executors).toContain('reportedTokenTotal = usageReported')
+    expect(executors).toContain('BigInt(inputTokens) + BigInt(outputTokens)')
+    expect(executors).toContain('reportedTokenTotal <= BigInt(Number.MAX_SAFE_INTEGER)')
+    expect(executors).toContain('!/[\\\\u0000-\\\\u001f\\\\u007f]/.test(id)')
+    expect(executors).toContain(': spec.requestedTokens')
+  })
+})
+
 describe('workflow AI node budget coverage', () => {
   test('execution engine reserves before executing AI nodes and finalizes reported usage', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
