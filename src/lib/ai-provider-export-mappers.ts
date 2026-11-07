@@ -17,8 +17,8 @@ export function mapOpenAiCostExportCsv(csv: string, invoiceId: string, periodSta
  const parsed=csvRows(csv.replace(/^\\uFEFF/,''));if(parsed.error)return {lines:[],errors:[parsed.error]}
  if(parsed.rows.length<2)return {lines:[],errors:['OpenAI cost CSV must contain headers and data rows']}
  const headers=parsed.rows[0].map(v=>v.trim().toLowerCase());if(new Set(headers).size!==headers.length)return {lines:[],errors:['OpenAI cost CSV has duplicate headers']}
- const records=parsed.rows.slice(1).map(cells=>Object.fromEntries(headers.map((h,i)=>[h,cells[i]??''])))
- if(records.some(row=>Object.keys(row).length!==headers.length))return {lines:[],errors:['OpenAI cost CSV rows have inconsistent column counts']}
+ if(parsed.rows.slice(1).some(cells=>cells.length!==headers.length))return {lines:[],errors:['OpenAI cost CSV rows have inconsistent column counts']}
+ const records=parsed.rows.slice(1).map(cells=>Object.fromEntries(headers.map((h,i)=>[h,cells[i]])))
  return mapOpenAiCostExportRows(records,invoiceId,periodStart,periodEnd)
 }
 
