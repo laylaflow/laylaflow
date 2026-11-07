@@ -26,6 +26,13 @@ export const AI_PRICING_SOURCES = {
   gemini: 'https://ai.google.dev/gemini-api/docs/pricing',
 } as const
 
+export interface AiPricingProfile {
+  id: string
+  version: string
+  /** Exact USD-per-million rates for a negotiated, regional, processing-tier or SKU override. */
+  rates: Partial<Omit<TokenPrice, 'source'>>
+}
+
 export interface TokenPrice {
   inputUsdPerMillion: number
   outputUsdPerMillion: number
@@ -156,6 +163,7 @@ export function estimateAiCostMicrousd(params: {
   cacheWrite12hInputTokens?: number | null
   embeddingModel?: string | null
   embeddingTokens?: number | null
+  pricingProfile?: AiPricingProfile | null
 }): AiCostEstimate {
   const { provider, model, inputTokens, outputTokens, embeddingModel, embeddingTokens } = params
   const cacheRead = params.cacheReadInputTokens ?? 0
@@ -163,13 +171,19 @@ export function estimateAiCostMicrousd(params: {
   const cacheWrite1h = params.cacheWrite1hInputTokens ?? 0
   const cacheWrite30m = params.cacheWrite30mInputTokens ?? 0
   const cacheWrite12h = params.cacheWrite12hInputTokens ?? 0
-  const version = AI_PRICING_CATALOG_VERSION
+  const profile = params.pricingProfile ?? null
+  const profileValid = !profile || (typeof profile.id === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(profile.id) && typeof profile.version === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(profile.version) && !!profile.rates && typeof profile.rates === 'object')
+  const version = profile ? `${AI_PRICING_CATALOG_VERSION}+${profile.id}@${profile.version}` : AI_PRICING_CATALOG_VERSION
+  if (!profileValid) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
   const counters = [inputTokens, outputTokens, cacheRead, cacheWrite5m, cacheWrite1h, cacheWrite30m, cacheWrite12h]
   if (counters.some(value => !Number.isSafeInteger(value) || Number(value) < 0)) {
     return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
   }
-  const mainPrice = getPrice(provider, model)
-  if (!mainPrice || provider === 'local') return { costMicrousd: null, pricingVersion: version, costStatus: 'unpriced_model' }
+  const catalogPrice = getPrice(provider, model)
+  if (!catalogPrice || provider === 'local') return { costMicrousd: null, pricingVersion: version, costStatus: 'unpriced_model' }
+  const mainPrice: TokenPrice = profile ? { ...catalogPrice, ...profile.rates } : catalogPrice
+  const invalidProfileRate = profile && Object.values(profile.rates).some(rate => typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0)
+  if (invalidProfileRate) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
   // OpenAI prompt_tokens includes cached tokens. Anthropic input_tokens excludes
   // cache reads/writes. Normalize to the same base: uncached + cache categories.
   if (provider === 'openai' && BigInt(cacheRead) + BigInt(cacheWrite30m) + BigInt(cacheWrite12h) > BigInt(Number(inputTokens))) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
