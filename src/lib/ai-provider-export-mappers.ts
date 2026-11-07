@@ -1,0 +1,69 @@
+import type { AiInvoiceLine } from '@/lib/ai-invoice-csv'
+
+export interface ProviderExportMappingResult { lines: AiInvoiceLine[]; errors: string[] }
+type Primitive = string | number | boolean | null
+type JsonRecord = Record<string, unknown>
+
+function iso(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null
+}
+function amountMicrousd(value: unknown, divisor = 1): number | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null
+  const n = Number(value)
+  if (!Number.isFinite(n) || Math.abs(n) > 1_000_000_000) return null
+  const micros = Math.round(n / divisor * 1_000_000)
+  return Number.isSafeInteger(micros) ? micros : null
+}
+function safeDimensions(input: Record<string, unknown>): Record<string, Primitive> {
+  return Object.fromEntries(Object.entries(input).filter(([,v]) => v === null || ['string','number','boolean'].includes(typeof v))
+    .map(([k,v]) => [k, typeof v === 'string' ? v.slice(0,300) : v as Primitive]).slice(0,30))
+}
+function stableId(prefix: string, index: number, dimensions: Record<string, Primitive>): string {
+  const detail = Object.entries(dimensions).sort(([a],[b]) => a.localeCompare(b)).map(([k,v]) => `${k}=${String(v)}`).join('|')
+  return `${prefix}_${index+1}_${encodeURIComponent(detail).slice(0,100)}`.slice(0,160)
+}
+function line(params: { provider:string; invoiceId:string; id:string; start:string; end:string; amount:number; model?:string|null; usageType?:string|null; region?:string|null; tier?:string|null; description?:string|null; dimensions?:Record<string,Primitive>; category?:AiInvoiceLine['billing_category'] }): AiInvoiceLine {
+ return { provider:params.provider, invoice_id:params.invoiceId, line_item_id:params.id, request_id:null, period_start:params.start, period_end:params.end, currency:'USD', amount_microusd:params.amount, model:params.model??null, usage_type:params.usageType??null, quantity:null, unit:null, billing_category:params.category??'usage', region:params.region??null, tier:params.tier??null, rate_type:null, description:params.description??null, dimensions:params.dimensions??{} }
+}
+
+/** Maps OpenAI Usage Dashboard Cost CSV rows (daily, grouped by line item).
+ * Cost export amounts are authoritative aggregate costs; it contains no per-request ID.
+ */
+export function mapOpenAiCostExportRows(rows: JsonRecord[], invoiceId: string, periodStart: string, periodEnd: string): ProviderExportMappingResult {
+ const start=iso(periodStart), end=iso(periodEnd)
+ if (!invoiceId.trim() || !start || !end || end<=start) return {lines:[],errors:['A valid invoice ID and service period are required']}
+ if (!rows.length || rows.length>5000) return {lines:[],errors:['OpenAI cost export must contain 1–5000 rows']}
+ const lines:AiInvoiceLine[]=[]; const errors:string[]=[]
+ rows.forEach((row,index)=>{
+  const amount=amountMicrousd(row.amount ?? row.cost)
+  const bucketStart=iso(row.start_time ?? row.start_date ?? row.date) ?? start
+  const bucketEnd=iso(row.end_time ?? row.end_date) ?? end
+  if(amount===null || bucketEnd<=bucketStart){errors.push(`Row ${index+1}: invalid OpenAI cost amount or time bucket`);return}
+  const dimensions=safeDimensions({line_item:row.line_item??row.description??null,project_id:row.project_id??null,organization_id:row.organization_id??null,api_source:row.api_source??null,interval_start:bucketStart,interval_end:bucketEnd})
+  lines.push(line({provider:'openai',invoiceId,id:stableId('openai_cost',index,dimensions),start:bucketStart,end:bucketEnd,amount,usageType:String(row.line_item??'cost').slice(0,200),description:typeof row.line_item==='string'?row.line_item:'OpenAI aggregated cost line',dimensions}))
+ })
+ return {lines:errors.length?[]:lines,errors}
+}
+
+/** Maps Anthropic Organization Cost API rows. API amount values are USD cents
+ * represented as decimal strings; priority commitment charges are not in this feed.
+ */
+export function mapAnthropicCostReportRows(rows: JsonRecord[], invoiceId: string, periodStart: string, periodEnd: string): ProviderExportMappingResult {
+ const start=iso(periodStart), end=iso(periodEnd)
+ if (!invoiceId.trim() || !start || !end || end<=start) return {lines:[],errors:['A valid invoice ID and service period are required']}
+ if (!rows.length || rows.length>5000) return {lines:[],errors:['Anthropic cost report must contain 1–5000 rows']}
+ const lines:AiInvoiceLine[]=[]; const errors:string[]=[]
+ rows.forEach((row,index)=>{
+  const bucketStart=iso(row.starting_at)??start, bucketEnd=iso(row.ending_at)??end
+  const cost=(row.cost && typeof row.cost==='object'?row.cost:row) as JsonRecord
+  const amount=amountMicrousd(cost.amount,100)
+  const group=(row.group && typeof row.group==='object'?row.group:{}) as JsonRecord
+  if(amount===null || bucketEnd<=bucketStart){errors.push(`Row ${index+1}: invalid Anthropic cost amount or time bucket`);return}
+  const dimensions=safeDimensions({model:group.model??null,inference_geo:group.inference_geo??null,workspace_id:group.workspace_id??null,cost_type:group.cost_type??null,token_type:group.token_type??null})
+  const category = group.cost_type==='web_search' || group.cost_type==='code_execution' || group.cost_type==='session_usage' ? 'fee' : 'usage'
+  lines.push(line({provider:'anthropic',invoiceId,id:stableId('anthropic_cost',index,dimensions),start:bucketStart,end:bucketEnd,amount,model:typeof group.model==='string'?group.model:null,usageType:typeof group.token_type==='string'?group.token_type:typeof group.cost_type==='string'?group.cost_type:'cost',region:typeof group.inference_geo==='string'?group.inference_geo:null,description:'Anthropic aggregated organization cost',dimensions,category}))
+ })
+ return {lines:errors.length?[]:lines,errors}
+}
