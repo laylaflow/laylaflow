@@ -221,3 +221,13 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - [x] Corrected the request-ID control-character CSV fixture to contain an actual newline at runtime; the previous fixture encoded a literal backslash-plus-n and did not exercise the parser's control-character rejection.
 - Commits: `e12f207` (route), `0b2733c` (fixture), `491137d` (route regression).
 - Verification: tests authored; not executed here. Real sanitized provider-native exports are still required to prove invoice mapping and totals.
+
+
+### Phase 1 — Exact custom-connector and workflow usage totals
+
+- [x] Custom-connector AI usage now sums input, output, and Anthropic cache token counters with `BigInt` and accepts the reported total only when it remains within JavaScript's safe-integer range. Otherwise it conservatively finalizes against the reservation.
+- [x] Custom-connector provider request IDs now reject control characters before persistence.
+- [x] Workflow AI usage extraction now requires safe non-negative integer provider counters, sums with `BigInt`, and caps only after exact addition. Malformed, fractional, or unsafe usage retains the reservation.
+- [x] Added regression coverage for unsafe counters, fractional usage, embedding additions, upper-bound capping and request-ID sanitization.
+- Commits: `c95bd5d`, `574a4ca`, `51554fd`, `9156d23`, `99d05e8`, `fa8b350`.
+- Verification: tests authored, not executed in this continuation. This closes unsafe arithmetic paths; provider invoice reconciliation still requires real sanitized provider exports and runtime verification.
