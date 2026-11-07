@@ -368,7 +368,7 @@ export interface ReActResult {
   finalAnswer: string
   iterations: Array<{ thought: string; action?: string; observation?: string }>
   toolCalls: ToolCall[]
-  totalTokens: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; usageReported: boolean; providerRequestIds: string[] }
+  totalTokens: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; cacheWrite30mInputTokens: number; cacheWrite12hInputTokens: number; usageReported: boolean; providerRequestIds: string[] }
 }
 
 export async function runReActLoop(params: {
