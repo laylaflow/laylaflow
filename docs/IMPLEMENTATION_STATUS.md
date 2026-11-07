@@ -298,3 +298,5 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Custom connector provider request IDs are screened for control characters before attribution persistence.
 - Added regression coverage in `src/__tests__/43-ai-governance-budget.test.ts`.
 - Commits: `c95bd5d`, `574a4ca`, `51554fd`, `9156d23`, `99d05e8`, `fa8b350`. Tests authored but not executed.
+
+- Follow-up test-fixture correction: the source-level request-ID regex assertion now uses the correctly escaped TypeScript string literal (`6e6cb37`).
