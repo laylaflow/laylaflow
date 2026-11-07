@@ -77,3 +77,7 @@ Official reference:
 ### Provider export acceptance checklist
 
 For each provider, keep a sanitized original export and record the export source, organization/workspace, service period, timezone, currency, grouping dimensions, and any excluded charge classes. Map only fields that are actually present in the source. Confirm the normalized line totals against the provider's displayed report/invoice total before import. For line items without request-level IDs, expect unallocated actual cost; this is correct attribution behavior, not a failed match. Do not claim request-level invoice reconciliation is complete for a provider until a real sanitized export demonstrates the field mapping and the totals reconcile.
+
+## Import response consistency
+
+After a successful import, the POST route refreshes `get_ai_invoice_request_reconciliation`, the same request-level summary used by the GET route and governance UI. This avoids returning a count from the older period-only summary while the UI displays request-level matched and unallocated attribution. This is a response-consistency fix, not evidence that provider-native exports have been validated.
