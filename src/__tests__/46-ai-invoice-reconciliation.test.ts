@@ -366,7 +366,7 @@ test('third-party provider charges, fees, discounts and credits remain signed an
     'aws_bedrock,aws-oct,markup,2026-10-01,2026-11-01,USD,0.100000,fee,Cloud provider markup',
     'aws_bedrock,aws-oct,discount,2026-10-01,2026-11-01,USD,-0.050000,discount,Committed-use discount',
     'aws_bedrock,aws-oct,credit,2026-10-01,2026-11-01,USD,-0.200000,credit,Invoice credit',
-  ].join('\\n') + '\\n'
+  ].join('\n') + '\n'
   const parsed = parseAiInvoiceCsv(csv)
   expect(parsed.errors).toEqual([])
   expect(parsed.lines.every(line => line.provider === 'aws_bedrock')).toBe(true)
