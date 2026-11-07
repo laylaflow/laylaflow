@@ -29,7 +29,7 @@ function iso(value: unknown): string | null {
   }
   if (typeof value !== 'string' || !value.trim()) return null
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value)
-  const dateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+  const dateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
   if (!dateOnly && !dateTime) return null
   const datePart = value.slice(0,10)
   const calendar = new Date(datePart + 'T00:00:00Z')
