@@ -10,6 +10,7 @@ import { validateWorkflowDAG } from './dag-validator'
 import logger from '@/lib/logger'
 import { sanitizeErrorMessage } from '@/lib/redaction'
 import { resolveWorkflowTemplates } from './workflow-template'
+import { buildDownstreamApprovalActions } from './approval-actions'
 import { estimateWorkflowAiNodeBudget, extractAiUsageDetails, finalizeAiRunBudget, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
 import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { runWithSafeRetries } from './safe-node-retry'
@@ -853,17 +854,7 @@ export async function runWorkflowExecution(
       const expiresMinutes = Math.max(5, Math.min(Number(resolvedNode.data.expiresInMinutes || 1440), 10080))
       const approvalId = `apr-${crypto.randomUUID()}`
       const nodeExecId = `ne-${crypto.randomUUID()}`
-      const downstreamActions = edges
-        .filter(edge => edge.source === nodeId)
-        .map(edge => nodes.find(candidate => candidate.id === edge.target))
-        .filter((candidate): candidate is WorkflowDefinition['nodes'][number] => Boolean(candidate))
-        .map(candidate => ({
-          nodeId: candidate.id,
-          type: candidate.type,
-          label: String(candidate.data.label || candidate.type).slice(0, 120),
-          operation: typeof candidate.data.operation === 'string' ? candidate.data.operation.slice(0, 120) : undefined,
-          method: typeof candidate.data.method === 'string' ? candidate.data.method.slice(0, 12) : undefined,
-        }))
+      const downstreamActions = buildDownstreamApprovalActions(nodes, edges, nodeId, context)
       const { data: pauseResult, error: pauseError } = await supabaseAdmin.rpc('pause_execution_for_approval', {
         p_execution_id: executionId,
         p_node_execution_id: nodeExecId,

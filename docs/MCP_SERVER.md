@@ -133,11 +133,13 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - Cancelling the run cancels the in-flight call. 60 MCP tool calls per minute per organization from workflows.
 - **Output** is `{ serverId, toolName, text, truncated, untrusted: true }`. The text comes from a remote server. Do not feed it straight into an AI step or another action without checking it.
 - The AI workflow generator never produces this node.
-- **Known limits:** the approver sees the node label and tool name, not the final arguments (they can be built from earlier steps at run time). Approval here is per workflow run through the existing step, not through the request queue above. Nothing was run against a real MCP server or the real database in this slice; the canvas panel was type-checked and linted but not opened in a browser.
+- **The reviewer approves the exact arguments.** When a Human Approval step pauses the run, the engine resolves the final arguments of every MCP Tool node right after it and stores a SHA-256 of them plus a readable preview (secret-looking fields redacted, shortened to 2,000 characters for display) in the approval request. The Approvals inbox shows the preview. When the node runs, it recomputes the hash of its final arguments and sends nothing unless it matches an approved request (`MCP_ARGUMENTS_CHANGED` otherwise). An approval that recorded no hash, for example one created before this change, does not unlock the node (`MCP_APPROVAL_REQUIRED`). The hash covers the real values, including any that the preview hides.
+- **Arguments that depend on the approval itself** (for example a template that reads the approver's response) change between pause and run, so the node refuses to run. Build such arguments from steps before the approval.
+- **Known limits:** approval is per workflow run through the existing step, not through the request queue above. Nothing was run against a real MCP server or the real database in this slice; the canvas panel and the Approvals inbox change were type-checked and linted but not opened in a browser.
 - **Code:** `src/services/mcp-workflow-node.ts`, registered in `node-executor-registry.ts`; tests `src/__tests__/85-mcp-workflow-node.test.ts`.
 
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- Use of remote tools inside AI agents, showing final arguments to workflow approvers, and notifying reviewers of pending requests.
+- Use of remote tools inside AI agents and notifying reviewers of pending requests.

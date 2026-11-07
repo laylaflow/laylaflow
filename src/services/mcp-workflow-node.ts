@@ -3,7 +3,7 @@ import { UnsafeUrlError } from '@/lib/url-safety'
 import { decryptCredentialAsync } from './credential-vault'
 import { checkRateLimit } from './rate-limiter'
 import { callRemoteTool, McpClientError, type McpServerTarget, type RemoteToolCallResult } from './mcp-client'
-import { decideRemoteToolCall, MCP_CALL_ARGS_MAX_BYTES, type McpToolGrantRow } from './mcp-server-registry'
+import { decideRemoteToolCall, hashMcpArguments, normalizeMcpToolArguments, type McpToolGrantRow } from './mcp-server-registry'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node-executor-registry'
 
 /**
@@ -17,7 +17,9 @@ import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node
  *  - a tool the admin classified read-only runs directly;
  *  - any other enabled tool runs only if a Human Approval step directly upstream of this node
  *    was APPROVED for this same execution (verified in human_approvals, not from node output,
- *    which another node could fake). The run is paused by that existing approval step;
+ *    which another node could fake) AND the reviewer was shown exactly the arguments about to be
+ *    sent: the approval records a hash of this node's final arguments, which must match. The run
+ *    is paused by that existing approval step;
  *  - never auto-retried; a failure that may have reached a write tool is PROVIDER_OUTCOME_UNKNOWN.
  * Output text is untrusted remote content and is marked as such.
  */
@@ -35,7 +37,12 @@ export interface McpServerRow {
 export interface McpWorkflowDeps {
   loadServer(orgId: string, serverId: string): Promise<McpServerRow | null>
   loadGrant(orgId: string, serverId: string, toolName: string): Promise<McpToolGrantRow | null>
-  hasApprovedGate(orgId: string, executionId: string, upstreamNodeIds: string[]): Promise<boolean>
+  /**
+   * Approved Human Approval steps for this execution among the given direct predecessors. Each entry
+   * is the SHA-256 of the arguments the reviewer was shown for this node, or null when the approval
+   * recorded none (for example one created before argument review existed).
+   */
+  approvedGates(orgId: string, executionId: string, upstreamNodeIds: string[], nodeId: string): Promise<Array<string | null>>
   readSecret(encrypted: string): Promise<string | null>
   call(target: McpServerTarget, toolName: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<RemoteToolCallResult>
   allowRate(orgId: string): Promise<boolean>
@@ -45,15 +52,6 @@ const TOOL_NAME = /^[A-Za-z0-9_.-]{1,128}$/
 
 function fail(message: string, code: string, started: number): NodeExecutorOutput {
   return { output: {}, error: { message, code, retryable: false }, durationMs: Date.now() - started }
-}
-
-function readArguments(raw: unknown): Record<string, unknown> | null {
-  let value = raw
-  if (value === undefined || value === null || value === '') return {}
-  if (typeof value === 'string') { try { value = JSON.parse(value) } catch { return null } }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  if (Buffer.byteLength(JSON.stringify(value), 'utf8') > MCP_CALL_ARGS_MAX_BYTES) return null
-  return value as Record<string, unknown>
 }
 
 export function createMcpToolExecutor(deps: McpWorkflowDeps): NodeExecutor {
@@ -66,7 +64,7 @@ export function createMcpToolExecutor(deps: McpWorkflowDeps): NodeExecutor {
       const toolName = typeof node.data.operation === 'string' ? node.data.operation : ''
       if (!orgId) return fail('MCP tool nodes need an organization context', 'MCP_CONFIG', started)
       if (!serverId || serverId.length > 100 || !TOOL_NAME.test(toolName)) return fail('Choose an MCP server and a tool', 'MCP_CONFIG', started)
-      const args = readArguments(node.data.arguments)
+      const args = normalizeMcpToolArguments(node.data.arguments)
       if (!args) return fail('Arguments must be a JSON object of at most 100 KB', 'MCP_CONFIG', started)
 
       if (!(await deps.allowRate(orgId))) return fail('Too many MCP tool calls from workflows. Try again shortly.', 'MCP_RATE_LIMITED', started)
@@ -81,8 +79,15 @@ export function createMcpToolExecutor(deps: McpWorkflowDeps): NodeExecutor {
       const needsApproval = decision.allow === 'approval'
       if (needsApproval) {
         const upstream = incoming.map((item) => item.nodeId)
-        if (!executionId || upstream.length === 0 || !(await deps.hasApprovedGate(orgId, executionId, upstream))) {
+        const gates = executionId && upstream.length > 0 ? await deps.approvedGates(orgId, executionId, upstream, node.id) : []
+        if (gates.length === 0) {
           return fail('This tool can change data. Put a Human Approval step directly before this node and approve it to run the tool.', 'MCP_APPROVAL_REQUIRED', started)
+        }
+        const wanted = hashMcpArguments(args)
+        if (!gates.includes(wanted)) {
+          return gates.some((hash) => hash !== null)
+            ? fail('The arguments changed after they were approved. Nothing was sent. Run the workflow again to review the new arguments.', 'MCP_ARGUMENTS_CHANGED', started)
+            : fail('This approval did not include the arguments for review. Run the workflow again so the reviewer can see them.', 'MCP_APPROVAL_REQUIRED', started)
         }
       }
 
@@ -126,10 +131,15 @@ export const mcpToolExecutor = createMcpToolExecutor({
       .select('enabled,read_only,server_url').eq('server_id', serverId).eq('org_id', orgId).eq('tool_name', toolName).maybeSingle()
     return (data as McpToolGrantRow | null) ?? null
   },
-  async hasApprovedGate(orgId, executionId, upstreamNodeIds) {
-    const { data, error } = await supabaseAdmin.from(TABLES.human_approvals).select('id')
-      .eq('org_id', orgId).eq('execution_id', executionId).eq('status', 'approved').in('node_id', upstreamNodeIds).limit(1)
-    return !error && Array.isArray(data) && data.length > 0
+  async approvedGates(orgId, executionId, upstreamNodeIds, nodeId) {
+    const { data, error } = await supabaseAdmin.from(TABLES.human_approvals).select('request_data')
+      .eq('org_id', orgId).eq('execution_id', executionId).eq('status', 'approved').in('node_id', upstreamNodeIds).limit(10)
+    if (error || !Array.isArray(data)) return []
+    return data.map((row) => {
+      const actions = (row as { request_data?: { downstreamActions?: unknown } }).request_data?.downstreamActions
+      const entry = Array.isArray(actions) ? actions.find((a) => a && typeof a === 'object' && (a as { nodeId?: unknown }).nodeId === nodeId) as { argumentsSha256?: unknown } | undefined : undefined
+      return typeof entry?.argumentsSha256 === 'string' && /^[a-f0-9]{64}$/.test(entry.argumentsSha256) ? entry.argumentsSha256 : null
+    })
   },
   async readSecret(encrypted) {
     const decrypted = await decryptCredentialAsync(encrypted)

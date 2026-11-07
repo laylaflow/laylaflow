@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { redactSensitive } from '@/lib/redaction'
 import { assertSafeOutboundUrl } from '@/lib/url-safety'
 
 /**
@@ -201,4 +202,30 @@ export function canRunApprovedRequest(serverStatus: string, serverUrl: string, r
   if (serverUrl !== requestUrl) return 'The server address changed after this request was made'
   if (!grant || !grant.enabled || grant.server_url !== serverUrl) return 'This tool is no longer enabled for this server'
   return null
+}
+
+/** Arguments after template resolution: a JSON object (or JSON text of one) within the size limit. */
+export function normalizeMcpToolArguments(raw: unknown): Record<string, unknown> | null {
+  let value = raw
+  if (value === undefined || value === null || value === '') return {}
+  if (typeof value === 'string') { try { value = JSON.parse(value) } catch { return null } }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  if (Buffer.byteLength(JSON.stringify(value), 'utf8') > MCP_CALL_ARGS_MAX_BYTES) return null
+  return value as Record<string, unknown>
+}
+
+export const MCP_APPROVAL_PREVIEW_MAX_CHARS = 2000
+
+/**
+ * What a Human Approval request records about a downstream MCP Tool node: a hash of the exact
+ * final arguments (the node refuses to run if its arguments no longer match) and a readable,
+ * secret-redacted preview for the reviewer. The hash covers the real values, the preview does not.
+ */
+export function buildMcpApprovalArguments(rawArguments: unknown): { argumentsSha256: string | null; argumentsPreview: string; argumentsTruncated: boolean } {
+  const args = normalizeMcpToolArguments(rawArguments)
+  if (!args) return { argumentsSha256: null, argumentsPreview: 'The arguments are not a valid JSON object, so this node will fail.', argumentsTruncated: false }
+  let text: string
+  try { text = JSON.stringify(redactSensitive(args), null, 2) } catch { text = '[unreadable arguments]' }
+  const truncated = text.length > MCP_APPROVAL_PREVIEW_MAX_CHARS
+  return { argumentsSha256: hashMcpArguments(args), argumentsPreview: truncated ? text.slice(0, MCP_APPROVAL_PREVIEW_MAX_CHARS) : text, argumentsTruncated: truncated }
 }

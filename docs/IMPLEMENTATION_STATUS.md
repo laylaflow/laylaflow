@@ -305,3 +305,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** `mcp_tool` node executor, registered in types, validation, node catalog, DAG validator, canvas and property panel. Read-only tools run; data-changing tools need an approved Human Approval step directly upstream, verified in `human_approvals`. No engine change: existing retry and replay rules already treat unknown node types as unsafe.
 - **Verification (local):** typecheck clean, lint 0 errors, 12 new tests (fake dependencies). Not run against a real MCP server or database; canvas panel not opened in a browser. CI is not running (GitHub billing).
+
+### Job 12: Approvers see the exact MCP arguments, slice 9 (2026-11-07)
+
+- **Changed:** the engine records a hash and redacted preview of each downstream MCP Tool node's final arguments in the approval request (`request_data.downstreamActions`); the Approvals inbox shows the preview; the node refuses to run unless its final arguments match an approved hash. Small additive engine change (one spread in the approval request).
+- **Verification (local):** typecheck clean, 15 tests in the MCP node suite. Not run against the real database or a real MCP server; inbox and canvas changes not opened in a browser. CI is not running (GitHub billing).
