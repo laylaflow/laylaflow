@@ -46,6 +46,21 @@ for (const [name, result, expectedCost, expectedStatus] of cases) {
   assert.equal(result.costStatus, expectedStatus, `${name}: status`)
   assert.equal(result.pricingVersion, AI_PRICING_CATALOG_VERSION, `${name}: version`)
 }
+for (const [model, expectedShort, expectedLong] of [
+  ['gpt-6-astra', 60000, 5515020],
+  ['gpt-6.1-sol', 12000, 19000],
+  ['gpt-6.1-terra', 6000, 9500],
+]) {
+  assert.equal(estimateAiCostMicrousd({ provider: 'openai', model, inputTokens: 1000, outputTokens: 1000 }).costMicrousd, expectedShort, model + ' short-context cost')
+  assert.equal(estimateAiCostMicrousd({ provider: 'openai', model, inputTokens: 272001, outputTokens: 1000 }).costMicrousd, expectedLong, model + ' long-context cost')
+}
+assert.deepEqual([
+  estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-astra', inputTokens: 1000, outputTokens: 0, cacheWrite30mInputTokens: 1000 }).costMicrousd,
+  estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-astra', inputTokens: 1000, outputTokens: 0, cacheWrite12hInputTokens: 1000 }).costMicrousd,
+  estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-astra', inputTokens: 272001, outputTokens: 0, cacheWrite30mInputTokens: 272001 }).costMicrousd,
+  estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-astra', inputTokens: 272001, outputTokens: 0, cacheWrite12hInputTokens: 272001 }).costMicrousd,
+], [12500, 25000, 6800025, 13600050])
+assert.equal(estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-6-astra', inputTokens: 1000, outputTokens: 0, cacheWrite30mInputTokens: 1001 }).costStatus, 'usage_incomplete')
 assert.equal(normalizeAiModelId('anthropic', 'claude-sonnet-4-20250514'), 'claude-sonnet-5-5')
 assert.equal(normalizeAiModelId('anthropic', 'claude-3-haiku-20240307'), 'claude-haiku-5-5')
 assert.equal(normalizeAiModelId('openai', 'gpt-4-turbo'), 'gpt-4o')
