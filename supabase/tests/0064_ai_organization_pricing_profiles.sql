@@ -15,6 +15,8 @@ begin
      '2026-01-01T00:00:00Z','2027-01-01T00:00:00Z','{"inputUsdPerMillion":0.10,"outputUsdPerMillion":0.40}'::jsonb),
     (v_org,'enterprise','v2','gemini','gemini-2.5-flash',null,null,null,
      '2026-07-01T00:00:00Z','2027-01-01T00:00:00Z','{"inputUsdPerMillion":0.08,"outputUsdPerMillion":0.32}'::jsonb),
+    (v_org,'openai-default','v1','openai','gpt-4o-mini',null,null,null,
+     '2026-01-01T00:00:00Z','2027-01-01T00:00:00Z','{"inputUsdPerMillion":0.09,"outputUsdPerMillion":0.30}'::jsonb),
     (v_org,'enterprise-us-east','v1','openai','gpt-4o-mini','us-east-1','batch','negotiated',
      '2026-01-01T00:00:00Z','2027-01-01T00:00:00Z','{"inputUsdPerMillion":0.05,"outputUsdPerMillion":0.20}'::jsonb);
 
