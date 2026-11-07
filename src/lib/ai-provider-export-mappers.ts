@@ -130,6 +130,7 @@ export function validateProviderExportTotal(lines: AiInvoiceLine[], expectedTota
 export function mapOpenAiCostApiReport(report: unknown, invoiceId: string, periodStart: string, periodEnd: string): ProviderExportMappingResult {
  const root = report && typeof report === 'object' && !Array.isArray(report) ? report as JsonRecord : {}
  const buckets = Array.isArray(root.data) ? root.data : null
+ if (root.has_more === true) return {lines:[],errors:['OpenAI Costs API report is paginated; import only after all pages are combined']}
  const periodStartIso=iso(periodStart),periodEndIso=iso(periodEnd)
  if(!invoiceId.trim()||!periodStartIso||!periodEndIso||periodEndIso<=periodStartIso)return {lines:[],errors:['A valid invoice ID and service period are required']}
  if (!buckets || !buckets.length || buckets.length > 5000) return {lines:[],errors:['OpenAI Costs API report must contain 1–5000 daily buckets']}
