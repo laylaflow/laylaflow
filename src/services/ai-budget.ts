@@ -129,7 +129,7 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
   const cacheWriteAggregate = readNonNegativeInteger(usage.cache_creation_input_tokens)
   // Anthropic's aggregate cache-write count is insufficient to price safely if
   // the provider omits the cache lifetime breakdown (5m vs 1h).
-  const cacheLifetimeBreakdownComplete = cacheWriteAggregate === null || (cacheWrite5mInputTokens !== null && cacheWrite1hInputTokens !== null && cacheWrite5mInputTokens + cacheWrite1hInputTokens === cacheWriteAggregate)
+  const cacheLifetimeBreakdownComplete = cacheWriteAggregate === null || (cacheWrite5mInputTokens !== null && cacheWrite1hInputTokens !== null && BigInt(cacheWrite5mInputTokens) + BigInt(cacheWrite1hInputTokens) === BigInt(cacheWriteAggregate))
   return {
     inputTokens: readNonNegativeInteger(usage.promptTokens, usage.prompt_tokens, usage.inputTokens, usage.input_tokens),
     outputTokens: readNonNegativeInteger(usage.completionTokens, usage.completion_tokens, usage.outputTokens, usage.output_tokens),
