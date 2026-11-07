@@ -192,3 +192,12 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Added a static regression assertion for this route contract and fixed a CSV test fixture so its embedded newline is real at runtime.
 - Commits: `e12f207`, `0b2733c`, `491137d`.
 - Tests authored but not executed. Actual provider-export reconciliation remains unverified pending sanitized exports.
+
+
+## Latest implementation update — exact usage totals
+
+- Custom connector usage now uses exact integer addition for all reported token categories and falls back to the reserved amount when the total is unsafe or incomplete. Provider request IDs are rejected if they contain control characters.
+- Shared workflow usage accounting now validates safe integer counters and uses exact addition before applying the database integer cap. Fractional or unsafe provider values retain the original reservation.
+- Regression tests cover malformed counters, exact totals, embedding additions, capping and request-ID validation.
+- Commits: `c95bd5d`, `574a4ca`, `51554fd`, `9156d23`, `99d05e8`, `fa8b350`.
+- Tests authored but not executed. No claim of actual invoice reconciliation or production readiness.
