@@ -81,3 +81,10 @@ For each provider, keep a sanitized original export and record the export source
 ## Import response consistency
 
 After a successful import, the POST route refreshes `get_ai_invoice_request_reconciliation`, the same request-level summary used by the GET route and governance UI. This avoids returning a count from the older period-only summary while the UI displays request-level matched and unallocated attribution. This is a response-consistency fix, not evidence that provider-native exports have been validated.
+
+
+## Current evidence boundary
+
+The normalized invoice importer preserves request IDs, provider, invoice/line identity, period, amount, model, usage type, billing category, region, tier, rate type, description and bounded provider-specific dimensions. Request-level matching is exact on organization, provider, request ID and billing period; zero or multiple candidate runs remain unallocated. Duplicate identities are idempotent only when every imported fact agrees; conflicting reimports are rejected. Credits, refunds, discounts, taxes, fees and adjustments remain separate signed invoice facts and are included in the actual invoice total.
+
+Provider-native export mapping is not yet automatic: the current importer accepts the documented normalized CSV. Sanitized exports from the user's actual provider accounts are still required to validate native field mapping, invoice IDs, request-ID availability, cache/batch/priority tiers, negotiated pricing, regional rates, taxes/fees and third-party charges. Until those exports are supplied and reconciled, catalog estimates must not be described as actual billed amounts and this acceptance gate remains open.
