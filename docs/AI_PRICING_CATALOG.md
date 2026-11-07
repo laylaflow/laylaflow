@@ -89,3 +89,8 @@ The current Anthropic pricing table lists Claude Sonnet 5.5 cache hits at $0.10/
 Catalog v5 adds exact standard-tier entries for `gpt-6-astra`, `gpt-6.1-sol`, and `gpt-6.1-terra`, including the documented 272K long-context rate change, cached-input rates, and separate 30-minute/12-hour cache-write prices. GPT-6 Luna's cache-write fields are now represented with the correct OpenAI lifetime names instead of Anthropic's 5-minute/1-hour names. The estimator subtracts OpenAI cache-read/write token categories from uncached prompt tokens and rejects category totals that exceed reported prompt tokens. Anthropic's distinct 5-minute/1-hour accounting remains unchanged.
 
 Official sources: <https://developers.openai.com/api/docs/pricing> and the model pages for <https://developers.openai.com/api/docs/models/gpt-6-astra>, <https://developers.openai.com/api/docs/models/gpt-6.1-sol>, and <https://developers.openai.com/api/docs/models/gpt-6.1-terra>. This is a standard-rate catalog update, not invoice reconciliation.
+
+
+## Extended cache-write persistence
+
+The budget reservation ledger now has separate durable fields for 30-minute and 12-hour cache-write token counts in addition to cache reads and Anthropic 5-minute/1-hour cache writes. The shared usage extractor accepts explicit normalized fields `cache_write_30m_input_tokens` and `cache_write_12h_input_tokens`; the pricing calculator applies the corresponding catalog rates, and finalization stores them through `finalize_ai_run_cost_v3`. Missing provider dimensions are not inferred. This is persistence and accounting support, not evidence that a provider actually reported those dimensions for a given request.
