@@ -107,6 +107,19 @@ function collectProviderRequestIds(data: Record<string, unknown>, response: Resp
   return [...new Set(values.filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200 && !/[\u0000-\u001f\u007f]/.test(v)))].slice(0, 5)
 }
 
+function readProviderTokenCount(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : null
+  if (typeof value === 'string' && /^\\d+$/.test(value.trim())) {
+    const parsed = Number(value.trim())
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null
+  }
+  return null
+}
+function sumProviderTokenCounts(...values: number[]): number | null {
+  const total = values.reduce((sum, value) => sum + BigInt(value), 0n)
+  return total <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total) : null
+}
+
 export interface ToolDef {
   name: string
   description: string
@@ -194,7 +207,10 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
     if (!message || typeof message !== 'object') throw new Error('LLM response missing message')
     const usage = (data.usage as Record<string, unknown>) || {}
     const promptDetails = usage.prompt_tokens_details && typeof usage.prompt_tokens_details === 'object' ? usage.prompt_tokens_details as Record<string, unknown> : {}
-    const cacheRead = Number.isSafeInteger(promptDetails.cached_tokens) && Number(promptDetails.cached_tokens) >= 0 ? Number(promptDetails.cached_tokens) : 0
+    const promptTokens = readProviderTokenCount(usage.prompt_tokens)
+    const completionTokens = readProviderTokenCount(usage.completion_tokens)
+    const cacheRead = readProviderTokenCount(promptDetails.cached_tokens) ?? 0
+    const totalTokens = promptTokens === null || completionTokens === null ? null : sumProviderTokenCounts(promptTokens, completionTokens)
     return {
       content: (message?.content as string) || '',
       toolCalls: ((message?.tool_calls as ToolCall[]) || []).map(tc => ({
@@ -203,13 +219,14 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         function: tc.function,
       })),
       usage: {
-        promptTokens: (usage.prompt_tokens as number) || 0,
-        completionTokens: (usage.completion_tokens as number) || 0,
-        totalTokens: (usage.total_tokens as number) || 0,
+        promptTokens: promptTokens ?? 0,
+        completionTokens: completionTokens ?? 0,
+        // Derive from validated counters: provider total_tokens may be absent or inconsistent.
+        totalTokens: totalTokens ?? 0,
         cacheReadInputTokens: cacheRead,
         cacheWrite5mInputTokens: 0,
         cacheWrite1hInputTokens: 0,
-        usageReported: Number.isSafeInteger(usage.prompt_tokens) && Number(usage.prompt_tokens) >= 0 && Number.isSafeInteger(usage.completion_tokens) && Number(usage.completion_tokens) >= 0,
+        usageReported: promptTokens !== null && completionTokens !== null && totalTokens !== null,
         providerRequestIds: collectProviderRequestIds(data, response),
       },
     }
@@ -290,21 +307,25 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
       usage: (() => {
         const usage = (data.usage as Record<string, unknown>) || {}
         const cacheCreation = usage.cache_creation && typeof usage.cache_creation === 'object' ? usage.cache_creation as Record<string, unknown> : {}
-        const read = Number.isSafeInteger(usage.cache_read_input_tokens) && Number(usage.cache_read_input_tokens) >= 0 ? Number(usage.cache_read_input_tokens) : 0
-        const write5m = Number.isSafeInteger(cacheCreation.ephemeral_5m_input_tokens) && Number(cacheCreation.ephemeral_5m_input_tokens) >= 0 ? Number(cacheCreation.ephemeral_5m_input_tokens) : 0
-        const write1h = Number.isSafeInteger(cacheCreation.ephemeral_1h_input_tokens) && Number(cacheCreation.ephemeral_1h_input_tokens) >= 0 ? Number(cacheCreation.ephemeral_1h_input_tokens) : 0
-        const writeAggregate = Number.isSafeInteger(usage.cache_creation_input_tokens) ? Number(usage.cache_creation_input_tokens) : null
-        const cacheBreakdownKnown = writeAggregate === null || (write5m + write1h === writeAggregate && cacheCreation.ephemeral_5m_input_tokens !== undefined && cacheCreation.ephemeral_1h_input_tokens !== undefined)
-        const input = Number(usage.input_tokens) || 0
-        const output = Number(usage.output_tokens) || 0
+        const read = readProviderTokenCount(usage.cache_read_input_tokens) ?? 0
+        const write5m = readProviderTokenCount(cacheCreation.ephemeral_5m_input_tokens) ?? 0
+        const write1h = readProviderTokenCount(cacheCreation.ephemeral_1h_input_tokens) ?? 0
+        const writeAggregate = readProviderTokenCount(usage.cache_creation_input_tokens)
+        const cacheWriteTotal = sumProviderTokenCounts(write5m, write1h)
+        const cacheBreakdownKnown = writeAggregate === null || (cacheWriteTotal !== null && cacheWriteTotal === writeAggregate && cacheCreation.ephemeral_5m_input_tokens !== undefined && cacheCreation.ephemeral_1h_input_tokens !== undefined)
+        const inputCount = readProviderTokenCount(usage.input_tokens)
+        const outputCount = readProviderTokenCount(usage.output_tokens)
+        const input = inputCount ?? 0
+        const output = outputCount ?? 0
+        const total = sumProviderTokenCounts(input, output, read, write5m, write1h)
         return {
           promptTokens: input,
           completionTokens: output,
-          totalTokens: input + output + read + write5m + write1h,
+          totalTokens: total ?? 0,
           cacheReadInputTokens: read,
           cacheWrite5mInputTokens: write5m,
           cacheWrite1hInputTokens: write1h,
-          usageReported: Number.isSafeInteger(usage.input_tokens) && input >= 0 && Number.isSafeInteger(usage.output_tokens) && output >= 0 && cacheBreakdownKnown,
+          usageReported: inputCount !== null && outputCount !== null && total !== null && cacheBreakdownKnown,
           providerRequestIds: collectProviderRequestIds(data, response),
         }
       })(),
@@ -366,13 +387,21 @@ export async function runReActLoop(params: {
       if (error instanceof LlmProviderError && allToolCalls.length > 0) error.afterToolExecution = true
       throw error
     }
-    totalTokens.promptTokens += response.usage.promptTokens
-    totalTokens.completionTokens += response.usage.completionTokens
-    totalTokens.totalTokens += response.usage.totalTokens
-    totalTokens.cacheReadInputTokens += response.usage.cacheReadInputTokens
-    totalTokens.cacheWrite5mInputTokens += response.usage.cacheWrite5mInputTokens
-    totalTokens.cacheWrite1hInputTokens += response.usage.cacheWrite1hInputTokens
-    totalTokens.usageReported = totalTokens.usageReported && response.usage.usageReported
+    const promptTotal = sumProviderTokenCounts(totalTokens.promptTokens, response.usage.promptTokens)
+    const completionTotal = sumProviderTokenCounts(totalTokens.completionTokens, response.usage.completionTokens)
+    const requestTotal = sumProviderTokenCounts(totalTokens.totalTokens, response.usage.totalTokens)
+    const cacheReadTotal = sumProviderTokenCounts(totalTokens.cacheReadInputTokens, response.usage.cacheReadInputTokens)
+    const cacheWrite5mTotal = sumProviderTokenCounts(totalTokens.cacheWrite5mInputTokens, response.usage.cacheWrite5mInputTokens)
+    const cacheWrite1hTotal = sumProviderTokenCounts(totalTokens.cacheWrite1hInputTokens, response.usage.cacheWrite1hInputTokens)
+    totalTokens.promptTokens = promptTotal ?? Number.MAX_SAFE_INTEGER
+    totalTokens.completionTokens = completionTotal ?? Number.MAX_SAFE_INTEGER
+    totalTokens.totalTokens = requestTotal ?? Number.MAX_SAFE_INTEGER
+    totalTokens.cacheReadInputTokens = cacheReadTotal ?? Number.MAX_SAFE_INTEGER
+    totalTokens.cacheWrite5mInputTokens = cacheWrite5mTotal ?? Number.MAX_SAFE_INTEGER
+    totalTokens.cacheWrite1hInputTokens = cacheWrite1hTotal ?? Number.MAX_SAFE_INTEGER
+    totalTokens.usageReported = totalTokens.usageReported && response.usage.usageReported &&
+      promptTotal !== null && completionTotal !== null && requestTotal !== null &&
+      cacheReadTotal !== null && cacheWrite5mTotal !== null && cacheWrite1hTotal !== null
     totalTokens.providerRequestIds = [...new Set([...totalTokens.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100)
 
     if (response.toolCalls.length === 0) {
