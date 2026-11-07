@@ -254,3 +254,18 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - Verification: tests authored, not executed. Failed-attempt attribution and live provider reconciliation remain acceptance work.
 
 - Follow-up: failed routed agent runs also record the last attempted provider/model in the audit row, rather than leaving the initial provider attribution (`c4169c6`, `ed220dc`). Regression coverage added; tests not executed.
+
+
+## Latest Section 1 implementation — 2026-11-07
+
+- [x] Extended durable AI usage accounting with separate 30-minute and 12-hour cache-write dimensions, matching the already-catalogued OpenAI cache-write lifetime rates.
+- [x] Added a v3 atomic finalization RPC that validates and persists the two new counters alongside existing cache reads, Anthropic 5-minute/1-hour writes, usage totals, pricing version and estimate.
+- [x] Extended shared usage extraction to accept explicit normalized cache-write lifetime fields; missing values are not inferred.
+- [x] Added regression coverage for extraction, pricing calculation, and database RPC/migration wiring.
+- [ ] Execute the new Bun regression and disposable PostgreSQL migration tests; no pass is claimed.
+- [ ] Wire provider-native usage fields only where the provider actually reports them; validate cache-write semantics against sanitized provider responses.
+- [ ] Build and validate provider-native invoice export adapters from sanitized OpenAI/Anthropic exports; reconcile exact request IDs and unallocated invoice charges.
+- [ ] Validate taxes, fees, credits/refunds, discounts, negotiated rates, regions, tiers and third-party charges against actual invoice totals.
+
+Changed files: `src/services/ai-budget.ts`, `supabase/migrations/0059_ai_extended_cache_write_accounting.sql`, `src/__tests__/45-ai-cost-accounting.test.ts`, `docs/AI_PRICING_CATALOG.md`, `docs/AI_INVOICE_RECONCILIATION.md`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`.
+Commits: `944dd25`, `4906756`, `359b764` plus documentation updates.
