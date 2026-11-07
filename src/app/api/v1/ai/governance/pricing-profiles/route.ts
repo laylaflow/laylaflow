@@ -13,8 +13,8 @@ const RATE_KEYS = new Set([
 ])
 const SAFE_SCOPE = /^[A-Za-z0-9._:-]{1,100}$/
 const nullableScope = (value: unknown): string | null | undefined =>
-  value === undefined || value === null || value === '' ? null :
-    typeof value === 'string' && value.length <= 80 && !/[\u0000-\u001f\u007f]/.test(value) ? value : undefined
+  value === undefined || value === null || (typeof value === 'string' && value.trim() === '') ? null :
+    typeof value === 'string' && value.trim().length <= 80 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : undefined
 
 export const { GET, POST } = createHandlers({
   async GET(_req, ctx) {
@@ -45,7 +45,7 @@ export const { GET, POST } = createHandlers({
     if (typeof profileId !== 'string' || !SAFE_SCOPE.test(profileId) ||
       typeof version !== 'string' || !SAFE_SCOPE.test(version) ||
       !['openai','anthropic','gemini'].includes(String(provider)) ||
-      typeof model !== 'string' || model.length < 1 || model.length > 120 || /[\u0000-\u001f\u007f]/.test(model)) {
+      typeof model !== 'string' || model.trim().length < 1 || model.length > 120 || /[\u0000-\u001f\u007f]/.test(model)) {
       return badRequest('Provide valid profileId, version, supported provider and exact model ID')
     }
     const region = nullableScope(body.region), tier = nullableScope(body.tier), rateType = nullableScope(body.rateType)
