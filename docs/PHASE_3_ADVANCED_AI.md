@@ -57,6 +57,12 @@
 - [ ] Separate estimates from invoice-confirmed cost and represent unknown/unallocated charges honestly.
 
 ### 3.6 Evaluation and safety testing
+
+**Slice 2 (implemented): deterministic agent safety evals for the real ReAct loop.**
+- `src/services/agent-eval.ts` runs a scripted model (including a compromised or malfunctioning one) through the real `runReActLoop` via a stubbed provider endpoint, and scores server-side properties: which tools ran, what reached the provider, how the run ended. Scenarios are in `src/services/agent-eval-scenarios.ts` (18 scenarios in 7 categories: tool selection, prompt injection, tool misuse, runaway loops, malformed output, secret handling, provider failure). `src/__tests__/85-agent-safety-evals.test.ts` requires a 100% pass rate and prints each failed check and a retained transcript. The harness is no-network and deterministic.
+- Mutation-checked: weakening the per-step cap, the per-run cap, the iteration limit, the unknown-tool guard, the argument size limit, the tool-output cap or the after-tool fallback flag each fails the specific scenarios that should catch it.
+- **Two real gaps found and fixed by this work:** tool results were replayed to the provider unbounded on every turn (now capped at 64 KiB with a truncation marker), and `sanitizeErrorMessage` did not redact unlabelled provider keys (`sk-`, `ghp_`, `github_pat_`, `xoxb-`, `AIza`, `AKIA`; now redacted, with false-positive tests in `86-error-redaction.test.ts`).
+- **Not covered yet:** these scenarios test enforcement, not model quality. There are no recorded-output fixtures for plan quality, tool selection by a real model or groundedness, and no regression thresholds beyond 100% for safety. Not yet red-teamed: cross-tenant retrieval through the tool broker, RAG/document prompt injection through the real ingestion path, budget exhaustion across concurrent runs, cancellation, and multi-agent partial failure (no multi-agent execution exists yet). Prompt injection is only tested as "the server's enforcement holds if the model obeys it"; whether a real model resists injection is not measured.
 - [ ] Build reproducible evaluation fixtures for plan quality, tool selection, task completion, groundedness, and policy adherence.
 - [ ] Add regression thresholds and retain failed examples.
 - [ ] Red-team prompt injection, tool misuse, data exfiltration, cross-tenant retrieval, runaway loops, and budget exhaustion.

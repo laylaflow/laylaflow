@@ -63,6 +63,9 @@ const MAX_LLM_RESPONSE_BYTES = 2 * 1024 * 1024
 const MAX_TOOL_CALLS_PER_STEP = 8
 const MAX_TOOL_CALLS_PER_RUN = 20
 const MAX_TOOL_ARGUMENT_BYTES = 32 * 1024
+// A tool result is replayed to the provider on every later turn, so an unbounded
+// result multiplies cost and can overflow the model's context window.
+const MAX_TOOL_OBSERVATION_CHARS = 64 * 1024
 
 async function readBoundedJson(response: Response): Promise<Record<string, unknown>> {
   const contentLength = Number(response.headers.get('content-length') || '0')
@@ -401,6 +404,10 @@ export async function runReActLoop(params: {
           if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be a JSON object')
           const result = await tool.execute(args as Record<string, unknown>)
           observation = JSON.stringify(result)
+          if (typeof observation === 'string' && observation.length > MAX_TOOL_OBSERVATION_CHARS) {
+            const marker = `… [truncated: the tool result exceeded ${MAX_TOOL_OBSERVATION_CHARS} characters]`
+            observation = `${observation.slice(0, MAX_TOOL_OBSERVATION_CHARS - marker.length)}${marker}`
+          }
         } catch (err) {
           observation = `Error: ${sanitizeErrorMessage(err instanceof Error ? err.message : 'Tool execution failed')}`
         }

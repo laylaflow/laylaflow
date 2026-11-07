@@ -20,5 +20,11 @@ export function sanitizeErrorMessage(message: unknown, maxLength = 1000): string
   safe = safe.replace(/Basic\s+[A-Za-z0-9+/=]+/gi, 'Basic [REDACTED]')
   safe = safe.replace(/([?&](?:api[_-]?key|token|secret|password|signature|code|access_token|refresh_token)=)[^&\s]+/gi, '$1[REDACTED]')
   safe = safe.replace(/(\b(?:api[_-]?key|token|secret|password|client_secret)\b\s*[:=]\s*)[^,;\s]+/gi, '$1[REDACTED]')
+  // Provider-issued credentials that appear without any label.
+  safe = safe.replace(/\b(?:sk|rk)-[A-Za-z0-9_-]{16,}/g, '[REDACTED]')
+  safe = safe.replace(/\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})/g, '[REDACTED]')
+  safe = safe.replace(/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, '[REDACTED]')
+  safe = safe.replace(/\bAIza[0-9A-Za-z_-]{30,}/g, '[REDACTED]')
+  safe = safe.replace(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, '[REDACTED]')
   return safe
 }
