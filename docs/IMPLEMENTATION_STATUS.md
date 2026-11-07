@@ -290,3 +290,11 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Import POST now refreshes the same request-level reconciliation function used by GET, so matched/unallocated figures and counts are consistent after import.
 - Added route regression coverage and corrected the control-character CSV fixture to include a real newline.
 - Commits: `e12f207`, `0b2733c`, `491137d`. Tests authored but not executed.
+
+
+### Latest Phase 1 work — AI usage total integrity
+
+- Custom-connector and shared workflow AI budget paths now reject unsafe/fractional provider token totals and use exact integer addition before capping. Untrusted or incomplete usage falls back to the full reservation.
+- Custom connector provider request IDs are screened for control characters before attribution persistence.
+- Added regression coverage in `src/__tests__/43-ai-governance-budget.test.ts`.
+- Commits: `c95bd5d`, `574a4ca`, `51554fd`, `9156d23`, `99d05e8`, `fa8b350`. Tests authored but not executed.
