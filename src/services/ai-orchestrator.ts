@@ -211,6 +211,8 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
     const completionTokens = readProviderTokenCount(usage.completion_tokens)
     const cacheReadCount = readProviderTokenCount(promptDetails.cached_tokens)
     const cacheRead = cacheReadCount ?? 0
+    const cacheWrite30mCount = readProviderTokenCount(usage.cache_write_30m_input_tokens)
+    const cacheWrite12hCount = readProviderTokenCount(usage.cache_write_12h_input_tokens)
     const totalTokens = promptTokens === null || completionTokens === null ? null : sumProviderTokenCounts(promptTokens, completionTokens)
     return {
       content: (message?.content as string) || '',
@@ -227,10 +229,12 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         cacheReadInputTokens: cacheRead,
         cacheWrite5mInputTokens: 0,
         cacheWrite1hInputTokens: 0,
-        cacheWrite30mInputTokens: readProviderTokenCount(usage.cache_write_30m_input_tokens) ?? 0,
-        cacheWrite12hInputTokens: readProviderTokenCount(usage.cache_write_12h_input_tokens) ?? 0,
+        cacheWrite30mInputTokens: cacheWrite30mCount ?? 0,
+        cacheWrite12hInputTokens: cacheWrite12hCount ?? 0,
         usageReported: promptTokens !== null && completionTokens !== null && totalTokens !== null &&
-          (promptDetails.cached_tokens === undefined || cacheReadCount !== null),
+          (promptDetails.cached_tokens === undefined || cacheReadCount !== null) &&
+          (usage.cache_write_30m_input_tokens === undefined || cacheWrite30mCount !== null) &&
+          (usage.cache_write_12h_input_tokens === undefined || cacheWrite12hCount !== null),
         providerRequestIds: collectProviderRequestIds(data, response),
       },
     }
