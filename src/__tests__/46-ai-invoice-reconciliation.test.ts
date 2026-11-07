@@ -316,7 +316,7 @@ test('provider usage can carry validated regional, processing-tier and rate-type
     prompt_tokens:1000,completion_tokens:100,
   }})
   expect(usage).toMatchObject({pricingRegion:'us-east-1',pricingTier:'batch',pricingRateType:'negotiated'})
-  const malformed = extractAiUsageDetails({usage:{prompt_tokens:1000,completion_tokens:100,pricingRegion:'bad\\nregion'}})
+  const malformed = extractAiUsageDetails({usage:{prompt_tokens:1000,completion_tokens:100,pricingRegion:'bad\nregion'}})
   expect(malformed.usageReported).toBe(false)
 })
 
