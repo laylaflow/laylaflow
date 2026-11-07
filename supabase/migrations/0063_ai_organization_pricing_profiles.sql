@@ -88,6 +88,9 @@ revoke all on public.ai_pricing_profiles from public,anon,authenticated;
 grant select,insert on public.ai_pricing_profiles to service_role;
 grant usage,select on sequence public.ai_pricing_profiles_id_seq to service_role;
 
+revoke all on function public.validate_ai_pricing_profile_insert() from public,anon,authenticated;
+revoke all on function public.reject_ai_pricing_profile_mutation() from public,anon,authenticated;
+
 create or replace function public.get_ai_pricing_profile(
   p_org_id text,p_provider text,p_model text,p_region text default null,
   p_tier text default null,p_rate_type text default null,p_at timestamptz default now()
