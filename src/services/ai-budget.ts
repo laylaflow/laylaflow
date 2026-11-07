@@ -206,6 +206,7 @@ export async function finalizeAiRunBudget(
   let embeddingModel: string | null = null
   let costMicrousd: number | null = null
   let costStatus: 'priced' | 'unpriced_model' | 'usage_incomplete' = 'usage_incomplete'
+  let estimatePricingVersion: string | null = null
 
   const { data: attribution, error: attributionReadError } = await supabaseAdmin
     .from('ai_budget_reservations').select('provider,model,reserved_tokens,created_at')
@@ -235,6 +236,7 @@ export async function finalizeAiRunBudget(
     const provider = typeof attribution.provider === 'string' ? attribution.provider : null
     const model = typeof attribution.model === 'string' ? attribution.model : null
     let pricingProfile: AiPricingProfile | null = null
+    let scopedRateMissing = false
     if (provider && model && ['openai','anthropic','gemini'].includes(provider)) {
       const { data: profileRows, error: profileError } = await supabaseAdmin.rpc('get_ai_pricing_profile', {
         p_org_id: orgId,
@@ -257,8 +259,7 @@ export async function finalizeAiRunBudget(
       }
       else if (usage.pricingRegion || usage.pricingTier || usage.pricingRateType) {
         // Do not silently use standard pricing when a region/tier-specific rate was requested.
-        costStatus = 'usage_incomplete'
-        estimatePricingVersion = null
+        scopedRateMissing = true
       }
     }
     const estimate = estimateAiCostMicrousd({
@@ -274,8 +275,15 @@ export async function finalizeAiRunBudget(
       embeddingTokens,
       pricingProfile,
     })
-    costMicrousd = estimate.costMicrousd
-    costStatus = estimate.costStatus
+    if (scopedRateMissing) {
+      costMicrousd = null
+      costStatus = 'usage_incomplete'
+      estimatePricingVersion = null
+    } else {
+      costMicrousd = estimate.costMicrousd
+      costStatus = estimate.costStatus
+      estimatePricingVersion = estimate.pricingVersion
+    }
   }
 
   const requestIds = [...new Set((usage.providerRequestIds || []).filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id)))].slice(0, 100)
