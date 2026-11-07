@@ -162,6 +162,9 @@ describe('provider invoice reconciliation', () => {
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/invoices/route.ts'), 'utf8')
     expect(route).toContain('get_ai_invoice_request_reconciliation')
     expect(route).toContain('unallocatedActualMicrousd')
+    const postHandler = route.slice(route.indexOf('async POST'))
+    expect(postHandler).toContain("get_ai_invoice_request_reconciliation")
+    expect(postHandler).not.toContain("get_ai_invoice_reconciliation")
   })
 
   test('keeps actual invoice amounts separate from per-run estimates and protects tenant scope', () => {
