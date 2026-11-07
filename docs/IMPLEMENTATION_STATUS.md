@@ -333,3 +333,5 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - Agent run audit persistence now updates the provider to the actual successful routed provider, alongside the actual model. This prevents a fallback run from being mislabeled with the initial provider in run history.
 - Added route/audit regression coverage. Commits: `109fe31`, `d4678a1`, `0dae6af`. Tests authored, not executed.
+
+- Follow-up: failed routed agent runs also record the last attempted provider/model in the audit row, rather than leaving the initial provider attribution (`c4169c6`, `ed220dc`). Regression coverage added; tests not executed.
