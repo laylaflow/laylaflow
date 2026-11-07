@@ -16,7 +16,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 interface AiUsageEntry { status: 'reserved' | 'completed' | 'failed'; operation: string; provider: string | null; model: string | null; reservedTokens: number; actualTokens: number | null; inputTokens: number | null; outputTokens: number | null; cacheReadInputTokens: number | null; cacheWrite5mInputTokens: number | null; cacheWrite1hInputTokens: number | null; embeddingTokens: number | null; embeddingModel: string | null; estimatedCostMicrousd: string | null; costStatus: 'priced' | 'unpriced_model' | 'usage_incomplete'; pricingCatalogVersion: string | null; createdAt: string; finalizedAt: string | null }
 interface GovernanceData { dailyTokenLimit: number; usedTokens: number; remainingTokens: number; estimatedCostMicrousd: string; pricedRuns: number; unpricedRuns: number; pricingCatalogVersion: string; updatedAt: string | null; recentUsage: AiUsageEntry[] }
 interface PricingProfileRow { profile_id: string; profile_version: string; provider: string; model: string; region: string | null; tier: string | null; rate_type: string | null; effective_from: string; effective_to: string | null; rates: Record<string, number>; created_at: string }
-interface PricingProfileDraft { profileId: string; version: string; provider: string; model: string; region: string; tier: string; rateType: string; effectiveFrom: string; inputRate: string; outputRate: string; cachedInputRate: string; cacheWrite5mRate: string; cacheWrite1hRate: string; cacheWrite30mRate: string; cacheWrite12hRate: string }
+interface PricingProfileDraft { profileId: string; version: string; provider: string; model: string; region: string; tier: string; rateType: string; effectiveFrom: string; inputRate: string; outputRate: string; cachedInputRate: string; cacheWrite5mRate: string; cacheWrite1hRate: string; cacheWrite30mRate: string; cacheWrite12hRate: string; longContextThreshold: string; longContextInputRate: string; longContextOutputRate: string; longContextCachedInputRate: string; longContextCacheWrite5mRate: string; longContextCacheWrite1hRate: string; longContextCacheWrite30mRate: string; longContextCacheWrite12hRate: string }
 interface InvoiceReconciliation { provider: string; periodStart: string; periodEnd: string; invoiceCount: number; lineCount: number; actualCostMicrousd: string; estimatedCostMicrousd: string; varianceMicrousd: string; unpricedRuns: number; matchedActualMicrousd: string; unallocatedActualMicrousd: string; matchedRequestLines: number; unallocatedRequestLines: number; matchedEstimatedMicrousd: string; unmatchedEstimatedMicrousd: string; unmatchedActualMicrousd: string; ambiguousActualMicrousd: string; unmatchedRequestLines: number; ambiguousRequestLines: number }
 const number = (value: number) => new Intl.NumberFormat().format(value)
 const usd = (microusd: string | number) => formatUsdMicrousd(microusd)
@@ -40,7 +40,7 @@ export default function AiGovernancePage() {
   const [invoiceReconciliation, setInvoiceReconciliation] = useState<InvoiceReconciliation[]>([])
   const [pricingProfiles, setPricingProfiles] = useState<PricingProfileRow[]>([])
   const [profileSaving, setProfileSaving] = useState(false)
-  const [profileDraft, setProfileDraft] = useState<PricingProfileDraft>({ profileId:'organization-default', version:'v1', provider:'openai', model:'gpt-4o-mini', region:'', tier:'', rateType:'', effectiveFrom:localDateTimeInput(), inputRate:'', outputRate:'', cachedInputRate:'', cacheWrite5mRate:'', cacheWrite1hRate:'', cacheWrite30mRate:'', cacheWrite12hRate:'' })
+  const [profileDraft, setProfileDraft] = useState<PricingProfileDraft>({ profileId:'organization-default', version:'v1', provider:'openai', model:'gpt-4o-mini', region:'', tier:'', rateType:'', effectiveFrom:localDateTimeInput(), inputRate:'', outputRate:'', cachedInputRate:'', cacheWrite5mRate:'', cacheWrite1hRate:'', cacheWrite30mRate:'', cacheWrite12hRate:'', longContextThreshold:'', longContextInputRate:'', longContextOutputRate:'', longContextCachedInputRate:'', longContextCacheWrite5mRate:'', longContextCacheWrite1hRate:'', longContextCacheWrite30mRate:'', longContextCacheWrite12hRate:'' })
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
 
   const load = useCallback(async (manual = false) => {
@@ -87,6 +87,10 @@ export default function AiGovernancePage() {
       ['cachedInputRate','cachedInputUsdPerMillion'],['cacheWrite5mRate','cacheWrite5mInputUsdPerMillion'],
       ['cacheWrite1hRate','cacheWrite1hInputUsdPerMillion'],['cacheWrite30mRate','cacheWrite30mInputUsdPerMillion'],
       ['cacheWrite12hRate','cacheWrite12hInputUsdPerMillion'],
+      ['longContextInputRate','longContextInputUsdPerMillion'],['longContextOutputRate','longContextOutputUsdPerMillion'],
+      ['longContextCachedInputRate','longContextCachedInputUsdPerMillion'],['longContextCacheWrite5mRate','longContextCacheWrite5mInputUsdPerMillion'],
+      ['longContextCacheWrite1hRate','longContextCacheWrite1hInputUsdPerMillion'],['longContextCacheWrite30mRate','longContextCacheWrite30mInputUsdPerMillion'],
+      ['longContextCacheWrite12hRate','longContextCacheWrite12hInputUsdPerMillion'],
     ]
     for (const [field,key] of optionalRates) {
       const raw = profileDraft[field]
@@ -95,6 +99,11 @@ export default function AiGovernancePage() {
         if (!Number.isFinite(value) || value < 0) { toast.error('All optional cache rates must be non-negative numbers'); return }
         rates[key] = value
       }
+    }
+    if (profileDraft.longContextThreshold.trim() !== '') {
+      const threshold = Number(profileDraft.longContextThreshold)
+      if (!Number.isSafeInteger(threshold) || threshold < 0) { toast.error('Long-context threshold must be a non-negative whole token count'); return }
+      rates.longContextThreshold = threshold
     }
     const effectiveFrom = new Date(profileDraft.effectiveFrom)
     if (!Number.isFinite(effectiveFrom.getTime())) { toast.error('Choose a valid effective start date'); return }
@@ -188,6 +197,14 @@ export default function AiGovernancePage() {
         <div className="space-y-1"><Label>Cache write 1h USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.cacheWrite1hRate} onChange={e => setProfileDraft(v => ({...v,cacheWrite1hRate:e.target.value}))} /></div>
         <div className="space-y-1"><Label>Cache write 30m USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.cacheWrite30mRate} onChange={e => setProfileDraft(v => ({...v,cacheWrite30mRate:e.target.value}))} /></div>
         <div className="space-y-1"><Label>Cache write 12h USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.cacheWrite12hRate} onChange={e => setProfileDraft(v => ({...v,cacheWrite12hRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Long-context threshold (tokens)</Label><Input type="number" min="0" step="1" value={profileDraft.longContextThreshold} onChange={e => setProfileDraft(v => ({...v,longContextThreshold:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Long-context input USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.longContextInputRate} onChange={e => setProfileDraft(v => ({...v,longContextInputRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Long-context output USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.longContextOutputRate} onChange={e => setProfileDraft(v => ({...v,longContextOutputRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Long-context cached input USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.longContextCachedInputRate} onChange={e => setProfileDraft(v => ({...v,longContextCachedInputRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Long-context cache write 5m USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.longContextCacheWrite5mRate} onChange={e => setProfileDraft(v => ({...v,longContextCacheWrite5mRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Long-context cache write 1h USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.longContextCacheWrite1hRate} onChange={e => setProfileDraft(v => ({...v,longContextCacheWrite1hRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Long-context cache write 30m USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.longContextCacheWrite30mRate} onChange={e => setProfileDraft(v => ({...v,longContextCacheWrite30mRate:e.target.value}))} /></div>
+        <div className="space-y-1"><Label>Long-context cache write 12h USD / 1M</Label><Input type="number" min="0" step="any" value={profileDraft.longContextCacheWrite12hRate} onChange={e => setProfileDraft(v => ({...v,longContextCacheWrite12hRate:e.target.value}))} /></div>
       </div>
       <Button onClick={() => void savePricingProfile()} disabled={profileSaving || loading}><Save className="mr-2 h-4 w-4" />{profileSaving ? 'Saving profile…' : 'Add pricing version'}</Button>
       {!pricingProfiles.length ? <p className="text-sm text-slate-500">No organization-specific pricing profiles configured. Standard catalog pricing remains the default for unscoped usage.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b text-xs text-slate-500"><th className="py-2 pr-3">Profile / version</th><th className="py-2 pr-3">Provider / model</th><th className="py-2 pr-3">Region / tier / rate type</th><th className="py-2 pr-3">Effective from</th><th className="py-2 text-right">Input / output USD per 1M</th></tr></thead><tbody>{pricingProfiles.map((profile,index) => <tr key={profile.profile_id + profile.profile_version + index} className="border-b last:border-0"><td className="py-3 pr-3 font-medium">{profile.profile_id} <span className="text-xs text-slate-500">{profile.profile_version}</span></td><td className="py-3 pr-3">{profile.provider} · {profile.model}</td><td className="py-3 pr-3 text-slate-600">{[profile.region,profile.tier,profile.rate_type].filter(Boolean).join(' / ') || 'Default scope'}</td><td className="py-3 pr-3 text-slate-600">{new Date(profile.effective_from).toLocaleString()}</td><td className="py-3 text-right tabular-nums">{profile.rates.inputUsdPerMillion ?? '—'} / {profile.rates.outputUsdPerMillion ?? '—'}</td></tr>)}</tbody></table></div>}
