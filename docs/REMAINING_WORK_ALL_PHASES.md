@@ -231,3 +231,5 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - [x] Added regression coverage for unsafe counters, fractional usage, embedding additions, upper-bound capping and request-ID sanitization.
 - Commits: `c95bd5d`, `574a4ca`, `51554fd`, `9156d23`, `99d05e8`, `fa8b350`.
 - Verification: tests authored, not executed in this continuation. This closes unsafe arithmetic paths; provider invoice reconciliation still requires real sanitized provider exports and runtime verification.
+
+- Follow-up test-fixture correction: the source-level request-ID regex assertion now uses the correctly escaped TypeScript string literal (`6e6cb37`).
