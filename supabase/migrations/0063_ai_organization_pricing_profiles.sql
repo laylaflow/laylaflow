@@ -96,14 +96,30 @@ grant usage,select on sequence public.ai_pricing_profiles_id_seq to service_role
 revoke all on function public.validate_ai_pricing_profile_insert() from public,anon,authenticated;
 revoke all on function public.reject_ai_pricing_profile_mutation() from public,anon,authenticated;
 
-create or replace function public.get_ai_pricing_profile(
+drop function if exists public.get_ai_pricing_profile(text,text,text,text,text,text,timestamptz);
+create function public.get_ai_pricing_profile(
   p_org_id text,p_provider text,p_model text,p_region text default null,
   p_tier text default null,p_rate_type text default null,p_at timestamptz default now()
-) returns table(profile_id text,profile_version text,rates jsonb)
+) returns table(profile_id text,profile_version text,rates jsonb,scope_required boolean)
 language plpgsql security definer set search_path=pg_catalog,public
 as $$
 declare v_count integer;
 begin
+  -- If an organization has active regional/tier/rate-type profiles but the
+  -- provider response did not report those dimensions, do not silently choose
+  -- a null-scope/default rate for an unknown billing context.
+  if exists (
+    select 1 from public.ai_pricing_profiles q
+    where q.org_id=p_org_id and q.provider=p_provider and q.model=p_model
+      and q.effective_from<=p_at and (q.effective_to is null or p_at<q.effective_to)
+      and ((q.region is not null and p_region is null)
+        or (q.tier is not null and p_tier is null)
+        or (q.rate_type is not null and p_rate_type is null))
+  ) then
+    return query select null::text,null::text,null::jsonb,true;
+    return;
+  end if;
+
   select count(*) into v_count from public.ai_pricing_profiles p
   where p.org_id=p_org_id and p.provider=p_provider and p.model=p_model
     and p.region is not distinct from p_region
@@ -118,7 +134,7 @@ begin
         and q.effective_from<=p_at and (q.effective_to is null or p_at<q.effective_to)
     );
   if v_count>1 then raise exception 'multiple pricing profile versions share the latest effective start; refusing ambiguous pricing'; end if;
-  return query select p.profile_id,p.profile_version,p.rates
+  return query select p.profile_id,p.profile_version,p.rates,false
     from public.ai_pricing_profiles p
     where p.org_id=p_org_id and p.provider=p_provider and p.model=p_model
       and p.region is not distinct from p_region
