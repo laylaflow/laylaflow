@@ -207,3 +207,15 @@ Official references: [OpenAI monthly usage and cost exports](https://help.openai
 - [x] Anthropic Analytics Cost JSON mapping supports both the newer flattened rows (cost/group) and legacy bucketed Cost Report rows (data[].results), carrying each bucket's exclusive UTC start/end boundaries into the mapped lines.
 - [x] Anthropic reports require data_refreshed_at and a fresh complete snapshot; final imports are gated beyond the provider's approximate seven-day revision window.
 - [ ] Validate both Anthropic response variants and OpenAI CSV/Costs API outputs against real sanitized organization exports; documentation-backed adapters are not a substitute for actual invoice reconciliation evidence.
+
+
+## Current validation gate — 2026-11-07
+
+- Supabase migration versions are unique again: MCP migrations were renumbered to 0064–0066, and the local `test:db` command now rejects duplicate or malformed migration filenames before resetting the disposable local database.
+- The SQL tests `supabase/tests/0063_ai_invoice_match_classification.sql` and `supabase/tests/0064_ai_organization_pricing_profiles.sql` are present and wired into `test:db`, but have not been executed in this environment because Bun, Supabase CLI, Docker and psql are unavailable.
+- Runtime import, profile-selection and budget-settlement tests remain to be executed.
+- OpenAI CSV/Costs API and both Anthropic JSON response variants still require sanitized real exports. Aggregate exports that lack request identifiers must remain unmatched/unallocated rather than being assigned to individual requests.
+- Full invoice reconciliation still requires invoice documents/exports containing credits, taxes, fees and separately billed Priority Tier commitments. Anthropic Analytics Cost amounts are net of discounts but before credits; list_amount is metadata and must not be added to net actual cost.
+- Negotiated/regional profile rates require actual contracts and invoice lines. Third-party native billing sources require real exports to validate their dimensions and adjustment treatment.
+- Region, processing tier and rate type must come from trusted server-side request configuration whenever provider response metadata is absent. Do not infer these dimensions from model names or arbitrary URLs.
+- No hosted Supabase project was connected or modified.
