@@ -231,3 +231,12 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Changed files: `src/services/ai-budget.ts`, `supabase/migrations/0059_ai_extended_cache_write_accounting.sql`, `src/__tests__/45-ai-cost-accounting.test.ts`.
 - Commits: `944dd25`, `4906756`, `359b764`.
 - Tests are authored but not executed. Existing Anthropic cache-read/5m/1h usage remains supported. Provider-native export mapping and actual invoice reconciliation still require sanitized provider exports.
+
+
+### 2026-11-07 — OpenAI cache usage propagation
+
+- OpenAI-compatible provider response parsing now reads explicit `cache_write_30m_input_tokens` and `cache_write_12h_input_tokens` fields when present, validates them as safe non-negative integers, and marks malformed optional counters as untrusted usage.
+- ReAct multi-iteration aggregation now sums both cache-write lifetime dimensions with exact integer arithmetic and fails closed on overflow. RAG usage type propagation includes the same dimensions.
+- The shared budget finalizer persists both dimensions through migration `0059_ai_extended_cache_write_accounting.sql` and `finalize_ai_run_cost_v3`; the pricing calculator receives them for exact catalog costing.
+- Regression coverage added for extraction, pricing, aggregation wiring and migration/RPC persistence. Tests authored, not executed.
+- Commits: `fe7ee4b`, `9732cad`, `47afa1d`, `944dd25`, `4906756`, `359b764`, `0348910`, `1f0e2fd`, `4d6cb20`, `da15838`, `a8aa74d`.
