@@ -267,6 +267,7 @@ test('provider export total validation uses exact signed micro-USD and catches d
 
 test('invoice API exposes native OpenAI and Anthropic export import formats', () => {
   const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/invoices/route.ts'), 'utf8')
+  expect(route).toContain("format === 'openai_cost_json'")
   expect(route).toContain("format === 'openai_cost_csv'")
   expect(route).toContain("format === 'anthropic_cost_json'")
   expect(route).toContain('mapOpenAiCostExportCsv')
@@ -311,9 +312,8 @@ test('budget settlement selects an exact organization pricing profile and persis
 })
 
 test('provider usage can carry validated regional, processing-tier and rate-type attribution', () => {
-  const usage = extractAiUsageDetails({usage:{
+  const usage = extractAiUsageDetails({service_tier:'batch',inference_geo:'us-east-1',rate_type:'negotiated',usage:{
     prompt_tokens:1000,completion_tokens:100,
-    pricingRegion:'us-east-1',pricingTier:'batch',pricingRateType:'negotiated',
   }})
   expect(usage).toMatchObject({pricingRegion:'us-east-1',pricingTier:'batch',pricingRateType:'negotiated'})
   const malformed = extractAiUsageDetails({usage:{prompt_tokens:1000,completion_tokens:100,pricingRegion:'bad\\nregion'}})
@@ -331,6 +331,8 @@ test('pricing profile API is owner/admin-only and inserts immutable scoped versi
   expect(route).toContain("requireOrgRole(ctx, ['owner','admin'])")
   expect(route).toContain("from('ai_pricing_profiles')")
   expect(route).toContain('profile_version:version')
+  expect(route).toContain('readTextBodyLimited(req, 32_000)')
+  expect(route).toContain('parseIsoTimestamp')
   expect(route).toContain('effective_from:effectiveFrom.toISOString()')
 })
 
