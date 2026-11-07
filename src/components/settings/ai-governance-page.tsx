@@ -30,6 +30,11 @@ export default function AiGovernancePage() {
   const [saving, setSaving] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [invoiceCsv, setInvoiceCsv] = useState('')
+  const [invoiceFormat, setInvoiceFormat] = useState<'normalized_csv'|'openai_cost_csv'|'openai_cost_json'|'anthropic_cost_json'>('normalized_csv')
+  const [invoiceId, setInvoiceId] = useState('')
+  const [invoicePeriodStart, setInvoicePeriodStart] = useState('')
+  const [invoicePeriodEnd, setInvoicePeriodEnd] = useState('')
+  const [expectedExportTotalUsd, setExpectedExportTotalUsd] = useState('')
   const [invoiceFileName, setInvoiceFileName] = useState('')
   const [invoiceImporting, setInvoiceImporting] = useState(false)
   const [invoiceReconciliation, setInvoiceReconciliation] = useState<InvoiceReconciliation[]>([])
@@ -109,14 +114,29 @@ export default function AiGovernancePage() {
   }
 
   const importInvoices = async () => {
-    if (!invoiceCsv.trim()) { toast.error('Choose a normalized provider invoice CSV first'); return }
+    if (!invoiceCsv.trim()) { toast.error('Choose a provider invoice export first'); return }
+    if (invoiceFormat !== 'normalized_csv' && (!invoiceId.trim() || !invoicePeriodStart || !invoicePeriodEnd)) {
+      toast.error('Native provider exports require invoice ID and service-period start/end'); return
+    }
+    let payload: Record<string,unknown> = { format:invoiceFormat }
+    if (invoiceFormat === 'normalized_csv' || invoiceFormat === 'openai_cost_csv') payload.csv = invoiceCsv
+    else {
+      try { payload.report = JSON.parse(invoiceCsv) } catch { toast.error('The selected provider JSON export is not valid JSON'); return }
+    }
+    if (invoiceFormat !== 'normalized_csv') {
+      payload.invoiceId = invoiceId.trim()
+      payload.periodStart = invoicePeriodStart
+      payload.periodEnd = invoicePeriodEnd
+    }
+    if (expectedExportTotalUsd.trim()) payload.expectedExportTotalUsd = expectedExportTotalUsd.trim()
     setInvoiceImporting(true)
     try {
-      const response = await api.post<{ importedCount: number; duplicateCount: number; rejectedCount: number; warning?: string }>('/api/v1/ai/governance/invoices', { csv: invoiceCsv })
+      const response = await api.post<{ importedCount: number; duplicateCount: number; rejectedCount: number; warning?: string; exportTotalCheck?: { matches: boolean; lineTotalMicrousd: string; expectedTotalMicrousd: string } }>('/api/v1/ai/governance/invoices', payload)
       if (!response.success || !response.data) throw new Error(response.success ? 'Invoice import returned no result' : response.error)
       toast.success(`Invoice import complete: ${number(response.data.importedCount)} new lines, ${number(response.data.duplicateCount)} already imported`)
+      if (response.data.exportTotalCheck) toast.success(`Export subtotal verified: ${usd(response.data.exportTotalCheck.lineTotalMicrousd)}`)
       if (response.data.warning) toast.warning(response.data.warning)
-      setInvoiceCsv(''); setInvoiceFileName('')
+      setInvoiceCsv(''); setInvoiceFileName(''); setExpectedExportTotalUsd('')
       await load(true)
     } catch (error) { toast.error(error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : 'Could not import provider invoice') }
     finally { setInvoiceImporting(false) }
@@ -174,8 +194,12 @@ export default function AiGovernancePage() {
     </CardContent></Card>
 
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><FileUp className="h-5 w-5 text-emerald-600" />Provider invoice reconciliation</CardTitle><CardDescription>Import normalized AI-usage invoice lines to compare actual billed USD with FlowPilot's standard-rate estimates. Actual invoice costs remain separate from estimates; they are not falsely allocated to individual runs.</CardDescription></CardHeader><CardContent className="space-y-4">
-      <Alert><Coins className="h-4 w-4" /><AlertTitle>Actual invoice data, not a model-rate guess</AlertTitle><AlertDescription>Export your provider billing data, normalize AI-usage line items to the CSV template, and import it here. Only USD is accepted; convert non-USD invoices under your finance team's documented FX policy first. Import only AI usage charges, not unrelated cloud services, taxes, or credits unless they belong to the AI usage subtotal. Re-importing the same provider/invoice/line IDs is idempotent.</AlertDescription></Alert>
-      <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={downloadInvoiceTemplate}><Download className="mr-2 h-4 w-4" />Download CSV template</Button><label className="inline-flex cursor-pointer items-center rounded-md border px-4 py-2 text-sm font-medium hover:bg-slate-50"><FileUp className="mr-2 h-4 w-4" />Choose invoice CSV<input type="file" accept=".csv,text/csv" className="sr-only" disabled={invoiceImporting} onChange={async event => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 2_000_000) { toast.error('CSV must be 2 MB or smaller'); event.target.value = ''; return } try { setInvoiceCsv(await file.text()); setInvoiceFileName(file.name) } catch { toast.error('Could not read the selected CSV') } event.target.value = '' }} /></label><span className="self-center text-xs text-slate-500">{invoiceFileName || 'Maximum 2 MB · 5,000 lines'}</span></div>
+      <Alert><Coins className="h-4 w-4" /><AlertTitle>Actual invoice data, not a model-rate guess</AlertTitle><AlertDescription>Import the normalized CSV template, OpenAI Usage Dashboard Cost CSV, OpenAI Organization Costs API JSON, or Anthropic Organization Analytics Cost JSON. Native aggregate exports do not invent request IDs; unmatched charges remain unallocated. Anthropic cost amounts already include discounts and exclude credits; list amounts are retained as metadata only. Import separate invoice fees, credits and taxes only when they are not already included in the selected export subtotal. Re-importing the same provider/invoice/line IDs is idempotent.</AlertDescription></Alert>
+      <div className="grid gap-3 md:grid-cols-3">
+        <div className="space-y-1"><Label>Export format</Label><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={invoiceFormat} onChange={e => { setInvoiceFormat(e.target.value as typeof invoiceFormat); setInvoiceCsv(''); setInvoiceFileName('') }}><option value="normalized_csv">FlowPilot normalized CSV</option><option value="openai_cost_csv">OpenAI Cost CSV export</option><option value="openai_cost_json">OpenAI Organization Costs API JSON</option><option value="anthropic_cost_json">Anthropic Analytics Cost JSON</option></select></div>
+        {invoiceFormat !== 'normalized_csv' && <><div className="space-y-1"><Label>Invoice ID</Label><Input value={invoiceId} onChange={e => setInvoiceId(e.target.value)} placeholder="provider-invoice-2026-10" /></div><div className="space-y-1"><Label>Service period start</Label><Input type="date" value={invoicePeriodStart} onChange={e => setInvoicePeriodStart(e.target.value)} /></div><div className="space-y-1"><Label>Service period end (exclusive)</Label><Input type="date" value={invoicePeriodEnd} onChange={e => setInvoicePeriodEnd(e.target.value)} /></div><div className="space-y-1"><Label>Expected export subtotal USD (optional)</Label><Input value={expectedExportTotalUsd} onChange={e => setExpectedExportTotalUsd(e.target.value)} placeholder="123.456789" /></div></>}
+      </div>
+      <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={downloadInvoiceTemplate}><Download className="mr-2 h-4 w-4" />Download CSV template</Button><label className="inline-flex cursor-pointer items-center rounded-md border px-4 py-2 text-sm font-medium hover:bg-slate-50"><FileUp className="mr-2 h-4 w-4" />Choose export file<input type="file" accept=".csv,.json,text/csv,application/json" className="sr-only" disabled={invoiceImporting} onChange={async event => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 2_000_000) { toast.error('Export must be 2 MB or smaller'); event.target.value = ''; return } try { setInvoiceCsv(await file.text()); setInvoiceFileName(file.name) } catch { toast.error('Could not read the selected export') } event.target.value = '' }} /></label><span className="self-center text-xs text-slate-500">{invoiceFileName || 'Maximum 2 MB · 5,000 lines'}</span></div>
       {invoiceCsv && <div className="rounded-md border bg-slate-50 p-3"><p className="mb-2 text-sm font-medium">Ready to import {invoiceFileName}</p><p className="mb-3 text-xs text-slate-500">The server validates the full file and imports it in one transaction. Invalid rows reject the entire file.</p><Button onClick={() => void importInvoices()} disabled={invoiceImporting}>{invoiceImporting ? 'Importing invoice…' : 'Validate and import invoice'}</Button><Button className="ml-2" variant="ghost" onClick={() => { setInvoiceCsv(''); setInvoiceFileName('') }} disabled={invoiceImporting}>Cancel</Button></div>}
       {!invoiceReconciliation.length ? <p className="text-sm text-slate-500">No provider invoices imported yet.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[1500px] text-left text-sm"><thead><tr className="border-b text-xs text-slate-500"><th className="py-2 pr-3">Provider</th><th className="py-2 pr-3">Billing period (UTC)</th><th className="py-2 pr-3 text-right">Invoices / lines</th><th className="py-2 pr-3 text-right">Actual billed (USD)</th><th className="py-2 pr-3 text-right">Matched actual</th><th className="py-2 pr-3 text-right">Unmatched actual</th><th className="py-2 pr-3 text-right">Ambiguous actual</th><th className="py-2 pr-3 text-right">Estimated (USD)</th><th className="py-2 pr-3 text-right">Matched estimate</th><th className="py-2 pr-3 text-right">Unmatched estimate</th><th className="py-2 pr-3 text-right">Matched / unmatched / ambiguous</th><th className="py-2 pr-3 text-right">Variance (USD)</th><th className="py-2 text-right">Unpriced runs</th></tr></thead><tbody>{invoiceReconciliation.map((row, index) => <tr key={`${row.provider}-${row.periodStart}-${row.periodEnd}-${index}`} className="border-b last:border-0"><td className="py-3 pr-3 font-medium">{row.provider}</td><td className="py-3 pr-3 text-slate-600">{new Date(row.periodStart).toLocaleDateString()} – {new Date(row.periodEnd).toLocaleDateString()}</td><td className="py-3 pr-3 text-right">{number(row.invoiceCount)} / {number(row.lineCount)}</td><td className="py-3 pr-3 text-right font-semibold">{usd(row.actualCostMicrousd)}</td><td className="py-3 pr-3 text-right">{usd(row.matchedActualMicrousd)}</td><td className="py-3 pr-3 text-right">{usd(row.unmatchedActualMicrousd)}</td><td className="py-3 pr-3 text-right">{usd(row.ambiguousActualMicrousd)}</td><td className="py-3 pr-3 text-right">{usd(row.estimatedCostMicrousd)}</td><td className="py-3 pr-3 text-right">{usd(row.matchedEstimatedMicrousd)}</td><td className="py-3 pr-3 text-right">{usd(row.unmatchedEstimatedMicrousd)}</td><td className="py-3 pr-3 text-right">{number(row.matchedRequestLines)} / {number(row.unmatchedRequestLines)} / {number(row.ambiguousRequestLines)}</td><td className={`py-3 pr-3 text-right ${compareMicrousd(row.varianceMicrousd) > 0 ? 'text-amber-700' : compareMicrousd(row.varianceMicrousd) < 0 ? 'text-emerald-700' : ''}`}>{usd(row.varianceMicrousd)}</td><td className="py-3 text-right">{number(row.unpricedRuns)}</td></tr>)}</tbody></table></div>}
     </CardContent></Card>
