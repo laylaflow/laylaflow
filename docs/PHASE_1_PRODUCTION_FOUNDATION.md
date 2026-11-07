@@ -219,3 +219,5 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - When model routing falls back to a different provider, the completed agent audit row now stores the provider and model that actually served the run. Previously the provider column could retain the initial configured provider even though cost reservation attribution correctly reflected the fallback provider.
 - Added regression coverage for the route-to-audit handoff. Commits: `109fe31`, `d4678a1`, `0dae6af`.
 - Tests authored but not executed.
+
+- Follow-up: failed routed agent runs also record the last attempted provider/model in the audit row, rather than leaving the initial provider attribution (`c4169c6`, `ed220dc`). Regression coverage added; tests not executed.
