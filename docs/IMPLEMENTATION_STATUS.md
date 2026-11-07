@@ -357,3 +357,12 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Changed files: `src/services/ai-orchestrator.ts`, `src/services/agent-run-audit.ts`, `src/app/api/v1/ai/agent/run/route.ts`, `src/app/api/v1/ai/rag/query/route.ts`, `src/app/api/v1/ai/workflows/explain/route.ts`, `src/app/api/v1/ai/workflows/generate/route.ts`, `src/app/api/v1/ai/executions/debug/route.ts`, `src/services/node-executor-registry.ts`, `src/services/integration-manager.ts`, `src/__tests__/44-ai-usage-attribution.test.ts`.
 - Commits: `1447856`, `15a9898`, `4bcf69b`, `809ef99`, `bb57756`, `82910f2`, `bb4d02b`, `8b61033`, `7eb9ac2`, `853f14a`, `2d023f7`, `90d4813`, `5fb2c5e`.
 - Verification: regression tests authored but not executed in this continuation. This fixes propagation through the identified governed paths; provider-native invoice export validation, other provider-specific dimensions not represented by current APIs, and actual billed reconciliation remain open.
+
+
+### 2026-11-07 — OpenAI cache token total normalization
+
+- [x] Corrected quota-token aggregation in managed AI integrations and custom connector AI nodes: OpenAI prompt usage already includes cached prompt tokens, so cached-token dimensions are persisted for pricing but are not added a second time to the quota total. Anthropic cache read/write counts remain added to its non-cache input/output totals because Anthropic reports those dimensions separately.
+- [x] Updated source regression assertions to guard against double counting.
+- Changed files: `src/services/node-executor-registry.ts`, `src/services/integration-manager.ts`, `src/__tests__/44-ai-usage-attribution.test.ts`.
+- Commits: `78a702c`, `44ec1f4`, `a07d047`.
+- Verification: regression tests authored but not executed. Provider invoice exports and reconciliation validation remain open.
