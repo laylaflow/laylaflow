@@ -38,7 +38,7 @@ async function readBoundedJson(response: Response): Promise<Record<string, unkno
 function readEmbeddingPricingDimension(...values: unknown[]): string | null | undefined {
   const supplied=values.filter(value=>value!==undefined&&value!==null&&value!=='')
   if(!supplied.length)return null
-  const normalized=supplied.map(value=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=80&&!/[\\u0000-\\u001f\\u007f]/.test(value)?value.trim():undefined)
+  const normalized=supplied.map(value=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=80&&!/[\u0000-\u001f\u007f]/.test(value)?value.trim():undefined)
   if(normalized.some(value=>value===undefined)||new Set(normalized).size>1)return undefined
   return normalized[0]??null
 }
