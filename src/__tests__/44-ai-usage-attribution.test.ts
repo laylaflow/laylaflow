@@ -23,6 +23,8 @@ const root = process.cwd()
     expect(audit).toContain("provider?: 'openai' | 'anthropic' | 'local'")
     expect(audit).toContain('...(params.provider ? { provider: params.provider } : {})')
     expect(route).toContain('{ provider: used.provider, model: used.model, routing: attempts }')
+    expect(route).toContain('const lastAttempt = routeError?.attempts[routeError.attempts.length - 1]')
+    expect(route).toContain('{ provider: lastAttempt.provider, model: lastAttempt.model }')
   })
 
   test('migration adds bounded metadata without storing prompt or credential fields', () => {
