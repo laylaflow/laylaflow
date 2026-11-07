@@ -217,8 +217,8 @@ describe('provider invoice reconciliation', () => {
       cost:{amount:'125.500000',currency:'USD',list_amount:'150.000000',requests:null},
     }], 'anthropic-oct','2026-10-01','2026-11-01')
     expect(mapped.errors).toEqual([])
-    expect(mapped.lines[0]).toMatchObject({provider:'anthropic',amount_microusd:1255000,request_id:null,model:'claude-sonnet-4-6',region:'us',usage_type:'cache_read_input_tokens'})
-    expect(mapped.lines[0].dimensions).toMatchObject({cost_type:'tokens',token_type:'cache_read_input_tokens'})
+    expect(mapped.lines[0]).toMatchObject({provider:'anthropic',amount_microusd:1255000,request_id:null,model:'claude-sonnet-4-6',region:'us',tier:'standard',usage_type:'cache_read_input_tokens'})
+    expect(mapped.lines[0].dimensions).toMatchObject({cost_type:'tokens',token_type:'cache_read_input_tokens',service_tier:'standard',speed:'fast',amount_basis:'net_after_discounts_before_credits',discount_included:true,credits_included:false,list_amount_microusd:'1500000'})
   })
 
   test('rejects OpenAI export CSV rows with mismatched field counts', () => {
@@ -356,4 +356,20 @@ test('embedding pricing profiles override the embedding SKU independently', () =
   expect(estimate.pricingVersion).toContain('chat-negotiated@v1')
   expect(estimate.pricingVersion).toContain('embedding-negotiated@v2')
   expect(estimate.costMicrousd).toBe(11500)
+})
+
+
+test('third-party provider charges, fees, discounts and credits remain signed and are counted once', () => {
+  const csv = [
+    'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd,billing_category,description',
+    'aws_bedrock,aws-oct,usage,2026-10-01,2026-11-01,USD,1.000000,usage,Model inference',
+    'aws_bedrock,aws-oct,markup,2026-10-01,2026-11-01,USD,0.100000,fee,Cloud provider markup',
+    'aws_bedrock,aws-oct,discount,2026-10-01,2026-11-01,USD,-0.050000,discount,Committed-use discount',
+    'aws_bedrock,aws-oct,credit,2026-10-01,2026-11-01,USD,-0.200000,credit,Invoice credit',
+  ].join('\\n') + '\\n'
+  const parsed = parseAiInvoiceCsv(csv)
+  expect(parsed.errors).toEqual([])
+  expect(parsed.lines.every(line => line.provider === 'aws_bedrock')).toBe(true)
+  expect(parsed.lines.map(line => line.billing_category)).toEqual(['usage','fee','discount','credit'])
+  expect(validateProviderExportTotal(parsed.lines,'0.85')).toMatchObject({lineTotalMicrousd:'850000',matches:true})
 })
