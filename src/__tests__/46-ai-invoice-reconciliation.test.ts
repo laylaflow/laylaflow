@@ -412,6 +412,8 @@ test('native provider API imports reject incomplete paginated reports', () => {
   expect(openai.errors.join(' ')).toContain('all pages are combined')
   const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/invoices/route.ts'), 'utf8')
   expect(route).toContain('Anthropic Analytics Cost report is paginated')
+  expect(route).toContain('data_refreshed_at')
+  expect(route).toContain('seven days after the exclusive service-period end')
 })
 
 
