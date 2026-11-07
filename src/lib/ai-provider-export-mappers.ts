@@ -70,7 +70,7 @@ export function mapOpenAiCostExportRows(rows: JsonRecord[], invoiceId: string, p
   const amount=amountMicrousd(row.amount_usd ?? row.amount ?? row.cost)
   const bucketStart=iso(row.start_time ?? row.start_date ?? row.date) ?? start
   const bucketEnd=iso(row.end_time ?? row.end_date) ?? end
-  if(amount===null || bucketEnd<=bucketStart){errors.push(`Row ${index+1}: invalid OpenAI cost amount or time bucket`);return}
+  if(amount===null || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid OpenAI cost amount or out-of-period time bucket`);return}
   const dimensions=safeDimensions({line_item:row.line_item??row.description??null,project_id:row.project_id??null,organization_id:row.organization_id??null,api_source:row.api_source??null,interval_start:bucketStart,interval_end:bucketEnd})
   lines.push(line({provider:'openai',invoiceId,id:stableId('openai_cost',index,dimensions),start:bucketStart,end:bucketEnd,amount,usageType:String(row.line_item??'cost').slice(0,200),description:typeof row.line_item==='string'?row.line_item:'OpenAI aggregated cost line',dimensions}))
  })
@@ -91,7 +91,7 @@ export function mapAnthropicCostReportRows(rows: JsonRecord[], invoiceId: string
   const amount=amountMicrousd(cost.amount,100)
   const currency=cost.currency??'USD'
   const group=(row.group && typeof row.group==='object'?row.group:{}) as JsonRecord
-  if(currency!=='USD' || amount===null || bucketEnd<=bucketStart){errors.push(`Row ${index+1}: invalid Anthropic USD cost amount or time bucket`);return}
+  if(currency!=='USD' || amount===null || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid Anthropic USD cost amount or out-of-period time bucket`);return}
   const dimensions=safeDimensions({model:group.model??null,inference_geo:group.inference_geo??null,workspace_id:group.workspace_id??null,cost_type:group.cost_type??null,token_type:group.token_type??null,service_tier:group.service_tier??null,speed:group.speed??null,context_window:group.context_window??null,product:group.product??null,api_key_id:group.api_key_id??null,actor_type:group.actor_type??null,list_amount_microusd:amountMicrousd(cost.list_amount,100)===null?null:String(amountMicrousd(cost.list_amount,100)),amount_basis:'net_after_discounts_before_credits',discount_included:true,credits_included:false,currency:cost.currency??'USD'})
   const category = group.cost_type==='web_search' || group.cost_type==='code_execution' || group.cost_type==='session_usage' ? 'fee' : 'usage'
   lines.push(line({provider:'anthropic',invoiceId,id:stableId('anthropic_cost',index,dimensions),start:bucketStart,end:bucketEnd,amount,model:typeof group.model==='string'?group.model:null,usageType:typeof group.token_type==='string'?group.token_type:typeof group.cost_type==='string'?group.cost_type:'cost',region:typeof group.inference_geo==='string'?group.inference_geo:null,tier:typeof group.service_tier==='string'?group.service_tier:null,description:'Anthropic aggregated organization cost',dimensions,category}))
@@ -115,13 +115,15 @@ export function validateProviderExportTotal(lines: AiInvoiceLine[], expectedTota
 export function mapOpenAiCostApiReport(report: unknown, invoiceId: string, periodStart: string, periodEnd: string): ProviderExportMappingResult {
  const root = report && typeof report === 'object' && !Array.isArray(report) ? report as JsonRecord : {}
  const buckets = Array.isArray(root.data) ? root.data : null
+ const periodStartIso=iso(periodStart),periodEndIso=iso(periodEnd)
+ if(!invoiceId.trim()||!periodStartIso||!periodEndIso||periodEndIso<=periodStartIso)return {lines:[],errors:['A valid invoice ID and service period are required']}
  if (!buckets || !buckets.length || buckets.length > 5000) return {lines:[],errors:['OpenAI Costs API report must contain 1–5000 daily buckets']}
  const rows:JsonRecord[]=[];const errors:string[]=[]
  for(const [bucketIndex,value] of buckets.entries()){
   if(!value||typeof value!=='object'||Array.isArray(value)){errors.push(`Bucket ${bucketIndex+1}: invalid object`);continue}
   const bucket=value as JsonRecord
   const start=iso(bucket.start_time),end=iso(bucket.end_time)
-  if(!start||!end||end<=start||!Array.isArray(bucket.results)){errors.push(`Bucket ${bucketIndex+1}: invalid start/end or results`);continue}
+  if(!start||!end||end<=start||start<periodStartIso||end>periodEndIso||!Array.isArray(bucket.results)){errors.push(`Bucket ${bucketIndex+1}: invalid or out-of-period start/end or results`);continue}
   for(const result of bucket.results){
    if(!result||typeof result!=='object'||Array.isArray(result)){errors.push(`Bucket ${bucketIndex+1}: invalid result row`);continue}
    const row=result as JsonRecord
@@ -131,11 +133,11 @@ export function mapOpenAiCostApiReport(report: unknown, invoiceId: string, perio
    if(amount===null){errors.push(`Bucket ${bucketIndex+1}: invalid OpenAI amount value`);continue}
    const dimensions=safeDimensions({line_item:row.line_item??null,project_id:row.project_id??null,user_id:row.user_id??null,api_key_id:row.api_key_id??null,api_source:row.api_source??null})
    rows.push({__start:start,__end:end,__amount:amount,__dimensions:dimensions,__line_item:row.line_item??null})
+   if(rows.length>5000){errors.push('OpenAI Costs API report exceeds 5000 result rows');break}
   }
  }
  if(errors.length)return {lines:[],errors}
- const periodStartIso=iso(periodStart),periodEndIso=iso(periodEnd)
- if(!invoiceId.trim()||!periodStartIso||!periodEndIso||periodEndIso<=periodStartIso)return {lines:[],errors:['A valid invoice ID and service period are required']}
+ if(!rows.length)return {lines:[],errors:['OpenAI Costs API report contains no cost result rows']}
  const lines=rows.map((row,index)=>line({
   provider:'openai',invoiceId,id:stableId('openai_api_cost',index,row.__dimensions as Record<string,Primitive>),
   start:row.__start as string,end:row.__end as string,amount:row.__amount as number,
