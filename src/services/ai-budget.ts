@@ -160,6 +160,14 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     (cacheWrite5mInputTokens !== null && cacheWrite1hInputTokens !== null &&
       BigInt(cacheWrite5mInputTokens) + BigInt(cacheWrite1hInputTokens) === BigInt(cacheWriteAggregate))
   const cacheMetadataValid = suppliedCountersValid && cacheLifetimeBreakdownComplete
+  const readPricingDimension = (value: unknown): string | null | undefined => {
+    if (value === undefined || value === null || value === '') return null
+    return typeof value === 'string' && value.length <= 80 && !/[\\u0000-\\u001f\\u007f]/.test(value) ? value : undefined
+  }
+  const pricingRegion = readPricingDimension(usage.pricingRegion)
+  const pricingTier = readPricingDimension(usage.pricingTier)
+  const pricingRateType = readPricingDimension(usage.pricingRateType)
+  const pricingDimensionsValid = pricingRegion !== undefined && pricingTier !== undefined && pricingRateType !== undefined
   return {
     inputTokens: readNonNegativeInteger(usage.promptTokens, usage.prompt_tokens, usage.inputTokens, usage.input_tokens),
     outputTokens: readNonNegativeInteger(usage.completionTokens, usage.completion_tokens, usage.outputTokens, usage.output_tokens),
@@ -170,7 +178,8 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     cacheWrite30mInputTokens,
     cacheWrite12hInputTokens,
     embeddingModel: typeof usage.embeddingModel === 'string' ? usage.embeddingModel : undefined,
-    usageReported: usage.usageReported === false || !cacheMetadataValid ? false : usage.usageReported,
+    usageReported: usage.usageReported === false || !cacheMetadataValid || !pricingDimensionsValid ? false : usage.usageReported,
+    pricingRegion, pricingTier, pricingRateType,
     providerRequestIds: Array.isArray(usage.providerRequestIds) ? [...new Set(usage.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id)))].slice(0, 100) : [],
   }
 }
@@ -245,6 +254,11 @@ export async function finalizeAiRunBudget(
         id: String(profile.profile_id),
         version: String(profile.profile_version),
         rates: profile.rates as AiPricingProfile['rates'],
+      }
+      else if (usage.pricingRegion || usage.pricingTier || usage.pricingRateType) {
+        // Do not silently use standard pricing when a region/tier-specific rate was requested.
+        costStatus = 'usage_incomplete'
+        estimatePricingVersion = null
       }
     }
     const estimate = estimateAiCostMicrousd({
