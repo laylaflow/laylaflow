@@ -99,3 +99,28 @@ test('agent run persists every cache-write lifetime category into the durable bu
   expect(route).toContain('cacheWrite30mInputTokens: result.totalTokens.cacheWrite30mInputTokens')
   expect(route).toContain('cacheWrite12hInputTokens: result.totalTokens.cacheWrite12hInputTokens')
 })
+
+
+test('all governed AI entry points persist cache lifetime counters and exact totals', () => {
+  const routes = [
+    'src/app/api/v1/ai/rag/query/route.ts',
+    'src/app/api/v1/ai/workflows/explain/route.ts',
+    'src/app/api/v1/ai/workflows/generate/route.ts',
+    'src/app/api/v1/ai/executions/debug/route.ts',
+  ]
+  for (const file of routes) {
+    const source = fs.readFileSync(path.join(root, file), 'utf8')
+    expect(source).toContain('cacheWrite30mInputTokens:')
+    expect(source).toContain('cacheWrite12hInputTokens:')
+  }
+  const rag = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+  expect(rag).toContain('cacheWrite30mInputTokens: number; cacheWrite12hInputTokens: number')
+  const node = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+  expect(node).toContain('BigInt(cacheWrite30m) + BigInt(cacheWrite12h)')
+  expect(node).toContain('cacheWrite30mInputTokens: cacheWrite30m')
+  expect(node).toContain('cacheWrite12hInputTokens: cacheWrite12h')
+  const integrations = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
+  expect(integrations).toContain('BigInt(cacheWrite30m) + BigInt(cacheWrite12h)')
+  expect(integrations).toContain('cacheWrite30mInputTokens: cacheWrite30m')
+  expect(integrations).toContain('cacheWrite12hInputTokens: cacheWrite12h')
+})
