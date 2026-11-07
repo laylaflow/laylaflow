@@ -28,7 +28,7 @@ export async function ingestKnowledgeBaseDocument(params: {
   source: string
   sourcePath: string
   content: string
-}): Promise<{ rows: Record<string, unknown>[]; usageTokens: number | null; usageReported: boolean; model: string; providerRequestIds: string[] }> {
+}): Promise<{ rows: Record<string, unknown>[]; usageTokens: number | null; usageReported: boolean; model: string; providerRequestIds: string[]; pricingRegion: string | null; pricingTier: string | null; pricingRateType: string | null }> {
   if (params.content.length > MAX_DOCUMENT_CHARS) {
     throw new Error(`Document exceeds the ${MAX_DOCUMENT_CHARS.toLocaleString()} character limit`)
   }
@@ -46,18 +46,25 @@ export async function ingestKnowledgeBaseDocument(params: {
   let usageTokens = 0
   let usageReported = true
   const providerRequestIds: string[] = []
+  let pricingRegion: string | null = null, pricingTier: string | null = null, pricingRateType: string | null = null
+  let pricingScopeInitialized = false, pricingScopeConsistent = true
   for (const chunk of chunks) {
     const embeddingResult = await embedTextWithUsage(chunk, buildServerAiConfig(apiKey, model, { embeddingModel: model }))
     const embedding = embeddingResult.embedding
     if (embeddingResult.usageTokens === null) usageReported = false
     else usageTokens += embeddingResult.usageTokens
     providerRequestIds.push(...embeddingResult.providerRequestIds)
+    if (!pricingScopeInitialized) {
+      pricingRegion = embeddingResult.pricingRegion; pricingTier = embeddingResult.pricingTier; pricingRateType = embeddingResult.pricingRateType
+      pricingScopeInitialized = true
+    } else if (pricingRegion !== embeddingResult.pricingRegion || pricingTier !== embeddingResult.pricingTier || pricingRateType !== embeddingResult.pricingRateType) pricingScopeConsistent = false
     if (embedding.length !== 1536) {
       throw new Error('Embedding provider returned an invalid vector dimension')
     }
     embeddings.push(embedding)
   }
 
+  usageReported = usageReported && pricingScopeConsistent
   const documentId = `doc-${crypto.randomUUID()}`
   const rows = chunks.map((chunk, index) => ({
     id: `kb-${crypto.randomUUID()}`,
@@ -86,5 +93,5 @@ export async function ingestKnowledgeBaseDocument(params: {
     throw new Error('Failed to persist knowledge-base document')
   }
 
-  return { rows: data as Record<string, unknown>[], usageTokens: usageReported ? usageTokens : null, usageReported, model, providerRequestIds: [...new Set(providerRequestIds)].slice(0, 100) }
+  return { rows: data as Record<string, unknown>[], usageTokens: usageReported ? usageTokens : null, usageReported, model, providerRequestIds: [...new Set(providerRequestIds)].slice(0, 100), pricingRegion, pricingTier, pricingRateType }
 }
