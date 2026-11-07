@@ -64,7 +64,15 @@ export const { GET, POST } = createHandlers({
     } else if (format === 'anthropic_cost_json') {
       if (body.report && typeof body.report === 'object' && (body.report as Record<string,unknown>).has_more === true) return badRequest('Anthropic Analytics Cost report is paginated; combine all pages before importing')
       const report = body.report && typeof body.report === 'object' && !Array.isArray(body.report) ? body.report as Record<string,unknown> : {}
-      const rows = Array.isArray(body.rows) ? body.rows : Array.isArray(report.data) ? report.data : null
+      const sourceRows = Array.isArray(body.rows) ? body.rows : Array.isArray(report.data) ? report.data : null
+      const rows = sourceRows ? sourceRows.flatMap(value => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return [value]
+        const bucket = value as Record<string,unknown>
+        if (!Array.isArray(bucket.results)) return [value]
+        return bucket.results.map(result => result && typeof result === 'object' && !Array.isArray(result)
+          ? { ...(result as Record<string,unknown>), starting_at:bucket.starting_at, ending_at:bucket.ending_at }
+          : result)
+      }) : null
       const refreshedAt = body.dataRefreshedAt ?? report.data_refreshed_at
       if (!rows || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row)) || typeof body.invoiceId !== 'string' || typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string' || typeof refreshedAt !== 'string') return badRequest('Anthropic import requires rows, invoiceId, periodStart, periodEnd and data_refreshed_at')
       const periodEnd = new Date(body.periodEnd), dataRefreshedAt = new Date(refreshedAt), now = Date.now()
