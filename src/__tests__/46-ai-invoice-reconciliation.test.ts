@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { AI_INVOICE_CSV_TEMPLATE, parseAiInvoiceCsv } from '@/lib/ai-invoice-csv'
+import { mapAnthropicCostReportRows, mapOpenAiCostExportCsv, mapOpenAiCostExportRows } from '@/lib/ai-provider-export-mappers'
 
 const root = process.cwd()
 const header = 'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd,model,usage_type,quantity,unit\n'
@@ -191,3 +192,35 @@ describe('provider invoice reconciliation', () => {
     expect(ui).toContain('Variance (USD)')
   })
 })
+
+
+  test('maps OpenAI native cost CSV as aggregate lines without inventing request IDs', () => {
+    const mapped = mapOpenAiCostExportCsv(
+      'start_time,end_time,line_item,amount,project_id\\n2026-10-01T00:00:00Z,2026-10-02T00:00:00Z, gpt-4o-mini input,1.250000,proj_1\\n',
+      'openai-invoice-oct', '2026-10-01', '2026-11-01',
+    )
+    expect(mapped.errors).toEqual([])
+    expect(mapped.lines).toHaveLength(1)
+    expect(mapped.lines[0]).toMatchObject({provider:'openai',amount_microusd:1250000,request_id:null,model:null,dimensions:{line_item:' gpt-4o-mini input',project_id:'proj_1'}})
+    expect(mapped.lines[0].period_start).toBe('2026-10-01T00:00:00.000Z')
+    const invalid = mapOpenAiCostExportCsv('start_time,end_time,line_item,amount\\n2026-10-01,2026-10-02,input,not-money\\n','inv','2026-10-01','2026-11-01')
+    expect(invalid.lines).toEqual([])
+    expect(invalid.errors.join(' ')).toContain('invalid OpenAI cost amount')
+  })
+
+  test('maps Anthropic cost report cent-denominated amounts and grouping dimensions', () => {
+    const mapped = mapAnthropicCostReportRows([{
+      starting_at:'2026-10-01T00:00:00Z',ending_at:'2026-10-02T00:00:00Z',
+      group:{model:'claude-sonnet-4-6',inference_geo:'us',cost_type:'tokens',token_type:'cache_read_input_tokens'},
+      cost:{amount:'125.500000',currency:'USD',list_amount:'150.000000',requests:null},
+    }], 'anthropic-oct','2026-10-01','2026-11-01')
+    expect(mapped.errors).toEqual([])
+    expect(mapped.lines[0]).toMatchObject({provider:'anthropic',amount_microusd:1255000,request_id:null,model:'claude-sonnet-4-6',region:'us',usage_type:'cache_read_input_tokens'})
+    expect(mapped.lines[0].dimensions).toMatchObject({cost_type:'tokens',token_type:'cache_read_input_tokens'})
+  })
+
+  test('rejects OpenAI export CSV rows with mismatched field counts', () => {
+    const mapped = mapOpenAiCostExportCsv('start_time,end_time,line_item,amount\\n2026-10-01,2026-10-02,usage\\n','inv','2026-10-01','2026-11-01')
+    expect(mapped.lines).toEqual([])
+    expect(mapped.errors).toContain('OpenAI cost CSV rows have inconsistent column counts')
+  })
