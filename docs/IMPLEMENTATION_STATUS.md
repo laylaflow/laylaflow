@@ -486,3 +486,15 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - [x] Anthropic Analytics Cost JSON mapping supports both the newer flattened rows (cost/group) and legacy bucketed Cost Report rows (data[].results), carrying each bucket's exclusive UTC start/end boundaries into the mapped lines.
 - [x] Anthropic reports require data_refreshed_at and a fresh complete snapshot; final imports are gated beyond the provider's approximate seven-day revision window.
 - [ ] Validate both Anthropic response variants and OpenAI CSV/Costs API outputs against real sanitized organization exports; documentation-backed adapters are not a substitute for actual invoice reconciliation evidence.
+
+
+### 2026-11-07 — Section 1 migration-ordering repair and validation gate
+
+- [x] Eliminated duplicate Supabase migration versions 0059 and 0060. MCP schema migrations now use versions 0064, 0065 and 0066 in dependency order.
+- [x] Added `scripts/check-migration-versions.mjs`; `test:db` runs the guard before `supabase db reset --local`.
+- [x] Verified the current repository migration tree contains 65 migration files with unique numeric version prefixes.
+- [ ] Disposable SQL tests are still not executed. This environment lacks Bun, Supabase CLI, Docker and psql.
+- [ ] Native provider import and pricing-profile/budget-settlement runtime tests remain unexecuted.
+- [ ] Real sanitized OpenAI/Anthropic exports, actual invoices, negotiated contracts and third-party billing samples remain outstanding inputs for empirical reconciliation.
+- [ ] Trusted server-side region/tier/rate-type configuration remains required on provider paths whose responses omit billing scope.
+- This is not a production-readiness declaration. No hosted Supabase project was connected, no remote migration was applied and no CI audit was performed.
