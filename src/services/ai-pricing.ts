@@ -164,6 +164,7 @@ export function estimateAiCostMicrousd(params: {
   embeddingModel?: string | null
   embeddingTokens?: number | null
   pricingProfile?: AiPricingProfile | null
+  embeddingPricingProfile?: AiPricingProfile | null
 }): AiCostEstimate {
   const { provider, model, inputTokens, outputTokens, embeddingModel, embeddingTokens } = params
   const cacheRead = params.cacheReadInputTokens ?? 0
@@ -172,9 +173,11 @@ export function estimateAiCostMicrousd(params: {
   const cacheWrite30m = params.cacheWrite30mInputTokens ?? 0
   const cacheWrite12h = params.cacheWrite12hInputTokens ?? 0
   const profile = params.pricingProfile ?? null
-  const profileValid = !profile || (typeof profile.id === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(profile.id) && typeof profile.version === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(profile.version) && !!profile.rates && typeof profile.rates === 'object')
-  const version = profile ? `${AI_PRICING_CATALOG_VERSION}+${profile.id}@${profile.version}` : AI_PRICING_CATALOG_VERSION
-  if (!profileValid) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
+  const embeddingProfile = params.embeddingPricingProfile ?? null
+  const profileValid = (value: AiPricingProfile | null) => !value || (typeof value.id === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(value.id) && typeof value.version === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(value.version) && !!value.rates && typeof value.rates === 'object')
+  const profileVersions = [profile, embeddingProfile].filter((value): value is AiPricingProfile => value !== null).map(value => `${value.id}@${value.version}`)
+  const version = `${AI_PRICING_CATALOG_VERSION}${profileVersions.length ? `+${profileVersions.join('+')}` : ''}`
+  if (!profileValid(profile) || !profileValid(embeddingProfile)) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
   const counters = [inputTokens, outputTokens, cacheRead, cacheWrite5m, cacheWrite1h, cacheWrite30m, cacheWrite12h]
   if (counters.some(value => !Number.isSafeInteger(value) || Number(value) < 0)) {
     return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
@@ -182,7 +185,8 @@ export function estimateAiCostMicrousd(params: {
   const catalogPrice = getPrice(provider, model)
   if (!catalogPrice || provider === 'local') return { costMicrousd: null, pricingVersion: version, costStatus: 'unpriced_model' }
   const mainPrice: TokenPrice = profile ? { ...catalogPrice, ...profile.rates } : catalogPrice
-  const invalidProfileRate = profile && Object.values(profile.rates).some(rate => typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0)
+  const invalidProfileRate = [profile, embeddingProfile].filter((value): value is AiPricingProfile => value !== null)
+    .some(value => Object.values(value.rates).some(rate => typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0))
   if (invalidProfileRate) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
   // OpenAI prompt_tokens includes cached tokens. Anthropic input_tokens excludes
   // cache reads/writes. Normalize to the same base: uncached + cache categories.
@@ -191,6 +195,18 @@ export function estimateAiCostMicrousd(params: {
     ? BigInt(Number(inputTokens)) + BigInt(cacheRead) + BigInt(cacheWrite5m) + BigInt(cacheWrite1h)
     : BigInt(Number(inputTokens))
   const longContext = mainPrice.longContextThreshold !== undefined && contextInput > BigInt(mainPrice.longContextThreshold)
+  if (profile) {
+    const requiredProfileRates = ['inputUsdPerMillion','outputUsdPerMillion']
+    if (longContext) requiredProfileRates.push('longContextInputUsdPerMillion','longContextOutputUsdPerMillion')
+    if (cacheRead > 0) requiredProfileRates.push(longContext ? 'longContextCachedInputUsdPerMillion' : 'cachedInputUsdPerMillion')
+    if (cacheWrite5m > 0) requiredProfileRates.push(longContext ? 'longContextCacheWrite5mInputUsdPerMillion' : 'cacheWrite5mInputUsdPerMillion')
+    if (cacheWrite1h > 0) requiredProfileRates.push(longContext ? 'longContextCacheWrite1hInputUsdPerMillion' : 'cacheWrite1hInputUsdPerMillion')
+    if (cacheWrite30m > 0) requiredProfileRates.push(longContext ? 'longContextCacheWrite30mInputUsdPerMillion' : 'cacheWrite30mInputUsdPerMillion')
+    if (cacheWrite12h > 0) requiredProfileRates.push(longContext ? 'longContextCacheWrite12hInputUsdPerMillion' : 'cacheWrite12hInputUsdPerMillion')
+    if (requiredProfileRates.some(key => typeof (profile.rates as Record<string, unknown>)[key] !== 'number')) {
+      return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
+    }
+  }
   const inputRate = longContext ? mainPrice.longContextInputUsdPerMillion : mainPrice.inputUsdPerMillion
   const outputRate = longContext ? mainPrice.longContextOutputUsdPerMillion : mainPrice.outputUsdPerMillion
   if (inputRate === undefined || outputRate === undefined) return { costMicrousd: null, pricingVersion: version, costStatus: 'unpriced_model' }
@@ -227,9 +243,13 @@ export function estimateAiCostMicrousd(params: {
     if (!Number.isSafeInteger(embeddingTokens) || Number(embeddingTokens) < 0) {
       return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
     }
-    const embeddingPrice = getPrice('openai', embeddingModel)
-    if (!embeddingPrice) return { costMicrousd: null, pricingVersion: version, costStatus: 'unpriced_model' }
-    terms.push({ tokens: Number(embeddingTokens), rate: embeddingPrice.inputUsdPerMillion })
+    const catalogEmbeddingPrice = getPrice('openai', embeddingModel)
+    if (!catalogEmbeddingPrice) return { costMicrousd: null, pricingVersion: version, costStatus: 'unpriced_model' }
+    if (embeddingProfile && typeof embeddingProfile.rates.inputUsdPerMillion !== 'number') {
+      return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
+    }
+    const embeddingInputRate = embeddingProfile?.rates.inputUsdPerMillion ?? catalogEmbeddingPrice.inputUsdPerMillion
+    terms.push({ tokens: Number(embeddingTokens), rate: embeddingInputRate })
   }
   const costMicrousd = exactCostMicrousd(terms)
   if (costMicrousd === null) return { costMicrousd: null, pricingVersion: version, costStatus: 'usage_incomplete' }
