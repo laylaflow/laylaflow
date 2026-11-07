@@ -48,8 +48,8 @@ for (const [name, result, expectedCost, expectedStatus] of cases) {
 }
 for (const [model, expectedShort, expectedLong] of [
   ['gpt-6-astra', 60000, 5515020],
-  ['gpt-6.1-sol', 12000, 19000],
-  ['gpt-6.1-terra', 6000, 9500],
+  ['gpt-6.1-sol', 12000, 1103004],
+  ['gpt-6.1-terra', 6000, 551502],
 ]) {
   assert.equal(estimateAiCostMicrousd({ provider: 'openai', model, inputTokens: 1000, outputTokens: 1000 }).costMicrousd, expectedShort, model + ' short-context cost')
   assert.equal(estimateAiCostMicrousd({ provider: 'openai', model, inputTokens: 272001, outputTokens: 1000 }).costMicrousd, expectedLong, model + ' long-context cost')
