@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '@/lib/db'
 import logger from '@/lib/logger'
-import { AI_PRICING_CATALOG_VERSION, estimateAiCostMicrousd } from './ai-pricing'
+import { estimateAiCostMicrousd, type AiPricingProfile } from './ai-pricing'
 import { normalizeAiModelId } from './ai-models'
 
 export interface AiBudgetReservationResult {
@@ -105,6 +105,9 @@ export interface AiUsageDetails {
   embeddingModel?: string | null
   usageReported?: boolean
   providerRequestIds?: string[]
+  pricingRegion?: string | null
+  pricingTier?: string | null
+  pricingRateType?: string | null
 }
 
 function readNonNegativeInteger(...values: unknown[]): number | null {
@@ -196,7 +199,7 @@ export async function finalizeAiRunBudget(
   let costStatus: 'priced' | 'unpriced_model' | 'usage_incomplete' = 'usage_incomplete'
 
   const { data: attribution, error: attributionReadError } = await supabaseAdmin
-    .from('ai_budget_reservations').select('provider,model,reserved_tokens')
+    .from('ai_budget_reservations').select('provider,model,reserved_tokens,created_at')
     .eq('org_id', orgId).eq('run_id', runId).maybeSingle()
   if (attributionReadError || !attribution) {
     logger.error({ orgId, runId, error: attributionReadError }, 'AI cost attribution lookup failed')
@@ -220,9 +223,32 @@ export async function finalizeAiRunBudget(
     cacheWrite30mInputTokens = readNonNegativeInteger(usage.cacheWrite30mInputTokens) ?? 0
     cacheWrite12hInputTokens = readNonNegativeInteger(usage.cacheWrite12hInputTokens) ?? 0
     embeddingModel = usage.embeddingModel || null
+    const provider = typeof attribution.provider === 'string' ? attribution.provider : null
+    const model = typeof attribution.model === 'string' ? attribution.model : null
+    let pricingProfile: AiPricingProfile | null = null
+    if (provider && model && ['openai','anthropic','gemini'].includes(provider)) {
+      const { data: profileRows, error: profileError } = await supabaseAdmin.rpc('get_ai_pricing_profile', {
+        p_org_id: orgId,
+        p_provider: provider,
+        p_model: model,
+        p_region: usage.pricingRegion ?? null,
+        p_tier: usage.pricingTier ?? null,
+        p_rate_type: usage.pricingRateType ?? null,
+        p_at: attribution.created_at,
+      })
+      if (profileError) {
+        logger.error({ orgId, runId, error: profileError }, 'Organization pricing profile lookup failed')
+        throw new Error('Organization AI pricing is unavailable; cost finalization was blocked')
+      }
+      const profile = Array.isArray(profileRows) ? profileRows[0] : profileRows
+      if (profile) pricingProfile = {
+        id: String(profile.profile_id),
+        version: String(profile.profile_version),
+        rates: profile.rates as AiPricingProfile['rates'],
+      }
+    }
     const estimate = estimateAiCostMicrousd({
-      provider: typeof attribution.provider === 'string' ? attribution.provider : null,
-      model: typeof attribution.model === 'string' ? attribution.model : null,
+      provider, model,
       inputTokens,
       outputTokens,
       cacheReadInputTokens,
@@ -232,6 +258,7 @@ export async function finalizeAiRunBudget(
       cacheWrite12hInputTokens,
       embeddingModel,
       embeddingTokens,
+      pricingProfile,
     })
     costMicrousd = estimate.costMicrousd
     costStatus = estimate.costStatus
@@ -257,7 +284,7 @@ export async function finalizeAiRunBudget(
     p_embedding_tokens: embeddingTokens,
     p_embedding_model: embeddingModel,
     p_estimated_cost_microusd: costMicrousd,
-    p_pricing_catalog_version: AI_PRICING_CATALOG_VERSION,
+    p_pricing_catalog_version: status === 'completed' ? estimatePricingVersion : null,
     p_cost_status: costStatus,
   })
   if (error || data !== true) {
