@@ -8,6 +8,26 @@ import { extractAiUsageDetails } from '@/services/ai-budget'
 const root = process.cwd()
 
 describe('versioned AI USD cost accounting', () => {
+
+test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () => {
+  const usage = extractAiUsageDetails({ usage: {
+    prompt_tokens: 1000,
+    completion_tokens: 1000,
+    cache_write_30m_input_tokens: 100,
+    cache_write_12h_input_tokens: 100,
+    usageReported: true,
+  } })
+  expect(usage.cacheWrite30mInputTokens).toBe(100)
+  expect(usage.cacheWrite12hInputTokens).toBe(100)
+  const cost = estimateAiCostMicrousd({
+    provider: 'openai', model: 'gpt-6-luna', inputTokens: 1000, outputTokens: 1000,
+    cacheWrite30mInputTokens: usage.cacheWrite30mInputTokens,
+    cacheWrite12hInputTokens: usage.cacheWrite12hInputTokens,
+  })
+  expect(cost.costStatus).toBe('priced')
+  expect(cost.costMicrousd).toBe(618)
+})
+
   test('calculates integer micro-USD from reported input/output tokens', () => {
     const cost = estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000 })
     expect(cost.costStatus).toBe('priced')
