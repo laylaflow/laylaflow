@@ -1162,7 +1162,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   const inputTokens = Number(rawInput)
   const outputTokens = Number(rawOutput)
   const usageReported = rawInput !== undefined && rawInput !== null && Number.isSafeInteger(inputTokens) && inputTokens >= 0 && Number.isSafeInteger(outputTokens) && outputTokens >= 0
-  const cacheDetails = extractAiUsageDetails({ usage })
+  const cacheDetails = extractAiUsageDetails({ ...responseData, ...result.output, usage })
   const cacheRead = cacheDetails.cacheReadInputTokens || 0
   const cacheWrite5m = cacheDetails.cacheWrite5mInputTokens || 0
   const cacheWrite1h = cacheDetails.cacheWrite1hInputTokens || 0
@@ -1186,6 +1186,9 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
       cacheWrite12hInputTokens: cacheWrite12h,
       usageReported: finalUsageReported,
       providerRequestIds: providerIds,
+      pricingRegion: cacheDetails.pricingRegion,
+      pricingTier: cacheDetails.pricingTier,
+      pricingRateType: cacheDetails.pricingRateType,
     })
   } catch {
     return { output: {}, error: { message: 'AI provider completed but usage finalization failed; do not retry automatically', code: 'AI_USAGE_FINALIZATION_FAILED', retryable: false }, durationMs: result.durationMs }
