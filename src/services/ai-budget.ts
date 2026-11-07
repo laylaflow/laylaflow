@@ -237,6 +237,11 @@ export async function finalizeAiRunBudget(
     const model = typeof attribution.model === 'string' ? attribution.model : null
     let pricingProfile: AiPricingProfile | null = null
     let scopedRateMissing = false
+    const requiresScopedPricingProfile = Boolean(
+      usage.pricingRegion ||
+      (usage.pricingTier && !['standard','default'].includes(usage.pricingTier.toLowerCase())) ||
+      (usage.pricingRateType && !['standard','default'].includes(usage.pricingRateType.toLowerCase()))
+    )
     if (provider && model && ['openai','anthropic','gemini'].includes(provider)) {
       const { data: profileRows, error: profileError } = await supabaseAdmin.rpc('get_ai_pricing_profile', {
         p_org_id: orgId,
@@ -258,7 +263,7 @@ export async function finalizeAiRunBudget(
         version: String(profile.profile_version),
         rates: profile.rates as AiPricingProfile['rates'],
       }
-      else if (usage.pricingRegion || usage.pricingTier || usage.pricingRateType) {
+      else if (requiresScopedPricingProfile) {
         // Do not silently use standard pricing when a region/tier-specific rate was requested.
         scopedRateMissing = true
       }
@@ -285,7 +290,7 @@ export async function finalizeAiRunBudget(
         version: String(embeddingProfile.profile_version),
         rates: embeddingProfile.rates as AiPricingProfile['rates'],
       }
-      else if (usage.pricingRegion || usage.pricingTier || usage.pricingRateType) scopedRateMissing = true
+      else if (requiresScopedPricingProfile) scopedRateMissing = true
     }
     const estimate = estimateAiCostMicrousd({
       provider, model,
