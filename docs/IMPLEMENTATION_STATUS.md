@@ -272,3 +272,7 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - Corrected GPT-6.1 Sol and Terra expected long-context totals: the higher rate applies to all tokens once the request exceeds 272K, not just the portion above the threshold.
 - Commits: `581ea73`, `f97729a`. Expected values were checked arithmetically; runtime tests remain unexecuted.
+### Phase 1 follow-up — exact OpenAI cache-token validation (2026-11-07)
+
+- Replaced floating-point cache category addition with `BigInt` comparison; added a `Number.MAX_SAFE_INTEGER` regression to ensure aggregate cache counts cannot exceed reported prompt tokens through numeric rounding.
+- Commits: `fda81af`, `3db1079`. Authored test not yet executed.
