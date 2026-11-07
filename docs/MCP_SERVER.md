@@ -114,8 +114,16 @@ Default deny. A remote tool can run only when an owner or admin has enabled it. 
 - **Decision to revisit:** the person who made the request may also approve it. Today only owners and admins can request, so approval acts as an "are you sure" showing exact arguments. When agents, workflows or tokens can request calls, require a different reviewer. `requested_by` and `reviewed_by` are both recorded.
 - **Code:** `src/app/api/v1/mcp-servers/[id]/requests/`, rules in `src/services/mcp-server-registry.ts`, tests `src/__tests__/83-mcp-tool-approvals.test.ts`, `supabase/tests/0061_mcp_tool_call_requests.sql`.
 
+## Settings page (slice 7)
+
+Settings sidebar, "MCP Servers" (owners and admins only). It covers the whole registry flow without calling the API by hand: add a server (https only, credential in a password field, never shown again), enable or disable and remove it, "Discover tools", per-tool **Enabled** and **Run without approval (read-only)** checkboxes, and the approval queue with a confirmation step and a once-only result dialog.
+
+- Remote text (tool names, descriptions, arguments, results) is rendered as plain text. A server's `readOnlyHint` is shown as "Server claims read-only (unverified)" and never pre-ticks anything. New tools start disabled; disabling a tool always saves it as not read-only.
+- **Code:** `src/components/settings/mcp-servers-page.tsx`, pure helpers in `src/lib/mcp-tool-rows.ts`, tests `src/__tests__/84-mcp-servers-page.test.ts`.
+- **Verified in a rendered browser** (Playwright Chromium, dev server, API mocked with `page.route`, 17 checks): empty state, add form validation, discovery, grant requests sent for enable / read-only / disable, a script tag in a tool description is not executed, approval confirmation, and the result dialog. **Not verified:** against the real backend, on a phone-width screen, or with keyboard-only use. The browser script is not in the repo.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- Use of remote tools inside workflows and agents, a settings page for the registry, tool grants and approvals, and notifying reviewers of pending requests.
+- Use of remote tools inside workflows and agents, and notifying reviewers of pending requests.

@@ -244,3 +244,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** migration 0061 `mcp_tool_call_requests`, `/call` now queues non read-only tools, request list and approve/reject routes. At-most-once execution through one conditional update (verified on PGlite). Self-approval is allowed for now and documented as a decision to revisit.
 - **Verification (local):** typecheck clean; 14 tests across grants and approvals; migration applied twice with behaviour and mutation checks on PGlite. Not run on real Supabase or against a real third-party MCP server. CI is not running (GitHub billing).
+
+### Job 10: MCP servers settings page, slice 7 (2026-11-07)
+
+- **Added:** Settings page for the MCP registry, tool grants and approval queue (owner/admin only), registered as the `mcp-servers` page. No backend change.
+- **Verification (local):** typecheck clean, lint 0 errors, 7 new tests, rendered-browser run with a mocked API (17 checks pass). Not run against the real backend; not checked at phone width. CI is not running (GitHub billing).

@@ -5,7 +5,7 @@ import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
   LayoutDashboard, Workflow, Building2, PlayCircle, Puzzle, KeyRound, BookOpen, 
-  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge
+  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge, Plug
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Separator } from '@/components/ui/separator'
@@ -29,6 +29,7 @@ const MAIN_NAV: NavItem[] = [
   { page: 'webhooks', label: 'Webhook Triggers', icon: Webhook },
   { page: 'agent-playground', label: 'AI Agent', icon: Bot },
   { page: 'api-tokens', label: 'API Tokens', icon: KeySquare },
+  { page: 'mcp-servers', label: 'MCP Servers', icon: Plug },
   { page: 'ai-governance', label: 'AI Governance', icon: Gauge },
 ]
 
@@ -61,7 +62,7 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
   const user = useAppStore(s => s.user)
   const stats = useAppStore(s => s.stats)
   const integrations = useAppStore(s => s.integrations)
-  if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'ai-governance') && user?.role !== 'owner' && user?.role !== 'admin') return null
+  if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'mcp-servers' || item.page === 'ai-governance') && user?.role !== 'owner' && user?.role !== 'admin') return null
   const dynamicBadge = item.page === 'execution-history' ? (stats.totalExecutions || undefined) : item.page === 'integrations' ? (integrations.length || undefined) : item.badge
   const isActive = currentPage === item.page
   const Icon = item.icon

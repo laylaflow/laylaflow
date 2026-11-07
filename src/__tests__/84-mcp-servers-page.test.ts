@@ -1,0 +1,77 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { mergeToolRows, previewArguments, suggestServerKey } from '@/lib/mcp-tool-rows'
+
+const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8')
+
+describe('MCP servers settings helpers', () => {
+  test('discovered tools start disabled and not read-only, whatever the server claims', () => {
+    const rows = mergeToolRows([{ name: 'b', title: null, description: 'd', readOnlyHint: true }, { name: 'a', title: 'A', description: '', readOnlyHint: false }], [])
+    expect(rows.map((r) => r.name)).toEqual(['a', 'b'])
+    expect(rows.every((r) => !r.enabled && !r.readOnly && r.discovered)).toBe(true)
+    expect(rows[1].serverClaimsReadOnly).toBe(true)
+    expect(rows[1].readOnly).toBe(false)
+  })
+
+  test('the admin grant wins and grants for vanished tools stay visible', () => {
+    const rows = mergeToolRows(
+      [{ name: 'search', title: null, description: '', readOnlyHint: false }],
+      [{ tool_name: 'search', enabled: true, read_only: true }, { tool_name: 'gone', enabled: true, read_only: false }],
+    )
+    expect(rows.find((r) => r.name === 'search')).toMatchObject({ enabled: true, readOnly: true, serverClaimsReadOnly: false })
+    expect(rows.find((r) => r.name === 'gone')).toMatchObject({ enabled: true, discovered: false })
+  })
+
+  test('server key suggestions and argument previews', () => {
+    expect(suggestServerKey('Company Knowledge Base!')).toBe('company-knowledge-base')
+    expect(suggestServerKey('  ')).toBe('')
+    expect(suggestServerKey('x')).toBe('')
+    expect(suggestServerKey('a'.repeat(200)).length).toBe(80)
+    expect(previewArguments({ a: 1 })).toEqual({ text: '{\n  "a": 1\n}', truncated: false })
+    const big = previewArguments({ t: 'x'.repeat(5000) }, 100)
+    expect(big.truncated).toBe(true)
+    expect(big.text.length).toBe(100)
+    const circular: Record<string, unknown> = {}; circular.self = circular
+    expect(previewArguments(circular).text).toBe('[unreadable arguments]')
+  })
+})
+
+describe('MCP servers page wiring and safety', () => {
+  const page = read('src/components/settings/mcp-servers-page.tsx')
+
+  test('remote text is rendered as plain text and secrets are never read back', () => {
+    expect(page).not.toContain('dangerouslySetInnerHTML')
+    expect(page).not.toContain('innerHTML')
+    expect(page).not.toContain('encrypted_auth')
+    expect(page).toContain('type="password"')
+    expect(page).toContain('autoComplete="off"')
+  })
+
+  test('a disabled grant is always saved as not read-only, and only owners and admins see the page', () => {
+    expect(page).toContain('readOnly: enabled ? readOnly : false')
+    expect(page).toContain("user?.role === 'owner' || user?.role === 'admin'")
+    expect(page).toContain('if (!isAdmin) return')
+    const sidebar = read('src/components/layout/sidebar.tsx')
+    expect(sidebar).toContain("item.page === 'mcp-servers'")
+    expect(sidebar).toContain("page: 'mcp-servers'")
+  })
+
+  test('the page is registered as a route', () => {
+    expect(read('src/lib/types.ts')).toContain("'mcp-servers'")
+    const shell = read('src/components/layout/app-shell.tsx')
+    expect(shell).toContain("case 'mcp-servers': return <McpServersPage />")
+    expect(shell).toContain("import('@/components/settings/mcp-servers-page')")
+  })
+
+  test('the page only uses endpoints that exist', () => {
+    const used = [...page.matchAll(/\$\{base\}(\/[a-z-]+)|'(\/api\/v1\/mcp-servers[^'`]*)'|`(\/api\/v1\/mcp-servers[^`]*)`/g)]
+    expect(used.length).toBeGreaterThan(5)
+    for (const suffix of ['/tool-grants', '/tools', '/requests']) expect(page).toContain(suffix)
+    for (const routeFile of [
+      'src/app/api/v1/mcp-servers/route.ts', 'src/app/api/v1/mcp-servers/[id]/route.ts',
+      'src/app/api/v1/mcp-servers/[id]/tool-grants/route.ts', 'src/app/api/v1/mcp-servers/[id]/tools/route.ts',
+      'src/app/api/v1/mcp-servers/[id]/requests/route.ts', 'src/app/api/v1/mcp-servers/[id]/requests/[requestId]/route.ts',
+    ]) expect(() => read(routeFile)).not.toThrow()
+  })
+})

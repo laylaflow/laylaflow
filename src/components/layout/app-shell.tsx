@@ -22,6 +22,7 @@ const ApprovalInboxPage = dynamic(() => import('@/components/approvals/approval-
 const WebhooksPage = dynamic(() => import('@/components/webhooks/webhooks-page'), { ssr: false })
 const AgentPlaygroundPage = dynamic(() => import('@/components/agents/agent-playground-page'), { ssr: false })
 const ApiTokensPage = dynamic(() => import('@/components/settings/api-tokens-page'), { ssr: false })
+const McpServersPage = dynamic(() => import('@/components/settings/mcp-servers-page'), { ssr: false })
 const AiGovernancePage = dynamic(() => import('@/components/settings/ai-governance-page'), { ssr: false })
 const IntegrationsPage = dynamic(() => import('@/components/integrations/integrations-page'), { ssr: false })
 const CredentialsPage = dynamic(() => import('@/components/integrations/credentials-page'), { ssr: false })
@@ -51,6 +52,7 @@ function PageRenderer() {
     case 'webhooks': return <WebhooksPage />
     case 'agent-playground': return <AgentPlaygroundPage />
     case 'api-tokens': return <ApiTokensPage />
+    case 'mcp-servers': return <McpServersPage />
     case 'ai-governance': return <AiGovernancePage />
     case 'integrations': return <IntegrationsPage />
     case 'credentials': return <CredentialsPage />

@@ -13,6 +13,7 @@ export type AppPage =
   | 'webhooks'
   | 'agent-playground'
   | 'api-tokens'
+  | 'mcp-servers'
   | 'ai-governance'
   | 'integrations'
   | 'credentials'
