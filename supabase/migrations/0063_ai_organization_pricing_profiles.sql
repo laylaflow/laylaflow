@@ -65,10 +65,9 @@ begin
       and p.region is not distinct from new.region
       and p.tier is not distinct from new.tier
       and p.rate_type is not distinct from new.rate_type
-      and tstzrange(p.effective_from,p.effective_to,'[)') &&
-          tstzrange(new.effective_from,new.effective_to,'[)')
+      and p.effective_from=new.effective_from
   ) then
-    raise exception 'pricing profile effective periods overlap for this organization and pricing scope';
+    raise exception 'pricing profile versions for the same scope must have distinct effective start times';
   end if;
   return new;
 end;
@@ -107,8 +106,15 @@ begin
     and p.region is not distinct from p_region
     and p.tier is not distinct from p_tier
     and p.rate_type is not distinct from p_rate_type
-    and p.effective_from<=p_at and (p.effective_to is null or p_at<p.effective_to);
-  if v_count>1 then raise exception 'multiple active pricing profiles matched; refusing ambiguous pricing'; end if;
+    and p.effective_from = (
+      select max(q.effective_from) from public.ai_pricing_profiles q
+      where q.org_id=p_org_id and q.provider=p_provider and q.model=p_model
+        and q.region is not distinct from p_region
+        and q.tier is not distinct from p_tier
+        and q.rate_type is not distinct from p_rate_type
+        and q.effective_from<=p_at and (q.effective_to is null or p_at<q.effective_to)
+    );
+  if v_count>1 then raise exception 'multiple pricing profile versions share the latest effective start; refusing ambiguous pricing'; end if;
   return query select p.profile_id,p.profile_version,p.rates
     from public.ai_pricing_profiles p
     where p.org_id=p_org_id and p.provider=p_provider and p.model=p_model
@@ -116,7 +122,7 @@ begin
       and p.tier is not distinct from p_tier
       and p.rate_type is not distinct from p_rate_type
       and p.effective_from<=p_at and (p.effective_to is null or p_at<p.effective_to)
-    limit 1;
+    order by p.effective_from desc limit 1;
 end;
 $$;
 revoke all on function public.get_ai_pricing_profile(text,text,text,text,text,text,timestamptz) from public,anon,authenticated;
