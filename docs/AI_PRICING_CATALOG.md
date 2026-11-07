@@ -193,3 +193,13 @@ The budget reservation ledger now has separate durable fields for 30-minute and 
 - [x] Anthropic Analytics Cost JSON mapping supports both the newer flattened rows (cost/group) and legacy bucketed Cost Report rows (data[].results), carrying each bucket's exclusive UTC start/end boundaries into the mapped lines.
 - [x] Anthropic reports require data_refreshed_at and a fresh complete snapshot; final imports are gated beyond the provider's approximate seven-day revision window.
 - [ ] Validate both Anthropic response variants and OpenAI CSV/Costs API outputs against real sanitized organization exports; documentation-backed adapters are not a substitute for actual invoice reconciliation evidence.
+
+
+## Verification still required — 2026-11-07
+
+- Organization profiles and provider-scope propagation are implemented, but profile selection has not yet been exercised against the disposable PostgreSQL database or the full runtime budget-settlement paths.
+- Provider-reported region/tier/rate type are preserved when present. Where absent, an explicit trusted server-side request configuration is still required; a model name, arbitrary URL, user-supplied request field or assumed provider default is not an acceptable source.
+- Negotiated and regional profile values must be checked against actual contracts and invoice lines before being treated as verified prices.
+- OpenAI CSV/Costs API and both Anthropic Analytics Cost JSON formats still require sanitized real account exports. Full invoice reconciliation additionally needs credits, refunds, taxes, fees and separately billed Priority Tier commitments.
+- Third-party billing requires real native exports to verify product/SKU dimensions, markups, signed adjustments and no-double-count treatment.
+- The local database test command now checks migration version uniqueness before reset. SQL/runtime tests remain unexecuted in this environment because Bun, Supabase CLI, Docker and psql are unavailable. No hosted Supabase project was connected.
