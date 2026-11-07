@@ -1,10 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
+import { reportedWorkflowAiUsageTokens } from '@/services/ai-budget'
 
 const root = process.cwd()
 
 describe('AI governance token budget', () => {
+  test('workflow usage totals require safe integer provider counters and preserve reservations otherwise', () => {
+    expect(reportedWorkflowAiUsageTokens({ usage: { total_tokens: Number.MAX_SAFE_INTEGER + 1 } }, 900)).toBe(900)
+    expect(reportedWorkflowAiUsageTokens({ usage: { prompt_tokens: 10.5, completion_tokens: 2 } }, 900)).toBe(900)
+    expect(reportedWorkflowAiUsageTokens({ usage: { prompt_tokens: 10, completion_tokens: 2, embeddingTokens: 3 } }, 900)).toBe(15)
+    expect(reportedWorkflowAiUsageTokens({ usage: { total_tokens: 2_147_483_647, embeddingTokens: 10 } }, 900)).toBe(2_147_483_647)
+  })
+
   test('migration serializes reservations per organization and restricts direct browser access', () => {
     const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0039_ai_usage_budgets.sql'), 'utf8')
     expect(migration).toContain('create table if not exists public.org_ai_budgets')
