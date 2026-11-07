@@ -77,3 +77,13 @@ const root = process.cwd()
     }
   })
 })
+
+
+test('agent provider usage carries OpenAI cache-write lifetime counters through aggregation', () => {
+  const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
+  expect(orchestrator).toContain('usage.cache_write_30m_input_tokens')
+  expect(orchestrator).toContain('usage.cache_write_12h_input_tokens')
+  expect(orchestrator).toContain('cacheWrite30mTotal')
+  expect(orchestrator).toContain('cacheWrite12hTotal')
+  expect(orchestrator).toContain('cacheWrite30mTotal !== null && cacheWrite12hTotal !== null')
+})
