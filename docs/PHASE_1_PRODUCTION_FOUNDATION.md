@@ -203,3 +203,12 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Tests authored but not executed. No claim of actual invoice reconciliation or production readiness.
 
 - Follow-up test-fixture correction: the source-level request-ID regex assertion now uses the correctly escaped TypeScript string literal (`6e6cb37`).
+
+
+## Latest implementation update — agent provider usage integrity
+
+- Agent provider usage now derives OpenAI totals from validated prompt/completion counts rather than trusting a possibly missing `total_tokens` field.
+- Anthropic cache lifetime and aggregate counters are validated with exact sums; malformed optional cache metadata marks usage incomplete. OpenAI cached-token metadata is also validated when supplied.
+- Multi-iteration agent usage aggregation uses exact integer arithmetic. Overflow marks usage incomplete, preserving the reservation rather than settling an unsafe total.
+- Regression coverage added in `src/__tests__/44-ai-usage-attribution.test.ts`. Commits: `7ff425a`, `6c0893a`, `e9f625f`, `d93455c`, `a988aca`.
+- Tests authored, not executed. Provider invoice matching still needs real provider export validation.
