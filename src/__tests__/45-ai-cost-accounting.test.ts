@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { AI_PRICING_CATALOG_VERSION, estimateAiCostMicrousd } from '@/services/ai-pricing'
 import { normalizeAiModelId } from '@/services/ai-models'
+import { extractAiUsageDetails } from '@/services/ai-budget'
 
 const root = process.cwd()
 
@@ -66,6 +67,36 @@ describe('versioned AI USD cost accounting', () => {
     })
     expect(result.costStatus).toBe('usage_incomplete')
     expect(result.costMicrousd).toBeNull()
+  })
+
+  test('requires an exact Anthropic cache-write lifetime breakdown before pricing usage', () => {
+    const complete = extractAiUsageDetails({
+      usage: {
+        input_tokens: 1000,
+        output_tokens: 100,
+        cache_creation_input_tokens: 300,
+        cache_creation: {
+          ephemeral_5m_input_tokens: 200,
+          ephemeral_1h_input_tokens: 100,
+        },
+      },
+    })
+    expect(complete.usageReported).toBeUndefined()
+    expect(complete.cacheWrite5mInputTokens).toBe(200)
+    expect(complete.cacheWrite1hInputTokens).toBe(100)
+
+    const incomplete = extractAiUsageDetails({
+      usage: {
+        input_tokens: 1000,
+        output_tokens: 100,
+        cache_creation_input_tokens: 300,
+        cache_creation: {
+          ephemeral_5m_input_tokens: 200,
+          ephemeral_1h_input_tokens: 99,
+        },
+      },
+    })
+    expect(incomplete.usageReported).toBe(false)
   })
 
   test('uses exact decimal arithmetic for fractional cache rates and rounds only once', () => {
