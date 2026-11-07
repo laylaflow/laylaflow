@@ -196,3 +196,5 @@ This is the master remaining-work register. It distinguishes implemented foundat
 | Phase 2–5 | Not started; blocked by phase sequence |
 
 - **Invoice SQL regression fidelity (2026-11-07):** corrected the database-side control-character regression fixtures to construct actual newline/tab characters with PostgreSQL `chr(10)` and `chr(9)`; the earlier escaped E-string fixtures represented literal backslash sequences and did not prove rejection. Added the same database-side regression for a request ID containing a newline. Commit: `51c1dd1`. The SQL suite remains authored but unexecuted in this session.
+
+- **Invoice request-ID validation parity (2026-11-07):** added a parser regression for a quoted request ID containing a newline, matching the corrected disposable SQL RPC case. Commit: `95a7ddc`. Parser and SQL tests remain unexecuted in this session.
