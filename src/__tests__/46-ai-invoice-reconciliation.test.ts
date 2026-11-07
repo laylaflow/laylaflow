@@ -197,14 +197,14 @@ describe('provider invoice reconciliation', () => {
 
   test('maps OpenAI native cost CSV as aggregate lines without inventing request IDs', () => {
     const mapped = mapOpenAiCostExportCsv(
-      'start_time,end_time,line_item,amount,project_id\\n2026-10-01T00:00:00Z,2026-10-02T00:00:00Z, gpt-4o-mini input,1.250000,proj_1\\n',
+      'start_time,end_time,line_item,amount,project_id\n2026-10-01T00:00:00Z,2026-10-02T00:00:00Z, gpt-4o-mini input,1.250000,proj_1\n',
       'openai-invoice-oct', '2026-10-01', '2026-11-01',
     )
     expect(mapped.errors).toEqual([])
     expect(mapped.lines).toHaveLength(1)
     expect(mapped.lines[0]).toMatchObject({provider:'openai',amount_microusd:1250000,request_id:null,model:null,dimensions:{line_item:' gpt-4o-mini input',project_id:'proj_1'}})
     expect(mapped.lines[0].period_start).toBe('2026-10-01T00:00:00.000Z')
-    const invalid = mapOpenAiCostExportCsv('start_time,end_time,line_item,amount\\n2026-10-01,2026-10-02,input,not-money\\n','inv','2026-10-01','2026-11-01')
+    const invalid = mapOpenAiCostExportCsv('start_time,end_time,line_item,amount\n2026-10-01,2026-10-02,input,not-money\n','inv','2026-10-01','2026-11-01')
     expect(invalid.lines).toEqual([])
     expect(invalid.errors.join(' ')).toContain('invalid OpenAI cost amount')
   })
@@ -221,7 +221,7 @@ describe('provider invoice reconciliation', () => {
   })
 
   test('rejects OpenAI export CSV rows with mismatched field counts', () => {
-    const mapped = mapOpenAiCostExportCsv('start_time,end_time,line_item,amount\\n2026-10-01,2026-10-02,usage\\n','inv','2026-10-01','2026-11-01')
+    const mapped = mapOpenAiCostExportCsv('start_time,end_time,line_item,amount\n2026-10-01,2026-10-02,usage\n','inv','2026-10-01','2026-11-01')
     expect(mapped.lines).toEqual([])
     expect(mapped.errors).toContain('OpenAI cost CSV rows have inconsistent column counts')
   })
