@@ -92,18 +92,30 @@ Rules:
 
 ## Calling remote tools (slice 5)
 
-Default deny. A remote tool can run only when an owner or admin has enabled it, and for now only if the admin also classified it read-only.
+Default deny. A remote tool can run only when an owner or admin has enabled it. Read-only tools run immediately; every other enabled tool is queued for approval (slice 6, below).
 
 - `GET /api/v1/mcp-servers/:id/tool-grants` lists grants (any member). `PUT` (owner/admin) enables, disables or reclassifies one tool: `{ toolName, enabled, readOnly }`. Max 100 grants per server. Nothing is enabled by default.
 - `POST /api/v1/mcp-servers/:id/call` (owner/admin session, 30 per minute per user, never reachable with API tokens) runs `{ toolName, arguments }` (arguments up to 100 KB). The grant check (`decideRemoteToolCall`) runs before the credential is decrypted or any network call is made.
 - **Read-only is the admin's classification.** The remote server's own `readOnlyHint` is never used to decide anything.
-- **Tools that can change data are refused** ("needs approval, not available yet") until approvals are connected.
+- **Tools that can change data** are not called. The call is queued as a request instead (see below).
 - A grant records the server URL it was made for. Changing the URL voids the grants (checked at call time and deleted by the update).
 - Results are text only, capped at 100 KB, with other content types reported as omitted. Treat result text as untrusted data.
 - **Code:** migration `0060_mcp_server_tool_grants.sql`, routes under `src/app/api/v1/mcp-servers/[id]/`, tests in `src/__tests__/82-mcp-tool-grants.test.ts` and `supabase/tests/0060_mcp_server_tool_grants.sql`.
+
+## Approval for non read-only tools (slice 6)
+
+`POST /call` on an enabled tool that is not classified read-only creates a request and sends nothing to the server. The response is `{ approvalRequired: true, requestId, status: "pending", expiresAt }`. The same call (same tool, same arguments) cannot be queued twice while pending.
+
+- `GET /api/v1/mcp-servers/:id/requests` (owner/admin) lists the last 50 requests including the exact arguments, so a reviewer sees what they approve. Pending requests past 24 hours are marked expired.
+- `POST /api/v1/mcp-servers/:id/requests/:requestId` with `{ decision: "approve" | "reject", note? }` (owner/admin session, never API tokens).
+- **Approve** re-checks the argument hash, that the server is active, that the URL is unchanged since the request, and that the tool is still enabled; only then does it claim the request with one conditional update (`pending` to `running`, still unexpired). A double click, retry or race gets a 409, so a request runs **at most once**. The stored arguments are sent, never anything from the approval body. The result is returned to the approver once and is not stored; only the outcome (`succeeded`/`failed`, short summary) is.
+- If the process dies after the claim, the request stays `running` and is never retried automatically.
+- The database freezes the request content and allows only `pending` to `running`/`rejected`/`expired` and `running` to `succeeded`/`failed` (migration 0061).
+- **Decision to revisit:** the person who made the request may also approve it. Today only owners and admins can request, so approval acts as an "are you sure" showing exact arguments. When agents, workflows or tokens can request calls, require a different reviewer. `requested_by` and `reviewed_by` are both recorded.
+- **Code:** `src/app/api/v1/mcp-servers/[id]/requests/`, rules in `src/services/mcp-server-registry.ts`, tests `src/__tests__/83-mcp-tool-approvals.test.ts`, `supabase/tests/0061_mcp_tool_call_requests.sql`.
 
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- Approval flow for write tools, use of remote tools inside workflows and agents, and a settings page for the registry and tool grants.
+- Use of remote tools inside workflows and agents, a settings page for the registry, tool grants and approvals, and notifying reviewers of pending requests.

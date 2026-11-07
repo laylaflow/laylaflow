@@ -16,11 +16,9 @@ describe('MCP remote tool grants', () => {
     expect(decideRemoteToolCall('active', URL_A, grant({ server_url: 'https://evil.example.com/mcp' }))).toMatchObject({ allow: false, status: 403 })
   })
 
-  test('only enabled, read-only, same-URL tools on an active server are allowed', () => {
+  test('read-only tools run, other enabled tools need approval, disabled servers are refused', () => {
     expect(decideRemoteToolCall('active', URL_A, grant())).toEqual({ allow: true })
-    const write = decideRemoteToolCall('active', URL_A, grant({ read_only: false }))
-    expect(write).toMatchObject({ allow: false, status: 403 })
-    expect((write as { message: string }).message).toContain('approval')
+    expect(decideRemoteToolCall('active', URL_A, grant({ read_only: false }))).toEqual({ allow: 'approval' })
     expect(decideRemoteToolCall('disabled', URL_A, grant())).toMatchObject({ allow: false, status: 409 })
   })
 
@@ -39,7 +37,7 @@ describe('MCP remote tool grants', () => {
     const route = read('src/app/api/v1/mcp-servers/[id]/call/route.ts')
     expect(route).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
     expect(route).toContain('checkRateLimit(')
-    expect(route.match(/\.eq\('org_id', ctx\.orgId\)/g)?.length).toBe(2)
+    expect(route.match(/\.eq\('org_id', ctx\.orgId\)/g)?.length).toBe(3)
     const decide = route.indexOf('decideRemoteToolCall(')
     expect(decide).toBeGreaterThan(0)
     expect(decide).toBeLessThan(route.indexOf('decryptCredentialAsync('))

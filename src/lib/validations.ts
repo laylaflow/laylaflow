@@ -320,3 +320,8 @@ export const CallMcpToolSchema = z.object({
   toolName: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/, 'Invalid tool name'),
   arguments: z.record(z.string(), z.unknown()).default({}),
 }).strict()
+
+export const DecideMcpToolCallRequestSchema = z.object({
+  decision: z.enum(['approve', 'reject']),
+  note: z.string().max(500).optional(),
+}).strict()

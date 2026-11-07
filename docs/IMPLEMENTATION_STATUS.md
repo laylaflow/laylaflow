@@ -239,3 +239,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** migration 0060 `mcp_server_tool_grants` (default deny), grant routes, `POST /api/v1/mcp-servers/:id/call`. Only admin-enabled, admin-classified read-only tools run; write tools are refused until approvals exist. Product owner chose the per-tool allowlist with approval for non-read-only tools.
 - **Verification (local):** typecheck clean; 7 new tests; migration applied twice and SQL test run on PGlite with mutation checks (default-deny broken makes the test fail). Not run on a real Supabase or against a real third-party MCP server. CI is not running (GitHub billing).
+
+### Job 9: MCP client approvals for non read-only tools, slice 6 (2026-11-07)
+
+- **Added:** migration 0061 `mcp_tool_call_requests`, `/call` now queues non read-only tools, request list and approve/reject routes. At-most-once execution through one conditional update (verified on PGlite). Self-approval is allowed for now and documented as a decision to revisit.
+- **Verification (local):** typecheck clean; 14 tests across grants and approvals; migration applied twice with behaviour and mutation checks on PGlite. Not run on real Supabase or against a real third-party MCP server. CI is not running (GitHub billing).

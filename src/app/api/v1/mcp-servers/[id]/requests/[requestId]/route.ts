@@ -1,0 +1,95 @@
+import { NextResponse } from 'next/server'
+import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { validateInput, DecideMcpToolCallRequestSchema } from '@/lib/validations'
+import { UnsafeUrlError } from '@/lib/url-safety'
+import { decryptCredentialAsync } from '@/services/credential-vault'
+import { readBoundedRequestJson } from '@/services/http-utils'
+import { callRemoteTool, McpClientError } from '@/services/mcp-client'
+import { canRunApprovedRequest, hashMcpArguments, type McpToolGrantRow } from '@/services/mcp-server-registry'
+
+const conflict = (message: string) => NextResponse.json({ success: false, error: message }, { status: 409 })
+
+/**
+ * Approve or reject one queued call. Owner/admin session only; never reachable with API tokens.
+ * Approval runs the call exactly once: pending -> running is a single conditional UPDATE, so a
+ * double click or a retry gets a conflict instead of a second run. The stored arguments are
+ * what is sent, after their hash is re-checked. Results are returned once and not stored.
+ */
+export const { POST } = createHandlers({
+  async POST(req, ctx, params) {
+    const denied = requireOrgRole(ctx, ['owner', 'admin'])
+    if (denied) return denied
+
+    let body: unknown
+    try { body = await readBoundedRequestJson(req, 4 * 1024) } catch { return badRequest('Invalid or oversized JSON body') }
+    const parsed = validateInput(DecideMcpToolCallRequestSchema, body)
+    if ('error' in parsed) return badRequest(parsed.error)
+
+    const { data: request, error: requestError } = await supabaseAdmin.from(TABLES.mcp_tool_call_requests)
+      .select('id,server_id,tool_name,arguments,arguments_sha256,server_url,status,expires_at')
+      .eq('id', params.requestId).eq('server_id', params.id).eq('org_id', ctx.orgId).maybeSingle()
+    if (requestError) return serverError('Failed to load request')
+    if (!request) return notFound('Request not found')
+    if (request.status !== 'pending') return conflict(`This request is already ${request.status}`)
+
+    const now = new Date()
+    const reviewFields = { reviewed_by: ctx.userId, reviewed_at: now.toISOString(), review_note: parsed.data.note ?? null }
+
+    if (parsed.data.decision === 'reject') {
+      const { data: rejected, error } = await supabaseAdmin.from(TABLES.mcp_tool_call_requests).update({ status: 'rejected', ...reviewFields })
+        .eq('id', request.id).eq('org_id', ctx.orgId).eq('status', 'pending').select('id').maybeSingle()
+      if (error) return serverError('Failed to reject request')
+      if (!rejected) return conflict('This request was already decided')
+      return ok({ id: request.id, status: 'rejected' })
+    }
+
+    // Approve. Everything that can refuse is checked BEFORE the one-time claim.
+    if (new Date(String(request.expires_at)) <= now) return conflict('This request has expired')
+    if (hashMcpArguments(request.arguments as Record<string, unknown>) !== request.arguments_sha256) {
+      return serverError('Stored request failed its integrity check')
+    }
+    const { data: server, error: serverErr } = await supabaseAdmin.from(TABLES.mcp_servers)
+      .select('id,server_url,auth_type,auth_header_name,encrypted_auth,status').eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
+    if (serverErr) return serverError('Failed to load MCP server')
+    if (!server) return notFound('MCP server not found')
+    const { data: grant, error: grantErr } = await supabaseAdmin.from(TABLES.mcp_server_tool_grants).select('enabled,read_only,server_url')
+      .eq('server_id', params.id).eq('org_id', ctx.orgId).eq('tool_name', String(request.tool_name)).maybeSingle()
+    if (grantErr) return serverError('Failed to check tool grant')
+    const refusal = canRunApprovedRequest(String(server.status), String(server.server_url), String(request.server_url), (grant as McpToolGrantRow | null) ?? null)
+    if (refusal) return conflict(refusal)
+
+    let secret: string | null = null
+    if (server.auth_type !== 'none') {
+      try {
+        const decrypted = await decryptCredentialAsync(String(server.encrypted_auth))
+        secret = typeof decrypted.secret === 'string' ? decrypted.secret : null
+      } catch { return serverError('Stored credential could not be read. Re-enter it and try again.') }
+    }
+
+    const { data: claimed, error: claimError } = await supabaseAdmin.from(TABLES.mcp_tool_call_requests)
+      .update({ status: 'running', ...reviewFields })
+      .eq('id', request.id).eq('org_id', ctx.orgId).eq('status', 'pending').gt('expires_at', now.toISOString()).select('id').maybeSingle()
+    if (claimError) return serverError('Failed to start the approved call')
+    if (!claimed) return conflict('This request was already decided or has expired')
+
+    let outcome: { status: 'succeeded' | 'failed'; summary: string; result: Record<string, unknown> }
+    try {
+      const result = await callRemoteTool({
+        url: String(server.server_url), authType: server.auth_type as 'none' | 'bearer_token' | 'api_key',
+        authHeaderName: (server.auth_header_name as string | null) ?? null, secret,
+      }, String(request.tool_name), request.arguments as Record<string, unknown>)
+      outcome = result.isError
+        ? { status: 'failed', summary: 'The server reported a tool error', result: { toolName: request.tool_name, ...result } }
+        : { status: 'succeeded', summary: 'Completed', result: { toolName: request.tool_name, ...result } }
+    } catch (e) {
+      const message = e instanceof McpClientError || e instanceof UnsafeUrlError ? e.message : 'Could not call the MCP server'
+      outcome = { status: 'failed', summary: message.slice(0, 500), result: { toolName: request.tool_name, isError: true, text: message, truncated: false } }
+    }
+
+    await supabaseAdmin.from(TABLES.mcp_tool_call_requests)
+      .update({ status: outcome.status, finished_at: new Date().toISOString(), outcome_summary: outcome.summary })
+      .eq('id', request.id).eq('org_id', ctx.orgId).eq('status', 'running')
+    return ok({ id: request.id, status: outcome.status, ...outcome.result })
+  },
+})

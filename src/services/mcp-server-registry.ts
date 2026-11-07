@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { assertSafeOutboundUrl } from '@/lib/url-safety'
 
 /**
@@ -157,6 +158,7 @@ export interface McpToolGrantRow { enabled: boolean; read_only: boolean; server_
 
 export type RemoteToolDecision =
   | { allow: true }
+  | { allow: 'approval' }
   | { allow: false; status: 403 | 409; message: string }
 
 /**
@@ -169,8 +171,34 @@ export function decideRemoteToolCall(serverStatus: string, serverUrl: string, gr
   if (!grant || !grant.enabled || grant.server_url !== serverUrl) {
     return { allow: false, status: 403, message: 'This tool is not enabled for this server' }
   }
-  if (!grant.read_only) {
-    return { allow: false, status: 403, message: 'This tool is not marked read-only. Tools that can change data need approval, which is not available yet' }
-  }
+  if (!grant.read_only) return { allow: 'approval' }
   return { allow: true }
+}
+
+export const MCP_REQUEST_TTL_MS = 24 * 60 * 60 * 1000
+
+/** Canonical JSON (sorted keys) so the same arguments always hash the same. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`
+  }
+  return JSON.stringify(value ?? null)
+}
+
+export function hashMcpArguments(args: Record<string, unknown>): string {
+  return createHash('sha256').update(canonicalJson(args)).digest('hex')
+}
+
+/**
+ * Whether an approved request may still run: the server must be active and the tool still
+ * enabled, both for the same URL the request was made against. Read-only is not required
+ * here (the whole point of approval is non read-only tools).
+ */
+export function canRunApprovedRequest(serverStatus: string, serverUrl: string, requestUrl: string, grant: McpToolGrantRow | null): string | null {
+  if (serverStatus !== 'active') return 'This MCP server is disabled'
+  if (serverUrl !== requestUrl) return 'The server address changed after this request was made'
+  if (!grant || !grant.enabled || grant.server_url !== serverUrl) return 'This tool is no longer enabled for this server'
+  return null
 }

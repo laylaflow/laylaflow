@@ -6,12 +6,12 @@ import { decryptCredentialAsync } from '@/services/credential-vault'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { callRemoteTool, McpClientError } from '@/services/mcp-client'
-import { decideRemoteToolCall, MCP_CALL_ARGS_MAX_BYTES, type McpToolGrantRow } from '@/services/mcp-server-registry'
+import { decideRemoteToolCall, hashMcpArguments, MCP_CALL_ARGS_MAX_BYTES, MCP_REQUEST_TTL_MS, type McpToolGrantRow } from '@/services/mcp-server-registry'
 
 /**
  * POST calls one tool on a registered MCP server. Default deny: the tool needs an enabled grant
- * made by an admin for the server's current URL, and it must be classified read-only (other
- * tools are refused until approvals are connected). Session users with owner/admin role only;
+ * made by an admin for the server's current URL. Read-only tools run now; other enabled tools
+ * are queued as a request that an owner/admin must approve before anything is sent. Session users with owner/admin role only;
  * not reachable with service API tokens.
  */
 export const { POST } = createHandlers({
@@ -40,7 +40,25 @@ export const { POST } = createHandlers({
     if (grantError) return serverError('Failed to check tool grant')
 
     const decision = decideRemoteToolCall(String(server.status), String(server.server_url), (grant as McpToolGrantRow | null) ?? null)
-    if (!decision.allow) return decision.status === 409 ? badRequest(decision.message) : forbidden(decision.message)
+    if (decision.allow === false) return decision.status === 409 ? badRequest(decision.message) : forbidden(decision.message)
+
+    if (decision.allow === 'approval') {
+      // Not read-only: queue the exact call for review. Nothing is sent to the server now.
+      const argumentsSha256 = hashMcpArguments(parsed.data.arguments)
+      const { data: created, error: createError } = await supabaseAdmin.from(TABLES.mcp_tool_call_requests).insert({
+        org_id: ctx.orgId, server_id: params.id, tool_name: parsed.data.toolName, arguments: parsed.data.arguments,
+        arguments_sha256: argumentsSha256, server_url: String(server.server_url), requested_by: ctx.userId,
+        expires_at: new Date(Date.now() + MCP_REQUEST_TTL_MS).toISOString(),
+      }).select('id,status,expires_at').single()
+      if (createError?.code === '23505') {
+        const { data: existing } = await supabaseAdmin.from(TABLES.mcp_tool_call_requests).select('id,status,expires_at')
+          .eq('server_id', params.id).eq('org_id', ctx.orgId).eq('tool_name', parsed.data.toolName)
+          .eq('arguments_sha256', argumentsSha256).eq('status', 'pending').maybeSingle()
+        if (existing) return ok({ toolName: parsed.data.toolName, approvalRequired: true, requestId: existing.id, status: existing.status, expiresAt: existing.expires_at })
+      }
+      if (createError || !created) return serverError('Could not queue the tool call for approval')
+      return ok({ toolName: parsed.data.toolName, approvalRequired: true, requestId: created.id, status: created.status, expiresAt: created.expires_at })
+    }
 
     let secret: string | null = null
     if (server.auth_type !== 'none') {
