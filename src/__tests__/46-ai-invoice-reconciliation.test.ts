@@ -492,3 +492,13 @@ test('standard/default service tiers retain standard catalog fallback when no sc
   expect(budget).toContain("(usage.pricingTier && !['standard','default'].includes(usage.pricingTier.toLowerCase()))")
   expect(budget).toContain("(usage.pricingRateType && !['standard','default'].includes(usage.pricingRateType.toLowerCase()))")
 })
+
+
+test('Anthropic legacy cost-report buckets are flattened with their UTC bucket boundaries', () => {
+  const route = fs.readFileSync(path.join(root,'src/app/api/v1/ai/governance/invoices/route.ts'),'utf8')
+  const mapper = fs.readFileSync(path.join(root,'src/lib/ai-provider-export-mappers.ts'),'utf8')
+  expect(route).toContain('bucket.results.map')
+  expect(route).toContain('starting_at:bucket.starting_at')
+  expect(route).toContain('ending_at:bucket.ending_at')
+  expect(mapper).toContain("row.group && typeof row.group==='object'?row.group:row")
+})
