@@ -43,6 +43,18 @@ async function capture(command, args) {
   })
 }
 
+async function captureResult(command, args) {
+  return await new Promise((done, fail) => {
+    const child = spawn(command, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk })
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk })
+    child.once('error', fail)
+    child.once('close', (code) => done({ code, stdout, stderr }))
+  })
+}
+
 for (const [command, args] of [
   ['docker', ['info']],
   ['supabase', ['--version']],
@@ -53,12 +65,9 @@ for (const [command, args] of [
   }
 }
 
-try {
-  await capture('supabase', ['status'])
-  throw new Error('A local Supabase stack is already running. Stop it first so this script cannot reset an existing local database.')
-} catch (error) {
-  if (String(error.message).includes('already running')) throw error
-  // A non-zero status is expected when this dedicated local stack is stopped.
+const existingStatus = await captureResult('supabase', ['status', '-o', 'env'])
+if (existingStatus.code === 0 && /^API_URL=/m.test(existingStatus.stdout)) {
+  throw new Error('A local Supabase stack is already running. Stop it before this isolated test runner can reset the dedicated database.')
 }
 
 let started = false
