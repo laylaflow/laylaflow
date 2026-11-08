@@ -30,7 +30,7 @@ export default function AiGovernancePage() {
   const [saving, setSaving] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [invoiceCsv, setInvoiceCsv] = useState('')
-  const [invoiceFormat, setInvoiceFormat] = useState<'normalized_csv'|'openai_cost_csv'|'openai_cost_json'|'anthropic_cost_json'>('normalized_csv')
+  const [invoiceFormat, setInvoiceFormat] = useState<'normalized_csv'|'openai_cost_csv'|'openai_cost_json'|'anthropic_cost_json'|'aws_cur_csv'>('normalized_csv')
   const [invoiceId, setInvoiceId] = useState('')
   const [invoicePeriodStart, setInvoicePeriodStart] = useState('')
   const [invoicePeriodEnd, setInvoicePeriodEnd] = useState('')
@@ -129,7 +129,7 @@ export default function AiGovernancePage() {
       toast.error('Native provider exports require invoice ID and service-period start/end'); return
     }
     let payload: Record<string,unknown> = { format:invoiceFormat }
-    if (invoiceFormat === 'normalized_csv' || invoiceFormat === 'openai_cost_csv') payload.csv = invoiceCsv
+    if (invoiceFormat === 'normalized_csv' || invoiceFormat === 'openai_cost_csv' || invoiceFormat === 'aws_cur_csv') payload.csv = invoiceCsv
     else {
       try { payload.report = JSON.parse(invoiceCsv) } catch { toast.error('The selected provider JSON export is not valid JSON'); return }
     }
@@ -214,7 +214,7 @@ export default function AiGovernancePage() {
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><FileUp className="h-5 w-5 text-emerald-600" />Provider invoice reconciliation</CardTitle><CardDescription>Import provider-native or normalized AI-usage invoice lines to compare actual billed USD with FlowPilot's versioned estimates. Actual invoice costs remain separate from estimates; they are not falsely allocated to individual runs.</CardDescription></CardHeader><CardContent className="space-y-4">
       <Alert><Coins className="h-4 w-4" /><AlertTitle>Actual invoice data, not a model-rate guess</AlertTitle><AlertDescription>Import the normalized CSV template, OpenAI Usage Dashboard Cost CSV, OpenAI Organization Costs API JSON, or Anthropic Organization Analytics Cost JSON. Native aggregate exports do not invent request IDs; unmatched charges remain unallocated. Anthropic Analytics amounts already include discounts and exclude credits; list amounts are metadata only. Import final Anthropic analytics totals only after the seven-day revision window and with a data refresh timestamp from the last 24 hours. Import separate invoice fees, credits and taxes only when they are not already included in the selected export subtotal. Re-importing the same provider/invoice/line IDs is idempotent.</AlertDescription></Alert>
       <div className="grid gap-3 md:grid-cols-3">
-        <div className="space-y-1"><Label>Export format</Label><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={invoiceFormat} onChange={e => { setInvoiceFormat(e.target.value as typeof invoiceFormat); setInvoiceCsv(''); setInvoiceFileName('') }}><option value="normalized_csv">FlowPilot normalized CSV</option><option value="openai_cost_csv">OpenAI Cost CSV export</option><option value="openai_cost_json">OpenAI Organization Costs API JSON</option><option value="anthropic_cost_json">Anthropic Analytics Cost JSON</option></select></div>
+        <div className="space-y-1"><Label>Export format</Label><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={invoiceFormat} onChange={e => { setInvoiceFormat(e.target.value as typeof invoiceFormat); setInvoiceCsv(''); setInvoiceFileName('') }}><option value="normalized_csv">FlowPilot normalized CSV</option><option value="openai_cost_csv">OpenAI Cost CSV export</option><option value="openai_cost_json">OpenAI Organization Costs API JSON</option><option value="anthropic_cost_json">Anthropic Analytics Cost JSON</option><option value="aws_cur_csv">AWS Cost and Usage Report CSV (Bedrock only)</option></select></div>
         {invoiceFormat !== 'normalized_csv' && <><div className="space-y-1"><Label>Invoice ID</Label><Input value={invoiceId} onChange={e => setInvoiceId(e.target.value)} placeholder="provider-invoice-2026-10" /></div><div className="space-y-1"><Label>Service period start</Label><Input type="date" value={invoicePeriodStart} onChange={e => setInvoicePeriodStart(e.target.value)} /></div><div className="space-y-1"><Label>Service period end (exclusive)</Label><Input type="date" value={invoicePeriodEnd} onChange={e => setInvoicePeriodEnd(e.target.value)} /></div></>}
       </div>
       <div className="max-w-sm space-y-1"><Label>{invoiceFormat === 'normalized_csv' ? 'Expected invoice/import subtotal USD (optional)' : 'Expected provider export subtotal USD (optional)'}</Label><Input value={expectedExportTotalUsd} onChange={e => setExpectedExportTotalUsd(e.target.value)} placeholder="123.456789" /><p className="text-xs text-slate-500">For a full invoice check, include all usage, fee, tax, discount and credit lines in the normalized CSV and compare the signed net subtotal.</p></div>
