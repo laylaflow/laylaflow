@@ -529,3 +529,4 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Added authenticated local runtime API rejection cases and a database assertion that rejected malformed CUR invoices persist zero invoice lines.
 - Commits: `9ccdcb9`, `5ace64d`, `0bf8984`.
 - Verification: tests authored and committed; execution pending. No hosted Supabase, remote migration or deployment used.
+- [x] Tightened Bedrock service isolation to the exact `AmazonBedrock` CUR product code and added a regression for misleading substring matches. Commits: `252b589`, `e1b1ae2`, `4521c04`.
