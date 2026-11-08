@@ -590,3 +590,30 @@ test('tenant AI credentials accept encrypted trusted billing scope while BYOK re
   expect(integration).toContain('trustedPricingRegion: credentialConfig.trustedPricingRegion')
 })
 
+test('tenant credential scope is honored while deployment scope is blocked for BYOK paths', () => {
+  const name = 'FLOWPILOT_AI_OPENAI_PRICING_REGION'
+  const previous = process.env[name]
+  try {
+    process.env[name] = 'us-east-1'
+    const byok = extractAiUsageDetails({
+      provider: 'openai',
+      allowServerPricingScopeFallback: false,
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
+    })
+    expect(byok.pricingRegion).toBeNull()
+    expect(byok.usageReported).toBe(true)
+
+    const tenantCredential = extractAiUsageDetails({
+      provider: 'openai',
+      allowServerPricingScopeFallback: false,
+      trustedPricingRegion: 'eu-west-1',
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
+    })
+    expect(tenantCredential.pricingRegion).toBe('eu-west-1')
+    expect(tenantCredential.usageReported).toBe(true)
+  } finally {
+    if (previous === undefined) delete process.env[name]
+    else process.env[name] = previous
+  }
+})
+
