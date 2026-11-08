@@ -400,6 +400,46 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
         }],
       },
     }, 'anthropic', legacyPeriodStart, legacyPeriodEnd, 'Anthropic legacy bucketed Cost JSON')
+
+    const thirdPartyStart = new Date(Date.now() - 5 * 60 * 60_000).toISOString()
+    const thirdPartyEnd = new Date(Date.now() - 4 * 60 * 60_000).toISOString()
+    const thirdPartyPeriodStart = new Date(Date.parse(thirdPartyStart) - 60_000).toISOString()
+    const thirdPartyPeriodEnd = new Date(Date.parse(thirdPartyEnd) + 60_000).toISOString()
+    const thirdPartyInvoiceId = 'phase1-aws-bedrock-normalized-' + Date.now()
+    const thirdPartyRows = [
+      ['usage', '0.000020', 'usage'],
+      ['fee', '0.000003', 'fee'],
+      ['tax', '0.000002', 'tax'],
+      ['discount', '-0.000004', 'discount'],
+      ['credit', '-0.000005', 'credit'],
+      ['adjustment', '0.000001', 'adjustment'],
+      ['refund', '-0.000002', 'refund'],
+    ]
+    const thirdPartyCsv = [
+      'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd,billing_category,description',
+      ...thirdPartyRows.map(([lineId, amount, category]) =>
+        'aws_bedrock,' + thirdPartyInvoiceId + ',' + lineId + ',' + thirdPartyPeriodStart + ',' + thirdPartyPeriodEnd
+          + ',USD,' + amount + ',' + category + ',synthetic AWS Bedrock billing fixture'),
+    ].join(String.fromCharCode(10))
+    const thirdPartyImport = await request('/api/v1/ai/governance/invoices', {
+      token: primary.token,
+      method: 'POST',
+      body: JSON.stringify({ format: 'normalized_csv', csv: thirdPartyCsv, expectedExportTotalUsd: '0.000015' }),
+    })
+    if (!thirdPartyImport?.success || thirdPartyImport?.data?.importedCount !== 7
+      || thirdPartyImport?.data?.exportTotalCheck?.matches !== true) {
+      throw new Error('Third-party signed charges, fees, taxes, discounts, credits and refunds did not import with the exact net subtotal')
+    }
+    const thirdPartySummary = await request('/api/v1/ai/governance/invoices', { token: primary.token })
+    const thirdPartyRow = thirdPartySummary?.data?.rows?.find(item => item.provider === 'aws_bedrock'
+      && Date.parse(item.periodStart) === Date.parse(thirdPartyPeriodStart)
+      && Date.parse(item.periodEnd) === Date.parse(thirdPartyPeriodEnd))
+    if (!thirdPartyRow || Number(thirdPartyRow.lineCount) !== 7
+      || String(thirdPartyRow.unallocatedActualMicrousd) !== '15'
+      || String(thirdPartyRow.unmatchedActualMicrousd) !== '15'
+      || Number(thirdPartyRow.unmatchedRequestLines) !== 7) {
+      throw new Error('Third-party invoice adjustments were not preserved as seven signed, unallocated billing lines')
+    }
   }
 
   // Exercise every direct completion/embedding API route with the same
