@@ -572,3 +572,4 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added unit regressions for invalid start/end values and valid omitted-boundary fallback, plus authenticated runtime rejection cases checking zero persisted invoice lines.
 - Commits: `9ccdcb9` (mapper fix), `5ace64d` (mapper tests), `0bf8984` (authenticated runtime tests).
 - Verification: not executed in this environment. Phase 1 remains open; real AWS invoice validation and disposable runtime evidence remain outstanding.
+- Follow-up hardening: AWS CUR now accepts only the exact `AmazonBedrock` product code, not arbitrary product identifiers containing “Bedrock”; mixed-service regression added. Commit: `252b589` (implementation), `e1b1ae2` / `4521c04` (test and fixture correction).
