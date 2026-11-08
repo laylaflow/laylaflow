@@ -448,7 +448,7 @@ test('agent provider responses retain pricing dimensions through ReAct aggregati
   const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
   const audit = fs.readFileSync(path.join(root, 'src/services/agent-run-audit.ts'), 'utf8')
   const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
-  expect(orchestrator).toContain('readProviderPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo)')
+  expect(orchestrator).toContain('readProviderPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo, config.trustedPricingRegion)')
   expect(orchestrator).toContain('pricingScopeConsistent')
   expect(orchestrator).toContain('pricingRegion, pricingTier, pricingRateType')
   expect(audit).toContain('pricingRegion: params.pricingRegion')
@@ -461,7 +461,7 @@ test('RAG embedding and completion pricing scopes must agree before settlement',
   const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
   expect(rag).toContain('pricingRegion:pricingRegion ?? null')
   expect(rag).toContain('pricingTier:pricingTier ?? null')
-  expect(rag).toContain('resolveEmbeddingPricingDimension(provider, \'REGION\'')
+  expect(rag).toContain('readEmbeddingPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo, config.trustedPricingRegion)')
   expect(rag).toContain('FLOWPILOT_AI_OPENAI_PRICING_')
   expect(orchestrator).toContain('embeddingPricingScopeMatches')
   expect(orchestrator).toContain('embedding.usageTokens !== null')
@@ -491,8 +491,8 @@ test('all governed AI routes pass provider pricing scope into durable budget set
 
 test('standard/default service tiers retain standard catalog fallback when no scoped profile applies', () => {
   const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
-  expect(budget).toContain("(usage.pricingTier && !['standard','default'].includes(usage.pricingTier.toLowerCase()))")
-  expect(budget).toContain("(usage.pricingRateType && !['standard','default'].includes(usage.pricingRateType.toLowerCase()))")
+  expect(budget).toContain("(pricingTier && !['standard','default'].includes(pricingTier.toLowerCase()))")
+  expect(budget).toContain("(pricingRateType && !['standard','default'].includes(pricingRateType.toLowerCase()))")
 })
 
 
