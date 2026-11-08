@@ -204,16 +204,21 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
       throw new Error('Execution aborted because the worker could not confirm lease ownership')
     }
   } catch (error) {
+    // A thrown engine error is not proof that the workflow's last node failed.
+    // It may be a transient read/write error after an external provider has
+    // already completed but before its node-success checkpoint was committed.
+    // Marking the whole execution failed here would hide that in-flight node
+    // from reconcile_stale_execution and lose the explicit unknown-outcome
+    // classification. Preserve durable state; after lease release, recovery
+    // either resumes from committed checkpoints or fails closed on an
+    // ambiguous in-flight node. Deterministic node failures are persisted by
+    // fail_node_and_execution inside the engine and do not reach this catch.
     const message = error instanceof Error ? error.message : 'Workflow execution failed'
-    if (heartbeatLost) {
-      // A failed heartbeat leaves lease ownership uncertain. Do not convert a
-      // recoverable worker/database interruption into a terminal execution
-      // failure. The lease is released below and the stale-running recovery
-      // scan will reconcile durable node checkpoints before resuming.
-      logger.warn({ executionId }, 'Preserving execution state after uncertain worker lease; recovery will reconcile checkpoints')
-    } else {
-      await markExecutionFailed(executionId, message, WORKER_ID)
-    }
+    logger.error({
+      executionId,
+      heartbeatLost,
+      error: message,
+    }, 'Workflow engine interrupted; preserving state for checkpoint reconciliation')
     throw error
   } finally {
     clearInterval(heartbeat)
