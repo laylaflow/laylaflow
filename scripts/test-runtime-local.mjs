@@ -66,6 +66,18 @@ async function capture(command, args) {
   })
 }
 
+async function captureResult(command, args) {
+  return await new Promise((done, fail) => {
+    const child = spawn(command, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk })
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk })
+    child.once('error', fail)
+    child.once('close', (code) => done({ code, stdout, stderr }))
+  })
+}
+
 function startService(command, args, env, logStream) {
   const child = spawn(command, args, { cwd: root, env, stdio: ['ignore', logStream, logStream] })
   child.once('error', (error) => console.error('Service start error:', error.message))
@@ -104,11 +116,9 @@ const config = readFileSync(resolve(root, 'supabase/config.toml'), 'utf8')
 if (!/^project_id\s*=\s*"flowpilot-ai-local"\s*$/m.test(config)) {
   throw new Error('Refusing to run: local runtime suite is restricted to flowpilot-ai-local.')
 }
-try {
-  await capture('supabase', ['status'])
-  throw new Error('A local Supabase stack is already running. Stop it before starting the isolated runtime suite.')
-} catch (error) {
-  if (String(error.message).includes('already running')) throw error
+const existingStatus = await captureResult('supabase', ['status', '-o', 'env'])
+if (existingStatus.code === 0 && /^API_URL=/m.test(existingStatus.stdout)) {
+  throw new Error('A local Supabase stack is already running. Stop it before this isolated test runner can reset the dedicated database.')
 }
 
 let supabaseStarted = false
