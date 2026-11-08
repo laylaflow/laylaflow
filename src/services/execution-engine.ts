@@ -527,7 +527,11 @@ async function executeSubWorkflow(
     .eq('id', childWorkflowId)
     .eq('project_id', parentProjectId)
     .maybeSingle()
-  if (childError || !childWorkflow) return { output: {}, error: { message: 'Sub Workflow not found in the current project', code: 'SUBWORKFLOW_NOT_FOUND', retryable: false }, durationMs: Date.now() - start }
+  if (childError) {
+    logger.error({ parentExecutionId, childWorkflowId, error: childError }, 'Sub-workflow lookup failed')
+    return { output: {}, error: { message: 'Sub Workflow lookup is temporarily unavailable', code: 'SUBWORKFLOW_LOOKUP_UNAVAILABLE', retryable: true }, durationMs: Date.now() - start }
+  }
+  if (!childWorkflow) return { output: {}, error: { message: 'Sub Workflow not found in the current project', code: 'SUBWORKFLOW_NOT_FOUND', retryable: false }, durationMs: Date.now() - start }
   if (!childWorkflow.is_active || !childWorkflow.is_valid) return { output: {}, error: { message: 'Sub Workflow must be active and valid', code: 'SUBWORKFLOW_INVALID', retryable: false }, durationMs: Date.now() - start }
   if (signal.aborted) return { output: {}, error: { message: 'Execution cancelled', code: 'EXECUTION_CANCELLED', retryable: false }, durationMs: Date.now() - start }
 
