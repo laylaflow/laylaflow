@@ -70,7 +70,7 @@ describe('MCP tool call approvals', () => {
   })
 
   test('migration freezes request content and limits status transitions', () => {
-    const sql = read('supabase/migrations/0061_mcp_tool_call_requests.sql')
+    const sql = read('supabase/migrations/0066_mcp_tool_call_requests.sql')
     expect(sql).toContain("OLD.status = 'pending' AND NEW.status IN ('running', 'rejected', 'expired')")
     expect(sql).toContain("OLD.status = 'running' AND NEW.status IN ('succeeded', 'failed')")
     expect(sql).toContain('request content is immutable')

@@ -7,7 +7,7 @@ import { parsePendingMcpRequests, type PendingMcpRequests } from '@/lib/mcp-tool
 /** Fired by the MCP Servers page after a decision so the badge updates at once, not on the next poll. */
 export const MCP_PENDING_CHANGED_EVENT = 'flowpilot:mcp-pending-changed'
 const POLL_MS = 60_000
-const EMPTY: PendingMcpRequests = { count: 0, items: [] }
+const EMPTY: PendingMcpRequests = { count: 0, items: [], soleReviewer: null }
 
 /**
  * MCP tool call requests waiting for a decision. Only owners and admins may read them (the API

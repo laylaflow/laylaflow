@@ -23,6 +23,7 @@ interface McpServer {
 interface CallRequest {
   id: string; tool_name: string; arguments: unknown; status: string; requested_by: string | null
   outcome_summary: string | null; expires_at: string; created_at: string; proposed_by_agent_run_id?: string | null
+  requestedByYou?: boolean; self_approved?: boolean
 }
 interface DecisionResult { id: string; status: string; text?: string; isError?: boolean; truncated?: boolean }
 
@@ -164,6 +165,8 @@ function ServerDetail({ server, busy, onToggle, onDelete }: { server: McpServer;
   const [savingTool, setSavingTool] = useState<string | null>(null)
   const [requests, setRequests] = useState<CallRequest[]>([])
   const [loadingRequests, setLoadingRequests] = useState(false)
+  // false: someone else can approve what you queued; true: you are the only reviewer; null: not needed.
+  const [soleReviewer, setSoleReviewer] = useState<boolean | null>(null)
   const [decide, setDecide] = useState<{ request: CallRequest; decision: 'approve' | 'reject' } | null>(null)
   const [deciding, setDeciding] = useState(false)
   const [result, setResult] = useState<DecisionResult | null>(null)
@@ -178,9 +181,10 @@ function ServerDetail({ server, busy, onToggle, onDelete }: { server: McpServer;
   const loadRequests = useCallback(async () => {
     setLoadingRequests(true)
     try {
-      const response = await api.get<{ requests: CallRequest[] }>(`${base}/requests`)
+      const response = await api.get<{ requests: CallRequest[]; soleReviewer?: boolean | null }>(`${base}/requests`)
       if (!response.success) throw new Error(response.error)
       setRequests(response.data?.requests || [])
+      setSoleReviewer(typeof response.data?.soleReviewer === 'boolean' ? response.data.soleReviewer : null)
     } catch (error) { toast.error(errorMessage(error, 'Could not load requests')) }
     finally { setLoadingRequests(false) }
   }, [base])
@@ -261,15 +265,16 @@ function ServerDetail({ server, busy, onToggle, onDelete }: { server: McpServer;
         {requests.length === 0 ? <p className="py-4 text-center text-sm text-slate-500">No requests yet.</p> : requests.map(request => {
           const preview = previewArguments(request.arguments)
           return <div key={request.id} className="rounded-lg border p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><p className="font-mono text-sm font-medium">{request.tool_name}</p>{request.proposed_by_agent_run_id && <Badge variant="secondary" className="text-[10px]">Proposed by AI agent</Badge>}</div><Badge variant={request.status === 'pending' ? 'default' : 'outline'}>{request.status}</Badge></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><p className="font-mono text-sm font-medium">{request.tool_name}</p>{request.proposed_by_agent_run_id && <Badge variant="secondary" className="text-[10px]">Proposed by AI agent</Badge>}{request.status === 'pending' && request.requestedByYou && <Badge variant="outline" className="text-[10px]">You queued this</Badge>}{request.self_approved && <Badge variant="outline" className="border-amber-300 text-[10px] text-amber-700">Self-approved</Badge>}</div><Badge variant={request.status === 'pending' ? 'default' : 'outline'}>{request.status}</Badge></div>
             <pre className="mt-2 max-h-40 overflow-auto rounded bg-slate-50 p-2 text-xs">{preview.text}{preview.truncated ? '\n… (shortened)' : ''}</pre>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>Requested {new Date(request.created_at).toLocaleString()}</span>{request.outcome_summary && <span>{request.outcome_summary}</span>}</div>
-            {request.status === 'pending' && <div className="mt-3 flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => setDecide({ request, decision: 'reject' })}><X className="mr-2 size-3.5" />Reject</Button><Button size="sm" onClick={() => setDecide({ request, decision: 'approve' })}><Check className="mr-2 size-3.5" />Approve and run</Button></div>}
+            {request.status === 'pending' && request.requestedByYou && soleReviewer === false && <p className="mt-3 text-xs text-amber-700" data-testid="needs-other-reviewer">You queued this, so another owner or admin must approve it. You can still reject it.</p>}
+            {request.status === 'pending' && <div className="mt-3 flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => setDecide({ request, decision: 'reject' })}><X className="mr-2 size-3.5" />Reject</Button><Button size="sm" disabled={request.requestedByYou === true && soleReviewer === false} onClick={() => setDecide({ request, decision: 'approve' })}><Check className="mr-2 size-3.5" />Approve and run</Button></div>}
           </div>
         })}
       </CardContent></Card>
 
-    <Dialog open={Boolean(decide)} onOpenChange={o => { if (!o && !deciding) setDecide(null) }}><DialogContent><DialogHeader><DialogTitle>{decide?.decision === 'approve' ? 'Run this tool now?' : 'Reject this request?'}</DialogTitle><DialogDescription>{decide?.decision === 'approve' ? `FlowPilot will call “${decide.request.tool_name}” on ${server.name} once, with exactly the arguments shown in the list. It cannot be run again.` : 'The request will be closed and nothing will be sent.'}</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setDecide(null)} disabled={deciding}>Cancel</Button><Button variant={decide?.decision === 'approve' ? 'default' : 'destructive'} onClick={() => void submitDecision()} disabled={deciding}>{deciding ? 'Working…' : decide?.decision === 'approve' ? 'Approve and run' : 'Reject'}</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={Boolean(decide)} onOpenChange={o => { if (!o && !deciding) setDecide(null) }}><DialogContent><DialogHeader><DialogTitle>{decide?.decision === 'approve' ? 'Run this tool now?' : 'Reject this request?'}</DialogTitle><DialogDescription>{decide?.decision === 'approve' ? `FlowPilot will call “${decide.request.tool_name}” on ${server.name} once, with exactly the arguments shown in the list. It cannot be run again.${decide.request.requestedByYou && soleReviewer === true ? ' You are the only owner or admin, so this will be recorded as self-approved.' : ''}` : 'The request will be closed and nothing will be sent.'}</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setDecide(null)} disabled={deciding}>Cancel</Button><Button variant={decide?.decision === 'approve' ? 'default' : 'destructive'} onClick={() => void submitDecision()} disabled={deciding}>{deciding ? 'Working…' : decide?.decision === 'approve' ? 'Approve and run' : 'Reject'}</Button></DialogFooter></DialogContent></Dialog>
     <Dialog open={Boolean(result)} onOpenChange={o => { if (!o) setResult(null) }}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>{result?.status === 'succeeded' ? 'Tool call completed' : 'Tool call failed'}</DialogTitle><DialogDescription>This result is shown once and is not stored. It comes from a remote server, so treat it as untrusted.</DialogDescription></DialogHeader><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded bg-slate-50 p-3 text-xs">{result?.text || '(no text returned)'}{result?.truncated ? '\n… (shortened)' : ''}</pre><DialogFooter><Button onClick={() => setResult(null)}>Close</Button></DialogFooter></DialogContent></Dialog>
   </div>
 }

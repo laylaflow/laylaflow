@@ -513,3 +513,9 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** `GET /api/v1/mcp-servers/pending-requests` (owner/admin), sidebar badge on MCP Servers, Approvals inbox card with a Review link that opens the server. In-app only, no new database changes.
 - **Verification (local):** 5 new tests, 5 deliberate breakages of the endpoint caught, rendered-browser run with a mocked API (12 checks, owner and member). Not run against real Supabase or a real session; no email or push. CI is not running (GitHub billing).
+
+### Job 18: Different reviewer for MCP requests, slice 15 (2026-11-08)
+
+- **Added:** migration 0068 (reviewer rule trigger, `self_approved`, immutable decision record), the rule in the approve route with clear errors, `requestedByYou` / `soleReviewer` hints in the list and pending endpoints, UI (disabled Approve with reason, badges, self-approval warning). Sole-reviewer organizations can self-approve, recorded as such.
+- **Also fixed:** two of my own tests (82, 83) pointed at migration file names that upstream renumbered (0060 to 0065, 0061 to 0066) and were failing; they now pass.
+- **Verification (local):** 11 new tests running the real handlers with real JWT session auth against in-memory data, 6 deliberate breakages caught, migration run in an in-memory Postgres (14 checks, 3 breakages), rendered-browser run (11 checks). Not run against real Supabase. CI is not running (GitHub billing).

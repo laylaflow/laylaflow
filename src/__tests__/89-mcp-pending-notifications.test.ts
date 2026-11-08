@@ -16,9 +16,9 @@ describe('pending MCP request notifications', () => {
   })
 
   test('a malformed API reply never breaks the page', () => {
-    expect(parsePendingMcpRequests(null)).toEqual({ count: 0, items: [] })
-    expect(parsePendingMcpRequests('x')).toEqual({ count: 0, items: [] })
-    expect(parsePendingMcpRequests({ count: -4, items: 'no' })).toEqual({ count: 0, items: [] })
+    expect(parsePendingMcpRequests(null)).toEqual({ count: 0, items: [], soleReviewer: null })
+    expect(parsePendingMcpRequests('x')).toEqual({ count: 0, items: [], soleReviewer: null })
+    expect(parsePendingMcpRequests({ count: -4, items: 'no', soleReviewer: 'yes' })).toEqual({ count: 0, items: [], soleReviewer: null })
     const parsed = parsePendingMcpRequests({
       count: 7,
       items: [
@@ -39,7 +39,9 @@ describe('pending MCP request notifications', () => {
     expect(route).toContain(".eq('org_id', ctx.orgId).in('id', serverIds)")
     const select = route.match(/\.select\('([^']+)', \{ count/)?.[1] ?? ''
     expect(select).not.toContain('arguments')
-    expect(select).not.toContain('requested_by')
+    // The requester id is read only to compute requestedByYou; it is never put in the response.
+    expect(route).not.toContain('requested_by:')
+    expect(route).toContain('requestedByYou: row.requested_by != null && row.requested_by === ctx.userId')
     expect(route).not.toContain('row.arguments')
     for (const verb of ['GET', 'POST']) expect(requiredApiTokenScope('/api/v1/mcp-servers/pending-requests', verb)).toBeNull()
   })

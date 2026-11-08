@@ -163,7 +163,7 @@ export default function ApprovalInboxPage() {
             {pendingMcp.items.map(item => (
               <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-white p-3">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-sm font-medium">{item.toolName}</span>{item.proposedByAgent && <Badge variant="secondary" className="text-[10px]">Proposed by AI agent</Badge>}</div>
+                  <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-sm font-medium">{item.toolName}</span>{item.proposedByAgent && <Badge variant="secondary" className="text-[10px]">Proposed by AI agent</Badge>}{item.requestedByYou && <Badge variant="outline" className="text-[10px]">{pendingMcp.soleReviewer === false ? 'You queued this: needs another reviewer' : 'You queued this'}</Badge>}</div>
                   <div className="text-xs text-slate-500">{item.serverName} · requested {relativeTime(item.createdAt)} · expires {relativeTime(item.expiresAt)}</div>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => navigate('mcp-servers', { serverId: item.serverId })}>Review</Button>

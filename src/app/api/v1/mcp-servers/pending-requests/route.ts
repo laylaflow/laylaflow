@@ -1,5 +1,6 @@
 import { createHandlers, ok, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { otherReviewerExists } from '@/services/mcp-reviewers'
 
 /** How many waiting requests are listed. The count is always exact; the list is just the newest. */
 export const PENDING_MCP_REQUESTS_LIST_LIMIT = 20
@@ -16,7 +17,7 @@ export const { GET } = createHandlers({
     if (denied) return denied
 
     const { data, count, error } = await supabaseAdmin.from(TABLES.mcp_tool_call_requests)
-      .select('id,server_id,tool_name,proposed_by_agent_run_id,created_at,expires_at', { count: 'exact' })
+      .select('id,server_id,tool_name,proposed_by_agent_run_id,requested_by,created_at,expires_at', { count: 'exact' })
       .eq('org_id', ctx.orgId).eq('status', 'pending').gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: false }).limit(PENDING_MCP_REQUESTS_LIST_LIMIT)
     if (error) return serverError('Failed to load pending requests')
@@ -31,11 +32,20 @@ export const { GET } = createHandlers({
       for (const server of servers ?? []) names.set(String(server.id), String(server.name ?? 'MCP server'))
     }
 
+    // Only worth a lookup when the viewer queued something that is waiting.
+    const mine = rows.some((row) => row.requested_by != null && row.requested_by === ctx.userId)
+    let soleReviewer: boolean | null = null
+    if (mine) {
+      try { soleReviewer = !(await otherReviewerExists(ctx.orgId, ctx.userId)) } catch { return serverError('Failed to check reviewers') }
+    }
+
     return ok({
+      soleReviewer,
       count: typeof count === 'number' ? count : rows.length,
       items: rows.map((row) => ({
         id: String(row.id), serverId: String(row.server_id), serverName: names.get(String(row.server_id)) ?? 'MCP server',
         toolName: String(row.tool_name), proposedByAgent: row.proposed_by_agent_run_id != null,
+        requestedByYou: row.requested_by != null && row.requested_by === ctx.userId,
         createdAt: String(row.created_at), expiresAt: String(row.expires_at),
       })),
     })

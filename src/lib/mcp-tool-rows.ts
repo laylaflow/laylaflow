@@ -84,11 +84,13 @@ export interface PendingMcpRequestItem {
   serverName: string
   toolName: string
   proposedByAgent: boolean
+  /** The signed-in person queued this (or ran the agent that did). They cannot approve it unless they are the only reviewer. */
+  requestedByYou: boolean
   createdAt: string
   expiresAt: string
 }
 
-export interface PendingMcpRequests { count: number; items: PendingMcpRequestItem[] }
+export interface PendingMcpRequests { count: number; items: PendingMcpRequestItem[]; /** null when it was not needed. */ soleReviewer: boolean | null }
 
 /** Sidebar badge text for the waiting-request count: nothing at 0, capped so it never overflows. */
 export function pendingBadgeLabel(count: unknown): string | undefined {
@@ -98,16 +100,16 @@ export function pendingBadgeLabel(count: unknown): string | undefined {
 
 /** Defensive parse of the API reply: a malformed reply shows no badge instead of breaking the page. */
 export function parsePendingMcpRequests(data: unknown): PendingMcpRequests {
-  const raw = (data && typeof data === 'object' ? data : {}) as { count?: unknown; items?: unknown }
+  const raw = (data && typeof data === 'object' ? data : {}) as { count?: unknown; items?: unknown; soleReviewer?: unknown }
   const items = (Array.isArray(raw.items) ? raw.items : []).flatMap((item): PendingMcpRequestItem[] => {
     const row = item as Partial<PendingMcpRequestItem> | null
     if (!row || typeof row.id !== 'string' || typeof row.serverId !== 'string' || typeof row.toolName !== 'string') return []
     return [{
       id: row.id, serverId: row.serverId, serverName: typeof row.serverName === 'string' ? row.serverName : 'MCP server',
-      toolName: row.toolName, proposedByAgent: row.proposedByAgent === true,
+      toolName: row.toolName, proposedByAgent: row.proposedByAgent === true, requestedByYou: row.requestedByYou === true,
       createdAt: typeof row.createdAt === 'string' ? row.createdAt : '', expiresAt: typeof row.expiresAt === 'string' ? row.expiresAt : '',
     }]
   })
   const count = typeof raw.count === 'number' && Number.isFinite(raw.count) && raw.count >= 0 ? Math.floor(raw.count) : items.length
-  return { count, items }
+  return { count, items, soleReviewer: typeof raw.soleReviewer === 'boolean' ? raw.soleReviewer : null }
 }

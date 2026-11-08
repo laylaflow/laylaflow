@@ -70,7 +70,7 @@ describe('MCP remote tool grants', () => {
   })
 
   test('migration keeps default deny and the unique grant per tool', () => {
-    const sql = read('supabase/migrations/0060_mcp_server_tool_grants.sql')
+    const sql = read('supabase/migrations/0065_mcp_server_tool_grants.sql')
     expect(sql).toContain('enabled boolean NOT NULL DEFAULT false')
     expect(sql).toContain('read_only boolean NOT NULL DEFAULT false')
     expect(sql).toContain('UNIQUE (server_id, tool_name)')

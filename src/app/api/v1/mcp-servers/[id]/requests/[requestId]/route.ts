@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, notFound, serverError, forbidden, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, DecideMcpToolCallRequestSchema } from '@/lib/validations'
 import { UnsafeUrlError } from '@/lib/url-safety'
@@ -7,6 +7,7 @@ import { decryptCredentialAsync } from '@/services/credential-vault'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { callRemoteTool, McpClientError } from '@/services/mcp-client'
 import { canRunApprovedRequest, hashMcpArguments, type McpToolGrantRow } from '@/services/mcp-server-registry'
+import { decideReviewerRule, otherReviewerExists } from '@/services/mcp-reviewers'
 
 const conflict = (message: string) => NextResponse.json({ success: false, error: message }, { status: 409 })
 
@@ -27,7 +28,7 @@ export const { POST } = createHandlers({
     if ('error' in parsed) return badRequest(parsed.error)
 
     const { data: request, error: requestError } = await supabaseAdmin.from(TABLES.mcp_tool_call_requests)
-      .select('id,server_id,tool_name,arguments,arguments_sha256,server_url,status,expires_at')
+      .select('id,server_id,tool_name,arguments,arguments_sha256,server_url,status,expires_at,requested_by')
       .eq('id', params.requestId).eq('server_id', params.id).eq('org_id', ctx.orgId).maybeSingle()
     if (requestError) return serverError('Failed to load request')
     if (!request) return notFound('Request not found')
@@ -45,6 +46,18 @@ export const { POST } = createHandlers({
     }
 
     // Approve. Everything that can refuse is checked BEFORE the one-time claim.
+    // Reviewer rule: you cannot approve what you queued while another owner/admin exists.
+    let selfApproved = false
+    {
+      const requestedBy = (request.requested_by as string | null) ?? null
+      let others = false
+      if (requestedBy === ctx.userId) {
+        try { others = await otherReviewerExists(ctx.orgId, ctx.userId) } catch { return serverError('Failed to check reviewers') }
+      }
+      const verdict = decideReviewerRule({ requestedBy, reviewerId: ctx.userId, otherReviewerExists: others })
+      if (!verdict.allowed) return forbidden(verdict.message)
+      selfApproved = verdict.selfApproved
+    }
     if (new Date(String(request.expires_at)) <= now) return conflict('This request has expired')
     if (hashMcpArguments(request.arguments as Record<string, unknown>) !== request.arguments_sha256) {
       return serverError('Stored request failed its integrity check')
@@ -68,8 +81,10 @@ export const { POST } = createHandlers({
     }
 
     const { data: claimed, error: claimError } = await supabaseAdmin.from(TABLES.mcp_tool_call_requests)
-      .update({ status: 'running', ...reviewFields })
+      .update({ status: 'running', ...reviewFields, self_approved: selfApproved })
       .eq('id', request.id).eq('org_id', ctx.orgId).eq('status', 'pending').gt('expires_at', now.toISOString()).select('id').maybeSingle()
+    // The database enforces the same rule: another admin may have joined since the check above.
+    if (claimError?.message?.includes('mcp_reviewer_rule')) return forbidden('Another owner or admin must approve this request')
     if (claimError) return serverError('Failed to start the approved call')
     if (!claimed) return conflict('This request was already decided or has expired')
 

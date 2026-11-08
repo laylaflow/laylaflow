@@ -172,9 +172,17 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - **Endpoint:** `GET /api/v1/mcp-servers/pending-requests`, owner/admin only, session only (not reachable with API tokens). Returns an exact count of pending, unexpired requests for the organization plus the newest 20, without arguments or requester identity.
 - **Limits:** in-app only. There is no email, push or webhook notification, so nobody is told while the app is closed; this was a deliberate choice because FlowPilot has no platform email provider yet. Polling means a new request can take up to a minute to appear. The endpoint's database query is checked by tests against its source text and was not run against a real Supabase.
 
+### A different reviewer for MCP requests (client slice 15)
+
+- **The rule:** whoever queued a request cannot approve it themselves. That covers a person's manual request and an agent proposal, where the person who ran the agent counts as the requester. They can still **reject** it, since that only stops an action.
+- **Sole reviewer exception:** if no other active owner or admin exists in the organization (suspended, invited, plain-member and other-organization accounts do not count), the requester may approve their own request. It is permanently recorded as **self-approved**, shown as a badge, and the confirm dialog says so beforehand. As soon as a second owner or admin exists the rule applies again.
+- **Enforced twice:** the approve route answers 403 with a clear message, and migration 0068 enforces the same rule in the database on the approval claim, so it also holds for any other code path. If another admin joins between the check and the claim, the database refuses and the route answers 403. `self_approved` and `reviewed_by` cannot be rewritten after a decision.
+- **What people see:** the requester sees a "You queued this" badge, a disabled Approve button with the reason, and Reject still enabled. The Approvals inbox card marks their own requests as needing another reviewer.
+- **Limits:** only this approval queue is covered. Workflow Human Approval steps (the shared `human_approvals` flow) have no such rule and were not changed. A person who owns two accounts, or two colluding admins, are not stopped by this; it prevents a single account approving what it queued, not collusion. Verified with unit tests that run the real handlers with real session authentication and in-memory data, deliberate breakage of the rule in six places, an in-memory Postgres run of the migration (14 checks), and a rendered-browser run (11 checks). Not verified against real Supabase.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- Email, push or chat notifications for reviewers (in-app only today), and requiring a different reviewer than the person who started the agent run.
+- Email, push or chat notifications for reviewers (in-app only today), and a different-reviewer rule for workflow Human Approval steps.
 - Agent evals use fakes for the remote server and database; a recorded run against a real MCP server is not built.
