@@ -539,3 +539,4 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Execution evidence remains pending; no hosted Supabase or remote migration was used.
 - [x] Added an authenticated local runtime scenario that attempts an overlapping later-start pricing profile and asserts the owner API rejects it with the documented conflict. Commits: `e9c412a`, `71a46cf`; execution pending.
 - [x] Added standalone `test:ai-cost-accounting` and wired it into `test:runtime:local` before invoice reconciliation and runtime E2E, ensuring cache/pricing/budget unit coverage is included in the Phase 1 local command. Commits: `ef0ac7e`, `01eb894`, `7d48319`.
+- [x] Local runtime preflight now includes the standalone Node pricing/model compatibility and normalized invoice CSV parser suites in addition to Bun accounting/reconciliation suites. Commit: `eb51237`; execution evidence pending.
