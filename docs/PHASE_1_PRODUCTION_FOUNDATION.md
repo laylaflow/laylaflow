@@ -504,3 +504,5 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Added regression contract coverage in `src/__tests__/69-execution-credential-recovery.test.ts`.
 - Commits: `5556ce1`, `c31cd02`.
 - Source and test files were fetched and inspected; Bun tests remain unexecuted.
+- Follow-up: `executionCreatedBy` now also checks its database error result and refuses to silently replace an unavailable creator/ownership context with `null`, protecting nested execution attribution. Regression coverage is included in `src/__tests__/69-execution-credential-recovery.test.ts`.
+- Additional commits: `db654e2`, `13410be`, `2f84b19`.
