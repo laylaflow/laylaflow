@@ -83,7 +83,7 @@ const handlers = createHandlers({
         delete credentialData[field]
         continue
       }
-      if (typeof value !== 'string' || !value.trim() || value.trim().length > 80 || /[\\u0000-\\u001f\\u007f]/.test(value)) {
+      if (typeof value !== 'string' || !value.trim() || value.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(value)) {
         return badRequest(`${field} must be a safe non-empty string of at most 80 characters`)
       }
       credentialData[field] = value.trim()
