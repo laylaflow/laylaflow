@@ -294,6 +294,112 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
       || Number(row.ambiguousRequestLines) !== 0 || String(row.matchedActualMicrousd) !== '15') {
       throw new Error('Request-level invoice reconciliation did not match the imported line to its exact provider request')
     }
+
+    const importAndAssertAggregate = async (body, provider, periodStart, periodEnd, label) => {
+      const result = await request('/api/v1/ai/governance/invoices', {
+        token: primary.token,
+        method: 'POST',
+        body: JSON.stringify({ ...body, expectedExportTotalUsd: '0.000015' }),
+      })
+      if (!result?.success || result?.data?.importedCount !== 1 || result?.data?.exportTotalCheck?.matches !== true) {
+        throw new Error(label + ' native invoice import did not pass its independently supplied export-total check')
+      }
+      const reconciliation = await request('/api/v1/ai/governance/invoices', { token: primary.token })
+      const aggregate = reconciliation?.data?.rows?.find(item => item.provider === provider
+        && Date.parse(item.periodStart) === Date.parse(periodStart)
+        && Date.parse(item.periodEnd) === Date.parse(periodEnd))
+      if (!aggregate || String(aggregate.unallocatedActualMicrousd) !== '15'
+        || String(aggregate.unmatchedActualMicrousd) !== '15'
+        || Number(aggregate.matchedRequestLines) !== 0) {
+        throw new Error(label + ' aggregate invoice line was not preserved as unallocated actual cost')
+      }
+    }
+
+    const csvStart = new Date(Date.now() - 60 * 60_000).toISOString()
+    const csvEnd = new Date(Date.now() - 30 * 60_000).toISOString()
+    const csvPeriodStart = new Date(Date.parse(csvStart) - 60_000).toISOString()
+    const csvPeriodEnd = new Date(Date.parse(csvEnd) + 60_000).toISOString()
+    await importAndAssertAggregate({
+      format: 'openai_cost_csv',
+      invoiceId: 'phase1-openai-csv-' + Date.now(),
+      periodStart: csvPeriodStart,
+      periodEnd: csvPeriodEnd,
+      csv: [
+        'start_time,end_time,line_item,amount,project_id',
+        csvStart + ',' + csvEnd + ',gpt-4o-mini input tokens,0.000015,phase1-local-project',
+      ].join(String.fromCharCode(10)),
+    }, 'openai', csvPeriodStart, csvPeriodEnd, 'OpenAI Cost CSV')
+
+    const apiBucketStart = Math.floor(Date.now() / 1000) - 180
+    const apiBucketEnd = apiBucketStart + 60
+    const apiPeriodStart = new Date((apiBucketStart - 60) * 1000).toISOString()
+    const apiPeriodEnd = new Date((apiBucketEnd + 60) * 1000).toISOString()
+    await importAndAssertAggregate({
+      format: 'openai_cost_json',
+      invoiceId: 'phase1-openai-api-' + Date.now(),
+      periodStart: apiPeriodStart,
+      periodEnd: apiPeriodEnd,
+      report: {
+        has_more: false,
+        data: [{
+          start_time: apiBucketStart,
+          end_time: apiBucketEnd,
+          results: [{
+            amount: { value: '0.000015', currency: 'usd' },
+            line_item: 'gpt-4o-mini input tokens',
+            project_id: 'phase1-local-project',
+            service_tier: 'batch',
+          }],
+        }],
+      },
+    }, 'openai', apiPeriodStart, apiPeriodEnd, 'OpenAI Costs API JSON')
+
+    const anthropicRefresh = new Date().toISOString()
+    const anthropicEnd = new Date(Date.now() - 8 * 24 * 60 * 60_000)
+    const anthropicStart = new Date(anthropicEnd.getTime() - 24 * 60 * 60_000)
+    const anthropicPeriodStart = anthropicStart.toISOString()
+    const anthropicPeriodEnd = anthropicEnd.toISOString()
+    const anthropicGroup = {
+      model: 'claude-haiku-4-5',
+      inference_geo: 'us',
+      cost_type: 'tokens',
+      token_type: 'input_tokens',
+      service_tier: 'standard',
+    }
+    const anthropicCost = { amount: '0.0015', currency: 'USD', list_amount: '0.0015' }
+    await importAndAssertAggregate({
+      format: 'anthropic_cost_json',
+      invoiceId: 'phase1-anthropic-flat-' + Date.now(),
+      periodStart: anthropicPeriodStart,
+      periodEnd: anthropicPeriodEnd,
+      dataRefreshedAt: anthropicRefresh,
+      rows: [{
+        starting_at: anthropicPeriodStart,
+        ending_at: anthropicPeriodEnd,
+        group: anthropicGroup,
+        cost: anthropicCost,
+      }],
+    }, 'anthropic', anthropicPeriodStart, anthropicPeriodEnd, 'Anthropic flattened Analytics Cost JSON')
+
+    const legacyEnd = new Date(anthropicStart.getTime() - 24 * 60 * 60_000)
+    const legacyStart = new Date(legacyEnd.getTime() - 24 * 60 * 60_000)
+    const legacyPeriodStart = legacyStart.toISOString()
+    const legacyPeriodEnd = legacyEnd.toISOString()
+    await importAndAssertAggregate({
+      format: 'anthropic_cost_json',
+      invoiceId: 'phase1-anthropic-legacy-' + Date.now(),
+      periodStart: legacyPeriodStart,
+      periodEnd: legacyPeriodEnd,
+      report: {
+        data_refreshed_at: anthropicRefresh,
+        has_more: false,
+        data: [{
+          starting_at: legacyPeriodStart,
+          ending_at: legacyPeriodEnd,
+          results: [{ group: anthropicGroup, cost: anthropicCost }],
+        }],
+      },
+    }, 'anthropic', legacyPeriodStart, legacyPeriodEnd, 'Anthropic legacy bucketed Cost JSON')
   }
 
   // Exercise every direct completion/embedding API route with the same
