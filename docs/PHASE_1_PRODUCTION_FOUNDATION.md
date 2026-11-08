@@ -454,3 +454,4 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Supplied but invalid CUR usage timestamps now fail validation; only genuinely omitted usage boundaries inherit the validated billing period.
 - [x] Added mapper-level negative/positive regressions and authenticated API runtime checks asserting malformed Bedrock CUR reports create no invoice lines.
 - [ ] Run the mapper tests and full disposable runtime-integration job. No execution result is claimed for this change.
+- [x] Restricted AWS CUR filtering to the exact `AmazonBedrock` product code and added a regression proving unrelated product identifiers cannot enter the ledger by substring match.
