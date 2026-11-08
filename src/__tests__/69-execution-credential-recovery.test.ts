@@ -31,7 +31,7 @@ describe('workflow credential lookup recovery', () => {
     const start = engine.indexOf('async function executionCreatedBy')
     const end = engine.indexOf('export function clearExecutionCredentialCache', start)
     const resolver = engine.slice(start, end)
-    expect(resolver).toContain('error: Error')
+    expect(resolver).toContain('const { data, error }')
     expect(resolver).toContain('if (error)')
     expect(resolver).toContain('Execution ownership context is temporarily unavailable')
     expect(resolver.indexOf('if (error)')).toBeLessThan(resolver.indexOf('return data?.created_by'))
