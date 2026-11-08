@@ -538,3 +538,4 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Commits: `49ea112`, `91923e5`, `9f2b6fe`, `daf75a8`.
 - Execution evidence remains pending; no hosted Supabase or remote migration was used.
 - [x] Added an authenticated local runtime scenario that attempts an overlapping later-start pricing profile and asserts the owner API rejects it with the documented conflict. Commits: `e9c412a`, `71a46cf`; execution pending.
+- [x] Added standalone `test:ai-cost-accounting` and wired it into `test:runtime:local` before invoice reconciliation and runtime E2E, ensuring cache/pricing/budget unit coverage is included in the Phase 1 local command. Commits: `ef0ac7e`, `01eb894`, `7d48319`.
