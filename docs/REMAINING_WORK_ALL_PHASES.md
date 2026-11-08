@@ -540,3 +540,12 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Added an authenticated local runtime scenario that attempts an overlapping later-start pricing profile and asserts the owner API rejects it with the documented conflict. Commits: `e9c412a`, `71a46cf`; execution pending.
 - [x] Added standalone `test:ai-cost-accounting` and wired it into `test:runtime:local` before invoice reconciliation and runtime E2E, ensuring cache/pricing/budget unit coverage is included in the Phase 1 local command. Commits: `ef0ac7e`, `01eb894`, `7d48319`.
 - [x] Local runtime preflight now includes the standalone Node pricing/model compatibility and normalized invoice CSV parser suites in addition to Bun accounting/reconciliation suites. Commit: `eb51237`; execution evidence pending.
+
+
+### 2026-11-08 — Phase 1 reliability hardening
+
+- [x] Nested sub-workflow polling now checks the child status query error and scopes the lookup to the parent project. Transient database read failures are retried within the existing deadline; if the child status remains unobservable, the parent records `SUBWORKFLOW_STATUS_UNAVAILABLE` and preserves the child instead of cancelling a possibly healthy workflow. The durable parent/node relationship remains available for safe recovery.
+- [x] Knowledge-base ingestion now applies a 1,000,000-byte streaming request limit before JSON parsing. This closes the gap where the schema's 200,000-character content cap was applied only after `req.json()` had already buffered an arbitrarily large request body.
+- [x] Added regression contract coverage in `src/__tests__/65-subworkflow-queue-routing.test.ts` and `src/__tests__/43-ai-governance-budget.test.ts`.
+- Commits: `72ae35f`, `8ad3196`, `e3c36cf`, `a96119b`.
+- Verification boundary: tests are authored but not executed in this environment. No hosted Supabase, remote migration, CI audit, or deployment was used.
