@@ -1570,7 +1570,7 @@ try {
     throw new Error('First authenticated user did not observe the second user\'s persisted desk update')
   }
 
-  console.log('E2E passed: workflow execution/replay, branch checkpoints, duplicate-event idempotency, nested depth-three/concurrent execution, depth-four rejection, child failure/cancellation/restart recovery, instrumented AI budgets, pricing-profile API/RPC selection and fail-closed scope, invoice API import/request-level reconciliation, and authenticated Realtime collaboration.')
+  console.log('E2E passed: workflow execution/replay, branch checkpoints, duplicate-event idempotency, nested depth-three/concurrent execution, depth-four rejection, child failure/cancellation/restart recovery, instrumented AI budgets, pricing-profile API/RPC selection and fail-closed scope, normalized invoice API import/request-level reconciliation, OpenAI Cost CSV and Costs API JSON imports, flattened and legacy bucketed Anthropic Cost JSON imports with export-total checks, and authenticated Realtime collaboration.')
 } finally {
   if (secondUserDesk && secondUser?.token) {
     const currentOffice = await request('/api/v1/virtual-office', { token: secondUser.token }).catch(() => null)
