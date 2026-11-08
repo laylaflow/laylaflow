@@ -455,3 +455,5 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Added mapper-level negative/positive regressions and authenticated API runtime checks asserting malformed Bedrock CUR reports create no invoice lines.
 - [ ] Run the mapper tests and full disposable runtime-integration job. No execution result is claimed for this change.
 - [x] Restricted AWS CUR filtering to the exact `AmazonBedrock` product code and added a regression proving unrelated product identifiers cannot enter the ledger by substring match.
+
+- **Organization pricing period integrity (2026-11-08):** fixed the mismatch between the documented and actual registry guarantees. The database now rejects overlapping effective periods for an identical organization/provider/model/region/tier/rate-type scope while allowing adjacent half-open intervals. Historical SQL fixtures were corrected and a real insert-rejection case plus API conflict-response regression were added. Commits: `49ea112`, `91923e5`, `9f2b6fe`, `daf75a8`. Execution remains pending.
