@@ -79,7 +79,9 @@ async function captureResult(command, args) {
 }
 
 function startService(command, args, env, logStream) {
-  const child = spawn(command, args, { cwd: root, env, stdio: ['ignore', logStream, logStream] })
+  const child = spawn(command, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
+  child.stdout.pipe(logStream)
+  child.stderr.pipe(logStream)
   child.once('error', (error) => console.error('Service start error:', error.message))
   return child
 }
