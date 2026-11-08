@@ -611,3 +611,8 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 
 - [x] Cancellation no longer reports success if a parent was cancelled but child enumeration failed. It exposes incomplete subtree cancellation so the idempotent operation can be retried. Added `src/__tests__/75-nested-cancellation-recovery.test.ts`.
 - [ ] Verify parent/child cancellation races and retries under actual runtime concurrency.
+
+### 2026-11-08 — Worker execution lookup error classification
+
+- [x] Separated worker execution database lookup errors from true missing records so transient read failures can retry. Added `src/__tests__/76-worker-execution-read-recovery.test.ts`.
+- [ ] Verify with actual worker/queue/database failure injection.
