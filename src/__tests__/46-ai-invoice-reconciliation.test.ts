@@ -561,8 +561,16 @@ test('provider pricing scope disagreement and malformed aliases fail closed', ()
 
 test('workflow provider executors normalize cache and pricing scope before budget settlement', () => {
   const nodes = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
-  expect(nodes).toContain('extractAiUsageDetails({ provider, ...data, usage: u })')
+  expect(nodes).toContain('extractAiUsageDetails({ ...data, provider, usage: u })')
   expect(nodes).toContain('cacheWrite5mInputTokens: pricing.cacheWrite5mInputTokens')
   expect(nodes).toContain('pricingRateType: pricing.pricingRateType')
+})
+
+test('Anthropic workflow settlement counts cache reads and writes without dropping cache price dimensions', () => {
+  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+  expect(nodes).toContain('const anthropicTotal = BigInt(inputTokens) + BigInt(outputTokens)')
+  expect(nodes).toContain('BigInt(pricing.cacheReadInputTokens ?? 0)')
+  expect(nodes).toContain('BigInt(pricing.cacheWrite5mInputTokens ?? 0)')
+  expect(nodes).toContain('BigInt(pricing.cacheWrite1hInputTokens ?? 0)')
 })
 
