@@ -111,6 +111,9 @@ function AddCredentialDialog({
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [token, setToken] = useState('')
+  const [trustedPricingRegion, setTrustedPricingRegion] = useState('')
+  const [trustedPricingTier, setTrustedPricingTier] = useState('')
+  const [trustedPricingRateType, setTrustedPricingRateType] = useState('')
   const [showApiKey, setShowApiKey] = useState(false)
   const [showToken, setShowToken] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -124,6 +127,9 @@ function AddCredentialDialog({
     setUsername('')
     setPassword('')
     setToken('')
+    setTrustedPricingRegion('')
+    setTrustedPricingTier('')
+    setTrustedPricingRateType('')
     setShowApiKey(false)
     setShowToken(false)
     setShowPassword(false)
@@ -158,7 +164,7 @@ function AddCredentialDialog({
         integrationId,
         name: credentialName,
         authType,
-        data: { apiKey, username, password, token },
+        data: { apiKey, username, password, token, ...(trustedPricingRegion.trim() ? { trustedPricingRegion: trustedPricingRegion.trim() } : {}), ...(trustedPricingTier.trim() ? { trustedPricingTier: trustedPricingTier.trim() } : {}), ...(trustedPricingRateType.trim() ? { trustedPricingRateType: trustedPricingRateType.trim() } : {}) },
       })
       if (!created) { toast.error('Failed to add credential'); return }
       toast.success(`Credential "${credentialName}" added successfully`)
@@ -269,6 +275,29 @@ function AddCredentialDialog({
                 </button>
               </div>
             </motion.div>
+          )}
+
+          {authType === 'api_key' && ['openai', 'anthropic', 'gemini'].includes(integrationId) && (
+            <div className="space-y-3 rounded-md border p-3">
+              <div>
+                <p className="text-sm font-medium">Trusted billing scope (optional)</p>
+                <p className="text-xs text-muted-foreground">
+                  Set these from your provider account or contract. They are encrypted with this credential and used only when the provider omits the corresponding billing dimension. Do not guess.
+                </p>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="trusted-pricing-region">Processing region</Label>
+                <Input id="trusted-pricing-region" placeholder="e.g. us-east-1" value={trustedPricingRegion} onChange={(e) => setTrustedPricingRegion(e.target.value)} maxLength={80} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="trusted-pricing-tier">Service tier</Label>
+                <Input id="trusted-pricing-tier" placeholder="e.g. standard, batch, flex" value={trustedPricingTier} onChange={(e) => setTrustedPricingTier(e.target.value)} maxLength={80} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="trusted-pricing-rate-type">Rate type</Label>
+                <Input id="trusted-pricing-rate-type" placeholder="e.g. standard, negotiated" value={trustedPricingRateType} onChange={(e) => setTrustedPricingRateType(e.target.value)} maxLength={80} />
+              </div>
+            </div>
           )}
 
           {authType === 'oauth2' && (
