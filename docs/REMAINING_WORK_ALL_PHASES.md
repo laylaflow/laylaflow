@@ -521,3 +521,11 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Exposed `AWS Cost and Usage Report CSV (Bedrock only)` in AI Governance and added mapper plus authenticated runtime fixtures with exact signed net subtotal assertions.
 - [ ] Execute the AWS CUR mapper and runtime API tests locally; authored fixtures are not a passing test result.
 - [ ] Validate the adapter against a sanitized real AWS CUR export and the corresponding AWS invoice, including the correct CUR version, billing dimensions, taxes/credits and any separately billed Bedrock fees. Confirm the account's actual CUR cost basis before relying on reconciliation.
+
+## Latest implementation record — 2026-11-08 (AWS CUR rejection hardening)
+
+- [x] Fixed AWS CUR mapper behavior so malformed supplied usage timestamps are rejected; only absent usage boundaries may fall back to the validated billing period.
+- [x] Added unit coverage for invalid usage start/end timestamps and the valid omitted-boundary case.
+- [x] Added authenticated local runtime API rejection cases and a database assertion that rejected malformed CUR invoices persist zero invoice lines.
+- Commits: `9ccdcb9`, `5ace64d`, `0bf8984`.
+- Verification: tests authored and committed; execution pending. No hosted Supabase, remote migration or deployment used.
