@@ -1020,7 +1020,22 @@ export async function runWorkflowExecution(
       const chargedTokens = budgetStatus === 'completed'
         ? reportedWorkflowAiUsageTokens(result.output, aiReservationTokens)
         : aiReservationTokens
-      await finalizeAiRunBudget(executionOrgId, aiReservationId, chargedTokens, budgetStatus, extractAiUsageDetails(result.output))
+      try {
+        await finalizeAiRunBudget(executionOrgId, aiReservationId, chargedTokens, budgetStatus, extractAiUsageDetails(result.output))
+      } catch (error) {
+        // The provider operation has already returned. A ledger-finalization
+        // outage must not discard the in-memory result before its node
+        // checkpoint: doing so would make recovery repeat a billable call.
+        // The reservation remains durable and can be reconciled separately.
+        logger.error({
+          executionId,
+          nodeId,
+          nodeExecutionId: nodeExecId,
+          budgetRunId: aiReservationId,
+          budgetStatus,
+          error,
+        }, 'Workflow AI usage finalization failed; preserving node outcome and reserved budget for reconciliation')
+      }
     }
 
     // Abort can arrive while a provider call is in flight. Even if the provider
