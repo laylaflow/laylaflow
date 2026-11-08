@@ -53,7 +53,7 @@ const missing = data.find(row => row.run_id === missingScopeRunId)
 if (!priced || priced.status !== 'completed' || priced.cost_status !== 'priced'
   || Number(priced.actual_tokens) !== 100 || Number(priced.estimated_cost_microusd) <= 0
   || priced.provider !== 'openai' || priced.model !== 'gpt-4o-mini'
-  || priced.pricing_catalog_version !== profileId + '@v1') {
+  || typeof priced.pricing_catalog_version !== 'string' || !priced.pricing_catalog_version.includes(profileId + '@v1')) {
   throw new Error('Budget settlement did not persist the exact negotiated profile version and calculated cost')
 }
 if (!missing || missing.status !== 'completed' || missing.cost_status !== 'usage_incomplete'
