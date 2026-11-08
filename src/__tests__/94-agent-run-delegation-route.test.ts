@@ -173,6 +173,24 @@ describe('delegation through the real run route and real tool broker', () => {
     expect(outbound).toHaveLength(0)
   })
 
+  test('the memory-suggestion tool is never lent to a child, even when memory and delegation are both on', async () => {
+    tables.ai_agent_settings[0].memory_enabled = true
+    script = [
+      { toolCalls: [{ name: 'delegate_task', args: { task: 'Remember something', tools: ['propose_memory'] } }] },
+      { text: 'parent continues' },
+    ]
+    const { token } = await signIn('owner')
+    const res = await run(token, { useMemory: true })
+    expect(res.status).toBe(200)
+    const data = (await res.json()).data
+    expect(data.toolPolicy.enabledTools).toContain('propose_memory')
+    // The parent has the tool, but the child never ran and nothing was stored.
+    expect(providerBodies).toHaveLength(2)
+    expect(JSON.stringify(providerBodies[1].messages)).toContain('refused')
+    expect(tables.agent_delegation_runs).toHaveLength(0)
+    expect(tables.agent_memories).toHaveLength(0)
+  })
+
   test('a failing read inside the child is data for the child and the parent, not a failed run', async () => {
     airtableStatus = 500
     script = [

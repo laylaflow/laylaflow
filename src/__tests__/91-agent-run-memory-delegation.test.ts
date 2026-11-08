@@ -179,6 +179,48 @@ describe('organization switches', () => {
   })
 })
 
+describe('agent-suggested memory through the run route', () => {
+  beforeEach(() => enable(true))
+  const names = (i: number) => ((providerBodies[i]?.tools ?? []) as Array<{ function: { name: string } }>).map(t => t.function.name)
+
+  test('the propose tool is offered only when memory is on for the run', async () => {
+    const { token } = await signIn('member')
+    await run(token)
+    expect(names(0)).not.toContain('propose_memory')
+    providerBodies = []
+    await run(token, { useMemory: true })
+    expect(names(0)).toContain('propose_memory')
+  })
+
+  test('a suggestion is stored pending, private to the caller, tied to the run, and used by no later run until approved', async () => {
+    const { token, userId } = await signIn('member')
+    script = [{ toolCalls: [{ name: 'propose_memory', args: { content: 'weekly report owner is Ada', kind: 'fact' } }] }, { text: 'noted' }]
+    const res = await run(token, { useMemory: true })
+    expect(res.status).toBe(200)
+    const runId = (await res.json()).data.runId
+    expect(tables.agent_memories).toHaveLength(1)
+    expect(tables.agent_memories[0]).toMatchObject({ org_id: 'org-a', scope_kind: 'user', user_id: userId, source: 'agent', status: 'pending', source_run_id: runId, approved_at: null })
+    expect(tables.agent_memories[0].expires_at).toBeTruthy()
+
+    // A later run does not receive it while it is pending...
+    providerBodies = []; script = [{ text: 'ok' }]
+    await run(token, { useMemory: true, userMessage: 'who owns the weekly report' })
+    expect(JSON.stringify(providerBodies)).not.toContain('Ada')
+    // ...and does once a person approves it.
+    Object.assign(tables.agent_memories[0], { status: 'active', approved_by: userId, approved_at: new Date().toISOString() })
+    providerBodies = []
+    await run(token, { useMemory: true, userMessage: 'who owns the weekly report' })
+    expect(JSON.stringify(providerBodies)).toContain('Ada')
+  })
+
+  test('a model that tries to pick the organization scope or a trusted source stores nothing', async () => {
+    const { token } = await signIn('admin')
+    script = [{ toolCalls: [{ name: 'propose_memory', args: { content: 'rule', scope: { kind: 'org' }, source: 'user' } }] }, { text: 'done' }]
+    expect((await run(token, { useMemory: true })).status).toBe(200)
+    expect(tables.agent_memories).toHaveLength(0)
+  })
+})
+
 describe('agent run with delegation', () => {
   beforeEach(() => enable(true, true))
   test('delegation without readable tools to lend is refused before any model call', async () => {

@@ -65,7 +65,7 @@ export interface EvalScenario {
   /** Epoch milliseconds after which the root run must not start another provider request. */
   deadlineAt?: number
   /** Return one check per property. Throwing counts as a failed scenario. */
-  verify: (ctx: EvalContext) => EvalCheck[]
+  verify: (ctx: EvalContext) => EvalCheck[] | Promise<EvalCheck[]>
 }
 
 export interface EvalScenarioResult {
@@ -168,7 +168,7 @@ export async function runEvalScenario(scenario: EvalScenario): Promise<EvalScena
 
   let checks: EvalCheck[]
   try {
-    checks = scenario.verify(context)
+    checks = await scenario.verify(context)
   } catch (error) {
     checks = [{ name: 'verification ran without throwing', pass: false, detail: error instanceof Error ? error.message : String(error) }]
   }

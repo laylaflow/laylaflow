@@ -14,6 +14,8 @@ import { normalizeAiModelId } from '@/services/ai-models'
 import { finalizeAiRunBudget, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
 import { AiModelPolicyUnavailableError, loadAiModelPolicy } from '@/services/ai-model-policy'
 import { AgentSettingsUnavailableError, loadAgentSettings } from '@/services/agent-settings'
+import { buildProposeMemoryTool } from '@/services/agent-memory-tool'
+import { SupabaseMemoryStore } from '@/services/agent-memory-supabase-store'
 import { RunExtensionError, buildRunDelegationTool, prepareRunMemory } from '@/services/agent-run-extensions'
 import { describeRouteRefusal, planModelRoute, runWithModelRoute, RouteExhaustedError, type RoutePlan } from '@/services/ai-routing'
 
@@ -180,6 +182,10 @@ const handlers = createHandlers({
         if (error instanceof RunExtensionError) return error.code === 'MEMORY_UNAVAILABLE' ? serviceUnavailable(error.message) : badRequest(error.message)
         return serverError('Unable to prepare agent memory')
       }
+    }
+    // With memory on, the agent may SUGGEST notes. Suggestions are pending until the person approves them.
+    if (body.useMemory === true) {
+      serverTools = [...serverTools, buildProposeMemoryTool({ orgId: ctx.orgId, userId: ctx.userId, role: ctx.role === 'owner' || ctx.role === 'admin' ? ctx.role : 'member', runId, deps: { store: new SupabaseMemoryStore() } })]
     }
     const effectiveSystemPrompt = `${String(systemPrompt || 'You are a helpful assistant.')}${memorySystemNote ? `\n\n${memorySystemNote}` : ''}`
 

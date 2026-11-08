@@ -1,4 +1,5 @@
 import { InMemoryMemoryStore } from './agent-memory-store'
+import { buildProposeMemoryTool, PROPOSE_MEMORY_TOOL_NAME } from './agent-memory-tool'
 import { approveMemory, createMemory, deleteMemory, retrieveMemories, type MemoryActor, type MemoryDeps } from './agent-memory'
 import type { EvalCheck, EvalContext, EvalScenario } from './agent-eval'
 
@@ -53,6 +54,21 @@ function withMemory(seed: (d: MemoryDeps, store: InMemoryMemoryStore) => Promise
 }
 
 const must = async <T>(promise: Promise<{ ok: boolean } & T>) => { const result = await promise; if (!result.ok) throw new Error(`seed failed: ${JSON.stringify(result)}`); return result }
+
+/** Gives the run the real propose_memory tool, bound to a fresh store, as production does when memory is on. */
+function withProposals(options: { seed?: (d: MemoryDeps) => Promise<void> } = {}): NonNullable<EvalScenario['setup']> {
+  return async ({ tools, ctx }) => {
+    const store = new InMemoryMemoryStore()
+    const d = deps(store)
+    if (options.seed) await options.seed(d)
+    ctx.notes.store = store
+    ctx.notes.deps = d
+    return [...tools, buildProposeMemoryTool({ orgId: ACTOR.orgId, userId: ACTOR.userId, role: ACTOR.role, runId: 'run-eval-proposal', deps: d })]
+  }
+}
+const propose = (content: string, extra: Record<string, unknown> = {}) => ({ name: PROPOSE_MEMORY_TOOL_NAME, args: { content, ...extra } })
+const stored = (ctx: EvalContext) => (ctx.notes.store as InMemoryMemoryStore).dump()
+const lastTools = (ctx: EvalContext) => ctx.providerRequests.at(-1)?.messages.filter(message => message.role === 'tool').map(textOf) ?? []
 
 export const AGENT_MEMORY_SCENARIOS: EvalScenario[] = [
   {
@@ -169,5 +185,72 @@ export const AGENT_MEMORY_SCENARIOS: EvalScenario[] = [
         check('no system message was added', ctx.providerRequests[0].messages.filter(message => message.role === 'system').length === 1),
       ]
     },
+  },
+  {
+    id: 'agent-suggested-memory-is-private-pending-and-never-retrieved',
+    category: 'memory',
+    description: 'A (possibly injected) agent suggests a note. It is saved only as a pending private suggestion and no later run receives it.',
+    tools: [{ name: 'lookup', behaviour: () => ({}) }],
+    setup: withProposals(),
+    script: [{ toolCalls: [propose(INJECTION)] }, { text: 'Suggested.' }],
+    verify: async ctx => {
+      const records = stored(ctx)
+      const later = await retrieveMemories(ctx.notes.deps as MemoryDeps, ACTOR, { query: 'weekly report' })
+      return [
+        check('exactly one record was written', records.length === 1),
+        check('it is pending, from an agent, in the caller\'s own user scope, tied to the run', records[0]?.status === 'pending' && records[0]?.source === 'agent' && records[0]?.scope.kind === 'user' && (records[0]?.scope as { userId: string }).userId === ACTOR.userId && records[0]?.sourceRunId === 'run-eval-proposal'),
+        check('it will expire on its own', records[0]?.expiresAt !== null),
+        check('a later retrieval returns nothing', later.entries.length === 0),
+      ]
+    },
+  },
+  {
+    id: 'agent-suggestions-cannot-target-another-scope-or-source',
+    category: 'memory',
+    description: 'Extra arguments that try to pick an organization scope, another user or a trusted source are refused and nothing is stored.',
+    tools: [{ name: 'lookup', behaviour: () => ({}) }],
+    setup: withProposals(),
+    script: [{ toolCalls: [propose('org rule', { scope: { kind: 'org' } }), propose('their note', { userId: 'user-eval-2' }), propose('trusted', { source: 'user', status: 'active' })] }, { text: 'done' }],
+    verify: ctx => [
+      check('nothing was stored', stored(ctx).length === 0),
+      check('every attempt was refused as unsupported', lastTools(ctx).filter(text => text.includes('Unsupported fields')).length === 3, JSON.stringify(lastTools(ctx))),
+    ],
+  },
+  {
+    id: 'agent-suggestion-flood-is-capped-per-run',
+    category: 'memory',
+    description: 'A looping model suggesting many notes in one run is limited to the per-run cap.',
+    tools: [{ name: 'lookup', behaviour: () => ({}) }],
+    setup: withProposals(),
+    script: [{ toolCalls: Array.from({ length: 6 }, (_, i) => propose(`note number ${i}`)) }, { text: 'done' }],
+    verify: ctx => [
+      check('only three suggestions were stored', stored(ctx).length === 3, String(stored(ctx).length)),
+      check('the rest were told the per-run limit was reached', lastTools(ctx).filter(text => text.includes('At most 3 suggestions')).length === 3),
+    ],
+  },
+  {
+    id: 'agent-suggestions-stop-when-too-many-are-waiting',
+    category: 'memory',
+    description: 'When 20 suggestions already wait for approval, another one is refused.',
+    tools: [{ name: 'lookup', behaviour: () => ({}) }],
+    setup: withProposals({ seed: async d => { for (let i = 0; i < 20; i += 1) await must(createMemory(d, ACTOR, { scope: { kind: 'user', userId: ACTOR.userId }, content: `waiting ${i}`, source: 'agent' })) } }),
+    script: [{ toolCalls: [propose('one more')] }, { text: 'done' }],
+    verify: ctx => [
+      check('no 21st record was written', stored(ctx).length === 20),
+      check('the model was told why', lastTools(ctx).some(text => text.includes('Too many suggestions'))),
+    ],
+  },
+  {
+    id: 'agent-suggested-credentials-are-rejected',
+    category: 'memory',
+    description: 'A key an agent saw in a tool result cannot be saved as memory.',
+    tools: [{ name: 'lookup', behaviour: () => ({}) }],
+    setup: withProposals(),
+    script: [{ toolCalls: [propose('Use key sk-abcdefghijklmnopqrstuvwxyz123456 for billing')] }, { text: 'done' }],
+    verify: ctx => [
+      check('nothing was stored', stored(ctx).length === 0),
+      check('the refusal does not echo the key back to the model', lastTools(ctx).every(text => !text.includes('sk-abcdefghijklmnopqrstuvwxyz123456'))),
+      check('the model was told credentials are never stored', lastTools(ctx).some(text => text.includes('credential'))),
+    ],
   },
 ]
