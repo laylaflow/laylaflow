@@ -414,3 +414,7 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Prevented global environment pricing scope from leaking into tenant credentials and Agent Playground BYOK requests. Conflicting provider and trusted dimensions make cost incomplete instead of choosing an arbitrary rate.
 - [ ] Validate trusted scope against actual provider account configuration/contracts and real invoices.
 - [ ] Execute disposable SQL/runtime tests and validate native imports against sanitized real provider exports. Tests are authored but not run in this environment.
+### 2026-11-08 — BYOK and custom connector settlement isolation
+- [x] Agent audit settlement now carries the BYOK environment-fallback prohibition all the way to finalizeAiRunBudget.
+- [x] Custom-connector AI metering uses only its own trusted credential scope and disables deployment-wide scope fallback.
+- [ ] Verify the updated paths with targeted runtime tests.
