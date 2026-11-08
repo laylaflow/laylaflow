@@ -165,9 +165,16 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - 17 scenarios in `src/services/agent-eval-mcp-scenarios.ts`, run by `src/__tests__/88-agent-mcp-evals.test.ts` (100% required). See `docs/PHASE_3_ADVANCED_AI.md` section 3.6 for what they cover and how they were mutation-checked.
 - **Bug fixed:** MCP text results were passed through `redactSensitive`, which only masks object keys, so a password or token inside a plain-text result reached the model. Results now go through `redactRemoteText` (JSON keys masked, labelled and provider-style credentials masked in text). The workflow `mcp_tool` node returns structured data to execution history and is not changed here.
 
+### Telling reviewers about waiting requests (client slice 14)
+
+- **Where reviewers see it:** owners and admins get a pending-count badge on the MCP Servers sidebar item (amber, "99+" when large, hidden at zero), and a "MCP tool requests waiting" card at the top of the Approvals inbox. Each row shows the tool, server, age, deadline and a "Proposed by AI agent" label where it applies. **Review** opens MCP Servers with that server already selected; the decision is still made there, where the exact arguments are shown. The card never shows arguments.
+- **How it updates:** the sidebar checks on load, when you change page and every 60 seconds, and at once after a decision on the MCP Servers page. A failed check keeps the last value and shows nothing. Members never see the badge or the card and their browser never calls the endpoint.
+- **Endpoint:** `GET /api/v1/mcp-servers/pending-requests`, owner/admin only, session only (not reachable with API tokens). Returns an exact count of pending, unexpired requests for the organization plus the newest 20, without arguments or requester identity.
+- **Limits:** in-app only. There is no email, push or webhook notification, so nobody is told while the app is closed; this was a deliberate choice because FlowPilot has no platform email provider yet. Polling means a new request can take up to a minute to appear. The endpoint's database query is checked by tests against its source text and was not run against a real Supabase.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - SSE transport and OAuth based client authorization.
-- Notifying reviewers of pending requests, and requiring a different reviewer than the person who started the agent run.
+- Email, push or chat notifications for reviewers (in-app only today), and requiring a different reviewer than the person who started the agent run.
 - Agent evals use fakes for the remote server and database; a recorded run against a real MCP server is not built.

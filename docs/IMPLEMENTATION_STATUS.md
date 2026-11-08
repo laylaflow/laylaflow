@@ -508,3 +508,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** 17 `mcp-tools` eval scenarios on the real MCP tool builder and agent loop; the eval harness now accepts an async `setup`. **Fixed:** MCP text results were not redacted (only object keys were), now scrubbed by `redactRemoteText`.
 - **Verification (local):** 13 deliberate weakenings of the builder, 12 caught by the evals and the 13th by a unit test; the new tests pass. Fakes stand in for the remote server and database, so this is not a test against a real MCP server or model. The 21 failing tests, type error, gate and OpenAPI failures on upstream `main` are unchanged and not from this work.
+
+### Job 17: Reviewer notifications for waiting MCP requests, slice 14 (2026-11-08)
+
+- **Added:** `GET /api/v1/mcp-servers/pending-requests` (owner/admin), sidebar badge on MCP Servers, Approvals inbox card with a Review link that opens the server. In-app only, no new database changes.
+- **Verification (local):** 5 new tests, 5 deliberate breakages of the endpoint caught, rendered-browser run with a mocked API (12 checks, owner and member). Not run against real Supabase or a real session; no email or push. CI is not running (GitHub billing).

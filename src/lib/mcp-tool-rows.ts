@@ -77,3 +77,37 @@ export function countAgentReadyTools(grants: readonly ToolGrant[]): number {
 
 /** Agents can use at most this many MCP servers per run (the API enforces the same limit). */
 export const AGENT_MCP_PICKER_MAX = 5
+
+export interface PendingMcpRequestItem {
+  id: string
+  serverId: string
+  serverName: string
+  toolName: string
+  proposedByAgent: boolean
+  createdAt: string
+  expiresAt: string
+}
+
+export interface PendingMcpRequests { count: number; items: PendingMcpRequestItem[] }
+
+/** Sidebar badge text for the waiting-request count: nothing at 0, capped so it never overflows. */
+export function pendingBadgeLabel(count: unknown): string | undefined {
+  if (typeof count !== 'number' || !Number.isFinite(count) || count < 1) return undefined
+  return count > 99 ? '99+' : String(Math.floor(count))
+}
+
+/** Defensive parse of the API reply: a malformed reply shows no badge instead of breaking the page. */
+export function parsePendingMcpRequests(data: unknown): PendingMcpRequests {
+  const raw = (data && typeof data === 'object' ? data : {}) as { count?: unknown; items?: unknown }
+  const items = (Array.isArray(raw.items) ? raw.items : []).flatMap((item): PendingMcpRequestItem[] => {
+    const row = item as Partial<PendingMcpRequestItem> | null
+    if (!row || typeof row.id !== 'string' || typeof row.serverId !== 'string' || typeof row.toolName !== 'string') return []
+    return [{
+      id: row.id, serverId: row.serverId, serverName: typeof row.serverName === 'string' ? row.serverName : 'MCP server',
+      toolName: row.toolName, proposedByAgent: row.proposedByAgent === true,
+      createdAt: typeof row.createdAt === 'string' ? row.createdAt : '', expiresAt: typeof row.expiresAt === 'string' ? row.expiresAt : '',
+    }]
+  })
+  const count = typeof raw.count === 'number' && Number.isFinite(raw.count) && raw.count >= 0 ? Math.floor(raw.count) : items.length
+  return { count, items }
+}

@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
+import { usePendingMcpRequests } from '@/lib/use-pending-mcp-requests'
 
 type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'
 type ApprovalActionPreview = { nodeId: string; type: string; label: string; operation?: string; method?: string; argumentsPreview?: string; argumentsTruncated?: boolean }
@@ -55,6 +56,8 @@ function relativeTime(value: string | null | undefined): string {
 
 export default function ApprovalInboxPage() {
   const user = useAppStore(s => s.user)
+  const navigate = useAppStore(s => s.navigate)
+  const pendingMcp = usePendingMcpRequests(user?.role === 'owner' || user?.role === 'admin')
   const [status, setStatus] = useState<'pending' | 'resolved'>('pending')
   const [approvals, setApprovals] = useState<Approval[]>([])
   const [loading, setLoading] = useState(true)
@@ -149,6 +152,27 @@ export default function ApprovalInboxPage() {
         <Card><CardContent className="flex items-center gap-3 p-4"><CheckCircle2 className="size-5 text-emerald-600" /><div><div className="text-sm font-semibold">Approval required</div><div className="text-xs text-slate-500">Side effects wait for a decision</div></div></CardContent></Card>
         <Card><CardContent className="flex items-center gap-3 p-4"><XCircle className="size-5 text-rose-600" /><div><div className="text-sm font-semibold">Rejection is terminal</div><div className="text-xs text-slate-500">Downstream nodes will not run</div></div></CardContent></Card>
       </div>
+
+      {pendingMcp.count > 0 && (
+        <Card className="border-amber-200 bg-amber-50/50" data-testid="mcp-pending-card">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base"><Clock3 className="size-4 text-amber-600" />MCP tool requests waiting ({pendingMcp.count})</CardTitle>
+            <CardDescription>These call external MCP servers and change data. Open the server to read the exact arguments before you decide.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {pendingMcp.items.map(item => (
+              <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-white p-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-sm font-medium">{item.toolName}</span>{item.proposedByAgent && <Badge variant="secondary" className="text-[10px]">Proposed by AI agent</Badge>}</div>
+                  <div className="text-xs text-slate-500">{item.serverName} · requested {relativeTime(item.createdAt)} · expires {relativeTime(item.expiresAt)}</div>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => navigate('mcp-servers', { serverId: item.serverId })}>Review</Button>
+              </div>
+            ))}
+            {pendingMcp.count > pendingMcp.items.length && <p className="text-xs text-slate-500">Showing the newest {pendingMcp.items.length}. Open MCP Servers to see the rest.</p>}
+          </CardContent>
+        </Card>
+      )}
 
       {error && <Alert variant="destructive"><AlertTriangle className="size-4" /><AlertTitle>Could not load approvals</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
 

@@ -10,6 +10,8 @@ import {
 import { motion, AnimatePresence } from 'framer-motion'
 import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
+import { pendingBadgeLabel } from '@/lib/mcp-tool-rows'
+import { usePendingMcpRequests } from '@/lib/use-pending-mcp-requests'
 import { ScrollArea } from '@/components/ui/scroll-area'
 
 interface NavItem {
@@ -62,8 +64,12 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
   const user = useAppStore(s => s.user)
   const stats = useAppStore(s => s.stats)
   const integrations = useAppStore(s => s.integrations)
+  const isReviewer = user?.role === 'owner' || user?.role === 'admin'
+  // Only the MCP Servers item asks, and only for people who can review. Re-checked when the page changes.
+  const pendingMcp = usePendingMcpRequests(item.page === 'mcp-servers' && isReviewer, currentPage)
   if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'mcp-servers' || item.page === 'ai-governance') && user?.role !== 'owner' && user?.role !== 'admin') return null
   const dynamicBadge = item.page === 'execution-history' ? (stats.totalExecutions || undefined) : item.page === 'integrations' ? (integrations.length || undefined) : item.badge
+  const pendingLabel = item.page === 'mcp-servers' ? pendingBadgeLabel(pendingMcp.count) : undefined
   const isActive = currentPage === item.page
   const Icon = item.icon
 
@@ -89,6 +95,11 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
       {!collapsed && (
         <>
           <span className="flex-1 text-left truncate">{item.label}</span>
+          {pendingLabel !== undefined && (
+            <Badge className="h-5 min-w-[20px] text-[10px] px-1.5 border-0 text-white bg-amber-500" title={`${pendingMcp.count} MCP tool request${pendingMcp.count === 1 ? '' : 's'} waiting for review`} aria-label={`${pendingMcp.count} MCP tool requests waiting for review`}>
+              {pendingLabel}
+            </Badge>
+          )}
           {dynamicBadge !== undefined && (
             <Badge className={cn('h-5 min-w-[20px] text-[10px] px-1.5 border-0 text-white', item.badgeColor)}>
               {dynamicBadge}

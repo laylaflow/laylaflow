@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Plug, Plus, RefreshCw, ShieldAlert, Trash2, Search, Check, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { MCP_PENDING_CHANGED_EVENT } from '@/lib/use-pending-mcp-requests'
 import { useAppStore } from '@/lib/store'
 import { api, ApiClientError } from '@/lib/api-client'
 import { mergeToolRows, previewArguments, suggestServerKey, type DiscoveredTool, type ToolGrant } from '@/lib/mcp-tool-rows'
@@ -31,6 +32,7 @@ const errorMessage = (error: unknown, fallback: string) =>
 export default function McpServersPage() {
   const user = useAppStore(s => s.user)
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
+  const requestedServerId = useAppStore(s => s.currentPageParams?.serverId)
   const [servers, setServers] = useState<McpServer[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -48,6 +50,8 @@ export default function McpServersPage() {
     finally { setLoading(false) }
   }, [])
   useEffect(() => { if (isAdmin) void loadServers() }, [isAdmin, loadServers])
+  // Arriving from the Approvals inbox or a notification: open that server once it has loaded.
+  useEffect(() => { if (requestedServerId && servers.some(s => s.id === requestedServerId)) setSelectedId(requestedServerId) }, [requestedServerId, servers])
 
   const selected = useMemo(() => servers.find(s => s.id === selectedId) ?? null, [servers, selectedId])
 
@@ -214,7 +218,7 @@ function ServerDetail({ server, busy, onToggle, onDelete }: { server: McpServer;
       if (decide.decision === 'approve') setResult(response.data); else toast.success('Request rejected')
       setDecide(null); await loadRequests()
     } catch (error) { toast.error(errorMessage(error, 'Could not record the decision')); await loadRequests(); setDecide(null) }
-    finally { setDeciding(false) }
+    finally { setDeciding(false); window.dispatchEvent(new Event(MCP_PENDING_CHANGED_EVENT)) }
   }
 
   const pending = requests.filter(r => r.status === 'pending')
