@@ -486,3 +486,15 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Carried the Agent Playground BYOK no-environment-fallback flag through durable agent audit finalization into the budget settlement call.
 - [x] Isolated custom-connector AI usage from deployment-wide pricing scope; its credential-specific scope is used when present.
 - [ ] Execute the targeted tests and verify these credential-source distinctions in the full local runtime.
+
+### 2026-11-08 — Local-only test execution infrastructure expansion
+
+- [x] Replaced the fragile inline test:db shell chain with scripts/test-disposable-db.mjs. It preflights Docker/Supabase CLI/psql, refuses to reset an already-running local stack, starts the dedicated flowpilot-ai-local Supabase stack, verifies its API URL is loopback-only, applies all migrations, runs the AI invoice classification and organization pricing-profile SQL tests plus the other SQL suites and lease-concurrency test, and stops the disposable stack.
+- [x] Added scripts/test-runtime-local.mjs to start disposable local Supabase and Redis, build the production app/worker with local-only configuration, use the loopback fake AI provider, bootstrap temporary owner/member accounts, run authenticated API runtime E2E, and clean up services.
+- [x] Added optional authenticated browser E2E to the same isolated runtime through test:runtime:browser:local.
+- [x] Added test:phase1:local to run SQL and authenticated API runtime suites sequentially.
+- [x] Documented prerequisites, commands, cleanup and the no-hosted-Supabase boundary in docs/LOCAL_TESTING.md.
+- [ ] Execute these new local runners on a machine with Docker, Supabase CLI, Bun, psql and project dependencies; scripts are committed but have not been executed in this editing environment.
+- [ ] Execute the browser variant with Playwright and Chromium installed.
+- [ ] Fix every runtime, SQL or browser failure revealed by those executions; do not mark tests passed based on authored scripts.
+- [ ] Continue the empirical provider export, invoice, contract and third-party billing validations listed above. These require actual sanitized source documents and are not replaced by synthetic fixtures.
