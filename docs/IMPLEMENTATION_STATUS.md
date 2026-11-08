@@ -550,3 +550,4 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Runtime E2E now exercises pricing-profile API/RPC selection and missing-scope fail-closed behavior, plus invoice API import and request-level reconciliation using a synthetic local provider request ID and signed-total check.
 - Added scripts/test-ai-budget-settlement-runtime.ts and wired it into authenticated E2E. It invokes the real budget reservation/finalization services against local Supabase and verifies profile-version cost persistence plus fail-closed missing-scope behavior.
 - Runtime E2E now exercises all four supported native invoice import paths with synthetic local exports, validates their supplied totals, and verifies aggregate lines are not falsely attributed to individual requests.
+- Added `test:phase1:browser:local` to run SQL, authenticated API runtime and browser E2E in one disposable local sequence.
