@@ -660,3 +660,10 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - [x] Worker execution record lookup failures are no longer mislabeled as missing executions; transient reads now take the queue retry path. Added `src/__tests__/76-worker-execution-read-recovery.test.ts`.
 - [ ] Execute worker database-read failure/retry tests locally.
+
+### Phase 1 — Workflow AI settlement recovery (2026-11-09)
+
+- Workflow AI provider results are no longer discarded when budget finalization fails after the provider has returned. The engine records a scoped error and continues to the durable node checkpoint, retaining the reservation for reconciliation rather than risking a repeated billable provider call.
+- Added source regression coverage in `src/__tests__/43-ai-governance-budget.test.ts`.
+- Commits: `d8da781`, `3ede14c`. Test execution and runtime recovery verification remain pending.
+
