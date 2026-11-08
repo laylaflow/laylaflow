@@ -462,7 +462,7 @@ Commits: `944dd25`, `4906756`, `359b764` plus documentation updates.
 
 | Phase | State | Remaining work before exit |
 |---|---|---|
-| 1 — Production foundation and core automation engine | In progress; blocking | Run disposable SQL/runtime/browser tests; finish the eight accounting validation items above; verify end-to-end trigger, queue, worker recovery, AI budget, idempotent side effects and multi-user behavior on local disposable infrastructure. |
+| 1 — Production foundation and core automation engine | In progress; blocking | Run disposable SQL/runtime/browser tests; finish SQL/runtime execution and the remaining empirical export, invoice, contract and third-party billing validations; trusted-scope plumbing is implemented but still needs real-account verification; verify end-to-end trigger, queue, worker recovery, AI budget, idempotent side effects and multi-user behavior on local disposable infrastructure. |
 | 2 — Advanced automation | Not started | Build and test advanced scheduling, reusable workflow composition, richer event triggers, data transformation and robust cross-workflow orchestration after Phase 1 passes. |
 | 3 — Advanced AI | Not started | Complete governed model routing, agent/tool permissions, memory/RAG quality controls, evaluations and AI observability after Phase 1 passes. |
 | 4 — Enterprise | Not started | Complete enterprise tenancy, SSO/SCIM, policy administration, audit/compliance exports, retention controls and enterprise operations after earlier phases are complete. |
@@ -482,3 +482,7 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [ ] Validate configured region/tier/rate type against real provider account settings, actual contracts and invoice lines.
 - [ ] Continue remaining Section 1 blockers: sanitized OpenAI/Anthropic exports, invoice subtotal reconciliation, taxes/credits/fees/Priority Tier commitments, third-party native billing validation.
 - Phase 1 remains blocking. Phases 2–5 remain not started; no phase transition is authorized until Phase 1 runtime/integration exit criteria pass.
+### 2026-11-08 — BYOK settlement and custom connector scope isolation
+- [x] Carried the Agent Playground BYOK no-environment-fallback flag through durable agent audit finalization into the budget settlement call.
+- [x] Isolated custom-connector AI usage from deployment-wide pricing scope; its credential-specific scope is used when present.
+- [ ] Execute the targeted tests and verify these credential-source distinctions in the full local runtime.
