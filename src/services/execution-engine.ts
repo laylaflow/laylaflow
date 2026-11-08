@@ -557,12 +557,22 @@ async function executeSubWorkflow(
   }
 
   const deadline = Date.now() + Math.min(timeoutMs, 300000)
+  let childStatusReadFailed = false
   while (Date.now() < deadline) {
     if (signal.aborted) {
       await cancelExecution(childId).catch(() => {})
       return { output: {}, error: { message: 'Execution cancelled', code: 'EXECUTION_CANCELLED', retryable: false }, durationMs: Date.now() - start }
     }
-    const { data: child } = await supabaseAdmin.from(TABLES.executions).select('status,context,error').eq('id', childId).maybeSingle()
+    const { data: child, error: childStatusError } = await supabaseAdmin.from(TABLES.executions).select('status,context,error').eq('id', childId).eq('project_id', parentProjectId).maybeSingle()
+    if (childStatusError) {
+      // A transient read failure is not evidence that the child is missing or
+      // stalled. Keep polling while time remains, but never cancel a child
+      // solely because its status could not be observed.
+      childStatusReadFailed = true
+      logger.warn({ parentExecutionId, childExecutionId: childId, error: childStatusError }, 'Could not read nested execution status; preserving child while retrying')
+      await new Promise(resolve => setTimeout(resolve, 500))
+      continue
+    }
     const status = String(child?.status || '')
     if (status === 'completed') {
       const childContext = child?.context && typeof child.context === 'object' ? child.context as Record<string, unknown> : {}
@@ -592,6 +602,16 @@ async function executeSubWorkflow(
       }
     }
     await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (childStatusReadFailed) {
+    // The child may still be running: do not cascade cancellation from an
+    // observation timeout. A recovered parent can reattach using the durable
+    // parentExecutionId/parentNodeId relationship.
+    return {
+      output: { childExecutionId: childId, status: 'unknown' },
+      error: { message: 'Sub Workflow status could not be confirmed before the deadline; the child was left running for safe reconciliation.', code: 'SUBWORKFLOW_STATUS_UNAVAILABLE', retryable: true },
+      durationMs: Date.now() - start,
+    }
   }
   await cancelExecution(childId).catch(() => {})
   return { output: { childExecutionId: childId }, error: { message: 'Sub Workflow timed out', code: 'SUBWORKFLOW_TIMEOUT', retryable: true }, durationMs: Date.now() - start }
