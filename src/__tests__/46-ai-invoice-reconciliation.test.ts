@@ -326,7 +326,7 @@ test('a requested regional or tier-specific rate cannot silently fall back to st
   const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
   expect(budget).toContain('Do not silently use standard pricing when a region/tier-specific rate was requested')
   expect(budget).toContain('requiresScopedPricingProfile')
-  expect(budget).toContain("!['standard','default'].includes(usage.pricingTier.toLowerCase())")
+  expect(budget).toContain("!['standard','default'].includes(pricingTier.toLowerCase())")
 })
 
 test('pricing profile API is owner/admin-only and inserts immutable scoped versions', () => {
