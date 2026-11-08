@@ -428,3 +428,4 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [ ] Execute bun run test:db, bun run test:runtime:local and bun run test:runtime:browser:local in a fully provisioned local environment; no execution result is claimed yet.
 - [x] Fixed replacement-worker process ownership during hard-restart E2E and made local runner log piping safe for asynchronously opened files.
 - [x] Extended runtime E2E beyond token settlement: it now exercises owner pricing-profile creation, exact effective-dated RPC selection, missing-scope rejection, invoice API import with an independently supplied export total, and exact request-ID reconciliation against a synthetic local provider call.
+- [x] Added runtime service-level budget settlement coverage: a reservation is finalized against the exact organization negotiated profile and persists profile version/cost; missing required scope preserves usage while refusing to invent a cost.
