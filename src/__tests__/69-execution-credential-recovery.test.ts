@@ -26,4 +26,15 @@ describe('workflow credential lookup recovery', () => {
     expect(resolver).toContain(".eq('id', String(credId))")
     expect(resolver).toContain(".eq('project_id', projectId)")
   })
+  test('execution creator lookup errors cannot silently erase ownership context', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    const start = engine.indexOf('async function executionCreatedBy')
+    const end = engine.indexOf('export function clearExecutionCredentialCache', start)
+    const resolver = engine.slice(start, end)
+    expect(resolver).toContain('error: Error')
+    expect(resolver).toContain('if (error)')
+    expect(resolver).toContain('Execution ownership context is temporarily unavailable')
+    expect(resolver.indexOf('if (error)')).toBeLessThan(resolver.indexOf('return data?.created_by'))
+  })
+
 })
