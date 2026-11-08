@@ -269,7 +269,7 @@ describe('provider invoice reconciliation', () => {
       'lineItem/LineItemType,lineItem/UnblendedCost,lineItem/CurrencyCode,lineItem/ProductCode,bill/BillingPeriodStartDate,bill/BillingPeriodEndDate',
       'Usage,0.25,USD,AmazonBedrock,2026-10-01,2026-11-01',
       'Usage,not-a-cost,USD,NotAmazonBedrock,2026-10-01,2026-11-01',
-    ].join('\\n')
+    ].join('\n')
     const mapped = mapAwsBedrockCostUsageReportCsv(csv, 'aws-exact-product-filter', '2026-10-01', '2026-11-01')
     expect(mapped.errors).toEqual([])
     expect(mapped.lines).toHaveLength(1)
