@@ -544,3 +544,9 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] If a parent is durably cancelled but child enumeration fails, `cancelExecution` now surfaces a retryable partial-completion error instead of returning success. The cancellation operation remains idempotent: a caller retry can re-read the already-cancelled parent and continue cancelling descendants.
 - [x] Added `src/__tests__/75-nested-cancellation-recovery.test.ts`.
 - Commit references: `551251f`, `0c8a5ab`. Runtime tests remain pending.
+
+### 2026-11-08 — Worker execution lookup error classification
+
+- [x] Worker startup handling now distinguishes a database read failure from a genuinely absent execution. Read failures are logged and returned as temporary errors for queue retry; only a successful empty read is reported as not found.
+- [x] Added `src/__tests__/76-worker-execution-read-recovery.test.ts`.
+- Commit references: `12e080e`, `df604b7`. Runtime tests remain pending.
