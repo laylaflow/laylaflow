@@ -294,12 +294,16 @@ export async function replayExecution(
   if (options?.confirmSideEffects !== true) {
     throw new Error('Explicit confirmation is required before replaying external side effects')
   }
-  const { data: origExec } = await safeSingle(
+  const { data: origExec, error: originalExecutionLookupError } = await safeSingle(
     supabaseAdmin
       .from(TABLES.executions)
       .select('id, workflow_id, project_id, trigger_data, workflow_definition, workflow_version')
       .eq('id', executionId),
   )
+  if (originalExecutionLookupError) {
+    logger.error({ executionId, error: originalExecutionLookupError }, 'Execution replay source lookup failed')
+    throw new Error('Execution replay source is temporarily unavailable')
+  }
 
   if (!origExec) throw new Error('Execution not found')
 
@@ -709,11 +713,18 @@ export async function runWorkflowExecution(
   // Resume from durable checkpoints after a worker restart. Successful and
   // skipped nodes are never executed again; their stored outputs are replayed
   // through the DAG so branch decisions and downstream readiness are rebuilt.
-  const { data: persistedExecution } = await supabaseAdmin
+  const { data: persistedExecution, error: persistedExecutionError } = await supabaseAdmin
     .from(TABLES.executions)
     .select('context')
     .eq('id', executionId)
     .maybeSingle()
+  // A failed checkpoint read must never look like an empty context: doing so
+  // would rebuild the workflow from its trigger and repeat already completed
+  // external side effects after a transient database outage.
+  if (persistedExecutionError) {
+    logger.error({ executionId, error: persistedExecutionError }, 'Execution checkpoint context lookup failed')
+    throw new Error('Execution checkpoint context is temporarily unavailable')
+  }
   // Keep the reserved nesting-depth marker at the execution-context root.
   // Child executions receive it in triggerData; without this promotion the
   // subworkflow executor would always read depth zero after every handoff.
