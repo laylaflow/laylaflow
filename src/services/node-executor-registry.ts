@@ -423,7 +423,7 @@ function providerRequestIds(data: Record<string, unknown>, response: Response): 
 
 const openaiCompletionExecutor: NodeExecutor = {
   type: 'openai_completion',
-  async execute({ node, context, signal, credentialVault }) {
+  async execute({ node, context, signal, credentialVault, orgId }) {
     const { model: modelValue = 'gpt-4o', prompt, maxTokens = 2048, temperature = 0.7 } = node.data as Record<string, unknown>
     const model = normalizeAiModelId('openai', String(modelValue))
     const resolvedPrompt = typeof prompt === 'string' ? prompt : JSON.stringify(prompt)
@@ -447,6 +447,17 @@ const openaiCompletionExecutor: NodeExecutor = {
         error: { message: 'OpenAI API key not configured. Attach an OpenAI credential to this node.', code: 'MISSING_API_KEY', retryable: false },
         durationMs: 0,
       }
+    }
+
+    const requestedBudgetTokens = Math.ceil(Buffer.byteLength(resolvedPrompt || '', 'utf8') / 3) + Number(maxTokens)
+    if (!orgId) return { output: {}, error: { message: 'AI workflow requests require organization budget context', code: 'AI_BUDGET_CONTEXT_REQUIRED', retryable: false }, durationMs: 0 }
+    if (!Number.isSafeInteger(Number(maxTokens)) || Number(maxTokens) < 1 || requestedBudgetTokens > 327680) return { output: {}, error: { message: 'AI request exceeds the metered request limit', code: 'AI_BUDGET_REQUEST_TOO_LARGE', retryable: false }, durationMs: 0 }
+    const budgetRunId = `workflow-openai:${crypto.randomUUID()}`
+    try {
+      const reservation = await reserveAiRunBudget(orgId, budgetRunId, requestedBudgetTokens, { operation: 'workflow_openai_completion', provider: 'openai', model })
+      if (!reservation.allowed) return { output: {}, error: { message: 'Organization daily AI token budget exceeded', code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
+    } catch {
+      return { output: {}, error: { message: 'AI usage budget is unavailable; provider request was blocked', code: 'AI_BUDGET_UNAVAILABLE', retryable: false }, durationMs: 0 }
     }
 
     const start = Date.now()
@@ -475,6 +486,9 @@ const openaiCompletionExecutor: NodeExecutor = {
       if (response.status >= 300 && response.status < 400) throw new Error('OpenAI redirects are not followed for authenticated requests')
       const data = await readBoundedJson(response)
       if (!response.ok) {
+        try { await finalizeAiRunBudget(orgId, budgetRunId, requestedBudgetTokens, 'failed') } catch {
+          return { output: {}, error: { message: 'AI usage finalization failed; reservation retained for reconciliation', code: 'AI_USAGE_FINALIZATION_FAILED', retryable: false }, durationMs: Date.now() - start }
+        }
         const error = data.error as Record<string, unknown> | undefined
         return {
           output: {},
@@ -488,14 +502,30 @@ const openaiCompletionExecutor: NodeExecutor = {
       }
       const choice = (data.choices as unknown[])?.[0] as Record<string, unknown> | undefined
       const message = choice?.message as Record<string, unknown> | undefined
+      const rawUsage = (data.usage as Record<string, unknown>) || {}
+      const usageReported = Number.isSafeInteger(rawUsage.prompt_tokens) && Number(rawUsage.prompt_tokens) >= 0 && Number.isSafeInteger(rawUsage.completion_tokens) && Number(rawUsage.completion_tokens) >= 0
+      const actualTokens = usageReported ? Number(rawUsage.prompt_tokens) + Number(rawUsage.completion_tokens) : requestedBudgetTokens
+      try {
+        await finalizeAiRunBudget(orgId, budgetRunId, actualTokens, 'completed', {
+          inputTokens: usageReported ? Number(rawUsage.prompt_tokens) : null,
+          outputTokens: usageReported ? Number(rawUsage.completion_tokens) : null,
+          usageReported,
+          providerRequestIds: providerRequestIds(data, response),
+        })
+      } catch {
+        return { output: {}, error: { message: 'AI usage finalization failed; reservation retained for reconciliation', code: 'AI_USAGE_FINALIZATION_FAILED', retryable: false }, durationMs: Date.now() - start }
+      }
       return {
-        output: { text: message?.content || '', provider: 'openai', allowServerPricingScopeFallback, trustedPricingRegion, trustedPricingTier, trustedPricingRateType, usage: { ...((data.usage as Record<string, unknown>) || {}), providerRequestIds: providerRequestIds(data, response) } },
+        output: { text: message?.content || '', provider: 'openai', allowServerPricingScopeFallback, trustedPricingRegion, trustedPricingTier, trustedPricingRateType, usage: { ...rawUsage, providerRequestIds: providerRequestIds(data, response), usageReported } },
         durationMs: Date.now() - start,
       }
-    } catch (err) {
+    } catch {
+      // The provider may have accepted the request before the transport failed.
+      // Keep the reservation for reconciliation rather than releasing budget
+      // and allowing an unmetered retry of a possibly billable request.
       return {
         output: {},
-        error: { message: err instanceof Error ? err.message : 'OpenAI request failed', retryable: true },
+        error: { message: 'OpenAI did not return a definitive response; usage reservation retained for reconciliation', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false },
         durationMs: Date.now() - start,
       }
     }
