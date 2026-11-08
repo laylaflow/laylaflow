@@ -598,6 +598,43 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error('AWS CUR 2.0 snake_case Data Exports import did not reconcile its exact export subtotal')
   }
 
+  // Native AWS CUR negative runtime coverage: malformed supplied usage
+  // boundaries must be rejected atomically, not silently replaced by the
+  // invoice billing period. Rejected invoice identities must persist no lines.
+  const awsCurRejectedIds = []
+  for (const [label, usageStart, usageEnd] of [
+    ['bad-start', '2026-10-99T00:00:00Z', '2026-10-02T01:00:00Z'],
+    ['bad-end', '2026-10-02T00:00:00Z', 'not-a-timestamp'],
+  ]) {
+    const invoiceId = 'phase1-aws-bedrock-cur-rejected-' + label + '-' + Date.now()
+    awsCurRejectedIds.push(invoiceId)
+    const rejected = await request('/api/v1/ai/governance/invoices', {
+      token: primary.token,
+      method: 'POST',
+      body: JSON.stringify({
+        format: 'aws_cur_csv',
+        invoiceId,
+        periodStart: '2026-10-01T00:00:00Z',
+        periodEnd: '2026-11-01T00:00:00Z',
+        csv: [
+          'lineItem/LineItemType,lineItem/UnblendedCost,lineItem/CurrencyCode,lineItem/ProductCode,bill/BillingPeriodStartDate,bill/BillingPeriodEndDate,lineItem/UsageStartDate,lineItem/UsageEndDate',
+          ['Usage','1.00','USD','AmazonBedrock','2026-10-01','2026-11-01',usageStart,usageEnd].join(','),
+        ].join(String.fromCharCode(10)),
+      }),
+    })
+    if (rejected?.success !== false) {
+      throw new Error('Malformed AWS CUR ' + label + ' was not rejected by the authenticated invoice API')
+    }
+  }
+  const { count: awsCurRejectedLineCount, error: awsCurRejectedLineError } = await localAdmin
+    .from('ai_provider_invoice_lines')
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', localOrgId)
+    .in('invoice_id', awsCurRejectedIds)
+  if (awsCurRejectedLineError || awsCurRejectedLineCount !== 0) {
+    throw new Error('Rejected malformed AWS CUR reports unexpectedly persisted invoice lines')
+  }
+
   // Exercise every direct completion/embedding API route with the same
   // instrumented loopback provider and inspect the shared budget ledger.
   const rag = await request('/api/v1/ai/rag/query', {
