@@ -73,8 +73,8 @@ if (existingStatus.code === 0 && /^API_URL=/m.test(existingStatus.stdout)) {
 let started = false
 let testFailure = null
 try {
-  await run('supabase', ['start'])
   started = true
+  await run('supabase', ['start'])
 
   const status = await capture('supabase', ['status', '-o', 'env'])
   const apiUrl = status.match(/^API_URL=(.+)$/m)?.[1]?.replace(/^["']|["']$/g, '')
