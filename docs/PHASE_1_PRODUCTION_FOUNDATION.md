@@ -519,3 +519,9 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Fixed worker error handling when heartbeat confirmation fails. The worker now aborts further node work but does not mark the execution terminally failed while lease ownership is uncertain; it releases its lease and leaves durable checkpoints for stale-running reconciliation. Ordinary execution errors still use the guarded terminal failure update.
 - [x] Added `src/__tests__/71-worker-uncertain-lease-recovery.test.ts` for the uncertainty branch and ordinary failure branch.
 - Commits: `5fee796`, `31125ff`. Tests remain authored but not executed; no hosted infrastructure was used.
+
+### 2026-11-08 — Sub-workflow lookup retry safety
+
+- [x] Distinguished transient database errors from a genuinely missing child workflow. Database errors now produce retryable `SUBWORKFLOW_LOOKUP_UNAVAILABLE`; only a successful lookup proving absence produces permanent `SUBWORKFLOW_NOT_FOUND`.
+- [x] Added `src/__tests__/72-subworkflow-lookup-recovery.test.ts`.
+- Commits: `ba8f514`, `29ccff5`. Runtime retry behavior remains unexecuted.
