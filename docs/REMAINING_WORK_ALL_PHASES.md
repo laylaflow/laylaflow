@@ -623,3 +623,11 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [ ] Add/verify operational reconciliation for reservations left pending after repeated finalization failures; execute the failure-injection test against disposable local PostgreSQL/Supabase.
 - Commit references: `d8da781`, `3ede14c`. Runtime verification remains pending.
 
+
+### 2026-11-09 — Engine interruption recovery
+
+- [x] Worker no longer converts a thrown execution-engine error into generic terminal failure before stale-lease reconciliation. This preserves ambiguous in-flight node records so recovery can fail closed rather than hiding a potentially completed provider side effect. Deterministic node failures remain committed through the engine's transactional failure RPC.
+- [x] Added regression source coverage in `src/__tests__/71-worker-uncertain-lease-recovery.test.ts`.
+- [ ] Execute failure-injection tests against disposable local PostgreSQL/Redis: provider success followed by checkpoint write failure must produce an explicit unknown outcome, never an automatic repeated side effect.
+- Commits: `b4d47e6`, `bafcc69`. Tests are authored, not executed.
+
