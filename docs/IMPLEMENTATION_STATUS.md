@@ -538,3 +538,11 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - **Tests added/updated:** Pricing-scope environment fallback, conflict rejection, credential UI/API validation, BYOK isolation, workflow cache accounting and RAG scope propagation.
 - **Not verified:** Bun tests and disposable PostgreSQL tests have not been run here; no real provider exports/contracts/invoices have been supplied. No hosted Supabase connection or remote migration occurred.
 - **Additional safety fix:** BYOK fallback policy now survives the agent audit layer and reaches durable cost settlement. Custom-connector AI metering disables global scope fallback and reads credential-scoped values only.
+
+### 2026-11-08 — Local verification infrastructure
+
+- Added scripts/test-disposable-db.mjs and changed test:db to start a dedicated disposable local Supabase stack, verify loopback-only addressing, reset/apply migrations, run both AI accounting SQL tests and the remaining SQL suite, then stop the stack.
+- Added scripts/test-runtime-local.mjs for disposable Supabase + Redis, production build, loopback fake AI provider, authenticated owner/member runtime E2E and cleanup.
+- Added test:runtime:browser:local for authenticated browser E2E and test:phase1:local for sequential SQL + API runtime verification.
+- Added docs/LOCAL_TESTING.md. These runners do not connect to hosted Supabase or external paid AI providers.
+- Not executed in this environment: Docker/Supabase CLI/Bun/psql are unavailable here. Authored runner code is not evidence of a passing test.
