@@ -10,16 +10,12 @@ const runId = randomBytes(6).toString('hex')
 const redisName = 'flowpilot-local-e2e-' + runId
 const logDir = join(tmpdir(), 'flowpilot-local-e2e-' + runId)
 const workerPidFile = join(logDir, 'worker.pid')
-mkdirSync(logDir, { recursive: true })
 
 const logs = {
   app: join(logDir, 'app.log'),
   worker: join(logDir, 'worker.log'),
 }
-const streams = {
-  app: createWriteStream(logs.app),
-  worker: createWriteStream(logs.worker),
-}
+let streams = null
 
 function parseEnv(output) {
   const values = {}
@@ -137,6 +133,12 @@ if (existingStatus.code === 0 && /^API_URL=/m.test(existingStatus.stdout)) {
 await run('bun', ['run', 'test:ai-invoice-reconciliation'])
 await run('node', ['--test', 'scripts/monitor-health.test.mjs'])
 
+mkdirSync(logDir, { recursive: true })
+streams = {
+  app: createWriteStream(logs.app),
+  worker: createWriteStream(logs.worker),
+}
+
 let supabaseStarted = false
 let redisStarted = false
 let app = null
@@ -237,7 +239,7 @@ try {
     try { await run('supabase', ['stop', '--no-backup']) }
     catch (error) { console.error('Supabase cleanup error:', error.message) }
   }
-  for (const stream of Object.values(streams)) stream.end()
+  for (const stream of Object.values(streams || {})) stream.end()
 }
 
 if (failure) {
