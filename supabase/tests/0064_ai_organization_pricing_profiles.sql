@@ -12,7 +12,7 @@ begin
     effective_from,effective_to,rates
   ) values
     (v_org,'enterprise','v1','gemini','gemini-2.5-flash',null,null,null,
-     '2026-01-01T00:00:00Z','2027-01-01T00:00:00Z','{"inputUsdPerMillion":0.10,"outputUsdPerMillion":0.40}'::jsonb),
+     '2026-01-01T00:00:00Z','2026-07-01T00:00:00Z','{"inputUsdPerMillion":0.10,"outputUsdPerMillion":0.40}'::jsonb),
     (v_org,'enterprise','v2','gemini','gemini-2.5-flash',null,null,null,
      '2026-07-01T00:00:00Z','2027-01-01T00:00:00Z','{"inputUsdPerMillion":0.08,"outputUsdPerMillion":0.32}'::jsonb),
     (v_org,'openai-default','v1','openai','gpt-4o-mini',null,null,null,
@@ -49,6 +49,21 @@ begin
     v_rejected := true;
   end;
   if not v_rejected then raise exception 'duplicate effective start time was accepted'; end if;
+
+  -- A different start time is not enough: overlapping intervals for the same
+  -- exact provider/model/region/tier/rate-type scope must also be rejected.
+  v_rejected := false;
+  begin
+    insert into public.ai_pricing_profiles(
+      org_id,profile_id,profile_version,provider,model,region,tier,rate_type,
+      effective_from,effective_to,rates
+    ) values(v_org,'overlap','v1','openai','gpt-4o-mini','us-east-1','batch','negotiated',
+      '2026-06-01T00:00:00Z','2026-09-01T00:00:00Z','{"inputUsdPerMillion":0.04,"outputUsdPerMillion":0.18}'::jsonb);
+  exception when others then
+    if sqlerrm not like '%effective periods overlap%' then raise; end if;
+    v_rejected := true;
+  end;
+  if not v_rejected then raise exception 'overlapping pricing period was accepted'; end if;
 
   v_rejected := false;
   begin
