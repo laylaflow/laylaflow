@@ -890,7 +890,7 @@ const aiAgentExecutor: NodeExecutor = {
         const content = data.content as Array<Record<string, unknown>>
         responseText = (content || []).map((c: Record<string, unknown>) => c.text || '').join('')
         const u = data.usage as Record<string, unknown>
-        const pricing = extractAiUsageDetails({ provider, ...data, usage: u })
+        const pricing = extractAiUsageDetails({ ...data, provider, usage: u })
         const inputTokens = pricing.inputTokens ?? 0
         const outputTokens = pricing.outputTokens ?? 0
         const anthropicTotal = BigInt(inputTokens) + BigInt(outputTokens) +
@@ -920,7 +920,7 @@ const aiAgentExecutor: NodeExecutor = {
         responseText = String(msg?.content || '')
         toolCalls = msg?.tool_calls as unknown[] | undefined
         const u = data.usage as Record<string, unknown>
-        const pricing = extractAiUsageDetails({ provider, ...data, usage: u })
+        const pricing = extractAiUsageDetails({ ...data, provider, usage: u })
         const inputTokens = pricing.inputTokens ?? 0
         const outputTokens = pricing.outputTokens ?? 0
         usage = {
