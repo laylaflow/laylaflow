@@ -76,6 +76,12 @@ Then run:
 bun run test:runtime:browser:local
 ~~~
 
+For one command that runs SQL, runtime and browser verification sequentially:
+
+~~~sh
+bun run test:phase1:browser:local
+~~~
+
 This runs the API runtime suite first and the browser suite before the local services are torn down. The standard test:runtime:local command does not claim browser E2E coverage.
 
 ## Important boundaries
