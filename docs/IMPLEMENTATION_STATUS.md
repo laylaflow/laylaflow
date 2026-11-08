@@ -492,7 +492,7 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - [x] Eliminated duplicate Supabase migration versions 0059 and 0060. MCP schema migrations now use versions 0064, 0065 and 0066 in dependency order.
 - [x] Added `scripts/check-migration-versions.mjs`; `test:db` runs the guard before `supabase db reset --local`.
-- [x] Verified the current repository migration tree contains 65 migration files with unique numeric version prefixes.
+- [x] Verified the current repository migration tree contains 70 migration files with unique numeric version prefixes.
 - [ ] Disposable SQL tests are still not executed. This environment lacks Bun, Supabase CLI, Docker and psql.
 - [ ] Native provider import and pricing-profile/budget-settlement runtime tests remain unexecuted.
 - [ ] Real sanitized OpenAI/Anthropic exports, actual invoices, negotiated contracts and third-party billing samples remain outstanding inputs for empirical reconciliation.
