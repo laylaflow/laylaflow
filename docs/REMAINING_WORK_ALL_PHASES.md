@@ -572,3 +572,9 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Fixed a worker recovery blocker: a rejected startup promise is now cleared after failure, so temporary Redis/queue startup errors do not permanently prevent worker startup retries.
 - Added regression coverage in `src/__tests__/68-execution-worker-startup-retry.test.ts`.
 - Commits: `55df739`, `7c10f2c`. Runtime tests remain pending.
+
+### Phase 1 implementation update — credential lookup failure handling (2026-11-08)
+
+- Fixed credential resolution swallowing the `safeSingle` database error. Temporary database failures now fail the node attempt explicitly for worker recovery; absent or undecryptable credentials remain fail-closed.
+- Added `src/__tests__/69-execution-credential-recovery.test.ts`.
+- Commits: `5556ce1`, `c31cd02`. Runtime verification remains pending.
