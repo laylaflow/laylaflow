@@ -550,3 +550,11 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Worker startup handling now distinguishes a database read failure from a genuinely absent execution. Read failures are logged and returned as temporary errors for queue retry; only a successful empty read is reported as not found.
 - [x] Added `src/__tests__/76-worker-execution-read-recovery.test.ts`.
 - Commit references: `12e080e`, `df604b7`. Runtime tests remain pending.
+
+### 2026-11-09 — Workflow AI usage-ledger recovery
+
+- [x] Fixed a duplicate-side-effect hazard in workflow AI settlement: if the provider returns but the AI usage-ledger finalization RPC fails, the engine now logs the scoped failure and preserves the returned node outcome for its durable checkpoint. The existing reservation remains available for reconciliation; the workflow no longer throws away a successful provider result before checkpointing it.
+- [x] Added source regression coverage in `src/__tests__/43-ai-governance-budget.test.ts` to assert that ledger-finalization failure is caught and the node-success checkpoint remains downstream.
+- Commit: `d8da781d49ff0a35f8df3c1e54d5b564caf7f3cf`; test commit: `3ede14c6f445c5ed71ad4376904a69c47bfa0f32`.
+- The test is authored but has not been executed. Runtime verification and a reconciliation mechanism for reservations left pending by persistent ledger failures remain required.
+
