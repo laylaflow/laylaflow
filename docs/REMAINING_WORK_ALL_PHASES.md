@@ -448,7 +448,7 @@ Commits: `944dd25`, `4906756`, `359b764` plus documentation updates.
 
 - [x] Corrected duplicate Supabase migration version prefixes. The MCP migrations formerly sharing versions 0059, 0060 and 0061 are now ordered as 0064, 0065 and 0066, after the existing AI governance migrations. The two duplicate prefixes (0059 and 0060) are eliminated.
 - [x] Added `scripts/check-migration-versions.mjs` and made `test:db` run it before the local Supabase reset. This catches invalid migration filenames and duplicate numeric versions before the database test command starts.
-- [x] Rechecked the repository migration tree after the rename: 65 migration files and no duplicate numeric version prefixes.
+- [x] Rechecked the repository migration tree after the rename: 70 migration files and no duplicate numeric version prefixes.
 - [ ] Execute `bun run test:db` on a machine with Bun, Docker and Supabase CLI; this execution environment has none of those tools and no PostgreSQL client, so neither SQL test has been run here.
 - [ ] Execute runtime tests for native imports, effective pricing-profile selection, and shared budget settlement after the disposable database reset.
 - [ ] Validate OpenAI Cost CSV and all-page Organization Costs API JSON using sanitized real exports; validate both flattened and legacy bucketed Anthropic Analytics Cost JSON using sanitized real exports.
