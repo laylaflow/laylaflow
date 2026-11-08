@@ -65,13 +65,20 @@ async function resolveNodeCredential(
   }
 
   // Fetch and decrypt credential
-  const { data: credential } = await safeSingle(
+  const { data: credential, error: credentialLookupError } = await safeSingle(
     supabaseAdmin
       .from(TABLES.credentials)
       .select('id, encrypted_data, project_id, integration_id, auth_type')
       .eq('id', String(credId))
       .eq('project_id', projectId),
   )
+  // A database outage is not equivalent to a credential that does not exist.
+  // Fail the node attempt so the worker can recover/retry instead of reporting
+  // a permanent MISSING_CREDENTIALS configuration error.
+  if (credentialLookupError) {
+    logger.error({ executionId, projectId, credentialId: String(credId), error: credentialLookupError }, 'Workflow credential lookup failed')
+    throw new Error('Workflow credential lookup is temporarily unavailable')
+  }
 
   if (!credential || !(credential as Record<string, unknown>).encrypted_data) {
     return undefined
