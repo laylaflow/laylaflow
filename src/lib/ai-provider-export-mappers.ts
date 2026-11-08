@@ -116,6 +116,99 @@ export function mapAnthropicCostReportRows(rows: JsonRecord[], invoiceId: string
 }
 
 
+function awsCurAmountMicrousd(value: unknown): number | null {
+ if ((typeof value !== 'string' && typeof value !== 'number')) return null
+ const match = /^(-?)(0|[1-9]\\d*)(?:\\.(\\d{1,12}))?$/.exec(String(value).trim())
+ if (!match) return null
+ const whole = BigInt(match[2])
+ if (whole > 1_000_000_000n) return null
+ const fraction = match[3] ?? ''
+ const denominator = 10n ** BigInt(fraction.length)
+ const numerator = (whole * denominator + BigInt(fraction || '0')) * 1_000_000n
+ const scaled = numerator / denominator
+ const remainder = numerator % denominator
+ const rounded = scaled + (remainder * 2n >= denominator ? 1n : 0n)
+ const signed = match[1] === '-' ? -rounded : rounded
+ return signed <= BigInt(Number.MAX_SAFE_INTEGER) && signed >= BigInt(Number.MIN_SAFE_INTEGER) ? Number(signed) : null
+}
+
+/** Maps AWS Cost and Usage Report CSV rows for Amazon Bedrock only.
+ * Uses lineItem/UnblendedCost as the invoice charge basis; no request IDs are
+ * synthesized. Other AWS services are deliberately excluded from this AI ledger.
+ */
+export function mapAwsBedrockCostUsageReportCsv(csv: string, invoiceId: string, periodStart: string, periodEnd: string): ProviderExportMappingResult {
+ if (typeof csv !== 'string' || csv.length > 2_000_000) return { lines: [], errors: ['AWS CUR CSV is empty or exceeds 2 MB'] }
+ const start = iso(periodStart), end = iso(periodEnd)
+ if (!invoiceId.trim() || !start || !end || end <= start) return { lines: [], errors: ['A valid invoice ID and service period are required'] }
+ const parsed = csvRows(csv.replace(/^\\uFEFF/, ''))
+ if (parsed.error) return { lines: [], errors: [parsed.error] }
+ if (parsed.rows.length < 2 || parsed.rows.length > 5001) return { lines: [], errors: ['AWS CUR CSV must contain headers and 1–5000 data rows'] }
+ const headers = parsed.rows[0].map(value => value.trim())
+ if (new Set(headers).size !== headers.length) return { lines: [], errors: ['AWS CUR CSV has duplicate headers'] }
+ const required = ['lineItem/LineItemType', 'lineItem/UnblendedCost', 'lineItem/CurrencyCode', 'lineItem/ProductCode', 'bill/BillingPeriodStartDate', 'bill/BillingPeriodEndDate']
+ const missing = required.filter(header => !headers.includes(header))
+ if (missing.length) return { lines: [], errors: ['AWS CUR CSV is missing required columns: ' + missing.join(', ')] }
+ if (parsed.rows.slice(1).some(row => row.length !== headers.length)) return { lines: [], errors: ['AWS CUR CSV rows have inconsistent column counts'] }
+ const records = parsed.rows.slice(1).map(cells => Object.fromEntries(headers.map((header, index) => [header, cells[index]])))
+ const lines: AiInvoiceLine[] = []
+ const errors: string[] = []
+ for (const [index, row] of records.entries()) {
+  const product = String(row['lineItem/ProductCode'] ?? '').trim()
+  if (!/bedrock/i.test(product)) continue
+  const amount = awsCurAmountMicrousd(row['lineItem/UnblendedCost'])
+  const currency = String(row['lineItem/CurrencyCode'] ?? '').trim().toUpperCase()
+  const billingStart = iso(row['bill/BillingPeriodStartDate'])
+  const billingEnd = iso(row['bill/BillingPeriodEndDate'])
+  const bucketStart = iso(row['lineItem/UsageStartDate']) ?? billingStart
+  const bucketEnd = iso(row['lineItem/UsageEndDate']) ?? billingEnd
+  if (currency !== 'USD' || amount === null || !billingStart || !billingEnd || billingEnd <= billingStart
+    || !bucketStart || !bucketEnd || bucketEnd <= bucketStart || bucketStart < start || bucketEnd > end
+    || billingStart < start || billingEnd > end) {
+   errors.push(`Row ${index + 2}: invalid USD Bedrock charge or out-of-period billing bucket`)
+   continue
+  }
+  const itemType = String(row['lineItem/LineItemType'] ?? '').trim()
+  const category: AiInvoiceLine['billing_category'] =
+   itemType === 'Tax' ? 'tax'
+    : itemType === 'Credit' ? 'credit'
+    : itemType === 'Refund' ? 'refund'
+    : ['Fee', 'RIFee', 'SavingsPlanRecurringFee', 'SavingsPlanUpfrontFee'].includes(itemType) ? 'fee'
+    : ['Discount', 'EdpDiscount', 'BundledDiscount', 'PrivateRateDiscount'].includes(itemType) ? 'discount'
+    : itemType === 'SavingsPlanNegation' ? 'adjustment'
+    : 'usage'
+  const dimensions = safeDimensions({
+   line_item_type: itemType,
+   product_code: product,
+   usage_type: row['lineItem/UsageType'] ?? null,
+   operation: row['lineItem/Operation'] ?? null,
+   usage_account_id: row['lineItem/UsageAccountId'] ?? null,
+   payer_account_id: row['bill/PayerAccountId'] ?? null,
+   region: row['product/region'] ?? row['product/regionCode'] ?? null,
+   availability_zone: row['lineItem/AvailabilityZone'] ?? null,
+   resource_id: row['lineItem/ResourceId'] ?? null,
+   reservation_arn: row['reservation/ReservationARN'] ?? null,
+   savings_plan_arn: row['savingsPlan/SavingsPlanARN'] ?? null,
+   pricing_term: row['pricing/term'] ?? null,
+   usage_start: bucketStart,
+   usage_end: bucketEnd,
+  })
+  const sourceLineId = String(row['identity/LineItemId'] ?? '').trim()
+  const id = sourceLineId && /^[A-Za-z0-9_.:-]{1,160}$/.test(sourceLineId)
+   ? sourceLineId
+   : stableId('aws_bedrock_cur', index, dimensions)
+  lines.push(line({
+   provider: 'aws_bedrock', invoiceId, id, start: bucketStart, end: bucketEnd, amount,
+   usageType: String(row['lineItem/UsageType'] ?? itemType).slice(0, 200),
+   region: typeof dimensions.region === 'string' ? dimensions.region : null,
+   description: String(row['lineItem/LineItemDescription'] ?? itemType).slice(0, 300),
+   dimensions, category,
+  }))
+ }
+ if (errors.length) return { lines: [], errors }
+ if (!lines.length) return { lines: [], errors: ['AWS CUR CSV contains no Amazon Bedrock charge rows'] }
+ return { lines, errors: [] }
+}
+
 export interface ProviderExportTotalCheck { lineTotalMicrousd: string; expectedTotalMicrousd: string; differenceMicrousd: string; matches: boolean }
 /** Compare normalized provider line totals to an independently observed invoice/export total. */
 export function validateProviderExportTotal(lines: AiInvoiceLine[], expectedTotalUsd: string | number): ProviderExportTotalCheck | null {
