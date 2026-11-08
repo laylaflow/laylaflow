@@ -537,3 +537,4 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - **Safety:** Environment pricing scope is not applied to tenant-owned credentials or Agent Playground BYOK requests. Credential-level metadata is scoped to that credential. Conflicting provider and trusted scope values fail closed.
 - **Tests added/updated:** Pricing-scope environment fallback, conflict rejection, credential UI/API validation, BYOK isolation, workflow cache accounting and RAG scope propagation.
 - **Not verified:** Bun tests and disposable PostgreSQL tests have not been run here; no real provider exports/contracts/invoices have been supplied. No hosted Supabase connection or remote migration occurred.
+- **Additional safety fix:** BYOK fallback policy now survives the agent audit layer and reaches durable cost settlement. Custom-connector AI metering disables global scope fallback and reads credential-scoped values only.
