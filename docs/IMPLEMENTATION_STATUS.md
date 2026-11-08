@@ -667,3 +667,10 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added source regression coverage in `src/__tests__/43-ai-governance-budget.test.ts`.
 - Commits: `d8da781`, `3ede14c`. Test execution and runtime recovery verification remain pending.
 
+
+### Phase 1 — Engine interruption recovery (2026-11-09)
+
+- Worker catch handling now preserves running execution state after an engine exception instead of writing a generic terminal failure. This keeps an in-flight node visible to stale-lease reconciliation when a provider may have completed before its success checkpoint was committed. Deterministic node failures remain persisted transactionally by the engine.
+- Added regression coverage in `src/__tests__/71-worker-uncertain-lease-recovery.test.ts`.
+- Commits: `b4d47e6`, `bafcc69`. Runtime crash/recovery verification remains pending.
+
