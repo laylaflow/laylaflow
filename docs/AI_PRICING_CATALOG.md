@@ -203,3 +203,13 @@ The budget reservation ledger now has separate durable fields for 30-minute and 
 - OpenAI CSV/Costs API and both Anthropic Analytics Cost JSON formats still require sanitized real account exports. Full invoice reconciliation additionally needs credits, refunds, taxes, fees and separately billed Priority Tier commitments.
 - Third-party billing requires real native exports to verify product/SKU dimensions, markups, signed adjustments and no-double-count treatment.
 - The local database test command now checks migration version uniqueness before reset. SQL/runtime tests remain unexecuted in this environment because Bun, Supabase CLI, Docker and psql are unavailable. No hosted Supabase project was connected.
+
+## Trusted billing scope configuration — 2026-11-08
+
+- [x] Provider response dimensions are checked for malformed values and conflicting aliases. A conflict prevents cost attribution rather than selecting one arbitrary value.
+- [x] Server-managed OpenAI paths can use FLOWPILOT_AI_OPENAI_PRICING_REGION, FLOWPILOT_AI_OPENAI_PRICING_TIER and FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE; matching Anthropic and Gemini environment names are documented for server-managed keys.
+- [x] Tenant-owned OpenAI, Anthropic and Gemini API-key credentials can store optional trustedPricingRegion, trustedPricingTier and trustedPricingRateType in their encrypted credential payload. Owners/admins configure these in Settings → Credentials.
+- [x] Workflow AI Agent, OpenAI completion, RAG, and metered integration paths distinguish platform-managed keys from tenant credentials and caller-supplied BYOK keys. Deployment environment dimensions are not applied to tenant credentials or BYOK requests.
+- [x] Provider-reported dimensions that disagree with trusted credential/deployment metadata fail closed; usage remains reserved and cost is marked incomplete instead of applying a potentially wrong price.
+- [ ] Validate these values against actual provider account settings, regional processing configuration, negotiated contracts and invoice lines. Configuration support does not prove the configured value is correct.
+- [ ] Run the relevant workflow, RAG, integration and agent settlement tests on disposable Supabase/PostgreSQL with real provider fixtures.
