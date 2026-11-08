@@ -77,7 +77,11 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
     .eq('id', executionId)
     .single()
 
-  if (executionError || !execution) {
+  if (executionError) {
+    logger.error({ executionId, error: executionError }, 'Execution record lookup failed before worker claim')
+    throw new Error('Execution record lookup is temporarily unavailable')
+  }
+  if (!execution) {
     throw new Error(`Execution ${executionId} not found`)
   }
 
