@@ -578,3 +578,4 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Fixed credential resolution swallowing the `safeSingle` database error. Temporary database failures now fail the node attempt explicitly for worker recovery; absent or undecryptable credentials remain fail-closed.
 - Added `src/__tests__/69-execution-credential-recovery.test.ts`.
 - Commits: `5556ce1`, `c31cd02`. Runtime verification remains pending.
+- Follow-up hardening: creator/ownership lookup for executions now fails explicitly on database errors instead of silently returning `null`; added to `src/__tests__/69-execution-credential-recovery.test.ts`. Commits: `db654e2`, `13410be`, `2f84b19`.
