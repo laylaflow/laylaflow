@@ -264,7 +264,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     const csv = [
       'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd,request_id,billing_category,description',
       `local,${invoiceId},request-line-1,${start},${end},USD,0.000015,${requestId},usage,Instrumented local provider invoice fixture`,
-    ].join('\\n')
+    ].join('\n')
     const imported = await request('/api/v1/ai/governance/invoices', {
       token: primary.token,
       method: 'POST',
