@@ -401,6 +401,81 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
       },
     }, 'anthropic', legacyPeriodStart, legacyPeriodEnd, 'Anthropic legacy bucketed Cost JSON')
 
+    const expectRejectedNativeImport = async (body, label, expectedMessage) => {
+      const rejected = await request('/api/v1/ai/governance/invoices', {
+        token: primary.token,
+        method: 'POST',
+        expectedStatus: 400,
+        body: JSON.stringify(body),
+      })
+      if (rejected?.success !== false || !String(rejected?.error?.message || rejected?.message || '').toLowerCase().includes(expectedMessage.toLowerCase())) {
+        throw new Error(label + ' was not rejected with the expected fail-closed validation')
+      }
+    }
+
+    // Incomplete provider pages and provisional Anthropic snapshots must never
+    // become durable invoice lines, even if the first page has plausible costs.
+    const rejectedPeriodStart = new Date(Date.now() - 10 * 24 * 60 * 60_000).toISOString()
+    const rejectedPeriodEnd = new Date(Date.now() - 9 * 24 * 60 * 60_000).toISOString()
+    const freshSnapshot = new Date().toISOString()
+    const plausibleAnthropicRow = {
+      starting_at: rejectedPeriodStart,
+      ending_at: rejectedPeriodEnd,
+      group: anthropicGroup,
+      cost: anthropicCost,
+    }
+    await expectRejectedNativeImport({
+      format: 'openai_cost_json',
+      invoiceId: 'phase1-openai-incomplete-page-' + Date.now(),
+      periodStart: rejectedPeriodStart,
+      periodEnd: rejectedPeriodEnd,
+      report: {
+        has_more: true,
+        data: [{
+          start_time: Math.floor(Date.parse(rejectedPeriodStart) / 1000),
+          end_time: Math.floor(Date.parse(rejectedPeriodEnd) / 1000),
+          results: [{ amount: { value: '0.000015', currency: 'usd' }, line_item: 'incomplete page fixture' }],
+        }],
+      },
+    }, 'OpenAI paginated Costs API report', 'paginated')
+
+    await expectRejectedNativeImport({
+      format: 'anthropic_cost_json',
+      invoiceId: 'phase1-anthropic-incomplete-page-' + Date.now(),
+      periodStart: rejectedPeriodStart,
+      periodEnd: rejectedPeriodEnd,
+      dataRefreshedAt: freshSnapshot,
+      report: {
+        has_more: true,
+        data: [{ starting_at: rejectedPeriodStart, ending_at: rejectedPeriodEnd, results: [plausibleAnthropicRow] }],
+      },
+    }, 'Anthropic paginated Analytics Cost report', 'paginated')
+
+    await expectRejectedNativeImport({
+      format: 'anthropic_cost_json',
+      invoiceId: 'phase1-anthropic-stale-snapshot-' + Date.now(),
+      periodStart: rejectedPeriodStart,
+      periodEnd: rejectedPeriodEnd,
+      dataRefreshedAt: new Date(Date.now() - 25 * 60 * 60_000).toISOString(),
+      rows: [plausibleAnthropicRow],
+    }, 'Stale Anthropic Analytics Cost snapshot', 'no older than 24 hours')
+
+    const provisionalEnd = new Date(Date.now() - 2 * 24 * 60 * 60_000).toISOString()
+    const provisionalStart = new Date(Date.parse(provisionalEnd) - 24 * 60 * 60_000).toISOString()
+    await expectRejectedNativeImport({
+      format: 'anthropic_cost_json',
+      invoiceId: 'phase1-anthropic-provisional-period-' + Date.now(),
+      periodStart: provisionalStart,
+      periodEnd: provisionalEnd,
+      dataRefreshedAt: freshSnapshot,
+      rows: [{
+        starting_at: provisionalStart,
+        ending_at: provisionalEnd,
+        group: anthropicGroup,
+        cost: anthropicCost,
+      }],
+    }, 'Provisional Anthropic Analytics Cost period', 'seven days')
+
     const thirdPartyStart = new Date(Date.now() - 5 * 60 * 60_000).toISOString()
     const thirdPartyEnd = new Date(Date.now() - 4 * 60 * 60_000).toISOString()
     const thirdPartyPeriodStart = new Date(Date.parse(thirdPartyStart) - 60_000).toISOString()
