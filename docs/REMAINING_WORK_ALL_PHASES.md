@@ -559,3 +559,10 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Added regression contract coverage in `src/__tests__/66-stuck-execution-cleanup.test.ts`.
 - Commits: `afa3b70`, `165f3cb`, `db8d470`, `6dffb25`, `da686e1`.
 - Verification: source and test files were fetched after commit and inspected; Bun/runtime tests remain unexecuted. No hosted Supabase, deployment, or CI audit was used.
+
+### Phase 1 implementation update — scheduled occurrence preservation (2026-11-08)
+
+- Fixed a scheduler data-loss path: transient workflow/project lookup errors no longer masquerade as missing or inactive resources and no longer advance `next_run_at`. The occurrence remains claimed for bounded retry.
+- Added source regression tests in `src/__tests__/67-schedule-lookup-recovery.test.ts`; corrected the escaped-newline assertion in the stuck-execution cleanup regression suite.
+- Commits: `2315a97`, `c47463d`, `7635cc2`.
+- Tests have not been executed. Phase 1 remains open pending runtime/database/browser verification and provider invoice artifacts.
