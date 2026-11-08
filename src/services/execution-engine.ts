@@ -377,7 +377,10 @@ export async function cancelExecution(executionId: string): Promise<void> {
       .in('status', ['pending', 'running', 'interrupted', 'waiting', 'cancelled'])
     if (childLookupError) {
       logger.error({ executionId: currentId, error: childLookupError }, 'Cancelled parent but could not enumerate nested child executions')
-      return
+      // The parent transition is durable, but cancellation is not complete
+      // until its descendants are reconciled. Surface the partial failure so
+      // callers can retry this idempotent operation and finish the subtree.
+      throw new Error('Execution was cancelled, but nested child cancellation is temporarily incomplete')
     }
     for (const child of children || []) {
       await cancelTree(String(child.id), depth + 1)
