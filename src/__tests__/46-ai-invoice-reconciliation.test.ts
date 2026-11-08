@@ -581,6 +581,7 @@ test('tenant AI credentials accept encrypted trusted billing scope while BYOK re
   const credentialUi = fs.readFileSync(path.join(root, 'src/components/integrations/credentials-page.tsx'), 'utf8')
   const agentRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
   const integration = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
+  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
   expect(credentialRoute).toContain('trustedPricingRegion')
   expect(credentialRoute).toContain('Trusted AI pricing scope is supported only')
   expect(credentialUi).toContain('Trusted billing scope (optional)')
@@ -610,7 +611,7 @@ test('tenant credential scope is honored while deployment scope is blocked for B
       provider: 'openai',
       allowServerPricingScopeFallback: false,
       trustedPricingRegion: 'eu-west-1',
-      usage: { prompt_tokens: 10, completion_tokens: 5 },
+      usage: { prompt_tokens: 10, completion_tokens: 5, usageReported: true },
     })
     expect(tenantCredential.pricingRegion).toBe('eu-west-1')
     expect(tenantCredential.usageReported).toBe(true)
