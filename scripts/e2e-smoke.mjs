@@ -401,7 +401,9 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
       },
     }, 'anthropic', legacyPeriodStart, legacyPeriodEnd, 'Anthropic legacy bucketed Cost JSON')
 
+    const rejectedInvoiceIds = []
     const expectRejectedNativeImport = async (body, label, expectedMessage) => {
+      rejectedInvoiceIds.push(body.invoiceId)
       const rejected = await request('/api/v1/ai/governance/invoices', {
         token: primary.token,
         method: 'POST',
@@ -475,6 +477,15 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
         cost: anthropicCost,
       }],
     }, 'Provisional Anthropic Analytics Cost period', 'seven days')
+
+    const { count: rejectedLineCount, error: rejectedLineError } = await localAdmin
+      .from('ai_provider_invoice_lines')
+      .select('id', { count: 'exact', head: true })
+      .eq('org_id', localOrgId)
+      .in('invoice_id', rejectedInvoiceIds)
+    if (rejectedLineError || rejectedLineCount !== 0) {
+      throw new Error('Rejected incomplete/provisional provider reports unexpectedly persisted invoice lines')
+    }
 
     const thirdPartyStart = new Date(Date.now() - 5 * 60 * 60_000).toISOString()
     const thirdPartyEnd = new Date(Date.now() - 4 * 60 * 60_000).toISOString()
@@ -1685,7 +1696,7 @@ try {
     throw new Error('First authenticated user did not observe the second user\'s persisted desk update')
   }
 
-  console.log('E2E passed: workflow execution/replay, branch checkpoints, duplicate-event idempotency, nested depth-three/concurrent execution, depth-four rejection, child failure/cancellation/restart recovery, instrumented AI budgets, pricing-profile API/RPC selection and fail-closed scope, normalized invoice API import/request-level reconciliation, OpenAI Cost CSV and Costs API JSON imports, flattened and legacy bucketed Anthropic Cost JSON imports with export-total checks, third-party normalized signed charge/fee/tax/discount/credit/refund/adjustment imports, and authenticated Realtime collaboration.')
+  console.log('E2E passed: workflow execution/replay, branch checkpoints, duplicate-event idempotency, nested depth-three/concurrent execution, depth-four rejection, child failure/cancellation/restart recovery, instrumented AI budgets, pricing-profile API/RPC selection and fail-closed scope, normalized invoice API import/request-level reconciliation, OpenAI Cost CSV and Costs API JSON imports, flattened and legacy bucketed Anthropic Cost JSON imports with export-total checks, third-party normalized signed charge/fee/tax/discount/credit/refund/adjustment imports, incomplete-page/stale/provisional provider report rejection with zero persisted lines, and authenticated Realtime collaboration.')
 } finally {
   if (secondUserDesk && secondUser?.token) {
     const currentOffice = await request('/api/v1/virtual-office', { token: secondUser.token }).catch(() => null)
