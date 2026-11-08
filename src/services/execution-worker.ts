@@ -226,14 +226,20 @@ async function runDueSchedules(): Promise<void> {
     const claimToken = String(schedule.claim_token || '')
     const scheduledFor = String(schedule.scheduled_for || schedule.last_run_at || new Date().toISOString())
     try {
-      const { data: wf } = await supabaseAdmin.from(TABLES.workflows)
+      const { data: wf, error: workflowLookupError } = await supabaseAdmin.from(TABLES.workflows)
         .select('id,project_id,is_active,is_valid,definition,version')
         .eq('id', schedule.workflow_id).maybeSingle()
-      const { data: project } = wf ? await supabaseAdmin.from(TABLES.projects)
+      // A transient lookup failure is not evidence that the workflow was
+      // deleted or deactivated. Throw into the claim retry path; otherwise the
+      // scheduler would advance next_run_at and silently discard this run.
+      if (workflowLookupError) throw workflowLookupError
+      const projectResult = wf ? await supabaseAdmin.from(TABLES.projects)
         .select('id,org_id')
         .eq('id', wf.project_id)
         .eq('org_id', orgId)
-        .maybeSingle() : { data: null }
+        .maybeSingle() : { data: null, error: null }
+      if (projectResult.error) throw projectResult.error
+      const project = projectResult.data
       const next = nextCronOccurrence(String(schedule.cron), String(schedule.timezone || 'UTC'), new Date(Math.max(Date.now(), Date.parse(scheduledFor) + 1)))
       if (!wf || !project || !wf.is_active || !wf.is_valid) {
         logger.warn({ scheduleId, workflowId: schedule.workflow_id }, 'Skipped inactive or invalid scheduled workflow')
