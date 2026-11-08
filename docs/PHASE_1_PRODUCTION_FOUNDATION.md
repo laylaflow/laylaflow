@@ -538,3 +538,9 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Scheduler now checks both the inactive/invalid schedule advancement and successful execution occurrence-commit updates. A failed commit remains on the existing bounded claim-timeout retry path instead of being silently reported as settled.
 - [x] Added `src/__tests__/74-schedule-occurrence-commit.test.ts`.
 - Commit references: `5cde34d`, `6ce0253`. Runtime tests remain pending.
+
+### 2026-11-08 — Nested cancellation completion signaling
+
+- [x] If a parent is durably cancelled but child enumeration fails, `cancelExecution` now surfaces a retryable partial-completion error instead of returning success. The cancellation operation remains idempotent: a caller retry can re-read the already-cancelled parent and continue cancelling descendants.
+- [x] Added `src/__tests__/75-nested-cancellation-recovery.test.ts`.
+- Commit references: `551251f`, `0c8a5ab`. Runtime tests remain pending.
