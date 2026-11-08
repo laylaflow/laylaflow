@@ -14,8 +14,9 @@ export function redactSensitive(value: unknown, depth = 0): unknown {
 }
 
 
-export function sanitizeErrorMessage(message: unknown, maxLength = 1000): string {
-  let safe = String(message ?? 'Operation failed').slice(0, maxLength)
+/** Replace credential-shaped text with [REDACTED]. Does not truncate. */
+export function redactSecrets(text: string): string {
+  let safe = text
   safe = safe.replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer [REDACTED]')
   safe = safe.replace(/Basic\s+[A-Za-z0-9+/=]+/gi, 'Basic [REDACTED]')
   safe = safe.replace(/([?&](?:api[_-]?key|token|secret|password|signature|code|access_token|refresh_token)=)[^&\s]+/gi, '$1[REDACTED]')
@@ -27,4 +28,8 @@ export function sanitizeErrorMessage(message: unknown, maxLength = 1000): string
   safe = safe.replace(/\bAIza[0-9A-Za-z_-]{30,}/g, '[REDACTED]')
   safe = safe.replace(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, '[REDACTED]')
   return safe
+}
+
+export function sanitizeErrorMessage(message: unknown, maxLength = 1000): string {
+  return redactSecrets(String(message ?? 'Operation failed').slice(0, maxLength))
 }

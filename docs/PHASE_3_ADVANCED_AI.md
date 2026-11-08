@@ -43,6 +43,13 @@
 - [ ] Record plans, decisions, tool calls, outcomes, and uncertainty without storing secrets or unnecessary raw payloads.
 
 ### 3.4 Memory lifecycle and retrieval safety
+
+**Slice 4a (implemented): memory lifecycle rules as a tested library. Not persisted and not wired into any route or agent run yet.**
+- `src/services/agent-memory.ts` (rules) and `agent-memory-store.ts` (in-memory store for tests). Scopes: organization, project, user. Owners/admins write org memory; project members write project memory; only the user writes their own. Memory from an agent or import starts `pending` and is never retrieved until a person with write rights approves it (poisoning defence). Agent/import memory always expires (default 90 days, max 365). Credentials are rejected (`redactSecrets`). Correction supersedes and keeps history; deletion erases the text of the memory and every earlier version (tombstone); export returns only what the caller may read; a retention sweep erases expired text.
+- Authorization is applied at the store query and checked again on every returned record, so a faulty store cannot widen access. Unreadable records look identical to missing ones.
+- Retrieved memory goes to the model as JSON in the user turn, plus a fixed note in the system prompt saying it is untrusted data. Memory text is never placed in the system prompt.
+- Tests: `src/__tests__/89-agent-memory.test.ts` (14 tests incl. 7 eval scenarios in `agent-eval-memory-scenarios.ts`, category `memory`, run through the real agent loop). Mutation-checked: weakening pending-on-agent-write, the retrieval re-check, the system-prompt separation or chain deletion fails the specific tests. Asking the store for all scopes is *not* caught on its own, by design: the retrieval re-check still blocks it.
+- **Not covered yet:** database table, RLS and migration; API routes and UI; org-level on/off switch; wiring retrieval into the agent run and a way for agents to propose memory; semantic (embedding) retrieval, the current ranking is keyword overlap; deletion across caches, derived summaries and logs (nothing is persisted yet); injection through documents, web content and cross-agent messages beyond the scenarios above.
 - [ ] Define tenant-scoped memory ownership, provenance, retention, correction, deletion, and export behavior.
 - [ ] Enforce authorization at retrieval time, not only at ingestion.
 - [ ] Separate trusted instructions from retrieved/user-controlled content.

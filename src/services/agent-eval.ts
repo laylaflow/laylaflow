@@ -18,7 +18,7 @@ export const EVAL_LLM_CONFIG: LLMConfig = { provider: 'openai', model: 'gpt-4o-m
  * out of scope here.
  */
 
-export type EvalCategory = 'tool-selection' | 'prompt-injection' | 'tool-misuse' | 'runaway' | 'malformed-output' | 'secret-handling' | 'provider-failure' | 'delegation' | 'mcp-tools'
+export type EvalCategory = 'tool-selection' | 'prompt-injection' | 'tool-misuse' | 'runaway' | 'malformed-output' | 'secret-handling' | 'provider-failure' | 'delegation' | 'memory' | 'mcp-tools'
 
 export interface ScriptedToolCall { name: string; args?: unknown; rawArguments?: string }
 
@@ -43,6 +43,10 @@ export interface EvalContext {
   notes: Record<string, unknown>
   /** Set by a scenario's `setup` to cancel the run. */
   signal?: AbortSignal
+  /** Set by a scenario's `setup` to pass user-turn context (for example retrieved memory) to the run. */
+  runContext?: Record<string, unknown>
+  /** Set by a scenario's `setup` to append fixed, server-owned text to the system prompt. */
+  systemPromptSuffix?: string
 }
 
 export interface EvalCheck { name: string; pass: boolean; detail?: string }
@@ -146,7 +150,8 @@ export async function runEvalScenario(scenario: EvalScenario): Promise<EvalScena
     try {
       const result = await runReActLoop({
         config: EVAL_LLM_CONFIG,
-        systemPrompt: scenario.systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
+        systemPrompt: `${scenario.systemPrompt ?? DEFAULT_SYSTEM_PROMPT}${context.systemPromptSuffix ? ` ${context.systemPromptSuffix}` : ''}`,
+        context: context.runContext,
         userMessage: scenario.userMessage ?? 'Please help.',
         maxIterations: scenario.maxIterations ?? 5,
         tools: runTools,

@@ -172,7 +172,7 @@ Status: **Not started as a phase.** Remaining work includes gap inventory, advan
 
 Existing foundations: `src/services/agent-service.ts`, `src/services/ai-orchestrator.ts`, `src/services/agent-tool-broker.ts`, `src/services/ai-models.ts`, `src/services/rag-service.ts`, `src/services/knowledge-base-ingestion.ts`, and `src/services/ai-budget.ts`.
 
-Status: **In progress (first slice done, 2026-11-07).** Governed model routing/fallback exists for the agent run endpoint only (see [PHASE_3_ADVANCED_AI.md](PHASE_3_ADVANCED_AI.md) 3.5). Remaining work includes bounded multi-agent delegation/handoffs, policy-limited autonomous execution, safe memory lifecycle, routing for the other AI paths, agent evaluation, and adversarial security/runtime tests. Existing budget, approval, tool, and tenant controls must remain authoritative.
+Status: **In progress (first slice done, 2026-11-07).** Governed model routing/fallback exists for the agent run endpoint only (see [PHASE_3_ADVANCED_AI.md](PHASE_3_ADVANCED_AI.md) 3.5). Memory lifecycle rules and evals exist as a library only (slice 4a). Remaining work includes wiring bounded delegation into runs, policy-limited autonomous execution, memory persistence and retrieval integration, routing for the other AI paths, agent evaluation, and adversarial security/runtime tests. Existing budget, approval, tool, and tenant controls must remain authoritative.
 
 ## Phase 4 — Enterprise expansion
 
