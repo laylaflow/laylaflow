@@ -469,3 +469,16 @@ Commits: `944dd25`, `4906756`, `359b764` plus documentation updates.
 | 5 — Ecosystem | Not started | Complete public developer integrations, connector SDK/catalog, API/webhook ecosystem, marketplace/publishing and partner documentation after earlier phases are complete. |
 
 All phase exit criteria remain subject to real runtime and integration tests. Hosted Supabase setup and deployment remain deferred until all five phases are implemented.
+
+### 2026-11-08 — Section 1 provider attribution expansion
+
+- [x] Fixed workflow AI Agent/OpenAI completion usage extraction to retain provider pricing dimensions and cache counters.
+- [x] Added exact Anthropic cache-read/cache-write token aggregation to workflow execution usage accounting.
+- [x] Added server-managed provider pricing scope configuration via documented environment variables.
+- [x] Added encrypted per-credential trusted pricing scope settings for OpenAI, Anthropic and Gemini API keys; exposed them in Settings → Credentials and validated them at credential creation.
+- [x] Prevented global environment scope from being used for tenant-owned API credentials and Agent Playground BYOK calls. Provider/trusted metadata conflicts fail closed.
+- [ ] Run targeted Bun tests for the new workflow, RAG, integration, credential and BYOK cases.
+- [ ] Run SQL tests and runtime budget/profile tests against disposable local Supabase/PostgreSQL.
+- [ ] Validate configured region/tier/rate type against real provider account settings, actual contracts and invoice lines.
+- [ ] Continue remaining Section 1 blockers: sanitized OpenAI/Anthropic exports, invoice subtotal reconciliation, taxes/credits/fees/Priority Tier commitments, third-party native billing validation.
+- Phase 1 remains blocking. Phases 2–5 remain not started; no phase transition is authorized until Phase 1 runtime/integration exit criteria pass.
