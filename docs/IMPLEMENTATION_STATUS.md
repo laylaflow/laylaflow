@@ -615,3 +615,9 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Failed execution-worker startup no longer leaves a permanently rejected promise in the process-global startup latch. The failed attempt clears only its own promise, allowing a subsequent call to retry without breaking concurrent single-flight startup.
 - Added `src/__tests__/68-execution-worker-startup-retry.test.ts`.
 - Commits: `55df739`, `7c10f2c`. Runtime tests remain unexecuted.
+
+### Phase 1 — Workflow credential recovery (2026-11-08)
+
+- Credential resolution now distinguishes a real missing/undecryptable credential from a transient database lookup failure. Database errors are surfaced as retryable workflow execution failures rather than `MISSING_CREDENTIALS`.
+- Added `src/__tests__/69-execution-credential-recovery.test.ts`.
+- Commits: `5556ce1`, `c31cd02`. Runtime tests remain unexecuted.
