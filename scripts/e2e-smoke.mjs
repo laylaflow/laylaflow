@@ -253,6 +253,19 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     if (missingScopeError || missingProfile?.scope_required !== true) {
       throw new Error('Pricing profile lookup did not fail closed when required billing scope was omitted')
     }
+
+    const settlementTest = spawn('bun', ['run', 'scripts/test-ai-budget-settlement-runtime.ts'], {
+      cwd: process.cwd(),
+      env: { ...process.env, E2E_TEST_ORG_ID: localOrgId, E2E_TEST_PRICING_PROFILE_ID: profileId },
+      stdio: 'inherit',
+    })
+    await new Promise((resolve, reject) => {
+      settlementTest.once('error', reject)
+      settlementTest.once('close', (code, signal) => {
+        if (code === 0) resolve()
+        else reject(new Error('Scoped budget settlement runtime test exited with ' + (code ?? signal)))
+      })
+    })
   }
 
   const verifyInvoiceImportRuntime = async reservation => {
