@@ -25,13 +25,12 @@ This command:
 
 1. Checks migration filename/version uniqueness.
 2. Confirms Docker, Supabase CLI and psql are available.
-3. Runs focused provider import, pricing-profile, cache-attribution and usage-scope tests plus local health-monitor tests.
-4. Starts the dedicated local Supabase stack.
-5. Verifies the Supabase API URL is loopback-only.
-6. Resets the local database and applies every repository migration.
-7. Runs provider invoice reconciliation, request-level invoice matching, organization pricing-profile, stale execution recovery, AI model policy, MCP and agent SQL tests.
-8. Runs execution-lease concurrency tests.
-9. Stops the disposable Supabase stack, including when a test fails.
+3. Starts the dedicated local Supabase stack.
+4. Verifies the Supabase API URL is loopback-only.
+5. Resets the local database and applies every repository migration.
+6. Runs provider invoice reconciliation, request-level invoice matching, organization pricing-profile, stale execution recovery, AI model policy, MCP and agent SQL tests.
+7. Runs execution-lease concurrency tests.
+8. Stops the disposable Supabase stack, including when a test fails.
 
 The two AI accounting SQL tests are 0063_ai_invoice_match_classification.sql and 0064_ai_organization_pricing_profiles.sql. The legacy provider invoice reconciliation test 0043_ai_provider_invoice_reconciliation.sql also runs.
 
@@ -45,13 +44,14 @@ bun run test:runtime:local
 
 This command:
 
-1. Starts the dedicated local Supabase stack and a uniquely named disposable Redis container.
-2. Builds the production Next.js application and worker using local-only configuration.
-3. Starts the application and worker.
-4. Uses a loopback-only instrumented fake AI provider; it does not call OpenAI, Anthropic or another paid provider.
-5. Creates temporary local owner/member test accounts.
-6. Runs the authenticated runtime E2E suite covering workflow execution, replay safety, branching, duplicate events, nested workflows, cancellation, worker restart/recovery, provider budget reservation/settlement, and multi-user collaboration.
-7. Stops the worker, application, Redis container and local Supabase stack.
+1. Runs focused provider import, pricing-profile, cache-attribution and usage-scope tests plus local health-monitor tests.
+2. Starts the dedicated local Supabase stack and a uniquely named disposable Redis container.
+3. Builds the production Next.js application and worker using local-only configuration.
+4. Starts the application and worker.
+5. Uses a loopback-only instrumented fake AI provider; it does not call OpenAI, Anthropic or another paid provider.
+6. Creates temporary local owner/member test accounts.
+7. Runs the authenticated runtime E2E suite covering workflow execution, replay safety, branching, duplicate events, nested workflows, cancellation, worker restart/recovery, provider budget reservation/settlement, and multi-user collaboration.
+8. Stops the worker, application, Redis container and local Supabase stack.
 
 Application and worker logs are retained in the temporary directory printed on failure.
 
