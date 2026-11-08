@@ -62,7 +62,13 @@ Run both suites sequentially:
 bun run test:phase1:local
 ~~~
 
-For authenticated browser collaboration and canvas E2E, install Playwright and Chromium, then run the browser suite against the same local test environment. The browser suite remains a separate gate; do not treat the API runtime suite as proof that browser E2E passed.
+To include authenticated browser collaboration and canvas E2E in the same disposable local runtime, install Playwright and Chromium, then run:
+
+~~~sh
+bun run test:runtime:browser:local
+~~~
+
+This runs the API runtime suite first and the browser suite before the local services are torn down. The standard test:runtime:local command does not claim browser E2E coverage.
 
 ## Important boundaries
 
