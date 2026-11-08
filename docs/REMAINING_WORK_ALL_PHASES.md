@@ -601,3 +601,8 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 
 - [x] Prevented transient workflow lookup and uniqueness-recovery read errors from being treated as absent workflows/executions. Added `src/__tests__/73-execution-creation-lookup-recovery.test.ts`.
 - [ ] Verify concurrent trigger, replay-retry, and schedule-run deduplication under actual local database concurrency.
+
+### 2026-11-08 — Scheduled occurrence commit handling
+
+- [x] Fixed unchecked schedule occurrence state writes so a failed DB commit cannot be silently treated as settled. Existing claim-timeout recovery retries safely using deterministic scheduleRunKey. Added `src/__tests__/74-schedule-occurrence-commit.test.ts`.
+- [ ] Run scheduler claim/commit failure and concurrency integration tests locally.
