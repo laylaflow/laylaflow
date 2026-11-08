@@ -145,8 +145,8 @@ let app = null
 let worker = null
 let failure = null
 try {
-  await run('supabase', ['start'])
   supabaseStarted = true
+  await run('supabase', ['start'])
   const status = parseEnv(await capture('supabase', ['status', '-o', 'env']))
   const apiUrl = status.API_URL
   if (!apiUrl || !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(apiUrl)) {
