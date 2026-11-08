@@ -113,3 +113,4 @@ This runs the API runtime suite first and the browser suite before the local ser
 - [ ] Execute the mapper and authenticated runtime tests in the disposable local environment; these tests are authored, not yet passing evidence.
 - Changed files: `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `scripts/e2e-smoke.mjs`.
 - [x] Tightened the AWS CUR service filter to the exact `AmazonBedrock` product code; unrelated product codes that merely contain the word “Bedrock” are excluded. Added a mixed-row mapper regression.
+- The authenticated runtime pricing-profile scenario also attempts to create a second profile with a later start but an overlapping open-ended interval; the API must reject it with the overlap validation error.
