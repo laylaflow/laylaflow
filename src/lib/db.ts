@@ -19,6 +19,8 @@ export const TABLES = {
   mcp_servers: 'mcp_servers',
   mcp_server_tool_grants: 'mcp_server_tool_grants',
   mcp_tool_call_requests: 'mcp_tool_call_requests',
+  mcp_oauth_connections: 'mcp_oauth_connections',
+  mcp_oauth_sessions: 'mcp_oauth_sessions',
   ai_model_policies: 'ai_model_policies',
   agent_memories: 'agent_memories',
   ai_agent_settings: 'ai_agent_settings',

@@ -1,3 +1,4 @@
+import { getMcpAccessToken, defaultOAuthConnectionDeps } from './mcp-oauth-connection'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { UnsafeUrlError } from '@/lib/url-safety'
 import { decryptCredentialAsync } from './credential-vault'
@@ -30,7 +31,7 @@ export interface McpServerRow {
   name?: string
   key?: string
   server_url: string
-  auth_type: 'none' | 'bearer_token' | 'api_key'
+  auth_type: 'none' | 'bearer_token' | 'api_key' | 'oauth'
   auth_header_name: string | null
   encrypted_auth: string | null
   status: string
@@ -46,6 +47,8 @@ export interface McpWorkflowDeps {
    */
   approvedGates(orgId: string, executionId: string, upstreamNodeIds: string[], nodeId: string): Promise<Array<string | null>>
   readSecret(encrypted: string): Promise<string | null>
+  /** A fresh access token for an OAuth server, renewed if needed. Throws a message-safe error when the sign-in is not active. */
+  readOAuthToken?(orgId: string, server: McpServerRow): Promise<string>
   call(target: McpServerTarget, toolName: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<RemoteToolCallResult>
   allowRate(orgId: string): Promise<boolean>
 }
@@ -94,13 +97,17 @@ export function createMcpToolExecutor(deps: McpWorkflowDeps): NodeExecutor {
       }
 
       let secret: string | null = null
-      if (server.auth_type !== 'none') {
+      if (server.auth_type === 'oauth') {
+        if (!deps.readOAuthToken) return fail('OAuth sign-in is not available for this server.', 'MCP_AUTH_FAILED', started)
+        try { secret = await deps.readOAuthToken(orgId, server) }
+        catch (error) { return fail(error instanceof McpClientError ? error.message : 'The OAuth sign-in for this MCP server could not be used. An owner or admin must reconnect it in MCP Servers.', 'MCP_AUTH_FAILED', started) }
+      } else if (server.auth_type !== 'none') {
         try { secret = server.encrypted_auth ? await deps.readSecret(server.encrypted_auth) : null } catch { secret = null }
         if (!secret) return fail('The stored credential for this MCP server could not be read. Re-enter it in MCP Servers.', 'MCP_CREDENTIAL_UNREADABLE', started)
       }
 
       try {
-        const result = await deps.call({ url: server.server_url, authType: server.auth_type, authHeaderName: server.auth_header_name, secret }, toolName, args, signal)
+        const result = await deps.call({ url: server.server_url, authType: server.auth_type === 'oauth' ? 'bearer_token' : server.auth_type, authHeaderName: server.auth_header_name, secret }, toolName, args, signal)
         if (result.isError) {
           return fail(`The MCP tool reported an error: ${result.text.slice(0, 300)}`, 'MCP_TOOL_ERROR', started)
         }
@@ -154,6 +161,7 @@ export const mcpToolExecutor = createMcpToolExecutor({
     })
   },
   readSecret: readMcpSecret,
+  async readOAuthToken(orgId, server) { return getMcpAccessToken(orgId, { id: server.id, server_url: server.server_url }, defaultOAuthConnectionDeps()) },
   call: (target, toolName, args, signal) => callRemoteTool(target, toolName, args, { signal }),
   async allowRate(orgId) {
     const rate = await checkRateLimit(`mcp-wf:${orgId}`, 60, 60_000)

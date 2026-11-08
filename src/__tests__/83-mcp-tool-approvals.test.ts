@@ -41,7 +41,7 @@ describe('MCP tool call approvals', () => {
   test('approve route validates first, claims atomically once, then calls with the stored arguments', () => {
     const route = read('src/app/api/v1/mcp-servers/[id]/requests/[requestId]/route.ts')
     expect(route).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
-    const order = ['hashMcpArguments(', 'canRunApprovedRequest(', 'decryptCredentialAsync(', "status: 'running'", 'callRemoteTool(']
+    const order = ['hashMcpArguments(', 'canRunApprovedRequest(', 'resolveMcpTarget(', "status: 'running'", 'callRemoteTool(']
     const positions = order.map((needle) => route.indexOf(needle, route.indexOf("// Approve.")))
     expect(positions.every((p) => p > 0)).toBe(true)
     expect([...positions].sort((a, b) => a - b)).toEqual(positions)
@@ -60,10 +60,10 @@ describe('MCP tool call approvals', () => {
 
   test('call route queues non read-only tools instead of calling them, and list route is admin-only', () => {
     const call = read('src/app/api/v1/mcp-servers/[id]/call/route.ts')
-    const queue = call.slice(call.indexOf("decision.allow === 'approval'"), call.indexOf('let secret'))
+    const queue = call.slice(call.indexOf("decision.allow === 'approval'"), call.indexOf('let target'))
     expect(queue).toContain('TABLES.mcp_tool_call_requests')
     expect(queue).not.toContain('callRemoteTool')
-    expect(queue).not.toContain('decryptCredentialAsync')
+    expect(queue).not.toContain('resolveMcpTarget')
     const list = read('src/app/api/v1/mcp-servers/[id]/requests/route.ts')
     expect(list).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
     expect(list).toContain(".eq('org_id', ctx.orgId)")

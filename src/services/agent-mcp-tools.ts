@@ -7,6 +7,7 @@ import type { ToolDef } from './ai-orchestrator'
 import { callRemoteTool, listRemoteTools, sanitizeRemoteText, type McpServerTarget, type RemoteMcpTool, type RemoteToolCallResult } from './mcp-client'
 import { decideRemoteToolCall, hashMcpArguments, MCP_REQUEST_TTL_MS, type McpToolGrantRow } from './mcp-server-registry'
 import { loadMcpGrant, loadMcpServer, readMcpSecret, type McpServerRow } from './mcp-workflow-node'
+import { defaultOAuthConnectionDeps, getMcpAccessToken } from './mcp-oauth-connection'
 import { checkRateLimit } from './rate-limiter'
 
 /**
@@ -103,17 +104,23 @@ export interface AgentMcpDeps {
   listTools(target: McpServerTarget, signal?: AbortSignal): Promise<RemoteMcpTool[]>
   call(target: McpServerTarget, toolName: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<RemoteToolCallResult>
   readSecret(encrypted: string): Promise<string | null>
+  /** A fresh access token for an OAuth server (renewed when needed). Throws when the sign-in is not active. */
+  readOAuthToken?(orgId: string, server: McpServerRow): Promise<string>
   allowRate(orgId: string): Promise<boolean>
   auditStart(entry: { runId: string; orgId: string; userId: string; toolName: string; operation: string }): Promise<string>
   auditFinish(entry: { actionId: string; runId: string; orgId: string; userId: string; ok: boolean; durationMs: number; errorCode?: string }): Promise<void>
 }
 
 function targetOf(server: McpServerRow, secret: string | null): McpServerTarget {
-  return { url: server.server_url, authType: server.auth_type, authHeaderName: server.auth_header_name, secret }
+  return { url: server.server_url, authType: server.auth_type === 'oauth' ? 'bearer_token' : server.auth_type, authHeaderName: server.auth_header_name, secret }
 }
 
 async function secretFor(deps: AgentMcpDeps, server: McpServerRow): Promise<string | null> {
   if (server.auth_type === 'none') return null
+  if (server.auth_type === 'oauth') {
+    if (!deps.readOAuthToken) throw new Error('OAuth sign-in is not available for this MCP server')
+    return deps.readOAuthToken(server.org_id, server)
+  }
   const secret = server.encrypted_auth ? await deps.readSecret(server.encrypted_auth).catch(() => null) : null
   if (!secret) throw new Error('The stored credential for this MCP server could not be read')
   return secret
@@ -266,6 +273,7 @@ export const buildMcpReadOnlyAgentTools = createAgentMcpToolBuilder({
   listTools: (target, signal) => listRemoteTools(target, { signal }),
   call: (target, toolName, args, signal) => callRemoteTool(target, toolName, args, { signal }),
   readSecret: readMcpSecret,
+  async readOAuthToken(orgId, server) { return getMcpAccessToken(orgId, { id: server.id, server_url: server.server_url }, defaultOAuthConnectionDeps()) },
   async allowRate(orgId) { return (await checkRateLimit(`mcp-agent:${orgId}`, 60, 60_000)).allowed },
   auditStart: (entry) => startAgentToolAction({ ...entry, integrationId: 'mcp' }),
   async auditFinish(entry) {

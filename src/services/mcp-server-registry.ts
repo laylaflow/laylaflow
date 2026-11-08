@@ -10,7 +10,7 @@ import { assertSafeOutboundUrl } from '@/lib/url-safety'
  */
 
 export const MCP_SERVER_LIMIT_PER_ORG = 25
-export const MCP_AUTH_TYPES = ['none', 'bearer_token', 'api_key'] as const
+export const MCP_AUTH_TYPES = ['none', 'bearer_token', 'api_key', 'oauth'] as const
 export type McpAuthType = typeof MCP_AUTH_TYPES[number]
 export const MCP_SERVER_STATUSES = ['active', 'disabled'] as const
 export type McpServerStatus = typeof MCP_SERVER_STATUSES[number]
@@ -49,6 +49,11 @@ export function normalizeMcpServerUrl(value: string): string {
 export function validateMcpAuthShape(authType: McpAuthType, secret: string | undefined, authHeaderName: string | undefined): { error: string } | { headerName: string | null } {
   if (authType === 'none') {
     if (secret !== undefined || authHeaderName !== undefined) return { error: 'A secret and header name cannot be set when authType is none' }
+    return { headerName: null }
+  }
+  if (authType === 'oauth') {
+    // Signing in happens afterwards, through the provider. No secret is typed in here.
+    if (secret !== undefined || authHeaderName !== undefined) return { error: 'A secret and header name cannot be set when authType is oauth' }
     return { headerName: null }
   }
   if (secret === undefined) return { error: 'A secret is required for this authentication type' }
@@ -124,6 +129,17 @@ export function planMcpServerUpdate(current: McpServerCurrent, patch: McpServerP
     return { fields, clearSecret: false }
   }
 
+  if (authType === 'oauth') {
+    if (patch.secret !== undefined) return { error: 'A secret cannot be stored when authType is oauth' }
+    if (patch.authHeaderName !== undefined) return { error: 'authHeaderName only applies to api_key servers' }
+    if (authTypeChanged) {
+      fields.auth_type = 'oauth'
+      fields.auth_header_name = null
+      return { fields, clearSecret: true }
+    }
+    return { fields, clearSecret: false }
+  }
+
   if (authType === 'bearer_token' && patch.authHeaderName !== undefined) return { error: 'authHeaderName only applies to api_key servers' }
 
   const needsNewSecret = authTypeChanged || urlChangedOrigin
@@ -149,7 +165,7 @@ export const MCP_SERVER_PUBLIC_COLUMNS = 'id,name,key,description,server_url,aut
 export function toPublicMcpServer(row: Record<string, unknown>): Record<string, unknown> {
   const { encrypted_auth: _omit, ...rest } = row
   void _omit
-  return { ...rest, hasCredential: row.auth_type !== 'none' }
+  return { ...rest, hasCredential: row.auth_type !== 'none' && row.auth_type !== 'oauth' }
 }
 
 export const MCP_TOOL_GRANT_LIMIT_PER_SERVER = 100

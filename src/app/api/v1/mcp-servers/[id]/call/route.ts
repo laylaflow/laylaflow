@@ -1,12 +1,15 @@
+import { NextResponse } from 'next/server'
 import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole, rateLimited, forbidden } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, CallMcpToolSchema } from '@/lib/validations'
 import { UnsafeUrlError } from '@/lib/url-safety'
-import { decryptCredentialAsync } from '@/services/credential-vault'
+import { resolveMcpTarget, isMcpCredentialFailure, type McpServerAuthRow } from '@/services/mcp-target'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { checkRateLimit } from '@/services/rate-limiter'
-import { callRemoteTool, McpClientError } from '@/services/mcp-client'
+import { callRemoteTool, McpClientError, type McpServerTarget } from '@/services/mcp-client'
 import { decideRemoteToolCall, hashMcpArguments, MCP_CALL_ARGS_MAX_BYTES, MCP_REQUEST_TTL_MS, type McpToolGrantRow } from '@/services/mcp-server-registry'
+
+const conflict = (message: string) => NextResponse.json({ success: false, error: message }, { status: 409 })
 
 /**
  * POST calls one tool on a registered MCP server. Default deny: the tool needs an enabled grant
@@ -60,21 +63,15 @@ export const { POST } = createHandlers({
       return ok({ toolName: parsed.data.toolName, approvalRequired: true, requestId: created.id, status: created.status, expiresAt: created.expires_at })
     }
 
-    let secret: string | null = null
-    if (server.auth_type !== 'none') {
-      try {
-        const decrypted = await decryptCredentialAsync(String(server.encrypted_auth))
-        secret = typeof decrypted.secret === 'string' ? decrypted.secret : null
-      } catch { return serverError('Stored credential could not be read. Re-enter it and try again.') }
+    let target: McpServerTarget
+    try { target = await resolveMcpTarget(ctx.orgId, server as unknown as McpServerAuthRow) }
+    catch (error) {
+      if (isMcpCredentialFailure(error)) return conflict(error.message)
+      return serverError('Stored credential could not be read. Re-enter it and try again.')
     }
 
     try {
-      const result = await callRemoteTool({
-        url: String(server.server_url),
-        authType: server.auth_type as 'none' | 'bearer_token' | 'api_key',
-        authHeaderName: (server.auth_header_name as string | null) ?? null,
-        secret,
-      }, parsed.data.toolName, parsed.data.arguments)
+      const result = await callRemoteTool(target, parsed.data.toolName, parsed.data.arguments)
       return ok({ toolName: parsed.data.toolName, ...result })
     } catch (e) {
       const message = e instanceof McpClientError || e instanceof UnsafeUrlError ? e.message : 'Could not call the MCP server'

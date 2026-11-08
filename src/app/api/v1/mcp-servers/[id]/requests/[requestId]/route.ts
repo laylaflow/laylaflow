@@ -3,9 +3,9 @@ import { createHandlers, ok, badRequest, notFound, serverError, forbidden, requi
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, DecideMcpToolCallRequestSchema } from '@/lib/validations'
 import { UnsafeUrlError } from '@/lib/url-safety'
-import { decryptCredentialAsync } from '@/services/credential-vault'
+import { resolveMcpTarget, isMcpCredentialFailure, type McpServerAuthRow } from '@/services/mcp-target'
 import { readBoundedRequestJson } from '@/services/http-utils'
-import { callRemoteTool, McpClientError } from '@/services/mcp-client'
+import { callRemoteTool, McpClientError, type McpServerTarget } from '@/services/mcp-client'
 import { canRunApprovedRequest, hashMcpArguments, type McpToolGrantRow } from '@/services/mcp-server-registry'
 import { decideReviewerRule, otherReviewerExists } from '@/services/mcp-reviewers'
 
@@ -72,12 +72,12 @@ export const { POST } = createHandlers({
     const refusal = canRunApprovedRequest(String(server.status), String(server.server_url), String(request.server_url), (grant as McpToolGrantRow | null) ?? null)
     if (refusal) return conflict(refusal)
 
-    let secret: string | null = null
-    if (server.auth_type !== 'none') {
-      try {
-        const decrypted = await decryptCredentialAsync(String(server.encrypted_auth))
-        secret = typeof decrypted.secret === 'string' ? decrypted.secret : null
-      } catch { return serverError('Stored credential could not be read. Re-enter it and try again.') }
+    let target: McpServerTarget
+    try { target = await resolveMcpTarget(ctx.orgId, server as unknown as McpServerAuthRow) }
+    catch (error) {
+      // Nothing was claimed yet, so the request stays pending and can be approved after reconnecting.
+      if (isMcpCredentialFailure(error)) return conflict(error.message)
+      return serverError('Stored credential could not be read. Re-enter it and try again.')
     }
 
     const { data: claimed, error: claimError } = await supabaseAdmin.from(TABLES.mcp_tool_call_requests)
@@ -90,10 +90,7 @@ export const { POST } = createHandlers({
 
     let outcome: { status: 'succeeded' | 'failed'; summary: string; result: Record<string, unknown> }
     try {
-      const result = await callRemoteTool({
-        url: String(server.server_url), authType: server.auth_type as 'none' | 'bearer_token' | 'api_key',
-        authHeaderName: (server.auth_header_name as string | null) ?? null, secret,
-      }, String(request.tool_name), request.arguments as Record<string, unknown>)
+      const result = await callRemoteTool(target, String(request.tool_name), request.arguments as Record<string, unknown>)
       outcome = result.isError
         ? { status: 'failed', summary: 'The server reported a tool error', result: { toolName: request.tool_name, ...result } }
         : { status: 'succeeded', summary: 'Completed', result: { toolName: request.tool_name, ...result } }

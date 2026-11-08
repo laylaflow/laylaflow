@@ -43,7 +43,7 @@ describe('MCP remote tool grants', () => {
     expect(route.match(/\.eq\('org_id', ctx\.orgId\)/g)?.length).toBe(3)
     const decide = route.indexOf('decideRemoteToolCall(')
     expect(decide).toBeGreaterThan(0)
-    expect(decide).toBeLessThan(route.indexOf('decryptCredentialAsync('))
+    expect(decide).toBeLessThan(route.indexOf('resolveMcpTarget('))
     expect(decide).toBeLessThan(route.indexOf('callRemoteTool('))
   })
 

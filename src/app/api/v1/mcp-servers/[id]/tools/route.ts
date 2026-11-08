@@ -1,7 +1,8 @@
 import { createHandlers, ok, notFound, serverError, requireOrgRole, rateLimited } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { UnsafeUrlError } from '@/lib/url-safety'
-import { decryptCredentialAsync } from '@/services/credential-vault'
+import type { McpServerTarget } from '@/services/mcp-client'
+import { resolveMcpTarget, isMcpCredentialFailure, type McpServerAuthRow } from '@/services/mcp-target'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { listRemoteTools, McpClientError } from '@/services/mcp-client'
 
@@ -28,23 +29,15 @@ export const { POST } = createHandlers({
     if (!data) return notFound('MCP server not found')
     if (data.status !== 'active') return ok({ reachable: false, error: 'This MCP server is disabled', tools: [] })
 
-    let secret: string | null = null
-    if (data.auth_type !== 'none') {
-      try {
-        const decrypted = await decryptCredentialAsync(String(data.encrypted_auth))
-        secret = typeof decrypted.secret === 'string' ? decrypted.secret : null
-      } catch {
-        return serverError('Stored credential could not be read. Re-enter it and try again.')
-      }
+    let target: McpServerTarget
+    try { target = await resolveMcpTarget(ctx.orgId, data as unknown as McpServerAuthRow) }
+    catch (error) {
+      if (isMcpCredentialFailure(error)) return ok({ reachable: false, error: error.message, tools: [] })
+      return serverError('Stored credential could not be read. Re-enter it and try again.')
     }
 
     try {
-      const tools = await listRemoteTools({
-        url: String(data.server_url),
-        authType: data.auth_type as 'none' | 'bearer_token' | 'api_key',
-        authHeaderName: (data.auth_header_name as string | null) ?? null,
-        secret,
-      })
+      const tools = await listRemoteTools(target)
       return ok({ reachable: true, tools })
     } catch (error) {
       // Messages from McpClientError and UnsafeUrlError are written by us and contain no secrets.
