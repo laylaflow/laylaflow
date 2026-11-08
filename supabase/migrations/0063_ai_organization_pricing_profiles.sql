@@ -69,6 +69,19 @@ begin
   ) then
     raise exception 'pricing profile versions for the same scope must have distinct effective start times';
   end if;
+  -- Effective intervals are half-open [from, to). Adjacent versions may meet
+  -- at a boundary, but no two versions for one exact billing scope may overlap.
+  if exists (
+    select 1 from public.ai_pricing_profiles p
+    where p.org_id=new.org_id and p.provider=new.provider and p.model=new.model
+      and p.region is not distinct from new.region
+      and p.tier is not distinct from new.tier
+      and p.rate_type is not distinct from new.rate_type
+      and (new.effective_to is null or p.effective_from < new.effective_to)
+      and (p.effective_to is null or new.effective_from < p.effective_to)
+  ) then
+    raise exception 'effective periods overlap for the same exact pricing scope';
+  end if;
   return new;
 end;
 $$;
