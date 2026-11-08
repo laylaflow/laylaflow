@@ -17,6 +17,7 @@
     "openapi:check": "node scripts/generate-openapi.mjs --check",
     "test:ai-pricing": "node scripts/test-ai-pricing.cjs",
     "test:ai-invoices": "node scripts/test-ai-invoice-csv.cjs",
+    "test:ai-invoice-reconciliation": "bun test src/__tests__/46-ai-invoice-reconciliation.test.ts",
     "test:ai-money": "node scripts/test-ai-money.cjs",
     "test:request-body": "node scripts/test-ai-request-body.cjs",
     "test:db": "node scripts/check-migration-versions.mjs && node scripts/test-disposable-db.mjs",
