@@ -1,0 +1,117 @@
+import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const root = process.cwd()
+const config = readFileSync(resolve(root, 'supabase/config.toml'), 'utf8')
+if (!/^project_id\s*=\s*"flowpilot-ai-local"\s*$/m.test(config)) {
+  throw new Error('Refusing to run: this script is restricted to the flowpilot-ai-local Supabase project.')
+}
+
+async function available(command, args) {
+  return await new Promise((done) => {
+    const child = spawn(command, args, { stdio: 'ignore' })
+    child.once('error', () => done(false))
+    child.once('close', (code) => done(code === 0))
+  })
+}
+
+async function run(command, args) {
+  console.log('\n$ ' + command + ' ' + args.join(' '))
+  await new Promise((done, fail) => {
+    const child = spawn(command, args, { cwd: root, stdio: 'inherit', env: process.env })
+    child.once('error', fail)
+    child.once('close', (code, signal) => {
+      if (code === 0) done()
+      else fail(new Error(command + ' exited with ' + (code ?? signal)))
+    })
+  })
+}
+
+async function capture(command, args) {
+  return await new Promise((done, fail) => {
+    const child = spawn(command, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk })
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk })
+    child.once('error', fail)
+    child.once('close', (code) => {
+      if (code === 0) done(stdout)
+      else fail(new Error(command + ' ' + args.join(' ') + ' failed: ' + (stderr || stdout)))
+    })
+  })
+}
+
+for (const [command, args] of [
+  ['docker', ['info']],
+  ['supabase', ['--version']],
+  ['psql', ['--version']],
+]) {
+  if (!await available(command, args)) {
+    throw new Error('Missing or unavailable prerequisite: ' + command + '. Install Docker, Supabase CLI and PostgreSQL client tools, then retry.')
+  }
+}
+
+try {
+  await capture('supabase', ['status'])
+  throw new Error('A local Supabase stack is already running. Stop it first so this script cannot reset an existing local database.')
+} catch (error) {
+  if (String(error.message).includes('already running')) throw error
+  // A non-zero status is expected when this dedicated local stack is stopped.
+}
+
+let started = false
+let testFailure = null
+try {
+  await run('supabase', ['start'])
+  started = true
+
+  const status = await capture('supabase', ['status', '-o', 'env'])
+  const apiUrl = status.match(/^API_URL=(.+)$/m)?.[1]?.replace(/^["']|["']$/g, '')
+  if (!apiUrl || !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(apiUrl)) {
+    throw new Error('Refusing to continue: Supabase reported a non-local API URL (' + (apiUrl || 'missing') + ').')
+  }
+
+  await run('supabase', ['db', 'reset', '--local'])
+
+  const sqlTests = [
+    'supabase/tests/0043_ai_provider_invoice_reconciliation.sql',
+    'supabase/tests/0063_ai_invoice_match_classification.sql',
+    'supabase/tests/0064_ai_organization_pricing_profiles.sql',
+    'supabase/tests/0046_stale_execution_recovery.sql',
+    'supabase/tests/0056_api_token_mcp_workflow_allowlist.sql',
+    'supabase/tests/0062_ai_model_policy.sql',
+    'supabase/tests/0059_mcp_servers.sql',
+    'supabase/tests/0060_mcp_server_tool_grants.sql',
+    'supabase/tests/0061_mcp_tool_call_requests.sql',
+    'supabase/tests/0067_mcp_agent_proposals.sql',
+    'supabase/tests/0068_mcp_reviewer_rule.sql',
+    'supabase/tests/0069_agent_memories.sql',
+    'supabase/tests/0070_agent_settings_and_delegation_runs.sql',
+    'supabase/tests/0071_mcp_oauth.sql',
+  ]
+
+  const databaseUrl = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+  for (const file of sqlTests) {
+    await run('psql', [databaseUrl, '-v', 'ON_ERROR_STOP=1', '-f', file])
+  }
+  await run('bash', ['scripts/test-execution-lease-concurrency.sh'])
+  console.log('\nDisposable database suite passed: ' + sqlTests.length + ' SQL files plus execution-lease concurrency.')
+} catch (error) {
+  testFailure = error
+} finally {
+  if (started) {
+    try {
+      await run('supabase', ['stop', '--no-backup'])
+    } catch (stopError) {
+      console.error('Failed to stop disposable Supabase cleanly: ' + stopError.message)
+      if (!testFailure) testFailure = stopError
+    }
+  }
+}
+
+if (testFailure) {
+  console.error('\nDisposable database suite failed: ' + (testFailure.stack || testFailure.message))
+  process.exitCode = 1
+}
