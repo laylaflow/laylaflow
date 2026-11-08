@@ -645,3 +645,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - [x] Separated transient workflow lookup failures from actual not-found results and made concurrent replay/schedule deduplication lookup failures explicit. Added `src/__tests__/73-execution-creation-lookup-recovery.test.ts`.
 - [ ] Run execution creation/idempotency concurrency tests against disposable local PostgreSQL/Supabase.
+
+### 2026-11-08 — Scheduled occurrence commit handling
+
+- [x] Schedule state advancement errors are now surfaced to the claim-timeout retry path for both skipped schedules and successfully enqueued occurrences. Added `src/__tests__/74-schedule-occurrence-commit.test.ts`.
+- [ ] Verify scheduler claim/commit recovery with concurrent disposable PostgreSQL workers.
