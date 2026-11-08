@@ -405,3 +405,12 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [ ] Validate third-party native billing and adjustment treatment using real source exports.
 - [ ] Supply trusted server-side region/tier/rate-type metadata where provider responses omit it; fail closed when required metadata is absent.
 - No hosted Supabase project was connected and no remote migrations were applied.
+
+### 2026-11-08 — Provider pricing scope and workflow usage propagation
+
+- [x] Fixed workflow AI node usage propagation so OpenAI and Anthropic provider request IDs, cache dimensions and pricing scope are retained through durable budget settlement.
+- [x] Anthropic workflow token totals now include separately reported cache-read and cache-write tokens, using exact integer arithmetic and failing closed on unsafe totals or incomplete cache breakdown.
+- [x] Added trusted server-managed pricing scope variables and encrypted per-credential scope settings for tenant-owned OpenAI, Anthropic and Gemini API keys.
+- [x] Prevented global environment pricing scope from leaking into tenant credentials and Agent Playground BYOK requests. Conflicting provider and trusted dimensions make cost incomplete instead of choosing an arbitrary rate.
+- [ ] Validate trusted scope against actual provider account configuration/contracts and real invoices.
+- [ ] Execute disposable SQL/runtime tests and validate native imports against sanitized real provider exports. Tests are authored but not run in this environment.
