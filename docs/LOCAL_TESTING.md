@@ -1,0 +1,74 @@
+# Local pre-launch verification
+
+FlowPilot's verification environment is disposable and local. These commands do not connect to a hosted Supabase project, do not apply remote migrations, and do not deploy the application.
+
+## Prerequisites
+
+- Docker Engine/Desktop running.
+- Supabase CLI available on PATH.
+- Bun 1.3.4 and Node.js available on PATH.
+- PostgreSQL client tools (psql) available on PATH.
+- Project dependencies installed with bun install --frozen-lockfile.
+- A POSIX shell (bash) for the execution-lease concurrency test. On Windows, use WSL2 with Docker Desktop integration.
+
+The local Supabase project ID is deliberately fixed to flowpilot-ai-local. The test runners refuse to run against another configured project and refuse to reset a local Supabase stack that is already running.
+
+## SQL and migration tests
+
+Run:
+
+~~~sh
+bun run test:db
+~~~
+
+This command:
+
+1. Checks migration filename/version uniqueness.
+2. Confirms Docker, Supabase CLI and psql are available.
+3. Starts the dedicated local Supabase stack.
+4. Verifies the Supabase API URL is loopback-only.
+5. Resets the local database and applies every repository migration.
+6. Runs provider invoice reconciliation, request-level invoice matching, organization pricing-profile, stale execution recovery, AI model policy, MCP and agent SQL tests.
+7. Runs execution-lease concurrency tests.
+8. Stops the disposable Supabase stack, including when a test fails.
+
+The two AI accounting SQL tests are 0063_ai_invoice_match_classification.sql and 0064_ai_organization_pricing_profiles.sql. The legacy provider invoice reconciliation test 0043_ai_provider_invoice_reconciliation.sql also runs.
+
+## Authenticated runtime tests
+
+Run:
+
+~~~sh
+bun run test:runtime:local
+~~~
+
+This command:
+
+1. Starts the dedicated local Supabase stack and a uniquely named disposable Redis container.
+2. Builds the production Next.js application and worker using local-only configuration.
+3. Starts the application and worker.
+4. Uses a loopback-only instrumented fake AI provider; it does not call OpenAI, Anthropic or another paid provider.
+5. Creates temporary local owner/member test accounts.
+6. Runs the authenticated runtime E2E suite covering workflow execution, replay safety, branching, duplicate events, nested workflows, cancellation, worker restart/recovery, provider budget reservation/settlement, and multi-user collaboration.
+7. Stops the worker, application, Redis container and local Supabase stack.
+
+Application and worker logs are retained in the temporary directory printed on failure.
+
+## Combined Phase 1 local run
+
+Run both suites sequentially:
+
+~~~sh
+bun run test:phase1:local
+~~~
+
+For authenticated browser collaboration and canvas E2E, install Playwright and Chromium, then run the browser suite against the same local test environment. The browser suite remains a separate gate; do not treat the API runtime suite as proof that browser E2E passed.
+
+## Important boundaries
+
+- Do not add hosted Supabase credentials to these commands.
+- Do not use supabase link, supabase db push, --remote, production URLs or production secrets.
+- The SQL runner refuses an already-running local Supabase stack because db reset is destructive to that local database.
+- The runtime runner uses random test users, a disposable Redis container and a fake loopback AI provider.
+- These tests establish software behavior only. They cannot verify actual provider exports, invoices, negotiated contracts, regional processing configuration or third-party billing statements.
+- A test is complete only after the command actually executes and exits successfully. Authored tests and a successful static review are not runtime verification.
