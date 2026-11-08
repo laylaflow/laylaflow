@@ -591,3 +591,8 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 
 - [x] Preserved recoverable execution state when a heartbeat RPC error makes worker lease ownership uncertain; normal execution failures still persist guarded terminal status. Added `src/__tests__/71-worker-uncertain-lease-recovery.test.ts`.
 - [ ] Execute the source regression and stale-running worker recovery tests locally. Runtime proof remains pending.
+
+### 2026-11-08 — Sub-workflow lookup retry safety
+
+- [x] Fixed transient child workflow lookup errors to return retryable `SUBWORKFLOW_LOOKUP_UNAVAILABLE`; actual absence remains permanent `SUBWORKFLOW_NOT_FOUND`. Added `src/__tests__/72-subworkflow-lookup-recovery.test.ts`.
+- [ ] Execute the retry and nested workflow runtime tests locally; source coverage is not runtime evidence.
