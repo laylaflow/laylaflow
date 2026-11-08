@@ -201,7 +201,15 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Workflow execution failed'
-    await markExecutionFailed(executionId, message, WORKER_ID)
+    if (heartbeatLost) {
+      // A failed heartbeat leaves lease ownership uncertain. Do not convert a
+      // recoverable worker/database interruption into a terminal execution
+      // failure. The lease is released below and the stale-running recovery
+      // scan will reconcile durable node checkpoints before resuming.
+      logger.warn({ executionId }, 'Preserving execution state after uncertain worker lease; recovery will reconcile checkpoints')
+    } else {
+      await markExecutionFailed(executionId, message, WORKER_ID)
+    }
     throw error
   } finally {
     clearInterval(heartbeat)
