@@ -108,6 +108,7 @@ export interface AiUsageDetails {
   pricingRegion?: string | null
   pricingTier?: string | null
   pricingRateType?: string | null
+  allowServerPricingScopeFallback?: boolean
 }
 
 function readNonNegativeInteger(...values: unknown[]): number | null {
@@ -127,12 +128,12 @@ function readNonNegativeInteger(...values: unknown[]): number | null {
  * workflow node data or API request bodies. A disagreement is a hard pricing
  * attribution conflict: keep token usage, but do not price it with either scope.
  */
-function resolveTrustedPricingDimension(provider: string | null, dimension: 'REGION' | 'TIER' | 'RATE_TYPE', reported: string | null | undefined): { value: string | null; conflict: boolean } {
+function resolveTrustedPricingDimension(provider: string | null, dimension: 'REGION' | 'TIER' | 'RATE_TYPE', reported: string | null | undefined, allowServerFallback = true): { value: string | null; conflict: boolean } {
   if (reported === undefined) return { value: null, conflict: true }
   const key = provider && ['openai', 'anthropic', 'gemini'].includes(provider)
     ? `FLOWPILOT_AI_${provider.toUpperCase()}_PRICING_${dimension}`
     : null
-  const configured = key ? process.env[key] : undefined
+  const configured = allowServerFallback && key ? process.env[key] : undefined
   const trusted = configured === undefined || configured.trim() === ''
     ? null
     : configured.trim().length <= 80 && !/[\u0000-\u001f\u007f]/.test(configured)
@@ -194,12 +195,12 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     return normalized[0] ?? null
   }
   const provider = typeof output.provider === 'string' ? output.provider.trim().toLowerCase() : null
-  const reportedRegion = readPricingDimension(usage.pricingRegion, usage.inference_geo, output.pricingRegion, output.inference_geo)
-  const reportedTier = readPricingDimension(usage.pricingTier, usage.service_tier, output.pricingTier, output.service_tier, output.serviceTier, output.tier)
-  const reportedRateType = readPricingDimension(usage.pricingRateType, usage.rate_type, output.pricingRateType, output.rate_type)
-  const region = resolveTrustedPricingDimension(provider, 'REGION', reportedRegion)
-  const tier = resolveTrustedPricingDimension(provider, 'TIER', reportedTier)
-  const rateType = resolveTrustedPricingDimension(provider, 'RATE_TYPE', reportedRateType)
+  const reportedRegion = readPricingDimension(usage.pricingRegion, usage.inference_geo, output.pricingRegion, output.inference_geo, output.trustedPricingRegion)
+  const reportedTier = readPricingDimension(usage.pricingTier, usage.service_tier, output.pricingTier, output.service_tier, output.serviceTier, output.tier, output.trustedPricingTier)
+  const reportedRateType = readPricingDimension(usage.pricingRateType, usage.rate_type, output.pricingRateType, output.rate_type, output.trustedPricingRateType)
+  const region = resolveTrustedPricingDimension(provider, 'REGION', reportedRegion, usage.allowServerPricingScopeFallback !== false && output.allowServerPricingScopeFallback !== false)
+  const tier = resolveTrustedPricingDimension(provider, 'TIER', reportedTier, usage.allowServerPricingScopeFallback !== false && output.allowServerPricingScopeFallback !== false)
+  const rateType = resolveTrustedPricingDimension(provider, 'RATE_TYPE', reportedRateType, usage.allowServerPricingScopeFallback !== false && output.allowServerPricingScopeFallback !== false)
   const pricingRegion = region.value
   const pricingTier = tier.value
   const pricingRateType = rateType.value
@@ -253,9 +254,9 @@ export async function finalizeAiRunBudget(
   }
 
   const provider = typeof attribution.provider === 'string' ? attribution.provider.trim().toLowerCase() : null
-  const region = resolveTrustedPricingDimension(provider, 'REGION', usage.pricingRegion ?? null)
-  const tier = resolveTrustedPricingDimension(provider, 'TIER', usage.pricingTier ?? null)
-  const rateType = resolveTrustedPricingDimension(provider, 'RATE_TYPE', usage.pricingRateType ?? null)
+  const region = resolveTrustedPricingDimension(provider, 'REGION', usage.pricingRegion ?? null, usage.allowServerPricingScopeFallback !== false)
+  const tier = resolveTrustedPricingDimension(provider, 'TIER', usage.pricingTier ?? null, usage.allowServerPricingScopeFallback !== false)
+  const rateType = resolveTrustedPricingDimension(provider, 'RATE_TYPE', usage.pricingRateType ?? null, usage.allowServerPricingScopeFallback !== false)
   const pricingScopeConflict = region.conflict || tier.conflict || rateType.conflict
   const pricingRegion = region.value
   const pricingTier = tier.value
