@@ -452,6 +452,8 @@ test('agent provider responses retain pricing dimensions through ReAct aggregati
   expect(orchestrator).toContain('pricingScopeConsistent')
   expect(orchestrator).toContain('pricingRegion, pricingTier, pricingRateType')
   expect(audit).toContain('pricingRegion: params.pricingRegion')
+  expect(audit).toContain('allowServerPricingScopeFallback?: boolean')
+  expect(audit).toContain('allowServerPricingScopeFallback: params.allowServerPricingScopeFallback')
   expect(route).toContain('pricingRateType: result.totalTokens.pricingRateType')
 })
 
