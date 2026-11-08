@@ -884,7 +884,7 @@ const aiAgentExecutor: NodeExecutor = {
         if (isCount(u.cachedContentTokenCount) && u.cachedContentTokenCount > 0) {
           ;(usage as Record<string, unknown>).cacheReadInputTokens = u.cachedContentTokenCount
         }
-        const pricing = extractAiUsageDetails({ provider, ...data, usage: u })
+        const pricing = extractAiUsageDetails({ ...data, provider, usage: u })
         Object.assign(usage, { pricingRegion: pricing.pricingRegion, pricingTier: pricing.pricingTier, pricingRateType: pricing.pricingRateType })
       } else if (provider === 'anthropic') {
         const content = data.content as Array<Record<string, unknown>>
@@ -893,11 +893,15 @@ const aiAgentExecutor: NodeExecutor = {
         const pricing = extractAiUsageDetails({ provider, ...data, usage: u })
         const inputTokens = pricing.inputTokens ?? 0
         const outputTokens = pricing.outputTokens ?? 0
+        const anthropicTotal = BigInt(inputTokens) + BigInt(outputTokens) +
+          BigInt(pricing.cacheReadInputTokens ?? 0) + BigInt(pricing.cacheWrite5mInputTokens ?? 0) +
+          BigInt(pricing.cacheWrite1hInputTokens ?? 0)
+        const totalTokensSafe = anthropicTotal <= BigInt(Number.MAX_SAFE_INTEGER)
         usage = {
           promptTokens: inputTokens,
           completionTokens: outputTokens,
-          totalTokens: inputTokens + outputTokens,
-          usageReported: Number.isSafeInteger(u?.input_tokens) && Number(u.input_tokens) >= 0 &&
+          totalTokens: totalTokensSafe ? Number(anthropicTotal) : 0,
+          usageReported: totalTokensSafe && Number.isSafeInteger(u?.input_tokens) && Number(u.input_tokens) >= 0 &&
             Number.isSafeInteger(u?.output_tokens) && Number(u.output_tokens) >= 0 && pricing.usageReported !== false,
         } as typeof usage
         Object.assign(usage, {
