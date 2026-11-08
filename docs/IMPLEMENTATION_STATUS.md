@@ -609,3 +609,9 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added `src/__tests__/67-schedule-lookup-recovery.test.ts` and corrected the escaped-newline matcher in `src/__tests__/66-stuck-execution-cleanup.test.ts`.
 - Commits: `2315a97`, `c47463d`, `7635cc2`.
 - Source was fetched after commit; tests remain unexecuted.
+
+### Phase 1 — Worker startup retry correction (2026-11-08)
+
+- Failed execution-worker startup no longer leaves a permanently rejected promise in the process-global startup latch. The failed attempt clears only its own promise, allowing a subsequent call to retry without breaking concurrent single-flight startup.
+- Added `src/__tests__/68-execution-worker-startup-retry.test.ts`.
+- Commits: `55df739`, `7c10f2c`. Runtime tests remain unexecuted.
