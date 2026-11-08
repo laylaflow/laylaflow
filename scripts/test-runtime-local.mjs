@@ -112,6 +112,17 @@ for (const [command, args] of [
 if (!existsSync(resolve(root, 'node_modules/next'))) {
   throw new Error('Project dependencies are missing. Run bun install --frozen-lockfile before the local runtime suite.')
 }
+const runBrowserE2E = process.argv.includes('--browser') || process.env.FLOWPILOT_RUN_BROWSER_E2E === '1'
+let globalNodeModules = ''
+if (runBrowserE2E) {
+  if (!await available('npm', ['--version'])) {
+    throw new Error('npm is required to locate the global Playwright installation for browser E2E.')
+  }
+  globalNodeModules = (await capture('npm', ['root', '-g'])).trim()
+  if (!existsSync(resolve(root, 'node_modules/playwright')) && !existsSync(join(globalNodeModules, 'playwright'))) {
+    throw new Error('Playwright is not installed. Install playwright globally and install Chromium before requesting browser E2E.')
+  }
+}
 const config = readFileSync(resolve(root, 'supabase/config.toml'), 'utf8')
 if (!/^project_id\s*=\s*"flowpilot-ai-local"\s*$/m.test(config)) {
   throw new Error('Refusing to run: local runtime suite is restricted to flowpilot-ai-local.')
@@ -187,8 +198,14 @@ try {
 
   await waitForHealth(app, worker)
   await run('node', ['scripts/e2e-smoke.mjs'], env)
+  if (runBrowserE2E) {
+    const browserEnv = { ...env, NODE_PATH: [globalNodeModules, process.env.NODE_PATH].filter(Boolean).join(process.platform === 'win32' ? ';' : ':') }
+    await run('node', ['scripts/e2e-browser.cjs'], browserEnv)
+  }
 
-  console.log('\nLocal authenticated runtime E2E passed.')
+  console.log(runBrowserE2E
+    ? '\nLocal authenticated API and browser runtime E2E passed.'
+    : '\nLocal authenticated API runtime E2E passed. Browser E2E was not requested.')
 } catch (error) {
   failure = error
 } finally {
