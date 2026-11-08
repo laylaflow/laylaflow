@@ -105,3 +105,10 @@ This runs the API runtime suite first and the browser suite before the local ser
 - [x] Exposed `AWS Cost and Usage Report CSV (Bedrock only)` in AI Governance and added mapper plus authenticated runtime fixtures with exact signed net subtotal assertions.
 - [ ] Execute the AWS CUR mapper and runtime API tests locally; authored fixtures are not a passing test result.
 - [ ] Validate the adapter against a sanitized real AWS CUR export and the corresponding AWS invoice, including the correct CUR version, billing dimensions, taxes/credits and any separately billed Bedrock fees. Confirm the account's actual CUR cost basis before relying on reconciliation.
+
+### 2026-11-08 — AWS CUR malformed-boundary rejection coverage
+- [x] Hardened the Bedrock CUR mapper so an omitted usage start/end may use the validated billing-period boundary, but a supplied malformed usage timestamp is rejected instead of silently falling back.
+- [x] Added mapper regressions for malformed usage start/end timestamps and the legitimate omitted-boundary fallback.
+- [x] Added authenticated local runtime API cases for malformed legacy CUR usage boundaries and an assertion that rejected invoice IDs persist zero invoice lines.
+- [ ] Execute the mapper and authenticated runtime tests in the disposable local environment; these tests are authored, not yet passing evidence.
+- Changed files: `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `scripts/e2e-smoke.mjs`.
