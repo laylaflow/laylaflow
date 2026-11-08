@@ -488,3 +488,11 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Corrected the escaped-newline assertion in `src/__tests__/66-stuck-execution-cleanup.test.ts` so the abort-order regression test matches the actual update statement.
 - Commits: `2315a97`, `c47463d`, `7635cc2`.
 - Verification: committed source and regression files were fetched and inspected. Bun tests have not been executed in this environment; this is not a runtime pass.
+
+### Worker startup retry correction — 2026-11-08
+
+- `startExecutionWorker` previously retained a rejected global startup promise after Redis/queue startup failure, so subsequent startup calls immediately re-rejected instead of retrying.
+- Startup now clears the cached promise only when it still owns that global slot, preserving single-flight behavior for concurrent callers while allowing a later retry after failure.
+- Added regression contract coverage in `src/__tests__/68-execution-worker-startup-retry.test.ts`.
+- Commits: `55df739`, `7c10f2c`.
+- Source/test files were fetched and inspected; Bun tests remain unexecuted.
