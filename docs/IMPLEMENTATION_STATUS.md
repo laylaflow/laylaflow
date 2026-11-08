@@ -587,3 +587,13 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - [x] Added regression contract coverage in `src/__tests__/65-subworkflow-queue-routing.test.ts` and `src/__tests__/43-ai-governance-budget.test.ts`.
 - Commits: `72ae35f`, `8ad3196`, `e3c36cf`, `a96119b`.
 - Verification boundary: tests are authored but not executed in this environment. No hosted Supabase, remote migration, CI audit, or deployment was used.
+
+
+### 2026-11-08 — Stale execution timeout race correction
+
+- [x] Stuck-execution cleanup now performs the conditional database timeout transition before aborting in-process work. A worker whose heartbeat renews between the scan and update is no longer aborted when the database correctly refuses to time it out.
+- [x] The timeout transition clears `worker_lease_id` and `worker_heartbeat_at` atomically, returns the exact rows actually transitioned, and aborts only those IDs. Empty candidate sets return without issuing an empty `IN` update.
+- [x] Queue workers now recognize `timeout` as terminal before attempting a lease claim.
+- [x] Added regression contract coverage in `src/__tests__/66-stuck-execution-cleanup.test.ts`.
+- Commits: `afa3b70`, `165f3cb`, `db8d470`, `6dffb25`, `da686e1`.
+- Verification: source and test files were fetched after commit and inspected; Bun/runtime tests remain unexecuted. No hosted Supabase, deployment, or CI audit was used.
