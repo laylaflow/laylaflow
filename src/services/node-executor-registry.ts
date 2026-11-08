@@ -778,7 +778,7 @@ const ragQueryExecutor: NodeExecutor = {
 
 const aiAgentExecutor: NodeExecutor = {
   type: 'ai_agent',
-  async execute({ node, context, credentialVault, signal }) {
+  async execute({ node, context, credentialVault, signal, orgId }) {
     const {
       model: modelValue,
       systemPrompt = '',
@@ -839,6 +839,17 @@ const aiAgentExecutor: NodeExecutor = {
       (context.triggerData as Record<string, unknown> | undefined)?.body ||
       JSON.stringify(context, null, 2)
     messages.push({ role: 'user', content: String(msgContent) })
+
+    if (!orgId) return { output: {}, error: { message: 'AI agent workflow requests require organization budget context', code: 'AI_BUDGET_CONTEXT_REQUIRED', retryable: false }, durationMs: 0 }
+    const requestedBudgetTokens = Math.ceil(Buffer.byteLength(`${String(systemPrompt)}${String(msgContent)}`, 'utf8') / 3) + Number(maxTokens)
+    if (!Number.isSafeInteger(Number(maxTokens)) || Number(maxTokens) < 1 || Number(maxTokens) > 128000 || requestedBudgetTokens > 327680) return { output: {}, error: { message: 'AI agent request exceeds the metered request limit', code: 'AI_BUDGET_REQUEST_TOO_LARGE', retryable: false }, durationMs: 0 }
+    const budgetRunId = `workflow-agent:${crypto.randomUUID()}`
+    try {
+      const reservation = await reserveAiRunBudget(orgId, budgetRunId, requestedBudgetTokens, { operation: 'workflow_ai_agent', provider, model })
+      if (!reservation.allowed) return { output: {}, error: { message: 'Organization daily AI token budget exceeded', code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
+    } catch {
+      return { output: {}, error: { message: 'AI usage budget is unavailable; provider request was blocked', code: 'AI_BUDGET_UNAVAILABLE', retryable: false }, durationMs: 0 }
+    }
 
     try {
       // Simple single-call executor (no ReAct loop — use the ai/agent/run endpoint for full ReAct)
@@ -918,6 +929,9 @@ const aiAgentExecutor: NodeExecutor = {
       const data = await readBoundedJson(response)
 
       if (!response.ok) {
+        try { await finalizeAiRunBudget(orgId, budgetRunId, requestedBudgetTokens, 'failed') } catch {
+          return { output: {}, error: { message: 'AI usage finalization failed; reservation retained for reconciliation', code: 'AI_USAGE_FINALIZATION_FAILED', retryable: false }, durationMs: Date.now() - start }
+        }
         const errMsg = data.error
           ? (data.error as Record<string, unknown>).message || JSON.stringify(data.error)
           : data.message || response.statusText
@@ -1021,6 +1035,23 @@ const aiAgentExecutor: NodeExecutor = {
         })
       }
 
+      const actualTokens = usage.usageReported ? usage.totalTokens : requestedBudgetTokens
+      try {
+        await finalizeAiRunBudget(orgId, budgetRunId, actualTokens, 'completed', {
+          inputTokens: usage.usageReported ? usage.promptTokens : null,
+          outputTokens: usage.usageReported ? usage.completionTokens : null,
+          usageReported: usage.usageReported,
+          providerRequestIds: requestIds,
+          cacheReadInputTokens: (usage as Record<string, unknown>).cacheReadInputTokens,
+          cacheWrite5mInputTokens: (usage as Record<string, unknown>).cacheWrite5mInputTokens,
+          cacheWrite1hInputTokens: (usage as Record<string, unknown>).cacheWrite1hInputTokens,
+          pricingRegion: (usage as Record<string, unknown>).pricingRegion,
+          pricingTier: (usage as Record<string, unknown>).pricingTier,
+          pricingRateType: (usage as Record<string, unknown>).pricingRateType,
+        })
+      } catch {
+        return { output: {}, error: { message: 'AI usage finalization failed; reservation retained for reconciliation', code: 'AI_USAGE_FINALIZATION_FAILED', retryable: false }, durationMs: Date.now() - start }
+      }
       return {
         output: {
           response: responseText,
@@ -1031,10 +1062,12 @@ const aiAgentExecutor: NodeExecutor = {
         },
         durationMs: Date.now() - start,
       }
-    } catch (err) {
+    } catch {
+      // The provider may have accepted the request before the transport failed.
+      // Keep the reservation for reconciliation rather than release it.
       return {
         output: {},
-        error: { message: err instanceof Error ? err.message : 'AI request failed', code: 'AI_ERROR', retryable: true },
+        error: { message: 'AI provider outcome is unknown; usage reservation retained for reconciliation', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false },
         durationMs: Date.now() - start,
       }
     }
