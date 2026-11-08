@@ -184,6 +184,8 @@ for (const needle of ['executionAbortControllers', 'checkpoint_node_success', 's
 }
 const workerSource = fs.readFileSync(path.join(root, 'src/worker.ts'), 'utf8')
 if (!workerSource.includes('startStuckExecutionCleanup()')) throw new Error('Stuck execution watchdog is not started by the worker')
+if (!workerSource.includes('startAgentMemorySweep()') || !workerSource.includes('stopAgentMemorySweep()')) throw new Error('Agent memory retention sweep is not started and stopped by the worker')
+if (!read('src/services/agent-memory-sweep.ts').includes("rpc('purge_expired_agent_memories'")) throw new Error('Agent memory retention sweep must erase expired text through the database function')
 const memberSql = fs.readFileSync(path.join(root, 'supabase/migrations/0010_invitation_and_membership_integrity.sql'), 'utf8')
 if (!memberSql.includes('The invitation row is authoritative')) throw new Error('Invitation role must be database-authoritative')
 if (!fs.readFileSync(path.join(root, 'supabase/migrations/0012_atomic_member_invites.sql'), 'utf8').includes('activate_existing_organization_member')) throw new Error('Atomic existing-user invitation primitive is missing')
