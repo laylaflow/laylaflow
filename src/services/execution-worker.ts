@@ -401,7 +401,15 @@ export async function startExecutionWorker(): Promise<void> {
   })()
 
   globalState[STARTED] = startup
-  return startup
+  try {
+    await startup
+  } catch (error) {
+    // A transient Redis/database startup failure must not permanently cache a
+    // rejected promise. Clear only our own attempt so a later caller can retry;
+    // concurrent callers still share the same in-flight startup promise.
+    if (globalState[STARTED] === startup) delete globalState[STARTED]
+    throw error
+  }
 }
 
 export async function stopExecutionWorker(): Promise<void> {
