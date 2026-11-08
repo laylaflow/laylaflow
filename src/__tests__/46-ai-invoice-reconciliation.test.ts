@@ -238,7 +238,7 @@ describe('provider invoice reconciliation', () => {
       ['other-service','Usage','9.99','USD','AmazonS3','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','Storage','us-east-1'],
     ]
     const mapped = mapAwsBedrockCostUsageReportCsv(
-      [header, ...rows.map(row => row.join(','))].join('\\n'),
+      [header, ...rows.map(row => row.join(','))].join('\n'),
       'aws-bedrock-oct', '2026-10-01', '2026-11-01',
     )
     expect(mapped.errors).toEqual([])
@@ -254,7 +254,7 @@ describe('provider invoice reconciliation', () => {
     const csv = [
       'lineItem/LineItemType,lineItem/UnblendedCost,lineItem/CurrencyCode,lineItem/ProductCode,bill/BillingPeriodStartDate,bill/BillingPeriodEndDate',
       'Usage,1.00,EUR,AmazonBedrock,2026-10-01,2026-11-01',
-    ].join('\\n')
+    ].join('\n')
     const mapped = mapAwsBedrockCostUsageReportCsv(csv, 'aws-bad', '2026-10-01', '2026-11-01')
     expect(mapped.lines).toEqual([])
     expect(mapped.errors.join(' ')).toContain('invalid USD Bedrock charge')
