@@ -650,3 +650,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - [x] Schedule state advancement errors are now surfaced to the claim-timeout retry path for both skipped schedules and successfully enqueued occurrences. Added `src/__tests__/74-schedule-occurrence-commit.test.ts`.
 - [ ] Verify scheduler claim/commit recovery with concurrent disposable PostgreSQL workers.
+
+### 2026-11-08 — Nested cancellation completion signaling
+
+- [x] Nested child enumeration failures now propagate as incomplete cancellation rather than false success; retrying the idempotent cancellation repairs the subtree. Added `src/__tests__/75-nested-cancellation-recovery.test.ts`.
+- [ ] Execute nested cancellation failure/retry integration tests against disposable local database/runtime.
