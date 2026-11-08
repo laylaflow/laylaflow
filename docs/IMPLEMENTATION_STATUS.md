@@ -635,3 +635,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - [x] Heartbeat errors no longer cause a potentially recoverable execution to be persisted as terminally failed. The worker stops processing, releases the uncertain lease, and leaves checkpoint-based reconciliation to the stale-running recovery path; normal execution failures remain guarded and terminal.
 - [x] Added source regression coverage in `src/__tests__/71-worker-uncertain-lease-recovery.test.ts`.
 - [ ] Execute the regression and full worker recovery runtime tests with disposable local Supabase and Redis.
+
+### 2026-11-08 — Sub-workflow lookup retry safety
+
+- [x] Child workflow lookup database errors now remain retryable instead of being misreported as permanent missing-workflow configuration. Added source regression coverage in `src/__tests__/72-subworkflow-lookup-recovery.test.ts`.
+- [ ] Execute sub-workflow retry and nested recovery tests against disposable local Supabase/Redis.
