@@ -114,6 +114,17 @@ describe('workflow AI node budget coverage', () => {
     expect(engine).toContain('await finalizeAiRunBudget(executionOrgId, aiReservationId, chargedTokens, budgetStatus, extractAiUsageDetails(result.output))')
   })
 
+  test('AI ledger finalization failure cannot discard a completed provider result before checkpointing', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    const finalization = engine.indexOf('Workflow AI usage finalization failed; preserving node outcome')
+    const checkpoint = engine.indexOf("rpc('checkpoint_node_success'")
+    expect(finalization).toBeGreaterThan(-1)
+    expect(finalization).toBeLessThan(checkpoint)
+    expect(engine.slice(engine.indexOf('if (aiBudgetReserved)'), checkpoint)).toContain('catch (error)')
+    expect(engine.slice(engine.indexOf('if (aiBudgetReserved)'), checkpoint)).toContain('logger.error')
+    expect(engine.slice(engine.indexOf('if (aiBudgetReserved)'), checkpoint)).toContain('reserved budget for reconciliation')
+  })
+
   test('all workflow AI node types preserve local provider attribution and RAG usage details', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     const executors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
