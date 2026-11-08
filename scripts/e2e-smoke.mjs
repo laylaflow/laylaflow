@@ -174,7 +174,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
 
   const latestReservation = async prefix => {
     const { data, error } = await localAdmin.from('ai_budget_reservations')
-      .select('run_id,status,actual_tokens,reserved_tokens,input_tokens,output_tokens,provider_request_ids,provider,model')
+      .select('run_id,status,actual_tokens,reserved_tokens,input_tokens,output_tokens,provider_request_ids,provider,model,created_at')
       .eq('org_id', localOrgId)
       .like('run_id', `${prefix}:%`)
       .order('created_at', { ascending: false })
@@ -202,6 +202,85 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     return reservation
   }
 
+  const verifyPricingProfileRuntime = async () => {
+    const now = Date.now()
+    const effectiveFrom = new Date(now - 60_000).toISOString()
+    const profileId = `phase1-runtime-${now}`
+    const profileResponse = await request('/api/v1/ai/governance/pricing-profiles', {
+      token: primary.token,
+      method: 'POST',
+      body: JSON.stringify({
+        profileId,
+        version: 'v1',
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        region: 'us-east-1',
+        tier: 'batch',
+        rateType: 'negotiated',
+        effectiveFrom,
+        rates: { inputUsdPerMillion: 1, outputUsdPerMillion: 2, cachedInputUsdPerMillion: 0.5 },
+      }),
+    })
+    if (!profileResponse?.success || profileResponse?.data?.profile?.profile_id !== profileId) {
+      throw new Error('Owner could not create an organization-scoped pricing profile through the API')
+    }
+
+    const { data: selected, error: selectedError } = await localAdmin.rpc('get_ai_pricing_profile', {
+      p_org_id: localOrgId,
+      p_provider: 'openai',
+      p_model: 'gpt-4o-mini',
+      p_region: 'us-east-1',
+      p_tier: 'batch',
+      p_rate_type: 'negotiated',
+      p_at: effectiveFrom,
+    })
+    const selectedProfile = Array.isArray(selected) ? selected[0] : selected
+    if (selectedError || selectedProfile?.profile_id !== profileId || selectedProfile?.profile_version !== 'v1'
+      || selectedProfile?.scope_required === true || Number(selectedProfile?.rates?.inputUsdPerMillion) !== 1) {
+      throw new Error('Effective-dated pricing profile RPC did not select the exact regional negotiated profile')
+    }
+
+    const { data: missingScope, error: missingScopeError } = await localAdmin.rpc('get_ai_pricing_profile', {
+      p_org_id: localOrgId,
+      p_provider: 'openai',
+      p_model: 'gpt-4o-mini',
+      p_region: null,
+      p_tier: null,
+      p_rate_type: null,
+      p_at: effectiveFrom,
+    })
+    const missingProfile = Array.isArray(missingScope) ? missingScope[0] : missingScope
+    if (missingScopeError || missingProfile?.scope_required !== true) {
+      throw new Error('Pricing profile lookup did not fail closed when required billing scope was omitted')
+    }
+  }
+
+  const verifyInvoiceImportRuntime = async reservation => {
+    const requestId = Array.isArray(reservation.provider_request_ids) ? reservation.provider_request_ids[0] : null
+    if (!requestId || !reservation.created_at) throw new Error('Completed local provider reservation is missing request-level attribution')
+    const start = new Date(new Date(reservation.created_at).getTime() - 60_000).toISOString()
+    const end = new Date(new Date(reservation.created_at).getTime() + 60_000).toISOString()
+    const invoiceId = `phase1-runtime-invoice-${Date.now()}`
+    const csv = [
+      'provider,invoice_id,line_item_id,period_start,period_end,currency,amount_usd,request_id,billing_category,description',
+      `local,${invoiceId},request-line-1,${start},${end},USD,0.000015,${requestId},usage,Instrumented local provider invoice fixture`,
+    ].join('\\n')
+    const imported = await request('/api/v1/ai/governance/invoices', {
+      token: primary.token,
+      method: 'POST',
+      body: JSON.stringify({ format: 'normalized_csv', csv, expectedExportTotalUsd: '0.000015' }),
+    })
+    if (!imported?.success || imported?.data?.importedCount !== 1 || imported?.data?.exportTotalCheck?.matches !== true) {
+      throw new Error('Normalized provider invoice API did not import and validate the instrumented invoice fixture')
+    }
+    const summary = await request('/api/v1/ai/governance/invoices', { token: primary.token })
+    const row = summary?.data?.rows?.find(item => item.provider === 'local' && item.periodStart === start && item.periodEnd === end)
+    if (!row || Number(row.matchedRequestLines) !== 1 || Number(row.unmatchedRequestLines) !== 0
+      || Number(row.ambiguousRequestLines) !== 0 || String(row.matchedActualMicrousd) !== '15') {
+      throw new Error('Request-level invoice reconciliation did not match the imported line to its exact provider request')
+    }
+  }
+
   // Exercise every direct completion/embedding API route with the same
   // instrumented loopback provider and inspect the shared budget ledger.
   const rag = await request('/api/v1/ai/rag/query', {
@@ -226,7 +305,9 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     body: JSON.stringify({ projectId, workflowId }),
   })
   if (!explained?.success || typeof explained?.data?.explanation !== 'string') throw new Error('Instrumented workflow explanation did not return text')
-  await assertCompletedReservation('workflow-explain')
+  const explanationReservation = await assertCompletedReservation('workflow-explain')
+  await verifyPricingProfileRuntime()
+  await verifyInvoiceImportRuntime(explanationReservation)
 
   const diagnosis = await request('/api/v1/ai/executions/debug', {
     token: primary.token,
