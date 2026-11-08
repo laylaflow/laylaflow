@@ -96,3 +96,12 @@ This runs the API runtime suite first and the browser suite before the local ser
 - The runtime E2E now invokes the actual reserveAiRunBudget/finalizeAiRunBudget service functions against local PostgreSQL: one completed run must persist the exact negotiated profile version and cost, while a second run with missing required scope must retain usage but persist no estimated cost.
 - The authenticated API runtime suite imports synthetic, clearly labelled fixtures through all four native formats: OpenAI Cost CSV, OpenAI Costs API JSON, flattened Anthropic Analytics Cost JSON, and legacy bucketed Anthropic Cost JSON. Each import checks an independently supplied export total and confirms aggregate charges remain unallocated rather than being assigned invented request IDs.
 - The runtime suite also imports a synthetic AWS Bedrock normalized billing statement containing usage, fee, tax, discount, credit, refund and adjustment rows. It verifies the exact signed net subtotal and that all seven lines remain unallocated; this validates the generic normalized format, not a real AWS-native export.
+
+
+### 2026-11-08 — Native AWS Bedrock Cost and Usage Report support
+- [x] Added an AWS CUR CSV adapter restricted to Amazon Bedrock product rows; non-Bedrock AWS services are excluded from the AI cost ledger.
+- [x] Maps AWS `lineItem/UnblendedCost` in USD to integer micro-USD with decimal precision up to 12 places and deterministic half-up rounding; preserves signed usage, fees, taxes, discounts, credits, refunds and Savings Plan negations/adjustments.
+- [x] Retains AWS account, region, usage type, operation, resource, availability-zone, reservation and Savings Plan dimensions when present. No provider request IDs are fabricated; lines remain unallocated until an exact request ID exists.
+- [x] Exposed `AWS Cost and Usage Report CSV (Bedrock only)` in AI Governance and added mapper plus authenticated runtime fixtures with exact signed net subtotal assertions.
+- [ ] Execute the AWS CUR mapper and runtime API tests locally; authored fixtures are not a passing test result.
+- [ ] Validate the adapter against a sanitized real AWS CUR export and the corresponding AWS invoice, including the correct CUR version, billing dimensions, taxes/credits and any separately billed Bedrock fees. Confirm the account's actual CUR cost basis before relying on reconciliation.
