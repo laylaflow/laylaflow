@@ -130,6 +130,7 @@ if (existingStatus.code === 0 && /^API_URL=/m.test(existingStatus.stdout)) {
   throw new Error('A local Supabase stack is already running. Stop it before this isolated test runner can reset the dedicated database.')
 }
 
+await run('bun', ['test', 'src/__tests__/45-ai-cost-accounting.test.ts'])
 await run('bun', ['run', 'test:ai-invoice-reconciliation'])
 await run('node', ['--test', 'scripts/monitor-health.test.mjs'])
 
