@@ -256,7 +256,7 @@ export async function executeIntegrationOperation(
       await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, reservedTokens, 'failed')
       return result
     }
-    const usage = extractMeteredAiUsage(manifest.key, operation, result.data)
+    const usage = extractMeteredAiUsage(manifest.key, operation, result.data, decryptedData)
     const chargedTokens = usage.details.usageReported === false ? reservedTokens : usage.actualTokens
     await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, chargedTokens, 'completed', usage.details)
     return result
@@ -294,6 +294,7 @@ function extractMeteredAiUsage(
   integrationKey: string,
   operation: string,
   data: unknown,
+  credentialConfig: Record<string, unknown> = {},
 ): { actualTokens: number; details: AiUsageDetails } {
   const record = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : {}
   const usage = record.usage && typeof record.usage === 'object' && !Array.isArray(record.usage) ? record.usage as Record<string, unknown> : {}
@@ -302,7 +303,15 @@ function extractMeteredAiUsage(
   const outputValue = isEmbedding ? 0 : integrationKey === 'anthropic' ? usage.output_tokens : usage.completion_tokens
   const inputTokens = Number(inputValue)
   const outputTokens = Number(outputValue)
-  const cacheDetails = extractAiUsageDetails({ ...record, usage })
+  const cacheDetails = extractAiUsageDetails({
+    ...record,
+    provider: integrationKey,
+    allowServerPricingScopeFallback: false,
+    trustedPricingRegion: credentialConfig.trustedPricingRegion,
+    trustedPricingTier: credentialConfig.trustedPricingTier,
+    trustedPricingRateType: credentialConfig.trustedPricingRateType,
+    usage,
+  })
   const usageReported = Number.isSafeInteger(inputTokens) && inputTokens >= 0 && Number.isSafeInteger(outputTokens) && outputTokens >= 0 && (inputValue !== undefined && inputValue !== null) && cacheDetails.usageReported !== false
   const cacheRead = cacheDetails.cacheReadInputTokens || 0
   const cacheWrite5m = cacheDetails.cacheWrite5mInputTokens || 0
@@ -315,7 +324,7 @@ function extractMeteredAiUsage(
   const providerRequestIds = [...(Array.isArray(record.providerRequestIds) ? record.providerRequestIds : []), record.id, record.responseId].filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id))
   return {
     actualTokens,
-    details: { inputTokens: finalUsageReported ? inputTokens : null, outputTokens: finalUsageReported ? outputTokens : null, cacheReadInputTokens: cacheRead, cacheWrite5mInputTokens: cacheWrite5m, cacheWrite1hInputTokens: cacheWrite1h, cacheWrite30mInputTokens: cacheWrite30m, cacheWrite12hInputTokens: cacheWrite12h, usageReported: finalUsageReported, providerRequestIds: [...new Set(providerRequestIds)].slice(0, 5), pricingRegion: cacheDetails.pricingRegion, pricingTier: cacheDetails.pricingTier, pricingRateType: cacheDetails.pricingRateType },
+    details: { inputTokens: finalUsageReported ? inputTokens : null, outputTokens: finalUsageReported ? outputTokens : null, cacheReadInputTokens: cacheRead, cacheWrite5mInputTokens: cacheWrite5m, cacheWrite1hInputTokens: cacheWrite1h, cacheWrite30mInputTokens: cacheWrite30m, cacheWrite12hInputTokens: cacheWrite12h, usageReported: finalUsageReported, providerRequestIds: [...new Set(providerRequestIds)].slice(0, 5), pricingRegion: cacheDetails.pricingRegion, pricingTier: cacheDetails.pricingTier, pricingRateType: cacheDetails.pricingRateType, allowServerPricingScopeFallback: false },
   }
 }
 
