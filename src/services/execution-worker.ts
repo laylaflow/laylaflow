@@ -87,7 +87,7 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
     throw new Error(`Execution ${executionId} does not match the queued workflow/project scope`)
   }
 
-  if (['completed', 'failed', 'cancelled', 'waiting'].includes(String(execution.status))) {
+  if (['completed', 'failed', 'cancelled', 'timeout', 'waiting'].includes(String(execution.status))) {
     logger.info({ executionId, status: execution.status, jobId: job.id }, 'Skipping non-runnable execution job')
     return
   }
