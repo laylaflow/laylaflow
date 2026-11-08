@@ -151,8 +151,12 @@ export async function startExecution(params: {
     .select('id, project_id, definition, version, is_active, is_valid')
     .eq('id', params.workflowId)
     .eq('project_id', params.projectId)
-    .single()
-  if (workflowLookupError || !workflow) throw new Error('Workflow not found for the requested project')
+    .maybeSingle()
+  if (workflowLookupError) {
+    logger.error({ workflowId: params.workflowId, projectId: params.projectId, error: workflowLookupError }, 'Workflow lookup failed before execution')
+    throw new Error('Workflow lookup is temporarily unavailable')
+  }
+  if (!workflow) throw new Error('Workflow not found for the requested project')
 
   const gateFailure = executionGate({
     requireActive: Boolean(params.requireActive),
@@ -220,7 +224,8 @@ export async function startExecution(params: {
         .eq('replay_of', params.replayOf)
         .eq('retry_request_key', params.retryRequestKey)
         .maybeSingle()
-      if (!lookupError && existingRetry?.id) return String(existingRetry.id)
+      if (lookupError) throw new Error(`Failed to resolve concurrent replay retry: ${lookupError.message}`)
+      if (existingRetry?.id) return String(existingRetry.id)
     }
     if (insertError.code === '23505' && triggerIdempotencyKey) {
       const { data: existingRequest, error: lookupError } = await supabaseAdmin
@@ -241,9 +246,10 @@ export async function startExecution(params: {
         .select('id')
         .eq('schedule_run_key', params.scheduleRunKey)
         .maybeSingle()
+      if (lookupError) throw new Error(`Failed to resolve concurrent scheduled execution: ${lookupError.message}`)
       // The pending-execution recovery loop will publish a job if the process
       // crashed after the durable insert but before queue publication.
-      if (!lookupError && existingScheduledRun?.id) return String(existingScheduledRun.id)
+      if (existingScheduledRun?.id) return String(existingScheduledRun.id)
     }
     throw new Error(`Failed to create execution: ${insertError.message}`)
   }
