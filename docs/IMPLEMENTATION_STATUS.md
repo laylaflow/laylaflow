@@ -566,3 +566,9 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added Bedrock-only AWS legacy CUR and CUR 2.0 CSV adapters using USD `lineItem/UnblendedCost`, high-precision decimal-to-micro-USD conversion, signed adjustment categories and retained billing dimensions.
 - Added AI Governance format selection, mapper regression coverage and authenticated runtime import/reconciliation fixtures. Other AWS products are intentionally excluded; request IDs are never inferred.
 - Local execution and real AWS CUR/invoice validation remain pending. No production or hosted Supabase changes were made.
+
+### Latest Phase 1 change — 2026-11-08
+- Fixed a native AWS CUR validation gap: malformed supplied usage timestamps can no longer be silently replaced with invoice-period boundaries.
+- Added unit regressions for invalid start/end values and valid omitted-boundary fallback, plus authenticated runtime rejection cases checking zero persisted invoice lines.
+- Commits: `9ccdcb9` (mapper fix), `5ace64d` (mapper tests), `0bf8984` (authenticated runtime tests).
+- Verification: not executed in this environment. Phase 1 remains open; real AWS invoice validation and disposable runtime evidence remain outstanding.
