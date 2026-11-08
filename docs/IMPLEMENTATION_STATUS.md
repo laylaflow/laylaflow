@@ -597,3 +597,9 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - [x] Added regression contract coverage in `src/__tests__/66-stuck-execution-cleanup.test.ts`.
 - Commits: `afa3b70`, `165f3cb`, `db8d470`, `6dffb25`, `da686e1`.
 - Verification: source and test files were fetched after commit and inspected; Bun/runtime tests remain unexecuted. No hosted Supabase, deployment, or CI audit was used.
+
+### Job 21: Different reviewer for workflow approvals, slice 17 (2026-11-08)
+
+- **Added:** migration 0073 (rule inside `resolve_human_approval`, `self_approved` column), clear 403 in the approve route, list hints (`requestedByYou`, `soleReviewer`), inbox UI. Details in `docs/MCP_SERVER.md`.
+- **Also checked:** the 11 failing tests and 8 type errors are all in the AI governance and cost accounting work (drift between source-text assertions and refactored code, plus a 613 vs 618 pricing figure). Left untouched because the right side of each mismatch needs the owner's intent.
+

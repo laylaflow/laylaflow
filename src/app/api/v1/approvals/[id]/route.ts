@@ -1,8 +1,11 @@
-import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
-import { supabaseAdmin } from '@/lib/db'
+import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole, forbidden } from '@/lib/api-handler'
+import { supabaseAdmin, TABLES } from '@/lib/db'
 import { requeue } from '@/services/queue-manager'
 import { validateInput, ResolveApprovalSchema } from '@/lib/validations'
 import logger from '@/lib/logger'
+import { decideReviewerRule, otherReviewerExists } from '@/services/mcp-reviewers'
+
+const RUN_STARTER_MESSAGE = 'You started this run, so another owner or admin must approve it. You can still reject it.'
 
 export const { PATCH } = createHandlers({
   async PATCH(req, ctx, params) {
@@ -15,6 +18,19 @@ export const { PATCH } = createHandlers({
     if ('error' in parsed) return badRequest(parsed.error)
     if (Buffer.byteLength(JSON.stringify(parsed.data.responseData), 'utf8') > 16 * 1024) {
       return badRequest('Approval response must not exceed 16 KiB')
+    }
+
+    // Different-reviewer rule: the person who started the run cannot approve it, unless they are the
+    // only active owner or admin. Rejecting is always allowed. The database enforces it too (0072);
+    // this check just gives a clear message first and fails closed.
+    if (parsed.data.status === 'approved') {
+      const { data: existing } = await supabaseAdmin.from(TABLES.human_approvals).select('requested_by').eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
+      if (existing?.requested_by && String(existing.requested_by) === ctx.userId) {
+        let others: boolean
+        try { others = await otherReviewerExists(ctx.orgId, ctx.userId) } catch { return serverError('Failed to check reviewers') }
+        const verdict = decideReviewerRule({ requestedBy: String(existing.requested_by), reviewerId: ctx.userId, otherReviewerExists: others })
+        if (!verdict.allowed) return forbidden(RUN_STARTER_MESSAGE)
+      }
     }
 
     const { data: resolution, error } = await supabaseAdmin.rpc('resolve_human_approval', {
@@ -33,6 +49,7 @@ export const { PATCH } = createHandlers({
     const result = resolution as Record<string, unknown>
     if (typeof result.error === 'string') {
       switch (result.error) {
+        case 'different_reviewer_required': return forbidden(RUN_STARTER_MESSAGE)
         case 'approval_not_found': return notFound('Approval not found')
         case 'execution_not_found': return notFound('Approval not found')
         case 'approval_not_pending': return badRequest('Approval is no longer pending')

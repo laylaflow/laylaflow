@@ -26,6 +26,9 @@ type Approval = {
   request_data?: { downstreamActions?: ApprovalActionPreview[]; [key: string]: unknown }
   requested_by: string | null
   approver_id: string | null
+  self_approved?: boolean
+  requestedByYou?: boolean
+  soleReviewer?: boolean
   expires_at: string | null
   resolved_at: string | null
   created_at: string
@@ -233,7 +236,9 @@ function ApprovalCard({ approval, onDecision }: { approval: Approval; onDecision
         <p className="whitespace-pre-wrap text-sm text-slate-700">{approval.message || 'This workflow requires human approval before continuing.'}</p>
         {actionPreview.length > 0 && <div className="rounded-lg border bg-slate-50 p-3"><div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Next workflow action{actionPreview.length === 1 ? '' : 's'}</div><div className="space-y-2">{actionPreview.map(action => <div key={`${action.nodeId}:${action.type}`} className="flex flex-wrap items-center gap-2 text-sm"><span className="font-medium text-slate-800">{action.label}</span><Badge variant="outline">{action.type}</Badge>{action.operation && <span className="text-xs text-slate-500">{action.operation}</span>}{action.method && <span className="text-xs text-slate-500">{action.method}</span>}{typeof action.argumentsPreview === 'string' && <div className="basis-full"><div className="mb-1 text-xs text-slate-500">Arguments that will be sent. If they change before the step runs, it will not run.</div><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-white p-2 text-xs">{action.argumentsPreview}{action.argumentsTruncated ? '\n… (shortened for display; the full arguments are what is approved)' : ''}</pre></div>}</div>)}</div></div>}
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span>Requested {relativeTime(approval.created_at)}</span><span>Expires {relativeTime(approval.expires_at)}</span><span>Triggered by {approval.execution.triggeredBy}</span></div>
-        {pending && !expired && onDecision && <div className="flex flex-wrap justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={() => onDecision(approval, 'rejected')}><XCircle className="mr-2 size-4" />Reject</Button><Button onClick={() => onDecision(approval, 'approved')}><CheckCircle2 className="mr-2 size-4" />Approve</Button></div>}
+        {pending && approval.requestedByYou && <p className={approval.soleReviewer ? 'text-xs text-amber-700' : 'text-xs text-slate-600'}>{approval.soleReviewer ? 'You started this run and you are the only owner or admin, so you can approve it. This will be recorded as a self-approval.' : 'You started this run, so another owner or admin must approve it. You can still reject it.'}</p>}
+        {!pending && approval.self_approved && <p className="text-xs text-amber-700">Approved by the person who started the run (the only owner or admin).</p>}
+        {pending && !expired && onDecision && <div className="flex flex-wrap justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={() => onDecision(approval, 'rejected')}><XCircle className="mr-2 size-4" />Reject</Button><Button onClick={() => onDecision(approval, 'approved')} disabled={Boolean(approval.requestedByYou && !approval.soleReviewer)} title={approval.requestedByYou && !approval.soleReviewer ? 'Another owner or admin must approve a run you started' : undefined}><CheckCircle2 className="mr-2 size-4" />Approve</Button></div>}
       </CardContent>
     </Card>
   )

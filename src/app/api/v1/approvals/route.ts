@@ -1,5 +1,6 @@
 import { createHandlers, ok, serverError, badRequest, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { otherReviewerExists } from '@/services/mcp-reviewers'
 
 const APPROVAL_STATUSES = new Set(['pending', 'approved', 'rejected', 'expired', 'cancelled'])
 
@@ -13,7 +14,7 @@ export const { GET } = createHandlers({
 
     let query = supabaseAdmin
       .from(TABLES.human_approvals)
-      .select('id,execution_id,node_id,status,message,request_data,requested_by,approver_id,expires_at,resolved_at,created_at,updated_at')
+      .select('id,execution_id,node_id,status,message,request_data,requested_by,approver_id,self_approved,expires_at,resolved_at,created_at,updated_at')
       .eq('org_id', ctx.orgId)
       .order('created_at', { ascending: false })
       .limit(100)
@@ -60,8 +61,16 @@ export const { GET } = createHandlers({
         }] as const
       }))
 
+    // Hints for the screen only (the server enforces the rule): which waiting approvals the caller
+    // started, and whether they are the only reviewer, in which case they may approve them.
+    const startedByYou = approvals.some(row => row.status === 'pending' && row.requested_by && String(row.requested_by) === ctx.userId)
+    let soleReviewer = false
+    if (startedByYou) {
+      try { soleReviewer = !(await otherReviewerExists(ctx.orgId, ctx.userId)) } catch { return serverError('Failed to check reviewers') }
+    }
+
     return ok(approvals
       .filter(row => executionMap.has(String(row.execution_id)))
-      .map(row => ({ ...row, execution: executionMap.get(String(row.execution_id)) })))
+      .map(row => ({ ...row, requestedByYou: Boolean(row.requested_by && String(row.requested_by) === ctx.userId), soleReviewer, execution: executionMap.get(String(row.execution_id)) })))
   },
 })

@@ -195,9 +195,15 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - **Added:** migration 0071, `mcp-oauth.ts` (protocol), `mcp-oauth-flow.ts` (start and finish), `mcp-oauth-connection.ts` (renewal), `mcp-target.ts` (one resolver used by the call, tools, approval, workflow and agent paths), routes `/api/v1/mcp-servers/:id/oauth` (status, connect, disconnect) and `/api/v1/mcp-oauth/callback`, UI panel, three agent eval scenarios.
 - **Limits:** one organization-level connection only (no per-person connections). Not verified against a real OAuth-protected MCP server or a real identity provider: the protocol was verified against fake servers, so real providers may differ in details. Agents only read the token at call time, so a connection revoked after an agent run starts fails that call, not the run.
 
+### A different reviewer for workflow approvals (client slice 17)
+
+- **What:** the same rule as for MCP requests now applies to workflow **Human Approval** steps. The person who started the run cannot approve it while another active owner or admin exists. They can still reject. If they are the only active owner or admin, they may approve and it is recorded as `self_approved`. Runs started by a schedule or webhook have no starter, so the rule does not apply. Approvals already waiting follow the rule too, because it is checked when someone approves.
+- **How:** migration 0073 enforces it inside `resolve_human_approval` (so no code path can skip it); the approve route checks first for a clear message; the inbox disables Approve with the reason and marks self-approvals.
+- **Verified:** 6 real-handler tests with JWT auth, 3 deliberate breakages caught, migration run in in-memory Postgres (7 checks, 1 breakage caught). Not run against real Supabase.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - Per-person OAuth connections, and OAuth verified against a real provider.
-- Email, push or chat notifications for reviewers (in-app only today), and a different-reviewer rule for workflow Human Approval steps.
+- Email, push or chat notifications for reviewers (in-app only today).
 - Agent evals use fakes for the remote server and database; a recorded run against a real MCP server is not built.
