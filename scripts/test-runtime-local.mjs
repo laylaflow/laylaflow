@@ -154,6 +154,7 @@ try {
     throw new Error('Supabase status did not return local ANON_KEY and SERVICE_ROLE_KEY values.')
   }
 
+  await run('supabase', ['db', 'reset', '--local'])
   await run('docker', ['run', '--detach', '--name', redisName, '--publish', '6379:6379', 'redis:7-alpine'])
   redisStarted = true
   let redisReady = false
