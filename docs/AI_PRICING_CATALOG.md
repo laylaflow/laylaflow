@@ -213,3 +213,11 @@ The budget reservation ledger now has separate durable fields for 30-minute and 
 - [x] Provider-reported dimensions that disagree with trusted credential/deployment metadata fail closed; usage remains reserved and cost is marked incomplete instead of applying a potentially wrong price.
 - [ ] Validate these values against actual provider account settings, regional processing configuration, negotiated contracts and invoice lines. Configuration support does not prove the configured value is correct.
 - [ ] Run the relevant workflow, RAG, integration and agent settlement tests on disposable Supabase/PostgreSQL with real provider fixtures.
+
+### 2026-11-08 — Enforce non-overlapping effective pricing periods
+
+- [x] The organization pricing insert trigger now rejects any overlapping effective intervals for the same exact organization/provider/model/region/tier/rate-type scope. Intervals are half-open: adjacent versions may meet at a boundary without overlapping.
+- [x] Historical-version SQL fixtures now use adjacent periods; a separate disposable SQL case attempts a different-start overlapping interval and requires rejection.
+- [x] The owner/admin API maps this database conflict to a clear validation response; source regression coverage added.
+- Commits: `49ea112` (database guard), `91923e5` (SQL regression), `9f2b6fe` (API conflict), `daf75a8` (API test).
+- Verification: authored and committed; disposable PostgreSQL and application tests have not been executed here.
