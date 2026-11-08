@@ -576,3 +576,4 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Pricing profile overlap fix (2026-11-08):** migration 0063 now rejects overlapping effective periods for the same exact pricing scope; adjacent intervals are valid. Updated disposable SQL version fixtures, added overlapping-insert rejection coverage and API conflict mapping/test. Commits: `49ea112`, `91923e5`, `9f2b6fe`, `daf75a8`. Tests are authored, not executed.
 - Added authenticated runtime coverage that submits a later-starting overlapping pricing profile and requires the API's explicit overlap conflict. Commits: `e9c412a`, `71a46cf`. Authored, not executed.
+- Local verification runner now explicitly executes the dedicated AI cost-accounting suite through `test:ai-cost-accounting` before invoice reconciliation and runtime integration. This closes a test-selection omission; execution evidence remains pending. Commits: `ef0ac7e`, `01eb894`, `7d48319`.
