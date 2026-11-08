@@ -537,3 +537,4 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Corrected the historical-version SQL fixture, added an overlapping-insert rejection case, and mapped the database conflict to a clear owner/admin API validation response with source regression coverage.
 - Commits: `49ea112`, `91923e5`, `9f2b6fe`, `daf75a8`.
 - Execution evidence remains pending; no hosted Supabase or remote migration was used.
+- [x] Added an authenticated local runtime scenario that attempts an overlapping later-start pricing profile and asserts the owner API rejects it with the documented conflict. Commits: `e9c412a`, `71a46cf`; execution pending.
