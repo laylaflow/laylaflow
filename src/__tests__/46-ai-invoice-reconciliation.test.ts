@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { AI_INVOICE_CSV_TEMPLATE, parseAiInvoiceCsv } from '@/lib/ai-invoice-csv'
-import { mapAnthropicCostReportRows, mapOpenAiCostApiReport, mapOpenAiCostExportCsv, mapOpenAiCostExportRows, validateProviderExportTotal } from '@/lib/ai-provider-export-mappers'
+import { mapAnthropicCostReportRows, mapAwsBedrockCostUsageReportCsv, mapOpenAiCostApiReport, mapOpenAiCostExportCsv, mapOpenAiCostExportRows, validateProviderExportTotal } from '@/lib/ai-provider-export-mappers'
 import { estimateAiCostMicrousd } from '@/services/ai-pricing'
 import { extractAiUsageDetails } from '@/services/ai-budget'
 
@@ -219,6 +219,45 @@ describe('provider invoice reconciliation', () => {
     expect(mapped.errors).toEqual([])
     expect(mapped.lines[0]).toMatchObject({provider:'anthropic',amount_microusd:1255000,request_id:null,model:'claude-sonnet-4-6',region:'us',tier:'standard',usage_type:'cache_read_input_tokens'})
     expect(mapped.lines[0].dimensions).toMatchObject({cost_type:'tokens',token_type:'cache_read_input_tokens',service_tier:'standard',speed:'fast',amount_basis:'net_after_discounts_before_credits',discount_included:true,credits_included:false,list_amount_microusd:'1500000'})
+  })
+
+  test('maps native AWS Bedrock CUR CSV signed invoice lines with high-precision USD amounts', () => {
+    const header = [
+      'identity/LineItemId','lineItem/LineItemType','lineItem/UnblendedCost','lineItem/CurrencyCode',
+      'lineItem/ProductCode','bill/BillingPeriodStartDate','bill/BillingPeriodEndDate',
+      'lineItem/UsageStartDate','lineItem/UsageEndDate','lineItem/UsageType','product/region',
+    ].join(',')
+    const rows = [
+      ['usage-1','Usage','0.0000200000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','InputTokens','us-east-1'],
+      ['fee-1','Fee','0.0000030000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','PriorityFee','us-east-1'],
+      ['tax-1','Tax','0.0000020000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','Tax','us-east-1'],
+      ['discount-1','EdpDiscount','-0.0000040000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','Discount','us-east-1'],
+      ['credit-1','Credit','-0.0000050000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','Credit','us-east-1'],
+      ['adjustment-1','SavingsPlanNegation','0.0000010000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','Adjustment','us-east-1'],
+      ['refund-1','Refund','-0.0000020000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','Refund','us-east-1'],
+      ['other-service','Usage','9.99','USD','AmazonS3','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','Storage','us-east-1'],
+    ]
+    const mapped = mapAwsBedrockCostUsageReportCsv(
+      [header, ...rows.map(row => row.join(','))].join('\\n'),
+      'aws-bedrock-oct', '2026-10-01', '2026-11-01',
+    )
+    expect(mapped.errors).toEqual([])
+    expect(mapped.lines).toHaveLength(7)
+    expect(mapped.lines.reduce((sum, row) => sum + BigInt(row.amount_microusd), 0n).toString()).toBe('15')
+    expect(mapped.lines.every(row => row.provider === 'aws_bedrock' && row.request_id === null)).toBe(true)
+    expect(mapped.lines.map(row => row.billing_category)).toEqual(['usage','fee','tax','discount','credit','adjustment','refund'])
+    expect(mapped.lines[0]).toMatchObject({ line_item_id:'usage-1', region:'us-east-1', amount_microusd:20 })
+    expect(validateProviderExportTotal(mapped.lines, '0.000015')?.matches).toBe(true)
+  })
+
+  test('rejects non-USD and out-of-period AWS Bedrock CUR rows rather than partially importing', () => {
+    const csv = [
+      'lineItem/LineItemType,lineItem/UnblendedCost,lineItem/CurrencyCode,lineItem/ProductCode,bill/BillingPeriodStartDate,bill/BillingPeriodEndDate',
+      'Usage,1.00,EUR,AmazonBedrock,2026-10-01,2026-11-01',
+    ].join('\\n')
+    const mapped = mapAwsBedrockCostUsageReportCsv(csv, 'aws-bad', '2026-10-01', '2026-11-01')
+    expect(mapped.lines).toEqual([])
+    expect(mapped.errors.join(' ')).toContain('invalid USD Bedrock charge')
   })
 
   test('rejects OpenAI export CSV rows with mismatched field counts', () => {
