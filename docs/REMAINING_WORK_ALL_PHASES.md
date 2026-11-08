@@ -566,3 +566,9 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Added source regression tests in `src/__tests__/67-schedule-lookup-recovery.test.ts`; corrected the escaped-newline assertion in the stuck-execution cleanup regression suite.
 - Commits: `2315a97`, `c47463d`, `7635cc2`.
 - Tests have not been executed. Phase 1 remains open pending runtime/database/browser verification and provider invoice artifacts.
+
+### Phase 1 implementation update — worker startup retry (2026-11-08)
+
+- Fixed a worker recovery blocker: a rejected startup promise is now cleared after failure, so temporary Redis/queue startup errors do not permanently prevent worker startup retries.
+- Added regression coverage in `src/__tests__/68-execution-worker-startup-retry.test.ts`.
+- Commits: `55df739`, `7c10f2c`. Runtime tests remain pending.
