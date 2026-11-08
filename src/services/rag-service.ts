@@ -43,15 +43,6 @@ function readEmbeddingPricingDimension(...values: unknown[]): string | null | un
   return normalized[0]??null
 }
 
-function resolveEmbeddingPricingDimension(provider: 'openai' | 'local', dimension: 'REGION' | 'TIER' | 'RATE_TYPE', reported: string | null | undefined): { value: string | null; conflict: boolean } {
-  if (reported === undefined) return { value: null, conflict: true }
-  const key = provider === 'openai' ? 'FLOWPILOT_AI_OPENAI_PRICING_' + dimension : null
-  const configured = key ? process.env[key] : undefined
-  const trusted = configured === undefined || configured.trim() === '' ? null :
-    configured.trim().length <= 80 && !/[\u0000-\u001f\u007f]/.test(configured) ? configured.trim() : undefined
-  if (trusted === undefined || (reported !== null && trusted !== null && reported !== trusted)) return { value: null, conflict: true }
-  return { value: reported ?? trusted, conflict: false }
-}
 export async function embedTextWithUsage(text: string, config: LLMConfig): Promise<{ embedding: number[]; usageTokens: number | null; providerRequestIds: string[]; pricingRegion: string | null; pricingTier: string | null; pricingRateType: string | null }> {
   const provider = config.provider
 
@@ -76,13 +67,11 @@ export async function embedTextWithUsage(text: string, config: LLMConfig): Promi
     const usage = data.usage && typeof data.usage === 'object' ? data.usage as Record<string, unknown> : {}
     const rawTokens = Number(usage.total_tokens ?? usage.prompt_tokens)
     const rawUsageTokens = Number.isSafeInteger(rawTokens) && rawTokens >= 0 ? rawTokens : null
-    const region = resolveEmbeddingPricingDimension(provider, 'REGION', readEmbeddingPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo))
-    const tier = resolveEmbeddingPricingDimension(provider, 'TIER', readEmbeddingPricingDimension(usage.pricingTier, usage.service_tier, data.pricingTier, data.service_tier))
-    const rateType = resolveEmbeddingPricingDimension(provider, 'RATE_TYPE', readEmbeddingPricingDimension(usage.pricingRateType, usage.rate_type, data.pricingRateType, data.rate_type))
-    const pricingRegion = region.value
-    const pricingTier = tier.value
-    const pricingRateType = rateType.value
-    const usageTokens = !region.conflict && !tier.conflict && !rateType.conflict ? rawUsageTokens : null
+    const pricingRegion = readEmbeddingPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo, config.trustedPricingRegion)
+    const pricingTier = readEmbeddingPricingDimension(usage.pricingTier, usage.service_tier, data.pricingTier, data.service_tier, config.trustedPricingTier)
+    const pricingRateType = readEmbeddingPricingDimension(usage.pricingRateType, usage.rate_type, data.pricingRateType, data.rate_type, config.trustedPricingRateType)
+    const pricingScopeValid = pricingRegion !== undefined && pricingTier !== undefined && pricingRateType !== undefined
+    const usageTokens = pricingScopeValid ? rawUsageTokens : null
     const requestIds = [data.id, data.responseId, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')].filter((value): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value))
     return { embedding: (item?.embedding as number[]) || [], usageTokens, providerRequestIds: [...new Set(requestIds)].slice(0, 5), pricingRegion:pricingRegion ?? null, pricingTier:pricingTier ?? null, pricingRateType:pricingRateType ?? null }
   }
