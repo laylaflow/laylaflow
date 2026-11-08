@@ -514,3 +514,8 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Added regression coverage in `src/__tests__/70-execution-checkpoint-read-fail-closed.test.ts`.
 - Commits: `7aa8b68`, `b7e6dc2`.
 - Source and tests were fetched and inspected; runtime tests remain unexecuted.
+### 2026-11-08 — Uncertain worker lease recovery
+
+- [x] Fixed worker error handling when heartbeat confirmation fails. The worker now aborts further node work but does not mark the execution terminally failed while lease ownership is uncertain; it releases its lease and leaves durable checkpoints for stale-running reconciliation. Ordinary execution errors still use the guarded terminal failure update.
+- [x] Added `src/__tests__/71-worker-uncertain-lease-recovery.test.ts` for the uncertainty branch and ordinary failure branch.
+- Commits: `5fee796`, `31125ff`. Tests remain authored but not executed; no hosted infrastructure was used.
