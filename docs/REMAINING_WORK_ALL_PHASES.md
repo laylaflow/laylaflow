@@ -616,3 +616,10 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 
 - [x] Separated worker execution database lookup errors from true missing records so transient read failures can retry. Added `src/__tests__/76-worker-execution-read-recovery.test.ts`.
 - [ ] Verify with actual worker/queue/database failure injection.
+
+### 2026-11-09 — Workflow AI settlement recovery
+
+- [x] Prevented a successful workflow AI provider result from being discarded solely because the usage-ledger finalization call failed. The engine now logs the scoped failure, preserves the node result for checkpointing, and leaves the reservation available for reconciliation. Regression source coverage: `src/__tests__/43-ai-governance-budget.test.ts`.
+- [ ] Add/verify operational reconciliation for reservations left pending after repeated finalization failures; execute the failure-injection test against disposable local PostgreSQL/Supabase.
+- Commit references: `d8da781`, `3ede14c`. Runtime verification remains pending.
+
