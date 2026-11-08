@@ -1131,13 +1131,13 @@ const customConnectorExecutor: NodeExecutor = {
     }
     headers['Content-Type'] = 'application/json'
     requestInit.body = requestBody
-    return executeCustomConnectorAiAware(target, requestInit, requestBody, String(orgId || ''))
+    return executeCustomConnectorAiAware(target, requestInit, requestBody, String(orgId || ''), credentialVault || {})
   },
 }
 
 interface CustomConnectorAiSpec { provider: 'openai' | 'anthropic' | 'custom' | 'local'; format: 'openai' | 'anthropic'; model: string; kind: 'completion' | 'embedding'; requestedTokens: number }
 
-async function executeCustomConnectorAiAware(target: string, requestInit: RequestInit, requestBody: string, orgId: string): Promise<NodeExecutorOutput> {
+async function executeCustomConnectorAiAware(target: string, requestInit: RequestInit, requestBody: string, orgId: string, credentialConfig: Record<string, unknown> = {}): Promise<NodeExecutorOutput> {
   let spec: CustomConnectorAiSpec | null = null
   try {
     const url = new URL(target)
@@ -1224,7 +1224,16 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   const inputTokens = Number(rawInput)
   const outputTokens = Number(rawOutput)
   const usageReported = rawInput !== undefined && rawInput !== null && Number.isSafeInteger(inputTokens) && inputTokens >= 0 && Number.isSafeInteger(outputTokens) && outputTokens >= 0
-  const cacheDetails = extractAiUsageDetails({ ...responseData, ...result.output, usage })
+  const cacheDetails = extractAiUsageDetails({
+    ...responseData,
+    ...result.output,
+    provider: spec.provider,
+    allowServerPricingScopeFallback: false,
+    trustedPricingRegion: credentialConfig.trustedPricingRegion,
+    trustedPricingTier: credentialConfig.trustedPricingTier,
+    trustedPricingRateType: credentialConfig.trustedPricingRateType,
+    usage,
+  })
   const cacheRead = cacheDetails.cacheReadInputTokens || 0
   const cacheWrite5m = cacheDetails.cacheWrite5mInputTokens || 0
   const cacheWrite1h = cacheDetails.cacheWrite1hInputTokens || 0
@@ -1251,6 +1260,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
       pricingRegion: cacheDetails.pricingRegion,
       pricingTier: cacheDetails.pricingTier,
       pricingRateType: cacheDetails.pricingRateType,
+      allowServerPricingScopeFallback: false,
     })
   } catch {
     return { output: {}, error: { message: 'AI provider completed but usage finalization failed; do not retry automatically', code: 'AI_USAGE_FINALIZATION_FAILED', retryable: false }, durationMs: result.durationMs }
