@@ -426,3 +426,4 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Added a browser-enabled runtime variant and a combined Phase 1 local test command.
 - [x] Added docs/LOCAL_TESTING.md with local-only prerequisites and commands. No hosted Supabase project or deployment is required.
 - [ ] Execute bun run test:db, bun run test:runtime:local and bun run test:runtime:browser:local in a fully provisioned local environment; no execution result is claimed yet.
+- [x] Fixed replacement-worker process ownership during hard-restart E2E and made local runner log piping safe for asynchronously opened files.
