@@ -1,7 +1,7 @@
 import { createHandlers, ok, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { parseAiInvoiceCsv, type AiInvoiceLine } from '@/lib/ai-invoice-csv'
-import { mapAnthropicCostReportRows, mapOpenAiCostApiReport, mapOpenAiCostExportCsv, validateProviderExportTotal } from '@/lib/ai-provider-export-mappers'
+import { mapAnthropicCostReportRows, mapAwsBedrockCostUsageReportCsv, mapOpenAiCostApiReport, mapOpenAiCostExportCsv, validateProviderExportTotal } from '@/lib/ai-provider-export-mappers'
 import { readTextBodyLimited } from '@/lib/request-body'
 
 export const { GET, POST } = createHandlers({
@@ -60,6 +60,11 @@ export const { GET, POST } = createHandlers({
       if (typeof body.csv !== 'string' || new TextEncoder().encode(body.csv).byteLength > 2_000_000 || typeof body.invoiceId !== 'string' || typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string') return badRequest('OpenAI import requires csv, invoiceId, periodStart and periodEnd')
       const mapped = mapOpenAiCostExportCsv(body.csv, body.invoiceId, body.periodStart, body.periodEnd)
       if (mapped.errors.length) return badRequest('OpenAI native cost export validation failed', { errors: mapped.errors })
+      lines = mapped.lines
+    } else if (format === 'aws_cur_csv') {
+      if (typeof body.csv !== 'string' || new TextEncoder().encode(body.csv).byteLength > 2_000_000 || typeof body.invoiceId !== 'string' || typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string') return badRequest('AWS CUR import requires csv, invoiceId, periodStart and periodEnd')
+      const mapped = mapAwsBedrockCostUsageReportCsv(body.csv, body.invoiceId, body.periodStart, body.periodEnd)
+      if (mapped.errors.length) return badRequest('AWS Bedrock CUR validation failed', { errors: mapped.errors })
       lines = mapped.lines
     } else if (format === 'anthropic_cost_json') {
       if (body.report && typeof body.report === 'object' && (body.report as Record<string,unknown>).has_more === true) return badRequest('Anthropic Analytics Cost report is paginated; combine all pages before importing')
