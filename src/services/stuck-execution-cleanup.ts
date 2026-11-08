@@ -81,6 +81,10 @@ async function cleanupStuckExecutions(): Promise<{ marked: number }> {
       .update({
         status: 'timeout',
         finished_at: new Date().toISOString(),
+        // Timeout is terminal: clear the stale lease atomically with the
+        // status transition so no later diagnostic sees a live-looking owner.
+        worker_lease_id: null,
+        worker_heartbeat_at: null,
       })
       .in('id', ids)
       .eq('status', 'running')
