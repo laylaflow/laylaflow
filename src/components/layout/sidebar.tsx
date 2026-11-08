@@ -5,7 +5,7 @@ import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
   LayoutDashboard, Workflow, Building2, PlayCircle, Puzzle, KeyRound, BookOpen, 
-  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge, Plug
+  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge, Plug, Brain
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Separator } from '@/components/ui/separator'
@@ -33,6 +33,7 @@ const MAIN_NAV: NavItem[] = [
   { page: 'api-tokens', label: 'API Tokens', icon: KeySquare },
   { page: 'mcp-servers', label: 'MCP Servers', icon: Plug },
   { page: 'ai-governance', label: 'AI Governance', icon: Gauge },
+  { page: 'agent-memory', label: 'Agent Memory', icon: Brain },
 ]
 
 const PROJECT_NAV: NavItem[] = [
