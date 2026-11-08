@@ -393,6 +393,12 @@ test('organization pricing profiles are immutable, scoped, effective-dated and s
   expect(migration).toContain('do not silently choose a null-scope/default rate')
 })
 
+test('pricing profile API reports overlapping effective periods as a scope conflict', () => {
+  const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/pricing-profiles/route.ts'), 'utf8')
+  expect(route).toContain('effective periods overlap')
+  expect(route).toContain('effective periods must not overlap')
+})
+
 test('budget settlement selects an exact organization pricing profile and persists its version', () => {
   const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
   expect(budget).toContain("rpc('get_ai_pricing_profile'")
