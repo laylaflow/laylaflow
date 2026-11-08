@@ -558,3 +558,11 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Commit: `d8da781d49ff0a35f8df3c1e54d5b564caf7f3cf`; test commit: `3ede14c6f445c5ed71ad4376904a69c47bfa0f32`.
 - The test is authored but has not been executed. Runtime verification and a reconciliation mechanism for reservations left pending by persistent ledger failures remain required.
 
+
+### 2026-11-09 — Preserve ambiguous node state after engine interruptions
+
+- [x] Fixed a recovery-safety defect in the worker catch path. A thrown execution-engine error no longer immediately converts a running execution into generic terminal failure. Such errors can occur after a provider side effect succeeds but before the node-success checkpoint commits; preserving the running execution allows the stale-lease reconciliation RPC to distinguish a safely resumable checkpoint from an ambiguous in-flight node and fail closed where necessary.
+- [x] Deterministic node failures remain persisted by the engine's transactional `fail_node_and_execution` path. The worker still releases its lease in `finally`.
+- [x] Expanded `src/__tests__/71-worker-uncertain-lease-recovery.test.ts` to assert that engine interruptions are preserved for reconciliation and are not marked failed by the worker catch block.
+- Commits: `b4d47e6` implementation; `bafcc69` regression coverage. Tests authored, not executed; disposable database crash-recovery verification remains outstanding.
+
