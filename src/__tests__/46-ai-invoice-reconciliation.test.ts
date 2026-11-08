@@ -306,9 +306,9 @@ test('budget settlement selects an exact organization pricing profile and persis
   const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
   expect(budget).toContain("rpc('get_ai_pricing_profile'")
   expect(budget).toContain('p_org_id: orgId')
-  expect(budget).toContain('p_region: usage.pricingRegion ?? null')
-  expect(budget).toContain('p_tier: usage.pricingTier ?? null')
-  expect(budget).toContain('p_rate_type: usage.pricingRateType ?? null')
+  expect(budget).toContain('p_region: pricingRegion ?? null')
+  expect(budget).toContain('p_tier: pricingTier ?? null')
+  expect(budget).toContain('p_rate_type: pricingRateType ?? null')
   expect(budget).toContain('p_pricing_catalog_version: status ===')
   expect(budget).toContain('Organization AI pricing is unavailable; cost finalization was blocked')
 })
@@ -502,3 +502,67 @@ test('Anthropic legacy cost-report buckets are flattened with their UTC bucket b
   expect(route).toContain('ending_at:bucket.ending_at')
   expect(mapper).toContain("row.group && typeof row.group==='object'?row.group:row")
 })
+
+test('trusted server pricing scope fills provider omissions without trusting client fields', () => {
+  const names = [
+    'FLOWPILOT_AI_OPENAI_PRICING_REGION',
+    'FLOWPILOT_AI_OPENAI_PRICING_TIER',
+    'FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE',
+  ] as const
+  const previous = names.map(name => process.env[name])
+  try {
+    process.env[names[0]] = 'us-east-1'
+    process.env[names[1]] = 'batch'
+    process.env[names[2]] = 'standard'
+    const resolved = extractAiUsageDetails({
+      provider: 'openai',
+      pricingRegion: 'client-controlled-region',
+      usage: { prompt_tokens: 100, completion_tokens: 20 },
+    })
+    expect(resolved).toMatchObject({
+      pricingRegion: 'us-east-1',
+      pricingTier: 'batch',
+      pricingRateType: 'standard',
+      usageReported: true,
+    })
+  } finally {
+    names.forEach((name, index) => {
+      if (previous[index] === undefined) delete process.env[name]
+      else process.env[name] = previous[index]
+    })
+  }
+})
+
+
+test('provider pricing scope disagreement and malformed aliases fail closed', () => {
+  const name = 'FLOWPILOT_AI_ANTHROPIC_PRICING_REGION'
+  const previous = process.env[name]
+  try {
+    process.env[name] = 'us-east-1'
+    const mismatch = extractAiUsageDetails({
+      provider: 'anthropic',
+      usage: { input_tokens: 100, output_tokens: 20, inference_geo: 'eu-west-1' },
+    })
+    expect(mismatch.usageReported).toBe(false)
+    expect(mismatch.pricingRegion).toBeNull()
+
+    const conflictingAliases = extractAiUsageDetails({
+      provider: 'anthropic',
+      usage: { input_tokens: 100, output_tokens: 20, pricingRegion: 'us-east-1', inference_geo: 'eu-west-1' },
+    })
+    expect(conflictingAliases.usageReported).toBe(false)
+    expect(conflictingAliases.pricingRegion).toBeNull()
+  } finally {
+    if (previous === undefined) delete process.env[name]
+    else process.env[name] = previous
+  }
+})
+
+
+test('workflow provider executors normalize cache and pricing scope before budget settlement', () => {
+  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+  expect(nodes).toContain('extractAiUsageDetails({ provider, ...data, usage: u })')
+  expect(nodes).toContain('cacheWrite5mInputTokens: pricing.cacheWrite5mInputTokens')
+  expect(nodes).toContain('pricingRateType: pricing.pricingRateType')
+})
+
