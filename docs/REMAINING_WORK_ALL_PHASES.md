@@ -606,3 +606,8 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 
 - [x] Fixed unchecked schedule occurrence state writes so a failed DB commit cannot be silently treated as settled. Existing claim-timeout recovery retries safely using deterministic scheduleRunKey. Added `src/__tests__/74-schedule-occurrence-commit.test.ts`.
 - [ ] Run scheduler claim/commit failure and concurrency integration tests locally.
+
+### 2026-11-08 — Nested cancellation completion signaling
+
+- [x] Cancellation no longer reports success if a parent was cancelled but child enumeration failed. It exposes incomplete subtree cancellation so the idempotent operation can be retried. Added `src/__tests__/75-nested-cancellation-recovery.test.ts`.
+- [ ] Verify parent/child cancellation races and retries under actual runtime concurrency.
