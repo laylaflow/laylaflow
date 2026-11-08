@@ -516,7 +516,7 @@ test('trusted server pricing scope fills provider omissions without trusting cli
     process.env[names[2]] = 'standard'
     const resolved = extractAiUsageDetails({
       provider: 'openai',
-      pricingRegion: 'client-controlled-region',
+      clientRegion: 'client-controlled-region',
       usage: { prompt_tokens: 100, completion_tokens: 20 },
     })
     expect(resolved).toMatchObject({
