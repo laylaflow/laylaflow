@@ -143,8 +143,35 @@ export function mapAwsBedrockCostUsageReportCsv(csv: string, invoiceId: string, 
  const parsed = csvRows(csv.replace(/^\\uFEFF/, ''))
  if (parsed.error) return { lines: [], errors: [parsed.error] }
  if (parsed.rows.length < 2 || parsed.rows.length > 5001) return { lines: [], errors: ['AWS CUR CSV must contain headers and 1–5000 data rows'] }
- const headers = parsed.rows[0].map(value => value.trim())
- if (new Set(headers).size !== headers.length) return { lines: [], errors: ['AWS CUR CSV has duplicate headers'] }
+ const rawHeaders = parsed.rows[0].map(value => value.trim())
+ if (new Set(rawHeaders).size !== rawHeaders.length) return { lines: [], errors: ['AWS CUR CSV has duplicate headers'] }
+ // AWS legacy CUR uses slash-delimited column names; CUR 2.0 Data Exports
+ // uses snake_case. Normalize both schemas to one internal field contract.
+ const aliases: Record<string, string> = {
+  identity_line_item_id: 'identity/LineItemId',
+  line_item_line_item_type: 'lineItem/LineItemType',
+  line_item_unblended_cost: 'lineItem/UnblendedCost',
+  line_item_currency_code: 'lineItem/CurrencyCode',
+  line_item_product_code: 'lineItem/ProductCode',
+  bill_billing_period_start_date: 'bill/BillingPeriodStartDate',
+  bill_billing_period_end_date: 'bill/BillingPeriodEndDate',
+  line_item_usage_start_date: 'lineItem/UsageStartDate',
+  line_item_usage_end_date: 'lineItem/UsageEndDate',
+  line_item_usage_type: 'lineItem/UsageType',
+  line_item_operation: 'lineItem/Operation',
+  line_item_usage_account_id: 'lineItem/UsageAccountId',
+  bill_payer_account_id: 'bill/PayerAccountId',
+  product_region: 'product/region',
+  product_region_code: 'product/regionCode',
+  line_item_availability_zone: 'lineItem/AvailabilityZone',
+  line_item_resource_id: 'lineItem/ResourceId',
+  reservation_reservation_arn: 'reservation/ReservationARN',
+  savings_plan_savings_plan_arn: 'savingsPlan/SavingsPlanARN',
+  pricing_term: 'pricing/term',
+  line_item_line_item_description: 'lineItem/LineItemDescription',
+ }
+ const headers = rawHeaders.map(header => aliases[header] ?? header)
+ if (new Set(headers).size !== headers.length) return { lines: [], errors: ['AWS CUR CSV contains duplicate columns after schema normalization'] }
  const required = ['lineItem/LineItemType', 'lineItem/UnblendedCost', 'lineItem/CurrencyCode', 'lineItem/ProductCode', 'bill/BillingPeriodStartDate', 'bill/BillingPeriodEndDate']
  const missing = required.filter(header => !headers.includes(header))
  if (missing.length) return { lines: [], errors: ['AWS CUR CSV is missing required columns: ' + missing.join(', ')] }
