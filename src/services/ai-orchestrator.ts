@@ -355,9 +355,9 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         const input = inputCount ?? 0
         const output = outputCount ?? 0
         const total = sumProviderTokenCounts(input, output, read, write5m, write1h)
-        const pricingRegion = readProviderPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo)
-        const pricingTier = readProviderPricingDimension(usage.pricingTier, usage.service_tier, data.pricingTier, data.service_tier)
-        const pricingRateType = readProviderPricingDimension(usage.pricingRateType, usage.rate_type, data.pricingRateType, data.rate_type)
+        const pricingRegion = readProviderPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo, config.trustedPricingRegion)
+        const pricingTier = readProviderPricingDimension(usage.pricingTier, usage.service_tier, data.pricingTier, data.service_tier, config.trustedPricingTier)
+        const pricingRateType = readProviderPricingDimension(usage.pricingRateType, usage.rate_type, data.pricingRateType, data.rate_type, config.trustedPricingRateType)
         return {
           promptTokens: input,
           completionTokens: output,
