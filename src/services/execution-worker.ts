@@ -251,10 +251,11 @@ async function runDueSchedules(): Promise<void> {
       const next = nextCronOccurrence(String(schedule.cron), String(schedule.timezone || 'UTC'), new Date(Math.max(Date.now(), Date.parse(scheduledFor) + 1)))
       if (!wf || !project || !wf.is_active || !wf.is_valid) {
         logger.warn({ scheduleId, workflowId: schedule.workflow_id }, 'Skipped inactive or invalid scheduled workflow')
-        await supabaseAdmin.from(TABLES.workflow_schedules).update({
+        const { error: skippedScheduleUpdateError } = await supabaseAdmin.from(TABLES.workflow_schedules).update({
           next_run_at: next.toISOString(), schedule_claimed_at: null, schedule_claimed_for: null,
           schedule_claim_token: null, updated_at: new Date().toISOString(),
         }).eq('id', scheduleId).eq('org_id', orgId).eq('schedule_claim_token', claimToken)
+        if (skippedScheduleUpdateError) throw skippedScheduleUpdateError
         continue
       }
       const scheduleRunKey = `schedule:${scheduleId}:${new Date(scheduledFor).toISOString()}`
@@ -264,10 +265,11 @@ async function runDueSchedules(): Promise<void> {
         workflowDefinition: wf.definition as import('@/lib/types').WorkflowDefinition,
         workflowVersion: Number(wf.version || 1), requireActive: true, scheduleRunKey,
       })
-      await supabaseAdmin.from(TABLES.workflow_schedules).update({
+      const { error: scheduleCommitError } = await supabaseAdmin.from(TABLES.workflow_schedules).update({
         next_run_at: next.toISOString(), last_run_at: scheduledFor, schedule_claimed_at: null,
         schedule_claimed_for: null, schedule_claim_token: null, updated_at: new Date().toISOString(),
       }).eq('id', scheduleId).eq('org_id', orgId).eq('schedule_claim_token', claimToken)
+      if (scheduleCommitError) throw scheduleCommitError
       logger.info({ scheduleId, executionId, scheduledFor }, 'Scheduled workflow enqueued')
     } catch (scheduleError) {
       // Do not advance next_run_at when execution persistence/enqueue fails.
