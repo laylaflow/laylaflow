@@ -489,7 +489,7 @@ const openaiCompletionExecutor: NodeExecutor = {
       const choice = (data.choices as unknown[])?.[0] as Record<string, unknown> | undefined
       const message = choice?.message as Record<string, unknown> | undefined
       return {
-        output: { text: message?.content || '', usage: { ...((data.usage as Record<string, unknown>) || {}), providerRequestIds: providerRequestIds(data, response) } },
+        output: { text: message?.content || '', provider: 'openai', allowServerPricingScopeFallback, trustedPricingRegion, trustedPricingTier, trustedPricingRateType, usage: { ...((data.usage as Record<string, unknown>) || {}), providerRequestIds: providerRequestIds(data, response) } },
         durationMs: Date.now() - start,
       }
     } catch (err) {
@@ -678,7 +678,13 @@ const ragQueryExecutor: NodeExecutor = {
       return { output: {}, error: { message: 'Select a project OpenAI API-key credential for knowledge-base queries', code: 'INVALID_AI_CREDENTIAL', retryable: false }, durationMs: 0 }
     }
     const localProviderConfigured = Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)
-    const apiKey = String(vault?.api_key || vault?.apiKey || (!credentialSelected ? ((context as Record<string, unknown>)?.OPENAI_API_KEY || ((localProviderConfigured || platformCredentialsAllowed()) ? process.env.OPENAI_API_KEY : undefined)) : '') || '')
+    const contextKey = !credentialSelected ? (context as Record<string, unknown>)?.OPENAI_API_KEY : undefined
+    const platformKey = !credentialSelected && !contextKey && (localProviderConfigured || platformCredentialsAllowed()) ? process.env.OPENAI_API_KEY : undefined
+    const apiKey = String(vault?.api_key || vault?.apiKey || contextKey || platformKey || '')
+    const allowServerPricingScopeFallback = Boolean(platformKey) && !localProviderConfigured
+    const trustedPricingRegion = credentialSelected ? vault?.trustedPricingRegion : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_REGION : null
+    const trustedPricingTier = credentialSelected ? vault?.trustedPricingTier : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_TIER : null
+    const trustedPricingRateType = credentialSelected ? vault?.trustedPricingRateType : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE : null
     if (!apiKey) return { output: {}, error: { message: 'Select a project OpenAI credential', code: 'MISSING_CREDENTIALS', retryable: false }, durationMs: 0 }
 
     try {
