@@ -479,3 +479,12 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Added regression contract coverage in `src/__tests__/66-stuck-execution-cleanup.test.ts`.
 - Commits: `afa3b70`, `165f3cb`, `db8d470`, `6dffb25`, `da686e1`.
 - Verification: source and test files were fetched after commit and inspected; Bun/runtime tests remain unexecuted. No hosted Supabase, deployment, or CI audit was used.
+
+### Scheduled execution recovery correction — 2026-11-08
+
+- A transient workflow or project ownership lookup error in `runDueSchedules` previously flowed into the “missing/inactive workflow” branch, which advanced `next_run_at` and discarded the claimed occurrence.
+- The scheduler now checks both lookup error channels and throws into the existing claim-timeout retry path. Only a successful lookup proving the workflow/project is absent or inactive advances the schedule.
+- Added regression contract coverage in `src/__tests__/67-schedule-lookup-recovery.test.ts`.
+- Corrected the escaped-newline assertion in `src/__tests__/66-stuck-execution-cleanup.test.ts` so the abort-order regression test matches the actual update statement.
+- Commits: `2315a97`, `c47463d`, `7635cc2`.
+- Verification: committed source and regression files were fetched and inspected. Bun tests have not been executed in this environment; this is not a runtime pass.
