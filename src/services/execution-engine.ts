@@ -101,7 +101,11 @@ async function resolveNodeCredential(
 }
 
 async function executionCreatedBy(executionId: string): Promise<string | null> {
-  const { data } = await supabaseAdmin.from(TABLES.executions).select('created_by').eq('id', executionId).maybeSingle()
+  const { data, error } = await supabaseAdmin.from(TABLES.executions).select('created_by').eq('id', executionId).maybeSingle()
+  if (error) {
+    logger.error({ executionId, error }, 'Execution creator lookup failed')
+    throw new Error('Execution ownership context is temporarily unavailable')
+  }
   return data?.created_by ? String(data.created_by) : null
 }
 
