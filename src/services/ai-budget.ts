@@ -128,7 +128,7 @@ function readNonNegativeInteger(...values: unknown[]): number | null {
  * attribution conflict: keep token usage, but do not price it with either scope.
  */
 function resolveTrustedPricingDimension(provider: string | null, dimension: 'REGION' | 'TIER' | 'RATE_TYPE', reported: string | null | undefined): { value: string | null; conflict: boolean } {
-  if (reported === undefined) return { value: null, conflict: false }
+  if (reported === undefined) return { value: null, conflict: true }
   const key = provider && ['openai', 'anthropic', 'gemini'].includes(provider)
     ? `FLOWPILOT_AI_${provider.toUpperCase()}_PRICING_${dimension}`
     : null
@@ -253,9 +253,9 @@ export async function finalizeAiRunBudget(
   }
 
   const provider = typeof attribution.provider === 'string' ? attribution.provider.trim().toLowerCase() : null
-  const region = resolveTrustedPricingDimension(provider, 'REGION', usage.pricingRegion)
-  const tier = resolveTrustedPricingDimension(provider, 'TIER', usage.pricingTier)
-  const rateType = resolveTrustedPricingDimension(provider, 'RATE_TYPE', usage.pricingRateType)
+  const region = resolveTrustedPricingDimension(provider, 'REGION', usage.pricingRegion ?? null)
+  const tier = resolveTrustedPricingDimension(provider, 'TIER', usage.pricingTier ?? null)
+  const rateType = resolveTrustedPricingDimension(provider, 'RATE_TYPE', usage.pricingRateType ?? null)
   const pricingScopeConflict = region.conflict || tier.conflict || rateType.conflict
   const pricingRegion = region.value
   const pricingTier = tier.value
