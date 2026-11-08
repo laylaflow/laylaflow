@@ -679,12 +679,12 @@ const ragQueryExecutor: NodeExecutor = {
     }
     const localProviderConfigured = Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)
     const contextKey = !credentialSelected ? (context as Record<string, unknown>)?.OPENAI_API_KEY : undefined
-    const platformKey = !credentialSelected && !contextKey && (localProviderConfigured || platformCredentialsAllowed()) ? process.env.OPENAI_API_KEY : undefined
+    const platformKey = !vault && !credentialSelected && !contextKey && (localProviderConfigured || platformCredentialsAllowed()) ? process.env.OPENAI_API_KEY : undefined
     const apiKey = String(vault?.api_key || vault?.apiKey || contextKey || platformKey || '')
     const allowServerPricingScopeFallback = Boolean(platformKey) && !localProviderConfigured
-    const trustedPricingRegion = credentialSelected ? vault?.trustedPricingRegion : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_REGION : null
-    const trustedPricingTier = credentialSelected ? vault?.trustedPricingTier : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_TIER : null
-    const trustedPricingRateType = credentialSelected ? vault?.trustedPricingRateType : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE : null
+    const trustedPricingRegion = vault ? vault.trustedPricingRegion : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_REGION : null
+    const trustedPricingTier = vault ? vault.trustedPricingTier : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_TIER : null
+    const trustedPricingRateType = vault ? vault.trustedPricingRateType : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE : null
     if (!apiKey) return { output: {}, error: { message: 'Select a project OpenAI credential', code: 'MISSING_CREDENTIALS', retryable: false }, durationMs: 0 }
 
     try {
