@@ -628,3 +628,10 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - A transient execution-context read failure can no longer fall back to trigger-only context and risk replaying completed external side effects. Replay source lookup also now distinguishes database failure from a missing execution.
 - Added `src/__tests__/70-execution-checkpoint-read-fail-closed.test.ts`.
 - Commits: `7aa8b68`, `b7e6dc2`. Tests remain unexecuted.
+
+
+### 2026-11-08 — Worker lease uncertainty handling
+
+- [x] Heartbeat errors no longer cause a potentially recoverable execution to be persisted as terminally failed. The worker stops processing, releases the uncertain lease, and leaves checkpoint-based reconciliation to the stale-running recovery path; normal execution failures remain guarded and terminal.
+- [x] Added source regression coverage in `src/__tests__/71-worker-uncertain-lease-recovery.test.ts`.
+- [ ] Execute the regression and full worker recovery runtime tests with disposable local Supabase and Redis.
