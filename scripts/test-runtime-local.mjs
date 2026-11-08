@@ -226,8 +226,9 @@ try {
   if (redisStarted) {
     try { await run('docker', ['stop', redisName]) }
     catch (error) { console.error('Redis cleanup error:', error.message) }
-    try { await run('docker', ['rm', '--force', redisName]) } catch {}
   }
+  // A failed docker run can still leave a created, stopped container behind.
+  try { await run('docker', ['rm', '--force', redisName]) } catch {}
   if (supabaseStarted) {
     try { await run('supabase', ['stop', '--no-backup']) }
     catch (error) { console.error('Supabase cleanup error:', error.message) }
