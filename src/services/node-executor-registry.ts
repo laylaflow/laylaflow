@@ -716,6 +716,7 @@ const aiAgentExecutor: NodeExecutor = {
 
     // Resolve API key from credential vault or context or env
     let apiKey = ''
+    let allowServerPricingScopeFallback = false
     const provider = String(node.data.provider || 'openai')
     const model = normalizeAiModelId(provider, String(modelValue || defaultAiModelId(provider)))
     const localTestProvider = provider === 'local' && Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)
@@ -739,6 +740,7 @@ const aiAgentExecutor: NodeExecutor = {
     if (!apiKey && !node.data.credentialId) {
       const configuredKey = localTestProvider ? process.env.OPENAI_API_KEY : !platformCredentialsAllowed() ? undefined : provider === 'anthropic' ? process.env.ANTHROPIC_API_KEY : provider === 'gemini' ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY
       const contextKey = provider === 'anthropic' ? (context as Record<string, unknown>)?.ANTHROPIC_API_KEY : provider === 'gemini' ? (context as Record<string, unknown>)?.GEMINI_API_KEY : (context as Record<string, unknown>)?.OPENAI_API_KEY
+      allowServerPricingScopeFallback = !contextKey && Boolean(configuredKey) && !localTestProvider
       apiKey = String(contextKey || configuredKey || '')
     }
 
@@ -947,7 +949,7 @@ const aiAgentExecutor: NodeExecutor = {
           response: responseText,
           model: String(model),
           provider,
-          usage: { ...usage, providerRequestIds: requestIds },
+          usage: { ...usage, providerRequestIds: requestIds, allowServerPricingScopeFallback, trustedPricingRegion: (credentialVault as Record<string, unknown> | undefined)?.trustedPricingRegion, trustedPricingTier: (credentialVault as Record<string, unknown> | undefined)?.trustedPricingTier, trustedPricingRateType: (credentialVault as Record<string, unknown> | undefined)?.trustedPricingRateType },
           ...(toolCalls ? { toolCalls } : {}),
         },
         durationMs: Date.now() - start,
