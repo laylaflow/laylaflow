@@ -547,3 +547,4 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added docs/LOCAL_TESTING.md. These runners do not connect to hosted Supabase or external paid AI providers.
 - Not executed in this environment: Docker/Supabase CLI/Bun/psql are unavailable here. Authored runner code is not evidence of a passing test.
 - Fixed the hard-restart E2E replacement worker lifecycle (`unref`) so the smoke test can exit and the disposable runner can reliably clean up the worker it owns; corrected local process log piping.
+- Runtime E2E now exercises pricing-profile API/RPC selection and missing-scope fail-closed behavior, plus invoice API import and request-level reconciliation using a synthetic local provider request ID and signed-total check.
