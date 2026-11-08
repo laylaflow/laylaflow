@@ -506,3 +506,11 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Source and test files were fetched and inspected; Bun tests remain unexecuted.
 - Follow-up: `executionCreatedBy` now also checks its database error result and refuses to silently replace an unavailable creator/ownership context with `null`, protecting nested execution attribution. Regression coverage is included in `src/__tests__/69-execution-credential-recovery.test.ts`.
 - Additional commits: `db654e2`, `13410be`, `2f84b19`.
+
+### Execution checkpoint and replay read failure correction — 2026-11-08
+
+- Found a duplicate-side-effect recovery risk: a failed persisted execution-context read was treated as an empty context, allowing a resumed workflow to rebuild from trigger data and repeat already completed actions. The engine now fails closed on that read error.
+- Replay source lookup now distinguishes a transient database error from a genuinely missing execution instead of reporting both as 404/not found.
+- Added regression coverage in `src/__tests__/70-execution-checkpoint-read-fail-closed.test.ts`.
+- Commits: `7aa8b68`, `b7e6dc2`.
+- Source and tests were fetched and inspected; runtime tests remain unexecuted.
