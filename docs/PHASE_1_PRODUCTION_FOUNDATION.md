@@ -431,3 +431,4 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Added runtime service-level budget settlement coverage: a reservation is finalized against the exact organization negotiated profile and persists profile version/cost; missing required scope preserves usage while refusing to invent a cost.
 - [x] Added local API-level import coverage for all supported native formats (OpenAI Cost CSV/API JSON and Anthropic flattened/legacy bucketed JSON), with independent expected-total validation and checks that aggregate lines remain unallocated.
 - [x] Added a single local Phase 1 SQL + runtime + browser verification command (`bun run test:phase1:browser:local`).
+- [x] Added a synthetic third-party normalized billing runtime fixture covering signed usage, fee, tax, discount, credit, refund and adjustment amounts with exact net-total and unallocated-line assertions. This does not replace validation against a real third-party native export.
