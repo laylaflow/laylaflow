@@ -52,6 +52,7 @@ export async function finishAgentRunAudit(params: {
   pricingRegion?: string | null
   pricingTier?: string | null
   pricingRateType?: string | null
+  allowServerPricingScopeFallback?: boolean
   /** Reservation to settle when it is not the run id (a fallback attempt reserves under its own id). */
   budgetRunId?: string
   /** Provider/model that actually served the run, when governed routing chose a fallback. */
@@ -77,7 +78,7 @@ export async function finishAgentRunAudit(params: {
     throw new Error('Could not finalize agent run audit record')
   }
   if (params.budgetReserved) {
-    await finalizeAiRunBudget(params.orgId, params.budgetRunId || params.runId, params.totalTokens || 0, params.status, { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, cacheWrite30mInputTokens: params.cacheWrite30mInputTokens, cacheWrite12hInputTokens: params.cacheWrite12hInputTokens, usageReported: params.usageReported, providerRequestIds: params.providerRequestIds, pricingRegion: params.pricingRegion, pricingTier: params.pricingTier, pricingRateType: params.pricingRateType })
+    await finalizeAiRunBudget(params.orgId, params.budgetRunId || params.runId, params.totalTokens || 0, params.status, { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, cacheWrite30mInputTokens: params.cacheWrite30mInputTokens, cacheWrite12hInputTokens: params.cacheWrite12hInputTokens, usageReported: params.usageReported, providerRequestIds: params.providerRequestIds, pricingRegion: params.pricingRegion, pricingTier: params.pricingTier, pricingRateType: params.pricingRateType, allowServerPricingScopeFallback: params.allowServerPricingScopeFallback })
   }
 }
 
