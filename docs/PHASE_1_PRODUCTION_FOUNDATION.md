@@ -432,3 +432,11 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Added local API-level import coverage for all supported native formats (OpenAI Cost CSV/API JSON and Anthropic flattened/legacy bucketed JSON), with independent expected-total validation and checks that aggregate lines remain unallocated.
 - [x] Added a single local Phase 1 SQL + runtime + browser verification command (`bun run test:phase1:browser:local`).
 - [x] Added a synthetic third-party normalized billing runtime fixture covering signed usage, fee, tax, discount, credit, refund and adjustment amounts with exact net-total and unallocated-line assertions. This does not replace validation against a real third-party native export.
+
+
+### 2026-11-08 — Native billing import fail-closed runtime cases
+- [x] Extended the authenticated disposable-runtime E2E to submit plausible but incomplete OpenAI Costs API and Anthropic Analytics Cost reports with `has_more=true`; each must receive HTTP 400 and retain the provider pagination diagnostic.
+- [x] Added Anthropic negative cases for a snapshot older than 24 hours and a service period inside the seven-day revision window; both must be rejected before invoice-line persistence.
+- [x] The rejection assertion checks the complete structured response so mapper diagnostics nested in the API error details are validated, not just the top-level generic message.
+- [ ] Execute these negative cases with `bun run test:runtime:local` after provisioning local Docker, Supabase CLI, Bun and dependencies. They are authored, not yet executed.
+- [ ] Real provider exports, invoices, contracts and trusted account scope still need empirical validation; synthetic tests do not close those external-evidence requirements.
