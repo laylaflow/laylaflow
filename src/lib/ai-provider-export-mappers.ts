@@ -181,7 +181,9 @@ export function mapAwsBedrockCostUsageReportCsv(csv: string, invoiceId: string, 
  const errors: string[] = []
  for (const [index, row] of records.entries()) {
   const product = String(row['lineItem/ProductCode'] ?? '').trim()
-  if (!/bedrock/i.test(product)) continue
+  // ProductCode is a provider-controlled service identifier; use the exact
+  // Bedrock code so unrelated products containing the word cannot enter billing.
+  if (product.toLowerCase() !== 'amazonbedrock') continue
   const amount = awsCurAmountMicrousd(row['lineItem/UnblendedCost'])
   const currency = String(row['lineItem/CurrencyCode'] ?? '').trim().toUpperCase()
   const billingStart = iso(row['bill/BillingPeriodStartDate'])
