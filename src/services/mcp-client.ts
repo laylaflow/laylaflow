@@ -85,7 +85,7 @@ export function buildMcpAuthHeaders(target: McpServerTarget): Record<string, str
   return { [header]: target.secret }
 }
 
-async function readCapped(response: Response, maxBytes: number): Promise<string> {
+export async function readCapped(response: Response, maxBytes: number): Promise<string> {
   const declared = Number(response.headers.get('content-length'))
   if (Number.isFinite(declared) && declared > maxBytes) throw new McpClientError('Server response is too large', 'too_large')
   if (!response.body) return ''
