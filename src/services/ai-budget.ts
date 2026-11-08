@@ -128,14 +128,14 @@ function readNonNegativeInteger(...values: unknown[]): number | null {
  * attribution conflict: keep token usage, but do not price it with either scope.
  */
 function resolveTrustedPricingDimension(provider: string | null, dimension: 'REGION' | 'TIER' | 'RATE_TYPE', reported: string | null | undefined): { value: string | null; conflict: boolean } {
-  if (reported === undefined) return { value: null, conflict: true }
+  if (reported === undefined) return { value: null, conflict: false }
   const key = provider && ['openai', 'anthropic', 'gemini'].includes(provider)
     ? `FLOWPILOT_AI_${provider.toUpperCase()}_PRICING_${dimension}`
     : null
   const configured = key ? process.env[key] : undefined
   const trusted = configured === undefined || configured.trim() === ''
     ? null
-    : configured.trim().length <= 80 && !/[\\u0000-\\u001f\\u007f]/.test(configured)
+    : configured.trim().length <= 80 && !/[\u0000-\u001f\u007f]/.test(configured)
       ? configured.trim()
       : undefined
   if (trusted === undefined) return { value: null, conflict: true }
@@ -182,9 +182,16 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     (cacheWrite5mInputTokens !== null && cacheWrite1hInputTokens !== null &&
       BigInt(cacheWrite5mInputTokens) + BigInt(cacheWrite1hInputTokens) === BigInt(cacheWriteAggregate))
   const cacheMetadataValid = suppliedCountersValid && cacheLifetimeBreakdownComplete
-  const readPricingDimension = (value: unknown): string | null | undefined => {
-    if (value === undefined || value === null || value === '') return null
-    return typeof value === 'string' && value.length <= 80 && !/[\u0000-\u001f\u007f]/.test(value) ? value : undefined
+  const readPricingDimension = (...values: unknown[]): string | null | undefined => {
+    const supplied = values.filter(value => value !== undefined && value !== null && value !== '')
+    if (!supplied.length) return null
+    const normalized = supplied.map(value =>
+      typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 80 && !/[\u0000-\u001f\u007f]/.test(value)
+        ? value.trim()
+        : undefined,
+    )
+    if (normalized.some(value => value === undefined) || new Set(normalized).size > 1) return undefined
+    return normalized[0] ?? null
   }
   const provider = typeof output.provider === 'string' ? output.provider.trim().toLowerCase() : null
   const reportedRegion = readPricingDimension(usage.pricingRegion, usage.inference_geo, output.pricingRegion, output.inference_geo)
@@ -311,9 +318,9 @@ export async function finalizeAiRunBudget(
         p_org_id: orgId,
         p_provider: 'openai',
         p_model: embeddingModel,
-        p_region: usage.pricingRegion ?? null,
-        p_tier: usage.pricingTier ?? null,
-        p_rate_type: usage.pricingRateType ?? null,
+        p_region: pricingRegion ?? null,
+        p_tier: pricingTier ?? null,
+        p_rate_type: pricingRateType ?? null,
         p_at: attribution.created_at,
       })
       if (embeddingProfileError) {
