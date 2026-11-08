@@ -72,6 +72,22 @@ const handlers = createHandlers({
       return badRequest('OAuth credentials must be created through the Connect flow')
     }
     const credentialData = { ...(credData as Record<string, unknown>) }
+    const pricingScopeFields = ['trustedPricingRegion', 'trustedPricingTier', 'trustedPricingRateType'] as const
+    const hasPricingScope = pricingScopeFields.some((field) => credentialData[field] !== undefined && credentialData[field] !== null && credentialData[field] !== '')
+    if (hasPricingScope && (!['openai', 'anthropic', 'gemini'].includes(integrationId) || authType !== 'api_key')) {
+      return badRequest('Trusted AI pricing scope is supported only on OpenAI, Anthropic or Gemini API-key credentials')
+    }
+    for (const field of pricingScopeFields) {
+      const value = credentialData[field]
+      if (value === undefined || value === null || value === '') {
+        delete credentialData[field]
+        continue
+      }
+      if (typeof value !== 'string' || !value.trim() || value.trim().length > 80 || /[\\u0000-\\u001f\\u007f]/.test(value)) {
+        return badRequest(`${field} must be a safe non-empty string of at most 80 characters`)
+      }
+      credentialData[field] = value.trim()
+    }
     if (['openai', 'anthropic', 'gemini'].includes(integrationId) && 'base_url' in credentialData) {
       return badRequest('Custom AI base URLs are not supported for managed credentials')
     }
