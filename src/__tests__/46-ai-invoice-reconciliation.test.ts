@@ -588,6 +588,8 @@ test('tenant AI credentials accept encrypted trusted billing scope while BYOK re
   expect(agentRoute).toContain('allowServerPricingScopeFallback: false')
   expect(integration).toContain('allowServerPricingScopeFallback: false')
   expect(integration).toContain('trustedPricingRegion: credentialConfig.trustedPricingRegion')
+  expect(nodes).toContain('allowServerPricingScopeFallback: false')
+  expect(nodes).toContain('trustedPricingRegion: credentialConfig.trustedPricingRegion')
 })
 
 test('tenant credential scope is honored while deployment scope is blocked for BYOK paths', () => {
