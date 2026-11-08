@@ -225,6 +225,26 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
       throw new Error('Owner could not create an organization-scoped pricing profile through the API')
     }
 
+    const overlappingProfile = await request('/api/v1/ai/governance/pricing-profiles', {
+      token: primary.token,
+      method: 'POST',
+      body: JSON.stringify({
+        profileId: profileId + '-overlap',
+        version: 'v1',
+        provider: 'openai',
+        model: 'gpt-4o-mini',
+        region: 'us-east-1',
+        tier: 'batch',
+        rateType: 'negotiated',
+        effectiveFrom: new Date(now + 60_000).toISOString(),
+        rates: { inputUsdPerMillion: 0.9, outputUsdPerMillion: 1.9 },
+      }),
+    })
+    if (overlappingProfile?.success !== false
+      || !String(overlappingProfile?.error?.message ?? overlappingProfile?.message ?? '').toLowerCase().includes('overlap')) {
+      throw new Error('Pricing profile API accepted or failed to explain an overlapping effective period')
+    }
+
     const { data: selected, error: selectedError } = await localAdmin.rpc('get_ai_pricing_profile', {
       p_org_id: localOrgId,
       p_provider: 'openai',
