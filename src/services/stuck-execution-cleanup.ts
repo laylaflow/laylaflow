@@ -70,13 +70,13 @@ async function cleanupStuckExecutions(): Promise<{ marked: number }> {
       })
       .map(e => (e as { id: string }).id)
 
-    // Abort any in-process node before closing the DB state. External calls that
-    // honor AbortSignal are cancelled immediately; the DB transition remains
-    // authoritative for crashed or detached workers.
-    for (const id of ids) requestExecutionAbort(id)
+    if (ids.length === 0) return { marked: 0 }
 
-    // Mark them as timeout
-    const { error: updateError } = await supabaseAdmin
+    // The database predicate is authoritative. A worker may refresh its
+    // heartbeat after the initial scan; aborting before this conditional
+    // transition would kill a healthy worker even though the UPDATE correctly
+    // refused to time it out.
+    const { data: timedOutExecutions, error: updateError } = await supabaseAdmin
       .from(TABLES.executions)
       .update({
         status: 'timeout',
@@ -90,18 +90,24 @@ async function cleanupStuckExecutions(): Promise<{ marked: number }> {
       .eq('status', 'running')
       .lt('started_at', cutoff)
       .or(`worker_heartbeat_at.is.null,worker_heartbeat_at.lt.${cutoff}`)
+      .select('id')
 
     if (updateError) {
       logger.error({ error: updateError, ids }, 'Failed to mark stuck executions as timeout')
       return { marked: 0 }
     }
 
+    // Abort only records that actually crossed the terminal-state boundary.
+    // Rows whose heartbeat renewed during the scan/update race remain running.
+    const timedOutIds = (timedOutExecutions || []).map(execution => String(execution.id))
+    for (const id of timedOutIds) requestExecutionAbort(id)
+
     logger.warn(
-      { count: ids.length, cutoff },
+      { count: timedOutIds.length, cutoff },
       'Marked stuck executions as timeout',
     )
 
-    return { marked: ids.length }
+    return { marked: timedOutIds.length }
   } catch (err) {
     logger.error({ err }, 'Stuck execution cleanup failed')
     return { marked: 0 }
