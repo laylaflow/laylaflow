@@ -1299,6 +1299,9 @@ try {
     })
     if (!restartedWorker.pid) throw new Error('Restarted worker did not expose a process ID')
     writeFileSync(workerPidFile, String(restartedWorker.pid))
+    // The replacement worker is intentionally detached from this E2E process.
+    // The outer local runner owns its PID and is responsible for stopping it.
+    restartedWorker.unref()
 
     let recoveredParentStatus = null
     for (let i = 0; i < 90; i += 1) {
