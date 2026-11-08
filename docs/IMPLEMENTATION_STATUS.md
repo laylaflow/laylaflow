@@ -655,3 +655,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - [x] Nested child enumeration failures now propagate as incomplete cancellation rather than false success; retrying the idempotent cancellation repairs the subtree. Added `src/__tests__/75-nested-cancellation-recovery.test.ts`.
 - [ ] Execute nested cancellation failure/retry integration tests against disposable local database/runtime.
+
+### 2026-11-08 — Worker execution lookup error classification
+
+- [x] Worker execution record lookup failures are no longer mislabeled as missing executions; transient reads now take the queue retry path. Added `src/__tests__/76-worker-execution-read-recovery.test.ts`.
+- [ ] Execute worker database-read failure/retry tests locally.
