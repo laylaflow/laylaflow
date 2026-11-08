@@ -62,7 +62,14 @@ Run both suites sequentially:
 bun run test:phase1:local
 ~~~
 
-To include authenticated browser collaboration and canvas E2E in the same disposable local runtime, install Playwright and Chromium, then run:
+To include authenticated browser collaboration and canvas E2E in the same disposable local runtime, install Playwright and Chromium first:
+
+~~~sh
+npm install --global playwright@1.56.1
+playwright install chromium
+~~~
+
+Then run:
 
 ~~~sh
 bun run test:runtime:browser:local
