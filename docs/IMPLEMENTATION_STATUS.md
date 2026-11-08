@@ -575,3 +575,4 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Follow-up hardening: AWS CUR now accepts only the exact `AmazonBedrock` product code, not arbitrary product identifiers containing “Bedrock”; mixed-service regression added. Commit: `252b589` (implementation), `e1b1ae2` / `4521c04` (test and fixture correction).
 
 - **Pricing profile overlap fix (2026-11-08):** migration 0063 now rejects overlapping effective periods for the same exact pricing scope; adjacent intervals are valid. Updated disposable SQL version fixtures, added overlapping-insert rejection coverage and API conflict mapping/test. Commits: `49ea112`, `91923e5`, `9f2b6fe`, `daf75a8`. Tests are authored, not executed.
+- Added authenticated runtime coverage that submits a later-starting overlapping pricing profile and requires the API's explicit overlap conflict. Commits: `e9c412a`, `71a46cf`. Authored, not executed.
