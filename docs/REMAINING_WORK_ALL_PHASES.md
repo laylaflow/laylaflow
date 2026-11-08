@@ -585,3 +585,9 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Fixed a potentially duplicate-side-effect path: the engine now refuses to resume from trigger-only context when the persisted checkpoint context cannot be read. Replay lookup errors are also surfaced distinctly from missing executions.
 - Added `src/__tests__/70-execution-checkpoint-read-fail-closed.test.ts`.
 - Commits: `7aa8b68`, `b7e6dc2`. Runtime verification remains pending.
+
+
+### 2026-11-08 — Worker lease uncertainty handling
+
+- [x] Preserved recoverable execution state when a heartbeat RPC error makes worker lease ownership uncertain; normal execution failures still persist guarded terminal status. Added `src/__tests__/71-worker-uncertain-lease-recovery.test.ts`.
+- [ ] Execute the source regression and stale-running worker recovery tests locally. Runtime proof remains pending.
