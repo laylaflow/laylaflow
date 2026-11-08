@@ -195,9 +195,9 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     return normalized[0] ?? null
   }
   const provider = typeof output.provider === 'string' ? output.provider.trim().toLowerCase() : null
-  const reportedRegion = readPricingDimension(usage.pricingRegion, usage.inference_geo, output.pricingRegion, output.inference_geo, output.trustedPricingRegion)
-  const reportedTier = readPricingDimension(usage.pricingTier, usage.service_tier, output.pricingTier, output.service_tier, output.serviceTier, output.tier, output.trustedPricingTier)
-  const reportedRateType = readPricingDimension(usage.pricingRateType, usage.rate_type, output.pricingRateType, output.rate_type, output.trustedPricingRateType)
+  const reportedRegion = readPricingDimension(usage.pricingRegion, usage.inference_geo, usage.trustedPricingRegion, output.pricingRegion, output.inference_geo, output.trustedPricingRegion)
+  const reportedTier = readPricingDimension(usage.pricingTier, usage.service_tier, usage.trustedPricingTier, output.pricingTier, output.service_tier, output.serviceTier, output.tier, output.trustedPricingTier)
+  const reportedRateType = readPricingDimension(usage.pricingRateType, usage.rate_type, usage.trustedPricingRateType, output.pricingRateType, output.rate_type, output.trustedPricingRateType)
   const region = resolveTrustedPricingDimension(provider, 'REGION', reportedRegion, usage.allowServerPricingScopeFallback !== false && output.allowServerPricingScopeFallback !== false)
   const tier = resolveTrustedPricingDimension(provider, 'TIER', reportedTier, usage.allowServerPricingScopeFallback !== false && output.allowServerPricingScopeFallback !== false)
   const rateType = resolveTrustedPricingDimension(provider, 'RATE_TYPE', reportedRateType, usage.allowServerPricingScopeFallback !== false && output.allowServerPricingScopeFallback !== false)
