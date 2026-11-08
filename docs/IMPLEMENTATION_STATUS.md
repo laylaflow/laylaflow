@@ -529,3 +529,11 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** OAuth sign-in for remote MCP servers as one organization-level connection made by an owner or admin (automatic client registration plus manual client ID fallback). Migration 0071, discovery/PKCE/token library, rotation-safe renewal, connect/callback/disconnect routes, shared target resolver for every call path, UI with the identity warning, three agent eval scenarios. Details in `docs/MCP_SERVER.md`.
 - **Verification (local):** 59 new tests (library 25, renewal 12, flow 11, real route handlers with JWT 7, plus agent evals), about 20 deliberate breakages caught, migration run in in-memory Postgres (10 checks), rendered-browser run (15 checks incl. phone width). Bugs found by tests and fixed: callback redirect failed when the app address variable was unset, and one callback test could not actually detect a missing cookie check. Not run against real Supabase, a real OAuth provider or a real MCP server. CI is not running (GitHub billing).
+
+### Section 1 — Trusted pricing scope and workflow usage attribution (2026-11-08)
+
+- **Fixed:** Workflow AI Agent and OpenAI completion usage paths now preserve provider pricing dimensions and cache counters. Anthropic workflow token totals include cache-read and cache-write usage.
+- **Added:** Server-managed provider scope variables in .env.example; per-credential trusted region/tier/rate-type fields are validated by the credential API and stored inside the encrypted credential payload. Settings → Credentials exposes these fields for OpenAI, Anthropic and Gemini API keys.
+- **Safety:** Environment pricing scope is not applied to tenant-owned credentials or Agent Playground BYOK requests. Credential-level metadata is scoped to that credential. Conflicting provider and trusted scope values fail closed.
+- **Tests added/updated:** Pricing-scope environment fallback, conflict rejection, credential UI/API validation, BYOK isolation, workflow cache accounting and RAG scope propagation.
+- **Not verified:** Bun tests and disposable PostgreSQL tests have not been run here; no real provider exports/contracts/invoices have been supplied. No hosted Supabase connection or remote migration occurred.
