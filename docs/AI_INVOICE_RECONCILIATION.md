@@ -219,3 +219,13 @@ Official references: [OpenAI monthly usage and cost exports](https://help.openai
 - Negotiated/regional profile rates require actual contracts and invoice lines. Third-party native billing sources require real exports to validate their dimensions and adjustment treatment.
 - Region, processing tier and rate type must come from trusted server-side request configuration whenever provider response metadata is absent. Do not infer these dimensions from model names or arbitrary URLs.
 - No hosted Supabase project was connected or modified.
+
+## Trusted provider scope — 2026-11-08
+
+Pricing scope can now be configured without trusting browser-supplied dimensions:
+
+- Server-managed provider keys use the documented FLOWPILOT_AI_<PROVIDER>_PRICING_<REGION|TIER|RATE_TYPE> environment variables.
+- Tenant-owned provider API-key credentials can carry optional trustedPricingRegion, trustedPricingTier and trustedPricingRateType values, encrypted alongside the credential and editable by an owner/admin in Settings → Credentials.
+- Workflow AI Agent, OpenAI completion, RAG and metered integration paths use the credential's own metadata; they do not inherit a global environment scope for tenant credentials. Agent Playground BYOK requests explicitly disable server environment fallback.
+- Provider-reported and trusted dimensions must agree. Malformed or conflicting metadata prevents cost pricing; it is not silently overridden.
+- Actual scope values still require validation against provider account settings and signed contracts. No provider exports or contracts have been supplied, so this is configuration support, not empirical price verification.
