@@ -622,3 +622,9 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added `src/__tests__/69-execution-credential-recovery.test.ts`.
 - Commits: `5556ce1`, `c31cd02`. Runtime tests remain unexecuted.
 - Follow-up hardening: execution creator lookup now propagates transient database failures instead of silently dropping creator attribution; covered in `src/__tests__/69-execution-credential-recovery.test.ts`. Commits: `db654e2`, `13410be`, `2f84b19`.
+
+### Phase 1 — Checkpoint recovery fail-closed correction (2026-11-08)
+
+- A transient execution-context read failure can no longer fall back to trigger-only context and risk replaying completed external side effects. Replay source lookup also now distinguishes database failure from a missing execution.
+- Added `src/__tests__/70-execution-checkpoint-read-fail-closed.test.ts`.
+- Commits: `7aa8b68`, `b7e6dc2`. Tests remain unexecuted.
