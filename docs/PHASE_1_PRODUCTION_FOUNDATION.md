@@ -449,3 +449,8 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Exposed `AWS Cost and Usage Report CSV (Bedrock only)` in AI Governance and added mapper plus authenticated runtime fixtures with exact signed net subtotal assertions.
 - [ ] Execute the AWS CUR mapper and runtime API tests locally; authored fixtures are not a passing test result.
 - [ ] Validate the adapter against a sanitized real AWS CUR export and the corresponding AWS invoice, including the correct CUR version, billing dimensions, taxes/credits and any separately billed Bedrock fees. Confirm the account's actual CUR cost basis before relying on reconciliation.
+
+### 2026-11-08 — AWS CUR malformed-export rejection
+- [x] Supplied but invalid CUR usage timestamps now fail validation; only genuinely omitted usage boundaries inherit the validated billing period.
+- [x] Added mapper-level negative/positive regressions and authenticated API runtime checks asserting malformed Bedrock CUR reports create no invoice lines.
+- [ ] Run the mapper tests and full disposable runtime-integration job. No execution result is claimed for this change.
