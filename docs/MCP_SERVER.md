@@ -180,6 +180,12 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - **What people see:** the requester sees a "You queued this" badge, a disabled Approve button with the reason, and Reject still enabled. The Approvals inbox card marks their own requests as needing another reviewer.
 - **Limits:** only this approval queue is covered. Workflow Human Approval steps (the shared `human_approvals` flow) have no such rule and were not changed. A person who owns two accounts, or two colluding admins, are not stopped by this; it prevents a single account approving what it queued, not collusion. Verified with unit tests that run the real handlers with real session authentication and in-memory data, deliberate breakage of the rule in six places, an in-memory Postgres run of the migration (14 checks), and a rendered-browser run (11 checks). Not verified against real Supabase.
 
+### Older SSE transport (client slice 16a)
+
+- **What:** many existing MCP servers still use the older two-endpoint HTTP+SSE transport. FlowPilot now tries the modern transport first and falls back to the older one **only** when the first request is answered with HTTP 400, 404 or 405. 401, 403, 5xx, rate limits and network errors are reported as they are and never trigger a second attempt. No setup or database change: it is automatic per call.
+- **How it stays safe:** the message endpoint a server announces is accepted only if it is on the **same origin** as the registered URL (no other host, port, scheme, protocol-relative address or embedded credentials), so a hostile server cannot get the credential or requests sent elsewhere. The stream is bounded (1 MiB per event, 2 MiB in total, one step timeout, three at most overall), redirects are refused, caller cancellation ends the wait at once, and the stream is always closed. Every request still goes through the pinned-DNS safe fetch.
+- **Limits:** the stream is read only for the replies the client is waiting for; server-initiated messages are ignored. Verified with 23 tests on a fake server and eight deliberate breakages of the safety rules, not against a real legacy server.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
