@@ -530,3 +530,10 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Commits: `9ccdcb9`, `5ace64d`, `0bf8984`.
 - Verification: tests authored and committed; execution pending. No hosted Supabase, remote migration or deployment used.
 - [x] Tightened Bedrock service isolation to the exact `AmazonBedrock` CUR product code and added a regression for misleading substring matches. Commits: `252b589`, `e1b1ae2`, `4521c04`.
+
+### 2026-11-08 — Organization pricing interval integrity
+
+- [x] Enforced non-overlapping half-open effective periods for the same exact organization/provider/model/region/tier/rate-type scope; adjacent versions remain valid.
+- [x] Corrected the historical-version SQL fixture, added an overlapping-insert rejection case, and mapped the database conflict to a clear owner/admin API validation response with source regression coverage.
+- Commits: `49ea112`, `91923e5`, `9f2b6fe`, `daf75a8`.
+- Execution evidence remains pending; no hosted Supabase or remote migration was used.
