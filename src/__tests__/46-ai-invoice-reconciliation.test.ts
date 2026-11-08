@@ -264,6 +264,18 @@ describe('provider invoice reconciliation', () => {
     })
   })
 
+  test('excludes AWS products whose product code merely contains the word Bedrock', () => {
+    const csv = [
+      'lineItem/LineItemType,lineItem/UnblendedCost,lineItem/CurrencyCode,lineItem/ProductCode,bill/BillingPeriodStartDate,bill/BillingPeriodEndDate',
+      'Usage,0.25,USD,AmazonBedrock,2026-10-01,2026-11-01',
+      'Usage,not-a-cost,USD,NotAmazonBedrock,2026-10-01,2026-11-01',
+    ].join('\\n')
+    const mapped = mapAwsBedrockCostUsageReportCsv(csv, 'aws-exact-product-filter', '2026-10-01', '2026-11-01')
+    expect(mapped.errors).toEqual([])
+    expect(mapped.lines).toHaveLength(1)
+    expect(mapped.lines[0].dimensions.product_code).toBe('AmazonBedrock')
+  })
+
   test('rejects non-USD and out-of-period AWS Bedrock CUR rows rather than partially importing', () => {
     const csv = [
       'lineItem/LineItemType,lineItem/UnblendedCost,lineItem/CurrencyCode,lineItem/ProductCode,bill/BillingPeriodStartDate,bill/BillingPeriodEndDate',
