@@ -25,12 +25,13 @@ This command:
 
 1. Checks migration filename/version uniqueness.
 2. Confirms Docker, Supabase CLI and psql are available.
-3. Starts the dedicated local Supabase stack.
-4. Verifies the Supabase API URL is loopback-only.
-5. Resets the local database and applies every repository migration.
-6. Runs provider invoice reconciliation, request-level invoice matching, organization pricing-profile, stale execution recovery, AI model policy, MCP and agent SQL tests.
-7. Runs execution-lease concurrency tests.
-8. Stops the disposable Supabase stack, including when a test fails.
+3. Runs focused provider import, pricing-profile, cache-attribution and usage-scope tests plus local health-monitor tests.
+4. Starts the dedicated local Supabase stack.
+5. Verifies the Supabase API URL is loopback-only.
+6. Resets the local database and applies every repository migration.
+7. Runs provider invoice reconciliation, request-level invoice matching, organization pricing-profile, stale execution recovery, AI model policy, MCP and agent SQL tests.
+8. Runs execution-lease concurrency tests.
+9. Stops the disposable Supabase stack, including when a test fails.
 
 The two AI accounting SQL tests are 0063_ai_invoice_match_classification.sql and 0064_ai_organization_pricing_profiles.sql. The legacy provider invoice reconciliation test 0043_ai_provider_invoice_reconciliation.sql also runs.
 
