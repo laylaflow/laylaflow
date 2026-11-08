@@ -443,7 +443,7 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 
 
 ### 2026-11-08 — Native AWS Bedrock Cost and Usage Report support
-- [x] Added an AWS CUR CSV adapter restricted to Amazon Bedrock product rows; non-Bedrock AWS services are excluded from the AI cost ledger.
+- [x] Added AWS legacy CUR slash-delimited and CUR 2.0 snake_case CSV adapters restricted to Amazon Bedrock product rows; non-Bedrock AWS services are excluded from the AI cost ledger.
 - [x] Maps AWS `lineItem/UnblendedCost` in USD to integer micro-USD with decimal precision up to 12 places and deterministic half-up rounding; preserves signed usage, fees, taxes, discounts, credits, refunds and Savings Plan negations/adjustments.
 - [x] Retains AWS account, region, usage type, operation, resource, availability-zone, reservation and Savings Plan dimensions when present. No provider request IDs are fabricated; lines remain unallocated until an exact request ID exists.
 - [x] Exposed `AWS Cost and Usage Report CSV (Bedrock only)` in AI Governance and added mapper plus authenticated runtime fixtures with exact signed net subtotal assertions.
