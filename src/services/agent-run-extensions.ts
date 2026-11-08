@@ -1,4 +1,5 @@
 import logger from '@/lib/logger'
+import { supabaseAdmin, TABLES } from '@/lib/db'
 import type { AuthContext } from '@/lib/api-handler'
 import { createDelegationTool } from './agent-delegation'
 import { retrieveMemories, type MemoryDeps } from './agent-memory'
@@ -89,6 +90,22 @@ export function buildRunDelegationTool(input: {
         logger.error({ orgId, runId, childRunId, error }, 'Delegation budget settlement failed')
       }
     },
-    onChildStarted: record => { logger.info({ orgId, runId, childRunId: record.childRunId, depth: record.depth, toolNames: record.toolNames }, 'Agent delegation child started') },
+    // Provenance is required: if the child cannot be recorded it does not run (its budget is still settled).
+    onChildStarted: async record => {
+      const { error } = await supabaseAdmin.from(TABLES.agent_delegation_runs).insert({
+        child_run_id: record.childRunId, org_id: orgId, parent_run_id: record.parentRunId, depth: record.depth, tool_names: record.toolNames.slice(0, 20), status: 'running',
+      })
+      if (error) {
+        logger.error({ orgId, runId, childRunId: record.childRunId, error }, 'Delegation provenance could not be recorded')
+        throw new Error('Delegation provenance is unavailable')
+      }
+    },
+    // Best effort: the outcome is also in the parent's tool result.
+    onChildFinished: async (record, outcome) => {
+      const { error } = await supabaseAdmin.from(TABLES.agent_delegation_runs).update({
+        status: outcome.status, error_code: outcome.code ? outcome.code.slice(0, 80) : null, total_tokens: outcome.totalTokens ?? null, tool_calls: outcome.toolCalls ?? null, finished_at: new Date().toISOString(),
+      }).eq('org_id', orgId).eq('child_run_id', record.childRunId)
+      if (error) logger.error({ orgId, runId, childRunId: record.childRunId, error }, 'Delegation outcome could not be recorded')
+    },
   })
 }

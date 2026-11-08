@@ -13,6 +13,7 @@ import { finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-au
 import { normalizeAiModelId } from '@/services/ai-models'
 import { finalizeAiRunBudget, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
 import { AiModelPolicyUnavailableError, loadAiModelPolicy } from '@/services/ai-model-policy'
+import { AgentSettingsUnavailableError, loadAgentSettings } from '@/services/agent-settings'
 import { RunExtensionError, buildRunDelegationTool, prepareRunMemory } from '@/services/agent-run-extensions'
 import { describeRouteRefusal, planModelRoute, runWithModelRoute, RouteExhaustedError, type RoutePlan } from '@/services/ai-routing'
 
@@ -35,6 +36,17 @@ const handlers = createHandlers({
     const { provider, model, apiKey, baseUrl, temperature, maxTokens, systemPrompt, userMessage, maxIterations, context, projectId, credentialIds } = body
     if (body.useMemory !== undefined && typeof body.useMemory !== 'boolean') return badRequest('useMemory must be true or false')
     if (body.delegation !== undefined && typeof body.delegation !== 'boolean') return badRequest('delegation must be true or false')
+    if (body.useMemory === true || body.delegation === true) {
+      // Both features are off until an owner or admin turns them on for the organization.
+      try {
+        const agentSettings = await loadAgentSettings(ctx.orgId)
+        if (body.useMemory === true && !agentSettings.memoryEnabled) return NextResponse.json({ success: false, error: 'Agent memory is not enabled for this organization', code: 'AGENT_MEMORY_DISABLED' }, { status: 403 })
+        if (body.delegation === true && !agentSettings.delegationEnabled) return NextResponse.json({ success: false, error: 'Agent delegation is not enabled for this organization', code: 'AGENT_DELEGATION_DISABLED' }, { status: 403 })
+      } catch (error) {
+        if (error instanceof AgentSettingsUnavailableError) return serviceUnavailable('Agent settings are temporarily unavailable')
+        return serverError('Unable to evaluate agent settings')
+      }
+    }
     if (body.tools !== undefined) return badRequest('Client-supplied tool definitions are not supported. Select project credentials to enable server-reviewed read tools and approval proposals.')
 
     if (!userMessage) return badRequest('userMessage is required')

@@ -12,7 +12,9 @@ import { createMemoryTableFake } from './memory-db-fake'
 const tables: Tables = {}
 const rpcLog: Array<{ name: string; args: Row }> = []
 let failMemory = false
+let failTable: string | null = null
 const fake = createFakeDb(tables, {
+  failure: (table) => (failTable === table ? { message: 'database unavailable' } : null),
   rpc: (name, args) => {
     rpcLog.push({ name, args })
     if (name === 'reserve_ai_run_budget') tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', provider: 'openai', model: 'gpt-4o-mini', created_at: new Date().toISOString() })
@@ -53,8 +55,8 @@ afterAll(() => { auth.stop(); (supabaseAdmin as any).from = original.from; (supa
 let counter = 0
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { profiles: [], organization_members: [], projects: [{ id: 'proj-a', org_id: 'org-a' }], audit_logs: [], api_tokens: [], ai_model_policies: [], agent_runs: [], ai_budget_reservations: [], agent_memories: [] })
-  rpcLog.length = 0; providerBodies = []; script = [{ text: 'done' }]; failMemory = false
+  Object.assign(tables, { profiles: [], organization_members: [], projects: [{ id: 'proj-a', org_id: 'org-a' }], audit_logs: [], api_tokens: [], ai_model_policies: [], agent_runs: [], ai_budget_reservations: [], agent_memories: [], ai_agent_settings: [], agent_delegation_runs: [] })
+  memoryFake.queries.length = 0; rpcLog.length = 0; providerBodies = []; script = [{ text: 'done' }]; failMemory = false; failTable = null
 })
 
 async function signIn(role: 'owner' | 'admin' | 'member', orgId = 'org-a') {
@@ -63,6 +65,7 @@ async function signIn(role: 'owner' | 'admin' | 'member', orgId = 'org-a') {
   tables.organization_members.push({ org_id: orgId, user_id: userId, status: 'active', role, email: `${userId}@example.com` })
   return { userId, token: await auth.mint(userId) }
 }
+const enable = (memoryEnabled: boolean, delegationEnabled = false) => tables.ai_agent_settings.push({ org_id: 'org-a', memory_enabled: memoryEnabled, delegation_enabled: delegationEnabled })
 const memory = (over: Row): Row => ({ id: `m-${Math.random()}`, org_id: 'org-a', scope_kind: 'org', project_id: null, user_id: null, kind: 'fact', content: 'x', source: 'user', created_by: null, source_run_id: null, status: 'active', created_at: new Date().toISOString(), expires_at: null, approved_by: null, approved_at: null, supersedes_id: null, superseded_by_id: null, deleted_at: null, deleted_by: null, ...over })
 const run = (token: string, extra: Row = {}) => RUN(new NextRequest('https://app.test/api/v1/ai/agent/run', {
   method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
@@ -84,6 +87,7 @@ describe('agent run without opt-ins is unchanged', () => {
 })
 
 describe('agent run with memory', () => {
+  beforeEach(() => enable(true))
   test('retrieved memory reaches the model as user-turn data, never in the system prompt, and is reported by id', async () => {
     tables.agent_memories.push(memory({ id: 'm-org', content: 'weekly report process: send to finance on Fridays' }))
     const { token } = await signIn('member')
@@ -141,7 +145,42 @@ describe('agent run with memory', () => {
   })
 })
 
+describe('organization switches', () => {
+  test('memory and delegation are refused with a stable code until the organization turns them on', async () => {
+    tables.agent_memories.push(memory({ content: 'weekly report process' }))
+    const { token } = await signIn('member')
+    const m = await run(token, { useMemory: true })
+    expect(m.status).toBe(403)
+    expect((await m.json()).code).toBe('AGENT_MEMORY_DISABLED')
+    const d = await run(token, { delegation: true })
+    expect(d.status).toBe(403)
+    expect((await d.json()).code).toBe('AGENT_DELEGATION_DISABLED')
+    expect(providerBodies).toHaveLength(0)
+    expect(memoryFake.queries).toHaveLength(0)
+  })
+  test('switches are independent, and another organization\'s switch does not apply', async () => {
+    tables.ai_agent_settings.push({ org_id: 'org-b', memory_enabled: true, delegation_enabled: true })
+    enable(false, true)
+    const { token } = await signIn('member')
+    expect((await run(token, { useMemory: true })).status).toBe(403)
+    // delegation is on, so the next refusal is about missing tools, not the switch
+    expect((await run(token, { delegation: true })).status).toBe(400)
+  })
+  test('an unreadable setting refuses the run instead of assuming it is on', async () => {
+    const { token } = await signIn('member')
+    failTable = 'ai_agent_settings'
+    expect((await run(token, { useMemory: true })).status).toBe(503)
+    expect(providerBodies).toHaveLength(0)
+  })
+  test('runs that ask for neither feature never read the settings', async () => {
+    const { token } = await signIn('member')
+    failTable = 'ai_agent_settings'
+    expect((await run(token)).status).toBe(200)
+  })
+})
+
 describe('agent run with delegation', () => {
+  beforeEach(() => enable(true, true))
   test('delegation without readable tools to lend is refused before any model call', async () => {
     const { token } = await signIn('member')
     expect((await run(token, { delegation: true })).status).toBe(400)
@@ -165,9 +204,28 @@ describe('agent run with delegation', () => {
     expect(reserved).toHaveLength(1)
     expect(settled).toHaveLength(1)
     expect(String(reserved[0].args.p_run_id)).toStartWith('run-1')
+    // Provenance: one metadata-only row, linked to the parent, finished with its outcome.
+    expect(tables.agent_delegation_runs).toHaveLength(1)
+    expect(tables.agent_delegation_runs[0]).toMatchObject({ org_id: 'org-a', parent_run_id: 'run-1', depth: 1, status: 'completed', tool_names: ['read_lookup'] })
+    expect(tables.agent_delegation_runs[0].child_run_id).toBe(reserved[0].args.p_run_id)
+    expect(tables.agent_delegation_runs[0].finished_at).toBeTruthy()
+    expect(JSON.stringify(tables.agent_delegation_runs)).not.toContain('look it up')
     expect(settled[0].args.p_run_id).toBe(reserved[0].args.p_run_id)
     // The child holds exactly the lent tool plus its own bounded delegation tool (depth 1 of 2); nothing else.
     const names = (providerBodies[1].tools as Array<{ function: { name: string } }>).map(t => t.function.name).sort()
     expect(names).toEqual(['delegate_task', 'read_lookup'])
+  })
+
+  test('if provenance cannot be recorded the child does not run, its budget is settled, and the parent continues', async () => {
+    const lookup: ToolDef = { name: 'read_lookup', description: 'lookup', parameters: { type: 'object', properties: {} }, execute: async () => ({ found: true }) }
+    const tool = buildRunDelegationTool({ orgId: 'org-a', runId: 'run-2', config: { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk-test' }, readTools: [lookup] })!
+    script = [{ toolCalls: [{ name: 'delegate_task', args: { task: 't', tools: ['read_lookup'] } }] }, { text: 'parent continues' }]
+    failTable = 'agent_delegation_runs'
+    const result = await runReActLoop({ config: { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk-test' }, systemPrompt: 'parent', userMessage: 'go', maxIterations: 3, tools: [lookup, tool] })
+    expect(result.finalAnswer).toBe('parent continues')
+    // Only the parent's two requests were made: the child never called the provider.
+    expect(providerBodies).toHaveLength(2)
+    expect(rpcLog.filter(r => r.name === 'reserve_ai_run_budget')).toHaveLength(1)
+    expect(rpcLog.filter(r => r.name === 'finalize_ai_run_cost_v3')).toHaveLength(1)
   })
 })

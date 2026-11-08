@@ -21,6 +21,8 @@ export const TABLES = {
   mcp_tool_call_requests: 'mcp_tool_call_requests',
   ai_model_policies: 'ai_model_policies',
   agent_memories: 'agent_memories',
+  ai_agent_settings: 'ai_agent_settings',
+  agent_delegation_runs: 'agent_delegation_runs',
   workflow_templates: 'workflow_templates',
   workflow_schedules: 'workflow_schedules',
   human_approvals: 'human_approvals',
