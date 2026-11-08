@@ -280,7 +280,7 @@ describe('provider invoice reconciliation', () => {
       ['invalid start', '2026-10-99T00:00:00Z', '2026-10-02T01:00:00Z'],
       ['invalid end', '2026-10-02T00:00:00Z', 'not-a-timestamp'],
     ]) {
-      const csv = [header, ['Usage','1.00','USD','AmazonBedrock','2026-10-01','2026-11-01',usageStart,usageEnd].join(',')].join('\\n')
+      const csv = [header, ['Usage','1.00','USD','AmazonBedrock','2026-10-01','2026-11-01',usageStart,usageEnd].join(',')].join('\n')
       const mapped = mapAwsBedrockCostUsageReportCsv(csv, 'aws-malformed-' + label, '2026-10-01', '2026-11-01')
       expect(mapped.lines, label).toEqual([])
       expect(mapped.errors.join(' '), label).toContain('invalid USD Bedrock charge')
@@ -291,7 +291,7 @@ describe('provider invoice reconciliation', () => {
     const csv = [
       'lineItem/LineItemType,lineItem/UnblendedCost,lineItem/CurrencyCode,lineItem/ProductCode,bill/BillingPeriodStartDate,bill/BillingPeriodEndDate',
       'Usage,0.25,USD,AmazonBedrock,2026-10-01,2026-11-01',
-    ].join('\\n')
+    ].join('\n')
     const mapped = mapAwsBedrockCostUsageReportCsv(csv, 'aws-period-fallback', '2026-10-01', '2026-11-01')
     expect(mapped.errors).toEqual([])
     expect(mapped.lines[0]).toMatchObject({
