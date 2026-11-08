@@ -884,18 +884,58 @@ const aiAgentExecutor: NodeExecutor = {
         if (isCount(u.cachedContentTokenCount) && u.cachedContentTokenCount > 0) {
           ;(usage as Record<string, unknown>).cacheReadInputTokens = u.cachedContentTokenCount
         }
+        const pricing = extractAiUsageDetails({ provider, ...data, usage: u })
+        Object.assign(usage, { pricingRegion: pricing.pricingRegion, pricingTier: pricing.pricingTier, pricingRateType: pricing.pricingRateType })
       } else if (provider === 'anthropic') {
         const content = data.content as Array<Record<string, unknown>>
         responseText = (content || []).map((c: Record<string, unknown>) => c.text || '').join('')
         const u = data.usage as Record<string, unknown>
-        usage = { promptTokens: Number(u?.input_tokens || 0), completionTokens: Number(u?.output_tokens || 0), totalTokens: Number(u?.input_tokens || 0) + Number(u?.output_tokens || 0), usageReported: Number.isSafeInteger(u?.input_tokens) && Number(u?.input_tokens) >= 0 && Number.isSafeInteger(u?.output_tokens) && Number(u?.output_tokens) >= 0 } as typeof usage
+        const pricing = extractAiUsageDetails({ provider, ...data, usage: u })
+        const inputTokens = pricing.inputTokens ?? 0
+        const outputTokens = pricing.outputTokens ?? 0
+        usage = {
+          promptTokens: inputTokens,
+          completionTokens: outputTokens,
+          totalTokens: inputTokens + outputTokens,
+          usageReported: Number.isSafeInteger(u?.input_tokens) && Number(u.input_tokens) >= 0 &&
+            Number.isSafeInteger(u?.output_tokens) && Number(u.output_tokens) >= 0 && pricing.usageReported !== false,
+        } as typeof usage
+        Object.assign(usage, {
+          cacheReadInputTokens: pricing.cacheReadInputTokens,
+          cacheWrite5mInputTokens: pricing.cacheWrite5mInputTokens,
+          cacheWrite1hInputTokens: pricing.cacheWrite1hInputTokens,
+          cacheWrite30mInputTokens: pricing.cacheWrite30mInputTokens,
+          cacheWrite12hInputTokens: pricing.cacheWrite12hInputTokens,
+          pricingRegion: pricing.pricingRegion,
+          pricingTier: pricing.pricingTier,
+          pricingRateType: pricing.pricingRateType,
+        })
       } else {
         const choices = data.choices as Array<Record<string, unknown>>
         const msg = choices?.[0]?.message as Record<string, unknown> | undefined
         responseText = String(msg?.content || '')
         toolCalls = msg?.tool_calls as unknown[] | undefined
         const u = data.usage as Record<string, unknown>
-        usage = { promptTokens: Number(u?.prompt_tokens || 0), completionTokens: Number(u?.completion_tokens || 0), totalTokens: Number(u?.total_tokens || 0), usageReported: Number.isSafeInteger(u?.prompt_tokens) && Number(u?.prompt_tokens) >= 0 && Number.isSafeInteger(u?.completion_tokens) && Number(u?.completion_tokens) >= 0 } as typeof usage
+        const pricing = extractAiUsageDetails({ provider, ...data, usage: u })
+        const inputTokens = pricing.inputTokens ?? 0
+        const outputTokens = pricing.outputTokens ?? 0
+        usage = {
+          promptTokens: inputTokens,
+          completionTokens: outputTokens,
+          totalTokens: inputTokens + outputTokens,
+          usageReported: Number.isSafeInteger(u?.prompt_tokens) && Number(u.prompt_tokens) >= 0 &&
+            Number.isSafeInteger(u?.completion_tokens) && Number(u.completion_tokens) >= 0 && pricing.usageReported !== false,
+        } as typeof usage
+        Object.assign(usage, {
+          cacheReadInputTokens: pricing.cacheReadInputTokens,
+          cacheWrite5mInputTokens: pricing.cacheWrite5mInputTokens,
+          cacheWrite1hInputTokens: pricing.cacheWrite1hInputTokens,
+          cacheWrite30mInputTokens: pricing.cacheWrite30mInputTokens,
+          cacheWrite12hInputTokens: pricing.cacheWrite12hInputTokens,
+          pricingRegion: pricing.pricingRegion,
+          pricingTier: pricing.pricingTier,
+          pricingRateType: pricing.pricingRateType,
+        })
       }
 
       return {
