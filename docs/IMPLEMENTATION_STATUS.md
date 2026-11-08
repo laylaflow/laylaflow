@@ -546,3 +546,4 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added test:runtime:browser:local for authenticated browser E2E and test:phase1:local for sequential SQL + API runtime verification.
 - Added docs/LOCAL_TESTING.md. These runners do not connect to hosted Supabase or external paid AI providers.
 - Not executed in this environment: Docker/Supabase CLI/Bun/psql are unavailable here. Authored runner code is not evidence of a passing test.
+- Fixed the hard-restart E2E replacement worker lifecycle (`unref`) so the smoke test can exit and the disposable runner can reliably clean up the worker it owns; corrected local process log piping.
