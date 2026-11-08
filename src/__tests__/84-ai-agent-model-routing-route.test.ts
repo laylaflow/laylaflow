@@ -26,7 +26,8 @@ const fake = createFakeDb(tables, {
       if (allowed) tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved' })
       return { data: [{ allowed, daily_limit: 1_000_000, used_tokens: allowed ? 10 : 1_000_000, remaining_tokens: allowed ? 999_990 : 0 }], error: null }
     }
-    if (name === 'finalize_ai_run_cost_v2') {
+    if (name === 'get_ai_pricing_profile') return { data: [], error: null }
+    if (name === 'finalize_ai_run_cost_v3') {
       const row = tables.ai_budget_reservations.find(r => r.run_id === args.p_run_id && r.org_id === args.p_org_id)
       if (!row) return { data: false, error: null }
       Object.assign(row, { status: args.p_status, actual_tokens: args.p_actual_tokens, cost_status: args.p_cost_status })

@@ -13,6 +13,7 @@ import { finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-au
 import { normalizeAiModelId } from '@/services/ai-models'
 import { finalizeAiRunBudget, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
 import { AiModelPolicyUnavailableError, loadAiModelPolicy } from '@/services/ai-model-policy'
+import { RunExtensionError, buildRunDelegationTool, prepareRunMemory } from '@/services/agent-run-extensions'
 import { describeRouteRefusal, planModelRoute, runWithModelRoute, RouteExhaustedError, type RoutePlan } from '@/services/ai-routing'
 
 const handlers = createHandlers({
@@ -32,6 +33,8 @@ const handlers = createHandlers({
     }
 
     const { provider, model, apiKey, baseUrl, temperature, maxTokens, systemPrompt, userMessage, maxIterations, context, projectId, credentialIds } = body
+    if (body.useMemory !== undefined && typeof body.useMemory !== 'boolean') return badRequest('useMemory must be true or false')
+    if (body.delegation !== undefined && typeof body.delegation !== 'boolean') return badRequest('delegation must be true or false')
     if (body.tools !== undefined) return badRequest('Client-supplied tool definitions are not supported. Select project credentials to enable server-reviewed read tools and approval proposals.')
 
     if (!userMessage) return badRequest('userMessage is required')
@@ -86,6 +89,7 @@ const handlers = createHandlers({
     }
 
     let serverTools: import('@/services/ai-orchestrator').ToolDef[] = []
+    let brokerReadTools: import('@/services/ai-orchestrator').ToolDef[] = []
     const runId = crypto.randomUUID()
     if (projectId !== undefined || credentialIds !== undefined) {
       // Agent tools read live data (inboxes, CRMs, repositories) using the project's
@@ -103,6 +107,7 @@ const handlers = createHandlers({
         const toolParams = { orgId: ctx.orgId, userId: ctx.userId, projectId, credentialIds: credentialIds as string[], runId }
         const readTools = await buildReadOnlyAgentTools({ ...toolParams, signal: req.signal })
         const proposalTools = await buildAgentActionProposalTools(toolParams)
+        brokerReadTools = readTools
         serverTools = [...readTools, ...proposalTools]
         if (serverTools.length === 0) {
           throw new AgentToolBrokerError('Selected credentials do not expose supported read tools or approval-proposal operations.', 'NO_SUPPORTED_TOOLS')
@@ -144,9 +149,31 @@ const handlers = createHandlers({
       }
     }
 
+    if (body.delegation === true && brokerReadTools.length === 0) {
+      return badRequest('delegation needs projectId and credentialIds that expose read tools to lend to sub-agents')
+    }
+
+    // Opt-in memory: retrieved for this caller only, merged into the user-turn context
+    // (never the system prompt), and counted in the estimate and budget below.
+    let runContext = context as Record<string, unknown> | undefined
+    let memorySystemNote: string | null = null
+    let memoryIds: string[] = []
+    if (body.useMemory === true) {
+      try {
+        const memory = await prepareRunMemory({ ctx, query: userMessage, context })
+        runContext = memory.context
+        memorySystemNote = memory.systemNote
+        memoryIds = memory.memoryIds
+      } catch (error) {
+        if (error instanceof RunExtensionError) return error.code === 'MEMORY_UNAVAILABLE' ? serviceUnavailable(error.message) : badRequest(error.message)
+        return serverError('Unable to prepare agent memory')
+      }
+    }
+    const effectiveSystemPrompt = `${String(systemPrompt || 'You are a helpful assistant.')}${memorySystemNote ? `\n\n${memorySystemNote}` : ''}`
+
     // Estimate once: the policy cost ceiling and the budget reservation use the same worst case.
-    const contextChars = context === undefined ? 0 : JSON.stringify(context).length
-    const estimatedInputTokens = Math.ceil((String(systemPrompt || '').length + String(userMessage).length + contextChars) / 3)
+    const contextChars = runContext === undefined ? 0 : JSON.stringify(runContext).length
+    const estimatedInputTokens = Math.ceil((effectiveSystemPrompt.length + String(userMessage).length + contextChars) / 3)
     const requestedBudgetTokens = Math.min(327680, Math.max(1, estimatedInputTokens + maxTokensValue * maxIterationsValue))
 
     // Governed model routing. With no organization policy the requested model is
@@ -177,6 +204,13 @@ const handlers = createHandlers({
       }
     }
     const primaryModel = plan.candidates[0].model
+
+    // Delegation: children use the model the policy approved for the parent and
+    // may only be lent this run's read tools.
+    if (body.delegation === true) {
+      const delegationTool = buildRunDelegationTool({ orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: brokerReadTools, signal: req.signal })
+      if (delegationTool) serverTools = [...serverTools, delegationTool]
+    }
 
     // Each attempt reserves under its own id so a failed attempt can be settled
     // without touching the attempt that eventually serves the request.
@@ -213,14 +247,14 @@ const handlers = createHandlers({
         },
         attempt: (candidate) => createAgentRun({
           config: { ...config, model: candidate.model },
-          systemPrompt: String(systemPrompt || 'You are a helpful assistant.'),
+          systemPrompt: effectiveSystemPrompt,
           userMessage: String(userMessage),
           // Tool functions and credential bindings are constructed only on the
           // server after verifying project/org scope. Exposed operations are
           // explicitly reviewed read operations and proposal-only write capabilities.
           tools: serverTools,
           maxIterations: maxIterationsValue,
-          context: context as Record<string, unknown> | undefined,
+          context: runContext,
         }),
       })
       const { result, used, usedIndex, attempts } = routed
@@ -241,6 +275,7 @@ const handlers = createHandlers({
       logger.info({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, provider: used.provider, model: used.model, attempts: attempts.length, toolCount: serverTools.length, iterations: result.iterations.length, totalTokens: result.totalTokens.totalTokens }, 'AI agent run completed')
       return ok({
         finalAnswer: result.finalAnswer, actions, runId, totalTokens: result.totalTokens,
+        ...(body.useMemory === true ? { memory: { used: memoryIds.length, ids: memoryIds } } : {}),
         toolPolicy: { directWritesEnabled: false, approvalProposalsEnabled: true, enabledToolCount: serverTools.length, enabledTools: serverTools.map((tool) => tool.name) },
         ...(policy ? { routing: { used: { provider: used.provider, model: used.model, role: used.role }, attempts } } : {}),
       })
