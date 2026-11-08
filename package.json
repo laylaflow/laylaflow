@@ -21,6 +21,7 @@
     "test:request-body": "node scripts/test-ai-request-body.cjs",
     "test:db": "node scripts/check-migration-versions.mjs && node scripts/test-disposable-db.mjs",
     "test:runtime:local": "node scripts/test-runtime-local.mjs",
+    "test:runtime:browser:local": "node scripts/test-runtime-local.mjs --browser",
     "test:phase1:local": "bun run test:db && bun run test:runtime:local",
     "test:safe-retries": "node scripts/test-safe-node-retry.cjs",
     "test:monitor-health": "node --test scripts/monitor-health.test.mjs"
