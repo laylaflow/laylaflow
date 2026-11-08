@@ -525,3 +525,10 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Distinguished transient database errors from a genuinely missing child workflow. Database errors now produce retryable `SUBWORKFLOW_LOOKUP_UNAVAILABLE`; only a successful lookup proving absence produces permanent `SUBWORKFLOW_NOT_FOUND`.
 - [x] Added `src/__tests__/72-subworkflow-lookup-recovery.test.ts`.
 - Commits: `ba8f514`, `29ccff5`. Runtime retry behavior remains unexecuted.
+
+### 2026-11-08 — Execution creation lookup safety
+
+- [x] Workflow lookup database failures now return a retryable service error rather than being misreported as a missing workflow; a successful empty lookup remains a genuine not-found result.
+- [x] Concurrent replay-retry and scheduled-execution uniqueness lookups now surface database errors instead of silently falling through as though no prior execution exists.
+- [x] Added `src/__tests__/73-execution-creation-lookup-recovery.test.ts`.
+- Commit references: `9ac3b7f`, `d5fb3b9`. Runtime tests remain pending.
