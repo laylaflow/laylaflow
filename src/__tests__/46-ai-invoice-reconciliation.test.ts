@@ -576,3 +576,17 @@ test('Anthropic workflow settlement counts cache reads and writes without droppi
   expect(nodes).toContain('BigInt(pricing.cacheWrite1hInputTokens ?? 0)')
 })
 
+test('tenant AI credentials accept encrypted trusted billing scope while BYOK remains isolated', () => {
+  const credentialRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/credentials/route.ts'), 'utf8')
+  const credentialUi = fs.readFileSync(path.join(root, 'src/components/integrations/credentials-page.tsx'), 'utf8')
+  const agentRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
+  const integration = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
+  expect(credentialRoute).toContain('trustedPricingRegion')
+  expect(credentialRoute).toContain('Trusted AI pricing scope is supported only')
+  expect(credentialUi).toContain('Trusted billing scope (optional)')
+  expect(credentialUi).toContain('trustedPricingRateType')
+  expect(agentRoute).toContain('allowServerPricingScopeFallback: false')
+  expect(integration).toContain('allowServerPricingScopeFallback: false')
+  expect(integration).toContain('trustedPricingRegion: credentialConfig.trustedPricingRegion')
+})
+
