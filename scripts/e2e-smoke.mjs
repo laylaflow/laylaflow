@@ -526,6 +526,52 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
       || Number(thirdPartyRow.unmatchedRequestLines) !== 7) {
       throw new Error('Third-party invoice adjustments were not preserved as seven signed, unallocated billing lines')
     }
+
+    const awsCurPeriodStart = new Date(Date.now() - 9 * 60 * 60_000).toISOString()
+    const awsCurPeriodEnd = new Date(Date.now() - 8 * 60 * 60_000).toISOString()
+    const awsUsageStart = new Date(Date.parse(awsCurPeriodStart) + 60_000).toISOString()
+    const awsUsageEnd = new Date(Date.parse(awsCurPeriodEnd) - 60_000).toISOString()
+    const awsCurInvoiceId = 'phase1-aws-bedrock-cur-' + Date.now()
+    const awsCurLines = [
+      ['usage-1','Usage','0.0000200000','InputTokens'],
+      ['fee-1','Fee','0.0000030000','PriorityFee'],
+      ['tax-1','Tax','0.0000020000','Tax'],
+      ['discount-1','EdpDiscount','-0.0000040000','Discount'],
+      ['credit-1','Credit','-0.0000050000','Credit'],
+      ['adjustment-1','SavingsPlanNegation','0.0000010000','Adjustment'],
+      ['refund-1','Refund','-0.0000020000','Refund'],
+    ]
+    const awsCurCsv = [
+      'identity/LineItemId,lineItem/LineItemType,lineItem/UnblendedCost,lineItem/CurrencyCode,lineItem/ProductCode,bill/BillingPeriodStartDate,bill/BillingPeriodEndDate,lineItem/UsageStartDate,lineItem/UsageEndDate,lineItem/UsageType,product/region',
+      ...awsCurLines.map(([id, type, amount, usageType]) =>
+        [id, type, amount, 'USD', 'AmazonBedrock', awsCurPeriodStart, awsCurPeriodEnd, awsUsageStart, awsUsageEnd, usageType, 'us-east-1'].join(',')),
+    ].join(String.fromCharCode(10))
+    const awsCurImport = await request('/api/v1/ai/governance/invoices', {
+      token: primary.token,
+      method: 'POST',
+      body: JSON.stringify({
+        format: 'aws_cur_csv',
+        invoiceId: awsCurInvoiceId,
+        periodStart: awsCurPeriodStart,
+        periodEnd: awsCurPeriodEnd,
+        csv: awsCurCsv,
+        expectedExportTotalUsd: '0.000015',
+      }),
+    })
+    if (!awsCurImport?.success || awsCurImport?.data?.importedCount !== 7
+      || awsCurImport?.data?.exportTotalCheck?.matches !== true) {
+      throw new Error('Native AWS Bedrock CUR CSV did not import seven signed lines with the exact net export subtotal')
+    }
+    const awsCurSummary = await request('/api/v1/ai/governance/invoices', { token: primary.token })
+    const awsCurRow = awsCurSummary?.data?.rows?.find(item => item.provider === 'aws_bedrock'
+      && Date.parse(item.periodStart) === Date.parse(awsCurPeriodStart)
+      && Date.parse(item.periodEnd) === Date.parse(awsCurPeriodEnd))
+    if (!awsCurRow || Number(awsCurRow.lineCount) !== 7
+      || String(awsCurRow.unallocatedActualMicrousd) !== '15'
+      || String(awsCurRow.unmatchedActualMicrousd) !== '15'
+      || Number(awsCurRow.unmatchedRequestLines) !== 7) {
+      throw new Error('Native AWS Bedrock CUR rows were not preserved as seven signed, unallocated invoice lines')
+    }
   }
 
   // Exercise every direct completion/embedding API route with the same
@@ -1696,7 +1742,7 @@ try {
     throw new Error('First authenticated user did not observe the second user\'s persisted desk update')
   }
 
-  console.log('E2E passed: workflow execution/replay, branch checkpoints, duplicate-event idempotency, nested depth-three/concurrent execution, depth-four rejection, child failure/cancellation/restart recovery, instrumented AI budgets, pricing-profile API/RPC selection and fail-closed scope, normalized invoice API import/request-level reconciliation, OpenAI Cost CSV and Costs API JSON imports, flattened and legacy bucketed Anthropic Cost JSON imports with export-total checks, third-party normalized signed charge/fee/tax/discount/credit/refund/adjustment imports, incomplete-page/stale/provisional provider report rejection with zero persisted lines, and authenticated Realtime collaboration.')
+  console.log('E2E passed: workflow execution/replay, branch checkpoints, duplicate-event idempotency, nested depth-three/concurrent execution, depth-four rejection, child failure/cancellation/restart recovery, instrumented AI budgets, pricing-profile API/RPC selection and fail-closed scope, normalized invoice API import/request-level reconciliation, OpenAI Cost CSV and Costs API JSON imports, flattened and legacy bucketed Anthropic Cost JSON imports with export-total checks, third-party normalized signed charge/fee/tax/discount/credit/refund/adjustment imports, native AWS Bedrock CUR CSV imports, incomplete-page/stale/provisional provider report rejection with zero persisted lines, and authenticated Realtime collaboration.')
 } finally {
   if (secondUserDesk && secondUser?.token) {
     const currentOffice = await request('/api/v1/virtual-office', { token: secondUser.token }).catch(() => null)
