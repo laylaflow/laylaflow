@@ -496,3 +496,11 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - Added regression contract coverage in `src/__tests__/68-execution-worker-startup-retry.test.ts`.
 - Commits: `55df739`, `7c10f2c`.
 - Source/test files were fetched and inspected; Bun tests remain unexecuted.
+
+### Workflow credential lookup recovery correction — 2026-11-08
+
+- `resolveNodeCredential` previously discarded the `error` returned by `safeSingle`. A transient credentials-table/PostgREST failure was therefore treated as an absent credential and surfaced as a permanent configuration failure rather than allowing retry/recovery.
+- The resolver now logs the scoped lookup failure and throws a non-secret transient error. A genuinely missing credential or undecryptable credential still fails closed.
+- Added regression contract coverage in `src/__tests__/69-execution-credential-recovery.test.ts`.
+- Commits: `5556ce1`, `c31cd02`.
+- Source and test files were fetched and inspected; Bun tests remain unexecuted.
