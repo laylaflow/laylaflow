@@ -7,6 +7,7 @@ import { buildServerAiConfig } from '@/services/ai-orchestrator'
 import { serviceUnavailable } from '@/lib/api-handler'
 import crypto from 'node:crypto'
 import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
+import { readBoundedRequestJson } from '@/services/http-utils'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
@@ -54,9 +55,12 @@ const handlers = createHandlers({
 
     let body: Record<string, unknown>
     try {
-      body = await req.json()
+      // The schema caps document text at 200k characters, but req.json()
+      // buffers an unbounded body before schema validation. Enforce a streaming
+      // byte limit first so oversized uploads cannot exhaust API memory.
+      body = await readBoundedRequestJson(req, 1_000_000)
     } catch {
-      return badRequest('Invalid JSON body')
+      return badRequest('Invalid or oversized JSON body')
     }
 
     const result = validateInput(CreateKnowledgeBaseSchema, body)
