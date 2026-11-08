@@ -532,3 +532,9 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Concurrent replay-retry and scheduled-execution uniqueness lookups now surface database errors instead of silently falling through as though no prior execution exists.
 - [x] Added `src/__tests__/73-execution-creation-lookup-recovery.test.ts`.
 - Commit references: `9ac3b7f`, `d5fb3b9`. Runtime tests remain pending.
+
+### 2026-11-08 — Scheduled occurrence commit handling
+
+- [x] Scheduler now checks both the inactive/invalid schedule advancement and successful execution occurrence-commit updates. A failed commit remains on the existing bounded claim-timeout retry path instead of being silently reported as settled.
+- [x] Added `src/__tests__/74-schedule-occurrence-commit.test.ts`.
+- Commit references: `5cde34d`, `6ce0253`. Runtime tests remain pending.
