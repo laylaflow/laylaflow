@@ -418,3 +418,11 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Agent audit settlement now carries the BYOK environment-fallback prohibition all the way to finalizeAiRunBudget.
 - [x] Custom-connector AI metering uses only its own trusted credential scope and disables deployment-wide scope fallback.
 - [ ] Verify the updated paths with targeted runtime tests.
+
+### 2026-11-08 — Disposable local verification runners
+
+- [x] Added an isolated SQL runner that starts and stops the dedicated local Supabase stack, refuses an already-running local stack before destructive reset, verifies loopback API addressing, applies migrations and runs both AI accounting SQL tests plus the existing database suites.
+- [x] Added an authenticated API runtime runner that starts disposable local Supabase and Redis, builds and starts the production application and worker, uses a loopback fake AI provider, bootstraps temporary owner/member accounts, runs E2E and cleans up.
+- [x] Added a browser-enabled runtime variant and a combined Phase 1 local test command.
+- [x] Added docs/LOCAL_TESTING.md with local-only prerequisites and commands. No hosted Supabase project or deployment is required.
+- [ ] Execute bun run test:db, bun run test:runtime:local and bun run test:runtime:browser:local in a fully provisioned local environment; no execution result is claimed yet.
