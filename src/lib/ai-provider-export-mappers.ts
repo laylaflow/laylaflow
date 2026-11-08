@@ -186,9 +186,14 @@ export function mapAwsBedrockCostUsageReportCsv(csv: string, invoiceId: string, 
   const currency = String(row['lineItem/CurrencyCode'] ?? '').trim().toUpperCase()
   const billingStart = iso(row['bill/BillingPeriodStartDate'])
   const billingEnd = iso(row['bill/BillingPeriodEndDate'])
-  const bucketStart = iso(row['lineItem/UsageStartDate']) ?? billingStart
-  const bucketEnd = iso(row['lineItem/UsageEndDate']) ?? billingEnd
+  const rawUsageStart = String(row['lineItem/UsageStartDate'] ?? '').trim()
+  const rawUsageEnd = String(row['lineItem/UsageEndDate'] ?? '').trim()
+  // An omitted usage boundary may legitimately fall back to the CUR billing
+  // period. A supplied but malformed boundary must never be silently replaced.
+  const bucketStart = rawUsageStart ? iso(rawUsageStart) : billingStart
+  const bucketEnd = rawUsageEnd ? iso(rawUsageEnd) : billingEnd
   if (currency !== 'USD' || amount === null || !billingStart || !billingEnd || billingEnd <= billingStart
+    || (rawUsageStart !== '' && !bucketStart) || (rawUsageEnd !== '' && !bucketEnd)
     || !bucketStart || !bucketEnd || bucketEnd <= bucketStart || bucketStart < start || bucketEnd > end
     || billingStart < start || billingEnd > end) {
    errors.push(`Row ${index + 2}: invalid USD Bedrock charge or out-of-period billing bucket`)
