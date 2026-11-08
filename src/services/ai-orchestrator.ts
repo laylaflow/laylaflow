@@ -13,6 +13,10 @@ export interface LLMConfig {
   temperature?: number
   maxTokens?: number
   embeddingModel?: string
+  trustedPricingRegion?: string | null
+  trustedPricingTier?: string | null
+  trustedPricingRateType?: string | null
+  allowServerPricingScopeFallback?: boolean
 }
 
 /**
@@ -30,7 +34,13 @@ export function buildServerAiConfig(
     const parsed = assertLoopbackHttpUrl(configuredLocalUrl)
     return { provider: 'local', model, apiKey, baseUrl: `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`, ...options }
   }
-  return { provider: 'openai', model: normalizeAiModelId('openai', model), apiKey, ...options }
+  return {
+    provider: 'openai', model: normalizeAiModelId('openai', model), apiKey, ...options,
+    trustedPricingRegion: process.env.FLOWPILOT_AI_OPENAI_PRICING_REGION || null,
+    trustedPricingTier: process.env.FLOWPILOT_AI_OPENAI_PRICING_TIER || null,
+    trustedPricingRateType: process.env.FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE || null,
+    allowServerPricingScopeFallback: true,
+  }
 }
 
 export interface ChatMessage {
@@ -222,9 +232,9 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
     const cacheWrite30mCount = readProviderTokenCount(usage.cache_write_30m_input_tokens)
     const cacheWrite12hCount = readProviderTokenCount(usage.cache_write_12h_input_tokens)
     const totalTokens = promptTokens === null || completionTokens === null ? null : sumProviderTokenCounts(promptTokens, completionTokens)
-    const pricingRegion = readProviderPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo)
-    const pricingTier = readProviderPricingDimension(usage.pricingTier, usage.service_tier, data.pricingTier, data.service_tier)
-    const pricingRateType = readProviderPricingDimension(usage.pricingRateType, usage.rate_type, data.pricingRateType, data.rate_type)
+    const pricingRegion = readProviderPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo, config.trustedPricingRegion)
+    const pricingTier = readProviderPricingDimension(usage.pricingTier, usage.service_tier, data.pricingTier, data.service_tier, config.trustedPricingTier)
+    const pricingRateType = readProviderPricingDimension(usage.pricingRateType, usage.rate_type, data.pricingRateType, data.rate_type, config.trustedPricingRateType)
     return {
       content: (message?.content as string) || '',
       toolCalls: ((message?.tool_calls as ToolCall[]) || []).map(tc => ({
