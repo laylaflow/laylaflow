@@ -574,6 +574,30 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     }
   }
 
+  const awsCur2Start = new Date(Date.now() - 12 * 60 * 60_000).toISOString()
+  const awsCur2End = new Date(Date.now() - 11 * 60 * 60_000).toISOString()
+  const awsCur2UsageStart = new Date(Date.parse(awsCur2Start) + 60_000).toISOString()
+  const awsCur2UsageEnd = new Date(Date.parse(awsCur2End) - 60_000).toISOString()
+  const awsCur2Import = await request('/api/v1/ai/governance/invoices', {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({
+      format: 'aws_cur_csv',
+      invoiceId: 'phase1-aws-bedrock-cur2-' + Date.now(),
+      periodStart: awsCur2Start,
+      periodEnd: awsCur2End,
+      csv: [
+        'identity_line_item_id,line_item_line_item_type,line_item_unblended_cost,line_item_currency_code,line_item_product_code,bill_billing_period_start_date,bill_billing_period_end_date,line_item_usage_start_date,line_item_usage_end_date,line_item_usage_type,product_region_code',
+        ['cur2-bedrock-1','Usage','0.0000150000','USD','AmazonBedrock',awsCur2Start,awsCur2End,awsCur2UsageStart,awsCur2UsageEnd,'InputTokens','us-west-2'].join(','),
+      ].join(String.fromCharCode(10)),
+      expectedExportTotalUsd: '0.000015',
+    }),
+  })
+  if (!awsCur2Import?.success || awsCur2Import?.data?.importedCount !== 1
+    || awsCur2Import?.data?.exportTotalCheck?.matches !== true) {
+    throw new Error('AWS CUR 2.0 snake_case Data Exports import did not reconcile its exact export subtotal')
+  }
+
   // Exercise every direct completion/embedding API route with the same
   // instrumented loopback provider and inspect the shared budget ledger.
   const rag = await request('/api/v1/ai/rag/query', {
@@ -1742,7 +1766,7 @@ try {
     throw new Error('First authenticated user did not observe the second user\'s persisted desk update')
   }
 
-  console.log('E2E passed: workflow execution/replay, branch checkpoints, duplicate-event idempotency, nested depth-three/concurrent execution, depth-four rejection, child failure/cancellation/restart recovery, instrumented AI budgets, pricing-profile API/RPC selection and fail-closed scope, normalized invoice API import/request-level reconciliation, OpenAI Cost CSV and Costs API JSON imports, flattened and legacy bucketed Anthropic Cost JSON imports with export-total checks, third-party normalized signed charge/fee/tax/discount/credit/refund/adjustment imports, native AWS Bedrock CUR CSV imports, incomplete-page/stale/provisional provider report rejection with zero persisted lines, and authenticated Realtime collaboration.')
+  console.log('E2E passed: workflow execution/replay, branch checkpoints, duplicate-event idempotency, nested depth-three/concurrent execution, depth-four rejection, child failure/cancellation/restart recovery, instrumented AI budgets, pricing-profile API/RPC selection and fail-closed scope, normalized invoice API import/request-level reconciliation, OpenAI Cost CSV and Costs API JSON imports, flattened and legacy bucketed Anthropic Cost JSON imports with export-total checks, third-party normalized signed charge/fee/tax/discount/credit/refund/adjustment imports, legacy AWS CUR and CUR 2.0 Bedrock CSV imports, incomplete-page/stale/provisional provider report rejection with zero persisted lines, and authenticated Realtime collaboration.')
 } finally {
   if (secondUserDesk && secondUser?.token) {
     const currentOffice = await request('/api/v1/virtual-office', { token: secondUser.token }).catch(() => null)
