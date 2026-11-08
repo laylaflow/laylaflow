@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 
 interface McpServer {
   id: string; name: string; key: string; description: string; server_url: string
-  auth_type: 'none' | 'bearer_token' | 'api_key'; auth_header_name: string | null
+  auth_type: 'none' | 'bearer_token' | 'api_key' | 'oauth'; auth_header_name: string | null
   status: 'active' | 'disabled'; hasCredential: boolean; updated_at: string
 }
 interface CallRequest {
@@ -51,6 +51,17 @@ export default function McpServersPage() {
     finally { setLoading(false) }
   }, [])
   useEffect(() => { if (isAdmin) void loadServers() }, [isAdmin, loadServers])
+  // Back from the provider's sign-in page: show the result once and clean the address bar.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const result = params.get('mcp_oauth')
+    if (!result) return
+    const message = params.get('message'); const serverId = params.get('server')
+    window.history.replaceState(null, '', window.location.pathname)
+    if (result === 'success') { toast.success('Connected. Discover the tools to continue.'); if (serverId) setSelectedId(serverId) }
+    else toast.error(message || 'Sign-in was not completed')
+  }, [])
   // Arriving from the Approvals inbox or a notification: open that server once it has loaded.
   useEffect(() => { if (requestedServerId && servers.some(s => s.id === requestedServerId)) setSelectedId(requestedServerId) }, [requestedServerId, servers])
 
@@ -117,7 +128,7 @@ function AddServerDialog({ open, onClose, onCreated }: { open: boolean; onClose:
   const [keyTouched, setKeyTouched] = useState(false)
   const [url, setUrl] = useState('')
   const [description, setDescription] = useState('')
-  const [authType, setAuthType] = useState<'none' | 'bearer_token' | 'api_key'>('none')
+  const [authType, setAuthType] = useState<'none' | 'bearer_token' | 'api_key' | 'oauth'>('none')
   const [headerName, setHeaderName] = useState('X-API-Key')
   const [secret, setSecret] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -128,13 +139,13 @@ function AddServerDialog({ open, onClose, onCreated }: { open: boolean; onClose:
   const submit = async () => {
     if (!name.trim()) { toast.error('Enter a name'); return }
     if (!url.trim().startsWith('https://')) { toast.error('The server address must start with https://'); return }
-    if (authType !== 'none' && !secret) { toast.error('Enter the credential for this authentication type'); return }
+    if (authType !== 'none' && authType !== 'oauth' && !secret) { toast.error('Enter the credential for this authentication type'); return }
     setSubmitting(true)
     try {
       const response = await api.post<McpServer>('/api/v1/mcp-servers', {
         name: name.trim(), key, description, serverUrl: url.trim(), authType,
         ...(authType === 'api_key' ? { authHeaderName: headerName } : {}),
-        ...(authType !== 'none' ? { secret } : {}),
+        ...(authType !== 'none' && authType !== 'oauth' ? { secret } : {}),
       })
       if (!response.success || !response.data) throw new Error(response.success ? 'Missing response' : response.error)
       toast.success('MCP server added. Discover its tools next.'); await onCreated(response.data.id)
@@ -148,12 +159,91 @@ function AddServerDialog({ open, onClose, onCreated }: { open: boolean; onClose:
       <div className="space-y-1"><Label htmlFor="mcp-key">Key</Label><Input id="mcp-key" value={key} onChange={e => { setKeyTouched(true); setKey(e.target.value) }} maxLength={80} placeholder="company-kb" /><p className="text-xs text-slate-500">Lowercase letters, digits, hyphens and underscores.</p></div>
       <div className="space-y-1"><Label htmlFor="mcp-url">Server address</Label><Input id="mcp-url" value={url} onChange={e => setUrl(e.target.value)} maxLength={500} placeholder="https://mcp.example.com/mcp" /></div>
       <div className="space-y-1"><Label htmlFor="mcp-desc">Description (optional)</Label><Input id="mcp-desc" value={description} onChange={e => setDescription(e.target.value)} maxLength={2000} /></div>
-      <div className="space-y-1"><Label htmlFor="mcp-auth">Authentication</Label><select id="mcp-auth" value={authType} onChange={e => setAuthType(e.target.value as typeof authType)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="none">None</option><option value="bearer_token">Bearer token</option><option value="api_key">API key in a header</option></select></div>
+      <div className="space-y-1"><Label htmlFor="mcp-auth">Authentication</Label><select id="mcp-auth" value={authType} onChange={e => setAuthType(e.target.value as typeof authType)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="none">None</option><option value="bearer_token">Bearer token</option><option value="api_key">API key in a header</option><option value="oauth">Sign in with OAuth</option></select></div>
+      {authType === 'oauth' && <p className="text-xs text-slate-500">After adding the server, an owner or admin connects it once for the whole organization.</p>}
       {authType === 'api_key' && <div className="space-y-1"><Label htmlFor="mcp-header">Header name</Label><Input id="mcp-header" value={headerName} onChange={e => setHeaderName(e.target.value)} maxLength={64} /></div>}
-      {authType !== 'none' && <div className="space-y-1"><Label htmlFor="mcp-secret">{authType === 'bearer_token' ? 'Bearer token' : 'API key'}</Label><Input id="mcp-secret" type="password" autoComplete="off" value={secret} onChange={e => setSecret(e.target.value)} maxLength={4096} /></div>}
+      {authType !== 'none' && authType !== 'oauth' && <div className="space-y-1"><Label htmlFor="mcp-secret">{authType === 'bearer_token' ? 'Bearer token' : 'API key'}</Label><Input id="mcp-secret" type="password" autoComplete="off" value={secret} onChange={e => setSecret(e.target.value)} maxLength={4096} /></div>}
     </div>
     <DialogFooter><Button variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button><Button onClick={() => void submit()} disabled={submitting}>{submitting ? 'Adding…' : 'Add server'}</Button></DialogFooter>
   </DialogContent></Dialog>
+}
+
+interface OAuthStatus { connected: boolean; status: 'not_connected' | 'connected' | 'needs_reconnect'; issuerHost?: string; connectedAt?: string; connectedByYou?: boolean }
+
+function OAuthPanel({ server }: { server: McpServer }) {
+  const user = useAppStore(s => s.user)
+  const isAdmin = user?.role === 'owner' || user?.role === 'admin'
+  const url = `/api/v1/mcp-servers/${encodeURIComponent(server.id)}/oauth`
+  const [status, setStatus] = useState<OAuthStatus | null>(null)
+  const [dialog, setDialog] = useState<'connect' | 'disconnect' | null>(null)
+  const [advanced, setAdvanced] = useState(false)
+  const [clientId, setClientId] = useState('')
+  const [clientSecret, setClientSecret] = useState('')
+  const [working, setWorking] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try { const r = await api.get<OAuthStatus>(url); if (r.success && r.data) setStatus(r.data) } catch { /* shown as unknown */ }
+  }, [url])
+  useEffect(() => { const t = setTimeout(() => { void load() }, 0); return () => clearTimeout(t) }, [load])
+
+  const connect = async () => {
+    setWorking(true); setProblem(null)
+    try {
+      const r = await api.post<{ authorizationUrl: string }>(url, clientId.trim() ? { clientId: clientId.trim(), ...(clientSecret ? { clientSecret } : {}) } : {})
+      if (!r.success || !r.data) throw new Error(r.success ? 'Missing response' : r.error)
+      window.location.assign(r.data.authorizationUrl)
+    } catch (error) {
+      const message = errorMessage(error, 'Could not start the sign-in')
+      setProblem(message); if (/client ID/i.test(message)) setAdvanced(true)
+      setWorking(false)
+    }
+  }
+  const disconnect = async () => {
+    setWorking(true)
+    try {
+      const r = await api.delete(url)
+      if (!r.success) throw new Error(r.error)
+      toast.success('Disconnected'); setDialog(null); await load()
+    } catch (error) { toast.error(errorMessage(error, 'Could not disconnect')) }
+    finally { setWorking(false) }
+  }
+
+  const state = status?.status ?? 'not_connected'
+  const label = state === 'connected' ? 'Connected' : state === 'needs_reconnect' ? 'Needs to be reconnected' : 'Not connected'
+  return <Card><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><div><CardTitle>OAuth sign-in</CardTitle>
+    <CardDescription>One connection for the whole organization, made by an owner or admin.</CardDescription></div>
+    <Badge variant={state === 'connected' ? 'secondary' : 'outline'} className={state === 'needs_reconnect' ? 'border-amber-500 text-amber-700' : ''}>{label}</Badge></div></CardHeader>
+    <CardContent className="space-y-3 text-sm text-slate-600">
+      {state === 'connected' && <p>Signed in through {status?.issuerHost}{status?.connectedAt ? ` on ${new Date(status.connectedAt).toLocaleDateString()}` : ''}. Tools use this sign-in; it renews itself when needed.</p>}
+      {state === 'needs_reconnect' && <p className="text-amber-700">The sign-in expired or was revoked. Tools for this server cannot run until an owner or admin connects it again.</p>}
+      {state === 'not_connected' && <p>Tools for this server cannot run until an owner or admin connects it.</p>}
+      {isAdmin ? <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => { setProblem(null); setDialog('connect') }} disabled={server.status !== 'active'}>{state === 'connected' ? 'Reconnect' : 'Connect'}</Button>
+        {state !== 'not_connected' && <Button size="sm" variant="outline" onClick={() => setDialog('disconnect')}>Disconnect</Button>}
+      </div> : <p className="text-xs text-slate-500">Only an owner or admin can connect or disconnect this server.</p>}
+    </CardContent>
+
+    <Dialog open={dialog === 'connect'} onOpenChange={o => { if (!o && !working) setDialog(null) }}><DialogContent className="sm:max-w-lg">
+      <DialogHeader><DialogTitle>Connect {server.name}</DialogTitle><DialogDescription>You will sign in on the service&apos;s own page and then come back here.</DialogDescription></DialogHeader>
+      <Alert><ShieldAlert className="size-4" /><AlertTitle>Everyone in this organization uses your sign-in</AlertTitle><AlertDescription>The remote service will see your identity and permissions for every tool call made through this connection, including calls from workflows and AI agents. Connect with an account that has only the access the organization should have.</AlertDescription></Alert>
+      {problem && <p role="alert" className="text-sm text-red-600">{problem}</p>}
+      <div className="space-y-2">
+        <button type="button" className="text-xs text-slate-600 underline" onClick={() => setAdvanced(a => !a)}>{advanced ? 'Hide' : 'Show'} client ID options</button>
+        {advanced && <div className="space-y-2 rounded-md border p-3">
+          <p className="text-xs text-slate-500">FlowPilot registers itself automatically when the service supports it. If it does not, enter a client ID you created with the provider. Redirect address to allow: <span className="break-all font-mono">{typeof window !== 'undefined' ? window.location.origin : ''}/api/v1/mcp-oauth/callback</span></p>
+          <div className="space-y-1"><Label htmlFor="mcp-client-id">Client ID</Label><Input id="mcp-client-id" value={clientId} onChange={e => setClientId(e.target.value)} maxLength={512} autoComplete="off" /></div>
+          <div className="space-y-1"><Label htmlFor="mcp-client-secret">Client secret (optional)</Label><Input id="mcp-client-secret" type="password" value={clientSecret} onChange={e => setClientSecret(e.target.value)} maxLength={512} autoComplete="off" /></div>
+        </div>}
+      </div>
+      <DialogFooter><Button variant="outline" onClick={() => setDialog(null)} disabled={working}>Cancel</Button><Button onClick={() => void connect()} disabled={working || (!!clientSecret && !clientId.trim())}>{working ? 'Opening…' : 'Continue to sign in'}</Button></DialogFooter>
+    </DialogContent></Dialog>
+
+    <Dialog open={dialog === 'disconnect'} onOpenChange={o => { if (!o && !working) setDialog(null) }}><DialogContent className="sm:max-w-md">
+      <DialogHeader><DialogTitle>Disconnect {server.name}?</DialogTitle><DialogDescription>The stored sign-in is deleted. Workflows and agents that use this server will fail until it is connected again.</DialogDescription></DialogHeader>
+      <DialogFooter><Button variant="outline" onClick={() => setDialog(null)} disabled={working}>Cancel</Button><Button variant="destructive" onClick={() => void disconnect()} disabled={working}>{working ? 'Disconnecting…' : 'Disconnect'}</Button></DialogFooter>
+    </DialogContent></Dialog>
+  </Card>
 }
 
 function ServerDetail({ server, busy, onToggle, onDelete }: { server: McpServer; busy: boolean; onToggle: () => void; onDelete: () => void }) {
@@ -232,9 +322,11 @@ function ServerDetail({ server, busy, onToggle, onDelete }: { server: McpServer;
       <div className="flex gap-2"><Button variant="outline" size="sm" disabled={busy} onClick={onToggle}>{server.status === 'active' ? 'Disable' : 'Enable'}</Button><Button variant="destructive" size="sm" disabled={busy} onClick={onDelete}><Trash2 className="mr-2 size-3.5" />Remove</Button></div></div></CardHeader>
       <CardContent className="space-y-1 text-sm text-slate-600">
         {server.description && <p>{server.description}</p>}
-        <p>Authentication: {server.auth_type === 'none' ? 'None' : server.auth_type === 'bearer_token' ? 'Bearer token' : `API key (${server.auth_header_name})`}{server.hasCredential ? ' · credential stored' : ''}</p>
+        <p>Authentication: {server.auth_type === 'none' ? 'None' : server.auth_type === 'bearer_token' ? 'Bearer token' : server.auth_type === 'oauth' ? 'OAuth (one connection for the organization)' : `API key (${server.auth_header_name})`}{server.hasCredential ? ' · credential stored' : ''}</p>
         {server.status !== 'active' && <p className="text-amber-700">This server is disabled. No tool can run.</p>}
       </CardContent></Card>
+
+    {server.auth_type === 'oauth' && <OAuthPanel server={server} />}
 
     <Card><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><div><CardTitle>Tools</CardTitle><CardDescription>Enable only what you need. “Run without approval” is for tools that never change data.</CardDescription></div>
       <Button variant="outline" size="sm" onClick={() => void discover()} disabled={discovering || server.status !== 'active'}><Search className={`mr-2 size-4 ${discovering ? 'animate-pulse' : ''}`} />{discovering ? 'Connecting…' : 'Discover tools'}</Button></div></CardHeader>

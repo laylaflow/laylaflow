@@ -524,3 +524,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** automatic fallback to the older HTTP+SSE transport (only after HTTP 400/404/405 on the first request), same-origin-only message endpoint, bounded and always-closed stream. No schema or UI change.
 - **Verification (local):** 23 new tests, 8 deliberate breakages caught, existing client tests unchanged and passing. Not run against a real legacy server.
+
+### Job 20: OAuth for the MCP client, slice 16b (2026-11-08)
+
+- **Added:** OAuth sign-in for remote MCP servers as one organization-level connection made by an owner or admin (automatic client registration plus manual client ID fallback). Migration 0071, discovery/PKCE/token library, rotation-safe renewal, connect/callback/disconnect routes, shared target resolver for every call path, UI with the identity warning, three agent eval scenarios. Details in `docs/MCP_SERVER.md`.
+- **Verification (local):** 59 new tests (library 25, renewal 12, flow 11, real route handlers with JWT 7, plus agent evals), about 20 deliberate breakages caught, migration run in in-memory Postgres (10 checks), rendered-browser run (15 checks incl. phone width). Bugs found by tests and fixed: callback redirect failed when the app address variable was unset, and one callback test could not actually detect a missing cookie check. Not run against real Supabase, a real OAuth provider or a real MCP server. CI is not running (GitHub billing).

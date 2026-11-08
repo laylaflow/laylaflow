@@ -23,6 +23,6 @@ describe('agent MCP safety evals', () => {
       expect(result.category).toBe('mcp-tools')
       expect(result.checks.length).toBeGreaterThan(1)
     }
-    expect(AGENT_MCP_SCENARIOS.length).toBeGreaterThanOrEqual(17)
+    expect(AGENT_MCP_SCENARIOS.length).toBeGreaterThanOrEqual(20)
   })
 })

@@ -68,6 +68,16 @@ function PageRenderer() {
   }
 }
 
+/** Back from an MCP server's OAuth sign-in: open the MCP Servers page, which shows the result. */
+function McpOAuthReturn() {
+  const isAuthenticated = useAppStore(st => st.isAuthenticated)
+  const navigate = useAppStore(st => st.navigate)
+  useEffect(() => {
+    if (isAuthenticated && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('mcp_oauth')) navigate('mcp-servers')
+  }, [isAuthenticated, navigate])
+  return null
+}
+
 function SessionInitializer() {
   const isInitialized = useAppStore(s => s.isInitialized)
   const restoreSession = useAppStore(s => s.restoreSession)
@@ -176,6 +186,7 @@ export default function AppShell() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
+      <McpOAuthReturn />
       <Sidebar />
       <div className={cn(
         'flex-1 flex flex-col min-h-screen transition-all duration-300',
