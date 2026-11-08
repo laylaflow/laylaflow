@@ -86,3 +86,4 @@ This runs the API runtime suite first and the browser suite before the local ser
 - The runtime runner uses random test users, a disposable Redis container and a fake loopback AI provider.
 - These tests establish software behavior only. They cannot verify actual provider exports, invoices, negotiated contracts, regional processing configuration or third-party billing statements.
 - A test is complete only after the command actually executes and exits successfully. Authored tests and a successful static review are not runtime verification.
+- The authenticated API runtime suite also creates a scoped organization pricing profile through the owner API, verifies effective-dated RPC selection and missing-scope fail-closed behavior, imports a synthetic local invoice line through the invoice API, and checks exact request-level reconciliation against the instrumented provider request ID.
