@@ -461,6 +461,8 @@ test('RAG embedding and completion pricing scopes must agree before settlement',
   const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
   expect(rag).toContain('pricingRegion:pricingRegion ?? null')
   expect(rag).toContain('pricingTier:pricingTier ?? null')
+  expect(rag).toContain('resolveEmbeddingPricingDimension(provider, \'REGION\'')
+  expect(rag).toContain('FLOWPILOT_AI_OPENAI_PRICING_')
   expect(orchestrator).toContain('embeddingPricingScopeMatches')
   expect(orchestrator).toContain('embedding.usageTokens !== null')
   expect(orchestrator).toContain('usageReported: response.usage.usageReported && embedding.usageTokens !== null && embeddingPricingScopeMatches')
