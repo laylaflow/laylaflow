@@ -504,3 +504,11 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Added authenticated API runtime fixtures for OpenAI Cost CSV, OpenAI Costs API JSON, flattened Anthropic Analytics Cost JSON and legacy bucketed Anthropic Cost JSON. Each route import validates an independent export subtotal and verifies aggregate provider costs remain unallocated (no fabricated request IDs).
 - [x] Added `test:phase1:browser:local` as the single offline command for the complete local SQL + API runtime + authenticated browser E2E sequence.
 - [x] Added local runtime coverage for third-party normalized billing with seven signed AWS Bedrock fixture lines (usage, fee, tax, discount, credit, refund, adjustment), exact net subtotal validation and unallocated-line reconciliation. [ ] Real AWS/third-party native exports and source invoice validation remain pending.
+
+
+### 2026-11-08 — Native billing import fail-closed runtime cases
+- [x] Extended the authenticated disposable-runtime E2E to submit plausible but incomplete OpenAI Costs API and Anthropic Analytics Cost reports with `has_more=true`; each must receive HTTP 400 and retain the provider pagination diagnostic.
+- [x] Added Anthropic negative cases for a snapshot older than 24 hours and a service period inside the seven-day revision window; both must be rejected before invoice-line persistence.
+- [x] The rejection assertion checks the complete structured response so mapper diagnostics nested in the API error details are validated, not just the top-level generic message.
+- [ ] Execute these negative cases with `bun run test:runtime:local` after provisioning local Docker, Supabase CLI, Bun and dependencies. They are authored, not yet executed.
+- [ ] Real provider exports, invoices, contracts and trusted account scope still need empirical validation; synthetic tests do not close those external-evidence requirements.
