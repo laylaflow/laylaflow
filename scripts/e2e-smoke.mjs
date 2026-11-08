@@ -274,7 +274,9 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
       throw new Error('Normalized provider invoice API did not import and validate the instrumented invoice fixture')
     }
     const summary = await request('/api/v1/ai/governance/invoices', { token: primary.token })
-    const row = summary?.data?.rows?.find(item => item.provider === 'local' && item.periodStart === start && item.periodEnd === end)
+    const row = summary?.data?.rows?.find(item => item.provider === 'local'
+      && Date.parse(item.periodStart) === Date.parse(start)
+      && Date.parse(item.periodEnd) === Date.parse(end))
     if (!row || Number(row.matchedRequestLines) !== 1 || Number(row.unmatchedRequestLines) !== 0
       || Number(row.ambiguousRequestLines) !== 0 || String(row.matchedActualMicrousd) !== '15') {
       throw new Error('Request-level invoice reconciliation did not match the imported line to its exact provider request')
