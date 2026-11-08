@@ -241,7 +241,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
       }),
     })
     if (overlappingProfile?.success !== false
-      || !String(overlappingProfile?.error?.message ?? overlappingProfile?.message ?? '').toLowerCase().includes('overlap')) {
+      || !String(overlappingProfile?.error ?? '').toLowerCase().includes('overlap')) {
       throw new Error('Pricing profile API accepted or failed to explain an overlapping effective period')
     }
 
