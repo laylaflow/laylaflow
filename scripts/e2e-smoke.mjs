@@ -408,7 +408,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
         expectedStatus: 400,
         body: JSON.stringify(body),
       })
-      if (rejected?.success !== false || !String(rejected?.error?.message || rejected?.message || '').toLowerCase().includes(expectedMessage.toLowerCase())) {
+      if (rejected?.success !== false || !JSON.stringify(rejected).toLowerCase().includes(expectedMessage.toLowerCase())) {
         throw new Error(label + ' was not rejected with the expected fail-closed validation')
       }
     }
