@@ -45,7 +45,7 @@ bun run test:runtime:local
 This command:
 
 1. Runs focused provider import, pricing-profile, cache-attribution and usage-scope tests plus local health-monitor tests.
-2. Starts the dedicated local Supabase stack and a uniquely named disposable Redis container.
+2. Starts the dedicated local Supabase stack, resets its database and starts a uniquely named disposable Redis container.
 3. Builds the production Next.js application and worker using local-only configuration.
 4. Starts the application and worker.
 5. Uses a loopback-only instrumented fake AI provider; it does not call OpenAI, Anthropic or another paid provider.
