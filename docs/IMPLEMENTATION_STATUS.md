@@ -640,3 +640,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - [x] Child workflow lookup database errors now remain retryable instead of being misreported as permanent missing-workflow configuration. Added source regression coverage in `src/__tests__/72-subworkflow-lookup-recovery.test.ts`.
 - [ ] Execute sub-workflow retry and nested recovery tests against disposable local Supabase/Redis.
+
+### 2026-11-08 — Execution creation lookup safety
+
+- [x] Separated transient workflow lookup failures from actual not-found results and made concurrent replay/schedule deduplication lookup failures explicit. Added `src/__tests__/73-execution-creation-lookup-recovery.test.ts`.
+- [ ] Run execution creation/idempotency concurrency tests against disposable local PostgreSQL/Supabase.
