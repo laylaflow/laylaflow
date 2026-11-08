@@ -18,6 +18,19 @@ describe('stuck execution terminal cleanup', () => {
     expect(cleanup).toContain('worker_heartbeat_at.lt.')
   })
 
+  test('workers are aborted only after the conditional timeout update succeeds', () => {
+    const cleanup = fs.readFileSync(path.join(root, 'src/services/stuck-execution-cleanup.ts'), 'utf8')
+    const updateAt = cleanup.indexOf(".update({\\n        status: 'timeout'")
+    const selectedIdsAt = cleanup.indexOf(".select('id')", updateAt)
+    const abortAt = cleanup.indexOf('requestExecutionAbort(id)', selectedIdsAt)
+    expect(updateAt).toBeGreaterThan(-1)
+    expect(selectedIdsAt).toBeGreaterThan(updateAt)
+    expect(abortAt).toBeGreaterThan(selectedIdsAt)
+    expect(cleanup).toContain('const timedOutIds = (timedOutExecutions || []).map')
+    expect(cleanup).toContain('return { marked: timedOutIds.length }')
+    expect(cleanup).toContain('if (ids.length === 0) return { marked: 0 }')
+  })
+
   test('worker treats timeout as terminal before attempting to claim a queue job', () => {
     const worker = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
     expect(worker).toContain("['completed', 'failed', 'cancelled', 'timeout', 'waiting']")
