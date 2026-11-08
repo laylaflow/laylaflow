@@ -596,3 +596,8 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 
 - [x] Fixed transient child workflow lookup errors to return retryable `SUBWORKFLOW_LOOKUP_UNAVAILABLE`; actual absence remains permanent `SUBWORKFLOW_NOT_FOUND`. Added `src/__tests__/72-subworkflow-lookup-recovery.test.ts`.
 - [ ] Execute the retry and nested workflow runtime tests locally; source coverage is not runtime evidence.
+
+### 2026-11-08 — Execution creation lookup safety
+
+- [x] Prevented transient workflow lookup and uniqueness-recovery read errors from being treated as absent workflows/executions. Added `src/__tests__/73-execution-creation-lookup-recovery.test.ts`.
+- [ ] Verify concurrent trigger, replay-retry, and schedule-run deduplication under actual local database concurrency.
