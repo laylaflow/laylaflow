@@ -250,6 +250,20 @@ describe('provider invoice reconciliation', () => {
     expect(validateProviderExportTotal(mapped.lines, '0.000015')?.matches).toBe(true)
   })
 
+  test('maps AWS CUR 2.0 snake_case Data Exports columns', () => {
+    const csv = [
+      'identity_line_item_id,line_item_line_item_type,line_item_unblended_cost,line_item_currency_code,line_item_product_code,bill_billing_period_start_date,bill_billing_period_end_date,line_item_usage_start_date,line_item_usage_end_date,line_item_usage_type,product_region_code',
+      'cur2-bedrock-1,Usage,0.0000150000,USD,AmazonBedrock,2026-10-01,2026-11-01,2026-10-03T00:00:00Z,2026-10-03T01:00:00Z,InputTokens,us-west-2',
+    ].join('\n')
+    const mapped = mapAwsBedrockCostUsageReportCsv(csv, 'aws-cur2-oct', '2026-10-01', '2026-11-01')
+    expect(mapped.errors).toEqual([])
+    expect(mapped.lines).toHaveLength(1)
+    expect(mapped.lines[0]).toMatchObject({
+      provider:'aws_bedrock', line_item_id:'cur2-bedrock-1', amount_microusd:15,
+      region:'us-west-2', request_id:null,
+    })
+  })
+
   test('rejects non-USD and out-of-period AWS Bedrock CUR rows rather than partially importing', () => {
     const csv = [
       'lineItem/LineItemType,lineItem/UnblendedCost,lineItem/CurrencyCode,lineItem/ProductCode,bill/BillingPeriodStartDate,bill/BillingPeriodEndDate',
