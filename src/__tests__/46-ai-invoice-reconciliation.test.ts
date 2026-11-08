@@ -519,7 +519,7 @@ test('trusted server pricing scope fills provider omissions without trusting cli
     const resolved = extractAiUsageDetails({
       provider: 'openai',
       clientRegion: 'client-controlled-region',
-      usage: { prompt_tokens: 100, completion_tokens: 20 },
+      usage: { prompt_tokens: 100, completion_tokens: 20, usageReported: true },
     })
     expect(resolved).toMatchObject({
       pricingRegion: 'us-east-1',
@@ -598,7 +598,7 @@ test('tenant credential scope is honored while deployment scope is blocked for B
     const byok = extractAiUsageDetails({
       provider: 'openai',
       allowServerPricingScopeFallback: false,
-      usage: { prompt_tokens: 10, completion_tokens: 5 },
+      usage: { prompt_tokens: 10, completion_tokens: 5, usageReported: true },
     })
     expect(byok.pricingRegion).toBeNull()
     expect(byok.usageReported).toBe(true)
