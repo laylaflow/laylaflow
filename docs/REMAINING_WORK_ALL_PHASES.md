@@ -579,3 +579,9 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Added `src/__tests__/69-execution-credential-recovery.test.ts`.
 - Commits: `5556ce1`, `c31cd02`. Runtime verification remains pending.
 - Follow-up hardening: creator/ownership lookup for executions now fails explicitly on database errors instead of silently returning `null`; added to `src/__tests__/69-execution-credential-recovery.test.ts`. Commits: `db654e2`, `13410be`, `2f84b19`.
+
+### Phase 1 implementation update — checkpoint recovery safety (2026-11-08)
+
+- Fixed a potentially duplicate-side-effect path: the engine now refuses to resume from trigger-only context when the persisted checkpoint context cannot be read. Replay lookup errors are also surfaced distinctly from missing executions.
+- Added `src/__tests__/70-execution-checkpoint-read-fail-closed.test.ts`.
+- Commits: `7aa8b68`, `b7e6dc2`. Runtime verification remains pending.
