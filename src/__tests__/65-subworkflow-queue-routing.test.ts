@@ -51,6 +51,17 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(engine).toContain('childId = String(existingChild.id)')
   })
 
+  test('transient child status read failures never cancel an unobserved child execution', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    expect(engine).toContain('let childStatusReadFailed = false')
+    expect(engine).toContain('error: childStatusError')
+    expect(engine).toContain(".eq('id', childId).eq('project_id', parentProjectId)")
+    expect(engine).toContain("code: 'SUBWORKFLOW_STATUS_UNAVAILABLE'")
+    expect(engine).toContain('if (childStatusReadFailed)')
+    expect(engine).toContain('the child was left running for safe reconciliation')
+    expect(engine).toContain('A recovered parent can reattach using the durable')
+  })
+
   test('parent sub-workflow result retains child failure context and diagnostics', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     expect(engine).toContain('context: childContext')
