@@ -560,3 +560,9 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - [x] The rejection assertion checks the complete structured response so mapper diagnostics nested in the API error details are validated, not just the top-level generic message.
 - [ ] Execute these negative cases with `bun run test:runtime:local` after provisioning local Docker, Supabase CLI, Bun and dependencies. They are authored, not yet executed.
 - [ ] Real provider exports, invoices, contracts and trusted account scope still need empirical validation; synthetic tests do not close those external-evidence requirements.
+
+
+### 2026-11-08 — Native AWS Bedrock CUR import
+- Added a Bedrock-only AWS Cost and Usage Report CSV adapter using USD `lineItem/UnblendedCost`, high-precision decimal-to-micro-USD conversion, signed adjustment categories and retained billing dimensions.
+- Added AI Governance format selection, mapper regression coverage and authenticated runtime import/reconciliation fixtures. Other AWS products are intentionally excluded; request IDs are never inferred.
+- Local execution and real AWS CUR/invoice validation remain pending. No production or hosted Supabase changes were made.
