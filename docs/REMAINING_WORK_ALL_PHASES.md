@@ -498,3 +498,4 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [ ] Execute the browser variant with Playwright and Chromium installed.
 - [ ] Fix every runtime, SQL or browser failure revealed by those executions; do not mark tests passed based on authored scripts.
 - [ ] Continue the empirical provider export, invoice, contract and third-party billing validations listed above. These require actual sanitized source documents and are not replaced by synthetic fixtures.
+- [x] Fixed the hard-restart E2E worker lifecycle so the replacement worker is detached from the smoke-test process and remains owned by the outer disposable runtime runner; piped app/worker logs safely after process spawn.
