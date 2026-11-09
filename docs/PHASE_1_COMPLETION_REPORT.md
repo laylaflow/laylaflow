@@ -129,3 +129,8 @@ Recognized Gemini `generateContent` custom REST connector requests now enter the
 **Changed files:** `src/services/node-executor-registry.ts`, `src/__tests__/45-ai-cost-accounting.test.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/IMPLEMENTATION_STATUS.md`.
 
 **Verification boundary:** regression contract authored but not executed. No CI, hosted Supabase, or real Gemini provider request was used. Phase 1 remains incomplete.
+
+
+### Gemini usage reconciliation hardening — 2026-11-09
+
+The Gemini custom-connector adapter now accounts for thinking tokens and cached-content tokens, and validates provider total-token consistency. Invalid or incomplete usage is not silently converted into a lower cost: the settlement is marked incomplete and retains the conservative reservation. Regression assertions authored; not executed. This does not establish Phase 1 completion.
