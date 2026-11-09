@@ -8,6 +8,7 @@ import crypto from 'node:crypto'
 import { startExecution } from './execution-engine'
 import { nextCronOccurrence } from './cron'
 import { executionQueueFor, SUBWORKFLOW_QUEUE_NAMES } from './execution-queue-routing'
+import { reconcilePendingWorkflowAiBudgets } from './ai-budget'
 
 const QUEUE_NAME = 'executions'
 const DEFAULT_CONCURRENCY = Math.min(50, Math.max(1, Number.parseInt(process.env.EXECUTION_WORKER_CONCURRENCY || '5', 10) || 5))
@@ -16,6 +17,7 @@ const STARTED = Symbol.for('flowpilot.execution-worker.started')
 const WORKER_ID = crypto.randomUUID()
 const HEARTBEAT_INTERVAL_MS = 10000
 const DEFAULT_EXECUTION_TIMEOUT_MS = 300000
+const AI_BUDGET_RECONCILIATION_INTERVAL_MS = Math.max(30_000, Number.parseInt(process.env.AI_BUDGET_RECONCILIATION_INTERVAL_MS || '60000', 10) || 60_000)
 
 interface ExecutionJobData {
   executionId: string
@@ -395,6 +397,21 @@ async function recoverPendingExecutions(): Promise<void> {
   if (staleRequeued > 0) logger.warn({ staleRequeued, staleCutoff }, 'Requeued stale running executions for lease-safe recovery')
 }
 
+async function runAiBudgetReconciliationSweep(): Promise<void> {
+  if (aiBudgetReconciliationInFlight) return
+  aiBudgetReconciliationInFlight = true
+  try {
+    const summary = await reconcilePendingWorkflowAiBudgets()
+    if (summary.reconciled > 0 || summary.failed > 0 || summary.awaitingCheckpoint > 0) {
+      logger.info(summary, 'Workflow AI budget reconciliation sweep finished')
+    }
+  } catch (error) {
+    logger.error({ error }, 'Workflow AI budget reconciliation sweep failed')
+  } finally {
+    aiBudgetReconciliationInFlight = false
+  }
+}
+
 export async function startExecutionWorker(): Promise<void> {
   const globalState = globalThis as typeof globalThis & { [STARTED]?: Promise<void> }
   if (globalState[STARTED]) return globalState[STARTED]
@@ -414,9 +431,11 @@ export async function startExecutionWorker(): Promise<void> {
     }
     await recoverPendingExecutions()
     await runDueSchedules()
+    void runAiBudgetReconciliationSweep()
     scheduleTimer = setInterval(() => { void runDueSchedules() }, SCHEDULE_SCAN_INTERVAL_MS)
     pendingRecoveryTimer = setInterval(() => { void recoverPendingExecutions() }, PENDING_EXECUTION_RECOVERY_INTERVAL_MS)
-    logger.info({ queue: QUEUE_NAME, concurrency: DEFAULT_CONCURRENCY }, 'Execution worker started')
+    aiBudgetReconciliationTimer = setInterval(() => { void runAiBudgetReconciliationSweep() }, AI_BUDGET_RECONCILIATION_INTERVAL_MS)
+    logger.info({ queue: QUEUE_NAME, concurrency: DEFAULT_CONCURRENCY, aiBudgetReconciliationIntervalMs: AI_BUDGET_RECONCILIATION_INTERVAL_MS }, 'Execution worker started')
   })()
 
   globalState[STARTED] = startup
@@ -432,6 +451,7 @@ export async function startExecutionWorker(): Promise<void> {
 }
 
 export async function stopExecutionWorker(): Promise<void> {
+  if (aiBudgetReconciliationTimer) { clearInterval(aiBudgetReconciliationTimer); aiBudgetReconciliationTimer = null }
   if (pendingRecoveryTimer) {
     clearInterval(pendingRecoveryTimer)
     pendingRecoveryTimer = null
