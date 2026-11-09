@@ -88,6 +88,13 @@ try {
     p_usage: {
       inputTokens: 8,
       outputTokens: 4,
+      embeddingTokens: null,
+      cacheReadInputTokens: null,
+      cacheWrite5mInputTokens: null,
+      cacheWrite1hInputTokens: null,
+      cacheWrite30mInputTokens: null,
+      cacheWrite12hInputTokens: null,
+      embeddingModel: null,
       usageReported: true,
       providerRequestIds: [directRequestId],
       pricingRegion: null,
