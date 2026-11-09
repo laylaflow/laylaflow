@@ -115,6 +115,9 @@ function toFlowEdge(edge: WorkflowEdge): Edge {
 function ExecutionLogPanel() {
   const executions = useAppStore(s => s.executions)
   const workflowId = useAppStore(s => s.selectedWorkflowId)
+  const selectedExecutionId = useAppStore(s => s.selectedExecutionId)
+  const selectExecution = useAppStore(s => s.selectExecution)
+  const fetchNodeExecutions = useAppStore(s => s.fetchNodeExecutions)
 
   const workflowExecs = useMemo(
     () => executions
@@ -122,6 +125,19 @@ function ExecutionLogPanel() {
       .slice(0, 10),
     [executions, workflowId]
   )
+
+  // When the user picks an execution, surface its per-node status on the canvas
+  // by fetching node executions into the store. The badge component on each
+  // node reads from this store and renders automatically.
+  const handleSelectExecution = useCallback((executionId: string) => {
+    if (selectedExecutionId === executionId) {
+      // Clicking the same row again clears the overlay.
+      selectExecution('')
+      return
+    }
+    selectExecution(executionId)
+    void fetchNodeExecutions(executionId)
+  }, [selectedExecutionId, selectExecution, fetchNodeExecutions])
 
   const statusColor: Record<string, string> = {
     completed: 'text-emerald-600 bg-emerald-50',
@@ -141,7 +157,7 @@ function ExecutionLogPanel() {
           <span className="text-xs font-semibold text-slate-700">Execution Logs</span>
         </div>
         <span className="text-[10px] text-slate-400">
-          {workflowExecs.length} recent
+          {workflowExecs.length} recent · click a row to overlay status on the canvas
         </span>
       </div>
       <ScrollArea className="flex-1">
@@ -151,36 +167,49 @@ function ExecutionLogPanel() {
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {workflowExecs.map(exec => (
-              <div key={exec.id} className="flex items-center gap-3 px-4 py-2 hover:bg-slate-50 transition-colors">
-                <div className={cn(
-                  'w-1.5 h-1.5 rounded-full shrink-0',
-                  exec.status === 'completed' ? 'bg-emerald-500' :
-                  exec.status === 'running' ? 'bg-amber-500 animate-pulse' :
-                  exec.status === 'failed' || exec.status === 'timeout' ? 'bg-rose-500' :
-                  'bg-slate-400'
-                )} />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-slate-500 font-mono">
-                      {exec.triggeredBy}
-                    </span>
-                    <span className={cn(
-                      'text-[10px] px-1.5 py-0.5 rounded-full font-medium capitalize',
-                      statusColor[exec.status] || 'text-slate-500 bg-slate-50'
-                    )}>
-                      {exec.status}
-                    </span>
+            {workflowExecs.map(exec => {
+              const isSelected = selectedExecutionId === exec.id
+              return (
+                <button
+                  key={exec.id}
+                  type="button"
+                  onClick={() => handleSelectExecution(exec.id)}
+                  className={cn(
+                    'flex w-full items-center gap-3 px-4 py-2 text-left transition-colors',
+                    isSelected ? 'bg-emerald-50 hover:bg-emerald-100' : 'hover:bg-slate-50',
+                  )}
+                  aria-pressed={isSelected}
+                  title={isSelected ? 'Click again to clear the on-canvas overlay' : 'Overlay this execution\'s per-node status on the canvas'}
+                >
+                  <div className={cn(
+                    'w-1.5 h-1.5 rounded-full shrink-0',
+                    exec.status === 'completed' ? 'bg-emerald-500' :
+                    exec.status === 'running' ? 'bg-amber-500 animate-pulse' :
+                    exec.status === 'failed' || exec.status === 'timeout' ? 'bg-rose-500' :
+                    'bg-slate-400'
+                  )} />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-slate-500 font-mono">
+                        {exec.triggeredBy}
+                      </span>
+                      <span className={cn(
+                        'text-[10px] px-1.5 py-0.5 rounded-full font-medium capitalize',
+                        statusColor[exec.status] || 'text-slate-500 bg-slate-50'
+                      )}>
+                        {exec.status}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      {exec.startedAt
+                        ? formatDistanceToNow(new Date(exec.startedAt), { addSuffix: true })
+                        : 'Unknown'}
+                      {exec.durationMs ? ` · ${exec.durationMs}ms` : ''}
+                    </p>
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    {exec.startedAt
-                      ? formatDistanceToNow(new Date(exec.startedAt), { addSuffix: true })
-                      : 'Unknown'}
-                    {exec.durationMs ? ` · ${exec.durationMs}ms` : ''}
-                  </p>
-                </div>
-              </div>
-            ))}
+                </button>
+              )
+            })}
           </div>
         )}
       </ScrollArea>

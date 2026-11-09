@@ -32,6 +32,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AiCostBadge } from './ai-cost-badge'
+import { ExecutionStatusBadge } from './execution-status-badge'
 
 type CustomNodeData = {
   label?: string
@@ -185,7 +186,7 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
   }
 }
 
-function BaseCustomNode({ data, selected, type }: NodeProps & { type: string }) {
+function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
   const config = getNodeTypeConfig(type)
   const color = config?.color || '#6b7280'
   const label = (data.label as string) || config?.label || 'Unknown Node'
@@ -209,6 +210,10 @@ function BaseCustomNode({ data, selected, type }: NodeProps & { type: string }) 
         selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
       )}
     >
+      {/* Per-node execution status overlay. Renders only when an execution is
+          selected in the log panel; reads the store's nodeExecutions map. */}
+      <ExecutionStatusBadge nodeId={id} />
+
       {/* Colored left border */}
       <div
         className="absolute left-0 top-0 bottom-0 w-1 rounded-l-lg"
