@@ -688,6 +688,16 @@ for (const required of [
   'revoke all on public.ai_budget_reservations from anon, authenticated',
   'public.get_ai_budget_usage',
 ]) if (!aiBudgetMigration.includes(required)) throw new Error(`AI usage budget migration is missing ${required}`)
+const atomicAiBudgetMigration = read('supabase/migrations/0075_atomic_ai_budget_reservation_attribution.sql')
+for (const required of [
+  'public.reserve_ai_run_budget_with_attribution',
+  'from public.reserve_ai_run_budget(p_org_id, p_run_id, p_requested_tokens)',
+  'set operation = p_operation',
+  'security definer',
+  'revoke all on function public.reserve_ai_run_budget_with_attribution',
+  'to service_role',
+]) if (!atomicAiBudgetMigration.includes(required)) throw new Error(`Atomic AI budget attribution migration is missing ${required}`)
+if (!fs.existsSync(path.join(root, 'supabase/tests/0075_ai_budget_atomic_attribution.sql'))) throw new Error('Atomic AI budget reservation SQL regression is missing')
 const aiAgentRunRoute = read('src/app/api/v1/ai/agent/run/route.ts')
 const aiRoutingSource = read('src/services/ai-routing.ts')
 if (aiAgentRunRoute.indexOf('reserveAiRunBudget(') < 0 || aiAgentRunRoute.indexOf('reserveAiRunBudget(') > aiAgentRunRoute.indexOf('attempt: (candidate) => createAgentRun(')) throw new Error('AI agent run must reserve budget before model execution')
