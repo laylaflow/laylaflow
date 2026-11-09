@@ -32,7 +32,7 @@ declare
   v_value text;
   v_pending_tokens integer;
 begin
-  if p_status not in ('completed','failed') then
+  if p_status is null or p_status not in ('completed','failed') then
     raise exception 'invalid pending AI settlement status';
   end if;
   if p_actual_tokens is null or p_actual_tokens < 0 then
