@@ -56,4 +56,16 @@ describe('recorded execution replay inspection', () => {
     expect(page).toContain('Interrupted action — provider outcome must be verified')
     expect(page).toContain('Inspection will not retry it')
   })
+
+  test('runtime exercises branch replay, pure-node failed retry and blocks retry after a completed provider action', () => {
+    const runtime = fs.readFileSync(path.join(root, 'scripts/e2e-smoke.mjs'), 'utf8')
+    const retry = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/retry/route.ts'), 'utf8')
+    expect(runtime).toContain('Recorded branch decision')
+    expect(runtime).toContain('E2E Failed Pure Node Retry')
+    expect(runtime).toContain('E2E Unsafe AI Retry Guard')
+    expect(runtime).toContain('RETRY_MAY_DUPLICATE_SIDE_EFFECT')
+    expect(runtime).toContain('fakeLlmCalls !== unsafeRetryCallsBefore + 1')
+    expect(retry).toContain('findUnsafeWorkflowRetryNode(priorNodes || [])')
+    expect(retry).toContain('status: 409')
+  })
 });
