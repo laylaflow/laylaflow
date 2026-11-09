@@ -759,3 +759,11 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - **Regression coverage:** `src/__tests__/97-ai-model-gate-integrations.test.ts` injects a usage-ledger failure after a successful provider response and asserts output preservation, one provider call, non-retryable status and a still-reserved budget row.
 - **Changed files:** `src/services/integration-manager.ts`, `src/__tests__/97-ai-model-gate-integrations.test.ts`.
 - **Verification:** tests authored, not executed. No CI, hosted Supabase, live provider or remote migration was used.
+
+
+### Phase 1 — Direct nested child cancellation coverage (2026-11-09)
+
+- Extended `scripts/e2e-smoke.mjs` to cancel a persisted child directly while its parent is waiting, repeat the child cancellation, and assert that the child remains cancelled and the parent finishes failed with the cancelled child execution reference in its sub-workflow node output.
+- This complements the existing repeated parent-cancellation cascade assertion; it does not claim that cancellation is successful at runtime until the disposable local runtime is executed.
+- **Changed files:** `scripts/e2e-smoke.mjs`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`, `docs/IMPLEMENTATION_STATUS.md`.
+- **Verification:** harness and documentation change committed; runtime not executed. No CI, hosted Supabase, remote migration, or deployment was used.
