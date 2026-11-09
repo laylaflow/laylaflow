@@ -1,0 +1,65 @@
+/** Form helpers for the AI model policy page. Pure, so they can be unit tested. The server re-validates everything. */
+
+export interface CatalogModel { provider: string; model: string; inputUsdPerMillion: number; outputUsdPerMillion: number }
+export interface PolicyShape { allowedModels: string[] | null; fallbackEnabled: boolean; fallbackModels: string[]; maxCostPerRequestMicrousd: number | null }
+export interface PolicyForm {
+  restrict: boolean
+  allowed: string[]
+  extraAllowed: string
+  fallbackEnabled: boolean
+  fallback: string[]
+  ceilingUsd: string
+}
+
+export const modelKey = (m: Pick<CatalogModel, 'provider' | 'model'>) => `${m.provider}:${m.model}`
+const MAX_USD = 1_000_000
+
+export function formFromPolicy(policy: PolicyShape | null, catalog: CatalogModel[]): PolicyForm {
+  const known = new Set(catalog.map(modelKey))
+  const allowed = policy?.allowedModels ?? []
+  return {
+    restrict: policy?.allowedModels != null,
+    allowed: allowed.filter(key => known.has(key)),
+    extraAllowed: allowed.filter(key => !known.has(key)).join('\n'),
+    fallbackEnabled: policy?.fallbackEnabled === true,
+    fallback: policy?.fallbackModels ?? [],
+    ceilingUsd: policy?.maxCostPerRequestMicrousd == null ? '' : String(policy.maxCostPerRequestMicrousd / 1_000_000),
+  }
+}
+
+export const extraEntries = (text: string) => [...new Set(text.split(/[\n,]/).map(entry => entry.trim().toLowerCase()).filter(Boolean))]
+
+export function allowedList(form: PolicyForm): string[] | null {
+  return form.restrict ? [...new Set([...form.allowed, ...extraEntries(form.extraAllowed)])] : null
+}
+
+/** Returns an error message, or the payload for PUT /api/v1/ai/model-policy. */
+export function payloadFromForm(form: PolicyForm, catalog: CatalogModel[]): { error: string } | { payload: PolicyShape } {
+  const allowed = allowedList(form)
+  if (allowed && allowed.length === 0) return { error: 'Pick at least one allowed model, or turn the restriction off.' }
+  const bad = (allowed ?? []).find(entry => !/^(openai|anthropic|gemini|local):[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(entry))
+  if (bad) return { error: `"${bad.slice(0, 60)}" must look like provider:model (providers: openai, anthropic, gemini, local).` }
+  const fallback = form.fallbackEnabled ? form.fallback : []
+  if (form.fallbackEnabled && fallback.length === 0) return { error: 'Choose at least one fallback model or turn fallback off.' }
+  const priced = new Set(catalog.map(modelKey))
+  const unpriced = fallback.find(key => !priced.has(key))
+  if (unpriced) return { error: `${unpriced} has no known price, so it cannot be a fallback.` }
+  const outside = allowed ? fallback.find(key => !allowed.includes(key)) : undefined
+  if (outside) return { error: `Fallback model ${outside} must also be allowed.` }
+  let ceiling: number | null = null
+  if (form.ceilingUsd.trim() !== '') {
+    const usd = Number(form.ceilingUsd)
+    if (!Number.isFinite(usd) || usd <= 0 || usd > MAX_USD) return { error: 'The cost ceiling must be a positive amount in US dollars, or empty for no ceiling.' }
+    ceiling = Math.round(usd * 1_000_000)
+    if (ceiling < 1) return { error: 'The cost ceiling is too small (minimum $0.000001).' }
+  }
+  return { payload: { allowedModels: allowed, fallbackEnabled: form.fallbackEnabled, fallbackModels: fallback, maxCostPerRequestMicrousd: ceiling } }
+}
+
+export const describePolicy = (policy: PolicyShape | null): string => {
+  if (!policy) return 'No policy: any model may be used, and there is no automatic fallback.'
+  const parts = [policy.allowedModels ? `${policy.allowedModels.length} model${policy.allowedModels.length === 1 ? '' : 's'} allowed` : 'any model allowed']
+  parts.push(policy.fallbackEnabled ? `fallback to ${policy.fallbackModels.length} model${policy.fallbackModels.length === 1 ? '' : 's'}` : 'no fallback')
+  parts.push(policy.maxCostPerRequestMicrousd == null ? 'no cost ceiling' : `ceiling $${policy.maxCostPerRequestMicrousd / 1_000_000} per request`)
+  return parts.join(' · ')
+}

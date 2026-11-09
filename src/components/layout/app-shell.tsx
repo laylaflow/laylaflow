@@ -23,6 +23,7 @@ const WebhooksPage = dynamic(() => import('@/components/webhooks/webhooks-page')
 const AgentPlaygroundPage = dynamic(() => import('@/components/agents/agent-playground-page'), { ssr: false })
 const ApiTokensPage = dynamic(() => import('@/components/settings/api-tokens-page'), { ssr: false })
 const McpServersPage = dynamic(() => import('@/components/settings/mcp-servers-page'), { ssr: false })
+const AiModelPolicyPage = dynamic(() => import('@/components/settings/ai-model-policy-page'), { ssr: false })
 const AgentMemoryPage = dynamic(() => import('@/components/settings/agent-memory-page'), { ssr: false })
 const AiGovernancePage = dynamic(() => import('@/components/settings/ai-governance-page'), { ssr: false })
 const IntegrationsPage = dynamic(() => import('@/components/integrations/integrations-page'), { ssr: false })
@@ -56,6 +57,7 @@ function PageRenderer() {
     case 'mcp-servers': return <McpServersPage />
     case 'ai-governance': return <AiGovernancePage />
     case 'agent-memory': return <AgentMemoryPage />
+    case 'ai-model-policy': return <AiModelPolicyPage />
     case 'integrations': return <IntegrationsPage />
     case 'credentials': return <CredentialsPage />
     case 'org-settings': return <OrgSettingsPage />

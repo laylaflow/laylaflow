@@ -16,6 +16,7 @@ export type AppPage =
   | 'mcp-servers'
   | 'ai-governance'
   | 'agent-memory'
+  | 'ai-model-policy'
   | 'integrations'
   | 'credentials'
   | 'knowledge-base'

@@ -5,7 +5,7 @@ import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
   LayoutDashboard, Workflow, Building2, PlayCircle, Puzzle, KeyRound, BookOpen, 
-  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge, Plug, Brain
+  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge, Plug, Brain, Route
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Separator } from '@/components/ui/separator'
@@ -34,6 +34,7 @@ const MAIN_NAV: NavItem[] = [
   { page: 'mcp-servers', label: 'MCP Servers', icon: Plug },
   { page: 'ai-governance', label: 'AI Governance', icon: Gauge },
   { page: 'agent-memory', label: 'Agent Memory', icon: Brain },
+  { page: 'ai-model-policy', label: 'Model Policy', icon: Route },
 ]
 
 const PROJECT_NAV: NavItem[] = [
@@ -68,7 +69,7 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
   const isReviewer = user?.role === 'owner' || user?.role === 'admin'
   // Only the MCP Servers item asks, and only for people who can review. Re-checked when the page changes.
   const pendingMcp = usePendingMcpRequests(item.page === 'mcp-servers' && isReviewer, currentPage)
-  if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'mcp-servers' || item.page === 'ai-governance') && user?.role !== 'owner' && user?.role !== 'admin') return null
+  if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'mcp-servers' || item.page === 'ai-governance' || item.page === 'ai-model-policy') && user?.role !== 'owner' && user?.role !== 'admin') return null
   const dynamicBadge = item.page === 'execution-history' ? (stats.totalExecutions || undefined) : item.page === 'integrations' ? (integrations.length || undefined) : item.badge
   const pendingLabel = item.page === 'mcp-servers' ? pendingBadgeLabel(pendingMcp.count) : undefined
   const isActive = currentPage === item.page
