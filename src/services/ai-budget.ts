@@ -491,9 +491,10 @@ export async function reconcilePendingAiBudgetSettlements(options: {
     .eq('status', 'reserved')
     .not('pending_status', 'is', null)
     .lt('pending_settlement_at', olderThan)
+    .lt('reconciliation_checked_at', olderThan)
   if (options.orgId) pendingQuery = pendingQuery.eq('org_id', options.orgId)
   const { data: pendingSettlements, error: pendingScanError } = await pendingQuery
-    .order('pending_settlement_at', { ascending: true })
+    .order('reconciliation_checked_at', { ascending: true })
     .limit(limit)
 
   if (pendingScanError) {
@@ -501,8 +502,29 @@ export async function reconcilePendingAiBudgetSettlements(options: {
     throw new Error('Pending AI budget reconciliation is temporarily unavailable')
   }
 
+  const markReconciliationAttempt = async (orgId: string, runId: string): Promise<boolean> => {
+    const { data, error } = await supabaseAdmin
+      .from('ai_budget_reservations')
+      .update({ reconciliation_checked_at: new Date().toISOString() })
+      .eq('org_id', orgId)
+      .eq('run_id', runId)
+      .eq('status', 'reserved')
+      .select('run_id')
+      .maybeSingle()
+    if (error) throw error
+    return Boolean(data?.run_id)
+  }
+
   for (const pending of pendingSettlements || []) {
     summary.scanned += 1
+    try {
+      const stillReserved = await markReconciliationAttempt(String(pending.org_id), String(pending.run_id))
+      if (!stillReserved) continue
+    } catch (error) {
+      summary.failed += 1
+      logger.warn({ runId: pending.run_id, orgId: pending.org_id, error }, 'Could not record pending AI settlement reconciliation attempt')
+      continue
+    }
     const pendingStatus = pending.pending_status === 'completed' || pending.pending_status === 'failed'
       ? pending.pending_status
       : null
@@ -535,9 +557,10 @@ export async function reconcilePendingAiBudgetSettlements(options: {
     .like('operation', 'workflow_node:%')
     .is('pending_status', null)
     .lt('created_at', olderThan)
+    .lt('reconciliation_checked_at', olderThan)
   if (options.orgId) legacyWorkflowQuery = legacyWorkflowQuery.eq('org_id', options.orgId)
   const { data: legacyReservations, error: legacyScanError } = await legacyWorkflowQuery
-    .order('created_at', { ascending: true })
+    .order('reconciliation_checked_at', { ascending: true })
     .limit(limit)
 
   if (legacyScanError) {
@@ -548,6 +571,15 @@ export async function reconcilePendingAiBudgetSettlements(options: {
   for (const reservation of legacyReservations || []) {
     summary.scanned += 1
     const runId = typeof reservation.run_id === 'string' ? reservation.run_id : ''
+    try {
+      const stillReserved = await markReconciliationAttempt(String(reservation.org_id), runId)
+      if (!stillReserved) continue
+    } catch (error) {
+      summary.failed += 1
+      logger.warn({ runId, orgId: reservation.org_id, error }, 'Could not record legacy AI reconciliation attempt')
+      continue
+    }
+    const separator = typeof reservation.run_id === 'string' ? reservation.run_id : ''
     const separator = runId.indexOf(':')
     const executionId = separator > 0 ? runId.slice(0, separator) : ''
     const nodeExecutionId = separator > 0 ? runId.slice(separator + 1) : ''
