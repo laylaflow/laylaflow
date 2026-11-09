@@ -318,7 +318,7 @@ describe('pending workflow AI budget reconciliation', () => {
     expect(tables.ai_budget_reservations.every(row => row.status === 'reserved')).toBe(true)
   })
 
-  test('does not settle a success checkpoint with missing provider usage below the reservation', async () => {
+  test('does not settle a success checkpoint with absent provider usage below the reservation', async () => {
     tables.ai_budget_reservations.push(reservation('exec-no-usage:ne-no-usage'))
     tables.node_executions.push(checkpoint('exec-no-usage', 'ne-no-usage', 'success', { provider: 'openai', model: 'gpt-4o-mini' }))
 
