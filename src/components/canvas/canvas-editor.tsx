@@ -31,6 +31,8 @@ import { NodePalette } from './node-palette'
 import { PropertyPanel } from './property-panel'
 import { WorkflowTestRunner } from './workflow-test-runner'
 import { CommandPalette, type PaletteCommand } from './command-palette'
+import { BlastRadiusOverlay } from './blast-radius-overlay'
+import { BlastRadiusToolbar } from './blast-radius-toolbar'
 import { NODE_CATEGORIES } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -876,6 +878,8 @@ function CanvasArea() {
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Command palette (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}><Search className="mr-1 h-3.5 w-3.5" />Search<kbd className="ml-1 hidden sm:inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1 text-[9px] font-medium text-slate-400">⌘K</kbd></Button>
       </div>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={paletteCommands} />
+      <BlastRadiusToolbar />
+      <BlastRadiusOverlay />
       <ReactFlow
         nodes={nodes}
         edges={edges}
