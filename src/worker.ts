@@ -1,5 +1,5 @@
 import { requireValidEnv } from '@/lib/env'
-import { startExecutionWorker } from '@/services/execution-worker'
+import { startExecutionWorker, stopExecutionWorker } from '@/services/execution-worker'
 import { startStuckExecutionCleanup, stopStuckExecutionCleanup } from '@/services/stuck-execution-cleanup'
 import { startAgentMemorySweep, stopAgentMemorySweep } from '@/services/agent-memory-sweep'
 import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review-digest'
@@ -17,6 +17,7 @@ let shutdownPromise: Promise<void> | null = null
 const shutdown = (): Promise<void> => {
   if (!shutdownPromise) {
     shutdownPromise = (async () => {
+      stopExecutionWorker()
       stopStuckExecutionCleanup()
       stopAgentMemorySweep()
       stopReviewDigestSweep()
