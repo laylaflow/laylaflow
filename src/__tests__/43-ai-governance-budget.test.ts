@@ -206,6 +206,8 @@ describe('workflow AI budget recovery wiring', () => {
     expect(service).toContain('export async function reconcilePendingAiBudgetSettlements')
     expect(service).toContain("rpc('record_ai_run_pending_settlement'")
     expect(service.indexOf("rpc('record_ai_run_pending_settlement'")).toBeLessThan(service.indexOf("rpc('get_ai_pricing_profile'"))
+    expect(service.indexOf("rpc('record_ai_run_pending_settlement'")).toBeLessThan(service.indexOf(".select('provider,model,reserved_tokens,created_at')"))
+    expect(service).toContain("usage.usageReported !== true")
     expect(service).toContain("safeAttribution(value, 80)")
     expect(service).toContain('providerRequestIds')
     expect(service).toContain(".not('pending_status', 'is', null)")
