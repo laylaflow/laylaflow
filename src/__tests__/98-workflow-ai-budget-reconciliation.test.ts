@@ -57,6 +57,21 @@ const fakeFrom = (table: string) => {
 }
 
 const fakeRpc = async (name: string, args: Row) => {
+  if (name === 'record_ai_run_pending_settlement') {
+    const row = (tables.ai_budget_reservations || []).find(candidate =>
+      candidate.org_id === args.p_org_id && candidate.run_id === args.p_run_id)
+    if (!row) return { data: false, error: null }
+    if (row.status !== 'reserved') {
+      return { data: row.pending_status === args.p_status
+        && row.pending_actual_tokens === args.p_actual_tokens
+        && JSON.stringify(row.pending_usage) === JSON.stringify(args.p_usage), error: null }
+    }
+    if (row.pending_status && (row.pending_status !== args.p_status
+      || row.pending_actual_tokens !== args.p_actual_tokens
+      || JSON.stringify(row.pending_usage) !== JSON.stringify(args.p_usage))) return { data: false, error: null }
+    Object.assign(row, { pending_status: args.p_status, pending_actual_tokens: args.p_actual_tokens, pending_usage: args.p_usage, pending_settlement_at: new Date().toISOString() })
+    return { data: true, error: null }
+  }
   if (name === 'get_ai_pricing_profile') return { data: [], error: null }
   if (name === 'finalize_ai_run_cost_v3') {
     if (failFinalization) return { data: null, error: { message: 'temporary ledger outage' } }
