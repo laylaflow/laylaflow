@@ -364,6 +364,27 @@ describe('pending workflow AI budget reconciliation', () => {
     })
   })
 
+  test('normalizes a missing usage completeness flag to unavailable and avoids partial pricing', async () => {
+    const row = reservation('direct-usage-flag-missing', { operation: 'ai_operation' })
+    tables.ai_budget_reservations.push(row)
+
+    await finalizeAiRunBudget('org-reconcile', 'direct-usage-flag-missing', 15, 'completed', {
+      inputTokens: 10,
+      outputTokens: 5,
+    })
+
+    expect(row.pending_usage).toMatchObject({ usageReported: false })
+    expect(row).toMatchObject({
+      status: 'completed',
+      actual_tokens: 500,
+      input_tokens: null,
+      output_tokens: null,
+      embedding_tokens: null,
+      cost_status: 'usage_incomplete',
+      estimated_cost_microusd: null,
+    })
+  })
+
   test('keeps reservation intact when ledger finalization is still unavailable', async () => {
     failFinalization = true
     tables.ai_budget_reservations.push(reservation('exec-retry:ne-retry'))
