@@ -52,6 +52,7 @@ const handlers = createHandlers({
       triggerData: (execution.trigger_data as Record<string, unknown>) || {},
       workflowDefinition,
       workflowVersion: typeof execution.workflow_version === 'number' ? execution.workflow_version : undefined,
+      timeoutMs: typeof execution.timeout_ms === 'number' ? execution.timeout_ms : undefined,
       replayOf: id,
       retryRequestKey,
     })
