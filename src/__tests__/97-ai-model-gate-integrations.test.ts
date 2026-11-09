@@ -16,6 +16,7 @@ const fake = createFakeDb(tables, {
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 1, remaining_tokens: 999_999 }], error: null }
     }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
+    if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
     if (name === 'finalize_ai_run_cost_v3') return failUsageFinalization ? { data: null, error: { message: 'simulated ledger outage' } } : { data: true, error: null }
     return undefined
   },
