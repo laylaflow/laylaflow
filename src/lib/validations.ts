@@ -94,7 +94,7 @@ export const UpdateWorkflowSchema = z.object({
 export const ExecuteWorkflowSchema = z.object({
   triggerData: z.record(z.string(), z.unknown()).default({}).refine((value) => JSON.stringify(value).length <= 500_000, { message: 'Trigger data exceeds 500 KB' }),
   triggerType: z.enum(['manual', 'webhook', 'schedule', 'api']).default('manual'),
-  timeoutMs: z.number().int().min(1000).max(900000).optional(),
+  timeoutMs: z.number().int().min(1000).max(300000).optional(),
 })
 
 // ─── Credentials ───────────────────────────────────────────
