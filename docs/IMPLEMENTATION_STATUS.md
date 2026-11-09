@@ -737,3 +737,11 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added source regression assertions for both query projections and the compare-and-set predicate.
 - **Changed files:** `src/services/ai-budget.ts`, `src/__tests__/43-ai-governance-budget.test.ts`.
 - **Verification:** authored but not executed. No CI, hosted Supabase, remote migration, or deployment was used.
+
+
+### Phase 1 continuation — Gemini custom REST connector metering (2026-11-09)
+
+- Added shared organization AI token-budget reservation and usage finalization for recognized Gemini `generateContent` custom REST connector calls. The model and bounded output-token allowance are extracted from the URL/request; reported prompt and candidate token usage is reconciled from Gemini `usageMetadata`. Missing usage remains conservatively reserved.
+- Added regression source contract coverage for endpoint recognition and reserve-before-fetch ordering.
+- **Changed files:** `src/services/node-executor-registry.ts`, `src/__tests__/45-ai-cost-accounting.test.ts`.
+- **Verification:** authored but not executed; no CI, hosted Supabase, or real provider call used.
