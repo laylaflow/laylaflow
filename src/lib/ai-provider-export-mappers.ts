@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { AiInvoiceLine } from '@/lib/ai-invoice-csv'
 
 export interface ProviderExportMappingResult { lines: AiInvoiceLine[]; errors: string[] }
@@ -64,9 +65,28 @@ function safeDimensions(input: Record<string, unknown>): Record<string, Primitiv
   return Object.fromEntries(Object.entries(input).filter(([,v]) => v === null || ['string','number','boolean'].includes(typeof v))
     .map(([k,v]) => [k, typeof v === 'string' ? v.slice(0,300) : v as Primitive]).slice(0,30))
 }
-function stableId(prefix: string, index: number, dimensions: Record<string, Primitive>): string {
-  const detail = Object.entries(dimensions).sort(([a],[b]) => a.localeCompare(b)).map(([k,v]) => `${k}=${String(v)}`).join('|')
-  return `${prefix}_${index+1}_${encodeURIComponent(detail).slice(0,100)}`.slice(0,160)
+/**
+ * Provider aggregate exports often omit a stable line ID. Do not derive the
+ * import identity from the row number: providers may reorder or append rows
+ * between exports, which would turn a repeat import into duplicate charges.
+ * Fingerprint the immutable billing facts and add an occurrence suffix only
+ * for genuinely identical repeated rows. The occurrence set is order-neutral
+ * because identical rows are indistinguishable and always produce the same ID set.
+ */
+function stableId(
+  prefix: string,
+  dimensions: Record<string, Primitive>,
+  amountMicrousd: number,
+  occurrences: Map<string, number>,
+): string {
+  const canonicalDimensions = Object.keys(dimensions).sort().map(key => [key, dimensions[key]])
+  const fingerprint = createHash('sha256')
+    .update(JSON.stringify({ dimensions: canonicalDimensions, amountMicrousd }))
+    .digest('hex')
+    .slice(0, 48)
+  const occurrence = (occurrences.get(fingerprint) ?? 0) + 1
+  occurrences.set(fingerprint, occurrence)
+  return `${prefix}_${fingerprint}_${occurrence}`
 }
 function line(params: { provider:string; invoiceId:string; id:string; start:string; end:string; amount:number; model?:string|null; usageType?:string|null; region?:string|null; tier?:string|null; description?:string|null; dimensions?:Record<string,Primitive>; category?:AiInvoiceLine['billing_category'] }): AiInvoiceLine {
  return { provider:params.provider, invoice_id:params.invoiceId, line_item_id:params.id, request_id:null, period_start:params.start, period_end:params.end, currency:'USD', amount_microusd:params.amount, model:params.model??null, usage_type:params.usageType??null, quantity:null, unit:null, billing_category:params.category??'usage', region:params.region??null, tier:params.tier??null, rate_type:null, description:params.description??null, dimensions:params.dimensions??{} }
@@ -79,7 +99,7 @@ export function mapOpenAiCostExportRows(rows: JsonRecord[], invoiceId: string, p
  const start=iso(periodStart), end=iso(periodEnd)
  if (!invoiceId.trim() || !start || !end || end<=start) return {lines:[],errors:['A valid invoice ID and service period are required']}
  if (!rows.length || rows.length>5000) return {lines:[],errors:['OpenAI cost export must contain 1–5000 rows']}
- const lines:AiInvoiceLine[]=[]; const errors:string[]=[]
+ const lines:AiInvoiceLine[]=[]; const errors:string[]=[]; const occurrences=new Map<string,number>()
  rows.forEach((row,index)=>{
   const amount=amountMicrousd(row.amount_usd ?? row.amount ?? row.cost)
   const currency=row.currency
@@ -88,7 +108,7 @@ export function mapOpenAiCostExportRows(rows: JsonRecord[], invoiceId: string, p
   const bucketEnd=iso(row.end_time ?? row.end_date) ?? (rawStart ? nextUtcDay(bucketStart) ?? end : end)
   if((currency!==undefined && String(currency).toLowerCase()!=='usd') || amount===null || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid USD OpenAI cost amount or out-of-period time bucket`);return}
   const dimensions=safeDimensions({line_item:row.line_item??row.description??null,project_id:row.project_id??null,organization_id:row.organization_id??null,user_id:row.user_id??null,api_key_id:row.api_key_id??null,api_source:row.api_source??null,service_tier:row.service_tier??null,batch:row.batch??null,quantity:row.quantity??null,quantity_unit:row.quantity_unit??null,interval_start:bucketStart,interval_end:bucketEnd})
-  lines.push(line({provider:'openai',invoiceId,id:stableId('openai_cost',index,dimensions),start:bucketStart,end:bucketEnd,amount,usageType:String(row.line_item??'cost').slice(0,200),description:typeof row.line_item==='string'?row.line_item:'OpenAI aggregated cost line',dimensions}))
+  lines.push(line({provider:'openai',invoiceId,id:stableId('openai_cost',dimensions,amount,occurrences),start:bucketStart,end:bucketEnd,amount,usageType:String(row.line_item??'cost').slice(0,200),description:typeof row.line_item==='string'?row.line_item:'OpenAI aggregated cost line',dimensions}))
  })
  return {lines:errors.length?[]:lines,errors}
 }
@@ -100,7 +120,7 @@ export function mapAnthropicCostReportRows(rows: JsonRecord[], invoiceId: string
  const start=iso(periodStart), end=iso(periodEnd), refreshed= dataRefreshedAt ? iso(dataRefreshedAt) : null
  if (!invoiceId.trim() || !start || !end || end<=start || (dataRefreshedAt && !refreshed)) return {lines:[],errors:['A valid invoice ID, service period and optional data refresh timestamp are required']}
  if (!rows.length || rows.length>5000) return {lines:[],errors:['Anthropic cost report must contain 1–5000 rows']}
- const lines:AiInvoiceLine[]=[]; const errors:string[]=[]
+ const lines:AiInvoiceLine[]=[]; const errors:string[]=[]; const occurrences=new Map<string,number>()
  rows.forEach((row,index)=>{
   const bucketStart=iso(row.starting_at)??start, bucketEnd=iso(row.ending_at)??end
   const cost=(row.cost && typeof row.cost==='object'?row.cost:row) as JsonRecord
@@ -110,7 +130,7 @@ export function mapAnthropicCostReportRows(rows: JsonRecord[], invoiceId: string
   if(currency!=='USD' || amount===null || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid Anthropic USD cost amount or out-of-period time bucket`);return}
   const dimensions=safeDimensions({model:group.model??null,inference_geo:group.inference_geo??null,workspace_id:group.workspace_id??null,cost_type:group.cost_type??null,token_type:group.token_type??null,service_tier:group.service_tier??null,speed:group.speed??null,context_window:group.context_window??null,product:group.product??null,api_key_id:group.api_key_id??null,actor_type:group.actor_type??null,list_amount_microusd:amountMicrousd(cost.list_amount,100)===null?null:String(amountMicrousd(cost.list_amount,100)),amount_basis:'net_after_discounts_before_credits',discount_included:true,credits_included:false,data_refreshed_at:refreshed,currency:cost.currency??'USD'})
   const category = group.cost_type==='web_search' || group.cost_type==='code_execution' || group.cost_type==='session_usage' ? 'fee' : 'usage'
-  lines.push(line({provider:'anthropic',invoiceId,id:stableId('anthropic_cost',index,dimensions),start:bucketStart,end:bucketEnd,amount,model:typeof group.model==='string'?group.model:null,usageType:typeof group.token_type==='string'?group.token_type:typeof group.cost_type==='string'?group.cost_type:'cost',region:typeof group.inference_geo==='string'?group.inference_geo:null,tier:typeof group.service_tier==='string'?group.service_tier:null,description:'Anthropic aggregated organization cost',dimensions,category}))
+  lines.push(line({provider:'anthropic',invoiceId,id:stableId('anthropic_cost',dimensions,amount,occurrences),start:bucketStart,end:bucketEnd,amount,model:typeof group.model==='string'?group.model:null,usageType:typeof group.token_type==='string'?group.token_type:typeof group.cost_type==='string'?group.cost_type:'cost',region:typeof group.inference_geo==='string'?group.inference_geo:null,tier:typeof group.service_tier==='string'?group.service_tier:null,description:'Anthropic aggregated organization cost',dimensions,category}))
  })
  return {lines:errors.length?[]:lines,errors}
 }
@@ -179,6 +199,7 @@ export function mapAwsBedrockCostUsageReportCsv(csv: string, invoiceId: string, 
  const records = parsed.rows.slice(1).map(cells => Object.fromEntries(headers.map((header, index) => [header, cells[index]])))
  const lines: AiInvoiceLine[] = []
  const errors: string[] = []
+ const occurrences = new Map<string, number>()
  for (const [index, row] of records.entries()) {
   const product = String(row['lineItem/ProductCode'] ?? '').trim()
   // ProductCode is a provider-controlled service identifier; use the exact
@@ -229,7 +250,7 @@ export function mapAwsBedrockCostUsageReportCsv(csv: string, invoiceId: string, 
   const sourceLineId = String(row['identity/LineItemId'] ?? '').trim()
   const id = sourceLineId && /^[A-Za-z0-9_.:-]{1,160}$/.test(sourceLineId)
    ? sourceLineId
-   : stableId('aws_bedrock_cur', index, dimensions)
+   : stableId('aws_bedrock_cur', dimensions, amount, occurrences)
   lines.push(line({
    provider: 'aws_bedrock', invoiceId, id, start: bucketStart, end: bucketEnd, amount,
    usageType: String(row['lineItem/UsageType'] ?? itemType).slice(0, 200),
@@ -282,8 +303,9 @@ export function mapOpenAiCostApiReport(report: unknown, invoiceId: string, perio
  }
  if(errors.length)return {lines:[],errors}
  if(!rows.length)return {lines:[],errors:['OpenAI Costs API report contains no cost result rows']}
- const lines=rows.map((row,index)=>line({
-  provider:'openai',invoiceId,id:stableId('openai_api_cost',index,row.__dimensions as Record<string,Primitive>),
+ const occurrences = new Map<string, number>()
+ const lines=rows.map(row=>line({
+  provider:'openai',invoiceId,id:stableId('openai_api_cost',row.__dimensions as Record<string,Primitive>,row.__amount as number,occurrences),
   start:row.__start as string,end:row.__end as string,amount:row.__amount as number,
   usageType:typeof row.__line_item==='string'?row.__line_item:'cost',
   tier:typeof (row.__dimensions as Record<string,Primitive>).service_tier==='string'?String((row.__dimensions as Record<string,Primitive>).service_tier):(row.__dimensions as Record<string,Primitive>).batch===true?'batch':(row.__dimensions as Record<string,Primitive>).batch===false?'standard':null,
