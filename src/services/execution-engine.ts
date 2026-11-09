@@ -198,6 +198,10 @@ export async function startExecution(params: {
 
   const id = params.executionId || `exec-${crypto.randomUUID()}`
   if (!/^exec-[A-Za-z0-9-]{16,120}$/.test(id)) throw new Error('Invalid execution id')
+  const requestedTimeoutMs = Number(params.timeoutMs)
+  const executionTimeoutMs = Number.isSafeInteger(requestedTimeoutMs) && requestedTimeoutMs >= 1000
+    ? Math.min(900_000, requestedTimeoutMs)
+    : DEFAULT_TIMEOUT_MS
 
   // Persist the execution snapshot before publishing any asynchronous work.
   const { error: insertError } = await supabaseAdmin.from(TABLES.executions).insert({
@@ -206,6 +210,7 @@ export async function startExecution(params: {
     project_id: params.projectId,
     workflow_version: workflowVersion,
     workflow_definition: workflowDefinition,
+    timeout_ms: executionTimeoutMs,
     ...(params.replayOf ? { replay_of: params.replayOf } : {}),
     ...(params.retryRequestKey ? { retry_request_key: params.retryRequestKey } : {}),
     ...(params.scheduleRunKey ? { schedule_run_key: params.scheduleRunKey } : {}),
@@ -275,7 +280,7 @@ export async function startExecution(params: {
         userId: params.userId,
         triggeredBy: params.triggeredBy,
         triggerData: safeTriggerData,
-        timeoutMs: params.timeoutMs || DEFAULT_TIMEOUT_MS,
+        timeoutMs: executionTimeoutMs,
       }, { jobId: id })
     } catch (error) {
       // The execution row is already the durable source of truth. Do not mark
@@ -304,7 +309,7 @@ export async function replayExecution(
   const { data: origExec, error: originalExecutionLookupError } = await safeSingle(
     supabaseAdmin
       .from(TABLES.executions)
-      .select('id, workflow_id, project_id, trigger_data, workflow_definition, workflow_version')
+      .select('id, workflow_id, project_id, trigger_data, workflow_definition, workflow_version, timeout_ms')
       .eq('id', executionId),
   )
   if (originalExecutionLookupError) {
@@ -323,6 +328,7 @@ export async function replayExecution(
     triggerData: (exec.trigger_data as Record<string, unknown>) || {},
     workflowDefinition: (exec.workflow_definition as WorkflowDefinition | null) || undefined,
     workflowVersion: typeof exec.workflow_version === 'number' ? exec.workflow_version : undefined,
+    timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
     replayOf: executionId,
   })
 }
