@@ -136,6 +136,44 @@ describe('memory routes', () => {
     })
   })
 
+  describe('pending suggestion count', () => {
+    let PENDING: { GET: (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response> }
+    const count = async (t: string | null) => { PENDING ??= (await import('@/app/api/v1/ai/memory/pending-count/route')) as unknown as typeof PENDING; return PENDING.GET(req('https://app.test/api/v1/ai/memory/pending-count', 'GET', t), { params: Promise.resolve({}) }) }
+    const row = (id: string, over: Record<string, unknown> = {}) => tables.agent_memories.push({ id, org_id: 'org-a', scope_kind: 'user', project_id: null, user_id: null, kind: 'fact', content: 'guess', source: 'agent', created_by: 'x', source_run_id: null, status: 'pending', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86_400_000).toISOString(), approved_by: null, approved_at: null, supersedes_id: null, superseded_by_id: null, deleted_at: null, deleted_by: null, ...over })
+    test('requires sign-in', async () => { expect((await count(null)).status).toBe(401) })
+    test('counts only the caller\'s own live pending suggestions, never text and never other people\'s', async () => {
+      const a = await signIn('member')
+      const b = await signIn('member')
+      row('p1', { user_id: a.userId }); row('p2', { user_id: a.userId })
+      row('other', { user_id: b.userId })
+      row('expired', { user_id: a.userId, expires_at: new Date(Date.now() - 1000).toISOString() })
+      row('active', { user_id: a.userId, status: 'active' })
+      row('deleted', { user_id: a.userId, status: 'deleted', content: null })
+      const res = await count(a.token)
+      expect(await data(res)).toEqual({ count: 2 })
+      expect(JSON.stringify(await (await count(a.token)).json())).not.toContain('guess')
+    })
+    test('organization suggestions count for admins who can approve them, not for members who cannot', async () => {
+      const member = await signIn('member')
+      const admin = await signIn('admin')
+      row('org1', { scope_kind: 'org', source: 'import' })
+      expect((await data(await count(admin.token))).count).toBe(1)
+      expect((await data(await count(member.token))).count).toBe(0)
+    })
+    test('another organization\'s suggestions are never counted', async () => {
+      const a = await signIn('admin')
+      row('x', { org_id: 'org-b', scope_kind: 'org', source: 'import' })
+      expect((await data(await count(a.token))).count).toBe(0)
+    })
+    test('a database failure is a 500 that leaks nothing', async () => {
+      const a = await signIn('member')
+      failMemory = true
+      const res = await count(a.token)
+      expect(res.status).toBe(500)
+      expect(JSON.stringify(await res.json())).not.toContain('database')
+    })
+  })
+
   test('correct keeps history and delete erases text of the whole chain', async () => {
     const a = await signIn('member')
     const first = (await data(await create(a.token, { scope: { kind: 'user' }, content: 'owner is Bob' }))).memory

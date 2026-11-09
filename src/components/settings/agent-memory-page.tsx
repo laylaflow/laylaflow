@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { api, ApiClientError } from '@/lib/api-client'
 import { delegationDuration, delegationStatusLabel, delegationSummary, bulkApprovable, type DelegationEntryView } from '@/lib/agent-delegation-rows'
+import { MEMORY_PENDING_CHANGED_EVENT } from '@/lib/use-pending-memory-suggestions'
 import { originLabel, canManageRow, expiryLabel, groupMemories, scopeLabel, sourceLabel, statusLabel, type MemoryRow } from '@/lib/agent-memory-rows'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -67,7 +68,7 @@ export default function AgentMemoryPage() {
     setBusy(key)
     try { await action(); toast.success(success); await load() }
     catch (error) { toast.error(errorText(error, 'That did not work')) }
-    finally { setBusy(null) }
+    finally { setBusy(null); window.dispatchEvent(new Event(MEMORY_PENDING_CHANGED_EVENT)) }
   }
 
   const saveSettings = (next: Settings) => run('settings', async () => {
@@ -101,7 +102,7 @@ export default function AgentMemoryPage() {
       toast.success(`Approved ${approved} note${approved === 1 ? '' : 's'}`)
     } catch (error) {
       toast.error(`${errorText(error, 'That did not work')}. Approved ${approved} of ${targets.length} before stopping.`)
-    } finally { setBusy(null); await load() }
+    } finally { setBusy(null); await load(); window.dispatchEvent(new Event(MEMORY_PENDING_CHANGED_EVENT)) }
   }
   const correct = (id: string, text: string) => run(`correct:${id}`, async () => { const r = await api.patch(`/api/v1/ai/memory/${id}`, { action: 'correct', content: text }); if (!r.success) throw new Error(r.error); setEditing(null) }, 'Corrected. The old text is kept as history until deleted.')
   const remove = (row: MemoryRow) => {

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { bulkApprovable, delegationDuration, delegationStatusLabel, delegationSummary, type DelegationEntryView } from '@/lib/agent-delegation-rows'
+import { parsePendingMemoryCount } from '@/lib/use-pending-memory-suggestions'
 import { canManageRow, originLabel, scopeLabel, type MemoryRow } from '@/lib/agent-memory-rows'
 
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), 'utf8')
@@ -86,5 +87,20 @@ describe('where a suggestion came from (labels and page)', () => {
     const page = read('src/components/settings/agent-memory-page.tsx')
     expect(page).toContain('originLabel(row)')
     expect(page).toContain('Check it against what you actually asked before approving.')
+  })
+})
+
+describe('pending suggestion badge', () => {
+  test('a malformed reply shows no badge instead of breaking the sidebar', () => {
+    expect(parsePendingMemoryCount({ count: 3 })).toBe(3)
+    expect(parsePendingMemoryCount({ count: 2.9 })).toBe(2)
+    for (const bad of [null, undefined, {}, { count: '4' }, { count: -1 }, { count: 0 }, { count: Number.NaN }, 'x']) expect(parsePendingMemoryCount(bad)).toBe(0)
+  })
+  test('the sidebar asks only for the Agent Memory entry and the page tells the badge when something changes', () => {
+    const sidebar = read('src/components/layout/sidebar.tsx')
+    expect(sidebar).toContain("usePendingMemorySuggestions(item.page === 'agent-memory'")
+    expect(sidebar).toContain("item.page === 'agent-memory' ? pendingBadgeLabel(pendingMemory)")
+    const page = read('src/components/settings/agent-memory-page.tsx')
+    expect(page.match(/MEMORY_PENDING_CHANGED_EVENT\)\)/g)?.length).toBe(2)
   })
 })

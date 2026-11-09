@@ -314,6 +314,13 @@ export async function exportMemories(deps: MemoryDeps, actor: MemoryActor): Prom
   return records.filter(record => canRead(actor, record)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id))
 }
 
+/** Suggestions waiting for this person: pending, not expired, and something they are allowed to approve. */
+export async function countPendingSuggestions(deps: MemoryDeps, actor: MemoryActor): Promise<number> {
+  const now = nowOf(deps)
+  const records = await deps.store.list(actor.orgId, { scopeKeys: readableScopeKeys(actor), statuses: ['pending'] })
+  return records.filter(record => canRead(actor, record) && canWrite(actor, record.orgId, record.scope) && !isExpired(record, now)).length
+}
+
 /** Retention sweep for one organization: erases the text of expired memory. System operation, no actor. */
 export async function purgeExpiredMemories(deps: MemoryDeps, orgId: string): Promise<number> {
   const now = nowOf(deps)
