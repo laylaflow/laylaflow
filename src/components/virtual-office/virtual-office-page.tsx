@@ -8,6 +8,7 @@ import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import { cellAfterKey, cellFromPoint, deskAtCell, isDeskMoveKey, parseTrackSizes, type OfficeCell } from '@/lib/virtual-office'
+import { OfficeDeskHealth } from './office-desk-health'
 
 type Desk = {
   id: string; memberId: string; userId: string; memberName: string; role: string
@@ -204,6 +205,7 @@ export default function VirtualOfficePage() {
                   className="w-full rounded-md border border-white/10 bg-slate-800 px-2 py-1.5 text-[10px] text-slate-200 disabled:opacity-60">
                   <option value="">No workflow</option>{workflows.map(workflow => <option key={workflow.id} value={workflow.id}>{workflow.name}</option>)}
                 </select>
+                <OfficeDeskHealth assignedWorkflowId={desk.assignedWorkflowId} />
                 <button onClick={() => openWorkflow(desk.assignedWorkflowId)} className="mt-2 flex items-center justify-center gap-1 rounded-md bg-violet-600/20 px-2 py-1.5 text-[10px] text-violet-200">Open workflow <ExternalLink className="h-3 w-3" /></button>
               </article>
             })}
