@@ -30,6 +30,8 @@ import { nodeTypes } from './custom-nodes'
 import { NodePalette } from './node-palette'
 import { PropertyPanel } from './property-panel'
 import { WorkflowTestRunner } from './workflow-test-runner'
+import { CommandPalette, type PaletteCommand } from './command-palette'
+import { NODE_CATEGORIES } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -64,6 +66,7 @@ import {
   Copy,
   ClipboardPaste,
   WandSparkles,
+  Search,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDistanceToNow } from 'date-fns'
@@ -458,7 +461,9 @@ function CanvasArea() {
   const addEdge = useAppStore(s => s.addEdge)
   const removeEdge = useAppStore(s => s.removeEdge)
 
-  const { screenToFlowPosition, fitView } = useReactFlow()
+  const { screenToFlowPosition, fitView, setCenter } = useReactFlow()
+
+  const [paletteOpen, setPaletteOpen] = useState(false)
 
   const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
   const [edges, setEdges, onEdgesChange] = useEdgesState(workflowDefinition.edges.map(toFlowEdge))
@@ -595,8 +600,15 @@ function CanvasArea() {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       const editing = !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-      if (editing) return
+      // ⌘K / Ctrl+K toggles the command palette from anywhere, including inputs,
+      // because that is the muscle-memory shortcut users expect from Figma / VS Code.
       const mod = event.ctrlKey || event.metaKey
+      if (mod && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setPaletteOpen(open => !open)
+        return
+      }
+      if (editing) return
       if (mod && event.key.toLowerCase() === 'z' && !event.shiftKey) { event.preventDefault(); undo() }
       else if ((mod && event.key.toLowerCase() === 'y') || (mod && event.shiftKey && event.key.toLowerCase() === 'z')) { event.preventDefault(); redo() }
       else if (mod && event.key.toLowerCase() === 'c') { event.preventDefault(); copySelection() }
@@ -710,6 +722,82 @@ function CanvasArea() {
     [nodes, selectedWorkflowId, broadcastWorkflowNodePosition]
   )
 
+  // Commands surfaced in the ⌘K palette. Built once per render with stable
+  // callbacks; the palette itself is memoised on this list.
+  const paletteCommands: PaletteCommand[] = useMemo(() => {
+    const addNodeCommands: PaletteCommand[] = NODE_CATEGORIES.flatMap(category =>
+      category.nodeTypes
+        .filter(nt => !nt.hidden)
+        .map(nt => ({
+          id: `add-${nt.type}`,
+          label: `Add: ${nt.label}`,
+          hint: nt.description,
+          group: 'Add Node',
+          keywords: `${category.label} ${nt.type}`,
+          perform: () => {
+            const config = resolveCanvasDropConfig(JSON.stringify({ type: nt.type }))
+            if (!config) {
+              toast.error('Node could not be added', { description: 'Choose a supported node from the FlowPilot node library.' })
+              return
+            }
+            const pane = document.querySelector('.react-flow')?.getBoundingClientRect()
+            const centre = pane
+              ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 }
+              : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+            const stagger = (useAppStore.getState().workflowDefinition.nodes.length % 6) * 24
+            const newNode: WorkflowNode = {
+              id: `node-${crypto.randomUUID()}`,
+              type: config.type,
+              position: screenToFlowPosition({ x: centre.x - 80 + stagger, y: centre.y - 30 + stagger }),
+              data: structuredClone(config.defaultData),
+            }
+            addNode(newNode)
+            setSelectedNode(newNode.id)
+          },
+        }))
+    )
+
+    const jumpCommands: PaletteCommand[] = workflowDefinition.nodes.map(node => ({
+      id: `jump-${node.id}`,
+      label: `Go to: ${String(node.data?.label ?? node.type)}`,
+      hint: node.id,
+      group: 'Jump to Node',
+      keywords: node.type,
+      perform: () => {
+        setSelectedNode(node.id)
+        setCenter(node.position.x + 80, node.position.y + 30, { zoom: 1.2, duration: 250 })
+      },
+    }))
+
+    const editorCommands: PaletteCommand[] = [
+      { id: 'ed-undo', label: 'Undo', group: 'Edit', shortcut: '⌘Z', perform: undo },
+      { id: 'ed-redo', label: 'Redo', group: 'Edit', shortcut: '⌘⇧Z', perform: redo },
+      { id: 'ed-copy', label: 'Copy selection', group: 'Edit', shortcut: '⌘C', perform: copySelection },
+      { id: 'ed-paste', label: 'Paste', group: 'Edit', shortcut: '⌘V', perform: () => { void pasteSelection() } },
+      { id: 'ed-layout', label: 'Auto-layout workflow', group: 'Edit', perform: layout },
+      { id: 'ed-fit', label: 'Fit workflow to view', group: 'Edit', perform: () => { void fitView({ padding: 0.25, duration: 250 }) } },
+    ]
+
+    const viewCommands: PaletteCommand[] = [
+      { id: 'view-toggle-left', label: 'Toggle node palette (left panel)', group: 'View', perform: () => useAppStore.getState().toggleSidebar() },
+      { id: 'view-toggle-bottom', label: 'Toggle execution logs (bottom panel)', group: 'View', perform: () => useAppStore.getState().toggleCanvasBottomPanel() },
+    ]
+
+    return [...editorCommands, ...addNodeCommands, ...jumpCommands, ...viewCommands]
+  }, [
+    addNode,
+    copySelection,
+    fitView,
+    layout,
+    pasteSelection,
+    redo,
+    screenToFlowPosition,
+    setCenter,
+    setSelectedNode,
+    undo,
+    workflowDefinition.nodes,
+  ])
+
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
@@ -755,7 +843,10 @@ function CanvasArea() {
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Paste copied nodes (Ctrl/Cmd+V)" disabled={!historyAvailability.canPaste} onClick={pasteSelection}><ClipboardPaste className="mr-1 h-3.5 w-3.5" />Paste</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Automatically arrange workflow nodes" onClick={layout}><WandSparkles className="mr-1 h-3.5 w-3.5" />Auto-layout</Button>
+        <span className="mx-1 h-4 w-px bg-slate-200" />
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Command palette (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}><Search className="mr-1 h-3.5 w-3.5" />Search<kbd className="ml-1 hidden sm:inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1 text-[9px] font-medium text-slate-400">⌘K</kbd></Button>
       </div>
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={paletteCommands} />
       <ReactFlow
         nodes={nodes}
         edges={edges}
