@@ -332,6 +332,32 @@ describe('pending workflow AI budget reconciliation', () => {
     })
   })
 
+  test('does not price partial counters when the provider marks usage as unreported', async () => {
+    tables.ai_budget_reservations.push(reservation('direct-partial-unreported', { operation: 'ai_operation' }))
+    tables.ai_budget_reservations[0].pending_status = 'completed'
+    tables.ai_budget_reservations[0].pending_actual_tokens = 500
+    tables.ai_budget_reservations[0].pending_usage = pendingUsage({
+      inputTokens: 10,
+      outputTokens: 5,
+      cacheReadInputTokens: 2,
+      usageReported: false,
+    })
+    tables.ai_budget_reservations[0].pending_settlement_at = new Date(Date.now() - 5 * 60_000).toISOString()
+
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
+    expect(result).toMatchObject({ scanned: 1, reconciled: 1, failed: 0 })
+    expect(tables.ai_budget_reservations[0]).toMatchObject({
+      status: 'completed',
+      actual_tokens: 500,
+      input_tokens: null,
+      output_tokens: null,
+      embedding_tokens: null,
+      cache_read_input_tokens: null,
+      cost_status: 'usage_incomplete',
+      estimated_cost_microusd: null,
+    })
+  })
+
   test('keeps reservation intact when ledger finalization is still unavailable', async () => {
     failFinalization = true
     tables.ai_budget_reservations.push(reservation('exec-retry:ne-retry'))
