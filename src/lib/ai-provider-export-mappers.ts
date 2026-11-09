@@ -42,6 +42,9 @@ function iso(value: unknown): string | null {
   const date = new Date(value)
   return Number.isFinite(date.getTime()) ? date.toISOString() : null
 }
+function isMissingTimestamp(value: unknown): boolean {
+ return value === undefined || value === null || value === ''
+}
 function nextUtcDay(value: string): string | null {
  const date=new Date(value);if(!Number.isFinite(date.getTime()))return null
  date.setUTCDate(date.getUTCDate()+1);return date.toISOString()
@@ -103,10 +106,13 @@ export function mapOpenAiCostExportRows(rows: JsonRecord[], invoiceId: string, p
  rows.forEach((row,index)=>{
   const amount=amountMicrousd(row.amount_usd ?? row.amount ?? row.cost)
   const currency=row.currency
-  const rawStart=iso(row.start_time ?? row.start_date ?? row.date)
-  const bucketStart=rawStart ?? start
-  const bucketEnd=iso(row.end_time ?? row.end_date) ?? (rawStart ? nextUtcDay(bucketStart) ?? end : end)
-  if((currency!==undefined && String(currency).toLowerCase()!=='usd') || amount===null || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid USD OpenAI cost amount or out-of-period time bucket`);return}
+  const rawStartValue=row.start_time ?? row.start_date ?? row.date
+  const rawEndValue=row.end_time ?? row.end_date
+  const rawStart=isMissingTimestamp(rawStartValue) ? null : iso(rawStartValue)
+  const rawEnd=isMissingTimestamp(rawEndValue) ? null : iso(rawEndValue)
+  const bucketStart=isMissingTimestamp(rawStartValue) ? start : rawStart
+  const bucketEnd=isMissingTimestamp(rawEndValue) ? (rawStart ? nextUtcDay(rawStart) ?? end : end) : rawEnd
+  if((currency!==undefined && String(currency).toLowerCase()!=='usd') || amount===null || !bucketStart || !bucketEnd || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid USD OpenAI cost amount or out-of-period time bucket`);return}
   const dimensions=safeDimensions({line_item:row.line_item??row.description??null,project_id:row.project_id??null,organization_id:row.organization_id??null,user_id:row.user_id??null,api_key_id:row.api_key_id??null,api_source:row.api_source??null,service_tier:row.service_tier??null,batch:row.batch??null,quantity:row.quantity??null,quantity_unit:row.quantity_unit??null,interval_start:bucketStart,interval_end:bucketEnd})
   lines.push(line({provider:'openai',invoiceId,id:stableId('openai_cost',dimensions,amount,occurrences),start:bucketStart,end:bucketEnd,amount,usageType:String(row.line_item??'cost').slice(0,200),description:typeof row.line_item==='string'?row.line_item:'OpenAI aggregated cost line',dimensions}))
  })
@@ -122,12 +128,14 @@ export function mapAnthropicCostReportRows(rows: JsonRecord[], invoiceId: string
  if (!rows.length || rows.length>5000) return {lines:[],errors:['Anthropic cost report must contain 1–5000 rows']}
  const lines:AiInvoiceLine[]=[]; const errors:string[]=[]; const occurrences=new Map<string,number>()
  rows.forEach((row,index)=>{
-  const bucketStart=iso(row.starting_at)??start, bucketEnd=iso(row.ending_at)??end
+  const rawStart=row.starting_at, rawEnd=row.ending_at
+  const bucketStart=isMissingTimestamp(rawStart) ? start : iso(rawStart)
+  const bucketEnd=isMissingTimestamp(rawEnd) ? end : iso(rawEnd)
   const cost=(row.cost && typeof row.cost==='object'?row.cost:row) as JsonRecord
   const amount=amountMicrousd(cost.amount,100)
   const currency=cost.currency??'USD'
   const group=(row.group && typeof row.group==='object'?row.group:row) as JsonRecord
-  if(currency!=='USD' || amount===null || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid Anthropic USD cost amount or out-of-period time bucket`);return}
+  if(currency!=='USD' || amount===null || !bucketStart || !bucketEnd || bucketEnd<=bucketStart || bucketStart<start || bucketEnd>end){errors.push(`Row ${index+1}: invalid Anthropic USD cost amount or out-of-period time bucket`);return}
   const dimensions=safeDimensions({model:group.model??null,inference_geo:group.inference_geo??null,workspace_id:group.workspace_id??null,cost_type:group.cost_type??null,token_type:group.token_type??null,service_tier:group.service_tier??null,speed:group.speed??null,context_window:group.context_window??null,product:group.product??null,api_key_id:group.api_key_id??null,actor_type:group.actor_type??null,list_amount_microusd:amountMicrousd(cost.list_amount,100)===null?null:String(amountMicrousd(cost.list_amount,100)),amount_basis:'net_after_discounts_before_credits',discount_included:true,credits_included:false,currency:cost.currency??'USD'})
   const category = group.cost_type==='web_search' || group.cost_type==='code_execution' || group.cost_type==='session_usage' ? 'fee' : 'usage'
   lines.push(line({provider:'anthropic',invoiceId,id:stableId('anthropic_cost',dimensions,amount,occurrences),start:bucketStart,end:bucketEnd,amount,model:typeof group.model==='string'?group.model:null,usageType:typeof group.token_type==='string'?group.token_type:typeof group.cost_type==='string'?group.cost_type:'cost',region:typeof group.inference_geo==='string'?group.inference_geo:null,tier:typeof group.service_tier==='string'?group.service_tier:null,description:'Anthropic aggregated organization cost',dimensions,category}))
