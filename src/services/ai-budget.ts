@@ -270,12 +270,30 @@ export async function finalizeAiRunBudget(
   let costStatus: 'priced' | 'unpriced_model' | 'usage_incomplete' = 'usage_incomplete'
   let estimatePricingVersion: string | null = null
 
+  let tokensToFinalize = Math.max(0, Math.min(2_147_483_647, Math.trunc(actualTokens)))
+  const sanitizedUsage = pendingAiUsageSnapshot(usage)
+
+  // Persist sanitized usage evidence before any follow-up reservation read. If
+  // the attribution read, pricing lookup or final settlement later fails, the
+  // worker still has enough information to retry safely.
+  const { data: pendingSettlementRecorded, error: pendingSettlementError } = await supabaseAdmin.rpc('record_ai_run_pending_settlement', {
+    p_org_id: orgId,
+    p_run_id: runId,
+    p_status: status,
+    p_actual_tokens: tokensToFinalize,
+    p_usage: sanitizedUsage,
+  })
+  if (pendingSettlementError || pendingSettlementRecorded !== true) {
+    logger.error({ orgId, runId, error: pendingSettlementError, data: pendingSettlementRecorded }, 'AI usage settlement evidence could not be persisted')
+    throw new Error('AI usage settlement evidence is unavailable; the reservation remains retained')
+  }
+
   const { data: attribution, error: attributionReadError } = await supabaseAdmin
     .from('ai_budget_reservations').select('provider,model,reserved_tokens,created_at')
     .eq('org_id', orgId).eq('run_id', runId).maybeSingle()
   if (attributionReadError || !attribution) {
-    logger.error({ orgId, runId, error: attributionReadError }, 'AI cost attribution lookup failed')
-    throw new Error('AI usage cost attribution is unavailable; finalization was blocked')
+    logger.error({ orgId, runId, error: attributionReadError }, 'AI cost attribution lookup failed after usage snapshot persistence')
+    throw new Error('AI usage cost attribution is temporarily unavailable; the pending settlement remains recoverable')
   }
 
   const provider = typeof attribution.provider === 'string' ? attribution.provider.trim().toLowerCase() : null
@@ -287,27 +305,10 @@ export async function finalizeAiRunBudget(
   const pricingTier = tier.value
   const pricingRateType = rateType.value
 
-  let tokensToFinalize = Math.max(0, Math.min(2_147_483_647, Math.trunc(actualTokens)))
   if (status === 'completed' && usage.usageReported === false) {
-    // No provider usage payload means the provider may still have billed the
-    // request. Retain the entire reservation instead of releasing it as zero.
+    // The database snapshot RPC independently retains the full reserved amount
+    // when usage is absent. Mirror it for the final cost-settlement call.
     tokensToFinalize = Number(attribution.reserved_tokens)
-  }
-
-  // Store only sanitized usage counters, billing scope and request IDs before
-  // looking up prices or attempting final settlement. If any later accounting
-  // step fails, the worker can retry from this durable evidence for every
-  // governed AI path, not only workflow nodes with a success checkpoint.
-  const { data: pendingSettlementRecorded, error: pendingSettlementError } = await supabaseAdmin.rpc('record_ai_run_pending_settlement', {
-    p_org_id: orgId,
-    p_run_id: runId,
-    p_status: status,
-    p_actual_tokens: tokensToFinalize,
-    p_usage: pendingAiUsageSnapshot(usage),
-  })
-  if (pendingSettlementError || pendingSettlementRecorded !== true) {
-    logger.error({ orgId, runId, error: pendingSettlementError, data: pendingSettlementRecorded }, 'AI usage settlement evidence could not be persisted')
-    throw new Error('AI usage settlement evidence is unavailable; the reservation remains retained')
   }
 
   if (status === 'completed') {
