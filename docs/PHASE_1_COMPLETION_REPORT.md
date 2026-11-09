@@ -85,3 +85,7 @@ Migration 0076 was hardened at the database boundary. The shared finalizer now s
 
 The shared finalizer now persists billable token dimensions only when provider usage is explicitly complete. Missing usage-completeness metadata is normalized to unavailable; the full reservation stays charged and the cost estimate remains NULL rather than pricing partial input/output/cache/embedding counters. The local runtime fixture now supplies partial counters while marking usage unreported and asserts that all billable dimensions remain NULL. Migration 0076 also rejects a NULL settlement status. These tests remain unexecuted here.
 
+### Additional AI recovery reliability update — 2026-11-09
+
+The AI budget reconciliation sweep now records a durable attempt timestamp per reservation, orders by the oldest attempt, and retries unresolved rows after a grace period. This prevents a repeatedly failing or ambiguous first batch from starving later reservations. A 101-row unit regression and SQL timestamp lifecycle test were added. They are committed and wired but not executed here.
+
