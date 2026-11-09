@@ -1253,7 +1253,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
         ? geminiUsage.promptTokenCount
         : usage.prompt_tokens
   const readGeminiCounter = (value: unknown): number | null => {
-    const parsed = typeof value === 'number' ? value : typeof value === 'string' && /^\\d+$/.test(value) ? Number(value) : NaN
+    const parsed = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN
     return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null
   }
   const geminiCandidates = spec.format === 'gemini' ? readGeminiCounter(geminiUsage.candidatesTokenCount) : null
