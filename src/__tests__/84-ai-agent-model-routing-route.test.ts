@@ -23,7 +23,7 @@ const fake = createFakeDb(tables, {
   rpc: (name, args) => {
     if (name === 'reserve_ai_run_budget_with_attribution') {
       const allowed = !budget.denied.has(String(args.p_run_id))
-      if (allowed) tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved' })
+      if (allowed) tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', operation: args.p_operation, provider: args.p_provider, model: args.p_model })
       return { data: [{ allowed, daily_limit: 1_000_000, used_tokens: allowed ? 10 : 1_000_000, remaining_tokens: allowed ? 999_990 : 0 }], error: null }
     }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
