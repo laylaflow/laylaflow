@@ -705,3 +705,10 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added test coverage to ensure worker recovery does not repeat successful AI provider calls after resuming from a durable node checkpoint.
 - **Verification:** source/test wiring was inspected, but Bun, PostgreSQL, disposable Supabase/Redis runtime and browser tests were not executable in this environment. No runtime pass is claimed. Phase 1 remains open pending execution of these tests and real sanitized invoice/contract reconciliation evidence.
 
+### Phase 1 follow-up — pending AI snapshot boundary hardening (2026-11-09)
+
+- Reordered the shared AI finalizer so the sanitized pending usage snapshot is committed before the attribution-row read. A transient attribution lookup failure is now recoverable by the worker.
+- Hardened migration 0076: database-side allowlist, 32 KiB bound, safe integer token counters, pricing dimension bounds, bounded provider request IDs and explicit fallback flag.
+- Failed or usage-unreported provider calls store the full reservation token amount based on the database row rather than trusting a caller's possibly smaller count.
+- Added a unit failure-injection for attribution read failure after snapshot persistence and SQL regressions for forbidden prompt metadata, invalid request IDs and no-usage retention. Tests remain unexecuted here.
+
