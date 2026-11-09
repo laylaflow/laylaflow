@@ -35,6 +35,14 @@ const fakeFrom = (table: string) => {
   const builder: any = {
     select() { return builder },
     eq(field: string, value: unknown) { filters.push(row => row[field] === value); return builder },
+    is(field: string, value: unknown) {
+      filters.push(row => value === null ? row[field] == null : row[field] === value)
+      return builder
+    },
+    not(field: string, operator: string, value: unknown) {
+      if (operator === 'is' && value === null) filters.push(row => row[field] != null)
+      return builder
+    },
     like(field: string, pattern: string) {
       const prefix = pattern.endsWith('%') ? pattern.slice(0, -1) : pattern
       filters.push(row => String(row[field] ?? '').startsWith(prefix))
@@ -128,6 +136,53 @@ beforeEach(() => {
 })
 
 describe('pending workflow AI budget reconciliation', () => {
+  test('reconciles direct AI reservations from a sanitized pending settlement without a workflow checkpoint', async () => {
+    tables.ai_budget_reservations.push(reservation('direct-agent-run', {
+      operation: 'ai_operation',
+      pending_status: 'completed',
+      pending_actual_tokens: 12,
+      pending_usage: {
+        inputTokens: 8,
+        outputTokens: 4,
+        usageReported: true,
+        providerRequestIds: ['req-direct'],
+        pricingRegion: null,
+        pricingTier: null,
+        pricingRateType: null,
+        allowServerPricingScopeFallback: true,
+      },
+      pending_settlement_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+    }))
+
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
+    expect(result).toMatchObject({ scanned: 1, reconciled: 1, awaitingCheckpoint: 0, failed: 0 })
+    expect(tables.ai_budget_reservations[0]).toMatchObject({
+      status: 'completed',
+      actual_tokens: 12,
+      input_tokens: 8,
+      output_tokens: 4,
+      provider_request_ids: ['req-direct'],
+    })
+  })
+
+  test('keeps provider-error reservations charged after failed settlement recovery', async () => {
+    tables.ai_budget_reservations.push(reservation('direct-agent-error', {
+      operation: 'ai_operation',
+      pending_status: 'failed',
+      pending_actual_tokens: 500,
+      pending_usage: { usageReported: false, providerRequestIds: [] },
+      pending_settlement_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+    }))
+
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
+    expect(result).toMatchObject({ scanned: 1, reconciled: 1, failed: 0 })
+    expect(tables.ai_budget_reservations[0]).toMatchObject({
+      status: 'failed',
+      actual_tokens: null,
+      reserved_tokens: 500,
+    })
+  })
+
   test('settles usage and request IDs from a durable successful node checkpoint', async () => {
     tables.ai_budget_reservations.push(reservation('exec-success:ne-success'))
     tables.node_executions.push(checkpoint('exec-success', 'ne-success', 'success', {
