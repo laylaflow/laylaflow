@@ -545,6 +545,17 @@ export async function runReActLoop(params: {
 
 // ─── RAG Pipeline ───────────────────────────────────────
 
+/** Escape any text that looks like our retrieval wrapper tag (any case, spacing or attributes) so content cannot break out of it. */
+export function neutralizeRetrievedDelimiters(text: string): string {
+  return text.replace(/<(\s*\/?\s*untrusted_retrieved_content)/gi, '&lt;$1')
+}
+
+/** A source label is one short line of plain text: no line breaks, brackets or control characters. */
+export function sanitizeSourceLabel(label: unknown): string {
+  const cleaned = String(label ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/[\[\]<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  return cleaned || 'unknown source'
+}
+
 export async function runRAGPipeline(params: {
   projectId: string
   query: string
@@ -578,9 +589,11 @@ export async function runRAGPipeline(params: {
   let remainingContextChars = 32_000
   const contextStr = sources.map((source) => {
     if (remainingContextChars <= 0) return ''
-    const safeContent = source.content.slice(0, Math.min(8_000, remainingContextChars))
+    // Retrieved text is attacker-controllable (anyone who can add a document).
+    // It must not be able to close the wrapper below or forge a source line.
+    const safeContent = neutralizeRetrievedDelimiters(String(source.content ?? '').slice(0, Math.min(8_000, remainingContextChars)))
     remainingContextChars -= safeContent.length
-    return `[Source: ${source.source}]\n<untrusted_retrieved_content>\n${safeContent}\n</untrusted_retrieved_content>`
+    return `[Source: ${sanitizeSourceLabel(source.source)}]\n<untrusted_retrieved_content>\n${safeContent}\n</untrusted_retrieved_content>`
   }).filter(Boolean).join('\n\n')
 
   const messages: ChatMessage[] = [
