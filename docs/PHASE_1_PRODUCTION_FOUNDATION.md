@@ -678,3 +678,12 @@ See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current
 - **Regression coverage:** added a source contract asserting Gemini request recognition, token-limit enforcement, usage extraction, and reservation-before-fetch ordering.
 - **Changed files:** `src/services/node-executor-registry.ts`, `src/__tests__/45-ai-cost-accounting.test.ts`.
 - **Verification:** test authored, not executed. No CI, hosted Supabase, or real Gemini provider request was used.
+
+
+### 2026-11-09 — Gemini usage-dimension reconciliation hardening
+
+- Extended Gemini custom-connector settlement beyond prompt/candidate counts: thinking tokens are included in output usage, cached-content tokens are persisted as cache-read usage, and a supplied total-token count is checked against prompt + candidate + thinking counts.
+- Malformed, incomplete, inconsistent, or impossible cache counters mark usage incomplete so the budget finalizer retains the conservative reservation rather than recording understated usage.
+- Added regression source-contract assertions for these usage dimensions and validation.
+- **Changed files:** `src/services/node-executor-registry.ts`, `src/__tests__/45-ai-cost-accounting.test.ts`.
+- **Verification:** authored, not executed. No CI, hosted Supabase, or real Gemini request used.
