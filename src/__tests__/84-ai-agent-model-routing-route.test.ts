@@ -21,7 +21,7 @@ let failTables: Set<string> = new Set()
 const fake = createFakeDb(tables, {
   failure: (table) => (failTables.has(table) ? { message: 'database unavailable' } : null),
   rpc: (name, args) => {
-    if (name === 'reserve_ai_run_budget') {
+    if (name === 'reserve_ai_run_budget_with_attribution') {
       const allowed = !budget.denied.has(String(args.p_run_id))
       if (allowed) tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved' })
       return { data: [{ allowed, daily_limit: 1_000_000, used_tokens: allowed ? 10 : 1_000_000, remaining_tokens: allowed ? 999_990 : 0 }], error: null }
@@ -223,7 +223,7 @@ describe('agent run with an organization policy', () => {
     // The run id is random, so refuse any fallback reservation.
     const originalRpc = fake.rpc
     ;(supabaseAdmin as any).rpc = (name: string, args: Row) => {
-      if (name === 'reserve_ai_run_budget' && String(args.p_run_id).includes(':fb')) budget.denied.add(String(args.p_run_id))
+      if (name === 'reserve_ai_run_budget_with_attribution' && String(args.p_run_id).includes(':fb')) budget.denied.add(String(args.p_run_id))
       return originalRpc(name, args)
     }
     try {
