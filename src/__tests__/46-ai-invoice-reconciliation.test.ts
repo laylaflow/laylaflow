@@ -210,6 +210,58 @@ describe('provider invoice reconciliation', () => {
     expect(invalid.errors.join(' ')).toContain('invalid OpenAI cost amount')
   })
 
+  test('keeps native aggregate invoice line identities stable when provider exports reorder rows', () => {
+    const openAiRows = [
+      { start_time:'2026-10-01T00:00:00Z', end_time:'2026-10-02T00:00:00Z', line_item:'input', amount:'1.250000', project_id:'proj_a' },
+      { start_time:'2026-10-02T00:00:00Z', end_time:'2026-10-03T00:00:00Z', line_item:'output', amount:'0.750000', project_id:'proj_a' },
+      { start_time:'2026-10-01T00:00:00Z', end_time:'2026-10-02T00:00:00Z', line_item:'input', amount:'1.250000', project_id:'proj_a' },
+    ]
+    const openAiFirst = mapOpenAiCostExportRows(openAiRows, 'openai-stable-id', '2026-10-01', '2026-11-01')
+    const openAiReordered = mapOpenAiCostExportRows([...openAiRows].reverse(), 'openai-stable-id', '2026-10-01', '2026-11-01')
+    expect(openAiFirst.errors).toEqual([])
+    expect(openAiReordered.errors).toEqual([])
+    expect(openAiFirst.lines.map(row => row.line_item_id).sort()).toEqual(openAiReordered.lines.map(row => row.line_item_id).sort())
+    expect(new Set(openAiFirst.lines.map(row => row.line_item_id)).size).toBe(3)
+
+    const anthropicRows = [
+      { starting_at:'2026-10-01T00:00:00Z', ending_at:'2026-10-02T00:00:00Z', group:{ model:'claude-sonnet-5-5', token_type:'input' }, cost:{ amount:'125.500000', currency:'USD' } },
+      { starting_at:'2026-10-02T00:00:00Z', ending_at:'2026-10-03T00:00:00Z', group:{ model:'claude-sonnet-5-5', token_type:'output' }, cost:{ amount:'75.250000', currency:'USD' } },
+    ]
+    const anthropicFirst = mapAnthropicCostReportRows(anthropicRows, 'anthropic-stable-id', '2026-10-01', '2026-11-01')
+    const anthropicReordered = mapAnthropicCostReportRows([...anthropicRows].reverse(), 'anthropic-stable-id', '2026-10-01', '2026-11-01')
+    expect(anthropicFirst.errors).toEqual([])
+    expect(anthropicReordered.errors).toEqual([])
+    expect(anthropicFirst.lines.map(row => row.line_item_id).sort()).toEqual(anthropicReordered.lines.map(row => row.line_item_id).sort())
+
+    const awsHeader = [
+      'lineItem/LineItemType','lineItem/UnblendedCost','lineItem/CurrencyCode','lineItem/ProductCode',
+      'bill/BillingPeriodStartDate','bill/BillingPeriodEndDate','lineItem/UsageStartDate','lineItem/UsageEndDate',
+      'lineItem/UsageType','product/region',
+    ].join(',')
+    const awsRows = [
+      ['Usage','0.0000200000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','InputTokens','us-east-1'],
+      ['Usage','0.0000300000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','OutputTokens','us-east-1'],
+    ]
+    const awsFirst = mapAwsBedrockCostUsageReportCsv([awsHeader, ...awsRows.map(row => row.join(','))].join('\\n'), 'aws-stable-id', '2026-10-01', '2026-11-01')
+    const awsReordered = mapAwsBedrockCostUsageReportCsv([awsHeader, ...[...awsRows].reverse().map(row => row.join(','))].join('\\n'), 'aws-stable-id', '2026-10-01', '2026-11-01')
+    expect(awsFirst.errors).toEqual([])
+    expect(awsReordered.errors).toEqual([])
+    expect(awsFirst.lines.map(row => row.line_item_id).sort()).toEqual(awsReordered.lines.map(row => row.line_item_id).sort())
+
+    const apiReport = (rows: Array<Record<string, unknown>>) => ({
+      data:[{ start_time:1790812800, end_time:1790899200, results:rows }],
+    })
+    const apiRows = [
+      { amount:{ value:'1.000000', currency:'usd' }, line_item:'input', project_id:'proj_a' },
+      { amount:{ value:'2.000000', currency:'usd' }, line_item:'output', project_id:'proj_a' },
+    ]
+    const apiFirst = mapOpenAiCostApiReport(apiReport(apiRows), 'openai-api-stable-id', '2026-10-01', '2026-11-01')
+    const apiReordered = mapOpenAiCostApiReport(apiReport([...apiRows].reverse()), 'openai-api-stable-id', '2026-10-01', '2026-11-01')
+    expect(apiFirst.errors).toEqual([])
+    expect(apiReordered.errors).toEqual([])
+    expect(apiFirst.lines.map(row => row.line_item_id).sort()).toEqual(apiReordered.lines.map(row => row.line_item_id).sort())
+  })
+
   test('maps Anthropic cost report cent-denominated amounts and grouping dimensions', () => {
     const mapped = mapAnthropicCostReportRows([{
       starting_at:'2026-10-01T00:00:00Z',ending_at:'2026-10-02T00:00:00Z',
