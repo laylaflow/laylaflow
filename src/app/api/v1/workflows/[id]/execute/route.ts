@@ -61,6 +61,7 @@ const handlers = createHandlers({
       userId: ctx.userId,
       triggeredBy: parsed.data.triggerType,
       triggerData: parsed.data.triggerData,
+      timeoutMs: parsed.data.timeoutMs,
       requireActive: true,
       allowInactive,
       triggerIdempotencyKey: suppliedKey || undefined,
