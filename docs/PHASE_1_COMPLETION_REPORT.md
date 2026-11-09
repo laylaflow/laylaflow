@@ -89,3 +89,16 @@ The shared finalizer now persists billable token dimensions only when provider u
 
 The AI budget reconciliation sweep now records a durable attempt timestamp per reservation, orders by the oldest attempt, and retries unresolved rows after a grace period. This prevents a repeatedly failing or ambiguous first batch from starving later reservations. A 101-row unit regression and SQL timestamp lifecycle test were added. They are committed and wired but not executed here.
 
+## Additional implementation updates — 2026-11-09
+
+### Native invoice import identity and validation hardening
+
+- Native OpenAI Cost CSV, OpenAI Costs API JSON, Anthropic Cost API JSON, and AWS Bedrock CUR rows without provider line IDs now use deterministic SHA-256 identities from canonical billing dimensions. Reordering an export no longer creates new line identities.
+- Repeated rows with identical dimensions receive deterministic occurrence suffixes ordered by signed micro-USD amount. Amount is excluded from the fallback identity, so a revised amount for the same billing dimensions reuses the same identity and is rejected by the database's immutable invoice-fact conflict check instead of being imported as a second charge.
+- Anthropic report refresh timestamps remain freshness-validation inputs but are no longer persisted as invoice dimensions; refreshing an unchanged report does not create a false invoice conflict.
+- OpenAI Cost CSV and Anthropic Cost API mappers reject malformed supplied bucket timestamps. Only omitted optional timestamps may use the explicitly supplied service-period fallback.
+- Regression coverage now includes export row reordering across all native mapper paths, identical repeated rows, revised charge amounts, Anthropic refresh timestamp changes, and malformed-versus-omitted time boundaries.
+
+**Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `docs/AI_INVOICE_RECONCILIATION.md`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`.
+
+**Verification boundary:** regression tests are authored but have not been executed in this environment. No CI was run, no hosted Supabase was connected, and no remote migration or deployment was performed. Phase 1 remains uncertified pending the full local/disposable runtime and billing evidence already listed above.
