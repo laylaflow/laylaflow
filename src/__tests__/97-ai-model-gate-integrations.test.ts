@@ -8,6 +8,7 @@ import { createFakeDb, type Row, type Tables } from './session-route-fixture'
 
 const tables: Tables = {}
 let providerCalls = 0
+let failUsageFinalization = false
 const fake = createFakeDb(tables, {
   rpc: (name, args) => {
     if (name === 'reserve_ai_run_budget_with_attribution') {
@@ -15,7 +16,7 @@ const fake = createFakeDb(tables, {
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 1, remaining_tokens: 999_999 }], error: null }
     }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
-    if (name === 'finalize_ai_run_cost_v3') return { data: true, error: null }
+    if (name === 'finalize_ai_run_cost_v3') return failUsageFinalization ? { data: null, error: { message: 'simulated ledger outage' } } : { data: true, error: null }
     return undefined
   },
 })
@@ -40,6 +41,7 @@ beforeEach(() => {
   Object.assign(tables, { credentials: [], ai_model_policies: [], ai_budget_reservations: [] })
   tables.credentials.push({ id: 'cred-1', integration_id: 'openai', auth_type: 'api_key', project_id: 'p1', is_valid: true, projects: { org_id: 'org-a' }, encrypted_data: encryptCredential({ apiKey: 'sk-test' }) })
   providerCalls = 0
+  failUsageFinalization = false
 })
 const setPolicy = (overrides: Row = {}) =>
   tables.ai_model_policies.push({ org_id: 'org-a', allowed_models: null, fallback_enabled: false, fallback_models: [], max_cost_per_request_microusd: null, ...overrides })
@@ -52,6 +54,18 @@ describe('integration AI operations and the org model policy', () => {
     expect(providerCalls).toBe(1)
     expect(tables.ai_budget_reservations).toHaveLength(1)
   })
+
+  test('preserves successful provider output and pending reservation when usage settlement fails', async () => {
+    failUsageFinalization = true
+    const result = await chat('gpt-4o-mini')
+    expect(result.code).toBe('AI_USAGE_FINALIZATION_FAILED')
+    expect(result.retryable).toBe(false)
+    expect(result.data).toBeTruthy()
+    expect(providerCalls).toBe(1)
+    expect(tables.ai_budget_reservations).toHaveLength(1)
+    expect(tables.ai_budget_reservations[0].status).toBe('reserved')
+  })
+
   test('a disallowed model is refused before budget is reserved or the provider is called', async () => {
     setPolicy({ allowed_models: ['openai:gpt-4o'] })
     const result = await chat('gpt-4o-mini')
