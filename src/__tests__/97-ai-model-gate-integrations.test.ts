@@ -10,7 +10,7 @@ const tables: Tables = {}
 let providerCalls = 0
 const fake = createFakeDb(tables, {
   rpc: (name, args) => {
-    if (name === 'reserve_ai_run_budget') {
+    if (name === 'reserve_ai_run_budget_with_attribution') {
       tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, status: 'reserved' })
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 1, remaining_tokens: 999_999 }], error: null }
     }
