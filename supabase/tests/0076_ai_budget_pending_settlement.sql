@@ -107,6 +107,17 @@ begin
   end;
   if not v_rejected then raise exception 'overlong provider request ID was accepted'; end if;
 
+  v_rejected := false;
+  begin
+    perform public.record_ai_run_pending_settlement(
+      v_org,'pending-invalid-payload-'||v_org,null,20,v_payload
+    );
+  exception when others then
+    if sqlerrm not like '%invalid pending AI settlement status%' then raise; end if;
+    v_rejected := true;
+  end;
+  if not v_rejected then raise exception 'null pending settlement status was accepted'; end if;
+
   insert into public.ai_budget_reservations(run_id,org_id,reserved_tokens,status,operation,provider,model)
   values('pending-unknown-'||v_org,v_org,400,'reserved','ai_operation','anthropic','claude-sonnet-5-5');
   v_saved := public.record_ai_run_pending_settlement(
