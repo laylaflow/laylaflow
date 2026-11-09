@@ -572,3 +572,11 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 ## Evidence-based Phase 1 completion report
 
 See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current gate-by-gate evidence and exact exit conditions. Phase 1 remains uncertified until the disposable database/runtime/browser suites execute successfully and real sanitized provider billing exports are reconciled. The database-integration CI job explicitly includes `0063_ai_invoice_match_classification.sql` and `0064_ai_organization_pricing_profiles.sql` in addition to stale execution recovery and lease concurrency.
+
+### 2026-11-09 — Atomic AI budget reservation attribution
+
+- [x] Replaced the split reservation-then-attribution write with `reserve_ai_run_budget_with_attribution`. The new security-definer RPC invokes the existing organization-row-locked reservation function and records operation/provider/model metadata in the same transaction.
+- [x] An attribution validation or persistence error rolls back the reservation insert. Budget-denied requests still return a denial without creating a reservation. Browser roles cannot execute the new RPC; `service_role` can.
+- [x] Added `supabase/tests/0075_ai_budget_atomic_attribution.sql` for success, budget denial, rollback, and function grants. Wired it into the local disposable DB runner and CI database integration job; updated mocked AI reservation tests to use the new RPC.
+- [ ] Execute the SQL and Bun regression tests against the disposable local stack. This closes the pre-provider attribution-write race; the separate recovery requirement for provider results whose finalization RPC repeatedly fails remains open.
+
