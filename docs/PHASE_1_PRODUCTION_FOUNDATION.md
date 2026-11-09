@@ -630,3 +630,10 @@ See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current
 - [x] Added a 101-row unit regression proving that the first 100 rows are attempted once and the next sweep reaches the remaining row, plus a SQL regression for the default/attempt timestamp lifecycle.
 - [ ] Run the Bun fairness regression and migration 0076 SQL test on disposable local PostgreSQL/Supabase.
 
+### 2026-11-09 — Stable native invoice import identities
+
+- **Implemented:** OpenAI Cost CSV, OpenAI Costs API JSON, Anthropic Cost API JSON, and AWS Bedrock CUR rows without provider-supplied line IDs now receive deterministic SHA-256 identities derived from normalized billing dimensions and signed micro-USD amount. The identity no longer depends on export row position; identical repeated rows receive deterministic occurrence suffixes.
+- **Why:** provider exports may reorder rows between downloads or after a report refresh. Row-index-based IDs caused the same invoice facts to be imported under new identities, bypassing the database's `(org, provider, invoice_id, line_item_id)` duplicate guard and potentially double-counting actual spend.
+- **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`.
+- **Regression coverage:** reordering OpenAI CSV rows, OpenAI Costs API result rows, Anthropic rows, and AWS CUR rows without a source line ID must preserve the exact set of import identities; duplicate identical OpenAI rows remain distinct but stable.
+- **Verification:** tests are authored; no Bun or database test was executed in this environment. No CI was run and no hosted Supabase was used.
