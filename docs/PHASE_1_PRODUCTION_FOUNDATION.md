@@ -566,3 +566,9 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Expanded `src/__tests__/71-worker-uncertain-lease-recovery.test.ts` to assert that engine interruptions are preserved for reconciliation and are not marked failed by the worker catch block.
 - Commits: `b4d47e6` implementation; `bafcc69` regression coverage. Tests authored, not executed; disposable database crash-recovery verification remains outstanding.
 
+
+
+
+## Evidence-based Phase 1 completion report
+
+See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current gate-by-gate evidence and exact exit conditions. Phase 1 remains uncertified until the disposable database/runtime/browser suites execute successfully and real sanitized provider billing exports are reconciled. The database-integration CI job explicitly includes `0063_ai_invoice_match_classification.sql` and `0064_ai_organization_pricing_profiles.sql` in addition to stale execution recovery and lease concurrency.
