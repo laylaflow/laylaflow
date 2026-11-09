@@ -167,3 +167,24 @@ describe('AI governance usage history', () => {
     expect(ui).toContain('not assigned a fabricated cost')
   })
 })
+
+  
+describe('atomic AI budget reservation attribution', () => {
+  test('reservation and provider/model metadata are written by one transactional RPC', () => {
+    const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0075_atomic_ai_budget_reservation_attribution.sql'), 'utf8')
+    const localRunner = fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8')
+    const ci = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')
+    expect(budget).toContain("rpc('reserve_ai_run_budget_with_attribution'")
+    expect(budget).toContain('p_operation: operation')
+    expect(budget).toContain('p_provider: provider')
+    expect(budget).toContain('p_model: model')
+    expect(budget).not.toContain(".from('ai_budget_reservations')\\n      .update({ operation, provider, model })")
+    expect(migration).toContain('from public.reserve_ai_run_budget(p_org_id, p_run_id, p_requested_tokens)')
+    expect(migration).toContain("raise exception 'invalid AI usage attribution'")
+    expect(migration).toContain('if not found then')
+    expect(migration).toContain('revoke all on function public.reserve_ai_run_budget_with_attribution')
+    expect(localRunner).toContain('supabase/tests/0075_ai_budget_atomic_attribution.sql')
+    expect(ci).toContain('supabase/tests/0075_ai_budget_atomic_attribution.sql')
+  })
+})
