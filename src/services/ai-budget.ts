@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '@/lib/db'
+import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import { estimateAiCostMicrousd, type AiPricingProfile } from './ai-pricing'
 import { normalizeAiModelId } from './ai-models'
