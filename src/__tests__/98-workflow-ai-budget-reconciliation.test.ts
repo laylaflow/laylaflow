@@ -15,14 +15,15 @@ const fakeFrom = (table: string) => {
   const filters: Array<(row: Row) => boolean> = []
   let operation: 'select' | 'update' = 'select'
   let payload: Row = {}
-  let sort: { field: string; ascending: boolean } | null = null
+  let sortField: string | null = null
+  let sortAscending = true
   let maxRows: number | null = null
 
   const run = async (single = false) => {
     let rows = (tables[table] || []).filter(row => matches(row, filters))
-    if (sort) rows = [...rows].sort((a, b) => {
-      const result = String(a[sort!.field] ?? '').localeCompare(String(b[sort!.field] ?? ''))
-      return sort!.ascending ? result : -result
+    if (sortField) rows = [...rows].sort((a, b) => {
+      const result = String(a[sortField!] ?? '').localeCompare(String(b[sortField!] ?? ''))
+      return sortAscending ? result : -result
     })
     if (maxRows !== null) rows = rows.slice(0, maxRows)
     if (operation === 'update') {
@@ -41,7 +42,8 @@ const fakeFrom = (table: string) => {
     },
     lt(field: string, value: string) { filters.push(row => String(row[field] ?? '') < value); return builder },
     order(field: string, options?: { ascending?: boolean }) {
-      sort = { field, ascending: options?.ascending !== false }
+      sortField = field
+      sortAscending = options?.ascending !== false
       return builder
     },
     limit(value: number) { maxRows = value; return builder },
