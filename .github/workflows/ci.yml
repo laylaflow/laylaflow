@@ -82,7 +82,7 @@ jobs:
           version: latest
       - name: Start disposable local Supabase
         run: supabase start
-      - name: Apply all migrations and run invoice, stale-recovery, and concurrent-lease SQL tests
+      - name: Apply all migrations and run Phase 1 accounting, recovery, and concurrency SQL tests
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
