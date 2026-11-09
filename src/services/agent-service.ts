@@ -9,10 +9,11 @@ export interface AgentRunParams {
   context?: Record<string, unknown>
   signal?: AbortSignal
   deadlineAt?: number
+  tokenCeiling?: number
 }
 
 export async function createAgentRun(params: AgentRunParams): Promise<ReActResult> {
-  const { config, systemPrompt, userMessage, tools = [], maxIterations = 10, context, signal, deadlineAt } = params
+  const { config, systemPrompt, userMessage, tools = [], maxIterations = 10, context, signal, deadlineAt, tokenCeiling } = params
 
   // Tool definitions are request-scoped. Never mutate a global registry for a
   // user request: concurrent agent calls must not inherit each other's tools.
@@ -25,5 +26,6 @@ export async function createAgentRun(params: AgentRunParams): Promise<ReActResul
     tools,
     signal,
     deadlineAt,
+    tokenCeiling,
   })
 }

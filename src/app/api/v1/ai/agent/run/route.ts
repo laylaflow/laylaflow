@@ -191,8 +191,13 @@ const handlers = createHandlers({
 
     // Estimate once: the policy cost ceiling and the budget reservation use the same worst case.
     const contextChars = runContext === undefined ? 0 : JSON.stringify(runContext).length
-    const estimatedInputTokens = Math.ceil((effectiveSystemPrompt.length + String(userMessage).length + contextChars) / 3)
-    const requestedBudgetTokens = Math.min(327680, Math.max(1, estimatedInputTokens + maxTokensValue * maxIterationsValue))
+    // The delegation tool is built after routing, so allow for its definition here.
+    const toolChars = (body.delegation === true ? 2_000 : 0) + (serverTools.length === 0 ? 0 : JSON.stringify(serverTools.map(tool => ({ name: tool.name, description: tool.description, parameters: tool.parameters }))).length)
+    const estimatedInputTokens = Math.ceil((effectiveSystemPrompt.length + String(userMessage).length + contextChars + toolChars) / 3)
+    // Every iteration re-sends the prompt, so the reservation covers each iteration's
+    // prompt plus its completion allowance. History growth from tool results is bounded
+    // by the loop's token ceiling, not by this estimate.
+    const requestedBudgetTokens = Math.min(327680, Math.max(1, maxIterationsValue * (estimatedInputTokens + maxTokensValue)))
 
     // Governed model routing. With no organization policy the requested model is
     // used exactly as before and there is never an automatic fallback. If the
@@ -273,6 +278,8 @@ const handlers = createHandlers({
           tools: serverTools,
           maxIterations: maxIterationsValue,
           context: runContext,
+          // The run may not spend more than was reserved for it (plus a small slack for message framing).
+          tokenCeiling: requestedBudgetTokens + 256,
         }),
       })
       const { result, used, usedIndex, attempts } = routed
@@ -321,7 +328,7 @@ const handlers = createHandlers({
       }
       logger.warn({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, toolCount: serverTools.length, attempts: routeError?.attempts.length, error: sanitizeErrorMessage(err instanceof Error ? err.message : 'Unknown error') }, 'AI agent run failed')
       if (budgetRefused) return forbidden(budgetMessage(lastBudget))
-      if (err instanceof Error && (err.message.includes('maximum iterations') || err.message.includes('maximum tool-call limit'))) {
+      if (err instanceof Error && (err.message.includes('maximum iterations') || err.message.includes('maximum tool-call limit') || err.message.includes('maximum token budget'))) {
         return serverError('Agent reached its execution limit')
       }
       return serverError('Agent execution failed')

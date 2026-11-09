@@ -94,7 +94,11 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
   }
   const rpc = (name: string, args: Row) => {
     rpcCalls.push({ name, args })
-    return Promise.resolve(options.rpc?.(name, args) ?? { data: null, error: { message: `unexpected rpc ${name}` } })
+    const handled = options.rpc?.(name, args)
+    if (handled) return Promise.resolve(handled)
+    // Settlement evidence is persisted before the final settlement; acknowledge it unless a test says otherwise.
+    if (name === 'record_ai_run_pending_settlement') return Promise.resolve({ data: true, error: null })
+    return Promise.resolve({ data: null, error: { message: `unexpected rpc ${name}` } })
   }
   return { from, rpc, rpcCalls }
 }

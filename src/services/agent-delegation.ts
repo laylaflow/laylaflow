@@ -116,7 +116,8 @@ export function resolveDelegationLimits(overrides?: Partial<DelegationLimits>): 
 /** Worst-case tokens one child may use, used for the reservation. */
 export function estimateChildTokens(taskChars: number, contextChars: number, limits: DelegationLimits): number {
   const input = Math.ceil((CHILD_SYSTEM_PROMPT.length + taskChars + contextChars) / 3)
-  return Math.max(1, input + limits.childMaxTokens * limits.childMaxIterations)
+  // Each iteration re-sends the prompt and may use a full completion allowance.
+  return Math.max(1, limits.childMaxIterations * (input + limits.childMaxTokens))
 }
 
 const refused = (summary: string, code: string): DelegationOutcome => ({ status: 'refused', summary, code })
@@ -207,6 +208,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
           tools: nestedTool ? [...childTools, nestedTool] : childTools,
           signal: env.signal,
           deadlineAt: Date.now() + limits.childTimeoutMs,
+          tokenCeiling: estimatedTokens + 256,
         })
         settledTokens = result.totalTokens.totalTokens
         settledStatus = 'completed'

@@ -393,6 +393,7 @@ export async function completeText(params: { config: LLMConfig; systemPrompt: st
 export const AGENT_MAX_ITERATIONS_ERROR = 'AGENT_MAX_ITERATIONS'
 export const AGENT_CANCELLED_ERROR = 'AGENT_CANCELLED'
 export const AGENT_DEADLINE_ERROR = 'AGENT_DEADLINE'
+export const AGENT_TOKEN_BUDGET_ERROR = 'AGENT_TOKEN_BUDGET'
 
 function codedError(message: string, code: string): Error {
   const error = new Error(message) as Error & { code: string }
@@ -418,8 +419,14 @@ export async function runReActLoop(params: {
   signal?: AbortSignal
   /** Epoch milliseconds after which no further provider request is started. */
   deadlineAt?: number
+  /**
+   * Most tokens this run may spend in total. Every iteration re-sends the whole
+   * history (including tool results), so without a ceiling a run can spend many
+   * times what was reserved for it. Checked before each provider request.
+   */
+  tokenCeiling?: number
 }): Promise<ReActResult> {
-  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [], signal, deadlineAt } = params
+  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [], signal, deadlineAt, tokenCeiling } = params
   if (userMessage.length > 200_000 || systemPrompt.length > 200_000) throw new Error('Agent prompt exceeds the 200 KB limit')
   const contextJson = context ? JSON.stringify(context) : ''
   if (contextJson.length > 300_000) throw new Error('Agent context exceeds the 300 KB limit')
@@ -435,9 +442,21 @@ export async function runReActLoop(params: {
   let pricingScopeInitialized = false
   let pricingScopeConsistent = true
 
+  const toolsChars = tools.length > 0 ? JSON.stringify(tools.map(tool => ({ name: tool.name, description: tool.description, parameters: tool.parameters }))).length : 0
+  let estimatedSpent = 0
+
   for (let i = 0; i < maxIterations; i++) {
     if (signal?.aborted) throw codedError('Agent run was cancelled', AGENT_CANCELLED_ERROR)
     if (deadlineAt !== undefined && Date.now() >= deadlineAt) throw codedError('Agent run exceeded its time limit', AGENT_DEADLINE_ERROR)
+    if (tokenCeiling !== undefined) {
+      // Conservative on purpose: characters/3 over-counts tokens, and the whole
+      // completion allowance is assumed to be used. When the provider does not
+      // report usage, the running estimate stands in for it.
+      const nextRequest = Math.ceil((JSON.stringify(messages).length + toolsChars) / 3) + (config.maxTokens ?? 2048)
+      const spent = totalTokens.usageReported ? totalTokens.totalTokens : Math.max(totalTokens.totalTokens, estimatedSpent)
+      if (spent + nextRequest > tokenCeiling) throw codedError('Agent reached the maximum token budget for this run', AGENT_TOKEN_BUDGET_ERROR)
+      estimatedSpent += nextRequest
+    }
     let response: LLMResponse
     try {
       response = await callLLM(config, messages, tools)

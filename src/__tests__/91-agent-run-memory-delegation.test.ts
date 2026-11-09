@@ -132,6 +132,16 @@ describe('agent run with memory', () => {
     expect(tables.agent_runs).toHaveLength(0)
   })
 
+  test('the reservation covers every iteration, not just the first prompt', async () => {
+    const { token } = await signIn('member')
+    await run(token, { maxIterations: 1, maxTokens: 100 })
+    const one = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution')!.args.p_requested_tokens)
+    rpcLog.length = 0
+    await run(token, { maxIterations: 4, maxTokens: 100 })
+    const four = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution')!.args.p_requested_tokens)
+    expect(four).toBe(one * 4)
+  })
+
   test('memory text counts toward the budget reservation', async () => {
     const { token } = await signIn('member')
     await run(token)
