@@ -237,3 +237,7 @@ OpenAI Cost CSV/Costs API, Anthropic Cost API and AWS Bedrock CUR records may no
 ### Report freshness metadata is not an invoice fact
 
 Anthropic `data_refreshed_at` is checked by the import API as a report-freshness prerequisite. It is intentionally not persisted as an immutable invoice-line dimension: the same provider line may appear in multiple refreshed snapshots, and a refresh timestamp change must not turn an unchanged charge into a conflicting or duplicate invoice fact. The line's service-period and billing dimensions remain the durable facts.
+
+### Native export time-bucket validation
+
+For OpenAI Cost CSV and Anthropic Cost API imports, an omitted optional time boundary may use the caller-supplied service period (or the next UTC day when an OpenAI start-only daily row is supplied). A supplied but malformed timestamp is never treated as omitted: the whole import is rejected. Valid timestamps must remain within the declared service period. This prevents malformed provider dates from being silently reclassified into a wider invoice period.
