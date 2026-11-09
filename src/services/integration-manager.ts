@@ -255,8 +255,10 @@ export async function executeIntegrationOperation(
   }
 
   if (!aiOperation || !budgetRunId || !expectedScope?.orgId) return execute()
+  let providerResult: Awaited<ReturnType<typeof execute>> | null = null
   try {
     const result = await execute()
+    providerResult = result
     if (result.error) {
       await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, reservedTokens, 'failed')
       return result
@@ -266,10 +268,21 @@ export async function executeIntegrationOperation(
     await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, chargedTokens, 'completed', usage.details)
     return result
   } catch (error) {
-    try { await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, reservedTokens, 'failed') }
-    catch (finalizeError) { logger.error({ orgId: expectedScope.orgId, budgetRunId, finalizeError }, 'Could not preserve AI integration reservation after failure') }
+    // A successful provider response is an irreversible fact even when the
+    // accounting write fails. Keep its output and leave the reservation
+    // pending for the durable reconciliation worker; marking it failed here
+    // could release budget and make a caller repeat a completed request.
+    if (!providerResult || providerResult.error) {
+      try { await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, reservedTokens, 'failed') }
+      catch (finalizeError) { logger.error({ orgId: expectedScope.orgId, budgetRunId, finalizeError }, 'Could not preserve AI integration reservation after failure') }
+    }
     logger.error({ orgId: expectedScope.orgId, budgetRunId, error }, 'Metered AI integration operation failed')
-    return { data: null, error: 'AI provider operation or usage finalization failed; do not retry automatically', code: 'AI_USAGE_FINALIZATION_FAILED', retryable: false }
+    return {
+      data: providerResult && !providerResult.error ? providerResult.data : null,
+      error: 'AI provider operation or usage finalization failed; do not retry automatically',
+      code: 'AI_USAGE_FINALIZATION_FAILED',
+      retryable: false,
+    }
   }
 }
 
