@@ -192,6 +192,9 @@ describe('atomic AI budget reservation attribution', () => {
     expect(pendingMigration).toContain('record_ai_run_pending_settlement')
     expect(pendingMigration).toContain('pending_usage')
     expect(productionVerifier).toContain('supabase/tests/0076_ai_budget_pending_settlement.sql')
+    const executionTimeoutMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0077_execution_timeout_snapshot.sql'), 'utf8')
+    expect(executionTimeoutMigration).toContain('timeout_ms integer not null default 300000')
+    expect(productionVerifier).toContain('supabase/tests/0077_execution_timeout_snapshot.sql')
   })
 })
 
