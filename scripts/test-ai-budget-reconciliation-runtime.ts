@@ -135,9 +135,11 @@ try {
     p_status: 'completed',
     p_actual_tokens: 1,
     p_usage: {
-      inputTokens: null,
-      outputTokens: null,
-      embeddingTokens: null,
+      // These counters are present but explicitly unreported. They must
+      // not become partial billed usage or lower the retained reservation.
+      inputTokens: 8,
+      outputTokens: 4,
+      embeddingTokens: 2,
       cacheReadInputTokens: null,
       cacheWrite5mInputTokens: null,
       cacheWrite1hInputTokens: null,
