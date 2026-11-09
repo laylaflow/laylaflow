@@ -8,7 +8,7 @@ import crypto from 'node:crypto'
 import { startExecution } from './execution-engine'
 import { nextCronOccurrence } from './cron'
 import { executionQueueFor, SUBWORKFLOW_QUEUE_NAMES } from './execution-queue-routing'
-import { reconcilePendingWorkflowAiBudgets } from './ai-budget'
+import { reconcilePendingAiBudgetSettlements } from './ai-budget'
 
 const QUEUE_NAME = 'executions'
 const DEFAULT_CONCURRENCY = Math.min(50, Math.max(1, Number.parseInt(process.env.EXECUTION_WORKER_CONCURRENCY || '5', 10) || 5))
@@ -401,7 +401,7 @@ async function runAiBudgetReconciliationSweep(): Promise<void> {
   if (aiBudgetReconciliationInFlight) return
   aiBudgetReconciliationInFlight = true
   try {
-    const summary = await reconcilePendingWorkflowAiBudgets()
+    const summary = await reconcilePendingAiBudgetSettlements()
     if (summary.reconciled > 0 || summary.failed > 0 || summary.awaitingCheckpoint > 0) {
       logger.info(summary, 'Workflow AI budget reconciliation sweep finished')
     }
