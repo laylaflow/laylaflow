@@ -233,3 +233,7 @@ Pricing scope can now be configured without trusting browser-supplied dimensions
 ## Deterministic identity for aggregate native exports
 
 OpenAI Cost CSV/Costs API, Anthropic Cost API and AWS Bedrock CUR records may not expose a stable line-item identifier. Their fallback `line_item_id` is now a SHA-256 fingerprint of canonical normalized billing dimensions and the signed micro-USD amount, with a deterministic occurrence suffix for identical duplicate rows. It deliberately excludes the row's position in the downloaded file. A provider reordering rows or adding an unrelated line therefore does not turn previously imported facts into new invoice identities. Rows with a native stable line ID continue to use that provider ID. This improves duplicate-import idempotency; it does not create request IDs or make aggregate charges request-matchable.
+
+### Report freshness metadata is not an invoice fact
+
+Anthropic `data_refreshed_at` is checked by the import API as a report-freshness prerequisite. It is intentionally not persisted as an immutable invoice-line dimension: the same provider line may appear in multiple refreshed snapshots, and a refresh timestamp change must not turn an unchanged charge into a conflicting or duplicate invoice fact. The line's service-period and billing dimensions remain the durable facts.
