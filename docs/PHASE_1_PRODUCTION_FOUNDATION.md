@@ -637,3 +637,10 @@ See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current
 - **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`.
 - **Regression coverage:** reordering OpenAI CSV rows, OpenAI Costs API result rows, Anthropic rows, and AWS CUR rows without a source line ID must preserve the exact set of import identities; duplicate identical OpenAI rows remain distinct but stable.
 - **Verification:** tests are authored; no Bun or database test was executed in this environment. No CI was run and no hosted Supabase was used.
+
+### 2026-11-09 — Exclude volatile Anthropic report metadata from invoice identity
+
+- **Implemented:** Anthropic `data_refreshed_at` remains a freshness-validation input but is no longer stored as an immutable invoice billing dimension. Re-fetching an unchanged report at a later refresh timestamp therefore does not change the normalized billing facts or create an invoice identity conflict.
+- **Regression coverage:** the native mapper identity test imports the same Anthropic facts with different refresh timestamps and reordered rows; line IDs remain stable and refresh metadata is absent from persisted dimensions.
+- **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`.
+- **Verification:** authored, not executed. No CI or hosted database was used.
