@@ -745,3 +745,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added regression source contract coverage for endpoint recognition and reserve-before-fetch ordering.
 - **Changed files:** `src/services/node-executor-registry.ts`, `src/__tests__/45-ai-cost-accounting.test.ts`.
 - **Verification:** authored but not executed; no CI, hosted Supabase, or real provider call used.
+
+
+### Phase 1 continuation — Gemini usage-dimension reconciliation (2026-11-09)
+
+Gemini custom-connector accounting now includes thinking tokens in output usage and cached-content tokens in cache-read usage. When Gemini supplies total token count, it must reconcile exactly to prompt + candidate + thinking tokens; malformed or inconsistent counters leave usage incomplete and preserve the conservative reservation. Regression assertions were added; tests have not been executed.
