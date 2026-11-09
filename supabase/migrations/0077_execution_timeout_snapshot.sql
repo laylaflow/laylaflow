@@ -12,7 +12,7 @@ begin
   ) then
     alter table public.executions
       add constraint executions_timeout_ms_check
-      check (timeout_ms between 1000 and 900000);
+      check (timeout_ms between 1000 and 300000);
   end if;
 end $$;
 
