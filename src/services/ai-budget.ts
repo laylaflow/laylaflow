@@ -63,28 +63,27 @@ function safeAttribution(value: string | undefined, maxLength: number): string |
 }
 
 export async function reserveAiRunBudget(orgId: string, runId: string, requestedTokens: number, attribution: AiBudgetAttribution = { operation: 'ai_operation' }): Promise<AiBudgetReservationResult> {
-  const { data, error } = await supabaseAdmin.rpc('reserve_ai_run_budget', {
-    p_org_id: orgId, p_run_id: runId, p_requested_tokens: requestedTokens,
+  const operation = safeAttribution(attribution.operation, 80) || 'ai_operation'
+  const provider = safeAttribution(attribution.provider, 80)
+  const normalizedModel = attribution.provider ? normalizeAiModelId(attribution.provider, attribution.model) : attribution.model
+  const model = safeAttribution(normalizedModel, 120)
+  // Reservation and its attribution must commit together. A second write can
+  // fail after the budget was charged, leaving an orphan reservation even
+  // though no provider call was made.
+  const { data, error } = await supabaseAdmin.rpc('reserve_ai_run_budget_with_attribution', {
+    p_org_id: orgId,
+    p_run_id: runId,
+    p_requested_tokens: requestedTokens,
+    p_operation: operation,
+    p_provider: provider,
+    p_model: model,
   })
   if (error) {
-    logger.error({ orgId, runId, error }, 'AI budget reservation failed')
+    logger.error({ orgId, runId, error }, 'AI budget reservation and attribution failed')
     throw new Error('AI usage budget is unavailable; the run was blocked')
   }
   const row = Array.isArray(data) ? data[0] : data
   if (!row || typeof row.allowed !== 'boolean') throw new Error('AI usage budget returned an invalid result')
-  if (row.allowed) {
-    const operation = safeAttribution(attribution.operation, 80) || 'ai_operation'
-    const provider = safeAttribution(attribution.provider, 80)
-    const normalizedModel = attribution.provider ? normalizeAiModelId(attribution.provider, attribution.model) : attribution.model
-    const model = safeAttribution(normalizedModel, 120)
-    const { data: updated, error: attributionError } = await supabaseAdmin.from('ai_budget_reservations')
-      .update({ operation, provider, model })
-      .eq('org_id', orgId).eq('run_id', runId).select('run_id').maybeSingle()
-    if (attributionError || !updated) {
-      logger.error({ orgId, runId, error: attributionError }, 'AI usage attribution failed')
-      throw new Error('AI usage attribution is unavailable; the run was blocked')
-    }
-  }
   return {
     allowed: row.allowed,
     daily_limit: Number(row.daily_limit),
