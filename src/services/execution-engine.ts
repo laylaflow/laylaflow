@@ -1,3 +1,4 @@
+import { gateAiModel } from './ai-model-gate'
 import crypto from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { get as getNodeExecutor } from './node-executor-registry'
@@ -991,6 +992,11 @@ export async function runWorkflowExecution(
     let aiBudgetReserved = false
     if (aiReservationTokens > 0) {
       try {
+        // Org model policy (allowlist / cost ceiling), fail closed, checked before any budget is reserved.
+        const gate = await gateAiModel({ orgId: executionOrgId, provider: aiReservationProvider || 'openai', model: aiReservationModel, estimatedInputTokens: 0, maxOutputTokens: aiReservationTokens })
+        if (!gate.ok) {
+          result = { output: {}, error: { message: gate.message, code: gate.code, retryable: false }, durationMs: 0 }
+        } else {
         const reservation = await reserveAiRunBudget(executionOrgId, aiReservationId, aiReservationTokens, { operation: `workflow_node:${aiReservationType}`, provider: aiReservationProvider || 'unknown_provider', model: aiReservationModel })
         if (!reservation.allowed) {
           result = { output: {}, error: { message: `Organization daily AI token budget exceeded (${reservation.used_tokens}/${reservation.daily_limit} tokens used or reserved).`, code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
@@ -999,6 +1005,7 @@ export async function runWorkflowExecution(
           result = node.type === 'sub_workflow'
             ? await executeSubWorkflow(resolvedNode, context, executionId, projectId, executionCreatedById, executionOrgId, effectiveTimeoutMs, executionAbortController.signal)
             : await executeNodeWithSafeRetries(resolvedNode, context, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, [...new Set(edges.filter(edge => edge.target === nodeId).map(edge => edge.source))])
+        }
         }
       } catch (error) {
         result = { output: {}, error: { message: error instanceof Error ? error.message : 'AI usage budget could not be reserved', code: 'AI_BUDGET_UNAVAILABLE', retryable: false }, durationMs: 0 }

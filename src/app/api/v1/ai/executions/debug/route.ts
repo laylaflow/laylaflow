@@ -1,3 +1,5 @@
+import { gateAiModel } from '@/services/ai-model-gate'
+import { NextResponse } from 'next/server'
 import { createHandlers, badRequest, forbidden, ok, rateLimited, serverError, serviceUnavailable, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { redactSensitive, sanitizeErrorMessage } from '@/lib/redaction'
@@ -108,6 +110,9 @@ export const { POST } = createHandlers({
     const reservedBudgetTokens = Math.min(327680, Math.ceil(serialized.length / 3) + 1800)
     let budgetFinalized = false
     try {
+      // Org model policy (allowlist / cost ceiling), fail closed, before any budget is reserved.
+      const modelGate = await gateAiModel({ orgId: ctx.orgId, provider: config.provider, model: config.model, estimatedInputTokens: 0, maxOutputTokens: reservedBudgetTokens })
+      if (!modelGate.ok) return NextResponse.json({ success: false, error: modelGate.message, code: modelGate.code }, { status: modelGate.status })
       const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'execution_diagnosis', provider: config.provider, model: config.model })
       if (!reservation.allowed) return forbidden(`Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       const completion = await completeText({

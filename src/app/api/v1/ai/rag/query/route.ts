@@ -1,3 +1,5 @@
+import { gateAiModel } from '@/services/ai-model-gate'
+import { NextResponse } from 'next/server'
 import { createHandlers, ok, badRequest, forbidden, serverError, getOrgProjectIds, AuthContext, rateLimited, serviceUnavailable } from '@/lib/api-handler'
 import { buildServerAiConfig, runRAGPipeline } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
@@ -75,6 +77,9 @@ const handlers = createHandlers({
       // RAG includes up to 32,000 characters of retrieved context in addition to the request prompt.
       const estimatedInputTokens = Math.ceil((String(query).length + (typeof systemPrompt === 'string' ? systemPrompt.length : 0) + 32_000) / 3)
       reservedBudgetTokens = Math.min(327680, Math.max(14_000, estimatedInputTokens + 2048))
+      // Org model policy (allowlist / cost ceiling), fail closed, before any budget is reserved.
+      const modelGate = await gateAiModel({ orgId: ctx.orgId, provider: config.provider, model: config.model, estimatedInputTokens: 0, maxOutputTokens: reservedBudgetTokens })
+      if (!modelGate.ok) return NextResponse.json({ success: false, error: modelGate.message, code: modelGate.code }, { status: modelGate.status })
       const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'rag_query', provider: providerValue, model: config.model })
       if (!reservation.allowed) return forbidden(`Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       const result = await runRAGPipeline({
