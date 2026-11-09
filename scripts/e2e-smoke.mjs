@@ -1791,6 +1791,19 @@ try {
 
   await verifyLocalAiBudgetRuntime(primary, project.id, workflowId, executionId, createActiveWorkflow)
 
+  const budgetReconciliationTest = spawn('bun', ['run', 'scripts/test-ai-budget-reconciliation-runtime.ts'], {
+    cwd: process.cwd(),
+    env: { ...process.env, E2E_TEST_ORG_ID: localOrgId, E2E_TEST_EXECUTION_ID: executionId },
+    stdio: 'inherit',
+  })
+  await new Promise((resolve, reject) => {
+    budgetReconciliationTest.once('error', reject)
+    budgetReconciliationTest.once('exit', code => {
+      if (code === 0) resolve()
+      else reject(new Error(`Workflow AI budget reconciliation runtime test exited with ${code}`))
+    })
+  })
+
   const primaryOffice = await request('/api/v1/virtual-office')
   const secondaryOffice = await request('/api/v1/virtual-office', { token: secondUser.token })
   const primaryOfficeData = primaryOffice?.data
