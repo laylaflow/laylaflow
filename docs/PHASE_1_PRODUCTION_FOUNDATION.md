@@ -607,3 +607,11 @@ See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current
 - [x] Expanded the retry-policy unit tests for completed AI/MCP/connector operations, HTTP mutations and unknown worker/provider outcomes.
 - [ ] Run the branch/replay/retry/side-effect E2E scenarios and the complete Bun suite against the disposable runtime.
 
+### Additional Phase 1 hardening — 2026-11-09
+
+- Pending usage evidence is now persisted before the reservation attribution read. A transient attribution-read failure can no longer prevent the provider usage snapshot from being saved.
+- The database RPC now rejects any non-allowlisted field, payloads above 32 KiB, malformed/non-integer token counters, malformed pricing dimensions, and provider request IDs outside 1–200 characters / 100 entries. Prompts, outputs, arguments and credentials are not accepted by the pending snapshot RPC.
+- For failed calls or any completed call whose provider usage was not explicitly reported, the database derives the pending token amount from the reservation row itself. A smaller caller-supplied number cannot release budget.
+- Added failure-injection coverage for attribution-read failure after snapshot persistence, and SQL cases for prompt-field rejection, overlong request-ID rejection and full-reservation retention when usage is unreported.
+- Verification status is unchanged: tests are authored and wired but have not been executed in this environment.
+
