@@ -114,6 +114,53 @@ try {
     .eq('run_id', directRunId)
   if (ageSnapshotError) throw ageSnapshotError
 
+  // Missing provider usage must retain the complete reservation even if a
+  // caller supplies a zero or partial token total.
+  const directUnknownRunId = `phase1-direct-ai-unreported-${suffix}`
+  const { error: directUnknownReservationError } = await supabaseAdmin.from('ai_budget_reservations').insert({
+    run_id: directUnknownRunId,
+    org_id: orgId,
+    reserved_tokens: 250,
+    status: 'reserved',
+    operation: 'ai_operation',
+    provider: 'local',
+    model: 'phase1-instrumented-model',
+    created_at: createdAt,
+  })
+  if (directUnknownReservationError) throw directUnknownReservationError
+  insertedRunIds.push(directUnknownRunId)
+  const { data: directUnknownSnapshotSaved, error: directUnknownSnapshotError } = await supabaseAdmin.rpc('record_ai_run_pending_settlement', {
+    p_org_id: orgId,
+    p_run_id: directUnknownRunId,
+    p_status: 'completed',
+    p_actual_tokens: 1,
+    p_usage: {
+      inputTokens: null,
+      outputTokens: null,
+      embeddingTokens: null,
+      cacheReadInputTokens: null,
+      cacheWrite5mInputTokens: null,
+      cacheWrite1hInputTokens: null,
+      cacheWrite30mInputTokens: null,
+      cacheWrite12hInputTokens: null,
+      embeddingModel: null,
+      usageReported: false,
+      providerRequestIds: [],
+      pricingRegion: null,
+      pricingTier: null,
+      pricingRateType: null,
+      allowServerPricingScopeFallback: true,
+    },
+  })
+  if (directUnknownSnapshotError || directUnknownSnapshotSaved !== true) {
+    throw new Error('Could not persist the direct AI missing-usage settlement snapshot')
+  }
+  const { error: ageUnknownSnapshotError } = await supabaseAdmin.from('ai_budget_reservations')
+    .update({ pending_settlement_at: createdAt })
+    .eq('org_id', orgId)
+    .eq('run_id', directUnknownRunId)
+  if (ageUnknownSnapshotError) throw ageUnknownSnapshotError
+
   const summary = await reconcilePendingAiBudgetSettlements({ orgId, graceMs: 30_000, limit: 100 })
   const { data: settled, error: settledReadError } = await supabaseAdmin.from('ai_budget_reservations')
     .select('status,actual_tokens,input_tokens,output_tokens,provider_request_ids,cost_status')
@@ -136,6 +183,19 @@ try {
     || !Array.isArray(directSettled.provider_request_ids)
     || !directSettled.provider_request_ids.includes(directRequestId)) {
     throw new Error('Direct AI reservation was not reconciled from its sanitized pending-settlement snapshot')
+  }
+  const { data: directUnknownSettled, error: directUnknownSettledError } = await supabaseAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,reserved_tokens,input_tokens,output_tokens,cost_status,estimated_cost_microusd')
+    .eq('org_id', orgId).eq('run_id', directUnknownRunId).maybeSingle()
+  if (directUnknownSettledError || !directUnknownSettled
+    || directUnknownSettled.status !== 'completed'
+    || Number(directUnknownSettled.actual_tokens) !== 250
+    || Number(directUnknownSettled.reserved_tokens) !== 250
+    || directUnknownSettled.input_tokens !== null
+    || directUnknownSettled.output_tokens !== null
+    || directUnknownSettled.cost_status !== 'usage_incomplete'
+    || directUnknownSettled.estimated_cost_microusd !== null) {
+    throw new Error('Direct AI missing usage incorrectly released the reservation or received a fabricated cost')
   }
 
   const { error: unknownNodeError } = await supabaseAdmin.from(TABLES.node_executions).insert({
