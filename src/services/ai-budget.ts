@@ -389,3 +389,103 @@ export async function finalizeAiRunBudget(
     throw new Error('Could not finalize AI usage and cost accounting')
   }
 }
+
+export interface WorkflowAiBudgetReconciliationSummary {
+  scanned: number
+  reconciled: number
+  awaitingCheckpoint: number
+  invalidIdentity: number
+  failed: number
+}
+
+/**
+ * Retry settlement only when a workflow AI node has a durable success
+ * checkpoint. Missing, running, skipped, or errored checkpoints remain
+ * reserved because the provider may have accepted and billed the request.
+ */
+export async function reconcilePendingWorkflowAiBudgets(options: {
+  limit?: number
+  graceMs?: number
+  orgId?: string
+} = {}): Promise<WorkflowAiBudgetReconciliationSummary> {
+  const limit = Math.max(1, Math.min(500, Math.trunc(options.limit ?? 100)))
+  const graceMs = Math.max(30_000, Math.min(24 * 60 * 60_000, Math.trunc(options.graceMs ?? 60_000)))
+  const olderThan = new Date(Date.now() - graceMs).toISOString()
+  const summary: WorkflowAiBudgetReconciliationSummary = {
+    scanned: 0,
+    reconciled: 0,
+    awaitingCheckpoint: 0,
+    invalidIdentity: 0,
+    failed: 0,
+  }
+
+  let reservationQuery = supabaseAdmin
+    .from('ai_budget_reservations')
+    .select('run_id,org_id,reserved_tokens,created_at,operation')
+    .eq('status', 'reserved')
+    .like('operation', 'workflow_node:%')
+    .lt('created_at', olderThan)
+  if (options.orgId) reservationQuery = reservationQuery.eq('org_id', options.orgId)
+  const { data: reservations, error: reservationScanError } = await reservationQuery
+    .order('created_at', { ascending: true })
+    .limit(limit)
+
+  if (reservationScanError) {
+    logger.error({ error: reservationScanError }, 'Pending workflow AI budget reconciliation scan failed')
+    throw new Error('Pending AI budget reconciliation is temporarily unavailable')
+  }
+
+  for (const reservation of reservations || []) {
+    summary.scanned += 1
+    const runId = typeof reservation.run_id === 'string' ? reservation.run_id : ''
+    const separator = runId.indexOf(':')
+    const executionId = separator > 0 ? runId.slice(0, separator) : ''
+    const nodeExecutionId = separator > 0 ? runId.slice(separator + 1) : ''
+    const reservedTokens = Number(reservation.reserved_tokens)
+    if (!executionId.startsWith('exec-') || !nodeExecutionId.startsWith('ne-')
+      || !Number.isSafeInteger(reservedTokens) || reservedTokens < 1) {
+      summary.invalidIdentity += 1
+      logger.warn({ runId, orgId: reservation.org_id }, 'Skipping workflow AI reservation with an invalid reconciliation identity')
+      continue
+    }
+
+    const { data: checkpoint, error: checkpointError } = await supabaseAdmin
+      .from(TABLES.node_executions)
+      .select('id,status,output')
+      .eq('id', nodeExecutionId)
+      .eq('execution_id', executionId)
+      .maybeSingle()
+
+    if (checkpointError) {
+      summary.failed += 1
+      logger.warn({ runId, executionId, nodeExecutionId, error: checkpointError }, 'Could not read workflow AI success checkpoint for budget reconciliation')
+      continue
+    }
+    if (!checkpoint || checkpoint.status !== 'success') {
+      summary.awaitingCheckpoint += 1
+      continue
+    }
+
+    const output = checkpoint.output && typeof checkpoint.output === 'object' && !Array.isArray(checkpoint.output)
+      ? checkpoint.output as Record<string, unknown>
+      : {}
+    try {
+      const actualTokens = reportedWorkflowAiUsageTokens(output, reservedTokens)
+      await finalizeAiRunBudget(
+        String(reservation.org_id),
+        runId,
+        actualTokens,
+        'completed',
+        extractAiUsageDetails(output),
+      )
+      summary.reconciled += 1
+      logger.info({ runId, orgId: reservation.org_id, actualTokens }, 'Reconciled workflow AI budget from durable success checkpoint')
+    } catch (error) {
+      summary.failed += 1
+      logger.error({ runId, orgId: reservation.org_id, error }, 'Workflow AI budget settlement retry failed; reservation remains retained')
+    }
+  }
+
+  return summary
+}
+
