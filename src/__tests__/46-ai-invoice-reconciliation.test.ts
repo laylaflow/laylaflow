@@ -252,11 +252,11 @@ describe('provider invoice reconciliation', () => {
     const awsHeader = [
       'lineItem/LineItemType','lineItem/UnblendedCost','lineItem/CurrencyCode','lineItem/ProductCode',
       'bill/BillingPeriodStartDate','bill/BillingPeriodEndDate','lineItem/UsageStartDate','lineItem/UsageEndDate',
-      'lineItem/UsageType','product/region',
+      'lineItem/UsageType','product/region','lineItem/LineItemDescription',
     ].join(',')
     const awsRows = [
-      ['Usage','0.0000200000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','InputTokens','us-east-1'],
-      ['Usage','0.0000300000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','OutputTokens','us-east-1'],
+      ['Usage','0.0000200000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','InputTokens','us-east-1','Input token usage'],
+      ['Usage','0.0000300000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','OutputTokens','us-east-1','Output token usage'],
     ]
     const awsFirst = mapAwsBedrockCostUsageReportCsv([awsHeader, ...awsRows.map(row => row.join(','))].join('\n'), 'aws-stable-id', '2026-10-01', '2026-11-01')
     const awsReordered = mapAwsBedrockCostUsageReportCsv([awsHeader, ...[...awsRows].reverse().map(row => row.join(','))].join('\n'), 'aws-stable-id', '2026-10-01', '2026-11-01')
