@@ -77,3 +77,7 @@ Since the initial report, three more implementation areas have been added:
 
 The relevant SQL regressions are included in the local disposable database runner and CI database integration job. Unit and runtime tests are authored and wired but have **not** been run here. The timeout is a node-runner timeout setting, not a graph-wide wall-clock deadline. The Phase 1 certification decision remains **NOT COMPLETE** until disposable database/runtime/browser/quality suites pass and real sanitized provider billing exports and trusted pricing schedules are reconciled (or an unvalidated provider/account is explicitly excluded from the billing claim).
 
+### Additional accounting safety correction — 2026-11-09
+
+Migration 0076 was hardened at the database boundary. The shared finalizer now stores a bounded, allowlisted usage snapshot before reading provider/model attribution. The SQL function rejects arbitrary fields (including prompts), oversized payloads, malformed token counters, and invalid provider request IDs. Failed or usage-unreported calls derive pending token usage from the reservation row, so an incomplete caller value cannot release budget. Failure-injection and SQL regression cases were added. These tests remain unexecuted; the Phase 1 certification decision is unchanged.
+
