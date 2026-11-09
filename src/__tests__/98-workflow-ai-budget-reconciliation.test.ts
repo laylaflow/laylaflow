@@ -385,6 +385,25 @@ describe('pending workflow AI budget reconciliation', () => {
     })
   })
 
+  test('advances through legacy reservation batches instead of starving rows after the first batch', async () => {
+    for (let index = 0; index < 101; index += 1) {
+      tables.ai_budget_reservations.push(reservation(
+        `exec-fair-${String(index).padStart(3, '0')}:ne-fair-${String(index).padStart(3, '0')}`,
+        { created_at: new Date(Date.now() - 10 * 60_000).toISOString() },
+      ))
+    }
+
+    const first = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000, limit: 100 })
+    expect(first).toMatchObject({ scanned: 100, awaitingCheckpoint: 100 })
+    const uncheckedAfterFirstPass = tables.ai_budget_reservations.filter(row => row.reconciliation_checked_at == null)
+    expect(uncheckedAfterFirstPass).toHaveLength(1)
+
+    const second = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000, limit: 100 })
+    expect(second).toMatchObject({ scanned: 1, awaitingCheckpoint: 1 })
+    expect(tables.ai_budget_reservations.every(row => row.reconciliation_checked_at != null)).toBe(true)
+    expect(tables.ai_budget_reservations.every(row => row.status === 'reserved')).toBe(true)
+  })
+
   test('keeps reservation intact when ledger finalization is still unavailable', async () => {
     failFinalization = true
     tables.ai_budget_reservations.push(reservation('exec-retry:ne-retry'))
