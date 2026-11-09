@@ -35,6 +35,7 @@ import { BlastRadiusOverlay } from './blast-radius-overlay'
 import { BlastRadiusToolbar } from './blast-radius-toolbar'
 import { SketchLauncher } from './sketch-launcher'
 import { CoEditingOverlay } from './co-editing-overlay'
+import { TypedEdgesOverlay } from './typed-edges-overlay'
 import { NODE_CATEGORIES } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -884,6 +885,7 @@ function CanvasArea() {
       <BlastRadiusOverlay />
       <SketchLauncher />
       <CoEditingOverlay />
+      <TypedEdgesOverlay />
       <ReactFlow
         nodes={nodes}
         edges={edges}
