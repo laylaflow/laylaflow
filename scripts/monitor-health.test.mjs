@@ -282,6 +282,42 @@ test('redacts credentials embedded in health diagnostic strings', async () => {
   assert.match(alertBody.details.provider.error, /REDACTED/)
 })
 
+test('redacts database URL credentials, signed query parameters, JWTs and cloud access keys', async () => {
+  let alertBody
+  await runHealthMonitor({
+    healthUrl, alertUrl,
+    fetchImpl: async (url, options) => {
+      if (url === healthUrl) return response(200, {
+        status: 'degraded',
+        checks: {
+          database: {
+            status: 'down',
+            error: 'postgres://flowpilot:db-password@db.internal:5432/app?ssl=true',
+          },
+          webhook: {
+            status: 'down',
+            error: 'https://hooks.example/path?token=hook-secret&signature=signed-value',
+          },
+          auth: {
+            status: 'down',
+            error: 'jwt=eyJabcdefghijk.abcdefghijk.abcdefghijk AKIA1234567890ABCDEF',
+          },
+        },
+      })
+      alertBody = JSON.parse(options.body)
+      return response(202, {})
+    },
+    logger: { log: () => {}, error: () => {} },
+  })
+  const payload = JSON.stringify(alertBody)
+  for (const secret of ['db-password', 'flowpilot:', 'hook-secret', 'signed-value', 'eyJabcdefghijk', 'AKIA1234567890ABCDEF']) {
+    assert.equal(payload.includes(secret), false, `alert leaked ${secret}`)
+  }
+  assert.match(alertBody.details.database.error, /REDACTED/)
+  assert.match(alertBody.details.webhook.error, /REDACTED/)
+  assert.match(alertBody.details.auth.error, /REDACTED/)
+})
+
 test('rejects unsafe timeout values', async () => {
   await assert.rejects(runHealthMonitor({ healthUrl, alertUrl, timeoutMs: 0 }), /between 1000 and 60000/)
   await assert.rejects(runHealthMonitor({ healthUrl, alertUrl, timeoutMs: 1000.5 }), /between 1000 and 60000/)
