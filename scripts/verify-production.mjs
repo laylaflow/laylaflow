@@ -700,6 +700,7 @@ for (const required of [
 if (!fs.existsSync(path.join(root, 'supabase/tests/0075_ai_budget_atomic_attribution.sql'))) throw new Error('Atomic AI budget reservation SQL regression is missing')
 const pendingSettlementMigration = read('supabase/migrations/0076_ai_budget_pending_settlement.sql')
 for (const required of ['pending_status', 'pending_actual_tokens', 'pending_usage', 'record_ai_run_pending_settlement', 'grant execute on function public.record_ai_run_pending_settlement']) if (!pendingSettlementMigration.includes(required)) throw new Error(`AI pending settlement migration is missing ${required}`)
+if (!pendingSettlementMigration.includes('pending AI usage contains a non-allowlisted field') || !pendingSettlementMigration.includes('pending AI usage snapshot exceeds 32 KiB')) throw new Error('Pending AI settlement metadata must be allowlisted and bounded')
 if (!fs.existsSync(path.join(root, 'supabase/tests/0076_ai_budget_pending_settlement.sql'))) throw new Error('AI pending settlement SQL regression is missing')
 const executionTimeoutMigration = read('supabase/migrations/0077_execution_timeout_snapshot.sql')
 if (!executionTimeoutMigration.includes('timeout_ms integer not null default 300000') || !executionTimeoutMigration.includes('check (timeout_ms between 1000 and 300000)')) throw new Error('Execution timeout must be persisted with strict bounds')
