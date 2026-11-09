@@ -8,9 +8,9 @@ const root = process.cwd()
 describe('bounded workflow execution timeout API', () => {
   test('accepts the supported timeout bounds and rejects values outside them', () => {
     expect(ExecuteWorkflowSchema.safeParse({ timeoutMs: 1000 }).success).toBe(true)
-    expect(ExecuteWorkflowSchema.safeParse({ timeoutMs: 900000 }).success).toBe(true)
+    expect(ExecuteWorkflowSchema.safeParse({ timeoutMs: 300000 }).success).toBe(true)
     expect(ExecuteWorkflowSchema.safeParse({ timeoutMs: 999 }).success).toBe(false)
-    expect(ExecuteWorkflowSchema.safeParse({ timeoutMs: 900001 }).success).toBe(false)
+    expect(ExecuteWorkflowSchema.safeParse({ timeoutMs: 300001 }).success).toBe(false)
     expect(ExecuteWorkflowSchema.safeParse({ timeoutMs: 1500.5 }).success).toBe(false)
   })
 
