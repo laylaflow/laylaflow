@@ -1901,8 +1901,77 @@ try {
     if (cancelledParent?.data?.status !== 'cancelled' || cancelledChild?.data?.status !== 'cancelled') {
       throw new Error(`Parent cancellation did not reach the nested child (parent=${cancelledParent?.data?.status}, child=${cancelledChild?.data?.status})`)
     }
-  
-  
+
+    // Also cancel the child directly while its parent is waiting. Repeating
+    // the child cancellation must remain safe, and the parent must observe
+    // the child's terminal cancellation rather than wait forever or succeed.
+    const directlyCancelledChildWorkflow = await createActiveWorkflow(`E2E Directly Cancelled Child ${Date.now()}`, {
+      nodes: [
+        { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+        { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 30 } },
+      ],
+      edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
+      variables: [],
+    })
+    const waitingParentWorkflow = await createActiveWorkflow(
+      `E2E Parent Waiting On Directly Cancelled Child ${Date.now()}`,
+      callsChild(directlyCancelledChildWorkflow),
+    )
+    const waitingParentStart = await request(`/api/v1/workflows/${waitingParentWorkflow}/execute`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': `phase1-direct-child-cancel-${Date.now()}` },
+      body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+    })
+    const waitingParentExecutionId = waitingParentStart?.data?.executionId
+    if (!waitingParentExecutionId) throw new Error('Direct child-cancellation parent did not return an execution id')
+
+    let directlyCancelledChildId = null
+    for (let i = 0; i < 40 && !directlyCancelledChildId; i += 1) {
+      const { data: childRecord, error: childLookupError } = await localAdmin
+        .from('executions')
+        .select('id,status')
+        .eq('project_id', project.id)
+        .contains('trigger_data', { parentExecutionId: waitingParentExecutionId, parentNodeId: 'child' })
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (childLookupError) throw new Error(`Could not inspect directly cancellable child: ${childLookupError.message}`)
+      if (childRecord?.id && ['pending', 'running'].includes(String(childRecord.status))) {
+        directlyCancelledChildId = String(childRecord.id)
+      } else {
+        await new Promise(resolve => setTimeout(resolve, 250))
+      }
+    }
+    if (!directlyCancelledChildId) throw new Error('Direct child-cancellation test did not observe its pending/running child')
+    await request(`/api/v1/executions/${directlyCancelledChildId}/cancel`, { method: 'POST', body: JSON.stringify({}) })
+    await request(`/api/v1/executions/${directlyCancelledChildId}/cancel`, { method: 'POST', body: JSON.stringify({}) })
+
+    let directlyCancelledParentStatus = null
+    for (let i = 0; i < 40; i += 1) {
+      const [parentDetail, childDetail] = await Promise.all([
+        request(`/api/v1/executions/${waitingParentExecutionId}`),
+        request(`/api/v1/executions/${directlyCancelledChildId}`),
+      ])
+      directlyCancelledParentStatus = parentDetail?.data?.status
+      if (directlyCancelledParentStatus === 'failed' && childDetail?.data?.status === 'cancelled') break
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+    const [directlyCancelledParent, directlyCancelledChild] = await Promise.all([
+      request(`/api/v1/executions/${waitingParentExecutionId}`),
+      request(`/api/v1/executions/${directlyCancelledChildId}`),
+    ])
+    const directCancellationLogs = await request(`/api/v1/executions/${waitingParentExecutionId}/logs?limit=200`)
+    const directCancellationNode = (directCancellationLogs?.data || []).find(row => row.node_type === 'sub_workflow')
+    const directCancellationOutput = directCancellationNode?.output && typeof directCancellationNode.output === 'object'
+      ? directCancellationNode.output
+      : {}
+    if (directlyCancelledParent?.data?.status !== 'failed'
+      || directlyCancelledChild?.data?.status !== 'cancelled'
+      || directCancellationNode?.status !== 'error'
+      || directCancellationOutput.childExecutionId !== directlyCancelledChildId
+      || directCancellationOutput.status !== 'cancelled') {
+      throw new Error(`Direct child cancellation did not propagate to the waiting parent (parent=${directlyCancelledParent?.data?.status}, child=${directlyCancelledChild?.data?.status}, node=${directCancellationNode?.status})`)
+    }
   }
 
   const overflowLeaf = await createActiveWorkflow(`E2E Nested Overflow Leaf ${Date.now()}`, triggerOnly())
