@@ -185,5 +185,8 @@ describe('atomic AI budget reservation attribution', () => {
     expect(migration).toContain('revoke all on function public.reserve_ai_run_budget_with_attribution')
     expect(localRunner).toContain('supabase/tests/0075_ai_budget_atomic_attribution.sql')
     expect(ci).toContain('supabase/tests/0075_ai_budget_atomic_attribution.sql')
+    const productionVerifier = fs.readFileSync(path.join(root, 'scripts/verify-production.mjs'), 'utf8')
+    expect(productionVerifier).toContain('public.reserve_ai_run_budget_with_attribution')
+    expect(productionVerifier).toContain('supabase/tests/0075_ai_budget_atomic_attribution.sql')
   })
 })
