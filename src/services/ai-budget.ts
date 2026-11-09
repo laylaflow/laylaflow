@@ -220,6 +220,32 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
   }
 }
 
+function pendingAiUsageSnapshot(usage: AiUsageDetails): Record<string, unknown> {
+  const boundedDimension = (value: string | null | undefined) =>
+    value ? safeAttribution(value, 80) : null
+  const embeddingModel = usage.embeddingModel ? safeAttribution(usage.embeddingModel, 120) : null
+  const providerRequestIds = [...new Set((usage.providerRequestIds || []).filter((id): id is string =>
+    typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(id),
+  ))].slice(0, 100)
+  return {
+    inputTokens: readNonNegativeInteger(usage.inputTokens),
+    outputTokens: readNonNegativeInteger(usage.outputTokens),
+    embeddingTokens: readNonNegativeInteger(usage.embeddingTokens),
+    cacheReadInputTokens: readNonNegativeInteger(usage.cacheReadInputTokens),
+    cacheWrite5mInputTokens: readNonNegativeInteger(usage.cacheWrite5mInputTokens),
+    cacheWrite1hInputTokens: readNonNegativeInteger(usage.cacheWrite1hInputTokens),
+    cacheWrite30mInputTokens: readNonNegativeInteger(usage.cacheWrite30mInputTokens),
+    cacheWrite12hInputTokens: readNonNegativeInteger(usage.cacheWrite12hInputTokens),
+    embeddingModel,
+    usageReported: typeof usage.usageReported === 'boolean' ? usage.usageReported : null,
+    providerRequestIds,
+    pricingRegion: boundedDimension(usage.pricingRegion),
+    pricingTier: boundedDimension(usage.pricingTier),
+    pricingRateType: boundedDimension(usage.pricingRateType),
+    allowServerPricingScopeFallback: usage.allowServerPricingScopeFallback !== false,
+  }
+}
+
 /**
  * Finalize token usage and a versioned USD cost estimate atomically. Cost is
  * persisted only when both input/output usage and an exact catalog price exist.
@@ -266,6 +292,22 @@ export async function finalizeAiRunBudget(
     // No provider usage payload means the provider may still have billed the
     // request. Retain the entire reservation instead of releasing it as zero.
     tokensToFinalize = Number(attribution.reserved_tokens)
+  }
+
+  // Store only sanitized usage counters, billing scope and request IDs before
+  // looking up prices or attempting final settlement. If any later accounting
+  // step fails, the worker can retry from this durable evidence for every
+  // governed AI path, not only workflow nodes with a success checkpoint.
+  const { data: pendingSettlementRecorded, error: pendingSettlementError } = await supabaseAdmin.rpc('record_ai_run_pending_settlement', {
+    p_org_id: orgId,
+    p_run_id: runId,
+    p_status: status,
+    p_actual_tokens: tokensToFinalize,
+    p_usage: pendingAiUsageSnapshot(usage),
+  })
+  if (pendingSettlementError || pendingSettlementRecorded !== true) {
+    logger.error({ orgId, runId, error: pendingSettlementError, data: pendingSettlementRecorded }, 'AI usage settlement evidence could not be persisted')
+    throw new Error('AI usage settlement evidence is unavailable; the reservation remains retained')
   }
 
   if (status === 'completed') {
