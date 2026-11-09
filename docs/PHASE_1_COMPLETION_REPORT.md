@@ -67,3 +67,13 @@ Until then, the honest status is **implementation and test harnesses in place; r
 
 The AI budget reservation path now stores operation/provider/model attribution in the same transaction as the budget reservation. Migration `0075_atomic_ai_budget_reservation_attribution.sql` introduces a service-role-only RPC that reuses the existing organization-level budget lock. Its disposable SQL regression verifies successful metadata persistence, denial without a reservation row, transactional rollback on invalid attribution, and role grants. Local and CI database runners invoke the test. The migration and tests are committed, but neither the SQL regression nor Bun tests were executed in this environment. This does not remove the separate gate for reconciling reservations retained after repeated post-provider finalization failures.
 
+## Additional implementation update — 2026-11-09
+
+Since the initial report, three more implementation areas have been added:
+
+1. **Pending AI settlement recovery:** Migration `0076_ai_budget_pending_settlement.sql` adds a service-role-only RPC and bounded pending usage metadata. The shared AI finalizer stores sanitized usage evidence before pricing lookup and final settlement. The execution worker retries pending settlements across governed AI paths. Legacy workflow reservations are recovered only from durable successful node checkpoints; missing/running/error/unknown outcomes remain reserved.
+2. **Timeout persistence:** Migration `0077_execution_timeout_snapshot.sql` stores the bounded 1–5 minute timeout setting. Queue publication recovery, stale-worker recovery, explicit retries and confirmed replays preserve it. Timeout and cancellation E2E cases assert that provider usage is not released as zero.
+3. **Replay/retry safety:** Runtime E2E now covers branch replay and skipped-step inspection, pure-node failure retry, retry rejection after a completed AI provider call, no repeated provider call from inspection, and checkpoint resume without repeating a completed AI request.
+
+The relevant SQL regressions are included in the local disposable database runner and CI database integration job. Unit and runtime tests are authored and wired but have **not** been run here. The timeout is a node-runner timeout setting, not a graph-wide wall-clock deadline. The Phase 1 certification decision remains **NOT COMPLETE** until disposable database/runtime/browser/quality suites pass and real sanitized provider billing exports and trusted pricing schedules are reconciled (or an unvalidated provider/account is explicitly excluded from the billing claim).
+
