@@ -106,6 +106,13 @@ try {
   if (pendingSnapshotError || pendingSnapshotSaved !== true) {
     throw new Error('Could not persist the simulated direct AI pending-settlement snapshot')
   }
+  // The production worker intentionally waits for a grace period before
+  // retrying fresh snapshots. Age this disposable test row, not the policy.
+  const { error: ageSnapshotError } = await supabaseAdmin.from('ai_budget_reservations')
+    .update({ pending_settlement_at: createdAt })
+    .eq('org_id', orgId)
+    .eq('run_id', directRunId)
+  if (ageSnapshotError) throw ageSnapshotError
 
   const summary = await reconcilePendingAiBudgetSettlements({ orgId, graceMs: 30_000, limit: 100 })
   const { data: settled, error: settledReadError } = await supabaseAdmin.from('ai_budget_reservations')
