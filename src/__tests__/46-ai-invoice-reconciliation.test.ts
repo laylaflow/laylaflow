@@ -264,6 +264,50 @@ describe('provider invoice reconciliation', () => {
     expect(apiFirst.lines.map(row => row.line_item_id).sort()).toEqual(apiReordered.lines.map(row => row.line_item_id).sort())
   })
 
+  test('rejects malformed supplied OpenAI and Anthropic time buckets instead of silently widening them', () => {
+    const invalidOpenAiStart = mapOpenAiCostExportRows([
+      { date:'not-a-date', amount:'1.00', line_item:'input' },
+    ], 'openai-invalid-time', '2026-10-01', '2026-11-01')
+    expect(invalidOpenAiStart.lines).toEqual([])
+    expect(invalidOpenAiStart.errors.join(' ')).toContain('invalid USD OpenAI cost amount or out-of-period time bucket')
+
+    const invalidOpenAiEnd = mapOpenAiCostExportRows([
+      { start_time:'2026-10-02T00:00:00Z', end_time:'2026-99-99T00:00:00Z', amount:'1.00' },
+    ], 'openai-invalid-end', '2026-10-01', '2026-11-01')
+    expect(invalidOpenAiEnd.lines).toEqual([])
+    expect(invalidOpenAiEnd.errors.join(' ')).toContain('invalid USD OpenAI cost amount or out-of-period time bucket')
+
+    const omittedOpenAiBoundaries = mapOpenAiCostExportRows([
+      { amount:'1.00', line_item:'period aggregate' },
+    ], 'openai-omitted-time', '2026-10-01', '2026-11-01')
+    expect(omittedOpenAiBoundaries.errors).toEqual([])
+    expect(omittedOpenAiBoundaries.lines[0]).toMatchObject({
+      period_start:'2026-10-01T00:00:00.000Z',
+      period_end:'2026-11-01T00:00:00.000Z',
+    })
+
+    const invalidAnthropicStart = mapAnthropicCostReportRows([
+      { starting_at:'invalid-start', ending_at:'2026-10-02T00:00:00Z', cost:{ amount:'100', currency:'USD' } },
+    ], 'anthropic-invalid-time', '2026-10-01', '2026-11-01')
+    expect(invalidAnthropicStart.lines).toEqual([])
+    expect(invalidAnthropicStart.errors.join(' ')).toContain('invalid Anthropic USD cost amount or out-of-period time bucket')
+
+    const invalidAnthropicEnd = mapAnthropicCostReportRows([
+      { starting_at:'2026-10-01T00:00:00Z', ending_at:'invalid-end', cost:{ amount:'100', currency:'USD' } },
+    ], 'anthropic-invalid-end', '2026-10-01', '2026-11-01')
+    expect(invalidAnthropicEnd.lines).toEqual([])
+    expect(invalidAnthropicEnd.errors.join(' ')).toContain('invalid Anthropic USD cost amount or out-of-period time bucket')
+
+    const omittedAnthropicBoundaries = mapAnthropicCostReportRows([
+      { cost:{ amount:'100', currency:'USD' }, group:{ cost_type:'tokens' } },
+    ], 'anthropic-omitted-time', '2026-10-01', '2026-11-01')
+    expect(omittedAnthropicBoundaries.errors).toEqual([])
+    expect(omittedAnthropicBoundaries.lines[0]).toMatchObject({
+      period_start:'2026-10-01T00:00:00.000Z',
+      period_end:'2026-11-01T00:00:00.000Z',
+    })
+  })
+
   test('maps Anthropic cost report cent-denominated amounts and grouping dimensions', () => {
     const mapped = mapAnthropicCostReportRows([{
       starting_at:'2026-10-01T00:00:00Z',ending_at:'2026-10-02T00:00:00Z',
