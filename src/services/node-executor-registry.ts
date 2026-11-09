@@ -1259,11 +1259,12 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   const geminiCandidates = spec.format === 'gemini' ? readGeminiCounter(geminiUsage.candidatesTokenCount) : null
   const geminiThoughts = spec.format === 'gemini' ? readGeminiCounter(geminiUsage.thoughtsTokenCount ?? 0) : null
   const geminiCacheRead = spec.format === 'gemini' ? readGeminiCounter(geminiUsage.cachedContentTokenCount ?? 0) : null
+  const geminiInput = spec.format === 'gemini' ? readGeminiCounter(rawInput) : null
   const geminiTotal = spec.format === 'gemini' ? readGeminiCounter(geminiUsage.totalTokenCount) : null
   const geminiUsageValid = spec.format !== 'gemini' || (
-    geminiCandidates !== null && geminiThoughts !== null && geminiCacheRead !== null &&
-    (geminiTotal === null || BigInt(geminiTotal) === BigInt(Number(rawInput)) + BigInt(geminiCandidates) + BigInt(geminiThoughts)) &&
-    geminiCacheRead <= Number(rawInput)
+    geminiInput !== null && geminiCandidates !== null && geminiThoughts !== null && geminiCacheRead !== null &&
+    (geminiTotal === null || BigInt(geminiTotal) === BigInt(geminiInput) + BigInt(geminiCandidates) + BigInt(geminiThoughts)) &&
+    geminiCacheRead <= geminiInput
   )
   const rawOutput = embedding
     ? 0
