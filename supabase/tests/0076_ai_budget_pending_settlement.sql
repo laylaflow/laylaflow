@@ -60,6 +60,22 @@ begin
   end if;
 
   insert into public.ai_budget_reservations(run_id,org_id,reserved_tokens,status,operation,provider,model)
+  values('pending-unreported-'||v_org,v_org,300,'reserved','ai_operation','openai','gpt-4o-mini');
+  v_saved := public.record_ai_run_pending_settlement(
+    v_org,'pending-unreported-'||v_org,'completed',5,
+    v_payload || jsonb_build_object('usageReported',false)
+  );
+  if v_saved is distinct from true then
+    raise exception 'unreported provider usage snapshot was not persisted';
+  end if;
+  select pending_actual_tokens into v_row
+    from public.ai_budget_reservations
+    where org_id=v_org and run_id='pending-unreported-'||v_org;
+  if v_row.pending_actual_tokens <> 300 then
+    raise exception 'missing provider usage incorrectly released part of the reservation';
+  end if;
+
+  insert into public.ai_budget_reservations(run_id,org_id,reserved_tokens,status,operation,provider,model)
   values('pending-invalid-payload-'||v_org,v_org,300,'reserved','ai_operation','openai','gpt-4o-mini');
 
   begin
