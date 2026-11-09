@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { reconcilePendingWorkflowAiBudgets } from '@/services/ai-budget'
+import { reconcilePendingAiBudgetSettlements } from '@/services/ai-budget'
 
 const orgId = process.env.E2E_TEST_ORG_ID
 const executionId = process.env.E2E_TEST_EXECUTION_ID
@@ -64,7 +64,7 @@ try {
   if (successReservationError) throw successReservationError
   insertedRunIds.push(successfulRunId)
 
-  const summary = await reconcilePendingWorkflowAiBudgets({ orgId, graceMs: 30_000, limit: 100 })
+  const summary = await reconcilePendingAiBudgetSettlements({ orgId, graceMs: 30_000, limit: 100 })
   const { data: settled, error: settledReadError } = await supabaseAdmin.from('ai_budget_reservations')
     .select('status,actual_tokens,input_tokens,output_tokens,provider_request_ids,cost_status')
     .eq('org_id', orgId).eq('run_id', successfulRunId).maybeSingle()
@@ -105,7 +105,7 @@ try {
   if (unknownReservationError) throw unknownReservationError
   insertedRunIds.push(unknownRunId)
 
-  await reconcilePendingWorkflowAiBudgets({ orgId, graceMs: 30_000, limit: 100 })
+  await reconcilePendingAiBudgetSettlements({ orgId, graceMs: 30_000, limit: 100 })
   const { data: unknown, error: unknownReadError } = await supabaseAdmin.from('ai_budget_reservations')
     .select('status,actual_tokens,reserved_tokens')
     .eq('org_id', orgId).eq('run_id', unknownRunId).maybeSingle()
