@@ -17,4 +17,4 @@ begin
 end $$;
 
 comment on column public.executions.timeout_ms is
-  'Immutable per-execution timeout in milliseconds, used when a pending or stale execution is re-enqueued.';
+  'Persisted per-execution timeout in milliseconds, restored when a pending or stale execution is re-enqueued.';
