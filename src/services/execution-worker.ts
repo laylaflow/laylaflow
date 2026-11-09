@@ -306,7 +306,7 @@ async function recoverPendingExecutions(): Promise<void> {
   const cutoff = new Date(Date.now() - PENDING_EXECUTION_RECOVERY_MIN_AGE_MS).toISOString()
   const { data, error } = await supabaseAdmin
     .from(TABLES.executions)
-    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data')
+    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data, timeout_ms')
     .eq('status', 'pending')
     .lt('created_at', cutoff)
     .order('created_at', { ascending: true })
@@ -329,7 +329,7 @@ async function recoverPendingExecutions(): Promise<void> {
       userId: execution.created_by ? String(execution.created_by) : undefined,
       triggeredBy,
       triggerData,
-      timeoutMs: DEFAULT_EXECUTION_TIMEOUT_MS,
+      timeoutMs: Number.isSafeInteger(Number(execution.timeout_ms)) ? Number(execution.timeout_ms) : DEFAULT_EXECUTION_TIMEOUT_MS,
     }
 
     try {
@@ -352,7 +352,7 @@ async function recoverPendingExecutions(): Promise<void> {
   const staleCutoff = new Date(Date.now() - STALE_RUNNING_EXECUTION_LEASE_MS).toISOString()
   const { data: staleExecutions, error: staleScanError } = await supabaseAdmin
     .from(TABLES.executions)
-    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data, worker_heartbeat_at, started_at')
+    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data, timeout_ms, worker_heartbeat_at, started_at')
     .eq('status', 'running')
     .lt('started_at', staleCutoff)
     .or(`worker_heartbeat_at.is.null,worker_heartbeat_at.lt.${staleCutoff}`)
@@ -381,7 +381,7 @@ async function recoverPendingExecutions(): Promise<void> {
       userId: execution.created_by ? String(execution.created_by) : undefined,
       triggeredBy,
       triggerData,
-      timeoutMs: DEFAULT_EXECUTION_TIMEOUT_MS,
+      timeoutMs: Number.isSafeInteger(Number(execution.timeout_ms)) ? Number(execution.timeout_ms) : DEFAULT_EXECUTION_TIMEOUT_MS,
     }
 
     try {
