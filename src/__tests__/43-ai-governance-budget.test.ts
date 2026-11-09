@@ -188,6 +188,10 @@ describe('atomic AI budget reservation attribution', () => {
     const productionVerifier = fs.readFileSync(path.join(root, 'scripts/verify-production.mjs'), 'utf8')
     expect(productionVerifier).toContain('public.reserve_ai_run_budget_with_attribution')
     expect(productionVerifier).toContain('supabase/tests/0075_ai_budget_atomic_attribution.sql')
+    const pendingMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0076_ai_budget_pending_settlement.sql'), 'utf8')
+    expect(pendingMigration).toContain('record_ai_run_pending_settlement')
+    expect(pendingMigration).toContain('pending_usage')
+    expect(productionVerifier).toContain('supabase/tests/0076_ai_budget_pending_settlement.sql')
   })
 })
 
