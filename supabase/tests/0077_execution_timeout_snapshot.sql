@@ -35,7 +35,7 @@ begin
 
   v_rejected := false;
   begin
-    update public.executions set timeout_ms=900001 where id=v_execution;
+    update public.executions set timeout_ms=300001 where id=v_execution;
   exception when check_violation then
     v_rejected := true;
   end;
