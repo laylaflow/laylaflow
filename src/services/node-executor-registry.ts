@@ -1136,7 +1136,7 @@ const customConnectorExecutor: NodeExecutor = {
   },
 }
 
-interface CustomConnectorAiSpec { provider: 'openai' | 'anthropic' | 'custom' | 'local'; format: 'openai' | 'anthropic'; model: string; kind: 'completion' | 'embedding'; requestedTokens: number }
+interface CustomConnectorAiSpec { provider: 'openai' | 'anthropic' | 'gemini' | 'custom' | 'local'; format: 'openai' | 'anthropic' | 'gemini'; model: string; kind: 'completion' | 'embedding'; requestedTokens: number }
 
 async function executeCustomConnectorAiAware(target: string, requestInit: RequestInit, requestBody: string, orgId: string, credentialConfig: Record<string, unknown> = {}): Promise<NodeExecutorOutput> {
   let spec: CustomConnectorAiSpec | null = null
@@ -1172,6 +1172,22 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
         if (normalizedModel !== body.model) { body.model = normalizedModel; requestBody = JSON.stringify(body); requestInit.body = requestBody }
         spec = { provider, format: 'openai', model: normalizedModel, kind: 'completion', requestedTokens: Math.max(1, Math.ceil(chars / 3) + maxTokens) }
       }
+    } else if (url.hostname === 'generativelanguage.googleapis.com'
+      && /\/models\/[^/]+:generateContent$/.test(url.pathname)
+      && Array.isArray(body.contents)) {
+      const modelMatch = url.pathname.match(/\/models\/([^/:]+):generateContent$/)
+      const model = modelMatch ? decodeURIComponent(modelMatch[1]) : ''
+      const generationConfig = body.generationConfig && typeof body.generationConfig === 'object' && !Array.isArray(body.generationConfig)
+        ? body.generationConfig as Record<string, unknown>
+        : {}
+      const maxTokens = generationConfig.maxOutputTokens === undefined ? 2048 : Number(generationConfig.maxOutputTokens)
+      if (!Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > 128_000) return { output: {}, error: { message: 'Gemini maxOutputTokens must be an integer between 1 and 128000', code: 'AI_BUDGET_REQUEST_TOO_LARGE', retryable: false }, durationMs: 0 }
+      if (generationConfig.maxOutputTokens === undefined) generationConfig.maxOutputTokens = maxTokens
+      body.generationConfig = generationConfig
+      requestBody = JSON.stringify(body)
+      requestInit.body = requestBody
+      const chars = JSON.stringify({ systemInstruction: body.systemInstruction ?? '', contents: body.contents }).length
+      spec = { provider: 'gemini', format: 'gemini', model, kind: 'completion', requestedTokens: Math.max(1, Math.ceil(chars / 3) + maxTokens) }
     } else if (url.hostname === 'api.anthropic.com' && /\/messages\/?$/.test(url.pathname)) {
       const chars = JSON.stringify({ system: body.system ?? '', messages: body.messages ?? [] }).length
       const maxTokens = body.max_tokens === undefined ? 2048 : Number(body.max_tokens)
@@ -1226,8 +1242,23 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
     ? result.output.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id))
     : typeof responseData.id === 'string' && responseData.id.length > 0 && responseData.id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(responseData.id) ? [responseData.id] : []
   const embedding = spec.kind === 'embedding'
-  const rawInput = embedding ? (usage.total_tokens ?? usage.prompt_tokens) : spec.format === 'anthropic' ? usage.input_tokens : usage.prompt_tokens
-  const rawOutput = embedding ? 0 : spec.format === 'anthropic' ? usage.output_tokens : usage.completion_tokens
+  const geminiUsage = responseData.usageMetadata && typeof responseData.usageMetadata === 'object' && !Array.isArray(responseData.usageMetadata)
+    ? responseData.usageMetadata as Record<string, unknown>
+    : {}
+  const rawInput = embedding
+    ? (usage.total_tokens ?? usage.prompt_tokens)
+    : spec.format === 'anthropic'
+      ? usage.input_tokens
+      : spec.format === 'gemini'
+        ? geminiUsage.promptTokenCount
+        : usage.prompt_tokens
+  const rawOutput = embedding
+    ? 0
+    : spec.format === 'anthropic'
+      ? usage.output_tokens
+      : spec.format === 'gemini'
+        ? geminiUsage.candidatesTokenCount
+        : usage.completion_tokens
   const inputTokens = Number(rawInput)
   const outputTokens = Number(rawOutput)
   const usageReported = rawInput !== undefined && rawInput !== null && Number.isSafeInteger(inputTokens) && inputTokens >= 0 && Number.isSafeInteger(outputTokens) && outputTokens >= 0
