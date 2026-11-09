@@ -1252,10 +1252,14 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
       : spec.format === 'gemini'
         ? geminiUsage.promptTokenCount
         : usage.prompt_tokens
-  const geminiCandidates = spec.format === 'gemini' ? readNonNegativeInteger(geminiUsage.candidatesTokenCount) : null
-  const geminiThoughts = spec.format === 'gemini' ? readNonNegativeInteger(geminiUsage.thoughtsTokenCount ?? 0) : null
-  const geminiCacheRead = spec.format === 'gemini' ? readNonNegativeInteger(geminiUsage.cachedContentTokenCount ?? 0) : null
-  const geminiTotal = spec.format === 'gemini' ? readNonNegativeInteger(geminiUsage.totalTokenCount) : null
+  const readGeminiCounter = (value: unknown): number | null => {
+    const parsed = typeof value === 'number' ? value : typeof value === 'string' && /^\\d+$/.test(value) ? Number(value) : NaN
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null
+  }
+  const geminiCandidates = spec.format === 'gemini' ? readGeminiCounter(geminiUsage.candidatesTokenCount) : null
+  const geminiThoughts = spec.format === 'gemini' ? readGeminiCounter(geminiUsage.thoughtsTokenCount ?? 0) : null
+  const geminiCacheRead = spec.format === 'gemini' ? readGeminiCounter(geminiUsage.cachedContentTokenCount ?? 0) : null
+  const geminiTotal = spec.format === 'gemini' ? readGeminiCounter(geminiUsage.totalTokenCount) : null
   const geminiUsageValid = spec.format !== 'gemini' || (
     geminiCandidates !== null && geminiThoughts !== null && geminiCacheRead !== null &&
     (geminiTotal === null || BigInt(geminiTotal) === BigInt(Number(rawInput)) + BigInt(geminiCandidates) + BigInt(geminiThoughts)) &&
