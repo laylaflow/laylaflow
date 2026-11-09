@@ -775,3 +775,11 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Confirmed replay now has an explicit runtime assertion that its persisted condition decision, selected node, skipped node status, and `BRANCH_NOT_SELECTED` reason match the original execution.
 - **Changed files:** `scripts/e2e-smoke.mjs`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`, `docs/IMPLEMENTATION_STATUS.md`.
 - **Verification:** harness and documentation changes committed; not executed. No CI, hosted Supabase, remote migration, or deployment was used.
+
+
+### Phase 1 — Fail-closed worker restart and depth-limit assertions (2026-11-09)
+
+- Removed a silent skip in the worker-restart E2E scenario: when local admin-backed runtime tests are running, a missing worker PID file now fails the scenario rather than omitting hard termination/restart coverage.
+- Strengthened depth-four rejection to require a persisted `SUBWORKFLOW_DEPTH` error with `retryable: false`, not merely a terminal failed execution status.
+- **Changed files:** `scripts/e2e-smoke.mjs`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`, `docs/IMPLEMENTATION_STATUS.md`.
+- **Verification:** repository changes committed; local runtime not executed. No CI, hosted Supabase, remote migration, or deployment was used.
