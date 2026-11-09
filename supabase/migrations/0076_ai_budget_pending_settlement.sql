@@ -8,11 +8,16 @@ alter table public.ai_budget_reservations
     check (pending_actual_tokens is null or pending_actual_tokens >= 0),
   add column if not exists pending_usage jsonb
     check (pending_usage is null or jsonb_typeof(pending_usage) = 'object'),
-  add column if not exists pending_settlement_at timestamptz;
+  add column if not exists pending_settlement_at timestamptz,
+  add column if not exists reconciliation_checked_at timestamptz not null default 'epoch'::timestamptz;
 
 create index if not exists idx_ai_budget_pending_settlement
-  on public.ai_budget_reservations (pending_settlement_at, created_at)
+  on public.ai_budget_reservations (pending_settlement_at, reconciliation_checked_at)
   where status = 'reserved' and pending_status is not null;
+
+create index if not exists idx_ai_budget_legacy_reconciliation
+  on public.ai_budget_reservations (reconciliation_checked_at, created_at)
+  where status = 'reserved' and pending_status is null;
 
 create or replace function public.record_ai_run_pending_settlement(
   p_org_id text,
