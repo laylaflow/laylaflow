@@ -242,8 +242,8 @@ describe('provider invoice reconciliation', () => {
       ['Usage','0.0000200000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','InputTokens','us-east-1'],
       ['Usage','0.0000300000','USD','AmazonBedrock','2026-10-01','2026-11-01','2026-10-02T00:00:00Z','2026-10-02T01:00:00Z','OutputTokens','us-east-1'],
     ]
-    const awsFirst = mapAwsBedrockCostUsageReportCsv([awsHeader, ...awsRows.map(row => row.join(','))].join('\\n'), 'aws-stable-id', '2026-10-01', '2026-11-01')
-    const awsReordered = mapAwsBedrockCostUsageReportCsv([awsHeader, ...[...awsRows].reverse().map(row => row.join(','))].join('\\n'), 'aws-stable-id', '2026-10-01', '2026-11-01')
+    const awsFirst = mapAwsBedrockCostUsageReportCsv([awsHeader, ...awsRows.map(row => row.join(','))].join('\n'), 'aws-stable-id', '2026-10-01', '2026-11-01')
+    const awsReordered = mapAwsBedrockCostUsageReportCsv([awsHeader, ...[...awsRows].reverse().map(row => row.join(','))].join('\n'), 'aws-stable-id', '2026-10-01', '2026-11-01')
     expect(awsFirst.errors).toEqual([])
     expect(awsReordered.errors).toEqual([])
     expect(awsFirst.lines.map(row => row.line_item_id).sort()).toEqual(awsReordered.lines.map(row => row.line_item_id).sort())
