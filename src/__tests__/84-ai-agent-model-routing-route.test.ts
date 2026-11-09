@@ -27,6 +27,8 @@ const fake = createFakeDb(tables, {
       return { data: [{ allowed, daily_limit: 1_000_000, used_tokens: allowed ? 10 : 1_000_000, remaining_tokens: allowed ? 999_990 : 0 }], error: null }
     }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
+    // The run records its settlement evidence before it finalizes (migration 0076).
+    if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
     if (name === 'finalize_ai_run_cost_v3') {
       const row = tables.ai_budget_reservations.find(r => r.run_id === args.p_run_id && r.org_id === args.p_org_id)
       if (!row) return { data: false, error: null }

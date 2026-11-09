@@ -14,7 +14,8 @@ describe('execution checkpoint read failures', () => {
     expect(guardAt).toBeGreaterThan(readAt)
     expect(fallbackAt).toBeGreaterThan(guardAt)
     expect(engine.slice(guardAt, fallbackAt)).toContain('Execution checkpoint context is temporarily unavailable')
-    expect(engine.slice(guardAt, fallbackAt)).toContain('repeat already completed')
+    // The explanatory comment sits above the guard, between the read and the guard.
+    expect(engine.slice(readAt, fallbackAt)).toContain('repeat already completed')
   })
 
   test('replay source lookup errors are distinct from a genuinely missing execution', () => {

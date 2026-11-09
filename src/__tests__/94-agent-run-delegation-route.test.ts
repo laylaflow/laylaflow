@@ -24,6 +24,8 @@ const fake = createFakeDb(tables, {
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990 }], error: null }
     }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
+    // The run records its settlement evidence before it finalizes (migration 0076).
+    if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
     if (name === 'finalize_ai_run_cost_v3') return { data: true, error: null }
     return undefined
   },

@@ -31,7 +31,7 @@ describe('human approval lifecycle contracts', () => {
     const queue = fs.readFileSync(path.join(root, 'src/services/queue-manager.ts'), 'utf8')
     const worker = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
     expect(queue).toContain('await existing.remove()')
-    expect(worker).toContain("if (['completed', 'failed', 'cancelled', 'waiting'].includes(String(execution.status)))")
+    expect(worker).toContain("if (['completed', 'failed', 'cancelled', 'timeout', 'waiting'].includes(String(execution.status)))")
     expect(worker).toContain("existingJob?.status === 'delayed') continue")
   })
 

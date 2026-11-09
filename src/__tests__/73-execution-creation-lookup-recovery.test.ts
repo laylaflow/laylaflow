@@ -7,8 +7,11 @@ const root = process.cwd()
 describe('execution creation lookup failure handling', () => {
   test('workflow database errors are distinct from a genuinely missing workflow', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
-    const start = engine.indexOf('export async function createExecution')
-    const end = engine.indexOf('const definitionBytes', start)
+    // The workflow lookup now lives at the top of startExecution (createExecution no longer exists).
+    const start = engine.indexOf('export async function startExecution')
+    const end = engine.indexOf('const gateFailure', start)
+    expect(start).toBeGreaterThan(-1)
+    expect(end).toBeGreaterThan(start)
     const create = engine.slice(start, end)
     expect(create).toContain('.maybeSingle()')
     expect(create).toContain('if (workflowLookupError)')
