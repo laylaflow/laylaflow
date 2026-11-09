@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import { usePendingMcpRequests } from '@/lib/use-pending-mcp-requests'
 
@@ -149,6 +150,7 @@ export default function ApprovalInboxPage() {
         </div>
         <Button variant="outline" onClick={() => void load(true)} disabled={refreshing || loading}><RefreshCw className={`mr-2 size-4 ${refreshing ? 'animate-spin' : ''}`} />Refresh</Button>
       </div>
+      <EmailDigestSwitch />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Card><CardContent className="flex items-center gap-3 p-4"><Clock3 className="size-5 text-amber-600" /><div><div className="text-2xl font-semibold">{status === 'pending' ? pendingCount : approvals.length}</div><div className="text-xs text-slate-500">{status === 'pending' ? 'Pending approvals' : 'Recorded decisions'}</div></div></CardContent></Card>
@@ -214,6 +216,37 @@ export default function ApprovalInboxPage() {
       </Dialog>
     </div>
   )
+}
+
+interface DigestSettings { emailEnabled: boolean; emailConfigured: boolean }
+
+/** The reviewer's own switch for the hourly "items are waiting" email. Counts and a link only. */
+function EmailDigestSwitch() {
+  const [settings, setSettings] = useState<DigestSettings | null>(null)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    const t = setTimeout(async () => {
+      try { const r = await api.get<DigestSettings>('/api/v1/review-notifications'); if (!cancelled && r.success && r.data) setSettings(r.data) } catch { /* the switch stays hidden */ }
+    }, 0)
+    return () => { cancelled = true; clearTimeout(t) }
+  }, [])
+  if (!settings) return null
+  const change = async (emailEnabled: boolean) => {
+    setSaving(true)
+    const previous = settings
+    setSettings({ ...settings, emailEnabled })
+    try {
+      const r = await api.put<DigestSettings>('/api/v1/review-notifications', { emailEnabled })
+      if (!r.success) throw new Error(r.error)
+    } catch (err) { setSettings(previous); toast.error(err instanceof Error ? err.message : 'Could not save') }
+    finally { setSaving(false) }
+  }
+  return <div className="flex items-start gap-3 rounded-lg border bg-white p-3">
+    <Switch id="review-email-digest" checked={settings.emailEnabled} onCheckedChange={v => void change(v)} disabled={saving} aria-describedby="review-email-digest-help" />
+    <div className="min-w-0 text-sm"><label htmlFor="review-email-digest" className="font-medium text-slate-800">Email me when items are waiting for my review</label>
+      <p id="review-email-digest-help" className="text-xs text-slate-500">At most one email an hour, with a count and a link only. {settings.emailConfigured ? '' : 'Email sending is not set up for this app yet, so none are sent.'}</p></div>
+  </div>
 }
 
 function ApprovalCard({ approval, onDecision }: { approval: Approval; onDecision?: (approval: Approval, decision: Decision) => void }) {

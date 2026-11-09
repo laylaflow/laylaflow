@@ -674,3 +674,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added regression coverage in `src/__tests__/71-worker-uncertain-lease-recovery.test.ts`.
 - Commits: `b4d47e6`, `bafcc69`. Runtime crash/recovery verification remains pending.
 
+### Job 22: Reviewer email digests, slice 18 (2026-11-09)
+
+- **Added:** migration 0074, `review-digest.ts` worker sweep, Resend sender, opt-out route and switch on the Approvals page. Details and limits in `docs/MCP_SERVER.md`.
+- **Finding:** at phone width the fixed sidebar covers page content in the app shell (not changed).
+

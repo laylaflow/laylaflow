@@ -201,9 +201,18 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - **How:** migration 0073 enforces it inside `resolve_human_approval` (so no code path can skip it); the approve route checks first for a clear message; the inbox disables Approve with the reason and marks self-approvals.
 - **Verified:** 6 real-handler tests with JWT auth, 3 deliberate breakages caught, migration run in in-memory Postgres (7 checks, 1 breakage caught). Not run against real Supabase.
 
+### Email digests for waiting reviews (client slice 18)
+
+- **What:** owners and admins get an email when MCP requests or workflow approvals are waiting for them. At most **one email per person per hour**, only when something **new** is waiting, never for items they queued themselves (unless they are the only reviewer), never for expired or decided items. The email holds **a count and a link only**: no server, tool or argument text leaves the app.
+- **Opt-out:** each reviewer has a switch on the Approvals page (per person and organization, default on). It says when email sending is not configured.
+- **Setup:** set `RESEND_API_KEY`, `NOTIFICATION_FROM_EMAIL` and `NEXT_PUBLIC_APP_URL` on the worker. Without all three nothing is sent and nobody is marked as notified. The worker sweeps every 5 minutes.
+- **How:** migration 0074 decides who is due and claims it with an atomic upsert (`claim_review_digests`), so several workers cannot send twice; a failed send is released (`release_review_digest`) and retried next sweep. `review-digest.ts` builds and sends the message; addresses with unsafe characters are refused.
+- **Verified:** 13 database checks in in-memory Postgres (4 of 5 deliberate breakages caught; the extra race guard in the upsert cannot be exercised on one connection), 8 sender tests (4 breakages caught), 5 real-handler tests for the switch (2 caught), browser check at desktop width. **Not verified:** a real Resend account (the HTTP call is the only untested step), real Supabase, true parallel workers.
+- **Found, not changed:** at phone width the fixed sidebar covers the page content (the page content only gets its left margin from the `lg` breakpoint), so nothing behind it, including this switch, can be tapped. This is in the app shell, not this feature.
+
 ## Not built yet
 
 - Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
 - Per-person OAuth connections, and OAuth verified against a real provider.
-- Email, push or chat notifications for reviewers (in-app only today).
+- Push or chat (Slack, Teams) notifications for reviewers (in-app and email only today).
 - Agent evals use fakes for the remote server and database; a recorded run against a real MCP server is not built.

@@ -102,6 +102,7 @@ try {
     'supabase/tests/0071_mcp_oauth.sql',
     'supabase/tests/0072_purge_expired_agent_memories.sql',
     'supabase/tests/0073_human_approval_reviewer_rule.sql',
+    'supabase/tests/0074_review_email_digests.sql',
   ]
 
   const databaseUrl = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
