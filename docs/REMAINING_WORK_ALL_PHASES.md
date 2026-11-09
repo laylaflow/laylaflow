@@ -631,3 +631,14 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [ ] Execute failure-injection tests against disposable local PostgreSQL/Redis: provider success followed by checkpoint write failure must produce an explicit unknown outcome, never an automatic repeated side effect.
 - Commits: `b4d47e6`, `bafcc69`. Tests are authored, not executed.
 
+
+
+
+### 2026-11-09 — Phase 1 gate wiring and completion report
+
+- [x] Added missing invoice-classification (`0063`) and organization-pricing-profile (`0064`) SQL regression files to the CI disposable database job, aligning it with `scripts/test-disposable-db.mjs`.
+- [x] Added regression coverage to keep CI/local SQL and runtime gate wiring aligned.
+- [x] Published `docs/PHASE_1_COMPLETION_REPORT.md` with the exact implementation evidence, verification commands, and exit conditions.
+- [ ] Execute the disposable database, worker crash/recovery, full local runtime, authenticated two-user/two-browser, lint/typecheck/build suites on one commit and retain logs.
+- [ ] Reconcile sanitized real provider exports/invoices and trusted pricing schedules; synthetic fixtures cannot close this requirement.
+- Commits: `b2eddfd`, `fd18fb6`, `33287fe`. Phase 1 remains uncertified until the pending evidence exists.
