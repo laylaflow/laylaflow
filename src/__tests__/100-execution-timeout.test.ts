@@ -20,6 +20,8 @@ describe('bounded workflow execution timeout API', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     const apiHandler = fs.readFileSync(path.join(root, 'src/lib/api-handler.ts'), 'utf8')
     const retry = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/retry/route.ts'), 'utf8')
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0077_execution_timeout_snapshot.sql'), 'utf8')
+    expect(migration).toContain('check (timeout_ms between 1000 and 300000)')
     expect(route).toContain('timeoutMs: parsed.data.timeoutMs')
     expect(engine).toContain('timeout_ms: executionTimeoutMs')
     expect(engine).toContain('timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms))')
