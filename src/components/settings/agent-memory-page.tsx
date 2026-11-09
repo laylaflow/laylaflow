@@ -5,6 +5,7 @@ import { Brain, Check, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { api, ApiClientError } from '@/lib/api-client'
+import { delegationDuration, delegationStatusLabel, delegationSummary, bulkApprovable, type DelegationEntryView } from '@/lib/agent-delegation-rows'
 import { canManageRow, expiryLabel, groupMemories, scopeLabel, sourceLabel, statusLabel, type MemoryRow } from '@/lib/agent-memory-rows'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -25,15 +26,20 @@ export default function AgentMemoryPage() {
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
   const [rows, setRows] = useState<MemoryRow[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [delegations, setDelegations] = useState<DelegationEntryView[]>([])
+  const [delegationsError, setDelegationsError] = useState(false)
+  const projects = useAppStore(s => s.projects)
+  const [projectId, setProjectId] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
-  const [scope, setScope] = useState<'user' | 'org'>('user')
+  const [scope, setScope] = useState<'user' | 'org' | 'project'>('user')
   const [kind, setKind] = useState<MemoryRow['kind']>('fact')
   const [content, setContent] = useState('')
   const [retention, setRetention] = useState('')
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const [showHistory, setShowHistory] = useState(false)
   const now = useMemo(() => new Date(), [rows])
+  const projectNames = useMemo(() => Object.fromEntries(projects.map(p => [p.id, p.name])), [projects])
   const groups = useMemo(() => groupMemories(rows, now), [rows, now])
 
   const load = useCallback(async () => {
@@ -46,6 +52,12 @@ export default function AgentMemoryPage() {
       if (!memory.success) throw new Error(memory.error)
       if (!agent.success) throw new Error(agent.error)
       setRows(memory.data?.memories ?? []); setSettings(agent.data?.settings ?? null)
+      // History is secondary: if it cannot load, memory still works and the page says so.
+      try {
+        const history = await api.get<{ delegations: DelegationEntryView[] }>('/api/v1/ai/delegation-runs')
+        if (!history.success) throw new Error(history.error)
+        setDelegations(history.data?.delegations ?? []); setDelegationsError(false)
+      } catch { setDelegations([]); setDelegationsError(true) }
     } catch (error) { toast.error(errorText(error, 'Could not load agent memory')) }
     finally { setLoading(false) }
   }, [])
@@ -66,13 +78,31 @@ export default function AgentMemoryPage() {
   const add = () => {
     const days = retention.trim() === '' ? null : Number(retention)
     if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) { toast.error('Keep for must be a whole number of days from 1 to 3650, or empty'); return }
+    if (scope === 'project' && !projectId) { toast.error('Choose a project for this note'); return }
     return run('add', async () => {
-      const response = await api.post('/api/v1/ai/memory', { scope: { kind: scope }, content, kind, ...(days === null ? {} : { retentionDays: days }) })
+      const response = await api.post('/api/v1/ai/memory', { scope: scope === 'project' ? { kind: 'project', projectId } : { kind: scope }, content, kind, ...(days === null ? {} : { retentionDays: days }) })
       if (!response.success) throw new Error(response.error)
       setContent(''); setRetention('')
     }, 'Memory saved')
   }
   const approve = (row: MemoryRow) => run(`approve:${row.id}`, async () => { const r = await api.patch(`/api/v1/ai/memory/${row.id}`, { action: 'approve' }); if (!r.success) throw new Error(r.error) }, 'Approved. Agents can now use it.')
+  const bulkApprove = async () => {
+    const targets = bulkApprovable(groups.pending, row => canManageRow(row, user))
+    if (targets.length === 0) return
+    if (!window.confirm(`Approve ${targets.length} suggested note${targets.length === 1 ? '' : 's'}? Agents will be able to use them in future runs. Read them first: approving makes them trusted background facts.`)) return
+    setBusy('bulk')
+    let approved = 0
+    try {
+      for (const row of targets) {
+        const response = await api.patch(`/api/v1/ai/memory/${row.id}`, { action: 'approve' })
+        if (!response.success) throw new Error(response.error)
+        approved++
+      }
+      toast.success(`Approved ${approved} note${approved === 1 ? '' : 's'}`)
+    } catch (error) {
+      toast.error(`${errorText(error, 'That did not work')}. Approved ${approved} of ${targets.length} before stopping.`)
+    } finally { setBusy(null); await load() }
+  }
   const correct = (id: string, text: string) => run(`correct:${id}`, async () => { const r = await api.patch(`/api/v1/ai/memory/${id}`, { action: 'correct', content: text }); if (!r.success) throw new Error(r.error); setEditing(null) }, 'Corrected. The old text is kept as history until deleted.')
   const remove = (row: MemoryRow) => {
     if (!window.confirm('Delete this memory? Its text, and the text of every earlier version, is erased and cannot be recovered.')) return
@@ -82,7 +112,7 @@ export default function AgentMemoryPage() {
   const rowView = (row: MemoryRow, actions: boolean) => (
     <div key={row.id} className="rounded-lg border p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="outline" className="text-[10px]">{scopeLabel(row.scope, user?.id)}</Badge>
+        <Badge variant="outline" className="text-[10px]">{scopeLabel(row.scope, user?.id, projectNames)}</Badge>
         <Badge variant="secondary" className="text-[10px]">{row.kind}</Badge>
         <Badge variant={row.source === 'user' ? 'outline' : 'default'} className="text-[10px]">{sourceLabel(row.source)}</Badge>
         <span className="text-xs text-muted-foreground">{statusLabel(row, now)} · {expiryLabel(row, now)} · {new Date(row.createdAt).toLocaleDateString()}</span>
@@ -141,10 +171,18 @@ export default function AgentMemoryPage() {
         <CardContent className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <div><Label htmlFor="memory-scope">Who can use it</Label>
-              <select id="memory-scope" className={selectClass} value={scope} onChange={event => setScope(event.target.value as 'user' | 'org')}>
+              <select id="memory-scope" className={selectClass} value={scope} onChange={event => setScope(event.target.value as 'user' | 'org' | 'project')}>
                 <option value="user">Only me</option>
                 {isAdmin && <option value="org">Everyone in the organization</option>}
+                {projects.length > 0 && <option value="project">Everyone on a project</option>}
               </select></div>
+            {scope === 'project' && (
+              <div><Label htmlFor="memory-project">Project</Label>
+                <select id="memory-project" className={selectClass} value={projectId} onChange={event => setProjectId(event.target.value)}>
+                  <option value="">Choose…</option>
+                  {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select></div>
+            )}
             <div><Label htmlFor="memory-kind">Type</Label>
               <select id="memory-kind" className={selectClass} value={kind} onChange={event => setKind(event.target.value as MemoryRow['kind'])}>
                 <option value="fact">Fact</option><option value="preference">Preference</option><option value="procedure">Procedure</option>
@@ -162,7 +200,12 @@ export default function AgentMemoryPage() {
       {groups.pending.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">Waiting for approval ({groups.pending.length})</h2>
-          <p className="text-xs text-muted-foreground">Suggested by agents or imports. Not used by any run until you approve it.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">Suggested by agents or imports. Not used by any run until you approve it.</p>
+            {bulkApprovable(groups.pending, row => canManageRow(row, user)).length > 1 && (
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void bulkApprove()}><Check className="mr-1 h-3 w-3" />Approve all ({bulkApprovable(groups.pending, row => canManageRow(row, user)).length})</Button>
+            )}
+          </div>
           {groups.pending.map(row => rowView(row, true))}
         </section>
       )}
@@ -170,6 +213,24 @@ export default function AgentMemoryPage() {
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Active notes ({groups.active.length})</h2>
         {loading && rows.length === 0 ? <p className="text-sm text-muted-foreground">Loading…</p> : groups.active.length === 0 ? <p className="text-sm text-muted-foreground">No active notes yet.</p> : groups.active.map(row => rowView(row, true))}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold">Delegation history</h2>
+        <p className="text-xs text-muted-foreground">{isAdmin ? 'Every delegated run in your organization.' : 'Delegated runs under agent runs you started.'} Only metadata is kept: which tools were lent, the outcome and token use. Never prompts or results.</p>
+        {delegationsError ? <p className="text-sm text-destructive">Delegation history could not be loaded.</p> : (
+          <>
+            <p className="text-xs text-muted-foreground">{delegationSummary(delegations)}</p>
+            {delegations.slice(0, 25).map(entry => (
+              <div key={entry.childRunId} className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+                <Badge variant={entry.status === 'completed' ? 'secondary' : entry.status === 'running' ? 'outline' : 'destructive'} className="text-[10px]">{delegationStatusLabel(entry.status)}</Badge>
+                <Badge variant="outline" className="text-[10px]">{entry.depth === 1 ? 'Sub-agent' : 'Sub-sub-agent'}</Badge>
+                <span className="text-xs text-muted-foreground">{new Date(entry.startedAt).toLocaleString()} · {delegationDuration(entry)} · {entry.totalTokens === null ? 'tokens unknown' : `${entry.totalTokens.toLocaleString()} tokens`} · {entry.toolCalls === null ? 'tool calls unknown' : `${entry.toolCalls} tool call${entry.toolCalls === 1 ? '' : 's'}`}</span>
+                <span className="w-full text-xs text-muted-foreground">Tools lent: {entry.toolNames.length ? entry.toolNames.join(', ') : 'none'}{entry.errorCode ? ` · Error: ${entry.errorCode}` : ''}{entry.startedByMe ? ' · started by you' : ''}</span>
+              </div>
+            ))}
+          </>
+        )}
       </section>
 
       {groups.history.length > 0 && (

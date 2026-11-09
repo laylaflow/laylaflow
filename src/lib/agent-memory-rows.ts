@@ -29,8 +29,8 @@ export function groupMemories(rows: MemoryRow[], now: Date): GroupedMemory {
   return out
 }
 
-export const scopeLabel = (scope: MemoryRow['scope'], currentUserId?: string): string =>
-  scope.kind === 'org' ? 'Organization' : scope.kind === 'project' ? `Project ${scope.projectId}` : scope.userId === currentUserId ? 'Only me' : 'Private'
+export const scopeLabel = (scope: MemoryRow['scope'], currentUserId?: string, projectNames?: Record<string, string>): string =>
+  scope.kind === 'org' ? 'Organization' : scope.kind === 'project' ? `Project ${projectNames?.[scope.projectId] ?? scope.projectId}` : scope.userId === currentUserId ? 'Only me' : 'Private'
 
 export const sourceLabel = (source: MemoryRow['source']): string =>
   source === 'user' ? 'Written by a person' : source === 'agent' ? 'Suggested by an AI agent' : 'Imported'

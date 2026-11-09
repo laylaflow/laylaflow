@@ -59,7 +59,7 @@ describe('agent memory page wiring', () => {
   })
   test('offers organization scope only to admins and never sends a user id or source', () => {
     expect(page).toContain("{isAdmin && <option value=\"org\">")
-    expect(page).toContain('scope: { kind: scope }')
+    expect(page).toContain("scope === 'project' ? { kind: 'project', projectId } : { kind: scope }")
     expect(page).not.toMatch(/source:\s*['"]/)
     expect(page).not.toContain('userId:')
   })
