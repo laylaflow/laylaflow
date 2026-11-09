@@ -227,11 +227,13 @@ describe('provider invoice reconciliation', () => {
       { starting_at:'2026-10-01T00:00:00Z', ending_at:'2026-10-02T00:00:00Z', group:{ model:'claude-sonnet-5-5', token_type:'input' }, cost:{ amount:'125.500000', currency:'USD' } },
       { starting_at:'2026-10-02T00:00:00Z', ending_at:'2026-10-03T00:00:00Z', group:{ model:'claude-sonnet-5-5', token_type:'output' }, cost:{ amount:'75.250000', currency:'USD' } },
     ]
-    const anthropicFirst = mapAnthropicCostReportRows(anthropicRows, 'anthropic-stable-id', '2026-10-01', '2026-11-01')
-    const anthropicReordered = mapAnthropicCostReportRows([...anthropicRows].reverse(), 'anthropic-stable-id', '2026-10-01', '2026-11-01')
+    const anthropicFirst = mapAnthropicCostReportRows(anthropicRows, 'anthropic-stable-id', '2026-10-01', '2026-11-01', '2026-11-08T10:00:00Z')
+    const anthropicReordered = mapAnthropicCostReportRows([...anthropicRows].reverse(), 'anthropic-stable-id', '2026-10-01', '2026-11-01', '2026-11-09T10:00:00Z')
     expect(anthropicFirst.errors).toEqual([])
     expect(anthropicReordered.errors).toEqual([])
     expect(anthropicFirst.lines.map(row => row.line_item_id).sort()).toEqual(anthropicReordered.lines.map(row => row.line_item_id).sort())
+    expect(anthropicFirst.lines[0].dimensions).not.toHaveProperty('data_refreshed_at')
+    expect(anthropicReordered.lines[0].dimensions).not.toHaveProperty('data_refreshed_at')
 
     const awsHeader = [
       'lineItem/LineItemType','lineItem/UnblendedCost','lineItem/CurrencyCode','lineItem/ProductCode',
