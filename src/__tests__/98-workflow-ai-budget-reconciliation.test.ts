@@ -1,0 +1,190 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { supabaseAdmin } from '@/lib/db'
+import { reconcilePendingWorkflowAiBudgets } from '@/services/ai-budget'
+
+type Row = Record<string, any>
+const tables: Record<string, Row[]> = {}
+let failFinalization = false
+const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc }
+
+function matches(row: Row, filters: Array<(candidate: Row) => boolean>) {
+  return filters.every(filter => filter(row))
+}
+
+const fakeFrom = (table: string) => {
+  const filters: Array<(row: Row) => boolean> = []
+  let operation: 'select' | 'update' = 'select'
+  let payload: Row = {}
+  let sort: { field: string; ascending: boolean } | null = null
+  let maxRows: number | null = null
+
+  const run = async (single = false) => {
+    let rows = (tables[table] || []).filter(row => matches(row, filters))
+    if (sort) rows = [...rows].sort((a, b) => {
+      const result = String(a[sort!.field] ?? '').localeCompare(String(b[sort!.field] ?? ''))
+      return sort!.ascending ? result : -result
+    })
+    if (maxRows !== null) rows = rows.slice(0, maxRows)
+    if (operation === 'update') {
+      for (const row of rows) Object.assign(row, payload)
+    }
+    return { data: single ? (rows[0] ?? null) : rows, error: null }
+  }
+
+  const builder: any = {
+    select() { return builder },
+    eq(field: string, value: unknown) { filters.push(row => row[field] === value); return builder },
+    like(field: string, pattern: string) {
+      const prefix = pattern.endsWith('%') ? pattern.slice(0, -1) : pattern
+      filters.push(row => String(row[field] ?? '').startsWith(prefix))
+      return builder
+    },
+    lt(field: string, value: string) { filters.push(row => String(row[field] ?? '') < value); return builder },
+    order(field: string, options?: { ascending?: boolean }) {
+      sort = { field, ascending: options?.ascending !== false }
+      return builder
+    },
+    limit(value: number) { maxRows = value; return builder },
+    update(value: Row) { operation = 'update'; payload = value; return builder },
+    maybeSingle() { return run(true) },
+    then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) {
+      return run().then(resolve, reject)
+    },
+  }
+  return builder
+}
+
+const fakeRpc = async (name: string, args: Row) => {
+  if (name === 'get_ai_pricing_profile') return { data: [], error: null }
+  if (name === 'finalize_ai_run_cost_v3') {
+    if (failFinalization) return { data: null, error: { message: 'temporary ledger outage' } }
+    const row = (tables.ai_budget_reservations || []).find(candidate =>
+      candidate.org_id === args.p_org_id && candidate.run_id === args.p_run_id && candidate.status === 'reserved')
+    if (!row) return { data: false, error: null }
+    Object.assign(row, {
+      status: args.p_status,
+      actual_tokens: args.p_actual_tokens,
+      input_tokens: args.p_input_tokens,
+      output_tokens: args.p_output_tokens,
+      estimated_cost_microusd: args.p_estimated_cost_microusd,
+      cost_status: args.p_cost_status,
+      pricing_catalog_version: args.p_pricing_catalog_version,
+      finalized_at: new Date().toISOString(),
+    })
+    return { data: true, error: null }
+  }
+  return { data: null, error: { message: 'unexpected RPC ' + name } }
+}
+
+function reservation(runId: string, overrides: Row = {}): Row {
+  return {
+    run_id: runId,
+    org_id: 'org-reconcile',
+    reserved_tokens: 500,
+    status: 'reserved',
+    operation: 'workflow_node:ai_agent',
+    created_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+    provider: 'openai',
+    model: 'gpt-4o-mini',
+    ...overrides,
+  }
+}
+
+function checkpoint(executionId: string, nodeExecutionId: string, status: string, output: Row = {}): Row {
+  return { id: nodeExecutionId, execution_id: executionId, status, output }
+}
+
+beforeAll(() => {
+  ;(supabaseAdmin as any).from = fakeFrom
+  ;(supabaseAdmin as any).rpc = fakeRpc
+})
+
+afterAll(() => {
+  ;(supabaseAdmin as any).from = original.from
+  ;(supabaseAdmin as any).rpc = original.rpc
+})
+
+beforeEach(() => {
+  for (const key of Object.keys(tables)) delete tables[key]
+  Object.assign(tables, { ai_budget_reservations: [], node_executions: [] })
+  failFinalization = false
+})
+
+describe('pending workflow AI budget reconciliation', () => {
+  test('settles usage and request IDs from a durable successful node checkpoint', async () => {
+    tables.ai_budget_reservations.push(reservation('exec-success:ne-success'))
+    tables.node_executions.push(checkpoint('exec-success', 'ne-success', 'success', {
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20, providerRequestIds: ['req-success'] },
+    }))
+
+    const result = await reconcilePendingWorkflowAiBudgets({ graceMs: 30_000 })
+    expect(result).toMatchObject({ scanned: 1, reconciled: 1, awaitingCheckpoint: 0, failed: 0 })
+    expect(tables.ai_budget_reservations[0]).toMatchObject({
+      status: 'completed',
+      actual_tokens: 20,
+      input_tokens: 12,
+      output_tokens: 8,
+      provider_request_ids: ['req-success'],
+    })
+  })
+
+  test('retains running, error, missing and malformed checkpoints without releasing budget', async () => {
+    tables.ai_budget_reservations.push(
+      reservation('exec-running:ne-running'),
+      reservation('exec-error:ne-error'),
+      reservation('exec-missing:ne-missing'),
+      reservation('not-a-workflow-run'),
+    )
+    tables.node_executions.push(
+      checkpoint('exec-running', 'ne-running', 'running'),
+      checkpoint('exec-error', 'ne-error', 'error', { usage: { total_tokens: 0 } }),
+    )
+
+    const result = await reconcilePendingWorkflowAiBudgets({ graceMs: 30_000 })
+    expect(result).toMatchObject({ scanned: 4, reconciled: 0, awaitingCheckpoint: 3, invalidIdentity: 1 })
+    expect(tables.ai_budget_reservations.every(row => row.status === 'reserved')).toBe(true)
+  })
+
+  test('does not settle a success checkpoint with missing provider usage below the reservation', async () => {
+    tables.ai_budget_reservations.push(reservation('exec-no-usage:ne-no-usage'))
+    tables.node_executions.push(checkpoint('exec-no-usage', 'ne-no-usage', 'success', { provider: 'openai', model: 'gpt-4o-mini' }))
+
+    const result = await reconcilePendingWorkflowAiBudgets({ graceMs: 30_000 })
+    expect(result.reconciled).toBe(1)
+    expect(tables.ai_budget_reservations[0]).toMatchObject({
+      status: 'completed',
+      actual_tokens: 500,
+      cost_status: 'usage_incomplete',
+      estimated_cost_microusd: null,
+    })
+  })
+
+  test('keeps reservation intact when ledger finalization is still unavailable', async () => {
+    failFinalization = true
+    tables.ai_budget_reservations.push(reservation('exec-retry:ne-retry'))
+    tables.node_executions.push(checkpoint('exec-retry', 'ne-retry', 'success', {
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+    }))
+
+    const result = await reconcilePendingWorkflowAiBudgets({ graceMs: 30_000 })
+    expect(result).toMatchObject({ scanned: 1, reconciled: 0, failed: 1 })
+    expect(tables.ai_budget_reservations[0].status).toBe('reserved')
+  })
+
+  test('ignores reservations still inside the reconciliation grace period', async () => {
+    tables.ai_budget_reservations.push(reservation('exec-recent:ne-recent', {
+      created_at: new Date().toISOString(),
+    }))
+    tables.node_executions.push(checkpoint('exec-recent', 'ne-recent', 'success', {
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    }))
+
+    const result = await reconcilePendingWorkflowAiBudgets({ graceMs: 60_000 })
+    expect(result.scanned).toBe(0)
+    expect(tables.ai_budget_reservations[0].status).toBe('reserved')
+  })
+})
