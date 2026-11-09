@@ -679,3 +679,12 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - **Added:** migration 0074, `review-digest.ts` worker sweep, Resend sender, opt-out route and switch on the Approvals page. Details and limits in `docs/MCP_SERVER.md`.
 - **Finding:** at phone width the fixed sidebar covers page content in the app shell (not changed).
 
+
+
+
+### Phase 1 gate wiring correction — 2026-11-09
+
+- Added the invoice classification (`0063`) and effective-dated organization pricing profile (`0064`) SQL regressions to the CI disposable database job. The standalone disposable database runner already included both; this closes the gap between local runner coverage and the CI database job.
+- Added `src/__tests__/77-phase1-gate-wiring.test.ts` to guard CI/local SQL test parity and the local two-user/two-browser runtime wiring.
+- Published [the evidence-based Phase 1 completion report](PHASE_1_COMPLETION_REPORT.md). It deliberately records runtime and browser suites as unexecuted in this environment and real provider invoice validation as blocked on sanitized source exports.
+- Commits: `b2eddfd` CI SQL gate wiring; `fd18fb6` wiring regression; `33287fe` completion report. No runtime pass is claimed.
