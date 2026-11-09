@@ -615,3 +615,11 @@ See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current
 - Added failure-injection coverage for attribution-read failure after snapshot persistence, and SQL cases for prompt-field rejection, overlong request-ID rejection and full-reservation retention when usage is unreported.
 - Verification status is unchanged: tests are authored and wired but have not been executed in this environment.
 
+### 2026-11-09 — Incomplete usage cannot generate partial cost estimates
+
+- [x] The shared AI finalizer now requires `usageReported === true` before persisting input, output, embedding or cache token dimensions for cost estimation. A missing completeness flag is normalized to unavailable in the durable usage snapshot.
+- [x] The full budget reservation remains charged when usage is false, missing or ambiguous; partial counters are not converted into a fabricated billable estimate.
+- [x] Added unit failure/reconciliation coverage and extended the local database runtime fixture to supply partial counters with `usageReported: false`, then assert the entire reservation is retained and all billable token dimensions and estimated cost remain NULL.
+- [x] The pending-settlement database RPC now rejects a NULL status, with a SQL regression case.
+- [ ] Execute affected Bun, SQL and local runtime suites; these source and fixture changes remain unexecuted in this environment.
+
