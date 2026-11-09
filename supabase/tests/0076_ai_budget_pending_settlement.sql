@@ -110,7 +110,7 @@ begin
   insert into public.ai_budget_reservations(run_id,org_id,reserved_tokens,status,operation,provider,model)
   values('pending-unknown-'||v_org,v_org,400,'reserved','ai_operation','anthropic','claude-sonnet-5-5');
   v_saved := public.record_ai_run_pending_settlement(
-    v_org,'pending-unknown-'||v_org,'failed',400,
+    v_org,'pending-unknown-'||v_org,'failed',1,
     jsonb_build_object('usageReported',false,'providerRequestIds',jsonb_build_array(),'allowServerPricingScopeFallback',true)
   );
   if v_saved is distinct from true then
