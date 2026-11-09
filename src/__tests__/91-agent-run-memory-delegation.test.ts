@@ -17,8 +17,8 @@ const fake = createFakeDb(tables, {
   failure: (table) => (failTable === table ? { message: 'database unavailable' } : null),
   rpc: (name, args) => {
     rpcLog.push({ name, args })
-    if (name === 'reserve_ai_run_budget') tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', provider: 'openai', model: 'gpt-4o-mini', created_at: new Date().toISOString() })
-    if (name === 'reserve_ai_run_budget') return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990 }], error: null }
+    if (name === 'reserve_ai_run_budget_with_attribution') tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', provider: 'openai', model: 'gpt-4o-mini', created_at: new Date().toISOString() })
+    if (name === 'reserve_ai_run_budget_with_attribution') return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990 }], error: null }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
     if (name === 'finalize_ai_run_cost_v3') return { data: true, error: null }
     return undefined
@@ -135,11 +135,11 @@ describe('agent run with memory', () => {
   test('memory text counts toward the budget reservation', async () => {
     const { token } = await signIn('member')
     await run(token)
-    const without = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget')!.args.p_requested_tokens)
+    const without = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution')!.args.p_requested_tokens)
     rpcLog.length = 0
     tables.agent_memories.push(memory({ content: `weekly report process ${'detail '.repeat(250)}` }))
     await run(token, { useMemory: true })
-    const withMemory = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget')!.args.p_requested_tokens)
+    const withMemory = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution')!.args.p_requested_tokens)
     // ~1,800 characters of memory is ~600 estimated tokens; the fixed note alone is well under 200.
     expect(withMemory - without).toBeGreaterThan(450)
   })
@@ -241,7 +241,7 @@ describe('agent run with delegation', () => {
     ]
     const result = await runReActLoop({ config: { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk-test' }, systemPrompt: 'parent', userMessage: 'go', maxIterations: 4, tools: [lookup, tool] })
     expect(result.finalAnswer).toBe('parent done')
-    const reserved = rpcLog.filter(r => r.name === 'reserve_ai_run_budget')
+    const reserved = rpcLog.filter(r => r.name === 'reserve_ai_run_budget_with_attribution')
     const settled = rpcLog.filter(r => r.name === 'finalize_ai_run_cost_v3')
     expect(reserved).toHaveLength(1)
     expect(settled).toHaveLength(1)
@@ -267,7 +267,7 @@ describe('agent run with delegation', () => {
     expect(result.finalAnswer).toBe('parent continues')
     // Only the parent's two requests were made: the child never called the provider.
     expect(providerBodies).toHaveLength(2)
-    expect(rpcLog.filter(r => r.name === 'reserve_ai_run_budget')).toHaveLength(1)
+    expect(rpcLog.filter(r => r.name === 'reserve_ai_run_budget_with_attribution')).toHaveLength(1)
     expect(rpcLog.filter(r => r.name === 'finalize_ai_run_cost_v3')).toHaveLength(1)
   })
 })
