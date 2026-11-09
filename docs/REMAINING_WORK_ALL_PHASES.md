@@ -650,3 +650,14 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [ ] Execute the new SQL regression and affected Bun AI route/model-gate tests on the disposable local stack.
 - [ ] Continue the distinct recovery task for reservations retained after a provider result is checkpointed but cost finalization repeatedly fails; never release a reservation when provider outcome is unknown.
 
+### 2026-11-09 — Durable AI settlement recovery, timeout persistence and retry tests
+
+- [x] Added durable, sanitized pending-usage snapshots to the shared AI finalization path before price-profile and settlement writes; no prompt/output/credential/provider response data is stored.
+- [x] Worker reconciliation now covers direct AI routes and workflow AI. A pending snapshot permits retrying cost/usage settlement; legacy workflow rows require a successful node checkpoint. Unknown or incomplete outcomes remain reserved.
+- [x] Added migration `0076`, SQL regression, unit failure-injection coverage and an authenticated local Supabase runtime reconciliation script.
+- [x] Added migration `0077` to persist the bounded per-node timeout setting and restore it on queue recovery, stale-worker recovery, replay and explicit retry. It is wired into local and CI DB test lists.
+- [x] Expanded Phase 1 runtime E2E for timeout and cancellation of accepted-but-delayed provider requests, checkpoint resume without repeating a completed AI call, failed pure-node retry, no-provider retry after a completed AI side effect, and read-only inspection.
+- [ ] Execute migrations `0075`–`0077` and their SQL tests against disposable local PostgreSQL/Supabase; execute the affected Bun tests, worker/queue runtime suite and authenticated browser suite; fix any failures and rerun on one commit.
+- [ ] Validate OpenAI, Anthropic, AWS Bedrock and any included third-party actual invoices/exports plus negotiated pricing evidence. This cannot be closed by synthetic fixtures; provide sanitized artifacts or explicitly exclude an unvalidated provider from the billing claim.
+- Phase 1 remains the only active phase. Phase 2 remains blocked until these runtime and billing gates pass.
+
