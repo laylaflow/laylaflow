@@ -681,3 +681,10 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Added a 101-row fairness regression and SQL timestamp lifecycle assertion.
 - [ ] Execute the Bun and disposable SQL tests; runtime certification remains pending.
 
+### Phase 1 — Stable native invoice import identities (2026-11-09)
+
+- [x] Replaced row-position-derived IDs for native OpenAI Cost CSV/Costs API, Anthropic Cost API and AWS Bedrock CUR lines without source IDs with deterministic SHA-256 fingerprints of normalized billing facts and signed micro-USD amounts.
+- [x] Identical repeated rows retain distinct deterministic occurrence IDs; reordering unrelated rows no longer bypasses invoice duplicate-import protection.
+- [x] Added regression tests for row-order stability across all four native mapper paths and duplicate-row stability.
+- **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`.
+- **Verification:** authored, not executed. No CI audit, hosted Supabase, remote migration or deployment was performed.
