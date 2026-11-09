@@ -196,6 +196,8 @@ describe('workflow AI budget recovery wiring', () => {
     const service = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
     const worker = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
     const processWorker = fs.readFileSync(path.join(root, 'src/worker.ts'), 'utf8')
+    expect(service).toContain('export async function reconcilePendingAiBudgetSettlements')
+    expect(service).toContain(".not('pending_status', 'is', null)")
     expect(service).toContain("like('operation', 'workflow_node:%')")
     expect(service).toContain(".eq('status', 'reserved')")
     expect(service).toContain(".lt('created_at', olderThan)")
