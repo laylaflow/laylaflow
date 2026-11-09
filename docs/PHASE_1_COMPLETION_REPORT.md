@@ -62,3 +62,8 @@ Phase 1 can be marked complete only after:
 6. Any remaining failure is fixed and the full affected suite is rerun.
 
 Until then, the honest status is **implementation and test harnesses in place; runtime certification and real-invoice validation pending**.
+
+## Additional implementation update — 2026-11-09
+
+The AI budget reservation path now stores operation/provider/model attribution in the same transaction as the budget reservation. Migration `0075_atomic_ai_budget_reservation_attribution.sql` introduces a service-role-only RPC that reuses the existing organization-level budget lock. Its disposable SQL regression verifies successful metadata persistence, denial without a reservation row, transactional rollback on invalid attribution, and role grants. Local and CI database runners invoke the test. The migration and tests are committed, but neither the SQL regression nor Bun tests were executed in this environment. This does not remove the separate gate for reconciling reservations retained after repeated post-provider finalization failures.
+
