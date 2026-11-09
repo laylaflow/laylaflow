@@ -660,3 +660,12 @@ See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current
 - **Regression coverage:** the budget recovery wiring test asserts both candidate queries include the prior timestamp and the claim update uses the compare-and-set predicate.
 - **Changed files:** `src/services/ai-budget.ts`, `src/__tests__/43-ai-governance-budget.test.ts`.
 - **Verification:** tests authored, not executed. No CI, hosted Supabase, remote migration, or deployment was used.
+
+
+### 2026-11-09 — Monitoring diagnostic credential redaction
+
+- **Defect fixed:** health-check diagnostics could include credentials embedded in database/API URLs, signed query parameters, JWT-shaped tokens, or AWS access-key identifiers. The monitor forwards bounded diagnostic strings to an external alert webhook, so those values could otherwise escape the health endpoint.
+- **Implementation:** diagnostic sanitization now redacts URL user-info across URL schemes, common secret query parameters, JWT-shaped values, OpenAI/Anthropic API-key prefixes, and AWS access-key identifiers before alert payload construction and local logging.
+- **Regression coverage:** added a webhook-payload test containing a PostgreSQL URL with credentials, signed URL query secrets, a JWT-shaped value, and an AWS access-key identifier; none may appear in the delivered alert.
+- **Changed files:** `scripts/lib/health-monitor.mjs`, `scripts/monitor-health.test.mjs`.
+- **Verification:** test authored, not executed. No CI or hosted monitoring endpoint was used.
