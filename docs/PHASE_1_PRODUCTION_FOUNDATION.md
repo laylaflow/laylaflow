@@ -644,3 +644,10 @@ See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current
 - **Regression coverage:** the native mapper identity test imports the same Anthropic facts with different refresh timestamps and reordered rows; line IDs remain stable and refresh metadata is absent from persisted dimensions.
 - **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`.
 - **Verification:** authored, not executed. No CI or hosted database was used.
+
+### 2026-11-09 — Native invoice time-bucket validation
+
+- **Implemented:** OpenAI Cost CSV and Anthropic Cost API adapters now distinguish omitted bucket timestamps from malformed supplied timestamps. Omitted optional boundaries may use the explicitly supplied service period; malformed, whitespace, impossible-date, or out-of-period supplied values reject the entire import instead of silently falling back to a broader period.
+- **Regression coverage:** malformed OpenAI start/end and Anthropic start/end timestamps reject; omitted boundaries retain the documented service-period fallback.
+- **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`.
+- **Verification:** tests are authored, not executed. No CI or hosted Supabase was used.
