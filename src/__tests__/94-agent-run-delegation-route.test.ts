@@ -19,7 +19,7 @@ let actionCounter = 0
 const fake = createFakeDb(tables, {
   rpc: (name, args) => {
     rpcLog.push({ name, args })
-    if (name === 'reserve_ai_run_budget') {
+    if (name === 'reserve_ai_run_budget_with_attribution') {
       tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', provider: 'openai', model: 'gpt-4o-mini', created_at: new Date().toISOString() })
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990 }], error: null }
     }
@@ -107,7 +107,7 @@ const run = (token: string, extra: Row = {}) => RUN(new NextRequest('https://app
   body: JSON.stringify({ provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk-test', systemPrompt: 'PARENT-ONLY-PERSONA', userMessage: 'PARENT-SECRET-QUESTION summarise tasks', maxTokens: 500, maxIterations: 6, projectId: 'proj-a', credentialIds: ['cred-at'], delegation: true, ...extra }),
 }), { params: Promise.resolve({}) })
 const toolNames = (i: number) => (providerBodies[i]?.tools ?? []).map(t => t.function.name).sort()
-const reserved = () => rpcLog.filter(r => r.name === 'reserve_ai_run_budget')
+const reserved = () => rpcLog.filter(r => r.name === 'reserve_ai_run_budget_with_attribution')
 const settled = () => rpcLog.filter(r => r.name === 'finalize_ai_run_cost_v3')
 
 describe('delegation through the real run route and real tool broker', () => {
