@@ -114,6 +114,8 @@ const fakeRpc = async (name: string, args: Row) => {
   return { data: null, error: { message: 'unexpected RPC ' + name } }
 }
 
+const EPOCH = new Date(0).toISOString()
+
 function reservation(runId: string, overrides: Row = {}): Row {
   return {
     run_id: runId,
@@ -124,6 +126,8 @@ function reservation(runId: string, overrides: Row = {}): Row {
     created_at: new Date(Date.now() - 5 * 60_000).toISOString(),
     provider: 'openai',
     model: 'gpt-4o-mini',
+    // Column is NOT NULL and defaults to the epoch (migration 0076); a scan claims a row by compare-and-set on it.
+    reconciliation_checked_at: EPOCH,
     ...overrides,
   }
 }
@@ -293,7 +297,8 @@ describe('pending workflow AI budget reconciliation', () => {
     tables.node_executions.push(checkpoint('exec-success', 'ne-success', 'success', {
       provider: 'openai',
       model: 'gpt-4o-mini',
-      usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20, providerRequestIds: ['req-success'] },
+      // Real node output marks provider-confirmed usage explicitly; without it the reservation stays fully charged.
+      usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20, usageReported: true, providerRequestIds: ['req-success'] },
     }))
 
     const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
@@ -395,12 +400,12 @@ describe('pending workflow AI budget reconciliation', () => {
 
     const first = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000, limit: 100 })
     expect(first).toMatchObject({ scanned: 100, awaitingCheckpoint: 100 })
-    const uncheckedAfterFirstPass = tables.ai_budget_reservations.filter(row => row.reconciliation_checked_at == null)
+    const uncheckedAfterFirstPass = tables.ai_budget_reservations.filter(row => row.reconciliation_checked_at === EPOCH)
     expect(uncheckedAfterFirstPass).toHaveLength(1)
 
     const second = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000, limit: 100 })
     expect(second).toMatchObject({ scanned: 1, awaitingCheckpoint: 1 })
-    expect(tables.ai_budget_reservations.every(row => row.reconciliation_checked_at != null)).toBe(true)
+    expect(tables.ai_budget_reservations.every(row => row.reconciliation_checked_at !== EPOCH)).toBe(true)
     expect(tables.ai_budget_reservations.every(row => row.status === 'reserved')).toBe(true)
   })
 

@@ -225,7 +225,7 @@ function pendingAiUsageSnapshot(usage: AiUsageDetails): Record<string, unknown> 
     value ? safeAttribution(value, 80) : null
   const embeddingModel = usage.embeddingModel ? safeAttribution(usage.embeddingModel, 120) : null
   const providerRequestIds = [...new Set((usage.providerRequestIds || []).filter((id): id is string =>
-    typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\\u0000-\\u001f\\u007f]/.test(id),
+    typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id),
   ))].slice(0, 100)
   return {
     inputTokens: readNonNegativeInteger(usage.inputTokens),
