@@ -147,6 +147,10 @@ async function startFakeLocalLlm() {
       res.end(JSON.stringify({ error: { message: 'Instrumented provider unavailable' } }))
       return
     }
+    if (userText.includes('slow-provider')) {
+      await new Promise(resolve => setTimeout(resolve, 6000))
+      if (res.destroyed) return
+    }
     let content = 'Local instrumented provider response.'
     if (userText.includes('Return only the JSON workflow definition')) {
       content = JSON.stringify({ nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} }], edges: [], variables: [] })
@@ -824,6 +828,88 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     || aiNodeCheckpointCountError
     || successfulAiNodeCheckpointCount !== 1) {
     throw new Error('Checkpoint recovery repeated a completed AI provider side effect or duplicated its successful node record')
+  }
+
+  // A provider timeout and an explicit execution cancellation both retain the
+  // full reserved budget. The fake provider deliberately delays its response
+  // after accepting the request, so the caller cannot infer zero usage.
+  const timeoutAiWorkflowId = await createActiveWorkflow(`E2E AI Provider Timeout ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'slow-ai', type: 'openai_completion', position: { x: 300, y: 0 }, data: {
+        model: 'gpt-4o-mini', prompt: 'slow-provider timeout verification', maxTokens: 32, temperature: 0,
+      } },
+    ],
+    edges: [{ id: 'trigger-slow-ai', source: 'trigger', target: 'slow-ai' }],
+    variables: [],
+  })
+  const timeoutCallsBefore = fakeLlmCalls
+  const timeoutStart = await request(`/api/v1/workflows/${timeoutAiWorkflowId}/execute`, {
+    method: 'POST',
+    body: JSON.stringify({ triggerType: 'api', triggerData: {}, timeoutMs: 1000 }),
+  })
+  const timeoutExecutionId = timeoutStart?.data?.executionId
+  if (!timeoutExecutionId) throw new Error('Timed AI provider workflow did not create an execution')
+  for (let i = 0; i < 40 && fakeLlmCalls === timeoutCallsBefore; i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  if (fakeLlmCalls !== timeoutCallsBefore + 1) throw new Error('AI timeout fixture never reached the instrumented provider')
+  let timeoutExecutionStatus = null
+  for (let i = 0; i < 30; i += 1) {
+    const detail = await request(`/api/v1/executions/${timeoutExecutionId}`)
+    timeoutExecutionStatus = detail?.data?.status
+    if (['failed', 'timeout', 'cancelled', 'completed'].includes(timeoutExecutionStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  const { data: timeoutReservation, error: timeoutReservationError } = await localAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,reserved_tokens,pending_status')
+    .eq('org_id', localOrgId)
+    .like('run_id', `${timeoutExecutionId}:%`)
+    .maybeSingle()
+  if (timeoutExecutionStatus !== 'failed' || timeoutReservationError
+    || timeoutReservation?.status !== 'failed' || timeoutReservation.actual_tokens !== null
+    || timeoutReservation.pending_status !== 'failed' || Number(timeoutReservation.reserved_tokens) < 1) {
+    throw new Error('Timed-out AI provider request did not retain its full conservative budget reservation')
+  }
+
+  const cancellationAiWorkflowId = await createActiveWorkflow(`E2E AI Provider Cancellation ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'slow-ai-cancel', type: 'openai_completion', position: { x: 300, y: 0 }, data: {
+        model: 'gpt-4o-mini', prompt: 'slow-provider cancellation verification', maxTokens: 32, temperature: 0,
+      } },
+    ],
+    edges: [{ id: 'trigger-slow-ai-cancel', source: 'trigger', target: 'slow-ai-cancel' }],
+    variables: [],
+  })
+  const cancellationCallsBefore = fakeLlmCalls
+  const cancellationStart = await request(`/api/v1/workflows/${cancellationAiWorkflowId}/execute`, {
+    method: 'POST',
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const cancellationExecutionId = cancellationStart?.data?.executionId
+  if (!cancellationExecutionId) throw new Error('Cancellable AI provider workflow did not create an execution')
+  for (let i = 0; i < 40 && fakeLlmCalls === cancellationCallsBefore; i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  if (fakeLlmCalls !== cancellationCallsBefore + 1) throw new Error('AI cancellation fixture never reached the instrumented provider')
+  const cancellationResponse = await request(`/api/v1/executions/${cancellationExecutionId}/cancel`, { method: 'POST' })
+  if (!cancellationResponse?.success) throw new Error('Could not cancel an execution while its AI provider request was in flight')
+  let cancellationReservation = null
+  for (let i = 0; i < 40; i += 1) {
+    const { data, error } = await localAdmin.from('ai_budget_reservations')
+      .select('status,actual_tokens,reserved_tokens,pending_status')
+      .eq('org_id', localOrgId)
+      .like('run_id', `${cancellationExecutionId}:%`)
+      .maybeSingle()
+    if (error) throw new Error(`Could not inspect cancelled AI budget reservation: ${error.message}`)
+    cancellationReservation = data
+    if (cancellationReservation?.status === 'failed') break
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  if (cancellationReservation?.status !== 'failed' || cancellationReservation.actual_tokens !== null
+    || cancellationReservation.pending_status !== 'failed' || Number(cancellationReservation.reserved_tokens) < 1) {
+    throw new Error('Cancelled in-flight AI provider request did not retain its full conservative budget reservation')
   }
 
   const completionNodeWorkflowId = await createActiveWorkflow(`E2E OpenAI Completion Node ${Date.now()}`, {
