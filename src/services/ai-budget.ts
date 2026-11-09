@@ -384,9 +384,26 @@ export async function finalizeAiRunBudget(
     p_pricing_catalog_version: status === 'completed' ? estimatePricingVersion : null,
     p_cost_status: costStatus,
   })
-  if (error || data !== true) {
+  if (error) {
     logger.error({ orgId, runId, error, data }, 'AI budget and cost finalization failed')
     throw new Error('Could not finalize AI usage and cost accounting')
+  }
+  if (data !== true) {
+    // Multiple worker instances may reconcile the same durable checkpoint.
+    // The SQL update is fenced by status='reserved'; a loser may observe false
+    // after the winner has committed the exact same settlement.
+    const { data: existing, error: existingError } = await supabaseAdmin
+      .from('ai_budget_reservations')
+      .select('status,actual_tokens')
+      .eq('org_id', orgId)
+      .eq('run_id', runId)
+      .maybeSingle()
+    const alreadySettled = !existingError && existing?.status === status
+      && (status !== 'completed' || Number(existing.actual_tokens) === tokensToFinalize)
+    if (!alreadySettled) {
+      logger.error({ orgId, runId, error, data, existingError, existingStatus: existing?.status }, 'AI budget and cost finalization failed')
+      throw new Error('Could not finalize AI usage and cost accounting')
+    }
   }
 }
 
