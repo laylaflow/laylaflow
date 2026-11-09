@@ -449,7 +449,7 @@ export async function finalizeAiRunBudget(
   }
 }
 
-export interface WorkflowAiBudgetReconciliationSummary {
+export interface AiBudgetReconciliationSummary {
   scanned: number
   reconciled: number
   awaitingCheckpoint: number
@@ -458,19 +458,21 @@ export interface WorkflowAiBudgetReconciliationSummary {
 }
 
 /**
- * Retry settlement only when a workflow AI node has a durable success
- * checkpoint. Missing, running, skipped, or errored checkpoints remain
- * reserved because the provider may have accepted and billed the request.
+ * Retry durable AI settlements across all governed AI entry points. Newer
+ * reservations carry a sanitized pending usage snapshot written by
+ * finalizeAiRunBudget before pricing/finalization. Older workflow reservations
+ * are recovered from their successful node checkpoint. Unknown outcomes
+ * without either source remain reserved.
  */
-export async function reconcilePendingWorkflowAiBudgets(options: {
+export async function reconcilePendingAiBudgetSettlements(options: {
   limit?: number
   graceMs?: number
   orgId?: string
-} = {}): Promise<WorkflowAiBudgetReconciliationSummary> {
+} = {}): Promise<AiBudgetReconciliationSummary> {
   const limit = Math.max(1, Math.min(500, Math.trunc(options.limit ?? 100)))
   const graceMs = Math.max(30_000, Math.min(24 * 60 * 60_000, Math.trunc(options.graceMs ?? 60_000)))
   const olderThan = new Date(Date.now() - graceMs).toISOString()
-  const summary: WorkflowAiBudgetReconciliationSummary = {
+  const summary: AiBudgetReconciliationSummary = {
     scanned: 0,
     reconciled: 0,
     awaitingCheckpoint: 0,
@@ -478,23 +480,67 @@ export async function reconcilePendingWorkflowAiBudgets(options: {
     failed: 0,
   }
 
-  let reservationQuery = supabaseAdmin
+  let pendingQuery = supabaseAdmin
+    .from('ai_budget_reservations')
+    .select('run_id,org_id,pending_status,pending_actual_tokens,pending_usage,pending_settlement_at')
+    .eq('status', 'reserved')
+    .not('pending_status', 'is', null)
+    .lt('pending_settlement_at', olderThan)
+  if (options.orgId) pendingQuery = pendingQuery.eq('org_id', options.orgId)
+  const { data: pendingSettlements, error: pendingScanError } = await pendingQuery
+    .order('pending_settlement_at', { ascending: true })
+    .limit(limit)
+
+  if (pendingScanError) {
+    logger.error({ error: pendingScanError }, 'Pending AI settlement snapshot scan failed')
+    throw new Error('Pending AI budget reconciliation is temporarily unavailable')
+  }
+
+  for (const pending of pendingSettlements || []) {
+    summary.scanned += 1
+    const pendingStatus = pending.pending_status === 'completed' || pending.pending_status === 'failed'
+      ? pending.pending_status
+      : null
+    const pendingTokens = Number(pending.pending_actual_tokens)
+    const pendingUsage = pending.pending_usage && typeof pending.pending_usage === 'object' && !Array.isArray(pending.pending_usage)
+      ? pending.pending_usage as AiUsageDetails
+      : null
+    if (!pendingStatus || !Number.isSafeInteger(pendingTokens) || pendingTokens < 0 || !pendingUsage) {
+      summary.invalidIdentity += 1
+      logger.warn({ runId: pending.run_id, orgId: pending.org_id }, 'Skipping invalid pending AI settlement snapshot')
+      continue
+    }
+    try {
+      await finalizeAiRunBudget(String(pending.org_id), String(pending.run_id), pendingTokens, pendingStatus, pendingUsage)
+      summary.reconciled += 1
+      logger.info({ runId: pending.run_id, orgId: pending.org_id, status: pendingStatus }, 'Reconciled AI budget from durable pending usage snapshot')
+    } catch (error) {
+      summary.failed += 1
+      logger.error({ runId: pending.run_id, orgId: pending.org_id, error }, 'AI budget settlement retry failed; reservation remains retained')
+    }
+  }
+
+  // Backward compatibility for workflow AI reservations written before
+  // pending-settlement snapshots existed. Only a durable success checkpoint
+  // can establish a completed outcome; all other states remain reserved.
+  let legacyWorkflowQuery = supabaseAdmin
     .from('ai_budget_reservations')
     .select('run_id,org_id,reserved_tokens,created_at,operation')
     .eq('status', 'reserved')
     .like('operation', 'workflow_node:%')
+    .is('pending_status', null)
     .lt('created_at', olderThan)
-  if (options.orgId) reservationQuery = reservationQuery.eq('org_id', options.orgId)
-  const { data: reservations, error: reservationScanError } = await reservationQuery
+  if (options.orgId) legacyWorkflowQuery = legacyWorkflowQuery.eq('org_id', options.orgId)
+  const { data: legacyReservations, error: legacyScanError } = await legacyWorkflowQuery
     .order('created_at', { ascending: true })
     .limit(limit)
 
-  if (reservationScanError) {
-    logger.error({ error: reservationScanError }, 'Pending workflow AI budget reconciliation scan failed')
+  if (legacyScanError) {
+    logger.error({ error: legacyScanError }, 'Legacy workflow AI budget reconciliation scan failed')
     throw new Error('Pending AI budget reconciliation is temporarily unavailable')
   }
 
-  for (const reservation of reservations || []) {
+  for (const reservation of legacyReservations || []) {
     summary.scanned += 1
     const runId = typeof reservation.run_id === 'string' ? reservation.run_id : ''
     const separator = runId.indexOf(':')
@@ -504,7 +550,7 @@ export async function reconcilePendingWorkflowAiBudgets(options: {
     if (!executionId.startsWith('exec-') || !nodeExecutionId.startsWith('ne-')
       || !Number.isSafeInteger(reservedTokens) || reservedTokens < 1) {
       summary.invalidIdentity += 1
-      logger.warn({ runId, orgId: reservation.org_id }, 'Skipping workflow AI reservation with an invalid reconciliation identity')
+      logger.warn({ runId, orgId: reservation.org_id }, 'Skipping legacy workflow AI reservation with an invalid reconciliation identity')
       continue
     }
 
@@ -538,10 +584,10 @@ export async function reconcilePendingWorkflowAiBudgets(options: {
         extractAiUsageDetails(output),
       )
       summary.reconciled += 1
-      logger.info({ runId, orgId: reservation.org_id, actualTokens }, 'Reconciled workflow AI budget from durable success checkpoint')
+      logger.info({ runId, orgId: reservation.org_id, actualTokens }, 'Reconciled legacy workflow AI budget from durable success checkpoint')
     } catch (error) {
       summary.failed += 1
-      logger.error({ runId, orgId: reservation.org_id, error }, 'Workflow AI budget settlement retry failed; reservation remains retained')
+      logger.error({ runId, orgId: reservation.org_id, error }, 'Legacy workflow AI budget settlement retry failed; reservation remains retained')
     }
   }
 
