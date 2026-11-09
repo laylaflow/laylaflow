@@ -729,3 +729,11 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - **Test baseline:** 21 failing tests and 9 type errors remain, identical on a clean checkout of `main` (AI cost accounting and other upstream work). None come from this slice.
 
 - **Follow-up (2026-11-09):** migration 0079 adds held MCP runs to the reviewer email digest count.
+
+
+### Phase 1 continuation — exclusive AI settlement recovery claims (2026-11-09)
+
+- Fixed a concurrent-worker race in pending and legacy AI budget reconciliation. Candidate rows now carry their observed `reconciliation_checked_at` value into a compare-and-set update that also rechecks the grace cutoff. Only one worker can claim a given reservation for a retry window; competing workers skip it.
+- Added source regression assertions for both query projections and the compare-and-set predicate.
+- **Changed files:** `src/services/ai-budget.ts`, `src/__tests__/43-ai-governance-budget.test.ts`.
+- **Verification:** authored but not executed. No CI, hosted Supabase, remote migration, or deployment was used.
