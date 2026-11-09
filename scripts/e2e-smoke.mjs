@@ -784,6 +784,48 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error('Workflow AI node bypassed shared budget enforcement or provider request attribution')
   }
 
+  // Simulate a worker crash after the external provider result and node-success
+  // checkpoint were committed but before execution completion was observed.
+  // Recovery must replay the DAG from durable checkpoints, not call the provider
+  // again or create a second node-execution record.
+  const providerCallsBeforeCheckpointResume = fakeLlmCalls
+  const staleCheckpointAt = new Date(Date.now() - 5 * 60_000).toISOString()
+  const { data: interruptedCheckpointExecution, error: interruptCheckpointError } = await localAdmin.from('executions')
+    .update({
+      status: 'running',
+      started_at: staleCheckpointAt,
+      finished_at: null,
+      worker_lease_id: null,
+      worker_heartbeat_at: staleCheckpointAt,
+      error: null,
+    })
+    .eq('id', aiNodeExecutionId)
+    .eq('status', 'completed')
+    .select('id')
+    .maybeSingle()
+  if (interruptCheckpointError || !interruptedCheckpointExecution?.id) {
+    throw new Error('Could not stage a stale execution with a committed AI success checkpoint')
+  }
+  let checkpointResumedStatus = null
+  for (let i = 0; i < 90; i += 1) {
+    const detail = await request(`/api/v1/executions/${aiNodeExecutionId}`)
+    checkpointResumedStatus = detail?.data?.status
+    if (checkpointResumedStatus === 'completed') break
+    if (['failed', 'timeout', 'cancelled'].includes(checkpointResumedStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 1000))
+  }
+  const { count: successfulAiNodeCheckpointCount, error: aiNodeCheckpointCountError } = await localAdmin.from('node_executions')
+    .select('id', { count: 'exact', head: true })
+    .eq('execution_id', aiNodeExecutionId)
+    .eq('node_id', 'ai-node')
+    .eq('status', 'success')
+  if (checkpointResumedStatus !== 'completed'
+    || fakeLlmCalls !== providerCallsBeforeCheckpointResume
+    || aiNodeCheckpointCountError
+    || successfulAiNodeCheckpointCount !== 1) {
+    throw new Error('Checkpoint recovery repeated a completed AI provider side effect or duplicated its successful node record')
+  }
+
   const completionNodeWorkflowId = await createActiveWorkflow(`E2E OpenAI Completion Node ${Date.now()}`, {
     nodes: [
       { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
