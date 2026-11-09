@@ -698,6 +698,9 @@ for (const required of [
   'to service_role',
 ]) if (!atomicAiBudgetMigration.includes(required)) throw new Error(`Atomic AI budget attribution migration is missing ${required}`)
 if (!fs.existsSync(path.join(root, 'supabase/tests/0075_ai_budget_atomic_attribution.sql'))) throw new Error('Atomic AI budget reservation SQL regression is missing')
+const pendingSettlementMigration = read('supabase/migrations/0076_ai_budget_pending_settlement.sql')
+for (const required of ['pending_status', 'pending_actual_tokens', 'pending_usage', 'record_ai_run_pending_settlement', 'grant execute on function public.record_ai_run_pending_settlement']) if (!pendingSettlementMigration.includes(required)) throw new Error(`AI pending settlement migration is missing ${required}`)
+if (!fs.existsSync(path.join(root, 'supabase/tests/0076_ai_budget_pending_settlement.sql'))) throw new Error('AI pending settlement SQL regression is missing')
 const aiBudgetRecoverySource = read('src/services/ai-budget.ts')
 const aiWorkerSource = read('src/services/execution-worker.ts')
 const aiRecoveryRuntimeTest = read('scripts/test-ai-budget-reconciliation-runtime.ts')
