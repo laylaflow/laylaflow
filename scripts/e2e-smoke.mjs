@@ -1775,7 +1775,16 @@ try {
     edges: [{ id: 'trigger-child', source: 'trigger', target: 'child' }],
     variables: [],
   })
-  const depth3 = await createActiveWorkflow(`E2E Nested Depth 3 ${Date.now()}`, triggerOnly())
+  // Keep the leaf active long enough to prove independent depth-three trees
+  // are executing concurrently, rather than merely completing eventually.
+  const depth3 = await createActiveWorkflow(`E2E Nested Depth 3 ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 4 } },
+    ],
+    edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
+    variables: [],
+  })
   const depth2 = await createActiveWorkflow(`E2E Nested Depth 2 ${Date.now()}`, callsChild(depth3))
   const depth1 = await createActiveWorkflow(`E2E Nested Depth 1 ${Date.now()}`, callsChild(depth2))
   const nestedRoot = await createActiveWorkflow(`E2E Nested Root ${Date.now()}`, callsChild(depth1))
@@ -1796,6 +1805,47 @@ try {
   const concurrentNestedExecutionId = concurrentNestedStart?.data?.executionId
   if (!nestedExecutionId || !concurrentNestedExecutionId || nestedExecutionId === concurrentNestedExecutionId) {
     throw new Error('Concurrent nested parent workflows did not create independent execution records')
+  }
+  if (!localAdmin) throw new Error('Nested queue concurrency verification requires the local service-role database client')
+  const resolveNestedLeaf = async rootExecutionId => {
+    let parentId = rootExecutionId
+    let leaf = null
+    const observedDepths = []
+    for (let depth = 1; depth <= 3; depth += 1) {
+      const { data: child, error: childError } = await localAdmin
+        .from('executions')
+        .select('id,status,trigger_data')
+        .eq('project_id', project.id)
+        .contains('trigger_data', { parentExecutionId: parentId, parentNodeId: 'child' })
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (childError) throw new Error(`Could not inspect depth-${depth} nested execution: ${childError.message}`)
+      if (!child?.id) return null
+      const triggerData = child.trigger_data && typeof child.trigger_data === 'object' ? child.trigger_data : {}
+      if (triggerData.__flowpilot_subflow_depth !== depth) {
+        throw new Error(`Nested child was persisted with incorrect queue depth marker (expected ${depth}, received ${triggerData.__flowpilot_subflow_depth})`)
+      }
+      observedDepths.push(depth)
+      leaf = child
+      parentId = String(child.id)
+    }
+    return { ...leaf, observedDepths }
+  }
+  let concurrentLeavesObserved = false
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const [firstLeaf, secondLeaf] = await Promise.all([
+      resolveNestedLeaf(nestedExecutionId),
+      resolveNestedLeaf(concurrentNestedExecutionId),
+    ])
+    if (firstLeaf?.status === 'running' && secondLeaf?.status === 'running') {
+      concurrentLeavesObserved = true
+      break
+    }
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  if (!concurrentLeavesObserved) {
+    throw new Error('Independent depth-three workflow trees never had both persisted leaf executions running concurrently')
   }
   const waitForNestedCompletion = async executionId => {
     let status = null
