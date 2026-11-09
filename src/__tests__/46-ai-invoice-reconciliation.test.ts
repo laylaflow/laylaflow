@@ -222,6 +222,16 @@ describe('provider invoice reconciliation', () => {
     expect(openAiReordered.errors).toEqual([])
     expect(openAiFirst.lines.map(row => row.line_item_id).sort()).toEqual(openAiReordered.lines.map(row => row.line_item_id).sort())
     expect(new Set(openAiFirst.lines.map(row => row.line_item_id)).size).toBe(3)
+    const revisedOpenAiRows = [
+      { ...openAiRows[0], amount:'1.300000' },
+      openAiRows[1],
+      openAiRows[2],
+    ]
+    const openAiRevised = mapOpenAiCostExportRows(revisedOpenAiRows, 'openai-stable-id', '2026-10-01', '2026-11-01')
+    expect(openAiRevised.errors).toEqual([])
+    // The amount is an immutable fact checked by the database, not part of the
+    // fallback identity. A revised charge must conflict, not import as new spend.
+    expect(openAiFirst.lines.map(row => row.line_item_id).sort()).toEqual(openAiRevised.lines.map(row => row.line_item_id).sort())
 
     const anthropicRows = [
       { starting_at:'2026-10-01T00:00:00Z', ending_at:'2026-10-02T00:00:00Z', group:{ model:'claude-sonnet-5-5', token_type:'input' }, cost:{ amount:'125.500000', currency:'USD' } },
