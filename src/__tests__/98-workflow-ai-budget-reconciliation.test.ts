@@ -6,6 +6,7 @@ type Row = Record<string, any>
 const tables: Record<string, Row[]> = {}
 let failFinalization = false
 let failPricingProfile = false
+let failAttributionRead = false
 const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc }
 
 function matches(row: Row, filters: Array<(candidate: Row) => boolean>) {
@@ -19,8 +20,13 @@ const fakeFrom = (table: string) => {
   let sortField: string | null = null
   let sortAscending = true
   let maxRows: number | null = null
+  const selectedFields = new Set<string>()
 
   const run = async (single = false) => {
+    if (failAttributionRead && table === 'ai_budget_reservations' && operation === 'select' && selectedFields.has('run_id')) {
+      failAttributionRead = false
+      return { data: null, error: { message: 'temporary attribution read outage' } }
+    }
     let rows = (tables[table] || []).filter(row => matches(row, filters))
     if (sortField) rows = [...rows].sort((a, b) => {
       const result = String(a[sortField!] ?? '').localeCompare(String(b[sortField!] ?? ''))
@@ -35,7 +41,7 @@ const fakeFrom = (table: string) => {
 
   const builder: any = {
     select() { return builder },
-    eq(field: string, value: unknown) { filters.push(row => row[field] === value); return builder },
+    eq(field: string, value: unknown) { selectedFields.add(field); filters.push(row => row[field] === value); return builder },
     is(field: string, value: unknown) {
       filters.push(row => value === null ? row[field] == null : row[field] === value)
       return builder
@@ -156,9 +162,44 @@ beforeEach(() => {
   Object.assign(tables, { ai_budget_reservations: [], node_executions: [] })
   failFinalization = false
   failPricingProfile = false
+  failAttributionRead = false
 })
 
 describe('pending workflow AI budget reconciliation', () => {
+  test('persists direct AI usage before a transient reservation-attribution read failure', async () => {
+    const row = reservation('direct-attribution-recovery', { operation: 'ai_operation' })
+    tables.ai_budget_reservations.push(row)
+    failAttributionRead = true
+
+    await expect(finalizeAiRunBudget('org-reconcile', 'direct-attribution-recovery', 15, 'completed', {
+      inputTokens: 10,
+      outputTokens: 5,
+      usageReported: true,
+      providerRequestIds: ['req-attribution-recovery'],
+    })).rejects.toThrow('AI usage cost attribution is temporarily unavailable')
+
+    expect(row.status).toBe('reserved')
+    expect(row.pending_status).toBe('completed')
+    expect(row.pending_actual_tokens).toBe(15)
+    expect(row.pending_usage).toMatchObject({
+      inputTokens: 10,
+      outputTokens: 5,
+      usageReported: true,
+      providerRequestIds: ['req-attribution-recovery'],
+    })
+
+    row.pending_settlement_at = new Date(Date.now() - 5 * 60_000).toISOString()
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
+    expect(result).toMatchObject({ scanned: 1, reconciled: 1, failed: 0 })
+    expect(row).toMatchObject({
+      status: 'completed',
+      actual_tokens: 15,
+      input_tokens: 10,
+      output_tokens: 5,
+      provider_request_ids: ['req-attribution-recovery'],
+    })
+  })
+
   test('recovers direct-route settlement after pricing lookup fails following durable snapshot persistence', async () => {
     const row = reservation('direct-pricing-recovery', { operation: 'ai_operation' })
     tables.ai_budget_reservations.push(row)
