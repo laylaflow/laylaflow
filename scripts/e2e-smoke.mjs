@@ -1635,6 +1635,63 @@ try {
     await new Promise(resolve => setTimeout(resolve, 500))
   }
   if (replayStatus !== 'completed') throw new Error(`Confirmed safe-fixture replay did not complete: ${replayStatus}`)
+
+  // Reading an execution and its persisted step log must never re-run nodes.
+  const callsBeforeInspection = fakeLlmCalls
+  await request(`/api/v1/executions/${branchExecutionId}`)
+  await request(`/api/v1/executions/${branchExecutionId}/logs?limit=200`)
+  if (fakeLlmCalls !== callsBeforeInspection) {
+    throw new Error('Execution inspection unexpectedly invoked an AI provider')
+  }
+
+  // A deterministic failed pure-computation node can be retried from the
+  // start. The new row must reference the original snapshot and retain its
+  // timeout, while retry of ambiguous or completed side-effect nodes remains
+  // blocked by the retry policy.
+  const failedRetryWorkflowId = await createActiveWorkflow(`E2E Failed Pure Node Retry ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'broken-formula', type: 'formula', position: { x: 300, y: 0 }, data: { expression: '(' } },
+    ],
+    edges: [{ id: 'trigger-broken-formula', source: 'trigger', target: 'broken-formula' }],
+    variables: [],
+  })
+  const failedStart = await request(`/api/v1/workflows/${failedRetryWorkflowId}/execute`, {
+    method: 'POST',
+    body: JSON.stringify({ triggerType: 'api', triggerData: {}, timeoutMs: 45_000 }),
+  })
+  const failedExecutionId = failedStart?.data?.executionId
+  if (!failedExecutionId) throw new Error('Failed-node retry fixture did not create its initial execution')
+  let failedStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${failedExecutionId}`)
+    failedStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(failedStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  if (failedStatus !== 'failed') throw new Error(`Deterministic failed-node fixture did not fail: ${failedStatus}`)
+  const failedNodes = await request(`/api/v1/executions/${failedExecutionId}/logs?limit=50`)
+  if (!(failedNodes?.data || []).some(row => row.node_id === 'broken-formula' && row.status === 'error')) {
+    throw new Error('Failed-node fixture did not persist its error checkpoint')
+  }
+  const retryResponse = await request(`/api/v1/executions/${failedExecutionId}/retry`, { method: 'POST' })
+  const retriedExecutionId = retryResponse?.data?.executionId
+  if (!retriedExecutionId || retriedExecutionId === failedExecutionId) {
+    throw new Error('Retry of deterministic pure-node failure did not create a new execution')
+  }
+  const retriedDetail = await request(`/api/v1/executions/${retriedExecutionId}`)
+  if (retriedDetail?.data?.replay_of !== failedExecutionId || Number(retriedDetail?.data?.timeout_ms) !== 45_000) {
+    throw new Error('Failed-node retry lost its source lineage or persisted execution timeout')
+  }
+  let retriedStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${retriedExecutionId}`)
+    retriedStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(retriedStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  if (retriedStatus !== 'failed') throw new Error('Failed pure-node retry did not preserve its deterministic failure outcome')
+
   const triggerOnly = () => ({
     nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} }],
     edges: [],
