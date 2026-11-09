@@ -115,6 +115,27 @@ function reservation(runId: string, overrides: Row = {}): Row {
   }
 }
 
+function pendingUsage(overrides: Row = {}): Row {
+  return {
+    inputTokens: null,
+    outputTokens: null,
+    embeddingTokens: null,
+    cacheReadInputTokens: null,
+    cacheWrite5mInputTokens: null,
+    cacheWrite1hInputTokens: null,
+    cacheWrite30mInputTokens: null,
+    cacheWrite12hInputTokens: null,
+    embeddingModel: null,
+    usageReported: null,
+    providerRequestIds: [],
+    pricingRegion: null,
+    pricingTier: null,
+    pricingRateType: null,
+    allowServerPricingScopeFallback: true,
+    ...overrides,
+  }
+}
+
 function checkpoint(executionId: string, nodeExecutionId: string, status: string, output: Row = {}): Row {
   return { id: nodeExecutionId, execution_id: executionId, status, output }
 }
@@ -141,16 +162,12 @@ describe('pending workflow AI budget reconciliation', () => {
       operation: 'ai_operation',
       pending_status: 'completed',
       pending_actual_tokens: 12,
-      pending_usage: {
+      pending_usage: pendingUsage({
         inputTokens: 8,
         outputTokens: 4,
         usageReported: true,
         providerRequestIds: ['req-direct'],
-        pricingRegion: null,
-        pricingTier: null,
-        pricingRateType: null,
-        allowServerPricingScopeFallback: true,
-      },
+      }),
       pending_settlement_at: new Date(Date.now() - 5 * 60_000).toISOString(),
     }))
 
@@ -170,7 +187,7 @@ describe('pending workflow AI budget reconciliation', () => {
       operation: 'ai_operation',
       pending_status: 'failed',
       pending_actual_tokens: 500,
-      pending_usage: { usageReported: false, providerRequestIds: [] },
+      pending_usage: pendingUsage({ usageReported: false }),
       pending_settlement_at: new Date(Date.now() - 5 * 60_000).toISOString(),
     }))
 
