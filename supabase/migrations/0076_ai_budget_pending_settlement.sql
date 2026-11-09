@@ -67,6 +67,9 @@ begin
   if jsonb_typeof(p_usage->'usageReported') not in ('boolean','null') then
     raise exception 'pending AI usage completeness metadata is invalid';
   end if;
+  if not (p_usage ? 'providerRequestIds') then
+    raise exception 'pending AI provider request IDs are required';
+  end if;
   if jsonb_typeof(p_usage->'providerRequestIds') <> 'array' then
     raise exception 'pending AI provider request IDs must be an array';
   end if;
