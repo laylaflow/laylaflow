@@ -200,6 +200,11 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
     expect(nodeExecutors).toContain('generationConfig.maxOutputTokens')
     expect(nodeExecutors).toContain('geminiUsage.promptTokenCount')
     expect(nodeExecutors).toContain('geminiUsage.candidatesTokenCount')
+    expect(nodeExecutors).toContain('geminiUsage.thoughtsTokenCount')
+    expect(nodeExecutors).toContain('geminiUsage.cachedContentTokenCount')
+    expect(nodeExecutors).toContain('geminiUsage.totalTokenCount')
+    expect(nodeExecutors).toContain('geminiUsageValid')
+    expect(nodeExecutors).toContain('cacheReadInputTokens: geminiCacheRead')
     expect(nodeExecutors.indexOf('reserveAiRunBudget(orgId, runId, spec.requestedTokens')).toBeLessThan(nodeExecutors.indexOf("const result = await customConnectorFetch(target, requestInit, spec.provider === 'local')"))
   })
 
