@@ -623,3 +623,10 @@ See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current
 - [x] The pending-settlement database RPC now rejects a NULL status, with a SQL regression case.
 - [ ] Execute affected Bun, SQL and local runtime suites; these source and fixture changes remain unexecuted in this environment.
 
+### 2026-11-09 — Fair scheduling for pending AI budget recovery
+
+- [x] Added `reconciliation_checked_at` with an epoch default and indexed pending/legacy reservation scan paths.
+- [x] The worker stamps each attempted row before processing and orders by oldest attempt. Failed settlements, invalid snapshots and ambiguous legacy checkpoints are revisited after the grace interval, while unattempted later rows advance through the batch instead of being starved by the first failing page.
+- [x] Added a 101-row unit regression proving that the first 100 rows are attempted once and the next sweep reaches the remaining row, plus a SQL regression for the default/attempt timestamp lifecycle.
+- [ ] Run the Bun fairness regression and migration 0076 SQL test on disposable local PostgreSQL/Supabase.
+
