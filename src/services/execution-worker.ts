@@ -301,6 +301,8 @@ const PENDING_EXECUTION_RECOVERY_MIN_AGE_MS = 15_000
 const STALE_RUNNING_EXECUTION_LEASE_MS = 120_000
 const PENDING_EXECUTION_RECOVERY_BATCH = 100
 let pendingRecoveryTimer: NodeJS.Timeout | null = null
+let aiBudgetReconciliationTimer: NodeJS.Timeout | null = null
+let aiBudgetReconciliationInFlight = false
 
 async function recoverPendingExecutions(): Promise<void> {
   const cutoff = new Date(Date.now() - PENDING_EXECUTION_RECOVERY_MIN_AGE_MS).toISOString()
