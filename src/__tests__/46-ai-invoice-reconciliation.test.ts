@@ -222,6 +222,10 @@ describe('provider invoice reconciliation', () => {
     expect(openAiReordered.errors).toEqual([])
     expect(openAiFirst.lines.map(row => row.line_item_id).sort()).toEqual(openAiReordered.lines.map(row => row.line_item_id).sort())
     expect(new Set(openAiFirst.lines.map(row => row.line_item_id)).size).toBe(3)
+    const sameDimensionsDifferentAmounts = [openAiRows[0], { ...openAiRows[2], amount:'1.300000' }]
+    const amountOrderedForward = mapOpenAiCostExportRows(sameDimensionsDifferentAmounts, 'openai-amount-order', '2026-10-01', '2026-11-01')
+    const amountOrderedReverse = mapOpenAiCostExportRows([...sameDimensionsDifferentAmounts].reverse(), 'openai-amount-order', '2026-10-01', '2026-11-01')
+    expect(amountOrderedForward.lines.map(row => row.line_item_id).sort()).toEqual(amountOrderedReverse.lines.map(row => row.line_item_id).sort())
     const revisedOpenAiRows = [
       { ...openAiRows[0], amount:'1.300000' },
       openAiRows[1],
