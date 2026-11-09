@@ -81,3 +81,7 @@ The relevant SQL regressions are included in the local disposable database runne
 
 Migration 0076 was hardened at the database boundary. The shared finalizer now stores a bounded, allowlisted usage snapshot before reading provider/model attribution. The SQL function rejects arbitrary fields (including prompts), oversized payloads, malformed token counters, and invalid provider request IDs. Failed or usage-unreported calls derive pending token usage from the reservation row, so an incomplete caller value cannot release budget. Failure-injection and SQL regression cases were added. These tests remain unexecuted; the Phase 1 certification decision is unchanged.
 
+### Additional AI accounting safeguard — 2026-11-09
+
+The shared finalizer now persists billable token dimensions only when provider usage is explicitly complete. Missing usage-completeness metadata is normalized to unavailable; the full reservation stays charged and the cost estimate remains NULL rather than pricing partial input/output/cache/embedding counters. The local runtime fixture now supplies partial counters while marking usage unreported and asserts that all billable dimensions remain NULL. Migration 0076 also rejects a NULL settlement status. These tests remain unexecuted here.
+
