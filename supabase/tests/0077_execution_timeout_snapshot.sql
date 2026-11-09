@@ -21,9 +21,9 @@ begin
   select timeout_ms into v_timeout from public.executions where id=v_execution;
   if v_timeout <> 1000 then raise exception 'minimum configured timeout was not persisted'; end if;
 
-  update public.executions set timeout_ms=900000 where id=v_execution;
+  update public.executions set timeout_ms=300000 where id=v_execution;
   select timeout_ms into v_timeout from public.executions where id=v_execution;
-  if v_timeout <> 900000 then raise exception 'maximum configured timeout was not persisted'; end if;
+  if v_timeout <> 300000 then raise exception 'maximum configured timeout was not persisted'; end if;
 
   v_rejected := false;
   begin
@@ -47,6 +47,6 @@ begin
     set status='running', worker_lease_id=null, worker_heartbeat_at=now()
     where id=v_execution;
   select timeout_ms into v_timeout from public.executions where id=v_execution;
-  if v_timeout <> 900000 then raise exception 'execution timeout was lost during worker state transition'; end if;
+  if v_timeout <> 300000 then raise exception 'execution timeout was lost during worker state transition'; end if;
 end $$;
 rollback;
