@@ -102,3 +102,12 @@ The AI budget reconciliation sweep now records a durable attempt timestamp per r
 **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `docs/AI_INVOICE_RECONCILIATION.md`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`.
 
 **Verification boundary:** regression tests are authored but have not been executed in this environment. No CI was run, no hosted Supabase was connected, and no remote migration or deployment was performed. Phase 1 remains uncertified pending the full local/disposable runtime and billing evidence already listed above.
+
+
+### Additional AI settlement recovery hardening — 2026-11-09
+
+Concurrent workers previously could read the same overdue reservation and both mark it as attempted. The recovery scan now uses a compare-and-set claim based on the previously observed `reconciliation_checked_at` timestamp and the grace cutoff. This prevents duplicate workers from processing the same reservation in one recovery window while retaining the existing retry behavior for unresolved reservations.
+
+**Changed files:** `src/services/ai-budget.ts`, `src/__tests__/43-ai-governance-budget.test.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/IMPLEMENTATION_STATUS.md`.
+
+**Verification boundary:** regression assertions are authored but have not been executed. No CI or hosted Supabase was used. Phase 1 remains incomplete.
