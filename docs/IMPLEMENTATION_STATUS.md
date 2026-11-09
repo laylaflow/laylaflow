@@ -696,3 +696,12 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Wired the SQL regression into `scripts/test-disposable-db.mjs` and the CI database integration job; updated AI route/model-routing test doubles for the new RPC.
 - Runtime SQL and Bun tests are authored but not executed in this environment. This does not close the separate pending-reservation reconciliation requirement after provider-result finalization failures.
 
+### Phase 1 continuation — AI settlement recovery, execution timeout and retry safety (2026-11-09)
+
+- Durable pending AI usage snapshots now let the worker retry cost/usage settlement after profile lookup or final ledger failures across governed AI paths. The snapshot stores only bounded usage/accounting metadata. Unknown outcomes without authoritative usage or success checkpoints stay reserved.
+- Migration `0076_ai_budget_pending_settlement.sql`, SQL test `0076_ai_budget_pending_settlement.sql`, unit failure-injection coverage in `98-workflow-ai-budget-reconciliation.test.ts`, and local runtime fixture `scripts/test-ai-budget-reconciliation-runtime.ts` are committed and wired.
+- Execution timeout input is now persisted in the execution snapshot by migration `0077_execution_timeout_snapshot.sql`; queue recovery, stale-worker recovery, replay and explicit retry preserve it. The safe execution-detail response exposes the persisted timeout.
+- Local runtime E2E now includes accepted-but-delayed AI requests for timeout/cancellation retention, a deterministic pure-node retry, rejection of a full-workflow retry after a successful AI provider action, and read-only inspection assertions.
+- Added test coverage to ensure worker recovery does not repeat successful AI provider calls after resuming from a durable node checkpoint.
+- **Verification:** source/test wiring was inspected, but Bun, PostgreSQL, disposable Supabase/Redis runtime and browser tests were not executable in this environment. No runtime pass is claimed. Phase 1 remains open pending execution of these tests and real sanitized invoice/contract reconciliation evidence.
+
