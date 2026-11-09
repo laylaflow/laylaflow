@@ -194,7 +194,16 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
   test('Gemini generateContent custom connector requests are metered before outbound execution', () => {
     const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
     expect(nodeExecutors).toContain("url.hostname === 'generativelanguage.googleapis.com'")
-    expect(nodeExecutors).toContain('/models/[^/]+:generateContent
+    expect(nodeExecutors).toContain('/models/[^/]+:generateContent$')
+    expect(nodeExecutors).toContain('Array.isArray(body.contents)')
+    expect(nodeExecutors).toContain("provider: 'gemini', format: 'gemini'")
+    expect(nodeExecutors).toContain('generationConfig.maxOutputTokens')
+    expect(nodeExecutors).toContain('geminiUsage.promptTokenCount')
+    expect(nodeExecutors).toContain('geminiUsage.candidatesTokenCount')
+    expect(nodeExecutors.indexOf('reserveAiRunBudget(orgId, runId, spec.requestedTokens')).toBeLessThan(nodeExecutors.indexOf("const result = await customConnectorFetch(target, requestInit, spec.provider === 'local')"))
+  })
+
+  test('managed integration routes expose budget denials and retain request IDs from provider headers', () => {
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/integrations/[key]/execute/route.ts'), 'utf8')
     const manager = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
     const embedding = fs.readFileSync(path.join(root, 'src/services/connectors/openai-extra.ts'), 'utf8')
@@ -202,10 +211,10 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
     expect(route).toContain("result.code === 'AI_BUDGET_UNAVAILABLE'")
     expect(manager).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
     expect(manager).toContain("provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding'")
-    expect(manager).toContain('response.headers.get(\'x-request-id\')')
+    expect(manager).toContain("response.headers.get('x-request-id')")
     expect(manager).toContain('record.providerRequestIds')
     expect(embedding).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
-    expect(embedding).toContain('response.headers.get(\'x-request-id\')')
+    expect(embedding).toContain("response.headers.get('x-request-id')")
   })
 
   test('metered integrations retain reserved tokens when provider usage is absent', () => {
