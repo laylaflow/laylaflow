@@ -23,7 +23,7 @@ function sanitizeDiagnosticText(value) {
     .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
     .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret|client_secret|authorization)\\s*[:=]\\s*)[^\\s,;]+/gi, '$1[REDACTED]')
     // Redact credentials embedded in database/API URLs before alert delivery.
-    .replace(/(https?:\\/\\/)[^/\\s:@]+:[^@\\s/]+@/gi, '$1[REDACTED]@')
+    .replace(/([a-z][a-z0-9+.-]*:\\/\\/)[^/\\s:@]+:[^@\\s/]+@/gi, '$1[REDACTED]@')
     // Query-string credentials often appear in webhook, OAuth and signed URLs.
     .replace(/([?&](?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password|signature|sig|client_secret)=)[^&#\\s]+/gi, '$1[REDACTED]')
     .replace(/\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b/g, '[REDACTED]')
