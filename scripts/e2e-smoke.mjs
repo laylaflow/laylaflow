@@ -788,6 +788,29 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error('Workflow AI node bypassed shared budget enforcement or provider request attribution')
   }
 
+  // Inspect a real execution that completed an external AI provider action.
+  // This proves the read/detail and step-log paths do not re-run side effects.
+  const providerCallsBeforeInspection = fakeLlmCalls
+  const { count: aiCheckpointsBeforeInspection, error: aiCheckpointReadError } = await localAdmin.from('node_executions')
+    .select('id', { count: 'exact', head: true })
+    .eq('execution_id', aiNodeExecutionId)
+    .eq('node_id', 'ai-node')
+    .eq('status', 'success')
+  await request(`/api/v1/executions/${aiNodeExecutionId}`)
+  await request(`/api/v1/executions/${aiNodeExecutionId}/logs?limit=200`)
+  const { count: aiCheckpointsAfterInspection, error: aiCheckpointAfterReadError } = await localAdmin.from('node_executions')
+    .select('id', { count: 'exact', head: true })
+    .eq('execution_id', aiNodeExecutionId)
+    .eq('node_id', 'ai-node')
+    .eq('status', 'success')
+  if (fakeLlmCalls !== providerCallsBeforeInspection
+    || aiCheckpointReadError
+    || aiCheckpointAfterReadError
+    || aiCheckpointsBeforeInspection !== 1
+    || aiCheckpointsAfterInspection !== aiCheckpointsBeforeInspection) {
+    throw new Error('Inspecting a completed AI execution repeated its provider side effect or changed its durable checkpoint')
+  }
+
   // Simulate a worker crash after the external provider result and node-success
   // checkpoint were committed but before execution completion was observed.
   // Recovery must replay the DAG from durable checkpoints, not call the provider
@@ -1679,13 +1702,16 @@ try {
     await new Promise(resolve => setTimeout(resolve, 500))
   }
   if (replayStatus !== 'completed') throw new Error(`Confirmed safe-fixture replay did not complete: ${replayStatus}`)
-
-  // Reading an execution and its persisted step log must never re-run nodes.
-  const callsBeforeInspection = fakeLlmCalls
-  await request(`/api/v1/executions/${branchExecutionId}`)
-  await request(`/api/v1/executions/${branchExecutionId}/logs?limit=200`)
-  if (fakeLlmCalls !== callsBeforeInspection) {
-    throw new Error('Execution inspection unexpectedly invoked an AI provider')
+  const replayLogs = await request(`/api/v1/executions/${replayExecutionId}/logs?limit=200`)
+  const replayRows = replayLogs?.data || []
+  const replayCondition = replayRows.find(row => row.node_id === 'condition')
+  const replaySelected = replayRows.find(row => row.node_id === 'selected')
+  const replaySkipped = replayRows.find(row => row.node_id === 'not-selected')
+  if (replayCondition?.status !== 'success' || replayCondition.output?.branch !== 'true'
+    || replaySelected?.status !== 'success'
+    || replaySkipped?.status !== 'skipped'
+    || replaySkipped.error?.code !== 'BRANCH_NOT_SELECTED') {
+    throw new Error('Confirmed replay did not preserve the recorded branch decision and skipped-step outcome')
   }
 
   // A deterministic failed pure-computation node can be retried from the
