@@ -44,7 +44,7 @@ begin
   -- Worker recovery reads this persisted value; it must survive unrelated
   -- execution status and lease transitions.
   update public.executions
-    set status='running', worker_lease_id=null, worker_heartbeat_at=now()
+    set status='running', started_at=now(), worker_lease_id=null, worker_heartbeat_at=now()
     where id=v_execution;
   select timeout_ms into v_timeout from public.executions where id=v_execution;
   if v_timeout <> 300000 then raise exception 'execution timeout was lost during worker state transition'; end if;
