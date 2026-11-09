@@ -830,6 +830,50 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error('Checkpoint recovery repeated a completed AI provider side effect or duplicated its successful node record')
   }
 
+  // A completed billable provider call followed by a deterministic pure
+  // node failure must not be restarted from the beginning: the retry API
+  // should reject it before it can issue a second provider request.
+  const unsafeRetryWorkflowId = await createActiveWorkflow(`E2E Unsafe AI Retry Guard ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'billable-ai', type: 'openai_completion', position: { x: 300, y: 0 }, data: {
+        model: 'gpt-4o-mini', prompt: 'successful provider call before safe retry guard', maxTokens: 32, temperature: 0,
+      } },
+      { id: 'broken-formula', type: 'formula', position: { x: 600, y: 0 }, data: { expression: '(' } },
+    ],
+    edges: [
+      { id: 'trigger-ai', source: 'trigger', target: 'billable-ai' },
+      { id: 'ai-broken-formula', source: 'billable-ai', target: 'broken-formula' },
+    ],
+    variables: [],
+  })
+  const unsafeRetryCallsBefore = fakeLlmCalls
+  const unsafeRetryStart = await request(`/api/v1/workflows/${unsafeRetryWorkflowId}/execute`, {
+    method: 'POST',
+    body: JSON.stringify({ triggerType: 'api', triggerData: {} }),
+  })
+  const unsafeRetryExecutionId = unsafeRetryStart?.data?.executionId
+  if (!unsafeRetryExecutionId) throw new Error('Unsafe AI retry guard workflow did not create an execution')
+  let unsafeRetryStatus = null
+  for (let i = 0; i < 60; i += 1) {
+    const detail = await request(`/api/v1/executions/${unsafeRetryExecutionId}`)
+    unsafeRetryStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(unsafeRetryStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  if (unsafeRetryStatus !== 'failed' || fakeLlmCalls !== unsafeRetryCallsBefore + 1) {
+    throw new Error('Unsafe retry fixture did not complete exactly one billable provider call before failing')
+  }
+  const unsafeRetryResponse = await request(`/api/v1/executions/${unsafeRetryExecutionId}/retry`, {
+    method: 'POST',
+    expectedStatus: 409,
+  })
+  await new Promise(resolve => setTimeout(resolve, 500))
+  if (unsafeRetryResponse?.code !== 'RETRY_MAY_DUPLICATE_SIDE_EFFECT'
+    || fakeLlmCalls !== unsafeRetryCallsBefore + 1) {
+    throw new Error('Full-workflow retry repeated a completed AI provider call instead of failing closed')
+  }
+
   // A provider timeout and an explicit execution cancellation both retain the
   // full reserved budget. The fake provider deliberately delays its response
   // after accepting the request, so the caller cannot infer zero usage.
