@@ -305,7 +305,7 @@ export async function finalizeAiRunBudget(
   const pricingTier = tier.value
   const pricingRateType = rateType.value
 
-  if (status === 'completed' && usage.usageReported === false) {
+  if (status === 'completed' && usage.usageReported !== true) {
     // The database snapshot RPC independently retains the full reserved amount
     // when usage is absent. Mirror it for the final cost-settlement call.
     tokensToFinalize = Number(attribution.reserved_tokens)
