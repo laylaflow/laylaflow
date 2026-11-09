@@ -787,7 +787,7 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 
 ### Phase 1 — Prove concurrent nested execution, not eventual completion (2026-11-09)
 
-- Replaced the trigger-only depth-three leaf fixture with a four-second delay so simultaneous execution can be observed.
+- Replaced the trigger-only depth-three leaf fixture with a twelve-second delay and extended the observation loop to twelve seconds, avoiding a narrow timing race where the first leaf could finish before the second was observed.
 - The runtime scenario follows each of two independent parent/child trees through all three persisted child records, verifies each child's internal depth marker is exactly 1, 2, then 3, and requires both depth-three leaf executions to be running in the same observation window.
 - This closes a test-quality gap: two nested parents completing eventually did not prove the depth-isolated lanes actually made progress concurrently.
 - **Changed files:** `scripts/e2e-smoke.mjs`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`, `docs/IMPLEMENTATION_STATUS.md`.
