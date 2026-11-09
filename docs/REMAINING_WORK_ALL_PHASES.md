@@ -688,3 +688,10 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Added regression tests for row-order stability across all four native mapper paths and duplicate-row stability.
 - **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`.
 - **Verification:** authored, not executed. No CI audit, hosted Supabase, remote migration or deployment was performed.
+
+### Phase 1 — Anthropic refreshed-report idempotency (2026-11-09)
+
+- [x] Removed volatile `data_refreshed_at` from persisted immutable invoice dimensions while retaining the API freshness gate.
+- [x] Extended the native export regression to prove that refreshed and reordered Anthropic report snapshots keep the same invoice-line identities.
+- **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/AI_INVOICE_RECONCILIATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`.
+- **Verification:** authored, not executed; no CI or hosted Supabase was used.
