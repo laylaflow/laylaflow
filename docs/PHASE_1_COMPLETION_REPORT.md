@@ -120,3 +120,12 @@ The health monitor now redacts credentials embedded in arbitrary-scheme URLs (in
 **Changed files:** `scripts/lib/health-monitor.mjs`, `scripts/monitor-health.test.mjs`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`.
 
 **Verification boundary:** test authored but not executed. No CI or hosted monitoring endpoint was used. Phase 1 remains incomplete.
+
+
+### Additional AI provider-path coverage — Gemini custom REST connector — 2026-11-09
+
+Recognized Gemini `generateContent` custom REST connector requests now enter the shared organization AI budget ledger before outbound execution. The adapter enforces a bounded output-token allowance and settles prompt/candidate token counts from the provider's `usageMetadata`; incomplete usage retains the conservative reservation. A regression contract checks the recognition, extraction and reservation ordering.
+
+**Changed files:** `src/services/node-executor-registry.ts`, `src/__tests__/45-ai-cost-accounting.test.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/IMPLEMENTATION_STATUS.md`.
+
+**Verification boundary:** regression contract authored but not executed. No CI, hosted Supabase, or real Gemini provider request was used. Phase 1 remains incomplete.
