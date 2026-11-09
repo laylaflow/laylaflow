@@ -688,3 +688,11 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added `src/__tests__/77-phase1-gate-wiring.test.ts` to guard CI/local SQL test parity and the local two-user/two-browser runtime wiring.
 - Published [the evidence-based Phase 1 completion report](PHASE_1_COMPLETION_REPORT.md). It deliberately records runtime and browser suites as unexecuted in this environment and real provider invoice validation as blocked on sanitized source exports.
 - Commits: `b2eddfd` CI SQL gate wiring; `fd18fb6` wiring regression; `33287fe` completion report. No runtime pass is claimed.
+
+### Phase 1 — Atomic AI budget reservation attribution (2026-11-09)
+
+- Replaced the two-step budget reservation and attribution write in `src/services/ai-budget.ts` with one transactional RPC, `reserve_ai_run_budget_with_attribution`.
+- Added migration `0075_atomic_ai_budget_reservation_attribution.sql` and SQL regression `0075_ai_budget_atomic_attribution.sql`. The SQL test covers successful attribution, over-budget denial without a row, rollback after invalid attribution, and service-role-only execution.
+- Wired the SQL regression into `scripts/test-disposable-db.mjs` and the CI database integration job; updated AI route/model-routing test doubles for the new RPC.
+- Runtime SQL and Bun tests are authored but not executed in this environment. This does not close the separate pending-reservation reconciliation requirement after provider-result finalization failures.
+
