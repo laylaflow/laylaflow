@@ -767,3 +767,11 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - This complements the existing repeated parent-cancellation cascade assertion; it does not claim that cancellation is successful at runtime until the disposable local runtime is executed.
 - **Changed files:** `scripts/e2e-smoke.mjs`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`, `docs/IMPLEMENTATION_STATUS.md`.
 - **Verification:** harness and documentation change committed; runtime not executed. No CI, hosted Supabase, remote migration, or deployment was used.
+
+
+### Phase 1 — Replay and inspection assertion correction (2026-11-09)
+
+- Corrected the runtime inspection assertion: it previously inspected only a condition/formula workflow, which could not prove that an external AI side effect was not repeated. It now inspects a completed AI workflow execution and verifies the fake provider call count and successful AI node checkpoint count remain unchanged.
+- Confirmed replay now has an explicit runtime assertion that its persisted condition decision, selected node, skipped node status, and `BRANCH_NOT_SELECTED` reason match the original execution.
+- **Changed files:** `scripts/e2e-smoke.mjs`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`, `docs/IMPLEMENTATION_STATUS.md`.
+- **Verification:** harness and documentation changes committed; not executed. No CI, hosted Supabase, remote migration, or deployment was used.
