@@ -30,6 +30,7 @@ declare
   v_key text;
   v_counter text;
   v_value text;
+  v_pending_tokens integer;
 begin
   if p_status not in ('completed','failed') then
     raise exception 'invalid pending AI settlement status';
@@ -44,9 +45,6 @@ begin
     raise exception 'pending AI usage snapshot exceeds 32 KiB';
   end if;
 
-  -- Enforce the exact usage/accounting allowlist at the database boundary.
-  -- Prompts, output text, tool arguments, credentials and arbitrary provider
-  -- fields are rejected even if a future caller accidentally supplies them.
   if exists (
     select 1
     from jsonb_object_keys(p_usage) as supplied(key)
@@ -138,9 +136,21 @@ begin
     end if;
   end if;
 
+  -- Failed or usage-unreported calls may still have been billed. Store the
+  -- original reservation rather than accepting a smaller caller-supplied total.
+  select reserved_tokens into v_pending_tokens
+  from public.ai_budget_reservations
+  where org_id = p_org_id and run_id = p_run_id;
+  if not found then return false; end if;
+  if p_status = 'failed' or p_usage->>'usageReported' = 'false' then
+    v_pending_tokens := v_pending_tokens;
+  else
+    v_pending_tokens := p_actual_tokens;
+  end if;
+
   update public.ai_budget_reservations
     set pending_status = p_status,
-        pending_actual_tokens = p_actual_tokens,
+        pending_actual_tokens = v_pending_tokens,
         pending_usage = p_usage,
         pending_settlement_at = now()
     where org_id = p_org_id
@@ -150,21 +160,19 @@ begin
         pending_status is null
         or (
           pending_status = p_status
-          and pending_actual_tokens = p_actual_tokens
+          and pending_actual_tokens = v_pending_tokens
           and pending_usage = p_usage
         )
       );
   if found then return true; end if;
 
-  -- Concurrent or repeated finalizers are idempotent only for the exact same
-  -- pending snapshot. Different settlement evidence must never overwrite it.
   select pending_status, pending_actual_tokens, pending_usage
     into v_existing
     from public.ai_budget_reservations
     where org_id = p_org_id and run_id = p_run_id;
   return found
     and v_existing.pending_status = p_status
-    and v_existing.pending_actual_tokens = p_actual_tokens
+    and v_existing.pending_actual_tokens = v_pending_tokens
     and v_existing.pending_usage = p_usage;
 end;
 $$;
