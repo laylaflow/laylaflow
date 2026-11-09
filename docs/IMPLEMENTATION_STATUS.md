@@ -718,3 +718,8 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Unit and local runtime fixtures now cover partial counters marked unreported, including embedding/cache dimensions. Migration 0076 also rejects a NULL settlement status and the SQL test exercises this constraint.
 - Tests are authored and wired but not executed here.
 
+### Phase 1 follow-up — fair pending AI reconciliation scheduling (2026-11-09)
+
+- Added durable `reconciliation_checked_at` scheduling to migration 0076 and the AI budget reconciler. Each attempted row is moved behind unattempted rows; failures and ambiguous checkpoints return to eligibility after the configured grace period. This prevents a permanently failing first batch from starving later pending reservations.
+- Added unit coverage for 101 legacy reservations and a SQL test for the attempt timestamp lifecycle. Not executed here.
+
