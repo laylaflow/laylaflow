@@ -651,3 +651,12 @@ See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current
 - **Regression coverage:** malformed OpenAI start/end and Anthropic start/end timestamps reject; omitted boundaries retain the documented service-period fallback.
 - **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`.
 - **Verification:** tests are authored, not executed. No CI or hosted Supabase was used.
+
+
+### 2026-11-09 — Atomic AI budget reconciliation claims
+
+- **Defect fixed:** concurrent execution-worker processes could select the same overdue AI reservation and both update its reconciliation-attempt timestamp, causing duplicate reconciliation work during the same retry window.
+- **Implementation:** pending-snapshot and legacy-workflow scans now fetch the previous `reconciliation_checked_at` value. The claim update compares that exact value and rechecks the grace cutoff while changing the timestamp. Only the first worker can update the row; competing workers receive no row and skip it. This is a database compare-and-set claim, not a process-local mutex.
+- **Regression coverage:** the budget recovery wiring test asserts both candidate queries include the prior timestamp and the claim update uses the compare-and-set predicate.
+- **Changed files:** `src/services/ai-budget.ts`, `src/__tests__/43-ai-governance-budget.test.ts`.
+- **Verification:** tests authored, not executed. No CI, hosted Supabase, remote migration, or deployment was used.
