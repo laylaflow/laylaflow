@@ -90,6 +90,7 @@ try {
     'supabase/tests/0063_ai_invoice_match_classification.sql',
     'supabase/tests/0064_ai_organization_pricing_profiles.sql',
     'supabase/tests/0075_ai_budget_atomic_attribution.sql',
+    'supabase/tests/0076_ai_budget_pending_settlement.sql',
     'supabase/tests/0046_stale_execution_recovery.sql',
     'supabase/tests/0056_api_token_mcp_workflow_allowlist.sql',
     'supabase/tests/0062_ai_model_policy.sql',
