@@ -200,7 +200,7 @@ export async function startExecution(params: {
   if (!/^exec-[A-Za-z0-9-]{16,120}$/.test(id)) throw new Error('Invalid execution id')
   const requestedTimeoutMs = Number(params.timeoutMs)
   const executionTimeoutMs = Number.isSafeInteger(requestedTimeoutMs) && requestedTimeoutMs >= 1000
-    ? Math.min(900_000, requestedTimeoutMs)
+    ? Math.min(300_000, requestedTimeoutMs)
     : DEFAULT_TIMEOUT_MS
 
   // Persist the execution snapshot before publishing any asynchronous work.
