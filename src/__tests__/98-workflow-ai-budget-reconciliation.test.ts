@@ -89,9 +89,9 @@ const fakeRpc = async (name: string, args: Row) => {
     if (!row) return { data: false, error: null }
     Object.assign(row, {
       status: args.p_status,
-      actual_tokens: args.p_actual_tokens,
-      input_tokens: args.p_input_tokens,
-      output_tokens: args.p_output_tokens,
+      actual_tokens: args.p_status === 'completed' ? args.p_actual_tokens : null,
+      input_tokens: args.p_status === 'completed' ? args.p_input_tokens : null,
+      output_tokens: args.p_status === 'completed' ? args.p_output_tokens : null,
       estimated_cost_microusd: args.p_estimated_cost_microusd,
       cost_status: args.p_cost_status,
       pricing_catalog_version: args.p_pricing_catalog_version,
