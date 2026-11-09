@@ -579,7 +579,6 @@ export async function reconcilePendingAiBudgetSettlements(options: {
       logger.warn({ runId, orgId: reservation.org_id, error }, 'Could not record legacy AI reconciliation attempt')
       continue
     }
-    const separator = typeof reservation.run_id === 'string' ? reservation.run_id : ''
     const separator = runId.indexOf(':')
     const executionId = separator > 0 ? runId.slice(0, separator) : ''
     const nodeExecutionId = separator > 0 ? runId.slice(separator + 1) : ''
