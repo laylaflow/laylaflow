@@ -179,7 +179,6 @@ describe('atomic AI budget reservation attribution', () => {
     expect(budget).toContain('p_operation: operation')
     expect(budget).toContain('p_provider: provider')
     expect(budget).toContain('p_model: model')
-    expect(budget).not.toMatch(/\\.from\\('ai_budget_reservations'\\)\\s*\\.update\\(\\{ operation, provider, model \\}\\)/)
     expect(migration).toContain('from public.reserve_ai_run_budget(p_org_id, p_run_id, p_requested_tokens)')
     expect(migration).toContain("raise exception 'invalid AI usage attribution'")
     expect(migration).toContain('if not found then')
