@@ -695,3 +695,10 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Extended the native export regression to prove that refreshed and reordered Anthropic report snapshots keep the same invoice-line identities.
 - **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/AI_INVOICE_RECONCILIATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`.
 - **Verification:** authored, not executed; no CI or hosted Supabase was used.
+
+### Phase 1 — Native invoice timestamp fail-closed behavior (2026-11-09)
+
+- [x] OpenAI Cost CSV and Anthropic Cost API mappers reject malformed supplied start/end boundaries instead of silently replacing them with service-period boundaries.
+- [x] Kept explicit fallback behavior only for omitted optional timestamps and added regressions for invalid and omitted boundaries.
+- **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/AI_INVOICE_RECONCILIATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`.
+- **Verification:** authored, not executed; no CI or hosted Supabase was used.
