@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { supabaseAdmin } from '@/lib/db'
-import { reconcilePendingAiBudgetSettlements } from '@/services/ai-budget'
+import { finalizeAiRunBudget, reconcilePendingAiBudgetSettlements } from '@/services/ai-budget'
 
 type Row = Record<string, any>
 const tables: Record<string, Row[]> = {}
 let failFinalization = false
+let failPricingProfile = false
 const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc }
 
 function matches(row: Row, filters: Array<(candidate: Row) => boolean>) {
@@ -80,7 +81,7 @@ const fakeRpc = async (name: string, args: Row) => {
     Object.assign(row, { pending_status: args.p_status, pending_actual_tokens: args.p_actual_tokens, pending_usage: args.p_usage, pending_settlement_at: new Date().toISOString() })
     return { data: true, error: null }
   }
-  if (name === 'get_ai_pricing_profile') return { data: [], error: null }
+  if (name === 'get_ai_pricing_profile') return failPricingProfile ? { data: null, error: { message: 'pricing profile service unavailable' } } : { data: [], error: null }
   if (name === 'finalize_ai_run_cost_v3') {
     if (failFinalization) return { data: null, error: { message: 'temporary ledger outage' } }
     const row = (tables.ai_budget_reservations || []).find(candidate =>
@@ -154,9 +155,49 @@ beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
   Object.assign(tables, { ai_budget_reservations: [], node_executions: [] })
   failFinalization = false
+  failPricingProfile = false
 })
 
 describe('pending workflow AI budget reconciliation', () => {
+  test('recovers direct-route settlement after pricing lookup fails following durable snapshot persistence', async () => {
+    const row = reservation('direct-pricing-recovery', { operation: 'ai_operation' })
+    tables.ai_budget_reservations.push(row)
+    failPricingProfile = true
+
+    await expect(finalizeAiRunBudget('org-reconcile', 'direct-pricing-recovery', 15, 'completed', {
+      inputTokens: 10,
+      outputTokens: 5,
+      usageReported: true,
+      providerRequestIds: ['req-pricing-recovery'],
+    })).rejects.toThrow('Organization AI pricing is unavailable')
+
+    expect(row.status).toBe('reserved')
+    expect(row.pending_status).toBe('completed')
+    expect(row.pending_actual_tokens).toBe(15)
+    expect(row.pending_usage).toMatchObject({
+      inputTokens: 10,
+      outputTokens: 5,
+      usageReported: true,
+      providerRequestIds: ['req-pricing-recovery'],
+    })
+    expect(JSON.stringify(row.pending_usage)).not.toContain('prompt')
+    expect(JSON.stringify(row.pending_usage)).not.toContain('provider response')
+
+    // The worker retry occurs after the safety grace period, and pricing
+    // lookup becomes available again. No provider call is involved.
+    row.pending_settlement_at = new Date(Date.now() - 5 * 60_000).toISOString()
+    failPricingProfile = false
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
+    expect(result).toMatchObject({ scanned: 1, reconciled: 1, failed: 0 })
+    expect(row).toMatchObject({
+      status: 'completed',
+      actual_tokens: 15,
+      input_tokens: 10,
+      output_tokens: 5,
+      provider_request_ids: ['req-pricing-recovery'],
+    })
+  })
+
   test('reconciles direct AI reservations from a sanitized pending settlement without a workflow checkpoint', async () => {
     tables.ai_budget_reservations.push(reservation('direct-agent-run', {
       operation: 'ai_operation',
