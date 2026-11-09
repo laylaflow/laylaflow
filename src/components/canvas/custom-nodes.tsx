@@ -31,6 +31,7 @@ import {
   Puzzle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { AiCostBadge } from './ai-cost-badge'
 
 type CustomNodeData = {
   label?: string
@@ -195,6 +196,10 @@ function BaseCustomNode({ data, selected, type }: NodeProps & { type: string }) 
   const isRouter = type === 'router'
   const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
   const isMerge = type === 'merge'
+  // AI nodes surface a worst-case $/run cost chip on the canvas itself.
+  // No other workflow editor (n8n, Make, Zapier, Workato, Tray, ActivePieces,
+  // Retool) shows AI cost on the editor surface — they all surface it post-run.
+  const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query'
 
   return (
     <div
@@ -232,7 +237,7 @@ function BaseCustomNode({ data, selected, type }: NodeProps & { type: string }) 
         {/* Header */}
         <div className="flex items-center gap-2 mb-1">
           <div
-            className="flex items-center justify-center w-6 h-6 rounded-md"
+            className="flex items-center justify-center w-6 h-6 rounded-md shrink-0"
             style={{ backgroundColor: `${color}15` }}
           >
             <NodeIcon name={iconName} className="w-3.5 h-3.5" style={{ color }} />
@@ -240,6 +245,9 @@ function BaseCustomNode({ data, selected, type }: NodeProps & { type: string }) 
           <span className="text-xs font-semibold text-slate-800 truncate flex-1">
             {label}
           </span>
+          {isAiNode && (
+            <AiCostBadge nodeType={type} data={data as Record<string, unknown>} />
+          )}
         </div>
 
         {/* Preview body */}
