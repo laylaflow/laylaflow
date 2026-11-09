@@ -1252,16 +1252,28 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
       : spec.format === 'gemini'
         ? geminiUsage.promptTokenCount
         : usage.prompt_tokens
+  const geminiCandidates = spec.format === 'gemini' ? readNonNegativeInteger(geminiUsage.candidatesTokenCount) : null
+  const geminiThoughts = spec.format === 'gemini' ? readNonNegativeInteger(geminiUsage.thoughtsTokenCount ?? 0) : null
+  const geminiCacheRead = spec.format === 'gemini' ? readNonNegativeInteger(geminiUsage.cachedContentTokenCount ?? 0) : null
+  const geminiTotal = spec.format === 'gemini' ? readNonNegativeInteger(geminiUsage.totalTokenCount) : null
+  const geminiUsageValid = spec.format !== 'gemini' || (
+    geminiCandidates !== null && geminiThoughts !== null && geminiCacheRead !== null &&
+    (geminiTotal === null || BigInt(geminiTotal) === BigInt(Number(rawInput)) + BigInt(geminiCandidates) + BigInt(geminiThoughts)) &&
+    geminiCacheRead <= Number(rawInput)
+  )
   const rawOutput = embedding
     ? 0
     : spec.format === 'anthropic'
       ? usage.output_tokens
       : spec.format === 'gemini'
-        ? geminiUsage.candidatesTokenCount
+        ? (geminiUsageValid ? Number(BigInt(geminiCandidates || 0) + BigInt(geminiThoughts || 0)) : undefined)
         : usage.completion_tokens
   const inputTokens = Number(rawInput)
   const outputTokens = Number(rawOutput)
-  const usageReported = rawInput !== undefined && rawInput !== null && Number.isSafeInteger(inputTokens) && inputTokens >= 0 && Number.isSafeInteger(outputTokens) && outputTokens >= 0
+  const usageReported = rawInput !== undefined && rawInput !== null && Number.isSafeInteger(inputTokens) && inputTokens >= 0 && Number.isSafeInteger(outputTokens) && outputTokens >= 0 && geminiUsageValid
+  const normalizedUsage = spec.format === 'gemini'
+    ? { ...usage, prompt_tokens: rawInput, completion_tokens: rawOutput, cacheReadInputTokens: geminiCacheRead, usageReported }
+    : usage
   const cacheDetails = extractAiUsageDetails({
     ...responseData,
     ...result.output,
@@ -1270,7 +1282,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
     trustedPricingRegion: credentialConfig.trustedPricingRegion,
     trustedPricingTier: credentialConfig.trustedPricingTier,
     trustedPricingRateType: credentialConfig.trustedPricingRateType,
-    usage,
+    usage: normalizedUsage,
   })
   const cacheRead = cacheDetails.cacheReadInputTokens || 0
   const cacheWrite5m = cacheDetails.cacheWrite5mInputTokens || 0
