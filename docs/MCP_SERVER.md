@@ -25,7 +25,10 @@ FlowPilot exposes a Model Context Protocol (MCP) endpoint so external AI clients
 |---|---|---|
 | `list_workflows` | `workflows:read` | List workflows (limit 1 to 50, optional name search and project id). |
 | `get_execution` | `executions:read` | Status and timing of one execution. Context is omitted unless `includeContext` is true. Sensitive values are redacted. |
-| `run_workflow` | `mcp:execute` | Start one execution of an allowlisted workflow. Returns the execution id; use `get_execution` to follow it. |
+| `run_workflow` | `mcp:execute` | Start one execution of an allowlisted workflow. Returns the execution id, or `pending_approval` with a `requestId` when the token needs approval (see below). |
+| `get_run_request` | `mcp:execute` | Outcome of a run that waited for approval: pending, starting, started (with `executionId`), failed, rejected or expired. |
+| `cancel_execution` | `mcp:execute` | Stop a pending, running, waiting or interrupted execution that this token started. |
+| `retry_execution` | `mcp:execute` | New run from a failed execution that this token started. Needs an `idempotencyKey`. |
 
 ### Running workflows (`run_workflow`)
 
@@ -210,9 +213,22 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - **Verified:** 13 database checks in in-memory Postgres (4 of 5 deliberate breakages caught; the extra race guard in the upsert cannot be exercised on one connection), 8 sender tests (4 breakages caught), 5 real-handler tests for the switch (2 caught), browser check at desktop width. **Not verified:** a real Resend account (the HTTP call is the only untested step), real Supabase, true parallel workers.
 - **Found, not changed:** at phone width the fixed sidebar covers the page content (the page content only gets its left margin from the `lg` breakpoint), so nothing behind it, including this switch, can be tapped. This is in the app shell, not this feature.
 
+### Approval for MCP-started runs, cancel and retry (slice 19)
+
+- **Per token setting:** `api_tokens.mcp_runs_need_approval` (migration 0078). **New tokens that can run workflows default to on**; an admin can untick "Runs need approval" when creating one. **Existing tokens keep today's behavior** (the column defaults to false for them). The token list shows which mode each token is in.
+- **What happens:** with the setting on, `run_workflow` does not start anything. It stores a request (workflow id, exact input and their SHA-256, the namespaced idempotency key) and returns `{status: "pending_approval", requestId}`. The client polls `get_run_request`. Same key and same input returns the same request; the same key with different input is refused. A request waits 24 hours, then reads as expired.
+- **Who decides:** owners and admins, in the Approvals inbox (card "MCP runs waiting", with a sidebar badge). The card shows the workflow, the token and a redacted, shortened preview of the input (shown as text). `POST /api/v1/mcp-run-requests/:id` with `{decision}`. Same reviewer rule as the other approvals: the token's creator cannot approve while another active owner or admin exists, unless they are the only one (recorded as self-approved); rejecting is always allowed. The rule is enforced in the API and again by a database trigger.
+- **Safety on approval:** the stored input hash is re-checked; the token must still be active and the workflow still on its allowlist (otherwise the reviewer is told to reject). The claim `pending -> starting` is one conditional update, then the run starts with the key `mcp:<tokenId>:<key>`, so a double click or retry cannot start two runs. If the process dies after the claim the request stays `starting` and is not retried automatically.
+- **Caps:** at most 20 waiting requests per token and 100 per organization (database trigger), so a leaked token cannot flood the inbox.
+- **Fail closed:** if the token's setting cannot be read, `run_workflow` refuses and queues nothing.
+- **Cancel and retry:** both work only on executions this token started (found by the `mcp:<tokenId>:` key prefix, inside the token's organization). Cancel uses the same engine function as the app. Retry is refused unless the run failed, is refused when an earlier step may already have caused an external side effect (the same check as the Retry button), and then goes through `run_workflow`, so the allowlist, rate limit and the approval gate all apply. Cancel and approved starts are audited (`mcp.execution_cancel`, `mcp.workflow_run_approved`).
+- **Verified:** 21 checks plus 4 breakages in in-memory Postgres for migration 0078; 15 tool tests and 17 real-handler tests, with 20 deliberate breakages each caught by a test; browser check at desktop width (badge, card, disabled Approve on your own token, decision request, token badges, default tick). **Not verified:** real Supabase, a real MCP client end to end, true parallel approvals (the conditional claim is not exercised by the in-memory fake), phone width (sidebar issue above).
+- **Deployment note:** apply migration 0078 before deploying. The token list and token creation read and write the new column.
+- **Not included:** email digests do not count these run requests yet (the badge and inbox do).
+
 ## Not built yet
 
-- Approval gates for MCP-started runs, and tools for retrying or cancelling executions.
+- Email digests for held MCP runs.
 - Per-person OAuth connections, and OAuth verified against a real provider.
 - Push or chat (Slack, Teams) notifications for reviewers (in-app and email only today).
 - Agent evals use fakes for the remote server and database; a recorded run against a real MCP server is not built.

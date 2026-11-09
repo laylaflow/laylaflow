@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import { usePendingMcpRequests } from '@/lib/use-pending-mcp-requests'
+import { McpRunRequestsCard } from '@/components/approvals/mcp-run-requests-card'
 
 type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'
 type ApprovalActionPreview = { nodeId: string; type: string; label: string; operation?: string; method?: string; argumentsPreview?: string; argumentsTruncated?: boolean }
@@ -178,6 +179,8 @@ export default function ApprovalInboxPage() {
           </CardContent>
         </Card>
       )}
+
+      <McpRunRequestsCard />
 
       {error && <Alert variant="destructive"><AlertTriangle className="size-4" /><AlertTitle>Could not load approvals</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
 

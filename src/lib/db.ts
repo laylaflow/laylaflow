@@ -19,6 +19,7 @@ export const TABLES = {
   mcp_servers: 'mcp_servers',
   mcp_server_tool_grants: 'mcp_server_tool_grants',
   mcp_tool_call_requests: 'mcp_tool_call_requests',
+  mcp_run_requests: 'mcp_run_requests',
   mcp_oauth_connections: 'mcp_oauth_connections',
   mcp_oauth_sessions: 'mcp_oauth_sessions',
   review_notification_state: 'review_notification_state',

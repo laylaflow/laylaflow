@@ -52,7 +52,7 @@ const tables: Record<string, Row[]> = {
     { id: 'tok-full', org_id: 'org-a', user_id: 'u1', scopes: ['mcp:access', 'workflows:read', 'executions:read'], token_hash: sha(TOKEN_FULL), expires_at: null, revoked_at: null },
     { id: 'tok-onlymcp', org_id: 'org-a', user_id: 'u1', scopes: ['mcp:access'], token_hash: sha(TOKEN_ONLY_MCP), expires_at: null, revoked_at: null },
     { id: 'tok-nomcp', org_id: 'org-a', user_id: 'u1', scopes: ['workflows:read', 'executions:read'], token_hash: sha(TOKEN_NO_MCP), expires_at: null, revoked_at: null },
-    { id: 'tok-run', org_id: 'org-a', user_id: 'u1', scopes: ['mcp:access', 'mcp:execute'], mcp_allowed_workflow_ids: ['w-a'], token_hash: sha(TOKEN_RUN), expires_at: null, revoked_at: null },
+    { id: 'tok-run', org_id: 'org-a', user_id: 'u1', scopes: ['mcp:access', 'mcp:execute'], mcp_allowed_workflow_ids: ['w-a'], mcp_runs_need_approval: false, token_hash: sha(TOKEN_RUN), expires_at: null, revoked_at: null },
     { id: 'tok-runempty', org_id: 'org-a', user_id: 'u1', scopes: ['mcp:access', 'mcp:execute'], mcp_allowed_workflow_ids: [], token_hash: sha(TOKEN_RUN_EMPTY), expires_at: null, revoked_at: null },
   ],
   organization_members: [{ org_id: 'org-a', user_id: 'u1', status: 'active', role: 'admin', email: 'a@example.com' }],
@@ -152,7 +152,7 @@ describe('POST /api/v1/mcp (real handler)', () => {
   test('run_workflow is hidden without mcp:execute and refused for workflows outside the token allowlist', async () => {
     const listed = async (token: string) => ((await (await rpc(token, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json()) as any).result.tools.map((t: any) => t.name)
     expect(await listed(TOKEN_FULL)).not.toContain('run_workflow')
-    expect(await listed(TOKEN_RUN)).toEqual(['run_workflow'])
+    expect(await listed(TOKEN_RUN)).toEqual(['run_workflow', 'get_run_request', 'cancel_execution', 'retry_execution'])
     const run = (token: string, workflowId: string) => rpc(token, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'run_workflow', arguments: { workflowId, idempotencyKey: 'k1' } } })
     const hidden = (await (await run(TOKEN_FULL, 'w-a')).json()) as any
     expect(hidden.error.code).toBe(-32602)

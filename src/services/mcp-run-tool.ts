@@ -5,6 +5,7 @@ import logger from '@/lib/logger'
 import { writeAuditLog } from '@/services/audit-log'
 import { IdempotencyConflictError, startExecution } from '@/services/execution-engine'
 import { checkRateLimit } from '@/services/rate-limiter'
+import { hashRunRequest, RunRequestCapError, supabaseRunGateStore, type RunGateStore } from './mcp-run-requests'
 import { McpToolError, type McpToolContext, type McpToolDefinition } from './mcp-protocol'
 
 // Same budget as the REST execute route so MCP cannot exceed the per-user cap.
@@ -19,10 +20,13 @@ export interface RunWorkflowDeps {
   findWorkflow(workflowId: string, orgId: string): Promise<{ projectId: string } | null>
   checkRate(userId: string): Promise<boolean>
   start(params: { workflowId: string; projectId: string; userId: string; triggerData: Record<string, unknown>; idempotencyKey: string }): Promise<string>
+  /** Approval gate. Left out only by tests that predate it; the default always has it. */
+  gate?: RunGateStore
   audit(entry: { orgId: string; userId: string; apiTokenId: string; workflowId: string; executionId: string }): Promise<void>
 }
 
 export const defaultRunWorkflowDeps: RunWorkflowDeps = {
+  gate: supabaseRunGateStore,
   async loadAllowedWorkflowIds(tokenId, orgId) {
     const { data, error } = await safeSingle<Record<string, unknown>>(
       supabaseAdmin.from(TABLES.api_tokens)
@@ -105,6 +109,31 @@ export function createRunWorkflowTool(deps: RunWorkflowDeps = defaultRunWorkflow
       let withinLimit: boolean
       try { withinLimit = await deps.checkRate(ctx.userId) } catch { throw new McpToolError('Execution rate limiter unavailable. Try again later.') }
       if (!withinLimit) throw new McpToolError('Execution rate limit reached. Try again in a minute.')
+
+      if (deps.gate) {
+        let needsApproval: boolean | null
+        try { needsApproval = await deps.gate.needsApproval(ctx.apiTokenId, ctx.orgId) } catch { needsApproval = null }
+        // Fail closed: if the setting cannot be read, nothing runs.
+        if (needsApproval === null) throw new McpToolError('Could not check this token\'s approval setting. Try again later.')
+        if (needsApproval) {
+          const requestSha256 = hashRunRequest(args.workflowId, args.triggerData)
+          let queued: Awaited<ReturnType<RunGateStore['createRequest']>>
+          try {
+            queued = await deps.gate.createRequest({
+              orgId: ctx.orgId, tokenId: ctx.apiTokenId, workflowId: args.workflowId, projectId: workflow.projectId,
+              triggerData: args.triggerData, requestSha256, idempotencyKey: args.idempotencyKey, requestedBy: ctx.userId,
+            })
+          } catch (error) {
+            if (error instanceof RunRequestCapError) throw new McpToolError(error.message)
+            logger.error({ err: error, workflowId: args.workflowId, apiTokenId: ctx.apiTokenId }, 'MCP run_workflow could not queue a run request')
+            throw new McpToolError('Could not queue the run for approval')
+          }
+          if (queued.row.requestSha256 !== requestSha256) {
+            throw new McpToolError('This idempotencyKey was already used for a different request. Use a new key.')
+          }
+          return { data: { status: queued.row.status === 'pending' ? 'pending_approval' : queued.row.status, requestId: queued.row.id, ...(queued.row.executionId ? { executionId: queued.row.executionId } : {}), ...(queued.row.status === 'pending' ? { message: 'An owner or admin must approve this run. Use get_run_request to check the outcome.' } : {}) } }
+        }
+      }
 
       let executionId: string
       try {

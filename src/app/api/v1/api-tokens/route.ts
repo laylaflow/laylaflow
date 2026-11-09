@@ -8,7 +8,7 @@ export const { GET, POST } = createHandlers({
     const denied = requireOrgRole(ctx, ['owner', 'admin'])
     if (denied) return denied
     const { data, error } = await supabaseAdmin.from(TABLES.api_tokens)
-      .select('id,name,token_prefix,scopes,expires_at,last_used_at,revoked_at,created_at,user_id')
+      .select('id,name,token_prefix,scopes,expires_at,last_used_at,revoked_at,created_at,user_id,mcp_runs_need_approval')
       .eq('org_id', ctx.orgId).order('created_at', { ascending: false }).limit(100)
     if (error) return serverError('Could not load service tokens')
     return ok(data || [])
@@ -28,6 +28,10 @@ export const { GET, POST } = createHandlers({
     const grant = validateMcpExecuteGrant(grantedScopes, body.mcpWorkflowIds)
     if ('error' in grant) return badRequest(grant.error)
     const mcpWorkflowIds = grant.workflowIds
+    if (body.mcpRunsNeedApproval !== undefined && typeof body.mcpRunsNeedApproval !== 'boolean') return badRequest('mcpRunsNeedApproval must be true or false')
+    if (body.mcpRunsNeedApproval !== undefined && mcpWorkflowIds.length === 0) return badRequest('mcpRunsNeedApproval requires the mcp:execute scope')
+    // New tokens that can run workflows need approval unless the admin turns it off explicitly.
+    const runsNeedApproval = body.mcpRunsNeedApproval === undefined ? true : body.mcpRunsNeedApproval
     if (mcpWorkflowIds.length > 0) {
       const projectIds = await getOrgProjectIds(ctx.orgId)
       const { data: owned, error: ownedError } = projectIds.length === 0
@@ -45,8 +49,8 @@ export const { GET, POST } = createHandlers({
       org_id: ctx.orgId, user_id: ctx.userId, name, token_prefix: token.slice(0, 16),
       token_hash: tokenHash, scopes: grantedScopes, expires_at: expiresAt,
       // Only written when used, so tokens without MCP execution never depend on the 0056 column.
-      ...(mcpWorkflowIds.length > 0 ? { mcp_allowed_workflow_ids: mcpWorkflowIds } : {}),
-    }).select('id,name,token_prefix,scopes,expires_at,created_at').single()
+      ...(mcpWorkflowIds.length > 0 ? { mcp_allowed_workflow_ids: mcpWorkflowIds, mcp_runs_need_approval: runsNeedApproval } : {}),
+    }).select('id,name,token_prefix,scopes,expires_at,created_at,mcp_runs_need_approval').single()
     if (error || !data) return serverError('Could not create service token')
     return created({ ...data, token, warning: 'Copy this token now. It cannot be displayed again.' })
   },

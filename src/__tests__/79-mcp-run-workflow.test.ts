@@ -116,7 +116,7 @@ describe('MCP token grant rules', () => {
     const source = readFileSync(join(process.cwd(), 'src/app/api/v1/api-tokens/route.ts'), 'utf8')
     expect(source).toContain('validateMcpExecuteGrant(')
     expect(source).toContain(".in('project_id', projectIds)")
-    expect(source).toContain('...(mcpWorkflowIds.length > 0 ? { mcp_allowed_workflow_ids: mcpWorkflowIds } : {})')
+    expect(source).toContain('...(mcpWorkflowIds.length > 0 ? { mcp_allowed_workflow_ids: mcpWorkflowIds, mcp_runs_need_approval: runsNeedApproval } : {})')
     expect(source).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
   })
 })

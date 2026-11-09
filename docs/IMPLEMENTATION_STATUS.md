@@ -723,3 +723,7 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Added durable `reconciliation_checked_at` scheduling to migration 0076 and the AI budget reconciler. Each attempted row is moved behind unattempted rows; failures and ambiguous checkpoints return to eligibility after the configured grace period. This prevents a permanently failing first batch from starving later pending reservations.
 - Added unit coverage for 101 legacy reservations and a SQL test for the attempt timestamp lifecycle. Not executed here.
 
+### Job 23: Approval gate for MCP runs, cancel and retry tools, slice 19 (2026-11-09)
+
+- **Added:** migration 0078 (`mcp_runs_need_approval`, `mcp_run_requests`), gated `run_workflow`, tools `get_run_request`, `cancel_execution`, `retry_execution`, list and decision routes, an Approvals inbox card with sidebar badge, and a token creation option (default on for new tokens). Details and limits in `docs/MCP_SERVER.md`.
+- **Test baseline:** 21 failing tests and 9 type errors remain, identical on a clean checkout of `main` (AI cost accounting and other upstream work). None come from this slice.
