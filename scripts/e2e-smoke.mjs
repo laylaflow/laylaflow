@@ -2025,7 +2025,10 @@ try {
   // inside a delay node, so the unknown in-flight attempt must fail closed
   // instead of being executed a second time.
   const workerPidFile = process.env.E2E_WORKER_PID_FILE || '/tmp/flowpilot-worker.pid'
-  if (localAdmin && existsSync(workerPidFile)) {
+  if (localAdmin) {
+    if (!existsSync(workerPidFile)) {
+      throw new Error(`Worker restart scenario cannot run: runtime runner did not provide its worker PID file (${workerPidFile})`)
+    }
     const oldWorkerPid = Number(readFileSync(workerPidFile, 'utf8').trim())
     if (!Number.isSafeInteger(oldWorkerPid) || oldWorkerPid <= 0) throw new Error('Runtime worker PID file is invalid')
     const restartChild = await createActiveWorkflow(`E2E Restart Child ${Date.now()}`, {
@@ -2112,6 +2115,12 @@ try {
   }
 
   if (overflowStatus !== 'failed') throw new Error(`Nested workflow beyond the supported depth was not rejected: ${overflowStatus}`)
+  const overflowLogs = await request(`/api/v1/executions/${overflowExecutionId}/logs?limit=200`)
+  const overflowNode = (overflowLogs?.data || []).find(row => row.node_type === 'sub_workflow' && row.status === 'error')
+  if (overflowNode?.error?.code !== 'SUBWORKFLOW_DEPTH'
+    || overflowNode.error.retryable !== false) {
+    throw new Error('Depth-four rejection did not persist the non-retryable SUBWORKFLOW_DEPTH diagnostic')
+  }
 
   await verifyLocalAiBudgetRuntime(primary, project.id, workflowId, executionId, createActiveWorkflow)
 
