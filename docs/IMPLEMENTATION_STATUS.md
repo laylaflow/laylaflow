@@ -712,3 +712,9 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - Failed or usage-unreported provider calls store the full reservation token amount based on the database row rather than trusting a caller's possibly smaller count.
 - Added a unit failure-injection for attribution read failure after snapshot persistence and SQL regressions for forbidden prompt metadata, invalid request IDs and no-usage retention. Tests remain unexecuted here.
 
+### Phase 1 follow-up — incomplete usage and partial cost prevention (2026-11-09)
+
+- The shared AI finalizer now writes billable token dimensions only when provider usage is explicitly complete. Missing completeness metadata is normalized to unavailable; the full reservation remains charged and cost status remains usage-incomplete with no fabricated estimate.
+- Unit and local runtime fixtures now cover partial counters marked unreported, including embedding/cache dimensions. Migration 0076 also rejects a NULL settlement status and the SQL test exercises this constraint.
+- Tests are authored and wired but not executed here.
+
