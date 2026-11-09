@@ -1,3 +1,4 @@
+import { gateAiModel } from './ai-model-gate'
 import { fetchWithoutRedirects } from './connectors/http-client'
 import crypto from 'node:crypto'
 import { decryptCredentialAsync, isTokenExpiringSoon, encryptCredential } from './credential-vault'
@@ -212,6 +213,10 @@ export async function executeIntegrationOperation(
     }
     budgetRunId = `integration-ai:${crypto.randomUUID()}`
     reservedTokens = aiOperation.requestedTokens
+    if (aiOperation.kind === 'completion') {
+      const gate = await gateAiModel({ orgId: expectedScope!.orgId!, provider: aiOperation.provider, model: aiOperation.model, estimatedInputTokens: 0, maxOutputTokens: reservedTokens })
+      if (!gate.ok) return { data: null, error: gate.message, code: gate.code, retryable: false }
+    }
     try {
       const reservation = await reserveAiRunBudget(expectedScope!.orgId!, budgetRunId, reservedTokens, {
         operation: `integration:${manifest.key}.${operation}`,

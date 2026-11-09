@@ -1,3 +1,4 @@
+import { gateAiModel } from './ai-model-gate'
 import crypto from 'node:crypto'
 import { applyFieldMapping } from '@/lib/field-mapper'
 import type { NodeType } from '@/lib/types'
@@ -1195,6 +1196,12 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   if (spec.requestedTokens > 327680) return { output: {}, error: { message: 'AI custom-connector request exceeds the metered request limit; split the input', code: 'AI_BUDGET_REQUEST_TOO_LARGE', retryable: false }, durationMs: 0 }
 
   const runId = `custom-connector-ai:${crypto.randomUUID()}`
+  // Org model policy for completions (embeddings are not policy models). A
+  // 'custom' provider cannot be allowlisted or priced, so a policy refuses it.
+  if (spec.kind === 'completion') {
+    const gate = await gateAiModel({ orgId, provider: spec.provider, model: spec.model, estimatedInputTokens: 0, maxOutputTokens: spec.requestedTokens })
+    if (!gate.ok) return { output: {}, error: { message: gate.message, code: gate.code, retryable: false }, durationMs: 0 }
+  }
   try {
     const reservation = await reserveAiRunBudget(orgId, runId, spec.requestedTokens, {
       operation: 'custom_connector_ai', provider: spec.provider, model: spec.model,
