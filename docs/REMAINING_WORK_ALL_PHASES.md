@@ -675,3 +675,9 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Added unit/runtime coverage and SQL validation for NULL settlement status.
 - [ ] Run Bun, disposable SQL and authenticated runtime tests. Phase 1 remains open until the required runtime evidence and real provider billing evidence exist.
 
+### 2026-11-09 — AI recovery backlog fairness
+
+- [x] Pending AI settlement and legacy workflow reconciliation now persist per-row attempt timestamps, order by oldest attempt, and revisit unresolved rows after the grace period instead of repeatedly scanning the same first batch.
+- [x] Added a 101-row fairness regression and SQL timestamp lifecycle assertion.
+- [ ] Execute the Bun and disposable SQL tests; runtime certification remains pending.
+
