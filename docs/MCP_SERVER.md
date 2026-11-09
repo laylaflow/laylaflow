@@ -228,7 +228,6 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 
 ## Not built yet
 
-- Email digests for held MCP runs.
 - Per-person OAuth connections, and OAuth verified against a real provider.
 - Push or chat (Slack, Teams) notifications for reviewers (in-app and email only today).
 - Agent evals use fakes for the remote server and database; a recorded run against a real MCP server is not built.

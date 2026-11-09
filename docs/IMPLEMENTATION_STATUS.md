@@ -727,3 +727,5 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 
 - **Added:** migration 0078 (`mcp_runs_need_approval`, `mcp_run_requests`), gated `run_workflow`, tools `get_run_request`, `cancel_execution`, `retry_execution`, list and decision routes, an Approvals inbox card with sidebar badge, and a token creation option (default on for new tokens). Details and limits in `docs/MCP_SERVER.md`.
 - **Test baseline:** 21 failing tests and 9 type errors remain, identical on a clean checkout of `main` (AI cost accounting and other upstream work). None come from this slice.
+
+- **Follow-up (2026-11-09):** migration 0079 adds held MCP runs to the reviewer email digest count.
