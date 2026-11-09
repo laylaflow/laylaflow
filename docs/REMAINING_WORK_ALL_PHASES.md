@@ -668,3 +668,10 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Use the database reservation amount for failed or usage-unreported outcomes, preventing undercharging through an incomplete caller payload.
 - [ ] Execute the updated migration 0076 SQL regression and the full AI reconciliation test suite on disposable local PostgreSQL/Supabase.
 
+### 2026-11-09 — AI usage completeness and no partial cost
+
+- [x] Require explicit provider usage completeness before persisting billable token splits/cache/embedding dimensions; normalize an absent completeness flag to unavailable.
+- [x] Retain the full reservation and mark cost as usage-incomplete when usage is unreported, missing or ambiguous; do not estimate cost from partial dimensions.
+- [x] Added unit/runtime coverage and SQL validation for NULL settlement status.
+- [ ] Run Bun, disposable SQL and authenticated runtime tests. Phase 1 remains open until the required runtime evidence and real provider billing evidence exist.
+
