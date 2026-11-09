@@ -9,7 +9,8 @@ import { createMemoryTableFake } from './memory-db-fake'
 
 const tables: Tables = {}
 let failMemory = false
-const fake = createFakeDb(tables)
+let failAgentRuns = false
+const fake = createFakeDb(tables, { failure: table => (failAgentRuns && table === 'agent_runs' ? { message: 'database unavailable' } : null) })
 const memoryFake = createMemoryTableFake(tables, { fail: () => failMemory })
 let auth: Awaited<ReturnType<typeof startSessionAuth>>
 const original = { from: (supabaseAdmin as any).from }
@@ -28,8 +29,9 @@ afterAll(() => { auth.stop(); (supabaseAdmin as any).from = original.from })
 let counter = 0
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { profiles: [], organization_members: [], projects: [{ id: 'proj-a', org_id: 'org-a' }, { id: 'proj-b', org_id: 'org-b' }], audit_logs: [], api_tokens: [], agent_memories: [] })
+  Object.assign(tables, { profiles: [], organization_members: [], projects: [{ id: 'proj-a', org_id: 'org-a' }, { id: 'proj-b', org_id: 'org-b' }], audit_logs: [], api_tokens: [], agent_memories: [], agent_runs: [] })
   failMemory = false
+  failAgentRuns = false
 })
 
 async function signIn(role: 'owner' | 'admin' | 'member', orgId = 'org-a') {
@@ -101,6 +103,37 @@ describe('memory routes', () => {
     expect(ok1.status).toBe(200)
     expect(tables.agent_memories[0]).toMatchObject({ status: 'active', approved_by: a.userId })
     expect((await patch(a.token, 'mem-pending', { action: 'approve' })).status).toBe(400)
+  })
+
+  describe('where a suggestion came from', () => {
+    const suggestion = (id: string, userId: string, runId: string | null) => tables.agent_memories.push({ id, org_id: 'org-a', scope_kind: 'user', project_id: null, user_id: userId, kind: 'fact', content: 'agent guess', source: 'agent', created_by: userId, source_run_id: runId, status: 'pending', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86_400_000).toISOString(), approved_by: null, approved_at: null, supersedes_id: null, superseded_by_id: null, deleted_at: null, deleted_by: null })
+    const runRow = (id: string, userId: string, org = 'org-a') => tables.agent_runs.push({ id, org_id: org, user_id: userId, status: 'completed', provider: 'openai', model: 'gpt-4o-mini', started_at: '2026-11-08T10:00:00Z' })
+    test('a suggestion from the caller\'s own run says which run, when and with which model', async () => {
+      const a = await signIn('member')
+      runRow('run-1', a.userId); suggestion('m1', a.userId, 'run-1')
+      const rows = (await data(await list(a.token))).memories
+      expect(rows[0].origin).toEqual({ runId: 'run-1', startedAt: '2026-11-08T10:00:00Z', status: 'completed', provider: 'openai', model: 'gpt-4o-mini' })
+    })
+    test('another person\'s or another organization\'s run is never described', async () => {
+      const a = await signIn('member')
+      const b = await signIn('member')
+      runRow('run-b', b.userId); runRow('run-x', a.userId, 'org-b')
+      suggestion('m1', a.userId, 'run-b'); suggestion('m2', a.userId, 'run-x')
+      const rows = (await data(await list(a.token))).memories
+      expect(rows.map((r: { origin: unknown }) => r.origin)).toEqual([null, null])
+      expect(JSON.stringify(rows)).not.toContain('gpt-4o-mini')
+    })
+    test('notes a person wrote have no origin, and a failed run lookup does not break the list', async () => {
+      const a = await signIn('member')
+      await create(a.token, { scope: { kind: 'user' }, content: 'my note' })
+      runRow('run-1', a.userId); suggestion('m1', a.userId, 'run-1')
+      failAgentRuns = true
+      const res = await list(a.token)
+      expect(res.status).toBe(200)
+      const rows = (await data(res)).memories
+      expect(rows).toHaveLength(2)
+      expect(rows.every((r: { origin: unknown }) => r.origin === null)).toBe(true)
+    })
   })
 
   test('correct keeps history and delete erases text of the whole chain', async () => {

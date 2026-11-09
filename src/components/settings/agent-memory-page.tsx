@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { api, ApiClientError } from '@/lib/api-client'
 import { delegationDuration, delegationStatusLabel, delegationSummary, bulkApprovable, type DelegationEntryView } from '@/lib/agent-delegation-rows'
-import { canManageRow, expiryLabel, groupMemories, scopeLabel, sourceLabel, statusLabel, type MemoryRow } from '@/lib/agent-memory-rows'
+import { originLabel, canManageRow, expiryLabel, groupMemories, scopeLabel, sourceLabel, statusLabel, type MemoryRow } from '@/lib/agent-memory-rows'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -117,6 +117,7 @@ export default function AgentMemoryPage() {
         <Badge variant={row.source === 'user' ? 'outline' : 'default'} className="text-[10px]">{sourceLabel(row.source)}</Badge>
         <span className="text-xs text-muted-foreground">{statusLabel(row, now)} · {expiryLabel(row, now)} · {new Date(row.createdAt).toLocaleDateString()}</span>
       </div>
+      {originLabel(row) && <p className="mt-1 text-xs text-muted-foreground">{originLabel(row)}. Check it against what you actually asked before approving.</p>}
       {editing?.id === row.id ? (
         <div className="mt-2 space-y-2">
           <Textarea value={editing.text} maxLength={MAX_CHARS} onChange={event => setEditing({ id: row.id, text: event.target.value })} />

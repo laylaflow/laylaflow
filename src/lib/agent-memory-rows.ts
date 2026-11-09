@@ -10,6 +10,9 @@ export interface MemoryRow {
   createdAt: string
   expiresAt: string | null
   supersedesId: string | null
+  sourceRunId?: string | null
+  /** Present for agent suggestions from a run the viewer started. */
+  origin?: { runId: string; startedAt: string; status: string; provider: string; model: string } | null
 }
 
 export const isExpired = (row: Pick<MemoryRow, 'expiresAt'>, now: Date) => row.expiresAt !== null && Date.parse(row.expiresAt) <= now.getTime()
@@ -55,4 +58,15 @@ export function canManageRow(row: Pick<MemoryRow, 'scope'>, user: { id?: string;
   if (row.scope.kind === 'org') return user.role === 'owner' || user.role === 'admin'
   if (row.scope.kind === 'user') return row.scope.userId === user.id
   return true
+}
+
+/** One plain line saying where an agent suggestion came from, so a person can judge it before approving. */
+export function originLabel(row: Pick<MemoryRow, 'source' | 'sourceRunId' | 'origin'>): string | null {
+  if (row.source !== 'agent') return null
+  const short = row.sourceRunId ? ` (run ${row.sourceRunId.slice(0, 8)})` : ''
+  if (!row.origin) return row.sourceRunId ? `Suggested during an agent run you can no longer look up${short}` : 'Suggested by an agent run'
+  const when = Number.isFinite(Date.parse(row.origin.startedAt)) ? ` on ${new Date(row.origin.startedAt).toLocaleDateString()}` : ''
+  const model = row.origin.model ? ` using ${row.origin.model}` : ''
+  const outcome = row.origin.status === 'failed' ? ', which then failed' : row.origin.status === 'running' ? ', still running' : ''
+  return `Suggested during your agent run${when}${model}${outcome}${short}`
 }

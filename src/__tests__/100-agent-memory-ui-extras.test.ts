@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { bulkApprovable, delegationDuration, delegationStatusLabel, delegationSummary, type DelegationEntryView } from '@/lib/agent-delegation-rows'
-import { canManageRow, scopeLabel, type MemoryRow } from '@/lib/agent-memory-rows'
+import { canManageRow, originLabel, scopeLabel, type MemoryRow } from '@/lib/agent-memory-rows'
 
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), 'utf8')
 const entry = (over: Partial<DelegationEntryView> = {}): DelegationEntryView => ({ childRunId: 'c', parentRunId: 'p', rootRunId: 'p', depth: 1, toolNames: [], status: 'completed', errorCode: null, totalTokens: 100, toolCalls: 2, startedAt: '2026-11-08T10:00:00Z', finishedAt: '2026-11-08T10:00:30Z', startedByMe: true, ...over })
@@ -67,5 +67,24 @@ describe('delegation history route is read-only and session-only', () => {
   test('exports GET only', () => {
     expect(route).toMatch(/export const \{ GET \} = createHandlers/)
     expect(route).not.toMatch(/\b(POST|PUT|PATCH|DELETE)\b/)
+  })
+})
+
+describe('where a suggestion came from (labels and page)', () => {
+  const origin = { runId: 'abcdef123456', startedAt: '2026-11-08T10:00:00Z', status: 'completed', provider: 'openai', model: 'gpt-4o-mini' }
+  test('only agent suggestions get a line, and it says run, model and outcome plainly', () => {
+    expect(originLabel({ source: 'user', sourceRunId: null, origin: null })).toBeNull()
+    expect(originLabel({ source: 'agent', sourceRunId: 'abcdef123456', origin })).toContain('using gpt-4o-mini')
+    expect(originLabel({ source: 'agent', sourceRunId: 'abcdef123456', origin })).toContain('(run abcdef12)')
+    expect(originLabel({ source: 'agent', sourceRunId: 'abcdef123456', origin: { ...origin, status: 'failed' } })).toContain('which then failed')
+  })
+  test('a run that cannot be looked up is said so, not invented', () => {
+    expect(originLabel({ source: 'agent', sourceRunId: 'abcdef123456', origin: null })).toContain('can no longer look up')
+    expect(originLabel({ source: 'agent', sourceRunId: null, origin: null })).toBe('Suggested by an agent run')
+  })
+  test('the page shows it with a reminder to check against what the person asked', () => {
+    const page = read('src/components/settings/agent-memory-page.tsx')
+    expect(page).toContain('originLabel(row)')
+    expect(page).toContain('Check it against what you actually asked before approving.')
   })
 })

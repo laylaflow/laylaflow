@@ -5,7 +5,7 @@ import logger from '@/lib/logger'
 import { writeAuditLog } from '@/services/audit-log'
 import { createMemory, exportMemories, type MemoryScope } from '@/services/agent-memory'
 import { SupabaseMemoryStore } from '@/services/agent-memory-supabase-store'
-import { CreateMemoryBodySchema, actorFromContext } from '@/services/agent-memory-api'
+import { CreateMemoryBodySchema, actorFromContext, loadSuggestionOrigins } from '@/services/agent-memory-api'
 
 // Agent memory (Phase 3.4). Session-only: not mapped to any API token scope.
 // GET lists what the caller may read (including pending items awaiting approval).
@@ -16,7 +16,9 @@ export const { GET, POST } = createHandlers({
   async GET(_req, ctx) {
     try {
       const actor = await actorFromContext(ctx)
-      return ok({ memories: await exportMemories(deps, actor) })
+      const records = await exportMemories(deps, actor)
+      const origins = await loadSuggestionOrigins(ctx.orgId, ctx.userId, records.flatMap(record => (record.source === 'agent' && record.sourceRunId ? [record.sourceRunId] : [])))
+      return ok({ memories: records.map(record => ({ ...record, origin: record.sourceRunId ? origins.get(record.sourceRunId) ?? null : null })) })
     } catch (error) {
       logger.error({ orgId: ctx.orgId, error }, 'Memory list failed')
       return serverError('Failed to load memory')
