@@ -661,3 +661,10 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [ ] Validate OpenAI, Anthropic, AWS Bedrock and any included third-party actual invoices/exports plus negotiated pricing evidence. This cannot be closed by synthetic fixtures; provide sanitized artifacts or explicitly exclude an unvalidated provider from the billing claim.
 - Phase 1 remains the only active phase. Phase 2 remains blocked until these runtime and billing gates pass.
 
+### 2026-11-09 — AI pending-settlement evidence hardening
+
+- [x] Save pending usage before attempting reservation attribution lookup, so a transient read outage does not discard settlement evidence.
+- [x] Enforce a database allowlist and bounds for pending usage metadata; reject prompt/output/provider-body fields and malformed counters or IDs.
+- [x] Use the database reservation amount for failed or usage-unreported outcomes, preventing undercharging through an incomplete caller payload.
+- [ ] Execute the updated migration 0076 SQL regression and the full AI reconciliation test suite on disposable local PostgreSQL/Supabase.
+
