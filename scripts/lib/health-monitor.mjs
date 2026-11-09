@@ -20,15 +20,15 @@ function parseHttpsUrl(value, name, { allowQuery = true, allowInsecureLoopback =
 function sanitizeDiagnosticText(value) {
   if (typeof value !== 'string') return undefined
   return value
-    .replace(/Bearer\\s+[^\\s,;]+/gi, 'Bearer [REDACTED]')
-    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret|client_secret|authorization)\\s*[:=]\\s*)[^\\s,;]+/gi, '$1[REDACTED]')
+    .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
+    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret|client_secret|authorization)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
     // Redact credentials embedded in database/API URLs before alert delivery.
-    .replace(/([a-z][a-z0-9+.-]*:\\/\\/)[^/\\s:@]+:[^@\\s/]+@/gi, '$1[REDACTED]@')
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s:@]+:[^@\s/]+@/gi, '$1[REDACTED]@')
     // Query-string credentials often appear in webhook, OAuth and signed URLs.
-    .replace(/([?&](?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password|signature|sig|client_secret)=)[^&#\\s]+/gi, '$1[REDACTED]')
-    .replace(/\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b/g, '[REDACTED]')
-    .replace(/\\b(?:sk|sk-ant)-[A-Za-z0-9_-]{8,}\\b/gi, '[REDACTED]')
-    .replace(/\\bAKIA[0-9A-Z]{16}\\b/g, '[REDACTED]')
+    .replace(/([?&](?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password|signature|sig|client_secret)=)[^&#\s]+/gi, '$1[REDACTED]')
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
+    .replace(/\b(?:sk|sk-ant)-[A-Za-z0-9_-]{8,}\b/gi, '[REDACTED]')
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[REDACTED]')
     .slice(0, 300)
 }
 
