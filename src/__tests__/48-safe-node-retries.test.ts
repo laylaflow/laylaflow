@@ -19,6 +19,24 @@ describe('safe full-workflow retry policy', () => {
     const unknown = { node_type: 'gmail_send', status: 'error', error: { code: 'WORKER_CRASH_DURING_NODE', outcome: 'unknown' } }
     expect(findUnsafeWorkflowRetryNode([unknown])).toBe(unknown)
   })
+
+  test('blocks completed AI, MCP, email, and arbitrary write nodes before full-workflow retry', () => {
+    for (const nodeType of ['ai_agent', 'openai_completion', 'rag_query', 'mcp_tool', 'slack_message', 'gmail_send', 'custom_connector']) {
+      const completed = { node_type: nodeType, status: 'success' }
+      expect(findUnsafeWorkflowRetryNode([completed])).toBe(completed)
+    }
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const completedWrite = { node_type: 'http_request', status: 'success', input: { method } }
+      expect(findUnsafeWorkflowRetryNode([completedWrite])).toBe(completedWrite)
+    }
+  })
+
+  test('blocks an unknown outcome even when the node status is failed or timed out', () => {
+    for (const code of ['EXECUTION_OUTCOME_UNKNOWN', 'PROVIDER_OUTCOME_UNKNOWN', 'WORKER_CRASH_DURING_NODE']) {
+      const unknown = { node_type: 'openai_completion', status: 'timeout', error: { code } }
+      expect(findUnsafeWorkflowRetryNode([unknown])).toBe(unknown)
+    }
+  })
 })
 
 describe('safe workflow node retry policy', () => {
