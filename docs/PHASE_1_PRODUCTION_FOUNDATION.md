@@ -669,3 +669,12 @@ See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current
 - **Regression coverage:** added a webhook-payload test containing a PostgreSQL URL with credentials, signed URL query secrets, a JWT-shaped value, and an AWS access-key identifier; none may appear in the delivered alert.
 - **Changed files:** `scripts/lib/health-monitor.mjs`, `scripts/monitor-health.test.mjs`.
 - **Verification:** test authored, not executed. No CI or hosted monitoring endpoint was used.
+
+
+### 2026-11-09 — Gemini custom-connector AI budget enforcement
+
+- **Defect fixed:** custom REST connector metering recognized OpenAI chat/embedding and Anthropic Messages requests, but a Gemini REST `generateContent` request to Google's Generative Language API was treated as an ordinary HTTP call and bypassed the shared AI token reservation/finalization ledger.
+- **Implementation:** recognize the Gemini `/models/{model}:generateContent` endpoint and request shape; extract the model from the path; validate and bound `generationConfig.maxOutputTokens` (inserting a conservative default when absent); reserve organization tokens before outbound execution; and settle reported prompt/candidate token counts from `usageMetadata`. Missing or incomplete usage continues to retain the conservative reservation.
+- **Regression coverage:** added a source contract asserting Gemini request recognition, token-limit enforcement, usage extraction, and reservation-before-fetch ordering.
+- **Changed files:** `src/services/node-executor-registry.ts`, `src/__tests__/45-ai-cost-accounting.test.ts`.
+- **Verification:** test authored, not executed. No CI, hosted Supabase, or real Gemini provider request was used.
