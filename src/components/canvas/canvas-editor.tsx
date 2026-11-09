@@ -33,6 +33,7 @@ import { WorkflowTestRunner } from './workflow-test-runner'
 import { CommandPalette, type PaletteCommand } from './command-palette'
 import { BlastRadiusOverlay } from './blast-radius-overlay'
 import { BlastRadiusToolbar } from './blast-radius-toolbar'
+import { SketchLauncher } from './sketch-launcher'
 import { NODE_CATEGORIES } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -880,6 +881,7 @@ function CanvasArea() {
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={paletteCommands} />
       <BlastRadiusToolbar />
       <BlastRadiusOverlay />
+      <SketchLauncher />
       <ReactFlow
         nodes={nodes}
         edges={edges}
