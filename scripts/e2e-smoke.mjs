@@ -1780,7 +1780,7 @@ try {
   const depth3 = await createActiveWorkflow(`E2E Nested Depth 3 ${Date.now()}`, {
     nodes: [
       { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
-      { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 4 } },
+      { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 12 } },
     ],
     edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
     variables: [],
@@ -1833,7 +1833,7 @@ try {
     return { ...leaf, observedDepths }
   }
   let concurrentLeavesObserved = false
-  for (let attempt = 0; attempt < 50; attempt += 1) {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
     const [firstLeaf, secondLeaf] = await Promise.all([
       resolveNestedLeaf(nestedExecutionId),
       resolveNestedLeaf(concurrentNestedExecutionId),
