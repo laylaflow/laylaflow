@@ -64,6 +64,42 @@ try {
   if (successReservationError) throw successReservationError
   insertedRunIds.push(successfulRunId)
 
+  // A direct AI API operation has no workflow node checkpoint. Its shared
+  // finalizer must have persisted a sanitized usage snapshot before failing.
+  const directRunId = `phase1-direct-ai-reconcile-${suffix}`
+  const directRequestId = `phase1-direct-ai-request-${suffix}`
+  const { error: directReservationError } = await supabaseAdmin.from('ai_budget_reservations').insert({
+    run_id: directRunId,
+    org_id: orgId,
+    reserved_tokens: 300,
+    status: 'reserved',
+    operation: 'ai_operation',
+    provider: 'local',
+    model: 'phase1-instrumented-model',
+    created_at: createdAt,
+  })
+  if (directReservationError) throw directReservationError
+  insertedRunIds.push(directRunId)
+  const { data: pendingSnapshotSaved, error: pendingSnapshotError } = await supabaseAdmin.rpc('record_ai_run_pending_settlement', {
+    p_org_id: orgId,
+    p_run_id: directRunId,
+    p_status: 'completed',
+    p_actual_tokens: 12,
+    p_usage: {
+      inputTokens: 8,
+      outputTokens: 4,
+      usageReported: true,
+      providerRequestIds: [directRequestId],
+      pricingRegion: null,
+      pricingTier: null,
+      pricingRateType: null,
+      allowServerPricingScopeFallback: true,
+    },
+  })
+  if (pendingSnapshotError || pendingSnapshotSaved !== true) {
+    throw new Error('Could not persist the simulated direct AI pending-settlement snapshot')
+  }
+
   const summary = await reconcilePendingAiBudgetSettlements({ orgId, graceMs: 30_000, limit: 100 })
   const { data: settled, error: settledReadError } = await supabaseAdmin.from('ai_budget_reservations')
     .select('status,actual_tokens,input_tokens,output_tokens,provider_request_ids,cost_status')
@@ -75,6 +111,17 @@ try {
     || !Array.isArray(settled.provider_request_ids)
     || !settled.provider_request_ids.includes(`phase1-reconcile-request-${suffix}`)) {
     throw new Error(`Durable successful AI node checkpoint was not reconciled: ${JSON.stringify({ summary, settled, settledReadError })}`)
+  }
+  const { data: directSettled, error: directSettledError } = await supabaseAdmin.from('ai_budget_reservations')
+    .select('status,actual_tokens,input_tokens,output_tokens,provider_request_ids')
+    .eq('org_id', orgId).eq('run_id', directRunId).maybeSingle()
+  if (directSettledError || !directSettled || directSettled.status !== 'completed'
+    || Number(directSettled.actual_tokens) !== 12
+    || Number(directSettled.input_tokens) !== 8
+    || Number(directSettled.output_tokens) !== 4
+    || !Array.isArray(directSettled.provider_request_ids)
+    || !directSettled.provider_request_ids.includes(directRequestId)) {
+    throw new Error('Direct AI reservation was not reconciled from its sanitized pending-settlement snapshot')
   }
 
   const { error: unknownNodeError } = await supabaseAdmin.from(TABLES.node_executions).insert({
