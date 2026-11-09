@@ -642,3 +642,11 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [ ] Execute the disposable database, worker crash/recovery, full local runtime, authenticated two-user/two-browser, lint/typecheck/build suites on one commit and retain logs.
 - [ ] Reconcile sanitized real provider exports/invoices and trusted pricing schedules; synthetic fixtures cannot close this requirement.
 - Commits: `b2eddfd`, `fd18fb6`, `33287fe`. Phase 1 remains uncertified until the pending evidence exists.
+
+### 2026-11-09 — Atomic AI budget reservation attribution
+
+- [x] Removed the split-write gap between reservation creation and provider/model attribution. A single database RPC now commits both or rolls both back while retaining the existing per-organization budget lock.
+- [x] Added migration `0075`, SQL regression `0075_ai_budget_atomic_attribution.sql`, source regression coverage, and local/CI SQL test wiring.
+- [ ] Execute the new SQL regression and affected Bun AI route/model-gate tests on the disposable local stack.
+- [ ] Continue the distinct recovery task for reservations retained after a provider result is checkpointed but cost finalization repeatedly fails; never release a reservation when provider outcome is unknown.
+
