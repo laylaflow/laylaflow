@@ -750,3 +750,12 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 ### Phase 1 continuation — Gemini usage-dimension reconciliation (2026-11-09)
 
 Gemini custom-connector accounting now includes thinking tokens in output usage and cached-content tokens in cache-read usage. When Gemini supplies total token count, it must reconcile exactly to prompt + candidate + thinking tokens; malformed or inconsistent counters leave usage incomplete and preserve the conservative reservation. Regression assertions were added; tests have not been executed.
+
+
+### 2026-11-09 — Preserve successful metered integration results during ledger outages
+
+- **Defect fixed:** a metered OpenAI/Anthropic integration could successfully receive a provider response, then lose the returned output if usage settlement failed. The catch path also attempted to finalize that successful request as failed, risking budget release and encouraging a duplicate provider request.
+- **Implementation:** distinguish a completed provider response from a provider-operation failure. If settlement fails after a successful response, preserve the provider data in the returned result, mark the result non-retryable with `AI_USAGE_FINALIZATION_FAILED`, and leave the reservation pending for the durable AI budget reconciliation worker. Only provider-operation failures are finalized as failed.
+- **Regression coverage:** `src/__tests__/97-ai-model-gate-integrations.test.ts` injects a usage-ledger failure after a successful provider response and asserts output preservation, one provider call, non-retryable status and a still-reserved budget row.
+- **Changed files:** `src/services/integration-manager.ts`, `src/__tests__/97-ai-model-gate-integrations.test.ts`.
+- **Verification:** tests authored, not executed. No CI, hosted Supabase, live provider or remote migration was used.
