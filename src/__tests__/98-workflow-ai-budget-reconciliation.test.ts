@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { supabaseAdmin } from '@/lib/db'
-import { reconcilePendingWorkflowAiBudgets } from '@/services/ai-budget'
+import { reconcilePendingAiBudgetSettlements } from '@/services/ai-budget'
 
 type Row = Record<string, any>
 const tables: Record<string, Row[]> = {}
@@ -121,7 +121,7 @@ describe('pending workflow AI budget reconciliation', () => {
       usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20, providerRequestIds: ['req-success'] },
     }))
 
-    const result = await reconcilePendingWorkflowAiBudgets({ graceMs: 30_000 })
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
     expect(result).toMatchObject({ scanned: 1, reconciled: 1, awaitingCheckpoint: 0, failed: 0 })
     expect(tables.ai_budget_reservations[0]).toMatchObject({
       status: 'completed',
@@ -144,7 +144,7 @@ describe('pending workflow AI budget reconciliation', () => {
       checkpoint('exec-error', 'ne-error', 'error', { usage: { total_tokens: 0 } }),
     )
 
-    const result = await reconcilePendingWorkflowAiBudgets({ graceMs: 30_000 })
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
     expect(result).toMatchObject({ scanned: 4, reconciled: 0, awaitingCheckpoint: 3, invalidIdentity: 1 })
     expect(tables.ai_budget_reservations.every(row => row.status === 'reserved')).toBe(true)
   })
@@ -153,7 +153,7 @@ describe('pending workflow AI budget reconciliation', () => {
     tables.ai_budget_reservations.push(reservation('exec-no-usage:ne-no-usage'))
     tables.node_executions.push(checkpoint('exec-no-usage', 'ne-no-usage', 'success', { provider: 'openai', model: 'gpt-4o-mini' }))
 
-    const result = await reconcilePendingWorkflowAiBudgets({ graceMs: 30_000 })
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
     expect(result.reconciled).toBe(1)
     expect(tables.ai_budget_reservations[0]).toMatchObject({
       status: 'completed',
@@ -172,7 +172,7 @@ describe('pending workflow AI budget reconciliation', () => {
       usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
     }))
 
-    const result = await reconcilePendingWorkflowAiBudgets({ graceMs: 30_000 })
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
     expect(result).toMatchObject({ scanned: 1, reconciled: 0, failed: 1 })
     expect(tables.ai_budget_reservations[0].status).toBe('reserved')
   })
@@ -185,7 +185,7 @@ describe('pending workflow AI budget reconciliation', () => {
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
     }))
 
-    const result = await reconcilePendingWorkflowAiBudgets({ graceMs: 60_000 })
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 60_000 })
     expect(result.scanned).toBe(0)
     expect(tables.ai_budget_reservations[0].status).toBe('reserved')
   })
