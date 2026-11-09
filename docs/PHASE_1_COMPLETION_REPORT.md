@@ -111,3 +111,12 @@ Concurrent workers previously could read the same overdue reservation and both m
 **Changed files:** `src/services/ai-budget.ts`, `src/__tests__/43-ai-governance-budget.test.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/IMPLEMENTATION_STATUS.md`.
 
 **Verification boundary:** regression assertions are authored but have not been executed. No CI or hosted Supabase was used. Phase 1 remains incomplete.
+
+
+### Additional monitoring security hardening — 2026-11-09
+
+The health monitor now redacts credentials embedded in arbitrary-scheme URLs (including PostgreSQL connection URLs), common secret-bearing query parameters, JWT-shaped values, OpenAI/Anthropic API-key prefixes, and AWS access-key identifiers before sending diagnostic data to alert webhooks. A regression test exercises these shapes against the actual webhook payload.
+
+**Changed files:** `scripts/lib/health-monitor.mjs`, `scripts/monitor-health.test.mjs`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`.
+
+**Verification boundary:** test authored but not executed. No CI or hosted monitoring endpoint was used. Phase 1 remains incomplete.
