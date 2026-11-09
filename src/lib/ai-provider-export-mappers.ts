@@ -158,7 +158,7 @@ export function mapAnthropicCostReportRows(rows: JsonRecord[], invoiceId: string
 
 function awsCurAmountMicrousd(value: unknown): number | null {
  if ((typeof value !== 'string' && typeof value !== 'number')) return null
- const match = /^(-?)(0|[1-9]\\d*)(?:\\.(\\d{1,12}))?$/.exec(String(value).trim())
+ const match = /^(-?)(0|[1-9]\d*)(?:\.(\d{1,12}))?$/.exec(String(value).trim())
  if (!match) return null
  const whole = BigInt(match[2])
  if (whole > 1_000_000_000n) return null
@@ -180,7 +180,7 @@ export function mapAwsBedrockCostUsageReportCsv(csv: string, invoiceId: string, 
  if (typeof csv !== 'string' || csv.length > 2_000_000) return { lines: [], errors: ['AWS CUR CSV is empty or exceeds 2 MB'] }
  const start = iso(periodStart), end = iso(periodEnd)
  if (!invoiceId.trim() || !start || !end || end <= start) return { lines: [], errors: ['A valid invoice ID and service period are required'] }
- const parsed = csvRows(csv.replace(/^\\uFEFF/, ''))
+ const parsed = csvRows(csv.replace(/^﻿/, ''))
  if (parsed.error) return { lines: [], errors: [parsed.error] }
  if (parsed.rows.length < 2 || parsed.rows.length > 5001) return { lines: [], errors: ['AWS CUR CSV must contain headers and 1–5000 data rows'] }
  const rawHeaders = parsed.rows[0].map(value => value.trim())

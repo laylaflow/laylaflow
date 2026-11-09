@@ -166,7 +166,8 @@ describe('provider invoice reconciliation', () => {
     expect(classification).toContain('match_count>1')
     expect(classification).toContain('unmatched_actual_microusd')
     expect(classification).toContain('ambiguous_actual_microusd')
-    expect(migration).toContain('get_ai_invoice_request_reconciliation_v2')
+    // The v2 reconciliation function is defined by the classification migration (0060), not 0055.
+    expect(classification).toContain('get_ai_invoice_request_reconciliation_v2')
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/governance/invoices/route.ts'), 'utf8')
     expect(route).toContain('get_ai_invoice_request_reconciliation_v2')
     expect(route).toContain('unallocatedActualMicrousd')
@@ -207,7 +208,7 @@ describe('provider invoice reconciliation', () => {
     expect(mapped.lines[0].period_start).toBe('2026-10-01T00:00:00.000Z')
     const invalid = mapOpenAiCostExportCsv('start_time,end_time,line_item,amount\n2026-10-01,2026-10-02,input,not-money\n','inv','2026-10-01','2026-11-01')
     expect(invalid.lines).toEqual([])
-    expect(invalid.errors.join(' ')).toContain('invalid OpenAI cost amount')
+    expect(invalid.errors.join(' ')).toContain('invalid USD OpenAI cost amount')
   })
 
   test('keeps native aggregate invoice line identities stable when provider exports reorder rows', () => {
@@ -325,7 +326,7 @@ describe('provider invoice reconciliation', () => {
   test('maps Anthropic cost report cent-denominated amounts and grouping dimensions', () => {
     const mapped = mapAnthropicCostReportRows([{
       starting_at:'2026-10-01T00:00:00Z',ending_at:'2026-10-02T00:00:00Z',
-      group:{model:'claude-sonnet-4-6',inference_geo:'us',cost_type:'tokens',token_type:'cache_read_input_tokens'},
+      group:{model:'claude-sonnet-4-6',inference_geo:'us',service_tier:'standard',speed:'fast',cost_type:'tokens',token_type:'cache_read_input_tokens'},
       cost:{amount:'125.500000',currency:'USD',list_amount:'150.000000',requests:null},
     }], 'anthropic-oct','2026-10-01','2026-11-01')
     expect(mapped.errors).toEqual([])
@@ -502,7 +503,9 @@ test('organization pricing profiles are immutable, scoped, effective-dated and s
   expect(migration).toContain('pricing profiles are immutable')
   expect(migration).toContain('get_ai_pricing_profile')
   expect(migration).toContain('scope_required boolean')
-  expect(migration).toContain('do not silently choose a null-scope/default rate')
+  // The sentence wraps across two comment lines in the migration.
+  expect(migration).toContain('do not silently choose')
+  expect(migration).toContain('a null-scope/default rate for an unknown billing context')
 })
 
 test('pricing profile API reports overlapping effective periods as a scope conflict', () => {
@@ -611,7 +614,7 @@ test('AI governance UI exposes native provider imports and organization pricing 
   expect(page).toContain('openai_cost_json')
   expect(page).toContain('anthropic_cost_json')
   expect(page).toContain('expectedExportTotalUsd')
-  expect(page).toContain('service period end (exclusive)')
+  expect(page).toContain('Service period end (exclusive)')
 })
 
 
@@ -645,9 +648,11 @@ test('integration and workflow connector settlement preserve provider pricing sc
   const integrations = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
   const nodes = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
   const execution = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
-  expect(integrations).toContain('extractAiUsageDetails({ ...record, usage })')
+  // The call is multi-line now and adds trusted pricing scope fields, but still spreads the record and passes usage.
+  expect(integrations).toMatch(/extractAiUsageDetails\(\{\s*\.\.\.record,[\s\S]*?\n\s*usage,\s*\}\)/)
   expect(integrations).toContain('pricingRegion: cacheDetails.pricingRegion')
-  expect(nodes).toContain('extractAiUsageDetails({ ...responseData, ...result.output, usage })')
+  // Multi-line now; usage is the Gemini-normalized counters, and trusted pricing scope is passed alongside.
+  expect(nodes).toMatch(/extractAiUsageDetails\(\{\s*\.\.\.responseData,\s*\.\.\.result\.output,[\s\S]*?usage: normalizedUsage,\s*\}\)/)
   expect(nodes).toContain('pricingTier: cacheDetails.pricingTier')
   expect(execution).toContain('extractAiUsageDetails(result.output)')
 })
@@ -673,7 +678,10 @@ test('RAG embedding and completion pricing scopes must agree before settlement',
   expect(rag).toContain('pricingRegion:pricingRegion ?? null')
   expect(rag).toContain('pricingTier:pricingTier ?? null')
   expect(rag).toContain('readEmbeddingPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo, config.trustedPricingRegion)')
-  expect(rag).toContain('FLOWPILOT_AI_OPENAI_PRICING_')
+  // The deployment-scope variable name is built per provider (FLOWPILOT_AI_<PROVIDER>_PRICING_<DIMENSION>).
+  // Embedding scope comes only from the explicit trusted credential configuration, never from deployment env.
+  expect(rag).not.toContain('FLOWPILOT_AI_')
+  expect(rag).not.toContain('process.env')
   expect(orchestrator).toContain('embeddingPricingScopeMatches')
   expect(orchestrator).toContain('embedding.usageTokens !== null')
   expect(orchestrator).toContain('usageReported: response.usage.usageReported && embedding.usageTokens !== null && embeddingPricingScopeMatches')
