@@ -487,7 +487,7 @@ export async function reconcilePendingAiBudgetSettlements(options: {
 
   let pendingQuery = supabaseAdmin
     .from('ai_budget_reservations')
-    .select('run_id,org_id,pending_status,pending_actual_tokens,pending_usage,pending_settlement_at')
+    .select('run_id,org_id,pending_status,pending_actual_tokens,pending_usage,pending_settlement_at,reconciliation_checked_at')
     .eq('status', 'reserved')
     .not('pending_status', 'is', null)
     .lt('pending_settlement_at', olderThan)
@@ -502,13 +502,19 @@ export async function reconcilePendingAiBudgetSettlements(options: {
     throw new Error('Pending AI budget reconciliation is temporarily unavailable')
   }
 
-  const markReconciliationAttempt = async (orgId: string, runId: string): Promise<boolean> => {
+  const markReconciliationAttempt = async (orgId: string, runId: string, expectedCheckedAt: string): Promise<boolean> => {
+    // Compare-and-set the scan timestamp. Multiple worker processes can read
+    // the same overdue candidate, but only the first update with this prior
+    // timestamp may claim it. A competing worker receives no row and skips it.
+    if (!expectedCheckedAt) return false
     const { data, error } = await supabaseAdmin
       .from('ai_budget_reservations')
       .update({ reconciliation_checked_at: new Date().toISOString() })
       .eq('org_id', orgId)
       .eq('run_id', runId)
       .eq('status', 'reserved')
+      .eq('reconciliation_checked_at', expectedCheckedAt)
+      .lt('reconciliation_checked_at', olderThan)
       .select('run_id')
       .maybeSingle()
     if (error) throw error
@@ -518,7 +524,7 @@ export async function reconcilePendingAiBudgetSettlements(options: {
   for (const pending of pendingSettlements || []) {
     summary.scanned += 1
     try {
-      const stillReserved = await markReconciliationAttempt(String(pending.org_id), String(pending.run_id))
+      const stillReserved = await markReconciliationAttempt(String(pending.org_id), String(pending.run_id), String(pending.reconciliation_checked_at || ''))
       if (!stillReserved) continue
     } catch (error) {
       summary.failed += 1
@@ -552,7 +558,7 @@ export async function reconcilePendingAiBudgetSettlements(options: {
   // can establish a completed outcome; all other states remain reserved.
   let legacyWorkflowQuery = supabaseAdmin
     .from('ai_budget_reservations')
-    .select('run_id,org_id,reserved_tokens,created_at,operation')
+    .select('run_id,org_id,reserved_tokens,created_at,operation,reconciliation_checked_at')
     .eq('status', 'reserved')
     .like('operation', 'workflow_node:%')
     .is('pending_status', null)
@@ -572,7 +578,7 @@ export async function reconcilePendingAiBudgetSettlements(options: {
     summary.scanned += 1
     const runId = typeof reservation.run_id === 'string' ? reservation.run_id : ''
     try {
-      const stillReserved = await markReconciliationAttempt(String(reservation.org_id), runId)
+      const stillReserved = await markReconciliationAttempt(String(reservation.org_id), runId, String(reservation.reconciliation_checked_at || ''))
       if (!stillReserved) continue
     } catch (error) {
       summary.failed += 1
