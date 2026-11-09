@@ -580,3 +580,30 @@ See [PHASE_1_COMPLETION_REPORT.md](PHASE_1_COMPLETION_REPORT.md) for the current
 - [x] Added `supabase/tests/0075_ai_budget_atomic_attribution.sql` for success, budget denial, rollback, and function grants. Wired it into the local disposable DB runner and CI database integration job; updated mocked AI reservation tests to use the new RPC.
 - [ ] Execute the SQL and Bun regression tests against the disposable local stack. This closes the pre-provider attribution-write race; the separate recovery requirement for provider results whose finalization RPC repeatedly fails remains open.
 
+### 2026-11-09 — Durable AI budget settlement recovery
+
+- [x] Added sanitized pending-settlement evidence to the shared AI finalizer before pricing-profile lookup and final usage/cost settlement. The snapshot contains bounded token/cache counters, model, pricing scope, usage completeness and provider request IDs only; it never stores prompts, outputs, credentials or provider response bodies.
+- [x] Added service-role-only database RPC `record_ai_run_pending_settlement` and migration `0076_ai_budget_pending_settlement.sql`. Identical snapshots are idempotent; conflicting evidence cannot overwrite a pending snapshot.
+- [x] Expanded the worker reconciliation sweep to all governed AI operations using durable pending snapshots, plus legacy workflow AI reservations recovered only from a durable successful node checkpoint. Missing/running/error/unknown checkpoints remain reserved and counted against the budget.
+- [x] Made final settlement tolerate a concurrent worker that already committed the exact same result. A conflicting status or token count remains an error.
+- [x] Added `src/__tests__/98-workflow-ai-budget-reconciliation.test.ts` cases for pricing lookup failure after snapshot persistence, direct AI settlement without a workflow checkpoint, failed/unknown provider outcome, legacy workflow success/error/missing checkpoints, incomplete usage and repeated ledger outage.
+- [x] Added `scripts/test-ai-budget-reconciliation-runtime.ts` and wired it into the disposable authenticated runtime E2E; it covers both direct AI usage snapshots and legacy workflow checkpoint recovery on local Supabase.
+- [ ] Run migration `0076`, its SQL regression, the Bun failure-injection tests and the local runtime reconciliation suite on disposable PostgreSQL/Supabase. They are committed and wired, not executed in this environment.
+
+### 2026-11-09 — Timeout persistence and recovery semantics
+
+- [x] Added a bounded execution timeout input (1,000–300,000 ms) and persisted it on the execution record with migration `0077_execution_timeout_snapshot.sql`.
+- [x] Queue-publication recovery, stale-worker re-enqueue, explicit retry and confirmed replay now restore the same persisted timeout. The execution-detail API returns the safe timeout field needed by retry clients.
+- [x] Added SQL and Bun regressions for the timeout bounds, persistence through worker status changes and API/worker/replay/retry wiring. Migration `0077` is in the disposable DB runner and CI database job.
+- [x] Extended runtime E2E with accepted-but-delayed fake AI provider requests. It asserts that a node timeout and in-flight cancellation retain a failed reservation with null actual usage and the full reserved amount.
+- **Limit:** the configured timeout is the node-runner timeout passed through the execution; it is not a total wall-clock deadline for an arbitrarily long multi-node workflow.
+- [ ] Execute these tests against the disposable local runtime and database.
+
+### 2026-11-09 — Replay, retry and side-effect safety verification
+
+- [x] Added a runtime case that retries a deterministic pure-node failure from a new execution and verifies the original execution lineage and timeout.
+- [x] Added a runtime case where an AI provider call succeeds and a later formula node fails. The full-workflow retry endpoint must return `RETRY_MAY_DUPLICATE_SIDE_EFFECT` (409), and the instrumented provider call count must remain unchanged.
+- [x] Added an assertion that reading execution details and recorded step logs does not invoke an AI provider. Existing branch tests verify selected-node output and persisted skipped-node reasons, and confirmed replay creates a distinct execution.
+- [x] Expanded the retry-policy unit tests for completed AI/MCP/connector operations, HTTP mutations and unknown worker/provider outcomes.
+- [ ] Run the branch/replay/retry/side-effect E2E scenarios and the complete Bun suite against the disposable runtime.
+
