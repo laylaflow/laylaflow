@@ -44,11 +44,12 @@ begin
     raise exception 'pending AI usage snapshot exceeds 32 KiB';
   end if;
 
-  -- Persist exactly the allowlisted usage/accounting schema. Prompts, output
-  -- text, tool arguments, credentials and arbitrary provider fields are rejected
-  -- even if a future caller accidentally passes them to this service RPC.
+  -- Enforce the exact usage/accounting allowlist at the database boundary.
+  -- Prompts, output text, tool arguments, credentials and arbitrary provider
+  -- fields are rejected even if a future caller accidentally supplies them.
   if exists (
-    select 1 from jsonb_object_keys(p_usage) as supplied(key)
+    select 1
+    from jsonb_object_keys(p_usage) as supplied(key)
     where supplied.key <> all(array[
       'inputTokens','outputTokens','embeddingTokens',
       'cacheReadInputTokens','cacheWrite5mInputTokens','cacheWrite1hInputTokens',
@@ -59,11 +60,18 @@ begin
   ) then
     raise exception 'pending AI usage contains a non-allowlisted field';
   end if;
-  if not (p_usage ? 'usageReported')
-    or jsonb_typeof(p_usage->'usageReported') not in ('boolean','null')
-    or jsonb_typeof(p_usage->'providerRequestIds') <> 'array'
-    or jsonb_array_length(p_usage->'providerRequestIds') > 100 then
-    raise exception 'pending AI usage completeness or request ID shape is invalid';
+
+  if not (p_usage ? 'usageReported') then
+    raise exception 'pending AI usage completeness metadata is required';
+  end if;
+  if jsonb_typeof(p_usage->'usageReported') not in ('boolean','null') then
+    raise exception 'pending AI usage completeness metadata is invalid';
+  end if;
+  if jsonb_typeof(p_usage->'providerRequestIds') <> 'array' then
+    raise exception 'pending AI provider request IDs must be an array';
+  end if;
+  if jsonb_array_length(p_usage->'providerRequestIds') > 100 then
+    raise exception 'pending AI provider request IDs exceed 100 entries';
   end if;
   if not (p_usage ? 'allowServerPricingScopeFallback')
     or jsonb_typeof(p_usage->'allowServerPricingScopeFallback') <> 'boolean' then
@@ -76,49 +84,15 @@ begin
     'cacheWrite30mInputTokens','cacheWrite12hInputTokens'
   ] loop
     if p_usage ? v_counter and jsonb_typeof(p_usage->v_counter) <> 'null' then
+      if jsonb_typeof(p_usage->v_counter) <> 'number' then
+        raise exception 'pending AI usage counter must be numeric: %',v_counter;
+      end if;
       v_value := p_usage->>v_counter;
-      if jsonb_typeof(p_usage->v_counter) <> 'number'
-        or v_value !~ '^[0-9]+
-    set pending_status = p_status,
-        pending_actual_tokens = p_actual_tokens,
-        pending_usage = p_usage,
-        pending_settlement_at = now()
-    where org_id = p_org_id
-      and run_id = p_run_id
-      and status = 'reserved'
-      and (
-        pending_status is null
-        or (
-          pending_status = p_status
-          and pending_actual_tokens = p_actual_tokens
-          and pending_usage = p_usage
-        )
-      );
-  if found then return true; end if;
-
-  -- Concurrent or repeated finalizers are idempotent only for the exact same
-  -- pending snapshot. Different settlement evidence must never overwrite it.
-  select pending_status, pending_actual_tokens, pending_usage
-    into v_existing
-    from public.ai_budget_reservations
-    where org_id = p_org_id and run_id = p_run_id;
-  return found
-    and v_existing.pending_status = p_status
-    and v_existing.pending_actual_tokens = p_actual_tokens
-    and v_existing.pending_usage = p_usage;
-end;
-$$;
-
-revoke all on function public.record_ai_run_pending_settlement(text,text,text,integer,jsonb)
-  from public, anon, authenticated;
-grant execute on function public.record_ai_run_pending_settlement(text,text,text,integer,jsonb)
-  to service_role;
-
-comment on column public.ai_budget_reservations.pending_usage is
-  'Sanitized usage counters, pricing dimensions and provider request IDs retained for settlement recovery; never prompts or provider response bodies.';
-
-        or v_value::numeric > 9007199254740991 then
-        raise exception 'pending AI usage counter is invalid: %',v_counter;
+      if v_value !~ '^[0-9]+$' then
+        raise exception 'pending AI usage counter must be a non-negative integer: %',v_counter;
+      end if;
+      if v_value::numeric > 9007199254740991 then
+        raise exception 'pending AI usage counter exceeds the safe integer range: %',v_counter;
       end if;
     end if;
   end loop;
@@ -127,28 +101,36 @@ comment on column public.ai_budget_reservations.pending_usage is
     select 1
     from jsonb_array_elements(p_usage->'providerRequestIds') as request_id(value)
     where jsonb_typeof(request_id.value) <> 'string'
-      or char_length(request_id.value #>> '{}') not between 1 and 200
-      or request_id.value #>> '{}' ~ '[[:cntrl:]]'
+  ) then
+    raise exception 'pending AI provider request IDs must be strings';
+  end if;
+  if exists (
+    select 1
+    from jsonb_array_elements_text(p_usage->'providerRequestIds') as request_id(value)
+    where char_length(request_id.value) not between 1 and 200
+      or request_id.value ~ '[[:cntrl:]]'
   ) then
     raise exception 'pending AI provider request IDs are invalid';
   end if;
 
   foreach v_key in array array['pricingRegion','pricingTier','pricingRateType'] loop
     if p_usage ? v_key and jsonb_typeof(p_usage->v_key) <> 'null' then
+      if jsonb_typeof(p_usage->v_key) <> 'string' then
+        raise exception 'pending AI pricing dimension must be text: %',v_key;
+      end if;
       v_value := p_usage->>v_key;
-      if jsonb_typeof(p_usage->v_key) <> 'string'
-        or char_length(v_value) not between 1 and 80
-        or v_value ~ '[[:cntrl:]]' then
+      if char_length(v_value) not between 1 and 80 or v_value ~ '[[:cntrl:]]' then
         raise exception 'pending AI pricing dimension is invalid: %',v_key;
       end if;
     end if;
   end loop;
 
   if p_usage ? 'embeddingModel' and jsonb_typeof(p_usage->'embeddingModel') <> 'null' then
+    if jsonb_typeof(p_usage->'embeddingModel') <> 'string' then
+      raise exception 'pending AI embedding model must be text';
+    end if;
     v_value := p_usage->>'embeddingModel';
-    if jsonb_typeof(p_usage->'embeddingModel') <> 'string'
-      or char_length(v_value) not between 1 and 120
-      or v_value ~ '[[:cntrl:]]' then
+    if char_length(v_value) not between 1 and 120 or v_value ~ '[[:cntrl:]]' then
       raise exception 'pending AI embedding model is invalid';
     end if;
   end if;
@@ -190,4 +172,4 @@ grant execute on function public.record_ai_run_pending_settlement(text,text,text
   to service_role;
 
 comment on column public.ai_budget_reservations.pending_usage is
-  'Sanitized usage counters, pricing dimensions and provider request IDs retained for settlement recovery; never prompts or provider response bodies.';
+  'Allowlisted sanitized usage counters, pricing dimensions and provider request IDs retained for settlement recovery; never prompts or provider response bodies.';
