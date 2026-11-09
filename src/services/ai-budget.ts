@@ -237,7 +237,7 @@ function pendingAiUsageSnapshot(usage: AiUsageDetails): Record<string, unknown> 
     cacheWrite30mInputTokens: readNonNegativeInteger(usage.cacheWrite30mInputTokens),
     cacheWrite12hInputTokens: readNonNegativeInteger(usage.cacheWrite12hInputTokens),
     embeddingModel,
-    usageReported: typeof usage.usageReported === 'boolean' ? usage.usageReported : null,
+    usageReported: usage.usageReported === true,
     providerRequestIds,
     pricingRegion: boundedDimension(usage.pricingRegion),
     pricingTier: boundedDimension(usage.pricingTier),
@@ -312,15 +312,19 @@ export async function finalizeAiRunBudget(
   }
 
   if (status === 'completed') {
-    inputTokens = usage.usageReported === false ? null : readNonNegativeInteger(usage.inputTokens)
-    outputTokens = usage.usageReported === false ? null : readNonNegativeInteger(usage.outputTokens)
-    embeddingTokens = readNonNegativeInteger(usage.embeddingTokens)
-    cacheReadInputTokens = readNonNegativeInteger(usage.cacheReadInputTokens) ?? 0
-    cacheWrite5mInputTokens = readNonNegativeInteger(usage.cacheWrite5mInputTokens) ?? 0
-    cacheWrite1hInputTokens = readNonNegativeInteger(usage.cacheWrite1hInputTokens) ?? 0
-    cacheWrite30mInputTokens = readNonNegativeInteger(usage.cacheWrite30mInputTokens) ?? 0
-    cacheWrite12hInputTokens = readNonNegativeInteger(usage.cacheWrite12hInputTokens) ?? 0
-    embeddingModel = usage.embeddingModel || null
+    // Only explicitly complete provider usage may produce a token-derived
+    // cost estimate. Missing/ambiguous usage keeps the full reservation and
+    // every billable dimension NULL so no partial estimate is fabricated.
+    const usageIsComplete = usage.usageReported === true
+    inputTokens = usageIsComplete ? readNonNegativeInteger(usage.inputTokens) : null
+    outputTokens = usageIsComplete ? readNonNegativeInteger(usage.outputTokens) : null
+    embeddingTokens = usageIsComplete ? readNonNegativeInteger(usage.embeddingTokens) : null
+    cacheReadInputTokens = usageIsComplete ? readNonNegativeInteger(usage.cacheReadInputTokens) : null
+    cacheWrite5mInputTokens = usageIsComplete ? readNonNegativeInteger(usage.cacheWrite5mInputTokens) : null
+    cacheWrite1hInputTokens = usageIsComplete ? readNonNegativeInteger(usage.cacheWrite1hInputTokens) : null
+    cacheWrite30mInputTokens = usageIsComplete ? readNonNegativeInteger(usage.cacheWrite30mInputTokens) : null
+    cacheWrite12hInputTokens = usageIsComplete ? readNonNegativeInteger(usage.cacheWrite12hInputTokens) : null
+    embeddingModel = usageIsComplete ? usage.embeddingModel || null : null
     const model = typeof attribution.model === 'string' ? attribution.model : null
     let pricingProfile: AiPricingProfile | null = null
     let scopedRateMissing = pricingScopeConflict
