@@ -39,6 +39,23 @@ begin
     or v_row.pending_settlement_at is null then
     raise exception 'pending AI usage snapshot was not stored exactly: %',row_to_json(v_row);
   end if;
+  select reconciliation_checked_at into v_row
+    from public.ai_budget_reservations
+    where org_id=v_org and run_id='pending-success-'||v_org;
+  if v_row.reconciliation_checked_at is null
+    or v_row.reconciliation_checked_at > now() - interval '1 minute' then
+    raise exception 'new reservations must start eligible for fair reconciliation scanning';
+  end if;
+  update public.ai_budget_reservations
+    set reconciliation_checked_at=now()
+    where org_id=v_org and run_id='pending-success-'||v_org;
+  if exists (
+    select 1 from public.ai_budget_reservations
+    where org_id=v_org and run_id='pending-success-'||v_org
+      and reconciliation_checked_at < now() - interval '1 minute'
+  ) then
+    raise exception 'attempted reservation remained immediately eligible and could starve later rows';
+  end if;
 
   v_saved := public.record_ai_run_pending_settlement(
     v_org,'pending-success-'||v_org,'completed',20,v_payload
