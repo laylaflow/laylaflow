@@ -229,3 +229,7 @@ Pricing scope can now be configured without trusting browser-supplied dimensions
 - Workflow AI Agent, OpenAI completion, RAG and metered integration paths use the credential's own metadata; they do not inherit a global environment scope for tenant credentials. Agent Playground BYOK requests explicitly disable server environment fallback.
 - Provider-reported and trusted dimensions must agree. Malformed or conflicting metadata prevents cost pricing; it is not silently overridden.
 - Actual scope values still require validation against provider account settings and signed contracts. No provider exports or contracts have been supplied, so this is configuration support, not empirical price verification.
+
+## Deterministic identity for aggregate native exports
+
+OpenAI Cost CSV/Costs API, Anthropic Cost API and AWS Bedrock CUR records may not expose a stable line-item identifier. Their fallback `line_item_id` is now a SHA-256 fingerprint of canonical normalized billing dimensions and the signed micro-USD amount, with a deterministic occurrence suffix for identical duplicate rows. It deliberately excludes the row's position in the downloaded file. A provider reordering rows or adding an unrelated line therefore does not turn previously imported facts into new invoice identities. Rows with a native stable line ID continue to use that provider ID. This improves duplicate-import idempotency; it does not create request IDs or make aggregate charges request-matchable.
