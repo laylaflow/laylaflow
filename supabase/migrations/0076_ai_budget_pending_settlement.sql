@@ -142,9 +142,7 @@ begin
   from public.ai_budget_reservations
   where org_id = p_org_id and run_id = p_run_id;
   if not found then return false; end if;
-  if p_status = 'failed' or p_usage->>'usageReported' = 'false' then
-    v_pending_tokens := v_pending_tokens;
-  else
+  if p_status <> 'failed' and coalesce(p_usage->>'usageReported','false') = 'true' then
     v_pending_tokens := p_actual_tokens;
   end if;
 
