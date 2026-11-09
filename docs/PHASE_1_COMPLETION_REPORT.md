@@ -1,0 +1,64 @@
+# FlowPilot AI — Phase 1 Completion Report
+
+**Report date:** 2026-11-09  
+**Branch:** `main`  
+**Certification:** **NOT COMPLETE — runtime evidence and real provider billing evidence are outstanding.**
+
+This report distinguishes repository implementation from executed verification. A test file, workflow step, or successful source inspection is not evidence that the test passed.
+
+## Executive result
+
+The Phase 1 core automation and production-foundation implementation has substantial code and test coverage in the repository. The local verification paths are implemented, including disposable Supabase, Redis-backed worker execution, authenticated two-user API scenarios, isolated two-browser E2E, instrumented AI provider calls, invoice import/reconciliation fixtures, monitoring tests, stale-worker recovery, and lease-concurrency tests.
+
+**No runtime, browser, database, build, lint, or typecheck pass is claimed by this report.** The current execution environment can edit repository files through GitHub but cannot run the project's Bun/Docker/Supabase/PostgreSQL stack. Hosted Supabase remains intentionally unused.
+
+## Gate-by-gate evidence
+
+| Gate | Repository implementation/evidence | Actual verification state |
+|---|---|---|
+| 1. Worker crash and checkpoint recovery | `supabase/tests/0046_stale_execution_recovery.sql` covers safe checkpoint resume, persisted branch/context, reattachment to an existing child, ambiguous in-flight provider node outcome, and lease fencing. `scripts/e2e-smoke.mjs` includes hard worker termination/restart while a parent waits on a persisted child. Worker catch preserves interrupted state for reconciliation; regression coverage in `src/__tests__/71-worker-uncertain-lease-recovery.test.ts`. | Implemented and wired; SQL/runtime failure-injection not executed here. |
+| 2. Authenticated two-user and two-browser E2E | `scripts/e2e-smoke.mjs` provisions disposable local users and exercises authenticated workflow/idempotency/collaboration. `scripts/e2e-browser.cjs` runs isolated browser sessions. `scripts/test-runtime-local.mjs --browser` and CI `runtime-integration` wire the local stack. | Implemented and wired; not executed here. |
+| 3. Instrumented AI paths | Local fake provider and assertions in `scripts/e2e-smoke.mjs` cover Agent Playground, RAG embedding/completion, workflow AI nodes, generation, explanation, diagnosis, knowledge ingestion, managed OpenAI integrations, and custom connector AI. Assertions inspect reservation-before-outbound, usage/request IDs, failure retention, and budget denial. | Implemented and wired; not executed here. |
+| 4. Provider invoice reconciliation | Native OpenAI Cost CSV/JSON, Anthropic Cost JSON, AWS Bedrock CUR, and normalized invoice adapters; exact request matching, unmatched/ambiguous allocation, duplicate identity, signed credits/refunds/adjustments, and pricing profiles have source and synthetic fixtures. | Synthetic tests not executed here. Real provider exports/invoices, negotiated rate schedules, and provider account scope were not supplied; empirical reconciliation remains open. |
+| 5. Local database, queue, monitoring, production-like smoke | `scripts/test-disposable-db.mjs`, `scripts/test-runtime-local.mjs`, monitoring HTTP/webhook tests, and CI local Supabase/Redis runtime job exist. CI now explicitly runs invoice classification SQL `0063` and effective-dated pricing SQL `0064`, as well as stale execution recovery and lease concurrency. | Implemented and wired; not executed here. |
+| 6. Evidence-based completion report | This report records repository evidence and separates it from runtime and provider evidence. | Published; Phase 1 remains uncertified. |
+
+## Verification commands
+
+Run from a clean local checkout with Bun 1.3.4, Docker, Supabase CLI, PostgreSQL client tools, and project dependencies installed:
+
+```bash
+bun install --frozen-lockfile
+bun run verifyProduction
+bun run lint
+bun run typecheck
+bun test
+bun run build
+bun run test:phase1:local
+bun run test:phase1:browser:local
+```
+
+The local runner refuses to operate unless `supabase/config.toml` identifies `flowpilot-ai-local`; it also refuses to reset an already-running local Supabase stack. Use disposable local services only. Do not configure hosted Supabase credentials or run remote migrations as part of Phases 1–5.
+
+## Real billing evidence still required
+
+Synthetic local-provider fixtures prove parser and reconciliation behavior against known test data; they do not prove provider export compatibility or the actual invoice amount owed. Before closing gate 4, provide sanitized, representative exports/invoices for each provider in use, including:
+- OpenAI Costs API or official Cost CSV export, including pagination-complete report metadata and service period.
+- Anthropic Organization Cost export with refresh timestamp, complete pagination, and settled service periods.
+- AWS Cost and Usage Report / CUR 2.0 with Bedrock rows and export period.
+- Third-party provider invoices, credits, refunds, taxes, fees, discounts, and adjustments where applicable.
+- Trusted negotiated/regional/service-tier pricing schedules and account/project/workspace scope where those affect billed rates.
+
+Remove API keys, credentials, customer content, prompts, outputs, and unrelated personal data before sharing. Do not invent request IDs for aggregate invoice lines; those remain unallocated when the provider export does not contain a stable join key.
+
+## Phase 1 exit decision
+
+Phase 1 can be marked complete only after:
+1. All local quality, disposable database, runtime, and browser commands above pass on the same reviewed commit, with logs/artifacts retained.
+2. Worker crash/checkpoint failure scenarios demonstrate that completed external side effects are not repeated and ambiguous outcomes are surfaced.
+3. Authenticated two-user and isolated two-browser E2E pass against the disposable local stack.
+4. Every governed AI route passes instrumented budget/usage/failure assertions.
+5. Real sanitized provider exports and trusted pricing evidence reconcile, or any provider/account that cannot yet be validated is explicitly excluded from the production billing claim.
+6. Any remaining failure is fixed and the full affected suite is rerun.
+
+Until then, the honest status is **implementation and test harnesses in place; runtime certification and real-invoice validation pending**.
