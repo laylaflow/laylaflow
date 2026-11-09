@@ -134,3 +134,12 @@ Recognized Gemini `generateContent` custom REST connector requests now enter the
 ### Gemini usage reconciliation hardening — 2026-11-09
 
 The Gemini custom-connector adapter now accounts for thinking tokens and cached-content tokens, and validates provider total-token consistency. Invalid or incomplete usage is not silently converted into a lower cost: the settlement is marked incomplete and retains the conservative reservation. Regression assertions authored; not executed. This does not establish Phase 1 completion.
+
+
+### 2026-11-09 — Preserve successful metered integration results during ledger outages
+
+- **Defect fixed:** a metered OpenAI/Anthropic integration could successfully receive a provider response, then lose the returned output if usage settlement failed. The catch path also attempted to finalize that successful request as failed, risking budget release and encouraging a duplicate provider request.
+- **Implementation:** distinguish a completed provider response from a provider-operation failure. If settlement fails after a successful response, preserve the provider data in the returned result, mark the result non-retryable with `AI_USAGE_FINALIZATION_FAILED`, and leave the reservation pending for the durable AI budget reconciliation worker. Only provider-operation failures are finalized as failed.
+- **Regression coverage:** `src/__tests__/97-ai-model-gate-integrations.test.ts` injects a usage-ledger failure after a successful provider response and asserts output preservation, one provider call, non-retryable status and a still-reserved budget row.
+- **Changed files:** `src/services/integration-manager.ts`, `src/__tests__/97-ai-model-gate-integrations.test.ts`.
+- **Verification:** tests authored, not executed. No CI, hosted Supabase, live provider or remote migration was used.
