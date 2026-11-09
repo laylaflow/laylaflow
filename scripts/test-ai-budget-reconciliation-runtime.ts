@@ -187,7 +187,7 @@ try {
     throw new Error('Direct AI reservation was not reconciled from its sanitized pending-settlement snapshot')
   }
   const { data: directUnknownSettled, error: directUnknownSettledError } = await supabaseAdmin.from('ai_budget_reservations')
-    .select('status,actual_tokens,reserved_tokens,input_tokens,output_tokens,cost_status,estimated_cost_microusd')
+    .select('status,actual_tokens,reserved_tokens,input_tokens,output_tokens,embedding_tokens,cache_read_input_tokens,cost_status,estimated_cost_microusd')
     .eq('org_id', orgId).eq('run_id', directUnknownRunId).maybeSingle()
   if (directUnknownSettledError || !directUnknownSettled
     || directUnknownSettled.status !== 'completed'
@@ -195,6 +195,8 @@ try {
     || Number(directUnknownSettled.reserved_tokens) !== 250
     || directUnknownSettled.input_tokens !== null
     || directUnknownSettled.output_tokens !== null
+    || directUnknownSettled.embedding_tokens !== null
+    || directUnknownSettled.cache_read_input_tokens !== null
     || directUnknownSettled.cost_status !== 'usage_incomplete'
     || directUnknownSettled.estimated_cost_microusd !== null) {
     throw new Error('Direct AI missing usage incorrectly released the reservation or received a fabricated cost')
