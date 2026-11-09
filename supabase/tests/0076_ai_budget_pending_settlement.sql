@@ -4,6 +4,7 @@ do $$
 declare
   v_org text := 'test-ai-pending-settlement-' || replace(gen_random_uuid()::text,'-','');
   v_saved boolean;
+  v_rejected boolean := false;
   v_row record;
   v_payload jsonb := jsonb_build_object(
     'inputTokens', 12,
@@ -57,6 +58,38 @@ begin
   if v_row.pending_actual_tokens <> 20 then
     raise exception 'conflicting retry overwrote the immutable pending token count';
   end if;
+
+  insert into public.ai_budget_reservations(run_id,org_id,reserved_tokens,status,operation,provider,model)
+  values('pending-invalid-payload-'||v_org,v_org,300,'reserved','ai_operation','openai','gpt-4o-mini');
+
+  begin
+    perform public.record_ai_run_pending_settlement(
+      v_org,'pending-invalid-payload-'||v_org,'completed',20,
+      v_payload || jsonb_build_object('prompt','must never be persisted')
+    );
+  exception when others then
+    if sqlerrm not like '%non-allowlisted field%' then raise; end if;
+    v_rejected := true;
+  end;
+  if not v_rejected then raise exception 'unapproved prompt field was accepted into the pending settlement snapshot'; end if;
+  select pending_status,pending_usage into v_row
+    from public.ai_budget_reservations
+    where org_id=v_org and run_id='pending-invalid-payload-'||v_org;
+  if v_row.pending_status is not null or v_row.pending_usage is not null then
+    raise exception 'unapproved usage metadata was persisted despite validation failure';
+  end if;
+
+  v_rejected := false;
+  begin
+    perform public.record_ai_run_pending_settlement(
+      v_org,'pending-invalid-payload-'||v_org,'completed',20,
+      v_payload || jsonb_build_object('providerRequestIds',jsonb_build_array(repeat('x',201)))
+    );
+  exception when others then
+    if sqlerrm not like '%provider request IDs are invalid%' then raise; end if;
+    v_rejected := true;
+  end;
+  if not v_rejected then raise exception 'overlong provider request ID was accepted'; end if;
 
   insert into public.ai_budget_reservations(run_id,org_id,reserved_tokens,status,operation,provider,model)
   values('pending-unknown-'||v_org,v_org,400,'reserved','ai_operation','anthropic','claude-sonnet-5-5');
