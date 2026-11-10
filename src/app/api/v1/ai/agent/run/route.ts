@@ -16,7 +16,8 @@ import { AiModelPolicyUnavailableError, loadAiModelPolicy } from '@/services/ai-
 import { AgentSettingsUnavailableError, loadAgentSettings } from '@/services/agent-settings'
 import { buildProposeMemoryTool } from '@/services/agent-memory-tool'
 import { SupabaseMemoryStore } from '@/services/agent-memory-supabase-store'
-import { RunExtensionError, buildRunDelegationTool, prepareRunMemory } from '@/services/agent-run-extensions'
+import { RunExtensionError, buildRunDelegationTool, buildRunTaskBoardTool, prepareRunMemory } from '@/services/agent-run-extensions'
+import { SupabaseTaskBoardStore } from '@/services/agent-task-board'
 import { describeRouteRefusal, planModelRoute, runWithModelRoute, RouteExhaustedError, type RoutePlan } from '@/services/ai-routing'
 
 const handlers = createHandlers({
@@ -195,8 +196,8 @@ const handlers = createHandlers({
 
     // Estimate once: the policy cost ceiling and the budget reservation use the same worst case.
     const contextChars = runContext === undefined ? 0 : JSON.stringify(runContext).length
-    // The delegation tool is built after routing, so allow for its definition here.
-    const toolChars = (body.delegation === true ? 2_000 : 0) + (serverTools.length === 0 ? 0 : JSON.stringify(serverTools.map(tool => ({ name: tool.name, description: tool.description, parameters: tool.parameters }))).length)
+    // The delegation and task-board tools are built after routing, so allow for their definitions here.
+    const toolChars = (body.delegation === true ? 3_000 : 0) + (serverTools.length === 0 ? 0 : JSON.stringify(serverTools.map(tool => ({ name: tool.name, description: tool.description, parameters: tool.parameters }))).length)
     const estimatedInputTokens = Math.ceil((effectiveSystemPrompt.length + String(userMessage).length + contextChars + toolChars) / 3)
     // Every iteration re-sends the prompt, so the reservation covers each iteration's
     // prompt plus its completion allowance. History growth from tool results is bounded
@@ -235,8 +236,10 @@ const handlers = createHandlers({
     // Delegation: children use the model the policy approved for the parent and
     // may only be lent this run's read tools.
     if (body.delegation === true) {
-      const delegationTool = buildRunDelegationTool({ orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: lendableReadTools, signal: req.signal })
-      if (delegationTool) serverTools = [...serverTools, delegationTool]
+      // The board is shared by this run and its sub-agents only: it is keyed by this org and this run id.
+      const board = new SupabaseTaskBoardStore()
+      const delegationTool = buildRunDelegationTool({ orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: lendableReadTools, signal: req.signal, board })
+      if (delegationTool) serverTools = [...serverTools, delegationTool, buildRunTaskBoardTool({ orgId: ctx.orgId, runId, store: board })]
     }
 
     // Each attempt reserves under its own id so a failed attempt can be settled

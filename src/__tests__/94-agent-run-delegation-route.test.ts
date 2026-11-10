@@ -140,8 +140,9 @@ describe('delegation through the real run route and real tool broker', () => {
     expect(childText).toContain('List the Tasks table')
     expect(childText).not.toContain('PARENT-ONLY-PERSONA')
     expect(childText).not.toContain('PARENT-SECRET-QUESTION')
-    expect(toolNames(1)).toEqual(['delegate_task', READ].sort())
-    expect(toolNames(0)).toEqual(['delegate_task', READ].sort())
+    // Besides the lent read tool, each agent holds delegation and its own shared task-board tool; nothing else.
+    expect(toolNames(1)).toEqual(['delegate_task', 'task_board', READ].sort())
+    expect(toolNames(0)).toEqual(['delegate_task', 'task_board', READ].sort())
 
     // Budget: the parent and the child each reserved once and were each settled once.
     expect(reserved()).toHaveLength(2)

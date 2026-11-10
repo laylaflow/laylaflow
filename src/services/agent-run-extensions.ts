@@ -2,6 +2,7 @@ import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import type { AuthContext } from '@/lib/api-handler'
 import { createDelegationTool } from './agent-delegation'
+import { createTaskBoardTool, SupabaseTaskBoardStore, type TaskBoardStore } from './agent-task-board'
 import { retrieveMemories, type MemoryDeps } from './agent-memory'
 import { actorFromContext } from './agent-memory-api'
 import { SupabaseMemoryStore } from './agent-memory-supabase-store'
@@ -67,9 +68,12 @@ export function buildRunDelegationTool(input: {
   config: LLMConfig
   readTools: ToolDef[]
   signal?: AbortSignal
+  /** Shared task board. When given, every child gets its own board tool bound to its own run id. */
+  board?: TaskBoardStore
 }): ToolDef | null {
   const { orgId, runId, config } = input
   return createDelegationTool({
+    childTools: input.board ? ({ childRunId, rootRunId, depth }) => [createTaskBoardTool({ store: input.board!, orgId, rootRunId, agentRunId: childRunId, depth })] : undefined,
     parentRunId: runId,
     depth: 0,
     config,
@@ -109,4 +113,9 @@ export function buildRunDelegationTool(input: {
       if (error) logger.error({ orgId, runId, childRunId: record.childRunId, error }, 'Delegation outcome could not be recorded')
     },
   })
+}
+
+/** The root agent's task-board tool (it coordinates the board). Children get theirs through delegation. */
+export function buildRunTaskBoardTool(input: { orgId: string; runId: string; store?: TaskBoardStore }): ToolDef {
+  return createTaskBoardTool({ store: input.store ?? new SupabaseTaskBoardStore(), orgId: input.orgId, rootRunId: input.runId, agentRunId: input.runId, depth: 0 })
 }

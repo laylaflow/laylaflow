@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
 import { runReActLoop, type ToolDef } from '@/services/ai-orchestrator'
 import { buildRunDelegationTool } from '@/services/agent-run-extensions'
+import { InMemoryTaskBoardStore } from '@/services/agent-task-board'
 import { createFakeDb, startSessionAuth, type Row, type Tables } from './session-route-fixture'
 import { createMemoryTableFake } from './memory-db-fake'
 
@@ -268,6 +269,26 @@ describe('agent run with delegation', () => {
     // The child holds exactly the lent tool plus its own bounded delegation tool (depth 1 of 2); nothing else.
     const names = (providerBodies[1].tools as Array<{ function: { name: string } }>).map(t => t.function.name).sort()
     expect(names).toEqual(['delegate_task', 'read_lookup'])
+  })
+
+  test('with a board, a child writes to the shared board under its own run id, not its parent\'s', async () => {
+    const lookup: ToolDef = { name: 'read_lookup', description: 'lookup', parameters: { type: 'object', properties: {} }, execute: async () => ({ found: true }) }
+    const board = new InMemoryTaskBoardStore()
+    const tool = buildRunDelegationTool({ orgId: 'org-a', runId: 'run-3', config: { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk-test' }, readTools: [lookup], board })!
+    script = [
+      { toolCalls: [{ name: 'delegate_task', args: { task: 'plan', tools: ['read_lookup'] } }] },
+      { toolCalls: [{ name: 'task_board', args: { action: 'add', title: 'child finding' } }] },
+      { text: 'child done' },
+      { text: 'parent done' },
+    ]
+    await runReActLoop({ config: { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk-test' }, systemPrompt: 'parent', userMessage: 'go', maxIterations: 4, tools: [lookup, tool] })
+    const reserved = rpcLog.filter(r => r.name === 'reserve_ai_run_budget_with_attribution')
+    const rows = await board.list('org-a', 'run-3')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].creatorRunId).toBe(reserved[0].args.p_run_id)
+    expect(rows[0].creatorRunId).not.toBe('run-3')
+    // The board tool is automatic: it is not recorded as a lent tool.
+    expect(tables.agent_delegation_runs[0].tool_names).toEqual(['read_lookup'])
   })
 
   test('if provenance cannot be recorded the child does not run, its budget is settled, and the parent continues', async () => {

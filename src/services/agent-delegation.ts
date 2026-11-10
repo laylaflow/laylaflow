@@ -83,6 +83,13 @@ export interface DelegationEnv {
   onChildStarted?: (record: ChildRunRecord) => Promise<void> | void
   onChildFinished?: (record: ChildRunRecord, outcome: DelegationOutcome) => Promise<void> | void
   signal?: AbortSignal
+  /**
+   * Server-built tools every child receives automatically (for example its own task-board tool, bound to that
+   * child's identity). The model cannot request or alter them, and they are not recorded as lent tools.
+   */
+  childTools?: (child: { childRunId: string; rootRunId: string; depth: number }) => ToolDef[]
+  /** @internal the top-level run of the tree; set from parentRunId at depth 0. */
+  rootRunId?: string
   /** Overrides the child loop; tests only. */
   runChild?: typeof runReActLoop
   /** @internal shared by the whole tree; do not pass from outside. */
@@ -136,6 +143,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
   const limits = resolveDelegationLimits(env.limits)
   if (env.depth >= limits.maxDepth || limits.maxChildrenPerAgent === 0 || limits.maxTotalDescendants === 0) return null
 
+  const rootRunId = env.rootRunId ?? env.parentRunId
   const tree = env.tree ?? { started: 0 }
   let startedByThisAgent = 0
   let nextChild = 0
@@ -198,14 +206,18 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
       try {
         await env.onChildStarted?.(record)
         // What this child may lend onward is what THIS child holds, not what its parent held.
-        const nestedTool = createDelegationTool({ ...env, depth: env.depth + 1, parentRunId: childRunId, tree, grantableTools: childTools, newChildId: undefined })
+        const nestedTool = createDelegationTool({ ...env, depth: env.depth + 1, parentRunId: childRunId, rootRunId, tree, grantableTools: childTools, newChildId: undefined })
+        const autoTools = env.childTools ? env.childTools({ childRunId, rootRunId, depth: env.depth + 1 }) : []
+        const autoNames = new Set(autoTools.map(tool => tool.name))
+        // An automatic tool wins over a lent tool of the same name, so a parent cannot hand down a look-alike.
+        const lent = childTools.filter(tool => !autoNames.has(tool.name))
         const result: ReActResult = await runChild({
           config: { ...env.config, maxTokens: Math.min(env.config.maxTokens ?? limits.childMaxTokens, limits.childMaxTokens) },
           systemPrompt: CHILD_SYSTEM_PROMPT,
           userMessage: task,
           context: typeof context === 'string' && context.length > 0 ? { provided_by_parent: context } : undefined,
           maxIterations: limits.childMaxIterations,
-          tools: nestedTool ? [...childTools, nestedTool] : childTools,
+          tools: nestedTool ? [...lent, ...autoTools, nestedTool] : [...lent, ...autoTools],
           signal: env.signal,
           deadlineAt: Date.now() + limits.childTimeoutMs,
           tokenCeiling: estimatedTokens + 256,
