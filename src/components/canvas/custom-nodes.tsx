@@ -200,20 +200,22 @@ function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleI
   const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
   if (connections.length > 0) return null
   return (
-    <button
-      type="button"
-      aria-label="Add the next step"
-      title="Add the next step"
-      data-testid="add-next"
-      onClick={event => {
-        event.stopPropagation()
-        window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
-      }}
-      className={cn('nodrag nopan absolute z-10 flex', far ? '-right-14' : '-right-9', ' h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-500 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white')}
-      style={{ top: top ?? '50%' }}
-    >
-      <Plus className="h-3 w-3" />
-    </button>
+    <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
+      <span aria-hidden className="h-0 w-5 border-t-2 border-dotted border-slate-300" />
+      <button
+        type="button"
+        aria-label="Add the next step"
+        title="Add the next step"
+        data-testid="add-next"
+        onClick={event => {
+          event.stopPropagation()
+          window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
+        }}
+        className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+      >
+        <Plus className="h-3.5 w-3.5" />
+      </button>
+    </div>
   )
 }
 

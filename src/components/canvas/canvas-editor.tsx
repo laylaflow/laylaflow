@@ -16,13 +16,13 @@ import {
   type Node,
   type OnNodeDrag,
   BackgroundVariant,
-  MarkerType,
   SelectionMode,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useAppStore } from '@/lib/store'
 import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types'
 import { CanvasConnectionLine } from './connection-line'
+import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './flow-edge'
 import { ADD_NEXT_EVENT, type AddNextDetail } from './custom-nodes'
 import { findFreeNodePosition, preserveFlowNodeState, propertyPanelNodeId, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
@@ -106,22 +106,7 @@ function toFlowEdge(edge: WorkflowEdge): Edge {
     sourceHandle: edge.sourceHandle,
     targetHandle: edge.targetHandle,
     label: edge.label,
-    animated: true,
-    markerEnd: { type: MarkerType.ArrowClosed, color: '#94a3b8' },
-    style: {
-      stroke: '#94a3b8',
-      strokeWidth: 1.5,
-    },
-    labelStyle: {
-      fontSize: 10,
-      fill: '#64748b',
-    },
-    labelBgStyle: {
-      fill: 'white',
-      fillOpacity: 0.9,
-    },
-    labelBgPadding: [4, 6] as [number, number],
-    labelBgBorderRadius: 4,
+    type: 'flow',
   }
 }
 
@@ -507,7 +492,7 @@ function CanvasArea() {
 
   const [paletteOpen, setPaletteOpen] = useState(false)
   // Set when the palette was opened from a "+" on an output port: the chosen node is then placed after it and connected.
-  const addAfterRef = useRef<AddNextDetail | null>(null)
+  const addAfterRef = useRef<AddNextDetail | InsertOnEdgeDetail | null>(null)
   const openPalette = useCallback((open: boolean | ((previous: boolean) => boolean)) => {
     setPaletteOpen(previous => {
       const next = typeof open === 'function' ? open(previous) : open
@@ -521,8 +506,16 @@ function CanvasArea() {
       addAfterRef.current = (event as CustomEvent<AddNextDetail>).detail
       setPaletteOpen(true)
     }
+    const onInsert = (event: Event) => {
+      addAfterRef.current = (event as CustomEvent<InsertOnEdgeDetail>).detail
+      setPaletteOpen(true)
+    }
     window.addEventListener(ADD_NEXT_EVENT, onAddNext)
-    return () => window.removeEventListener(ADD_NEXT_EVENT, onAddNext)
+    window.addEventListener(INSERT_ON_EDGE_EVENT, onInsert)
+    return () => {
+      window.removeEventListener(ADD_NEXT_EVENT, onAddNext)
+      window.removeEventListener(INSERT_ON_EDGE_EVENT, onInsert)
+    }
   }, [])
 
   const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
@@ -828,19 +821,26 @@ function CanvasArea() {
             const centre = pane
               ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 }
               : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
-            const existing = useAppStore.getState().workflowDefinition.nodes
-            const after = addAfterRef.current
+            const definition = useAppStore.getState().workflowDefinition
+            const existing = definition.nodes
+            const pending = addAfterRef.current
+            const after = pending && 'nodeId' in pending ? pending : null
+            const splitEdge = pending && 'edgeId' in pending ? definition.edges.find(edge => edge.id === pending.edgeId) : undefined
             const origin = after ? existing.find(node => node.id === after.nodeId) : undefined
+            const splitFrom = splitEdge ? existing.find(node => node.id === splitEdge.source) : undefined
+            const splitTo = splitEdge ? existing.find(node => node.id === splitEdge.target) : undefined
             const newNode: WorkflowNode = {
               id: `node-${crypto.randomUUID()}`,
               type: config.type,
-              // From a "+" port: just right of the source node. Otherwise the centre of the view.
-              // Either way it is moved to the nearest free spot so it never covers another node.
+              // From a "+" port: just right of the source node. On a connection: between its two nodes.
+              // Otherwise the centre of the view. Always moved to the nearest free spot so it never covers another node.
               position: findFreeNodePosition(
                 existing,
-                origin
-                  ? { x: origin.position.x + 300, y: origin.position.y + (after?.handleId === 'false' ? 110 : 0) }
-                  : screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 }),
+                splitFrom && splitTo
+                  ? { x: (splitFrom.position.x + splitTo.position.x) / 2, y: (splitFrom.position.y + splitTo.position.y) / 2 + 110 }
+                  : origin
+                    ? { x: origin.position.x + 300, y: origin.position.y + (after?.handleId === 'false' ? 110 : 0) }
+                    : screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 }),
               ),
               data: structuredClone(config.defaultData),
             }
@@ -850,6 +850,19 @@ function CanvasArea() {
               const reason = validateCanvasConnection(connection, useAppStore.getState().workflowDefinition)
               if (reason) toast.error('Node added, but not connected', { description: reason })
               else addEdge({ id: `e-${crypto.randomUUID()}`, source: after.nodeId, target: newNode.id, sourceHandle: after.handleId, targetHandle: 'target-1' })
+            }
+            if (splitEdge) {
+              // Rewire source -> new -> target, but only if both new links are allowed; otherwise keep the original connection.
+              const first: Connection = { source: splitEdge.source, target: newNode.id, sourceHandle: splitEdge.sourceHandle ?? null, targetHandle: 'target-1' }
+              const second: Connection = { source: newNode.id, target: splitEdge.target, sourceHandle: 'source-1', targetHandle: splitEdge.targetHandle ?? null }
+              const current = useAppStore.getState().workflowDefinition
+              const reason = validateCanvasConnection(first, current) ?? validateCanvasConnection(second, current)
+              if (reason) toast.error('Node added, but the connection was kept as it was', { description: reason })
+              else {
+                removeEdge(splitEdge.id)
+                addEdge({ id: `e-${crypto.randomUUID()}`, source: splitEdge.source, target: newNode.id, sourceHandle: splitEdge.sourceHandle, targetHandle: 'target-1', label: splitEdge.label })
+                addEdge({ id: `e-${crypto.randomUUID()}`, source: newNode.id, target: splitEdge.target, sourceHandle: 'source-1', targetHandle: splitEdge.targetHandle })
+              }
             }
             addAfterRef.current = null
             setSelectedNode(newNode.id)
@@ -886,6 +899,7 @@ function CanvasArea() {
     return [...editorCommands, ...addNodeCommands, ...jumpCommands, ...viewCommands]
   }, [
     addEdge,
+    removeEdge,
     addNode,
     copySelection,
     fitView,
@@ -987,11 +1001,8 @@ function CanvasArea() {
         fitViewOptions={{ padding: 0.3 }}
         snapToGrid
         snapGrid={[16, 16]}
-        defaultEdgeOptions={{
-          animated: true,
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#64748b' },
-          style: { stroke: '#64748b', strokeWidth: 2 },
-        }}
+        edgeTypes={flowEdgeTypes}
+        defaultEdgeOptions={{ type: 'flow' }}
         proOptions={{ hideAttribution: true }}
         className="bg-white"
       >

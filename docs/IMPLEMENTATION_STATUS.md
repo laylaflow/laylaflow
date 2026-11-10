@@ -804,3 +804,9 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - **Connecting:** larger ports with hover and snap radius (32px); a bold live line that follows the cursor, green when the connection is allowed and red and dashed when refused (`connection-line.tsx`, live `isValidConnection`); target ports tint while dragging; each empty output has a "+" that opens the node picker, places the chosen node to its right and connects it; trigger nodes no longer show an input port.
 - **Verified in a browser** (mocked API): trigger has no input port, "+" adds and connects, live line shows, snapping connects, self connection turns red and adds nothing.
 - **Still open:** the realtime connection does not refresh its login token (suspected, needs a real Supabase project to confirm).
+
+### FlowPilot gradient connection lines (2026-11-10)
+- Connections are now a custom edge (`src/components/canvas/flow-edge.tsx`): a solid smooth curve that fades from the source node's colour to the target node's colour, with a soft glow and a chevron into the target port. The old faint dashed grey line is gone.
+- Hover or select a line: flowing dots, a **+** to insert a step in the middle (the new node is wired source, new, target, and the original link is kept if the new links would be refused) and an **x** to remove it. Branch labels (true/false) show on the line.
+- Empty outputs show a dotted stub ending in a **+** circle.
+- Verified in a browser with a mocked API. Known limit: inserting into a tight gap places the node below because the store has no "shift nodes" action yet; Auto-layout tidies it.
