@@ -34,9 +34,20 @@ export const SAFE_AGENT_PROPOSAL_OPERATIONS: Readonly<Record<string, readonly st
 }
 
 export class AgentToolBrokerError extends Error {
-  constructor(message: string, public readonly code: 'INVALID_SCOPE' | 'CREDENTIALS_UNAVAILABLE' | 'NO_SUPPORTED_TOOLS' | 'DATABASE_UNAVAILABLE') {
+  constructor(message: string, public readonly code: 'INVALID_SCOPE' | 'CREDENTIALS_UNAVAILABLE' | 'NO_SUPPORTED_TOOLS' | 'DATABASE_UNAVAILABLE' | 'POLICY_DENIED') {
     super(message)
     this.name = 'AgentToolBrokerError'
+  }
+}
+
+/** Refuse (not silently drop) a selected credential whose integration the organization policy does not allow. */
+export function assertIntegrationsAllowed(credentials: Array<Record<string, unknown>>, allowed: string[] | null | undefined): void {
+  if (allowed === null || allowed === undefined) return
+  for (const credential of credentials) {
+    const integrationId = String(credential.integration_id || '')
+    if (!allowed.includes(integrationId)) {
+      throw new AgentToolBrokerError('Your organization policy does not allow agents to use one of the selected integrations.', 'POLICY_DENIED')
+    }
   }
 }
 
@@ -106,6 +117,8 @@ export async function buildReadOnlyAgentTools(params: {
   credentialIds: string[]
   runId: string
   signal?: AbortSignal
+  /** Organization policy: when an array, credentials of any other integration are refused. null/undefined = any. */
+  allowedIntegrations?: string[] | null
 }): Promise<ToolDef[]> {
   const { orgId, userId, projectId, credentialIds, runId, signal } = params
   const uniqueCredentialIds = [...new Set(credentialIds)]
@@ -129,6 +142,7 @@ export async function buildReadOnlyAgentTools(params: {
   if (!credentials || credentials.length !== uniqueCredentialIds.length) {
     throw new AgentToolBrokerError('One or more selected credentials are unavailable or invalid for this project.', 'CREDENTIALS_UNAVAILABLE')
   }
+  assertIntegrationsAllowed(credentials as Array<Record<string, unknown>>, params.allowedIntegrations)
 
   const tools: ToolDef[] = []
   for (const credential of credentials as Array<Record<string, unknown>>) {
@@ -213,6 +227,7 @@ export async function buildAgentActionProposalTools(params: {
   projectId: string
   credentialIds: string[]
   runId: string
+  allowedIntegrations?: string[] | null
 }): Promise<ToolDef[]> {
   const { orgId, userId, projectId, runId } = params
   const credentialIds = [...new Set(params.credentialIds)]
@@ -231,6 +246,7 @@ export async function buildAgentActionProposalTools(params: {
   if (!credentials || credentials.length !== credentialIds.length) {
     throw new AgentToolBrokerError('One or more selected credentials are unavailable or invalid for this project.', 'CREDENTIALS_UNAVAILABLE')
   }
+  assertIntegrationsAllowed(credentials as Array<Record<string, unknown>>, params.allowedIntegrations)
 
   const tools: ToolDef[] = []
   for (const rawCredential of credentials as Array<Record<string, unknown>>) {

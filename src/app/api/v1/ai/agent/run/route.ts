@@ -14,6 +14,7 @@ import { normalizeAiModelId } from '@/services/ai-models'
 import { finalizeAiRunBudget, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
 import { AiModelPolicyUnavailableError, loadAiModelPolicy } from '@/services/ai-model-policy'
 import { AgentSettingsUnavailableError, loadAgentSettings } from '@/services/agent-settings'
+import { AgentToolPolicyUnavailableError, DEFAULT_AGENT_TOOL_POLICY, limitToolCalls, loadAgentToolPolicy, type AgentToolPolicy } from '@/services/agent-tool-policy'
 import { buildProposeMemoryTool } from '@/services/agent-memory-tool'
 import { SupabaseMemoryStore } from '@/services/agent-memory-supabase-store'
 import { RunExtensionError, buildRunDelegationTool, buildRunTaskBoardTool, prepareRunMemory } from '@/services/agent-run-extensions'
@@ -93,6 +94,23 @@ const handlers = createHandlers({
     if (!Number.isFinite(temperatureValue) || temperatureValue < 0 || temperatureValue > 2) return badRequest('temperature must be between 0 and 2')
     if (!Number.isInteger(maxTokensValue) || maxTokensValue < 1 || maxTokensValue > 16384) return badRequest('maxTokens must be between 1 and 16384')
     if (!Number.isInteger(maxIterationsValue) || maxIterationsValue < 1 || maxIterationsValue > 20) return badRequest('maxIterations must be between 1 and 20')
+    // Organization tool policy, enforced here before any tool exists. Unreadable policy refuses the run (fail closed).
+    // Read only when the run uses tools (the policy only governs tools, and a run without tools makes a single
+    // model call), so a run that asks for no tools never depends on the settings table being readable.
+    const usesTools = projectId !== undefined || credentialIds !== undefined || body.mcpServerIds !== undefined
+    let toolPolicy: AgentToolPolicy
+    try {
+      toolPolicy = usesTools ? await loadAgentToolPolicy(ctx.orgId) : { ...DEFAULT_AGENT_TOOL_POLICY }
+    } catch (error) {
+      if (error instanceof AgentToolPolicyUnavailableError) return serviceUnavailable('Agent tool policy is temporarily unavailable')
+      return serverError('Unable to evaluate the agent tool policy')
+    }
+    if (toolPolicy.maxIterations !== null && maxIterationsValue > toolPolicy.maxIterations) {
+      return NextResponse.json({ success: false, error: `Your organization limits agent runs to ${toolPolicy.maxIterations} iterations`, code: 'AGENT_POLICY_MAX_ITERATIONS' }, { status: 403 })
+    }
+    if (body.mcpServerIds !== undefined && !toolPolicy.mcpEnabled) {
+      return NextResponse.json({ success: false, error: 'MCP tools are disabled for agents in this organization', code: 'AGENT_POLICY_MCP_DISABLED' }, { status: 403 })
+    }
 
     const config: LLMConfig = {
       provider: providerValue as LLMConfig['provider'],
@@ -121,9 +139,9 @@ const handlers = createHandlers({
         return badRequest('projectId and 1–10 credentialIds are required to enable agent tools')
       }
       try {
-        const toolParams = { orgId: ctx.orgId, userId: ctx.userId, projectId, credentialIds: credentialIds as string[], runId }
+        const toolParams = { orgId: ctx.orgId, userId: ctx.userId, projectId, credentialIds: credentialIds as string[], runId, allowedIntegrations: toolPolicy.allowedIntegrations }
         const readTools = await buildReadOnlyAgentTools({ ...toolParams, signal: req.signal })
-        const proposalTools = await buildAgentActionProposalTools(toolParams)
+        const proposalTools = toolPolicy.proposalsEnabled ? await buildAgentActionProposalTools(toolParams) : []
         brokerReadTools = readTools
         serverTools = [...readTools, ...proposalTools]
         if (serverTools.length === 0) {
@@ -131,6 +149,7 @@ const handlers = createHandlers({
         }
       } catch (error) {
         if (error instanceof AgentToolBrokerError) {
+          if (error.code === 'POLICY_DENIED') return NextResponse.json({ success: false, error: error.message, code: 'AGENT_POLICY_INTEGRATION_DENIED' }, { status: 403 })
           if (error.code === 'INVALID_SCOPE') return forbidden(error.message)
           if (error.code === 'DATABASE_UNAVAILABLE') return serviceUnavailable('Agent tools are temporarily unavailable')
           return badRequest(error.message)
@@ -167,7 +186,11 @@ const handlers = createHandlers({
       }
     }
 
-    const lendableReadTools = [...brokerReadTools, ...mcpReadTools]
+    // Organization call cap: one shared allowance for every data-touching tool, including the ones lent to
+    // sub-agents (they receive the wrapped tools, so they draw from the same allowance).
+    const limited = limitToolCalls(serverTools, toolPolicy.maxToolCalls)
+    serverTools = limited.tools
+    const lendableReadTools = [...brokerReadTools, ...mcpReadTools].map((tool) => limited.wrapped.get(tool) ?? tool)
     if (body.delegation === true && lendableReadTools.length === 0) {
       return badRequest('delegation needs read tools to lend to sub-agents: projectId and credentialIds that expose read tools, or mcpServerIds with read-only tools enabled')
     }

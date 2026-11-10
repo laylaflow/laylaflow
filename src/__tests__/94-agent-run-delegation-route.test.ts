@@ -242,3 +242,129 @@ describe('refusals happen before any model or tool is used', () => {
     expect(providerBodies).toHaveLength(0)
   })
 })
+
+describe('organization agent tool policy, enforced by the real run route', () => {
+  const setPolicy = (policy: Row, orgId = 'org-a') => {
+    const row = tables.ai_agent_settings.find(r => r.org_id === orgId)
+    if (row) Object.assign(row, policy)
+    else tables.ai_agent_settings.push({ org_id: orgId, memory_enabled: false, delegation_enabled: false, ...policy })
+  }
+  const refusedBeforeAnything = () => {
+    expect(providerBodies).toHaveLength(0)
+    expect(reserved()).toHaveLength(0)
+    expect(outbound).toHaveLength(0)
+  }
+
+  test('with no policy set nothing changes: any integration, MCP and proposals stay available', async () => {
+    tables.credentials = [credential('cred-gh', 'github')]
+    const { token } = await signIn('owner')
+    const res = await run(token, { credentialIds: ['cred-gh'], delegation: false })
+    expect(res.status).toBe(200)
+    expect((await res.json()).data.toolPolicy.enabledTools).toContain(GH_PROPOSE)
+  })
+
+  test('an integration outside the allowed list is refused before any model, budget or provider call', async () => {
+    setPolicy({ tool_allowed_integrations: ['github'] })
+    const { token } = await signIn('owner')
+    const res = await run(token)
+    expect(res.status).toBe(403)
+    expect((await res.json()).code).toBe('AGENT_POLICY_INTEGRATION_DENIED')
+    refusedBeforeAnything()
+  })
+
+  test('an empty allowed list allows nothing, and a listed integration works', async () => {
+    const { token } = await signIn('owner')
+    setPolicy({ tool_allowed_integrations: [] })
+    expect((await run(token)).status).toBe(403)
+    setPolicy({ tool_allowed_integrations: ['airtable'] })
+    expect((await run(token)).status).toBe(200)
+  })
+
+  test('proposals switched off: the agent gets read tools only', async () => {
+    tables.credentials = [credential('cred-gh', 'github')]
+    setPolicy({ tool_proposals_enabled: false })
+    const { token } = await signIn('owner')
+    const res = await run(token, { credentialIds: ['cred-gh'], delegation: false })
+    expect(res.status).toBe(200)
+    const enabled = (await res.json()).data.toolPolicy.enabledTools as string[]
+    expect(enabled.some(name => name.startsWith('propose_action_'))).toBe(false)
+    expect(enabled.some(name => name.startsWith('read_github_'))).toBe(true)
+  })
+
+  test('MCP switched off: a run that asks for MCP servers is refused before anything is looked up', async () => {
+    setPolicy({ tool_mcp_enabled: false })
+    const { token } = await signIn('owner')
+    const res = await run(token, { mcpServerIds: ['mcp-1'], delegation: false })
+    expect(res.status).toBe(403)
+    expect((await res.json()).code).toBe('AGENT_POLICY_MCP_DISABLED')
+    refusedBeforeAnything()
+  })
+
+  test('the iteration cap refuses a larger request and allows one at the cap', async () => {
+    setPolicy({ tool_max_iterations: 3 })
+    const { token } = await signIn('owner')
+    const over = await run(token, { maxIterations: 4 })
+    expect(over.status).toBe(403)
+    expect((await over.json()).code).toBe('AGENT_POLICY_MAX_ITERATIONS')
+    refusedBeforeAnything()
+    expect((await run(token, { maxIterations: 3 })).status).toBe(200)
+  })
+
+  test('the tool-call cap is shared with sub-agents: the child cannot exceed what the parent left', async () => {
+    const turns = [
+      { toolCalls: [{ name: READ, args: { base_id: 'appBase1', table: 'Tasks' } }] },
+      { toolCalls: [{ name: 'delegate_task', args: { task: 'read again', tools: [READ] } }] },
+      { toolCalls: [{ name: READ, args: { base_id: 'appBase1', table: 'Tasks' } }] },
+      { text: 'child result' },
+      { text: 'parent done' },
+    ]
+    const { token } = await signIn('owner')
+
+    script = turns
+    expect((await run(token)).status).toBe(200)
+    expect(outbound).toHaveLength(2)
+
+    providerBodies = []; outbound = []; script = turns
+    setPolicy({ tool_max_calls: 1 })
+    const res = await run(token)
+    expect(res.status).toBe(200)
+    expect(outbound).toHaveLength(1)
+    expect(JSON.stringify(providerBodies[3].messages)).toContain('tool call limit')
+  })
+
+  test('a run that asks for no tools does not read the policy at all', async () => {
+    const real = (supabaseAdmin as any).from
+    let policyReads = 0
+    ;(supabaseAdmin as any).from = (table: string) => { if (table === 'ai_agent_settings') policyReads += 1; return real(table) }
+    try {
+      const { token } = await signIn('member')
+      expect((await run(token, { projectId: undefined, credentialIds: undefined, delegation: false })).status).toBe(200)
+      expect(policyReads).toBe(0)
+    } finally { (supabaseAdmin as any).from = real }
+  })
+
+  test('another organization\'s policy does not apply to this one', async () => {
+    setPolicy({ tool_allowed_integrations: [], tool_max_iterations: 1 }, 'org-b')
+    const { token } = await signIn('owner')
+    expect((await run(token)).status).toBe(200)
+  })
+
+  test('if the policy cannot be read the run is refused (fail closed)', async () => {
+    const real = (supabaseAdmin as any).from
+    ;(supabaseAdmin as any).from = (table: string) => {
+      if (table !== 'ai_agent_settings') return real(table)
+      const failing: any = { select: () => failing, eq: () => failing, maybeSingle: async () => ({ data: null, error: { message: 'database unavailable' } }) }
+      return failing
+    }
+    try {
+      const { token } = await signIn('owner')
+      // delegation off, so the agent-settings lookup is not read and only the policy read can refuse the run
+      const res = await run(token, { delegation: false })
+      expect(res.status).toBe(503)
+      const body = await res.json()
+      expect(body.error).toContain('tool policy')
+      expect(JSON.stringify(body)).not.toContain('database unavailable')
+      refusedBeforeAnything()
+    } finally { (supabaseAdmin as any).from = real }
+  })
+})
