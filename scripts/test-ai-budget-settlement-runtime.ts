@@ -1,12 +1,14 @@
 import { supabaseAdmin } from '@/lib/db'
 import { finalizeAiRunBudget, reserveAiRunBudget } from '@/services/ai-budget'
 
-const orgId = process.env.E2E_TEST_ORG_ID
-if (!orgId) throw new Error('E2E_TEST_ORG_ID is required for local pricing settlement verification')
+const orgIdFromEnv = process.env.E2E_TEST_ORG_ID
+if (!orgIdFromEnv) throw new Error('E2E_TEST_ORG_ID is required for local pricing settlement verification')
+const orgId: string = orgIdFromEnv
 
 const suffix = Date.now().toString()
-const profileId = process.env.E2E_TEST_PRICING_PROFILE_ID
-if (!profileId) throw new Error('E2E_TEST_PRICING_PROFILE_ID is required for local pricing settlement verification')
+const profileIdFromEnv = process.env.E2E_TEST_PRICING_PROFILE_ID
+if (!profileIdFromEnv) throw new Error('E2E_TEST_PRICING_PROFILE_ID is required for local pricing settlement verification')
+const profileId: string = profileIdFromEnv
 
 async function reserve(runId: string) {
   const result = await reserveAiRunBudget(orgId, runId, 1000, {

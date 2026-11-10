@@ -214,7 +214,7 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
     cacheWrite30mInputTokens,
     cacheWrite12hInputTokens,
     embeddingModel: typeof usage.embeddingModel === 'string' ? usage.embeddingModel : undefined,
-    usageReported: usage.usageReported === false || !cacheMetadataValid || !pricingDimensionsValid ? false : usage.usageReported,
+    usageReported: usage.usageReported === false || !cacheMetadataValid || !pricingDimensionsValid ? false : usage.usageReported as boolean | undefined,
     pricingRegion, pricingTier, pricingRateType,
     providerRequestIds: Array.isArray(usage.providerRequestIds) ? [...new Set(usage.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id)))].slice(0, 100) : [],
   }

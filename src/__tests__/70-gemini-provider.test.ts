@@ -91,7 +91,9 @@ describe('ai_agent node with provider gemini', () => {
   it('reports usage with thinking tokens as output and feeds budget and cost accounting', async () => {
     reply.body = { candidates: [{ content: { parts: [{ text: 'ok' }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 4, thoughtsTokenCount: 6 } }
     const r = await run({})
-    expect(r.output.usage).toEqual({ promptTokens: 10, completionTokens: 10, totalTokens: 20, usageReported: true, providerRequestIds: [] })
+    expect(r.output.usage).toMatchObject({ promptTokens: 10, completionTokens: 10, totalTokens: 20, usageReported: true, providerRequestIds: [] })
+    // Usage also carries pricing scope; with none configured it is unscoped and never falls back to deployment scope.
+    expect(r.output.usage).toMatchObject({ pricingRegion: null, pricingTier: null, pricingRateType: null, allowServerPricingScopeFallback: false })
     expect(reportedWorkflowAiUsageTokens(r.output, 999)).toBe(20)
     const d = extractAiUsageDetails(r.output)
     expect(d.inputTokens).toBe(10)

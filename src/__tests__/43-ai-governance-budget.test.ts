@@ -164,7 +164,9 @@ describe('AI governance usage history', () => {
     expect(ui).toContain('Recent AI usage')
     expect(ui).toContain('data.recentUsage.map')
     expect(ui).toContain('supported AI workflow nodes')
-    expect(ui).toContain('not assigned a fabricated cost')
+    // Unpriced or incomplete usage is labelled per row and explained in the budget note; no cost is invented for it.
+    expect(ui).toContain('Model not priced')
+    expect(ui).toContain('marked usage-incomplete')
   })
 })
 

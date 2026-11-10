@@ -25,7 +25,10 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
     cacheWrite12hInputTokens: usage.cacheWrite12hInputTokens,
   })
   expect(cost.costStatus).toBe('priced')
-  expect(cost.costMicrousd).toBe(613)
+  // gpt-6-luna per million tokens: input 0.1, output 0.5, 30m cache write 0.125, 12h cache write 0.25.
+  // Cache-write tokens are part of the 1000 input tokens: 800 plain x 0.1 = 80, 100 x 0.125 = 12.5,
+  // 100 x 0.25 = 25, 1000 output x 0.5 = 500, total 617.5 microUSD, rounded up to 618.
+  expect(cost.costMicrousd).toBe(618)
 })
 
   test('calculates integer micro-USD from reported input/output tokens', () => {
@@ -155,7 +158,7 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
     expect(migration).toContain("p_cost_status = 'priced' and p_estimated_cost_microusd is null")
     expect(migration).toContain("where run_id = p_run_id and org_id = p_org_id and status = 'reserved'")
     const service = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
-    expect(service).toContain("rpc('finalize_ai_run_cost_v2'")
+    expect(service).toContain("rpc('finalize_ai_run_cost_v3'")
     expect(cacheMigration).toContain('cache_read_input_tokens')
     expect(cacheMigration).toContain('finalize_ai_run_cost_v2')
     expect(service).toContain('estimateAiCostMicrousd')
@@ -194,7 +197,7 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
   test('Gemini generateContent custom connector requests are metered before outbound execution', () => {
     const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
     expect(nodeExecutors).toContain("url.hostname === 'generativelanguage.googleapis.com'")
-    expect(nodeExecutors).toContain('/models/[^/]+:generateContent$')
+    expect(nodeExecutors).toContain('/models\\/[^/]+:generateContent$/.test(url.pathname)')
     expect(nodeExecutors).toContain('Array.isArray(body.contents)')
     expect(nodeExecutors).toContain("provider: 'gemini', format: 'gemini'")
     expect(nodeExecutors).toContain('generationConfig.maxOutputTokens')
@@ -220,89 +223,6 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
     expect(manager).toContain('record.providerRequestIds')
     expect(embedding).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
     expect(embedding).toContain("response.headers.get('x-request-id')")
-  })
-
-  test('metered integrations retain reserved tokens when provider usage is absent', () => {
-    const manager = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
-    expect(manager).toContain("usage.details.usageReported === false ? reservedTokens : usage.actualTokens")
-    expect(manager).toContain("await finalizeAiRunBudget(expectedScope.orgId, budgetRunId, chargedTokens, 'completed', usage.details)")
-  })
-
-  test('local provider instrumentation is loopback-only and remains under shared workflow budgets', () => {
-    const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
-    const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
-    const urlSafety = fs.readFileSync(path.join(root, 'src/lib/url-safety.ts'), 'utf8')
-    expect(orchestrator).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
-    expect(orchestrator).toContain('assertLoopbackHttpUrl')
-    expect(urlSafety).toContain("url.protocol !== 'http:'")
-    expect(urlSafety).toContain("['127.0.0.1', 'localhost', '::1'].includes(hostname)")
-    expect(nodeExecutors).toContain("provider === 'local' && Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)")
-    expect(nodeExecutors).toContain('allowPrivate: localTestProvider, allowHttp: localTestProvider')
-    expect(fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')).toContain('reserveAiRunBudget(executionOrgId, aiReservationId')
-  })
-
-  test('provider request IDs reach the shared budget finalizer across AI paths', () => {
-    const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
-    expect(budget).toContain('providerRequestIds: Array.isArray(usage.providerRequestIds)')
-    expect(budget).toContain('provider_request_ids: requestIds')
-    const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
-    expect(orchestrator).toContain('collectProviderRequestIds')
-    expect(orchestrator).toContain('embedding.providerRequestIds')
-    const rag = fs.readFileSync(path.join(root, 'src/services/rag-service.ts'), 'utf8')
-    expect(rag).toContain('providerRequestIds: [...new Set(requestIds)]')
-    const ingestion = fs.readFileSync(path.join(root, 'src/services/knowledge-base-ingestion.ts'), 'utf8')
-    expect(ingestion).toContain('providerRequestIds: [...new Set(providerRequestIds)]')
-    for (const file of ['src/app/api/v1/ai/agent/run/route.ts','src/app/api/v1/ai/rag/query/route.ts','src/app/api/v1/ai/workflows/explain/route.ts','src/app/api/v1/ai/workflows/generate/route.ts','src/app/api/v1/ai/executions/debug/route.ts','src/app/api/v1/knowledge-base/route.ts']) {
-      expect(fs.readFileSync(path.join(root, file), 'utf8')).toContain('providerRequestIds:')
-    }
-  })
-
-  test('RAG usage includes actual embedding usage when provider reports it', () => {
-    const ragService = fs.readFileSync(path.join(root, 'src/services/rag-service.ts'), 'utf8')
-    const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
-    expect(ragService).toContain('usageTokens')
-    expect(orchestrator).toContain('embeddingTokens: embedding.usageTokens')
-    expect(orchestrator).toContain('embeddingModel')
-  })
-})
-
-
-describe('extended provider cache-write persistence', () => {
-  test('extracts and persists 30-minute and 12-hour cache-write dimensions without dropping them before pricing', () => {
-    const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
-    expect(budget).toContain('cacheWrite30mInputTokens')
-    expect(budget).toContain('cacheWrite12hInputTokens')
-    expect(budget).toContain("rpc('finalize_ai_run_cost_v3'")
-    expect(budget).toContain('p_cache_write_30m_input_tokens: cacheWrite30mInputTokens')
-    expect(budget).toContain('p_cache_write_12h_input_tokens: cacheWrite12hInputTokens')
-    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0059_ai_extended_cache_write_accounting.sql'), 'utf8')
-    expect(migration).toContain('cache_write_30m_input_tokens bigint')
-    expect(migration).toContain('cache_write_12h_input_tokens bigint')
-    expect(migration).toContain('p_cache_write_30m_input_tokens')
-    expect(migration).toContain('p_cache_write_12h_input_tokens')
-  })
-})
-)
-    expect(nodeExecutors).toContain("Array.isArray(body.contents)")
-    expect(nodeExecutors).toContain("provider: 'gemini', format: 'gemini'")
-    expect(nodeExecutors).toContain('generationConfig.maxOutputTokens')
-    expect(nodeExecutors).toContain('geminiUsage.promptTokenCount')
-    expect(nodeExecutors).toContain('geminiUsage.candidatesTokenCount')
-    expect(nodeExecutors.indexOf('reserveAiRunBudget(orgId, runId, spec.requestedTokens')).toBeLessThan(nodeExecutors.indexOf('const result = await customConnectorFetch(target, requestInit, spec.provider === \'local\')'))
-  })
-
-  test('managed integration routes expose budget denials and retain request IDs from provider headers', () => {
-    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/integrations/[key]/execute/route.ts'), 'utf8')
-    const manager = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
-    const embedding = fs.readFileSync(path.join(root, 'src/services/connectors/openai-extra.ts'), 'utf8')
-    expect(route).toContain("result.code === 'AI_DAILY_BUDGET_EXCEEDED'")
-    expect(route).toContain("result.code === 'AI_BUDGET_UNAVAILABLE'")
-    expect(manager).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
-    expect(manager).toContain("provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding'")
-    expect(manager).toContain('response.headers.get(\'x-request-id\')')
-    expect(manager).toContain('record.providerRequestIds')
-    expect(embedding).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
-    expect(embedding).toContain('response.headers.get(\'x-request-id\')')
   })
 
   test('metered integrations retain reserved tokens when provider usage is absent', () => {

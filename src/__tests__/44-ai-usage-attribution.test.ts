@@ -14,7 +14,8 @@ const root = process.cwd()
     expect(orchestrator).toContain('promptTotal !== null && completionTotal !== null && requestTotal !== null')
     expect(orchestrator).toContain('totalTokens.usageReported = totalTokens.usageReported && response.usage.usageReported')
     expect(orchestrator).toContain('Number.MAX_SAFE_INTEGER')
-    expect(orchestrator).toContain('if (/^\\d+$/.test(value.trim()))')
+    // Counters given as strings must be plain decimal digits.
+    expect(orchestrator).toContain('/^\\d+$/.test(value.trim())')
   })
 
   test('durable agent audit records the provider that actually served a routed run', () => {
@@ -40,8 +41,11 @@ const root = process.cwd()
   test('reservation attribution is persisted before provider work and fails closed on metadata write errors', () => {
     const service = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
     expect(service).toContain('safeAttribution(attribution.operation, 80)')
-    expect(service).toContain(".eq('org_id', orgId).eq('run_id', runId).select('run_id').maybeSingle()")
-    expect(service).toContain('AI usage attribution is unavailable; the run was blocked')
+    // Reservation and attribution now commit together in one RPC, so there is no separate write to fail
+    // after the budget was charged; any error blocks the run.
+    expect(service).toContain("rpc('reserve_ai_run_budget_with_attribution'")
+    expect(service).toContain('p_operation: operation')
+    expect(service).toContain('AI usage budget is unavailable; the run was blocked')
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
     expect(route.indexOf('reserveAiRunBudget(')).toBeGreaterThan(-1)
     expect(route.indexOf('reserveAiRunBudget(')).toBeLessThan(route.indexOf('attempt: (candidate) => createAgentRun('))
@@ -121,7 +125,7 @@ test('all governed AI entry points persist cache lifetime counters and exact tot
   expect(node).toContain('cacheWrite30mInputTokens: cacheWrite30m')
   expect(node).toContain('cacheWrite12hInputTokens: cacheWrite12h')
   const integrations = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
-  expect(integrations).toContain("BigInt(integrationKey === 'anthropic' ? cacheRead : 0)")
+  expect(integrations).toContain("integrationKey === 'anthropic' ? BigInt(cacheRead)")
   expect(integrations).not.toContain('BigInt(cacheWrite30m) + BigInt(cacheWrite12h)')
   expect(integrations).toContain('cacheWrite30mInputTokens: cacheWrite30m')
   expect(integrations).toContain('cacheWrite12hInputTokens: cacheWrite12h')
@@ -134,5 +138,5 @@ test('malformed supplied cache counters cannot be silently treated as zero usage
   expect(budget).toContain('suppliedCounterValuesValid(...cacheReadValues)')
   expect(budget).toContain('suppliedCounterValuesValid(...cacheWrite30mValues)')
   expect(budget).toContain('suppliedCounterValuesValid(...cacheWrite12hValues)')
-  expect(budget).toContain('usageReported: usage.usageReported === false || !cacheMetadataValid ? false : usage.usageReported')
+  expect(budget).toContain('usageReported: usage.usageReported === false || !cacheMetadataValid || !pricingDimensionsValid ? false : usage.usageReported')
 })

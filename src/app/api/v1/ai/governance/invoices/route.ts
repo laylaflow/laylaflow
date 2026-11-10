@@ -93,7 +93,7 @@ export const { GET, POST } = createHandlers({
       if (parsed.errors.length) return badRequest('Invoice CSV validation failed', { errors: parsed.errors })
       lines = parsed.lines
     } else return badRequest('Unsupported provider export format')
-    let exportTotalCheck = null
+    let exportTotalCheck: ReturnType<typeof validateProviderExportTotal> = null
     if (body.expectedExportTotalUsd !== undefined) {
       exportTotalCheck = validateProviderExportTotal(lines, body.expectedExportTotalUsd as string | number)
       if (!exportTotalCheck) return badRequest('expectedExportTotalUsd must be a valid USD amount and mapped export lines must be present')
