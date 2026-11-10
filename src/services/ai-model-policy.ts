@@ -56,8 +56,8 @@ export function normalizeAiModelPolicy(input: AiModelPolicyInput): { error: stri
     const out: string[] = []
     for (const entry of entries) {
       const parsed = parsePolicyModelEntry(entry)
-      if (!parsed) return { error: `${label} entry "${entry.slice(0, 60)}" must look like provider:model (model routing only supports OpenAI)` }
-      if (!ROUTING_PROVIDERS.has(parsed.provider)) return { error: `${label} entry "${entry.slice(0, 60)}" is not an OpenAI model; model routing only supports OpenAI (openai:<model>)` }
+      if (!parsed) return { error: `${label} entry "${entry.slice(0, 60)}" must look like provider:model (model routing only supports openai and anthropic)` }
+      if (!ROUTING_PROVIDERS.has(parsed.provider)) return { error: `${label} entry "${entry.slice(0, 60)}" is not an OpenAI or Anthropic model; model routing only supports openai:<model> and anthropic:<model>` }
       if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(parsed.model)) return { error: `${label} entry "${entry.slice(0, 60)}" contains invalid characters` }
       if (!out.includes(parsed.key)) out.push(parsed.key)
     }

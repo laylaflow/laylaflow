@@ -37,8 +37,8 @@ export function allowedList(form: PolicyForm): string[] | null {
 export function payloadFromForm(form: PolicyForm, catalog: CatalogModel[]): { error: string } | { payload: PolicyShape } {
   const allowed = allowedList(form)
   if (allowed && allowed.length === 0) return { error: 'Pick at least one allowed model, or turn the restriction off.' }
-  const bad = (allowed ?? []).find(entry => !/^(openai):[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(entry))
-  if (bad) return { error: `"${bad.slice(0, 60)}" must look like openai:model (model routing only supports OpenAI).` }
+  const bad = (allowed ?? []).find(entry => !/^(openai|anthropic):[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(entry))
+  if (bad) return { error: `"${bad.slice(0, 60)}" must look like openai:model or anthropic:model (model routing only supports those two).` }
   const fallback = form.fallbackEnabled ? form.fallback : []
   if (form.fallbackEnabled && fallback.length === 0) return { error: 'Choose at least one fallback model or turn fallback off.' }
   const priced = new Set(catalog.map(modelKey))

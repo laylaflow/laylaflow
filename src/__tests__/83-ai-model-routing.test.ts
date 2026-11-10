@@ -15,7 +15,7 @@ const plan = (input: { provider?: string; model?: string; policy: AiModelPolicy 
     estimatedInputTokens: input.inputTokens ?? 1000,
     maxOutputTokens: input.outputTokens ?? 1000,
     policy: input.policy,
-    hasCredential: (provider) => (input.creds ?? ['openai', 'openai']).includes(provider),
+    hasCredential: (provider) => (input.creds ?? ['openai', 'anthropic']).includes(provider),
   })
 const parse = (input: unknown) => normalizeAiModelPolicy(AiModelPolicyInputSchema.parse(input))
 const keys = (p: RoutePlan) => p.candidates.map(c => `${c.provider}:${c.model}:${c.role}`)
@@ -107,8 +107,8 @@ describe('planModelRoute', () => {
     expect(describeRouteRefusal(result).code).toBe('AI_MODEL_INVALID')
   })
 
-  test('only OpenAI models can ever be routed: other providers are refused as primary and dropped as fallback', () => {
-    for (const [provider, model] of [['anthropic', 'claude-sonnet-5-5'], ['gemini', 'gemini-3.5-flash-lite'], ['local', 'llama3.1']]) {
+  test('only OpenAI and Anthropic can ever be routed: Gemini and local are refused as primary and dropped as fallback', () => {
+    for (const [provider, model] of [['gemini', 'gemini-3.5-flash-lite'], ['local', 'llama3.1']]) {
       const primary = plan({ provider, model, creds: [provider, 'openai'], policy: policy() })
       expect(primary.candidates).toEqual([])
       expect(primary.rejected[0]).toMatchObject({ provider, role: 'primary', reason: 'provider_not_permitted' })
@@ -120,12 +120,21 @@ describe('planModelRoute', () => {
     }
   })
 
-  test('a policy cannot be saved with a non-OpenAI model', () => {
-    for (const entry of ['anthropic:claude-sonnet-5-5', 'gemini:gemini-3.5-flash-lite', 'local:llama3.1']) {
+  test('OpenAI and Anthropic can both be primary and fallback, each needing its own credential', () => {
+    const both = policy({ fallbackEnabled: true, fallbackModels: ['anthropic:claude-haiku-5-5', 'openai:gpt-6-luna'] })
+    expect(keys(plan({ policy: both }))).toEqual(['openai:gpt-6.1-sol:primary', 'anthropic:claude-haiku-5-5:fallback', 'openai:gpt-6-luna:fallback'])
+    const onlyAnthropic = plan({ provider: 'anthropic', model: 'claude-sonnet-5-5', creds: ['anthropic'], policy: both })
+    expect(keys(onlyAnthropic)).toEqual(['anthropic:claude-sonnet-5-5:primary', 'anthropic:claude-haiku-5-5:fallback'])
+    expect(onlyAnthropic.rejected).toContainEqual(expect.objectContaining({ provider: 'openai', reason: 'no_credential' }))
+    expect(parse({ allowedModels: ['anthropic:claude-sonnet-5-5', 'openai:gpt-6-luna'], fallbackEnabled: false, fallbackModels: [] })).toHaveProperty('policy')
+  })
+
+  test('a policy cannot be saved with a Gemini or local model', () => {
+    for (const entry of ['gemini:gemini-3.5-flash-lite', 'local:llama3.1']) {
       const allowed = parse({ allowedModels: [entry], fallbackEnabled: false, fallbackModels: [] })
-      expect('error' in allowed && allowed.error).toMatch(/only supports OpenAI/)
+      expect('error' in allowed && allowed.error).toMatch(/only supports openai:<model> and anthropic:<model>/)
       const fallback = parse({ allowedModels: null, fallbackEnabled: true, fallbackModels: [entry] })
-      expect('error' in fallback && fallback.error).toMatch(/only supports OpenAI/)
+      expect('error' in fallback && fallback.error).toMatch(/only supports openai:<model> and anthropic:<model>/)
     }
   })
 

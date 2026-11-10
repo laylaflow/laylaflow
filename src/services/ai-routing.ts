@@ -53,11 +53,12 @@ export const MAX_ROUTE_ATTEMPTS = 3
 const KNOWN_PROVIDERS = new Set(['openai', 'anthropic', 'gemini', 'local'])
 
 /**
- * Governed routing may only ever pick OpenAI models. Other providers stay known
- * (so they parse and are reported as "not permitted" rather than "invalid"), but
- * they can never become a primary or a fallback candidate, whatever a policy says.
+ * Governed routing may only ever pick OpenAI or Anthropic models. Other providers
+ * (Gemini, local) stay known, so they parse and are reported as "not permitted"
+ * rather than "invalid", but they can never become a primary or a fallback
+ * candidate, whatever a policy says.
  */
-export const ROUTING_PROVIDERS: ReadonlySet<string> = new Set(['openai'])
+export const ROUTING_PROVIDERS: ReadonlySet<string> = new Set(['openai', 'anthropic'])
 
 export function aiModelKey(provider: string, model: string): string {
   const p = provider.trim().toLowerCase()
@@ -135,7 +136,7 @@ export function describeRouteRefusal(plan: RoutePlan): { code: string; message: 
     case 'unpriced': return { code: 'AI_MODEL_UNPRICED', message: 'This model has no known price, so it cannot be used while a per-request cost ceiling is set.' }
     case 'over_cost_ceiling': return { code: 'AI_MODEL_OVER_COST_CEILING', message: 'This request\'s estimated cost exceeds your organization\'s per-request ceiling. Use a cheaper model or a smaller request.' }
     case 'no_credential': return { code: 'AI_MODEL_NO_CREDENTIAL', message: 'No credential is available for this model\'s provider.' }
-    case 'provider_not_permitted': return { code: 'AI_MODEL_PROVIDER_NOT_PERMITTED', message: 'Model routing only supports OpenAI models. Choose an OpenAI model.' }
+    case 'provider_not_permitted': return { code: 'AI_MODEL_PROVIDER_NOT_PERMITTED', message: 'Model routing only supports OpenAI and Anthropic models. Choose one of those.' }
     default: return { code: 'AI_MODEL_INVALID', message: 'The requested model is not valid.' }
   }
 }

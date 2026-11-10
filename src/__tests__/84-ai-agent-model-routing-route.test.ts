@@ -251,7 +251,7 @@ describe('agent run with an organization policy', () => {
     expect((await refused.json()).code).toBe('AI_MODEL_NOT_ALLOWED')
   })
 
-  test('routing only ever uses OpenAI: a stored non-OpenAI fallback is dropped and never called, and its key is never sent', async () => {
+  test('routing only uses OpenAI or Anthropic: a stored Gemini fallback is dropped, and an Anthropic fallback is dropped because the caller key is OpenAI\'s, so it is never sent there', async () => {
     setPolicy('org-a', { fallback_enabled: true, fallback_models: ['anthropic:claude-haiku-5-5', 'gemini:gemini-3.5-flash-lite'] })
     providerBehaviour[`openai:${SONNET}`] = { status: 503 }
     const { token } = await signIn('member')
@@ -259,17 +259,16 @@ describe('agent run with an organization policy', () => {
     expect(providerCalls.map(c => c.key)).toEqual([`openai:${SONNET}`])
   })
 
-  test('a run that asks for a non-OpenAI model under a policy is refused before anything is reserved or called', async () => {
-    setPolicy('org-a', {})
+  test('an Anthropic run under a policy routes normally, and an OpenAI fallback is dropped because the caller key is Anthropic\'s', async () => {
+    setPolicy('org-a', { fallback_enabled: true, fallback_models: ['openai:gpt-6-luna'] })
+    providerBehaviour['anthropic:claude-sonnet-5-5'] = { status: 503 }
     const { token } = await signIn('member')
-    for (const [provider, model] of [['anthropic', 'claude-sonnet-5-5']]) { // local and gemini never reach routing here: the route rejects or does not configure them first (covered in test 83)
-      const response = await runAgent(token, { provider, model })
-      expect(response.status).toBe(403)
-      expect((await response.json()).code).toBe('AI_MODEL_PROVIDER_NOT_PERMITTED')
-    }
-    expect(providerCalls).toHaveLength(0)
-    expect(tables.ai_budget_reservations).toHaveLength(0)
-    expect(tables.agent_runs).toHaveLength(0)
+    expect((await runAgent(token, { provider: 'anthropic', model: 'claude-sonnet-5-5' })).status).toBe(500)
+    expect(providerCalls.map(c => c.key)).toEqual(['anthropic:claude-sonnet-5-5'])
+    providerBehaviour = {}
+    const ok = await runAgent(token, { provider: 'anthropic', model: 'claude-sonnet-5-5' })
+    expect(ok.status).toBe(200)
+    expect((await ok.json()).data.routing.used).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5', role: 'primary' })
   })
 })
 
@@ -362,8 +361,8 @@ describe('/api/v1/ai/model-policy', () => {
     ['unpriced fallback', { allowedModels: null, fallbackEnabled: true, fallbackModels: ['openai:custom-deployment'] }],
     ['fallback models while fallback is off', { allowedModels: null, fallbackEnabled: false, fallbackModels: [`openai:${HAIKU}`] }],
     ['unknown provider', { allowedModels: ['evil:model'], fallbackEnabled: false }],
-    ['non-OpenAI allowed model', { allowedModels: ['anthropic:claude-sonnet-5-5'], fallbackEnabled: false }],
-    ['non-OpenAI fallback model', { allowedModels: null, fallbackEnabled: true, fallbackModels: ['gemini:gemini-3.5-flash-lite'] }],
+    ['Gemini allowed model', { allowedModels: ['gemini:gemini-3.5-flash-lite'], fallbackEnabled: false }],
+    ['local fallback model', { allowedModels: null, fallbackEnabled: true, fallbackModels: ['local:llama3.1'] }],
     ['unbounded ceiling', { allowedModels: null, fallbackEnabled: false, maxCostPerRequestMicrousd: -5 }],
   ])('rejects %s and stores nothing', async (_name, body) => {
     const admin = await signIn('admin')

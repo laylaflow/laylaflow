@@ -793,8 +793,8 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - **Changed files:** `scripts/e2e-smoke.mjs`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`, `docs/IMPLEMENTATION_STATUS.md`.
 - **Verification:** implementation committed; runtime not executed. No CI, hosted Supabase, remote migration, or deployment was used.
 
-### Model routing is OpenAI only (2026-11-10)
-- **Decision:** governed model routing (primary and fallbacks) may only pick OpenAI models. This is enforced in code (`ROUTING_PROVIDERS` in `src/services/ai-routing.ts`), not by convention: Anthropic, Gemini and local candidates are rejected as `provider_not_permitted` whatever a stored policy says, so a policy can never route to another provider.
-- **Policy save:** `normalizeAiModelPolicy` refuses non-OpenAI entries; the policy catalog API and form only offer OpenAI models.
-- **Effect to know:** in an organization that has a model policy, an agent run asking for an Anthropic or local model is refused (`AI_MODEL_PROVIDER_NOT_PERMITTED`). Organizations without a policy are unchanged.
-- **Tests:** 83, 84 and 98 moved to OpenAI fixtures; new tests prove non-OpenAI primaries are refused, non-OpenAI fallbacks dropped and never called, and policies with such entries cannot be saved. Full suite 1192 pass, tsc 0 errors.
+### Model routing is OpenAI and Anthropic only (2026-11-10)
+- **Decision:** governed model routing (primary and fallbacks) may only pick OpenAI or Anthropic models, enforced in code (`ROUTING_PROVIDERS` in `src/services/ai-routing.ts`). Gemini and local candidates are rejected as `provider_not_permitted` whatever a stored policy says.
+- **Policy save:** `normalizeAiModelPolicy` refuses other providers; the policy catalog API and form only offer OpenAI and Anthropic models.
+- **Known limit:** the agent run endpoint takes one caller API key, which is only ever sent to its own provider. So an OpenAI run can fall back only to OpenAI models, and an Anthropic run only to Anthropic models. A cross-provider fallback is dropped as `no_credential`. Allowing it needs a design decision on where the second provider's key comes from.
+- **Tests:** 83, 84 and 98 cover both providers, Gemini/local refusal, and policies with such entries failing to save. Full suite 1193 pass, tsc 0 errors.
