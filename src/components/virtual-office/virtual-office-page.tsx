@@ -11,6 +11,7 @@ import { cellAfterKey, cellFromPoint, deskAtCell, isDeskMoveKey, parseTrackSizes
 import { OfficeDeskHealth } from './office-desk-health'
 import { OfficeDeskActivity } from './office-desk-activity'
 import { OfficeMiniMap } from './office-minimap'
+import { WalkOverButton } from './walk-over-button'
 
 type Desk = {
   id: string; memberId: string; userId: string; memberName: string; role: string
@@ -210,6 +211,7 @@ export default function VirtualOfficePage() {
                 <OfficeDeskHealth assignedWorkflowId={desk.assignedWorkflowId} />
                 <OfficeDeskActivity assignedWorkflowId={desk.assignedWorkflowId} />
                 <button onClick={() => openWorkflow(desk.assignedWorkflowId)} className="mt-2 flex items-center justify-center gap-1 rounded-md bg-violet-600/20 px-2 py-1.5 text-[10px] text-violet-200">Open workflow <ExternalLink className="h-3 w-3" /></button>
+                <WalkOverButton assignedWorkflowId={desk.assignedWorkflowId} ownerName={desk.memberName} isSelf={self} />
               </article>
             })}
             {Object.values(cursors).map(cursor => <div key={cursor.userId} className="pointer-events-none absolute z-20 text-[10px] text-cyan-200 drop-shadow"
