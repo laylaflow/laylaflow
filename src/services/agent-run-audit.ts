@@ -31,6 +31,14 @@ export async function startAgentRunAudit(params: {
   }
 }
 
+/**
+ * The agent_runs.provider column only allows these three providers. A routed attempt's provider is a
+ * plain string, so anything else is dropped here instead of failing the audit update on the constraint.
+ */
+export function agentRunProvider(value: string | undefined): 'openai' | 'anthropic' | 'local' | undefined {
+  return value === 'openai' || value === 'anthropic' || value === 'local' ? value : undefined
+}
+
 export async function finishAgentRunAudit(params: {
   runId: string
   orgId: string

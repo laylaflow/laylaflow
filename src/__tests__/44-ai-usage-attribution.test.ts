@@ -23,9 +23,9 @@ const root = process.cwd()
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
     expect(audit).toContain("provider?: 'openai' | 'anthropic' | 'local'")
     expect(audit).toContain('...(params.provider ? { provider: params.provider } : {})')
-    expect(route).toContain('{ provider: used.provider, model: used.model, routing: attempts }')
+    expect(route).toContain('{ provider: agentRunProvider(used.provider), model: used.model, routing: attempts }')
     expect(route).toContain('const lastAttempt = routeError?.attempts[routeError.attempts.length - 1]')
-    expect(route).toContain('{ provider: lastAttempt.provider, model: lastAttempt.model }')
+    expect(route).toContain('{ provider: agentRunProvider(lastAttempt.provider), model: lastAttempt.model }')
   })
 
   test('migration adds bounded metadata without storing prompt or credential fields', () => {

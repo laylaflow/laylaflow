@@ -9,7 +9,7 @@ import { AgentMcpToolsError, buildMcpReadOnlyAgentTools, AGENT_MCP_MAX_SERVERS, 
 import type { LLMConfig } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
-import { finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
+import { agentRunProvider, finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { normalizeAiModelId } from '@/services/ai-models'
 import { finalizeAiRunBudget, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
 import { AiModelPolicyUnavailableError, loadAiModelPolicy } from '@/services/ai-model-policy'
@@ -299,7 +299,7 @@ const handlers = createHandlers({
         promptTokens: result.totalTokens.promptTokens, completionTokens: result.totalTokens.completionTokens,
         totalTokens: result.totalTokens.totalTokens, cacheReadInputTokens: result.totalTokens.cacheReadInputTokens, cacheWrite5mInputTokens: result.totalTokens.cacheWrite5mInputTokens, cacheWrite1hInputTokens: result.totalTokens.cacheWrite1hInputTokens, cacheWrite30mInputTokens: result.totalTokens.cacheWrite30mInputTokens, cacheWrite12hInputTokens: result.totalTokens.cacheWrite12hInputTokens, usageReported: result.totalTokens.usageReported, providerRequestIds: result.totalTokens.providerRequestIds, pricingRegion: result.totalTokens.pricingRegion, pricingTier: result.totalTokens.pricingTier, pricingRateType: result.totalTokens.pricingRateType, allowServerPricingScopeFallback: false, budgetReserved: true,
         budgetRunId: reservationToSettle,
-        ...(policy ? { provider: used.provider, model: used.model, routing: attempts } : {}),
+        ...(policy ? { provider: agentRunProvider(used.provider), model: used.model, routing: attempts } : {}),
       })
       logger.info({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, provider: used.provider, model: used.model, attempts: attempts.length, toolCount: serverTools.length, iterations: result.iterations.length, totalTokens: result.totalTokens.totalTokens }, 'AI agent run completed')
       return ok({
@@ -323,7 +323,7 @@ const handlers = createHandlers({
           budgetReserved: reservationToSettle !== null,
           ...(reservationToSettle !== null ? { budgetRunId: reservationToSettle } : {}),
           ...(policy && routeError ? {
-            ...(lastAttempt ? { provider: lastAttempt.provider, model: lastAttempt.model } : {}),
+            ...(lastAttempt ? { provider: agentRunProvider(lastAttempt.provider), model: lastAttempt.model } : {}),
             routing: routeError.attempts,
           } : {}),
         })
