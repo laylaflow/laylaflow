@@ -27,11 +27,16 @@ import { useEffect, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { useAppStore } from '@/lib/store'
 import { computeEdgeTypeVerdicts, type EdgeTypeVerdict } from '@/lib/typed-ports'
+import { AutoFixModal } from './auto-fix-modal'
 
 export function TypedEdgesOverlay() {
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
   const { flowToScreenPosition, getNodes } = useReactFlow()
   const [, setTick] = useState(0)
+  // Active auto-fix modal: the edge id + screen position of the chip the
+  // user clicked. Null when no modal is open. Strictly additive — this
+  // state is local to the overlay; no existing component reads it.
+  const [openModal, setOpenModal] = useState<{ edgeId: string; left: number; top: number } | null>(null)
 
   // Re-render on pan/zoom by observing style mutations on the react-flow
   // pane (same trick used by blast-radius-overlay). This keeps the badge
@@ -80,17 +85,27 @@ export function TypedEdgesOverlay() {
   return (
     <div className="pointer-events-none absolute inset-0 z-20">
       {chips.map(chip => (
-        <div
+        <button
           key={chip.key}
-          title={`Type mismatch — ${chip.reason}`}
-          aria-label={`Type mismatch on this edge: ${chip.reason}`}
-          className="absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border border-rose-300 bg-white px-1.5 py-0.5 text-[9px] font-medium text-rose-700 shadow-sm"
+          type="button"
+          onClick={() => setOpenModal({ edgeId: chip.key, left: chip.left, top: chip.top })}
+          title={`Type mismatch — ${chip.reason}. Click to auto-fix or map fields manually.`}
+          aria-label={`Type mismatch on this edge: ${chip.reason}. Click to fix.`}
+          className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full border border-rose-300 bg-white px-1.5 py-0.5 text-[9px] font-medium text-rose-700 shadow-sm hover:bg-rose-50 hover:border-rose-400 cursor-pointer transition-colors"
           style={{ left: chip.left, top: chip.top }}
         >
           <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-rose-500" />
           Mismatch
-        </div>
+        </button>
       ))}
+      {openModal && (
+        <AutoFixModal
+          edgeId={openModal.edgeId}
+          anchorLeft={openModal.left}
+          anchorTop={openModal.top}
+          onClose={() => setOpenModal(null)}
+        />
+      )}
     </div>
   )
 }
