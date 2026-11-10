@@ -45,6 +45,7 @@ import { useInlineExpansionStore } from '@/lib/inline-expansion-store'
 import { NextNodeSuggestions } from './next-node-suggestions'
 import { TemplatesLauncher } from './templates-launcher'
 import { CostEstimateWidget } from './cost-estimate-widget'
+import { EdgeSchemaPreviewOverlay } from './edge-schema-preview'
 import { NODE_CATEGORIES } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -982,6 +983,7 @@ function CanvasArea() {
       <NextNodeSuggestions />
       <TemplatesLauncher />
       <CostEstimateWidget />
+      <EdgeSchemaPreviewOverlay />
       <InlineNodeEditor />
       <ReactFlow
         nodes={nodes}
