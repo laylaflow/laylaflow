@@ -12,7 +12,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
 import { Slider } from '@/components/ui/slider'
 import {
   Select,
@@ -308,7 +307,6 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
   const maxTokens = (data.maxTokens as number) ?? 2048
   const systemPrompt = (data.systemPrompt as string) || ''
   const prompt = (data.prompt as string) || ''
-  const knowledgeBaseId = (data.knowledgeBaseId as string) || ''
   const topK = (data.topK as number) ?? 5
   const query = (data.query as string) || ''
 
@@ -856,7 +854,6 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
   const selectedNodeId = useAppStore(s => s.selectedNodeId)
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
   const removeNode = useAppStore(s => s.removeNode)
-  const setSelectedNode = useAppStore(s => s.setSelectedNode)
 
   const selectedNode = useMemo(
     () => workflowDefinition.nodes.find(n => n.id === selectedNodeId) || null,

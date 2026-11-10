@@ -161,7 +161,8 @@ export function NodePalette({ className }: NodePaletteProps) {
       </div>
 
       {/* Node categories */}
-      <ScrollArea className="flex-1 px-1">
+      {/* The scroll area lays its content out as a table that grows to the widest child; force normal block layout so rows fit the panel and long text truncates. */}
+      <ScrollArea className="flex-1 px-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <Accordion
           type="multiple"
           defaultValue={['Triggers', 'Actions', 'AI & LLM', 'Logic & Flow', 'Transform']}

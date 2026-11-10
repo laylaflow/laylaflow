@@ -22,7 +22,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { useAppStore } from '@/lib/store'
 import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types'
-import { preserveFlowNodeState, propertyPanelNodeId, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
+import { findFreeNodePosition, preserveFlowNodeState, propertyPanelNodeId, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
@@ -780,11 +780,12 @@ function CanvasArea() {
             const centre = pane
               ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 }
               : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
-            const stagger = (useAppStore.getState().workflowDefinition.nodes.length % 6) * 24
+            const existing = useAppStore.getState().workflowDefinition.nodes
             const newNode: WorkflowNode = {
               id: `node-${crypto.randomUUID()}`,
               type: config.type,
-              position: screenToFlowPosition({ x: centre.x - 80 + stagger, y: centre.y - 30 + stagger }),
+              // Centre of the view, moved to the nearest free spot so it never covers another node.
+              position: findFreeNodePosition(existing, screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 })),
               data: structuredClone(config.defaultData),
             }
             addNode(newNode)

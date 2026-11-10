@@ -131,3 +131,29 @@ export function preserveFlowNodeState<T extends FlowNodeState>(current: readonly
 export function propertyPanelNodeId(selectedNodeIds: readonly string[]): string | null {
   return selectedNodeIds.length === 1 ? selectedNodeIds[0] : null
 }
+
+/** Approximate footprint of a node in flow units, used to keep new nodes from landing on top of others. */
+export const CANVAS_NODE_FOOTPRINT = { width: 260, height: 110 } as const
+
+/**
+ * The free position nearest to `desired` (on a grid one node footprint apart)
+ * that does not overlap any existing node. The search is bounded; if every
+ * nearby spot is taken the desired spot is returned unchanged.
+ */
+export function findFreeNodePosition(
+  nodes: ReadonlyArray<{ position: { x: number; y: number } }>,
+  desired: { x: number; y: number },
+): { x: number; y: number } {
+  const { width, height } = CANVAS_NODE_FOOTPRINT
+  const overlaps = (x: number, y: number) => nodes.some(node =>
+    Math.abs(node.position.x - x) < width && Math.abs(node.position.y - y) < height)
+  const offsets: Array<{ dx: number; dy: number }> = []
+  for (let dy = -4; dy <= 4; dy += 1) for (let dx = -4; dx <= 4; dx += 1) offsets.push({ dx, dy })
+  // Nearest first; ties prefer right then down, the direction a workflow reads.
+  offsets.sort((a, b) => (a.dx * width) ** 2 + (a.dy * height) ** 2 - ((b.dx * width) ** 2 + (b.dy * height) ** 2) || b.dx - a.dx || b.dy - a.dy)
+  for (const { dx, dy } of offsets) {
+    const x = desired.x + dx * width, y = desired.y + dy * height
+    if (!overlaps(x, y)) return { x, y }
+  }
+  return desired
+}

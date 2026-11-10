@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { preserveFlowNodeState, propertyPanelNodeId } from '@/lib/canvas-graph'
+import { CANVAS_NODE_FOOTPRINT, findFreeNodePosition, preserveFlowNodeState, propertyPanelNodeId } from '@/lib/canvas-graph'
 
 type TestNode = {
   id: string
@@ -78,5 +78,26 @@ describe('propertyPanelNodeId', () => {
   it('closes the panel when nothing or several nodes are selected', () => {
     expect(propertyPanelNodeId([])).toBeNull()
     expect(propertyPanelNodeId(['a', 'b'])).toBeNull()
+  })
+})
+
+describe('findFreeNodePosition', () => {
+  it('an empty canvas keeps the desired spot', () => {
+    expect(findFreeNodePosition([], { x: 40, y: 50 })).toEqual({ x: 40, y: 50 })
+  })
+  it('a spot that would cover a node moves to the nearest clear spot', () => {
+    const nodes = [{ position: { x: 40, y: 50 } }]
+    expect(findFreeNodePosition(nodes, { x: 40, y: 50 })).toEqual({ x: 40, y: 50 + CANVAS_NODE_FOOTPRINT.height })
+    const crowded = [{ position: { x: 40, y: 50 } }, { position: { x: 40 + CANVAS_NODE_FOOTPRINT.width, y: 50 } }]
+    const spot = findFreeNodePosition(crowded, { x: 40, y: 50 })
+    expect(crowded.some(node => Math.abs(node.position.x - spot.x) < CANVAS_NODE_FOOTPRINT.width && Math.abs(node.position.y - spot.y) < CANVAS_NODE_FOOTPRINT.height)).toBe(false)
+    expect(Math.abs(spot.x - 40) + Math.abs(spot.y - 50)).toBeLessThanOrEqual(CANVAS_NODE_FOOTPRINT.width + CANVAS_NODE_FOOTPRINT.height)
+  })
+  it('a node far away does not move the spot', () => {
+    expect(findFreeNodePosition([{ position: { x: 2000, y: 2000 } }], { x: 40, y: 50 })).toEqual({ x: 40, y: 50 })
+  })
+  it('a fully crowded area still returns a position instead of looping', () => {
+    const full = Array.from({ length: 81 }, (_, i) => ({ position: { x: 40 + ((i % 9) - 4) * CANVAS_NODE_FOOTPRINT.width, y: 50 + (Math.floor(i / 9) - 4) * CANVAS_NODE_FOOTPRINT.height } }))
+    expect(findFreeNodePosition(full, { x: 40, y: 50 })).toEqual({ x: 40, y: 50 })
   })
 })
