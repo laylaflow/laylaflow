@@ -43,6 +43,7 @@ import { ReviewToolbar } from './review-toolbar'
 import { InlineNodeEditor } from './inline-node-editor'
 import { useInlineExpansionStore } from '@/lib/inline-expansion-store'
 import { NextNodeSuggestions } from './next-node-suggestions'
+import { TemplatesLauncher } from './templates-launcher'
 import { NODE_CATEGORIES } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -955,6 +956,7 @@ function CanvasArea() {
       <ReviewToolbar />
       <ReviewOverlay />
       <NextNodeSuggestions />
+      <TemplatesLauncher />
       <InlineNodeEditor />
       <ReactFlow
         nodes={nodes}
