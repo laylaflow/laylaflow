@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { describe, expect, it } from 'bun:test'
 import { CANVAS_NODE_FOOTPRINT, findFreeNodePosition, isTriggerNodeType, preserveFlowNodeState, propertyPanelNodeId } from '@/lib/canvas-graph'
 
@@ -108,7 +109,6 @@ describe('n8n style connecting', () => {
     for (const type of ['http_request', 'condition', 'delay', 'ai_completion']) expect(isTriggerNodeType(type)).toBe(false)
   })
   it('the editor validates live while dragging, uses the custom line, and wires the + button', () => {
-    const fs = require('node:fs') as typeof import('node:fs')
     const editor = fs.readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
     expect(editor).toContain('isValidConnection={isValidConnection}')
     expect(editor).toContain('connectionLineComponent={CanvasConnectionLine}')
