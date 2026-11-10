@@ -189,7 +189,7 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
 }
 
 /** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
-const PORT = 'flowpilot-port !w-4 !h-4 !bg-white !border-2 !border-slate-400 hover:!border-emerald-500 hover:!bg-emerald-50 hover:!scale-125 !cursor-crosshair transition-all'
+const PORT = 'flowpilot-port !w-3 !h-3 !bg-white !border-2 !border-slate-400 hover:!border-emerald-500 hover:!bg-emerald-50 hover:!scale-150 !cursor-crosshair transition-all'
 
 /** Event the editor listens for: add a node after this output port. */
 export const ADD_NEXT_EVENT = 'flowpilot:add-next'
@@ -201,7 +201,7 @@ function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleI
   if (connections.length > 0) return null
   return (
     <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
-      <span aria-hidden className="h-0 w-5 border-t-2 border-dotted border-slate-300" />
+      <span aria-hidden className="h-0 w-4 border-t border-dashed border-slate-300" />
       <button
         type="button"
         aria-label="Add the next step"
@@ -211,9 +211,9 @@ function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleI
           event.stopPropagation()
           window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
         }}
-        className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+        className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
       >
-        <Plus className="h-3.5 w-3.5" />
+        <Plus className="h-3 w-3" />
       </button>
     </div>
   )

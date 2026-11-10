@@ -128,4 +128,13 @@ describe('n8n style connecting', () => {
     expect(edge).toContain('data-testid="edge-remove"')
     expect(edge).toContain('useAppStore.getState().removeEdge(id)')
   })
+  it('lines stay thin, fit-to-view never zooms past 100%, and touch screens pan with one finger', () => {
+    const edge = fs.readFileSync('src/components/canvas/flow-edge.tsx', 'utf8')
+    expect(edge).toContain("strokeWidth: active ? 2 : 1.5")
+    const editor = fs.readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
+    expect(editor).toContain('maxZoom: 1')
+    expect(editor).toContain('panOnDrag={touchDevice ? true : [1, 2]}')
+    expect(editor).toContain('selectionOnDrag={!touchDevice}')
+    expect(fs.readFileSync('src/components/canvas/templates-launcher.tsx', 'utf8')).toContain('top-12 left-1/2')
+  })
 })

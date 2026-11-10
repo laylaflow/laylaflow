@@ -14,10 +14,10 @@ export function CanvasConnectionLine({ fromX, fromY, toX, toY, fromPosition, toP
   const color = refused ? '#e11d48' : '#10b981'
   return (
     <g data-testid="connection-line" data-status={connectionStatus ?? 'searching'}>
-      <path d={path} fill="none" stroke={color} strokeWidth={6} strokeOpacity={0.18} strokeLinecap="round" />
-      <path d={path} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeDasharray={refused ? '6 5' : undefined} />
-      <circle cx={fromX} cy={fromY} r={4} fill={color} />
-      <circle cx={toX} cy={toY} r={6} fill="white" stroke={color} strokeWidth={2.5} />
+      <path d={path} fill="none" stroke={color} strokeWidth={4} strokeOpacity={0.14} strokeLinecap="round" />
+      <path d={path} fill="none" stroke={color} strokeWidth={1.75} strokeLinecap="round" strokeDasharray={refused ? '6 5' : undefined} />
+      <circle cx={fromX} cy={fromY} r={3} fill={color} />
+      <circle cx={toX} cy={toY} r={5} fill="white" stroke={color} strokeWidth={1.75} />
     </g>
   )
 }

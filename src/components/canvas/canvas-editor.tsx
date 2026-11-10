@@ -491,6 +491,15 @@ function CanvasArea() {
 
   const { screenToFlowPosition, fitView, setCenter } = useReactFlow()
 
+  // Touch screens have no middle or right button, so one finger pans the canvas and two fingers pinch to zoom.
+  const [touchDevice, setTouchDevice] = useState(false)
+  useEffect(() => {
+    const query = window.matchMedia('(pointer: coarse)')
+    const update = () => setTouchDevice(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
   const [paletteOpen, setPaletteOpen] = useState(false)
   // Set when the palette was opened from a "+" on an output port: the chosen node is then placed after it and connected.
   const addAfterRef = useRef<AddNextDetail | InsertOnEdgeDetail | null>(null)
@@ -646,7 +655,7 @@ function CanvasArea() {
   const layout = useCallback(() => {
     const current = useAppStore.getState().workflowDefinition
     useAppStore.getState().applyWorkflowDraft(autoLayoutWorkflow(current))
-    window.requestAnimationFrame(() => void fitView({ padding: 0.25, duration: 250 }))
+    window.requestAnimationFrame(() => void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }))
     toast.success('Workflow layout organized')
   }, [fitView])
 
@@ -889,7 +898,7 @@ function CanvasArea() {
       { id: 'ed-copy', label: 'Copy selection', group: 'Edit', shortcut: '⌘C', perform: copySelection },
       { id: 'ed-paste', label: 'Paste', group: 'Edit', shortcut: '⌘V', perform: () => { void pasteSelection() } },
       { id: 'ed-layout', label: 'Auto-layout workflow', group: 'Edit', perform: layout },
-      { id: 'ed-fit', label: 'Fit workflow to view', group: 'Edit', perform: () => { void fitView({ padding: 0.25, duration: 250 }) } },
+      { id: 'ed-fit', label: 'Fit workflow to view', group: 'Edit', perform: () => { void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }) } },
     ]
 
     const viewCommands: PaletteCommand[] = [
@@ -979,11 +988,11 @@ function CanvasArea() {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={handleEdgesChange}
-        selectionOnDrag
+        selectionOnDrag={!touchDevice}
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode={['Control', 'Meta']}
         selectionKeyCode="Shift"
-        panOnDrag={[1, 2]}
+        panOnDrag={touchDevice ? true : [1, 2]}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onPaneClick={onPaneClick}
@@ -1000,7 +1009,9 @@ function CanvasArea() {
         nodeTypes={nodeTypes}
         deleteKeyCode={['Backspace', 'Delete']}
         fitView
-        fitViewOptions={{ padding: 0.3 }}
+        fitViewOptions={{ padding: 0.18, maxZoom: 1, minZoom: 0.3 }}
+        minZoom={0.15}
+        maxZoom={2}
         snapToGrid
         snapGrid={[16, 16]}
         edgeTypes={flowEdgeTypes}

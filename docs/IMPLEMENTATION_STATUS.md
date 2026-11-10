@@ -810,3 +810,10 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Hover or select a line: flowing dots, a **+** to insert a step in the middle (the new node is wired source, new, target, and the original link is kept if the new links would be refused) and an **x** to remove it. Branch labels (true/false) show on the line.
 - Empty outputs show a dotted stub ending in a **+** circle.
 - Verified in a browser with a mocked API. Known limit: inserting into a tight gap places the node below because the store has no "shift nodes" action yet; Auto-layout tidies it.
+
+### Canvas line weight and view (2026-11-10)
+- Connection lines thinned to 1.5px (2px on hover) with no glow until hovered; ports 12px with a 32px snap radius; smaller chevron and "+" stub.
+- Fit-to-view and the fit button never zoom past 100% (a single node used to be zoomed to 200% and looked chunky); minimum zoom 0.15.
+- Touch screens: one finger pans the canvas, pinch zooms, no accidental selection box.
+- The Templates button no longer sits on top of the toolbar.
+- **Known, not yet fixed:** on a phone the sidebar overlays the page by default, the 300px property panel and the top overlays (toolbar, Templates, Sketch, Review) crowd and overlap in a ~300px canvas. Needs a phone layout pass.

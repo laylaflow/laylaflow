@@ -36,13 +36,13 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
           <stop offset="100%" stopColor={to} />
         </linearGradient>
       </defs>
-      <path d={path} fill="none" stroke={`url(#${gradientId})`} strokeWidth={active ? 9 : 6} strokeOpacity={active ? 0.22 : 0.12} strokeLinecap="round" />
-      <BaseEdge id={id} path={path} interactionWidth={28} style={{ stroke: `url(#${gradientId})`, strokeWidth: active ? 3 : 2.5, strokeLinecap: 'round' }} />
-      <path d={`M ${targetX - 11} ${targetY - 5} L ${targetX - 3} ${targetY} L ${targetX - 11} ${targetY + 5}`} fill="none" stroke={to} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+      {active && <path d={path} fill="none" stroke={`url(#${gradientId})`} strokeWidth={5} strokeOpacity={0.14} strokeLinecap="round" />}
+      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: `url(#${gradientId})`, strokeWidth: active ? 2 : 1.5, strokeLinecap: 'round' }} />
+      <path d={`M ${targetX - 8} ${targetY - 3.5} L ${targetX - 2} ${targetY} L ${targetX - 8} ${targetY + 3.5}`} fill="none" stroke={to} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
       {active && (
         <>
-          <circle r={3} fill={to}><animateMotion dur="1.6s" repeatCount="indefinite" path={path} /></circle>
-          <circle r={3} fill={from}><animateMotion dur="1.6s" begin="0.8s" repeatCount="indefinite" path={path} /></circle>
+          <circle r={2.5} fill={to}><animateMotion dur="1.6s" repeatCount="indefinite" path={path} /></circle>
+          <circle r={2.5} fill={from}><animateMotion dur="1.6s" begin="0.8s" repeatCount="indefinite" path={path} /></circle>
         </>
       )}
       <EdgeLabelRenderer>
