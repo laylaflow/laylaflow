@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { CANVAS_NODE_FOOTPRINT, findFreeNodePosition, preserveFlowNodeState, propertyPanelNodeId } from '@/lib/canvas-graph'
+import { CANVAS_NODE_FOOTPRINT, findFreeNodePosition, isTriggerNodeType, preserveFlowNodeState, propertyPanelNodeId } from '@/lib/canvas-graph'
 
 type TestNode = {
   id: string
@@ -99,5 +99,22 @@ describe('findFreeNodePosition', () => {
   it('a fully crowded area still returns a position instead of looping', () => {
     const full = Array.from({ length: 81 }, (_, i) => ({ position: { x: 40 + ((i % 9) - 4) * CANVAS_NODE_FOOTPRINT.width, y: 50 + (Math.floor(i / 9) - 4) * CANVAS_NODE_FOOTPRINT.height } }))
     expect(findFreeNodePosition(full, { x: 40, y: 50 })).toEqual({ x: 40, y: 50 })
+  })
+})
+
+describe('n8n style connecting', () => {
+  it('only triggers lack an input port, matching the connection rules', () => {
+    for (const type of ['trigger', 'webhook_trigger', 'manual_trigger']) expect(isTriggerNodeType(type)).toBe(true)
+    for (const type of ['http_request', 'condition', 'delay', 'ai_completion']) expect(isTriggerNodeType(type)).toBe(false)
+  })
+  it('the editor validates live while dragging, uses the custom line, and wires the + button', () => {
+    const fs = require('node:fs') as typeof import('node:fs')
+    const editor = fs.readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
+    expect(editor).toContain('isValidConnection={isValidConnection}')
+    expect(editor).toContain('connectionLineComponent={CanvasConnectionLine}')
+    expect(editor).toContain('addEdge,\n    addNode,')
+    const nodes = fs.readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')
+    expect(nodes).toContain('!isTriggerNodeType(type) && <Handle')
+    expect(nodes).toContain('useNodeConnections({ id: nodeId, handleType')
   })
 })

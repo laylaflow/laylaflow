@@ -798,3 +798,9 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - **Policy save:** `normalizeAiModelPolicy` refuses other providers; the policy catalog API and form only offer OpenAI and Anthropic models.
 - **Known limit:** the agent run endpoint takes one caller API key, which is only ever sent to its own provider. So an OpenAI run can fall back only to OpenAI models, and an Anthropic run only to Anthropic models. A cross-provider fallback is dropped as `no_credential`. Allowing it needs a design decision on where the second provider's key comes from.
 - **Tests:** 83, 84 and 98 cover both providers, Gemini/local refusal, and policies with such entries failing to save. Full suite 1193 pass, tsc 0 errors.
+
+### Canvas polish and n8n style connecting (2026-11-10)
+- **Fixed:** the node palette no longer scrolls sideways (rows fit the panel and long text truncates); nodes added from the command palette land on the nearest free spot instead of covering another node (`findFreeNodePosition`); three unused-variable warnings removed.
+- **Connecting:** larger ports with hover and snap radius (32px); a bold live line that follows the cursor, green when the connection is allowed and red and dashed when refused (`connection-line.tsx`, live `isValidConnection`); target ports tint while dragging; each empty output has a "+" that opens the node picker, places the chosen node to its right and connects it; trigger nodes no longer show an input port.
+- **Verified in a browser** (mocked API): trigger has no input port, "+" adds and connects, live line shows, snapping connects, self connection turns red and adds nothing.
+- **Still open:** the realtime connection does not refresh its login token (suspected, needs a real Supabase project to confirm).

@@ -22,6 +22,8 @@ import {
 import '@xyflow/react/dist/style.css'
 import { useAppStore } from '@/lib/store'
 import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types'
+import { CanvasConnectionLine } from './connection-line'
+import { ADD_NEXT_EVENT, type AddNextDetail } from './custom-nodes'
 import { findFreeNodePosition, preserveFlowNodeState, propertyPanelNodeId, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
@@ -502,6 +504,24 @@ function CanvasArea() {
   const { screenToFlowPosition, fitView, setCenter } = useReactFlow()
 
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // Set when the palette was opened from a "+" on an output port: the chosen node is then placed after it and connected.
+  const addAfterRef = useRef<AddNextDetail | null>(null)
+  const openPalette = useCallback((open: boolean | ((previous: boolean) => boolean)) => {
+    setPaletteOpen(previous => {
+      const next = typeof open === 'function' ? open(previous) : open
+      // The palette closes just before it runs the chosen command, so clear after that command has read it.
+      if (!next) setTimeout(() => { addAfterRef.current = null }, 0)
+      return next
+    })
+  }, [])
+  useEffect(() => {
+    const onAddNext = (event: Event) => {
+      addAfterRef.current = (event as CustomEvent<AddNextDetail>).detail
+      setPaletteOpen(true)
+    }
+    window.addEventListener(ADD_NEXT_EVENT, onAddNext)
+    return () => window.removeEventListener(ADD_NEXT_EVENT, onAddNext)
+  }, [])
 
   const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
   const [edges, setEdges, onEdgesChange] = useEdgesState(workflowDefinition.edges.map(toFlowEdge))
@@ -726,6 +746,16 @@ function CanvasArea() {
     [addEdge]
   )
 
+  // Live check while dragging: lets the connection line and ports show green or red before the drop.
+  const isValidConnection = useCallback(
+    (connection: Connection | Edge) =>
+      validateCanvasConnection(
+        { source: connection.source, target: connection.target, sourceHandle: connection.sourceHandle, targetHandle: connection.targetHandle },
+        useAppStore.getState().workflowDefinition,
+      ) === null,
+    [],
+  )
+
   // React Flow keeps transient edge state locally. Mirror removals into the
   // persisted workflow draft so deleted connections do not reappear on reload.
   const handleEdgesChange = useCallback((changes: EdgeChange<Edge>[]) => {
@@ -797,14 +827,29 @@ function CanvasArea() {
               ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 }
               : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
             const existing = useAppStore.getState().workflowDefinition.nodes
+            const after = addAfterRef.current
+            const origin = after ? existing.find(node => node.id === after.nodeId) : undefined
             const newNode: WorkflowNode = {
               id: `node-${crypto.randomUUID()}`,
               type: config.type,
-              // Centre of the view, moved to the nearest free spot so it never covers another node.
-              position: findFreeNodePosition(existing, screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 })),
+              // From a "+" port: just right of the source node. Otherwise the centre of the view.
+              // Either way it is moved to the nearest free spot so it never covers another node.
+              position: findFreeNodePosition(
+                existing,
+                origin
+                  ? { x: origin.position.x + 300, y: origin.position.y + (after?.handleId === 'false' ? 110 : 0) }
+                  : screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 }),
+              ),
               data: structuredClone(config.defaultData),
             }
             addNode(newNode)
+            if (after && origin) {
+              const connection: Connection = { source: after.nodeId, target: newNode.id, sourceHandle: after.handleId, targetHandle: 'target-1' }
+              const reason = validateCanvasConnection(connection, useAppStore.getState().workflowDefinition)
+              if (reason) toast.error('Node added, but not connected', { description: reason })
+              else addEdge({ id: `e-${crypto.randomUUID()}`, source: after.nodeId, target: newNode.id, sourceHandle: after.handleId, targetHandle: 'target-1' })
+            }
+            addAfterRef.current = null
             setSelectedNode(newNode.id)
           },
         }))
@@ -838,6 +883,7 @@ function CanvasArea() {
 
     return [...editorCommands, ...addNodeCommands, ...jumpCommands, ...viewCommands]
   }, [
+    addEdge,
     addNode,
     copySelection,
     fitView,
@@ -899,7 +945,7 @@ function CanvasArea() {
         <span className="mx-1 h-4 w-px bg-slate-200" />
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Command palette (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}><Search className="mr-1 h-3.5 w-3.5" />Search<kbd className="ml-1 hidden sm:inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1 text-[9px] font-medium text-slate-400">⌘K</kbd></Button>
       </div>
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={paletteCommands} />
+      <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
       <BlastRadiusToolbar />
       <BlastRadiusOverlay />
       <SketchLauncher />
@@ -924,6 +970,9 @@ function CanvasArea() {
         onSelectionChange={onSelectionChange}
         onNodesDelete={onNodesDelete}
         onConnect={onConnect}
+        isValidConnection={isValidConnection}
+        connectionLineComponent={CanvasConnectionLine}
+        connectionRadius={32}
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onDragOver={onDragOver}
@@ -936,8 +985,8 @@ function CanvasArea() {
         snapGrid={[16, 16]}
         defaultEdgeOptions={{
           animated: true,
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#94a3b8' },
-          style: { stroke: '#94a3b8', strokeWidth: 1.5 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#64748b' },
+          style: { stroke: '#64748b', strokeWidth: 2 },
         }}
         proOptions={{ hideAttribution: true }}
         className="bg-white"

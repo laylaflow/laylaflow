@@ -1,9 +1,10 @@
 'use client'
 
 import { Fragment, memo } from 'react'
-import { Handle, Position, type NodeProps } from '@xyflow/react'
+import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react'
 import { type NodeType } from '@/lib/types'
 import { getNodeTypeConfig } from '@/lib/node-config'
+import { isTriggerNodeType } from '@/lib/canvas-graph'
 import {
   Zap,
   ArrowRight,
@@ -31,6 +32,7 @@ import {
   Puzzle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Plus } from 'lucide-react'
 import { AiCostBadge } from './ai-cost-badge'
 import { ExecutionStatusBadge } from './execution-status-badge'
 
@@ -186,6 +188,35 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
   }
 }
 
+/** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
+const PORT = 'flowpilot-port !w-4 !h-4 !bg-white !border-2 !border-slate-400 hover:!border-emerald-500 hover:!bg-emerald-50 hover:!scale-125 !cursor-crosshair transition-all'
+
+/** Event the editor listens for: add a node after this output port. */
+export const ADD_NEXT_EVENT = 'flowpilot:add-next'
+export interface AddNextDetail { nodeId: string; handleId: string }
+
+/** n8n style "+" on an output port that has nothing connected yet. */
+function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleId: string; top?: string; far?: boolean }) {
+  const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
+  if (connections.length > 0) return null
+  return (
+    <button
+      type="button"
+      aria-label="Add the next step"
+      title="Add the next step"
+      data-testid="add-next"
+      onClick={event => {
+        event.stopPropagation()
+        window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
+      }}
+      className={cn('nodrag nopan absolute z-10 flex', far ? '-right-14' : '-right-9', ' h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-500 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white')}
+      style={{ top: top ?? '50%' }}
+    >
+      <Plus className="h-3 w-3" />
+    </button>
+  )
+}
+
 function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
   const config = getNodeTypeConfig(type)
   const color = config?.color || '#6b7280'
@@ -220,20 +251,20 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         style={{ backgroundColor: color }}
       />
 
-      {/* Input handles */}
-      <Handle
+      {/* Input handles. A trigger starts the workflow, so it has no input port. */}
+      {!isTriggerNodeType(type) && <Handle
         type="target"
         position={Position.Left}
         id="target-1"
-        className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors"
-      />
+        className={PORT}
+      />}
       {isMerge && (
         <Handle
           type="target"
           position={Position.Left}
           id="target-2"
           style={{ top: '75%' }}
-          className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors"
+          className={PORT}
         />
       )}
 
@@ -268,11 +299,12 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         type="source"
         position={Position.Right}
         id="source-1"
-        className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors"
+        className={PORT}
       />}
+      {!isCondition && !isRouter && <AddNextButton nodeId={id} handleId="source-1" />}
       {isRouter && routerRoutes.map((route, index) => (
         <Fragment key={route}>
-          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors" />
+          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT} />
           <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
         </Fragment>
       ))}
@@ -289,15 +321,17 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             position={Position.Right}
             id="true"
             style={{ top: '50%' }}
-            className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors"
+            className={PORT}
           />
+          <AddNextButton nodeId={id} handleId="true" top="50%" far />
           <Handle
             type="source"
             position={Position.Right}
             id="false"
             style={{ top: '75%' }}
-            className="!w-2.5 !h-2.5 !bg-slate-400 !border-2 !border-white hover:!bg-emerald-500 transition-colors"
+            className={PORT}
           />
+          <AddNextButton nodeId={id} handleId="false" top="75%" far />
           <div
             className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
             style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}

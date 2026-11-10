@@ -10,6 +10,11 @@ export interface CanvasConnectionCandidate {
 
 const TRIGGER_TYPES = new Set(['trigger', 'webhook_trigger', 'manual_trigger'])
 
+/** Triggers start a workflow, so nothing can connect into them. */
+export function isTriggerNodeType(type: string): boolean {
+  return TRIGGER_TYPES.has(type)
+}
+
 /** Resolve untrusted drag payloads against the canonical node catalog. */
 export function resolveCanvasDropConfig(raw: string): NodeTypeConfig | null {
   if (!raw || raw.length > 16_384) return null
