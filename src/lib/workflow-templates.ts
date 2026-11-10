@@ -179,6 +179,289 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── 14 more templates (Commit 22) — covering common Zapier/Make patterns ──
+
+  {
+    id: 'stripe-payment-alert',
+    name: 'Stripe payment → Slack alert',
+    description: 'Webhook fires on Stripe payment, AI summarizes the customer + amount, posts to Slack (with approval).',
+    category: 'Sales',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Stripe webhook', method: 'POST', path: 'stripe' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Summarize payment', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Summarize the Stripe payment in one sentence, including customer email and amount.', userMessage: '', maxTokens: 100, temperature: 0.2, credentialId: '' }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve alert', message: 'Approve posting this payment summary to Slack?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 750, 100, { label: 'Post to #sales', channel: '#sales', text: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'approval'),
+        e('e3', 'approval', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'typeform-to-email',
+    name: 'Typeform submission → email',
+    description: 'Webhook fires on Typeform submission, store the response, send a confirmation email (with approval).',
+    category: 'Marketing',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Typeform webhook', method: 'POST', path: 'typeform' }),
+        n('set-var', 'set_variable', 250, 100, { label: 'Store submission', variableName: 'submission', value: '' }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve reply', message: 'Approve sending the confirmation email?', expiresInMinutes: 1440 }),
+        n('email', 'gmail_send', 750, 100, { label: 'Send confirmation', to: '', subject: 'Thanks for your submission!', body: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'set-var'),
+        e('e2', 'set-var', 'approval'),
+        e('e3', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'calendly-reminder',
+    name: 'Calendly booking → Slack reminder',
+    description: 'Webhook fires on Calendly booking, post a reminder to a Slack channel (with approval).',
+    category: 'Productivity',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Calendly webhook', method: 'POST', path: 'calendly' }),
+        n('set-var', 'set_variable', 250, 100, { label: 'Extract event details', variableName: 'event', value: '' }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve reminder', message: 'Approve posting the booking reminder to Slack?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 750, 100, { label: 'Post to #meetings', channel: '#meetings', text: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'set-var'),
+        e('e2', 'set-var', 'approval'),
+        e('e3', 'approval', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'github-pr-review-summarize',
+    name: 'GitHub PR → AI summary',
+    description: 'Webhook on new PR, summarize the diff with AI, store the summary for review.',
+    category: 'DevOps',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'PR webhook', method: 'POST', path: 'pr' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Summarize diff', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Summarize the GitHub PR diff in 3 bullets, focusing on the biggest changes.', userMessage: '', maxTokens: 200, temperature: 0.2, credentialId: '' }),
+        n('set-var', 'set_variable', 500, 100, { label: 'Store summary', variableName: 'prSummary', value: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'set-var'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'ai-triage-support',
+    name: 'AI triage → route by urgency',
+    description: 'Webhook receives a support ticket, AI classifies urgency, route to urgent/normal/low branches.',
+    category: 'AI',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Ticket webhook', method: 'POST', path: 'ticket' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Classify urgency', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Classify the support ticket as urgent, normal, or low. Reply with just the label.', userMessage: '', maxTokens: 10, temperature: 0.1, credentialId: '' }),
+        n('router', 'router', 500, 100, { label: 'Route by urgency', expression: "'normal'", defaultRoute: 'normal', routes: 'urgent,normal,low' }),
+        n('urgent', 'set_variable', 750, 0, { label: 'Urgent path', variableName: 'urgency', value: 'urgent' }),
+        n('normal', 'set_variable', 750, 100, { label: 'Normal path', variableName: 'urgency', value: 'normal' }),
+        n('low', 'set_variable', 750, 200, { label: 'Low path', variableName: 'urgency', value: 'low' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'router'),
+        e('e3', 'router', 'urgent', 'urgent'),
+        e('e4', 'router', 'normal', 'normal'),
+        e('e5', 'router', 'low', 'low'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'http-fetch-transform',
+    name: 'HTTP fetch → transform → store',
+    description: 'Manually fetch data from an API, transform the response, store the result.',
+    category: 'Logic',
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Manual start' }),
+        n('http', 'http_request', 250, 100, { label: 'Fetch data', method: 'GET', url: '', headers: {}, body: '' }),
+        n('mapper', 'mapper', 500, 100, { label: 'Map fields', mapping: '{}' }),
+        n('set-var', 'set_variable', 750, 100, { label: 'Store result', variableName: 'result', value: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'http'),
+        e('e2', 'http', 'mapper'),
+        e('e3', 'mapper', 'set-var'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'slack-command-ai',
+    name: 'Slack command → AI response',
+    description: 'Webhook fires on a Slack slash command, AI generates a response, store it.',
+    category: 'Productivity',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Slash command webhook', method: 'POST', path: 'slack-command' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate response', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a helpful assistant responding to a Slack slash command. Be brief.', userMessage: '', maxTokens: 200, temperature: 0.4, credentialId: '' }),
+        n('set-var', 'set_variable', 500, 100, { label: 'Store response', variableName: 'response', value: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'set-var'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'rag-doc-q-and-a',
+    name: 'Knowledge base Q&A',
+    description: 'Manually trigger a knowledge-base query and store the answer + sources.',
+    category: 'AI',
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Ask a question' }),
+        n('rag', 'rag_query', 250, 100, { label: 'Query KB', query: '', topK: 5, minScore: 0.5, model: 'gpt-4o-mini' }),
+        n('set-var', 'set_variable', 500, 100, { label: 'Store answer', variableName: 'answer', value: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'rag'),
+        e('e2', 'rag', 'set-var'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'conditional-delay-then-notify',
+    name: 'Condition → delay → notify',
+    description: 'Check a condition; if true, delay 60s, then send a Slack notification (with approval).',
+    category: 'Logic',
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Manual start' }),
+        n('cond', 'condition', 250, 100, { label: 'Should notify?', condition: 'true' }),
+        n('delay', 'delay', 500, 0, { label: 'Wait 60s', seconds: 60 }),
+        n('approval', 'human_approval', 750, 0, { label: 'Approve notify', message: 'Approve sending the notification?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 1000, 0, { label: 'Send notification', channel: '#general', text: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'cond'),
+        e('e2', 'cond', 'delay', 'true'),
+        e('e3', 'delay', 'approval'),
+        e('e4', 'approval', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'webhook-classify-store',
+    name: 'Webhook → AI classify → store',
+    description: 'Webhook receives data, AI classifies it, store the label for downstream use.',
+    category: 'AI',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Webhook', method: 'POST', path: 'classify' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Classify', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Classify the input into a single label. Reply with just the label.', userMessage: '', maxTokens: 20, temperature: 0.1, credentialId: '' }),
+        n('set-var', 'set_variable', 500, 100, { label: 'Store label', variableName: 'label', value: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'set-var'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'sub-workflow-orchestrator',
+    name: 'Sub-workflow orchestrator',
+    description: 'Manually trigger, run a sub-workflow, store its output for follow-up actions.',
+    category: 'Logic',
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Orchestrate' }),
+        n('sub', 'sub_workflow', 250, 100, { label: 'Run sub-workflow', workflowId: '' }),
+        n('set-var', 'set_variable', 500, 100, { label: 'Store output', variableName: 'childOutput', value: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'sub'),
+        e('e2', 'sub', 'set-var'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'iterator-aggregate',
+    name: 'Iterate → aggregate stats',
+    description: 'Iterate an array, aggregate by group, store the resulting stats.',
+    category: 'Logic',
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Manual start' }),
+        n('iterator', 'iterator', 250, 100, { label: 'Iterate items', items: '[]' }),
+        n('agg', 'aggregator', 500, 100, { label: 'Aggregate by group', source: '', groupBy: '' }),
+        n('set-var', 'set_variable', 750, 100, { label: 'Store stats', variableName: 'stats', value: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'iterator'),
+        e('e2', 'iterator', 'agg'),
+        e('e3', 'agg', 'set-var'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'multi-branch-router',
+    name: 'Multi-branch router',
+    description: 'Manually trigger, route by expression to 3 branches, each storing a different value.',
+    category: 'Logic',
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Manual start' }),
+        n('router', 'router', 250, 100, { label: 'Route by priority', expression: "'primary'", defaultRoute: 'primary', routes: 'primary,secondary,tertiary' }),
+        n('p1', 'set_variable', 500, 0, { label: 'Primary path', variableName: 'route', value: 'primary' }),
+        n('p2', 'set_variable', 500, 100, { label: 'Secondary path', variableName: 'route', value: 'secondary' }),
+        n('p3', 'set_variable', 500, 200, { label: 'Tertiary path', variableName: 'route', value: 'tertiary' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'router'),
+        e('e2', 'router', 'p1', 'primary'),
+        e('e3', 'router', 'p2', 'secondary'),
+        e('e4', 'router', 'p3', 'tertiary'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'ai-content-moderation',
+    name: 'AI content moderation',
+    description: 'Webhook receives user-generated content, AI flags it as safe/unsafe, store the verdict.',
+    category: 'AI',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Content webhook', method: 'POST', path: 'moderate' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Moderate content', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Decide if the user content is safe or unsafe. Reply with just the label.', userMessage: '', maxTokens: 10, temperature: 0.1, credentialId: '' }),
+        n('cond', 'condition', 500, 100, { label: 'Is unsafe?', condition: 'false' }),
+        n('flag', 'set_variable', 750, 0, { label: 'Flag for review', variableName: 'flagged', value: 'unsafe' }),
+        n('ok', 'set_variable', 750, 100, { label: 'Mark safe', variableName: 'flagged', value: 'safe' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'cond'),
+        e('e3', 'cond', 'flag', 'true'),
+        e('e4', 'cond', 'ok', 'false'),
+      ],
+      variables: [],
+    },
+  },
 ]
 
 /**
