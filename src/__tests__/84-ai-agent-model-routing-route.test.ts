@@ -9,8 +9,8 @@ import { createFakeDb, startSessionAuth, type Row, type Tables } from './session
 // verification, real policy loading, real routing, real budget and audit calls.
 // Only the database (in memory) and the outbound provider fetch are replaced.
 
-const SONNET = 'claude-sonnet-5-5'
-const HAIKU = 'claude-haiku-5-5'
+const SONNET = 'gpt-6.1-sol'
+const HAIKU = 'gpt-6-luna'
 
 const tables: Tables = {}
 const budget = { denied: new Set<string>() }
@@ -102,16 +102,16 @@ const call = (handler: typeof AGENT_POST, url: string, method: string, token: st
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }), { params: Promise.resolve({}) })
 const runAgent = (token: string, extra: Row = {}) =>
-  call(AGENT_POST, 'https://app.test/api/v1/ai/agent/run', 'POST', token, { provider: 'anthropic', model: SONNET, apiKey: 'sk-ant-test', userMessage: 'hello', maxTokens: 500, maxIterations: 2, ...extra })
+  call(AGENT_POST, 'https://app.test/api/v1/ai/agent/run', 'POST', token, { provider: 'openai', model: SONNET, apiKey: 'sk-test', userMessage: 'hello', maxTokens: 500, maxIterations: 2, ...extra })
 const reservation = (runId: string) => tables.ai_budget_reservations.find(r => r.run_id === runId)
 
 describe('agent run without an organization policy (legacy behaviour is unchanged)', () => {
   test('a transient provider failure is a plain failure: no fallback, one attempt, nothing recorded as routing', async () => {
-    providerBehaviour[`anthropic:${SONNET}`] = { status: 503 }
+    providerBehaviour[`openai:${SONNET}`] = { status: 503 }
     const { token } = await signIn('member')
     const response = await runAgent(token)
     expect(response.status).toBe(500)
-    expect(providerCalls.map(c => c.key)).toEqual([`anthropic:${SONNET}`])
+    expect(providerCalls.map(c => c.key)).toEqual([`openai:${SONNET}`])
     const run = tables.agent_runs[0]
     expect(run.status).toBe('failed')
     expect(run.error_code).toBe('PROVIDER_UNAVAILABLE')
@@ -129,43 +129,43 @@ describe('agent run without an organization policy (legacy behaviour is unchange
     expect('routing' in data).toBe(false)
     expect(tables.ai_budget_reservations).toHaveLength(1)
     expect(tables.ai_budget_reservations[0]).toMatchObject({ status: 'completed', cost_status: 'priced' })
-    expect(tables.ai_budget_reservations[0].provider_request_ids).toEqual([`msg_${SONNET}`, `req_${SONNET}`])
+    expect(tables.ai_budget_reservations[0].provider_request_ids).toEqual([`chatcmpl_${SONNET}`, `req_${SONNET}`])
   })
 })
 
 describe('agent run with an organization policy', () => {
   test('a transient failure falls back to the listed model; each attempt has its own reservation and only the used one is charged', async () => {
-    setPolicy('org-a', { fallback_enabled: true, fallback_models: [`anthropic:${HAIKU}`] })
-    providerBehaviour[`anthropic:${SONNET}`] = { status: 503 }
+    setPolicy('org-a', { fallback_enabled: true, fallback_models: [`openai:${HAIKU}`] })
+    providerBehaviour[`openai:${SONNET}`] = { status: 503 }
     const { token } = await signIn('member')
     const response = await runAgent(token)
     expect(response.status).toBe(200)
     const data = (await response.json()).data
     expect(data.finalAnswer).toBe(`answer from ${HAIKU}`)
-    expect(data.routing.used).toEqual({ provider: 'anthropic', model: HAIKU, role: 'fallback' })
+    expect(data.routing.used).toEqual({ provider: 'openai', model: HAIKU, role: 'fallback' })
     expect(data.routing.attempts.map((a: Row) => a.outcome)).toEqual(['failed', 'succeeded'])
-    expect(providerCalls.map(c => c.key)).toEqual([`anthropic:${SONNET}`, `anthropic:${HAIKU}`])
+    expect(providerCalls.map(c => c.key)).toEqual([`openai:${SONNET}`, `openai:${HAIKU}`])
 
     const runId = tables.agent_runs[0].id
     expect(reservation(runId)).toMatchObject({ status: 'failed', actual_tokens: 0 })
     expect(reservation(`${runId}:fb1`)).toMatchObject({ status: 'completed', cost_status: 'priced' })
     // Provider request ids belong only to the attempt that served the request.
     expect(reservation(runId).provider_request_ids).toBeUndefined()
-    expect(reservation(`${runId}:fb1`).provider_request_ids).toEqual([`msg_${HAIKU}`, `req_${HAIKU}`])
+    expect(reservation(`${runId}:fb1`).provider_request_ids).toEqual([`chatcmpl_${HAIKU}`, `req_${HAIKU}`])
     // Attribution records the model each attempt actually used.
     expect(reservation(runId).model).toBe(SONNET)
     expect(reservation(`${runId}:fb1`).model).toBe(HAIKU)
 
     expect(tables.agent_runs[0]).toMatchObject({ status: 'completed', model: HAIKU, error_code: null })
     expect(tables.agent_runs[0].routing).toEqual([
-      { provider: 'anthropic', model: SONNET, role: 'primary', outcome: 'failed', code: 'PROVIDER_UNAVAILABLE' },
-      { provider: 'anthropic', model: HAIKU, role: 'fallback', outcome: 'succeeded' },
+      { provider: 'openai', model: SONNET, role: 'primary', outcome: 'failed', code: 'PROVIDER_UNAVAILABLE' },
+      { provider: 'openai', model: HAIKU, role: 'fallback', outcome: 'succeeded' },
     ])
   })
 
   test('an authentication failure is not papered over by a fallback', async () => {
-    setPolicy('org-a', { fallback_enabled: true, fallback_models: [`anthropic:${HAIKU}`] })
-    providerBehaviour[`anthropic:${SONNET}`] = { status: 401 }
+    setPolicy('org-a', { fallback_enabled: true, fallback_models: [`openai:${HAIKU}`] })
+    providerBehaviour[`openai:${SONNET}`] = { status: 401 }
     const { token } = await signIn('member')
     expect((await runAgent(token)).status).toBe(500)
     expect(providerCalls).toHaveLength(1)
@@ -175,8 +175,8 @@ describe('agent run with an organization policy', () => {
   })
 
   test('when every permitted model is unavailable the run fails after the bounded attempts and nothing stays reserved', async () => {
-    setPolicy('org-a', { fallback_enabled: true, fallback_models: [`anthropic:${HAIKU}`, 'anthropic:claude-opus-5-5'] })
-    for (const model of [SONNET, HAIKU, 'claude-opus-5-5']) providerBehaviour[`anthropic:${model}`] = { status: 529 }
+    setPolicy('org-a', { fallback_enabled: true, fallback_models: [`openai:${HAIKU}`, 'openai:gpt-6-astra'] })
+    for (const model of [SONNET, HAIKU, 'gpt-6-astra']) providerBehaviour[`openai:${model}`] = { status: 529 }
     const { token } = await signIn('member')
     expect((await runAgent(token)).status).toBe(500)
     expect(providerCalls).toHaveLength(3)
@@ -187,7 +187,7 @@ describe('agent run with an organization policy', () => {
   })
 
   test('a requested model outside the allowlist is refused before anything is reserved, called or recorded', async () => {
-    setPolicy('org-a', { allowed_models: ['anthropic:claude-haiku-5-5'] })
+    setPolicy('org-a', { allowed_models: ['openai:gpt-6-luna'] })
     const { token } = await signIn('member')
     const response = await runAgent(token)
     expect(response.status).toBe(403)
@@ -208,7 +208,7 @@ describe('agent run with an organization policy', () => {
   })
 
   test('if the policy cannot be read the run is refused (fail closed), not run unrestricted', async () => {
-    setPolicy('org-a', { allowed_models: ['anthropic:claude-haiku-5-5'] })
+    setPolicy('org-a', { allowed_models: ['openai:gpt-6-luna'] })
     const { token } = await signIn('member')
     failTables.add('ai_model_policies')
     const response = await runAgent(token)
@@ -219,8 +219,8 @@ describe('agent run with an organization policy', () => {
   })
 
   test('when the daily budget refuses the fallback attempt, the fallback is never called and the first attempt is settled', async () => {
-    setPolicy('org-a', { fallback_enabled: true, fallback_models: [`anthropic:${HAIKU}`] })
-    providerBehaviour[`anthropic:${SONNET}`] = { status: 503 }
+    setPolicy('org-a', { fallback_enabled: true, fallback_models: [`openai:${HAIKU}`] })
+    providerBehaviour[`openai:${SONNET}`] = { status: 503 }
     const { token } = await signIn('member')
     // The run id is random, so refuse any fallback reservation.
     const originalRpc = fake.rpc
@@ -235,7 +235,7 @@ describe('agent run with an organization policy', () => {
     } finally {
       ;(supabaseAdmin as any).rpc = fake.rpc
     }
-    expect(providerCalls.map(c => c.key)).toEqual([`anthropic:${SONNET}`])
+    expect(providerCalls.map(c => c.key)).toEqual([`openai:${SONNET}`])
     expect(tables.ai_budget_reservations).toHaveLength(1)
     expect(tables.ai_budget_reservations[0].status).toBe('failed')
     expect(tables.agent_runs[0].error_code).toBe('AI_DAILY_BUDGET_EXCEEDED')
@@ -251,12 +251,25 @@ describe('agent run with an organization policy', () => {
     expect((await refused.json()).code).toBe('AI_MODEL_NOT_ALLOWED')
   })
 
-  test('the caller key is never sent to a different provider: a fallback on another provider is dropped', async () => {
-    setPolicy('org-a', { fallback_enabled: true, fallback_models: ['openai:gpt-4o-mini'] })
-    providerBehaviour[`anthropic:${SONNET}`] = { status: 503 }
+  test('routing only ever uses OpenAI: a stored non-OpenAI fallback is dropped and never called, and its key is never sent', async () => {
+    setPolicy('org-a', { fallback_enabled: true, fallback_models: ['anthropic:claude-haiku-5-5', 'gemini:gemini-3.5-flash-lite'] })
+    providerBehaviour[`openai:${SONNET}`] = { status: 503 }
     const { token } = await signIn('member')
     expect((await runAgent(token)).status).toBe(500)
-    expect(providerCalls.map(c => c.provider)).toEqual(['anthropic'])
+    expect(providerCalls.map(c => c.key)).toEqual([`openai:${SONNET}`])
+  })
+
+  test('a run that asks for a non-OpenAI model under a policy is refused before anything is reserved or called', async () => {
+    setPolicy('org-a', {})
+    const { token } = await signIn('member')
+    for (const [provider, model] of [['anthropic', 'claude-sonnet-5-5']]) { // local and gemini never reach routing here: the route rejects or does not configure them first (covered in test 83)
+      const response = await runAgent(token, { provider, model })
+      expect(response.status).toBe(403)
+      expect((await response.json()).code).toBe('AI_MODEL_PROVIDER_NOT_PERMITTED')
+    }
+    expect(providerCalls).toHaveLength(0)
+    expect(tables.ai_budget_reservations).toHaveLength(0)
+    expect(tables.agent_runs).toHaveLength(0)
   })
 })
 
@@ -291,15 +304,15 @@ describe('a tool already ran: the model call that follows must not be re-run els
 
 describe('/api/v1/ai/model-policy', () => {
   const URL = 'https://app.test/api/v1/ai/model-policy'
-  const valid = { allowedModels: [`anthropic:${SONNET}`, `anthropic:${HAIKU}`], fallbackEnabled: true, fallbackModels: [`anthropic:${HAIKU}`], maxCostPerRequestMicrousd: 100_000 }
+  const valid = { allowedModels: [`openai:${SONNET}`, `openai:${HAIKU}`], fallbackEnabled: true, fallbackModels: [`openai:${HAIKU}`], maxCostPerRequestMicrousd: 100_000 }
 
   test('any member can read the policy and the priced catalog; reading changes nothing', async () => {
-    setPolicy('org-a', { allowed_models: [`anthropic:${SONNET}`] })
+    setPolicy('org-a', { allowed_models: [`openai:${SONNET}`] })
     const { token } = await signIn('member')
     const response = await call(POLICY.GET, URL, 'GET', token)
     expect(response.status).toBe(200)
     const data = (await response.json()).data
-    expect(data.policy.allowedModels).toEqual([`anthropic:${SONNET}`])
+    expect(data.policy.allowedModels).toEqual([`openai:${SONNET}`])
     expect(data.catalog.models.some((m: Row) => m.model === SONNET)).toBe(true)
     expect(JSON.stringify(data)).not.toContain('org-a')
   })
@@ -310,11 +323,11 @@ describe('/api/v1/ai/model-policy', () => {
   })
 
   test('members cannot change or remove the policy', async () => {
-    setPolicy('org-a', { allowed_models: [`anthropic:${SONNET}`] })
+    setPolicy('org-a', { allowed_models: [`openai:${SONNET}`] })
     const { token } = await signIn('member')
     expect((await call(POLICY.PUT, URL, 'PUT', token, valid)).status).toBe(403)
     expect((await call(POLICY.DELETE, URL, 'DELETE', token)).status).toBe(403)
-    expect(tables.ai_model_policies[0].allowed_models).toEqual([`anthropic:${SONNET}`])
+    expect(tables.ai_model_policies[0].allowed_models).toEqual([`openai:${SONNET}`])
   })
 
   test('an admin saves a normalized policy scoped to their own organization and it takes effect on the next run', async () => {
@@ -326,7 +339,7 @@ describe('/api/v1/ai/model-policy', () => {
       org_id: 'org-a', allowed_models: valid.allowedModels, fallback_enabled: true, fallback_models: valid.fallbackModels,
       max_cost_per_request_microusd: 100_000, updated_by: admin.userId,
     })
-    providerBehaviour[`anthropic:${SONNET}`] = { status: 503 }
+    providerBehaviour[`openai:${SONNET}`] = { status: 503 }
     const run = await runAgent(admin.token)
     expect(run.status).toBe(200)
     expect((await run.json()).data.routing.used.model).toBe(HAIKU)
@@ -345,10 +358,12 @@ describe('/api/v1/ai/model-policy', () => {
   })
 
   test.each([
-    ['fallback outside the allowlist', { allowedModels: [`anthropic:${SONNET}`], fallbackEnabled: true, fallbackModels: [`anthropic:${HAIKU}`] }],
+    ['fallback outside the allowlist', { allowedModels: [`openai:${SONNET}`], fallbackEnabled: true, fallbackModels: [`openai:${HAIKU}`] }],
     ['unpriced fallback', { allowedModels: null, fallbackEnabled: true, fallbackModels: ['openai:custom-deployment'] }],
-    ['fallback models while fallback is off', { allowedModels: null, fallbackEnabled: false, fallbackModels: [`anthropic:${HAIKU}`] }],
+    ['fallback models while fallback is off', { allowedModels: null, fallbackEnabled: false, fallbackModels: [`openai:${HAIKU}`] }],
     ['unknown provider', { allowedModels: ['evil:model'], fallbackEnabled: false }],
+    ['non-OpenAI allowed model', { allowedModels: ['anthropic:claude-sonnet-5-5'], fallbackEnabled: false }],
+    ['non-OpenAI fallback model', { allowedModels: null, fallbackEnabled: true, fallbackModels: ['gemini:gemini-3.5-flash-lite'] }],
     ['unbounded ceiling', { allowedModels: null, fallbackEnabled: false, maxCostPerRequestMicrousd: -5 }],
   ])('rejects %s and stores nothing', async (_name, body) => {
     const admin = await signIn('admin')

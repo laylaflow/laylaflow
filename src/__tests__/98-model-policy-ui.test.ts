@@ -3,9 +3,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describePolicy, extraEntries, formFromPolicy, payloadFromForm, type PolicyForm } from '@/lib/model-policy-form'
 import { AiModelPolicyInputSchema, normalizeAiModelPolicy } from '@/services/ai-model-policy'
+import { ROUTING_PROVIDERS } from '@/services/ai-routing'
 import { listPricedChatModels } from '@/services/ai-pricing'
 
-const catalog = listPricedChatModels()
+const catalog = listPricedChatModels().filter(m => ROUTING_PROVIDERS.has(m.provider))
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), 'utf8')
 const [a, b] = catalog.map(m => `${m.provider}:${m.model}`)
 const form = (over: Partial<PolicyForm> = {}): PolicyForm => ({ restrict: false, allowed: [], extraAllowed: '', fallbackEnabled: false, fallback: [], ceilingUsd: '', ...over })
@@ -32,14 +33,14 @@ describe('model policy form helpers', () => {
     for (const bad of ['0', '-1', 'abc', '2000000', '0.0000001']) expect(payloadFromForm(form({ ceilingUsd: bad }), catalog)).toHaveProperty('error')
   })
   test('extra entries are trimmed, lowercased, de-duplicated and validated', () => {
-    expect(extraEntries(' OpenAI:My-Tune \nopenai:my-tune,local:x ')).toEqual(['openai:my-tune', 'local:x'])
+    expect(extraEntries(' OpenAI:My-Tune \nopenai:my-tune,openai:x ')).toEqual(['openai:my-tune', 'openai:x'])
     expect(payloadFromForm(form({ restrict: true, extraAllowed: 'nonsense' }), catalog)).toHaveProperty('error')
   })
   test('every payload the form accepts is accepted by the server rules, and loading then saving is stable', () => {
     const forms = [
       form(), form({ ceilingUsd: '1.5' }),
       form({ restrict: true, allowed: [a, b], fallbackEnabled: true, fallback: [b], ceilingUsd: '0.01' }),
-      form({ restrict: true, allowed: [a], extraAllowed: 'local:dev-model' }),
+      form({ restrict: true, allowed: [a], extraAllowed: 'openai:dev-model' }),
     ]
     for (const f of forms) {
       const sent = payload(f)

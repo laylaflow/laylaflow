@@ -26,7 +26,7 @@ export interface AiModelPolicy {
 }
 
 export type RouteRole = 'primary' | 'fallback'
-export type RouteRejectionReason = 'not_allowed' | 'unpriced' | 'over_cost_ceiling' | 'no_credential' | 'invalid_model'
+export type RouteRejectionReason = 'not_allowed' | 'unpriced' | 'over_cost_ceiling' | 'no_credential' | 'invalid_model' | 'provider_not_permitted'
 
 export interface RouteCandidate {
   provider: string
@@ -51,6 +51,13 @@ export interface RoutePlan {
 export const MAX_ROUTE_ATTEMPTS = 3
 
 const KNOWN_PROVIDERS = new Set(['openai', 'anthropic', 'gemini', 'local'])
+
+/**
+ * Governed routing may only ever pick OpenAI models. Other providers stay known
+ * (so they parse and are reported as "not permitted" rather than "invalid"), but
+ * they can never become a primary or a fallback candidate, whatever a policy says.
+ */
+export const ROUTING_PROVIDERS: ReadonlySet<string> = new Set(['openai'])
 
 export function aiModelKey(provider: string, model: string): string {
   const p = provider.trim().toLowerCase()
@@ -90,6 +97,7 @@ export function planModelRoute(input: {
     const normalized = normalizeAiModelId(providerKey, model)
     const reject = (reason: RouteRejectionReason) => { rejected.push({ provider: providerKey, model: normalized, role, reason }); return null }
     if (!KNOWN_PROVIDERS.has(providerKey) || !normalized) return reject('invalid_model')
+    if (!ROUTING_PROVIDERS.has(providerKey)) return reject('provider_not_permitted')
     if (allowed && !allowed.has(`${providerKey}:${normalized}`)) return reject('not_allowed')
     const cost = estimateRequestCost(providerKey, normalized, inputTokens, outputTokens)
     // A fallback must always be priced: switching to a model whose spend cannot
@@ -127,6 +135,7 @@ export function describeRouteRefusal(plan: RoutePlan): { code: string; message: 
     case 'unpriced': return { code: 'AI_MODEL_UNPRICED', message: 'This model has no known price, so it cannot be used while a per-request cost ceiling is set.' }
     case 'over_cost_ceiling': return { code: 'AI_MODEL_OVER_COST_CEILING', message: 'This request\'s estimated cost exceeds your organization\'s per-request ceiling. Use a cheaper model or a smaller request.' }
     case 'no_credential': return { code: 'AI_MODEL_NO_CREDENTIAL', message: 'No credential is available for this model\'s provider.' }
+    case 'provider_not_permitted': return { code: 'AI_MODEL_PROVIDER_NOT_PERMITTED', message: 'Model routing only supports OpenAI models. Choose an OpenAI model.' }
     default: return { code: 'AI_MODEL_INVALID', message: 'The requested model is not valid.' }
   }
 }

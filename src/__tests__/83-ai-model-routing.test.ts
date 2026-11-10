@@ -11,20 +11,21 @@ const policy = (overrides: Partial<AiModelPolicy> = {}): AiModelPolicy => ({
 })
 const plan = (input: { provider?: string; model?: string; policy: AiModelPolicy | null; creds?: string[]; inputTokens?: number; outputTokens?: number }) =>
   planModelRoute({
-    primary: { provider: input.provider ?? 'anthropic', model: input.model ?? 'claude-sonnet-5-5' },
+    primary: { provider: input.provider ?? 'openai', model: input.model ?? 'gpt-6.1-sol' },
     estimatedInputTokens: input.inputTokens ?? 1000,
     maxOutputTokens: input.outputTokens ?? 1000,
     policy: input.policy,
-    hasCredential: (provider) => (input.creds ?? ['anthropic', 'openai']).includes(provider),
+    hasCredential: (provider) => (input.creds ?? ['openai', 'openai']).includes(provider),
   })
+const parse = (input: unknown) => normalizeAiModelPolicy(AiModelPolicyInputSchema.parse(input))
 const keys = (p: RoutePlan) => p.candidates.map(c => `${c.provider}:${c.model}:${c.role}`)
 
 describe('planModelRoute', () => {
   test('with no policy the requested model is used as-is, even an unpriced one, and never falls back', () => {
-    expect(keys(plan({ policy: null }))).toEqual(['anthropic:claude-sonnet-5-5:primary'])
-    const local = plan({ provider: 'local', model: 'llama3.1', policy: null, creds: ['local'] })
-    expect(keys(local)).toEqual(['local:llama3.1:primary'])
-    expect(local.candidates[0].estimatedCostMicrousd).toBeNull()
+    expect(keys(plan({ policy: null }))).toEqual(['openai:gpt-6.1-sol:primary'])
+    const custom = plan({ model: 'custom-deployment', policy: null })
+    expect(keys(custom)).toEqual(['openai:custom-deployment:primary'])
+    expect(custom.candidates[0].estimatedCostMicrousd).toBeNull()
   })
 
   test('a model outside the allowlist is refused, never silently rerouted', () => {
@@ -39,44 +40,46 @@ describe('planModelRoute', () => {
   })
 
   test('legacy model ids are normalized before the allowlist check', () => {
-    const result = plan({ model: 'claude-sonnet-4-20250514', policy: policy({ allowedModels: ['anthropic:claude-sonnet-5-5'] }) })
-    expect(keys(result)).toEqual(['anthropic:claude-sonnet-5-5:primary'])
+    const result = plan({ model: 'gpt-4-turbo', policy: policy({ allowedModels: ['openai:gpt-4o'] }) })
+    expect(keys(result)).toEqual(['openai:gpt-4o:primary'])
   })
 
   test('fallback only happens when enabled, and only to listed models in order', () => {
-    const base = { fallbackModels: ['anthropic:claude-haiku-5-5', 'anthropic:claude-opus-5-5'] }
-    expect(keys(plan({ policy: policy({ ...base, fallbackEnabled: false }) }))).toEqual(['anthropic:claude-sonnet-5-5:primary'])
+    const base = { fallbackModels: ['openai:gpt-6-luna', 'openai:gpt-6-astra'] }
+    expect(keys(plan({ policy: policy({ ...base, fallbackEnabled: false }) }))).toEqual(['openai:gpt-6.1-sol:primary'])
     expect(keys(plan({ policy: policy({ ...base, fallbackEnabled: true }) }))).toEqual([
-      'anthropic:claude-sonnet-5-5:primary', 'anthropic:claude-haiku-5-5:fallback', 'anthropic:claude-opus-5-5:fallback',
+      'openai:gpt-6.1-sol:primary', 'openai:gpt-6-luna:fallback', 'openai:gpt-6-astra:fallback',
     ])
   })
 
   test('the primary is never repeated as its own fallback and attempts are capped', () => {
     const many = plan({ policy: policy({
       fallbackEnabled: true,
-      fallbackModels: ['anthropic:claude-sonnet-5-5', 'anthropic:claude-haiku-5-5', 'anthropic:claude-opus-5-5', 'openai:gpt-4o-mini', 'openai:gpt-6-luna'],
+      fallbackModels: ['openai:gpt-6.1-sol', 'openai:gpt-6-luna', 'openai:gpt-6-astra', 'openai:gpt-4o-mini', 'openai:gpt-6-luna'],
     }) })
     expect(many.candidates.length).toBe(MAX_ROUTE_ATTEMPTS)
-    expect(keys(many)[0]).toBe('anthropic:claude-sonnet-5-5:primary')
+    expect(keys(many)[0]).toBe('openai:gpt-6.1-sol:primary')
     expect(new Set(keys(many)).size).toBe(many.candidates.length)
   })
 
   test('a fallback must be priced: an unknown model is never a fallback target', () => {
     const result = plan({ policy: policy({ fallbackEnabled: true, fallbackModels: ['openai:custom-deployment'] }) })
-    expect(keys(result)).toEqual(['anthropic:claude-sonnet-5-5:primary'])
+    expect(keys(result)).toEqual(['openai:gpt-6.1-sol:primary'])
     expect(result.rejected).toContainEqual({ provider: 'openai', model: 'custom-deployment', role: 'fallback', reason: 'unpriced' })
   })
 
   test('a fallback outside the allowlist is dropped even if the stored policy lists it', () => {
-    const result = plan({ policy: policy({ allowedModels: ['anthropic:claude-sonnet-5-5'], fallbackEnabled: true, fallbackModels: ['anthropic:claude-haiku-5-5'] }) })
-    expect(keys(result)).toEqual(['anthropic:claude-sonnet-5-5:primary'])
+    const result = plan({ policy: policy({ allowedModels: ['openai:gpt-6.1-sol'], fallbackEnabled: true, fallbackModels: ['openai:gpt-6-luna'] }) })
+    expect(keys(result)).toEqual(['openai:gpt-6.1-sol:primary'])
     expect(result.rejected[0].reason).toBe('not_allowed')
   })
 
   test('a fallback on a provider without a credential is dropped (the key is never sent elsewhere)', () => {
-    const result = plan({ creds: ['anthropic'], policy: policy({ fallbackEnabled: true, fallbackModels: ['openai:gpt-4o-mini'] }) })
-    expect(keys(result)).toEqual(['anthropic:claude-sonnet-5-5:primary'])
-    expect(result.rejected[0]).toMatchObject({ provider: 'openai', reason: 'no_credential' })
+    const result = plan({ creds: ['openai'], policy: policy({ fallbackEnabled: true, fallbackModels: ['openai:gpt-4o-mini'] }) })
+    expect(keys(result)).toEqual(['openai:gpt-6.1-sol:primary', 'openai:gpt-4o-mini:fallback'])
+    const none = plan({ creds: [], policy: policy({ fallbackEnabled: true, fallbackModels: ['openai:gpt-4o-mini'] }) })
+    expect(none.candidates).toEqual([])
+    expect(none.rejected[0]).toMatchObject({ provider: 'openai', reason: 'no_credential' })
   })
 
   test('a per-request cost ceiling refuses an over-ceiling primary and drops over-ceiling fallbacks', () => {
@@ -86,14 +89,14 @@ describe('planModelRoute', () => {
 
     const fb = plan({
       inputTokens: 1000, outputTokens: 1000,
-      policy: policy({ maxCostPerRequestMicrousd: 15_000, fallbackEnabled: true, fallbackModels: ['anthropic:claude-opus-5-5', 'anthropic:claude-haiku-5-5'] }),
+      policy: policy({ maxCostPerRequestMicrousd: 15_000, fallbackEnabled: true, fallbackModels: ['openai:gpt-6-astra', 'openai:gpt-6-luna'] }),
     })
-    expect(keys(fb)).toEqual(['anthropic:claude-sonnet-5-5:primary', 'anthropic:claude-haiku-5-5:fallback'])
-    expect(fb.rejected).toContainEqual({ provider: 'anthropic', model: 'claude-opus-5-5', role: 'fallback', reason: 'over_cost_ceiling' })
+    expect(keys(fb)).toEqual(['openai:gpt-6.1-sol:primary', 'openai:gpt-6-luna:fallback'])
+    expect(fb.rejected).toContainEqual({ provider: 'openai', model: 'gpt-6-astra', role: 'fallback', reason: 'over_cost_ceiling' })
   })
 
   test('with a cost ceiling an unpriced primary is refused because its spend cannot be bounded', () => {
-    const result = plan({ provider: 'local', model: 'llama3.1', creds: ['local'], policy: policy({ maxCostPerRequestMicrousd: 1_000_000 }) })
+    const result = plan({ model: 'custom-deployment', policy: policy({ maxCostPerRequestMicrousd: 1_000_000 }) })
     expect(result.candidates).toEqual([])
     expect(describeRouteRefusal(result).code).toBe('AI_MODEL_UNPRICED')
   })
@@ -102,6 +105,28 @@ describe('planModelRoute', () => {
     const result = plan({ provider: 'evil', model: 'x', creds: ['evil'], policy: policy() })
     expect(result.candidates).toEqual([])
     expect(describeRouteRefusal(result).code).toBe('AI_MODEL_INVALID')
+  })
+
+  test('only OpenAI models can ever be routed: other providers are refused as primary and dropped as fallback', () => {
+    for (const [provider, model] of [['anthropic', 'claude-sonnet-5-5'], ['gemini', 'gemini-3.5-flash-lite'], ['local', 'llama3.1']]) {
+      const primary = plan({ provider, model, creds: [provider, 'openai'], policy: policy() })
+      expect(primary.candidates).toEqual([])
+      expect(primary.rejected[0]).toMatchObject({ provider, role: 'primary', reason: 'provider_not_permitted' })
+      expect(describeRouteRefusal(primary).code).toBe('AI_MODEL_PROVIDER_NOT_PERMITTED')
+      // Even with no policy at all the primary check does not apply (no routing), but a policy may never list them as fallback.
+      const fb = plan({ creds: [provider, 'openai'], policy: policy({ fallbackEnabled: true, fallbackModels: [`${provider}:${model}`, 'openai:gpt-6-luna'] }) })
+      expect(keys(fb)).toEqual(['openai:gpt-6.1-sol:primary', 'openai:gpt-6-luna:fallback'])
+      expect(fb.rejected).toContainEqual(expect.objectContaining({ provider, role: 'fallback', reason: 'provider_not_permitted' }))
+    }
+  })
+
+  test('a policy cannot be saved with a non-OpenAI model', () => {
+    for (const entry of ['anthropic:claude-sonnet-5-5', 'gemini:gemini-3.5-flash-lite', 'local:llama3.1']) {
+      const allowed = parse({ allowedModels: [entry], fallbackEnabled: false, fallbackModels: [] })
+      expect('error' in allowed && allowed.error).toMatch(/only supports OpenAI/)
+      const fallback = parse({ allowedModels: null, fallbackEnabled: true, fallbackModels: [entry] })
+      expect('error' in fallback && fallback.error).toMatch(/only supports OpenAI/)
+    }
   })
 
   test('a missing primary credential is reported as such', () => {
@@ -137,7 +162,7 @@ describe('fallback eligibility', () => {
 })
 
 describe('runWithModelRoute', () => {
-  const threeModels = () => plan({ policy: policy({ fallbackEnabled: true, fallbackModels: ['anthropic:claude-haiku-5-5', 'anthropic:claude-opus-5-5'] }) })
+  const threeModels = () => plan({ policy: policy({ fallbackEnabled: true, fallbackModels: ['openai:gpt-6-luna', 'openai:gpt-6-astra'] }) })
 
   function harness(opts: { fail?: Record<number, unknown>; refuseBudgetAt?: number; finalizeThrows?: boolean } = {}) {
     const log: string[] = []
@@ -156,7 +181,7 @@ describe('runWithModelRoute', () => {
     const h = harness({ fail: { 0: new LlmProviderError('x', 503), 1: new LlmProviderError('x', 429) } })
     const result = await h.run()
     expect(h.log).toEqual(['reserve0', 'attempt0', 'finalize0', 'reserve1', 'attempt1', 'finalize1', 'reserve2', 'attempt2'])
-    expect(result.result).toBe('ok:claude-opus-5-5')
+    expect(result.result).toBe('ok:gpt-6-astra')
     expect(result.usedIndex).toBe(2)
     expect(result.attempts.map(a => a.outcome)).toEqual(['failed', 'failed', 'succeeded'])
     expect(result.attempts.map(a => a.code)).toEqual(['PROVIDER_UNAVAILABLE', 'PROVIDER_RATE_LIMITED', undefined])
@@ -232,23 +257,22 @@ describe('runWithModelRoute', () => {
 })
 
 describe('policy validation (what an admin may save)', () => {
-  const parse = (input: unknown) => normalizeAiModelPolicy(AiModelPolicyInputSchema.parse(input))
 
   test('accepts a coherent policy and normalizes legacy ids and duplicates', () => {
     const result = parse({
-      allowedModels: ['anthropic:claude-sonnet-4-20250514', 'anthropic:claude-haiku-5-5'], fallbackEnabled: true,
-      fallbackModels: ['anthropic:claude-haiku-5-5', 'anthropic:claude-haiku-5-5'], maxCostPerRequestMicrousd: 50_000,
+      allowedModels: ['openai:gpt-4-turbo', 'openai:gpt-6-luna'], fallbackEnabled: true,
+      fallbackModels: ['openai:gpt-6-luna', 'openai:gpt-6-luna'], maxCostPerRequestMicrousd: 50_000,
     })
     expect(result).toEqual({ policy: {
-      allowedModels: ['anthropic:claude-sonnet-5-5', 'anthropic:claude-haiku-5-5'], fallbackEnabled: true,
-      fallbackModels: ['anthropic:claude-haiku-5-5'], maxCostPerRequestMicrousd: 50_000,
+      allowedModels: ['openai:gpt-4o', 'openai:gpt-6-luna'], fallbackEnabled: true,
+      fallbackModels: ['openai:gpt-6-luna'], maxCostPerRequestMicrousd: 50_000,
     } })
   })
 
   test.each([
-    ['fallback models without enabling fallback', { allowedModels: null, fallbackEnabled: false, fallbackModels: ['anthropic:claude-haiku-5-5'] }, /not enabled/],
+    ['fallback models without enabling fallback', { allowedModels: null, fallbackEnabled: false, fallbackModels: ['openai:gpt-6-luna'] }, /not enabled/],
     ['fallback enabled with nothing to fall back to', { allowedModels: null, fallbackEnabled: true, fallbackModels: [] }, /at least one fallback/],
-    ['fallback outside the allowlist', { allowedModels: ['anthropic:claude-sonnet-5-5'], fallbackEnabled: true, fallbackModels: ['anthropic:claude-haiku-5-5'] }, /must also be in the allowed list/],
+    ['fallback outside the allowlist', { allowedModels: ['openai:gpt-6.1-sol'], fallbackEnabled: true, fallbackModels: ['openai:gpt-6-luna'] }, /must also be in the allowed list/],
     ['unpriced fallback', { allowedModels: null, fallbackEnabled: true, fallbackModels: ['openai:custom-deployment'] }, /no known price/],
     ['unknown provider', { allowedModels: ['evil:model'], fallbackEnabled: false, fallbackModels: [] }, /provider:model/],
     ['malformed entry', { allowedModels: ['just-a-name'], fallbackEnabled: false, fallbackModels: [] }, /provider:model/],

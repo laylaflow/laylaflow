@@ -792,3 +792,9 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - This closes a test-quality gap: two nested parents completing eventually did not prove the depth-isolated lanes actually made progress concurrently.
 - **Changed files:** `scripts/e2e-smoke.mjs`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`, `docs/IMPLEMENTATION_STATUS.md`.
 - **Verification:** implementation committed; runtime not executed. No CI, hosted Supabase, remote migration, or deployment was used.
+
+### Model routing is OpenAI only (2026-11-10)
+- **Decision:** governed model routing (primary and fallbacks) may only pick OpenAI models. This is enforced in code (`ROUTING_PROVIDERS` in `src/services/ai-routing.ts`), not by convention: Anthropic, Gemini and local candidates are rejected as `provider_not_permitted` whatever a stored policy says, so a policy can never route to another provider.
+- **Policy save:** `normalizeAiModelPolicy` refuses non-OpenAI entries; the policy catalog API and form only offer OpenAI models.
+- **Effect to know:** in an organization that has a model policy, an agent run asking for an Anthropic or local model is refused (`AI_MODEL_PROVIDER_NOT_PERMITTED`). Organizations without a policy are unchanged.
+- **Tests:** 83, 84 and 98 moved to OpenAI fixtures; new tests prove non-OpenAI primaries are refused, non-OpenAI fallbacks dropped and never called, and policies with such entries cannot be saved. Full suite 1192 pass, tsc 0 errors.

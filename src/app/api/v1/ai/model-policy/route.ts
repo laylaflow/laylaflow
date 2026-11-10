@@ -5,6 +5,7 @@ import {
   AiModelPolicyInputSchema, AiModelPolicyUnavailableError, deleteAiModelPolicy, loadAiModelPolicy,
   normalizeAiModelPolicy, saveAiModelPolicy,
 } from '@/services/ai-model-policy'
+import { ROUTING_PROVIDERS } from '@/services/ai-routing'
 import { AI_PRICING_CATALOG_VERSION, listPricedChatModels } from '@/services/ai-pricing'
 
 // Organization AI model policy: which models may run, which may be used as an
@@ -17,7 +18,7 @@ export const { GET, PUT, DELETE } = createHandlers({
       const policy = await loadAiModelPolicy(ctx.orgId)
       return ok({
         policy,
-        catalog: { version: AI_PRICING_CATALOG_VERSION, models: listPricedChatModels() },
+        catalog: { version: AI_PRICING_CATALOG_VERSION, models: listPricedChatModels().filter(model => ROUTING_PROVIDERS.has(model.provider)) },
       })
     } catch (error) {
       if (error instanceof AiModelPolicyUnavailableError) return serviceUnavailable('AI model policy is temporarily unavailable')
