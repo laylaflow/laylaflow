@@ -5,7 +5,7 @@ import logger from '@/lib/logger'
 import { sanitizeErrorMessage } from '@/lib/redaction'
 import { createAgentRun } from '@/services/agent-service'
 import { AgentToolBrokerError, buildAgentActionProposalTools, buildReadOnlyAgentTools } from '@/services/agent-tool-broker'
-import { AgentMcpToolsError, buildMcpReadOnlyAgentTools, AGENT_MCP_MAX_SERVERS } from '@/services/agent-mcp-tools'
+import { AgentMcpToolsError, buildMcpReadOnlyAgentTools, AGENT_MCP_MAX_SERVERS, isLendableMcpReadTool } from '@/services/agent-mcp-tools'
 import type { LLMConfig } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
@@ -104,6 +104,8 @@ const handlers = createHandlers({
 
     let serverTools: import('@/services/ai-orchestrator').ToolDef[] = []
     let brokerReadTools: import('@/services/ai-orchestrator').ToolDef[] = []
+    // Read-only MCP tools a sub-agent may be lent. Propose-only MCP tools are never in here.
+    let mcpReadTools: import('@/services/ai-orchestrator').ToolDef[] = []
     const runId = crypto.randomUUID()
     if (projectId !== undefined || credentialIds !== undefined) {
       // Agent tools read live data (inboxes, CRMs, repositories) using the project's
@@ -152,6 +154,7 @@ const handlers = createHandlers({
       try {
         const mcpTools = await buildMcpReadOnlyAgentTools({ orgId: ctx.orgId, userId: ctx.userId, runId, serverIds: mcpServerIds as string[], signal: req.signal })
         serverTools = [...serverTools, ...mcpTools]
+        mcpReadTools = mcpTools.filter(isLendableMcpReadTool)
       } catch (error) {
         if (error instanceof AgentMcpToolsError) {
           if (error.code === 'INVALID_SCOPE') return forbidden(error.message)
@@ -163,8 +166,9 @@ const handlers = createHandlers({
       }
     }
 
-    if (body.delegation === true && brokerReadTools.length === 0) {
-      return badRequest('delegation needs projectId and credentialIds that expose read tools to lend to sub-agents')
+    const lendableReadTools = [...brokerReadTools, ...mcpReadTools]
+    if (body.delegation === true && lendableReadTools.length === 0) {
+      return badRequest('delegation needs read tools to lend to sub-agents: projectId and credentialIds that expose read tools, or mcpServerIds with read-only tools enabled')
     }
 
     // Opt-in memory: retrieved for this caller only, merged into the user-turn context
@@ -231,7 +235,7 @@ const handlers = createHandlers({
     // Delegation: children use the model the policy approved for the parent and
     // may only be lent this run's read tools.
     if (body.delegation === true) {
-      const delegationTool = buildRunDelegationTool({ orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: brokerReadTools, signal: req.signal })
+      const delegationTool = buildRunDelegationTool({ orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: lendableReadTools, signal: req.signal })
       if (delegationTool) serverTools = [...serverTools, delegationTool]
     }
 

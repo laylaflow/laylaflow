@@ -55,8 +55,9 @@ export async function prepareRunMemory(input: {
 }
 
 /**
- * Delegation for a run. Only the read tools built for this run are lendable:
- * approval-proposal tools and MCP tools are never passed down, and the child
+ * Delegation for a run. Only read tools built for this run are lendable (project
+ * credential reads and admin-classified read-only MCP tools): approval-proposal
+ * tools, MCP propose-only tools and memory tools are never passed down, and the child
  * always uses the model the policy already approved for the parent. Each child
  * reserves its own budget before running and is always settled.
  */
