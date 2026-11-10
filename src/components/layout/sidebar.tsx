@@ -5,7 +5,7 @@ import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
   LayoutDashboard, Workflow, Building2, PlayCircle, Puzzle, KeyRound, BookOpen, 
-  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge, Plug, Brain, Route
+  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Separator } from '@/components/ui/separator'
@@ -37,6 +37,7 @@ const MAIN_NAV: NavItem[] = [
   { page: 'ai-governance', label: 'AI Governance', icon: Gauge },
   { page: 'agent-memory', label: 'Agent Memory', icon: Brain },
   { page: 'ai-model-policy', label: 'Model Policy', icon: Route },
+  { page: 'agent-tool-policy', label: 'Agent Tool Policy', icon: ShieldHalf },
 ]
 
 const PROJECT_NAV: NavItem[] = [
@@ -73,7 +74,7 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
   const pendingMcp = usePendingMcpRequests(item.page === 'mcp-servers' && isReviewer, currentPage)
   const pendingMemory = usePendingMemorySuggestions(item.page === 'agent-memory' && Boolean(user), currentPage)
   const pendingRuns = usePendingMcpRuns(item.page === 'approval-inbox' && isReviewer, currentPage)
-  if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'mcp-servers' || item.page === 'ai-governance' || item.page === 'ai-model-policy') && user?.role !== 'owner' && user?.role !== 'admin') return null
+  if ((item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'mcp-servers' || item.page === 'ai-governance' || item.page === 'agent-tool-policy' || item.page === 'ai-model-policy') && user?.role !== 'owner' && user?.role !== 'admin') return null
   const dynamicBadge = item.page === 'execution-history' ? (stats.totalExecutions || undefined) : item.page === 'integrations' ? (integrations.length || undefined) : item.badge
   const pendingLabel = item.page === 'mcp-servers' ? pendingBadgeLabel(pendingMcp.count) : item.page === 'approval-inbox' ? pendingBadgeLabel(pendingRuns.count) : item.page === 'agent-memory' ? pendingBadgeLabel(pendingMemory) : undefined
   const isActive = currentPage === item.page

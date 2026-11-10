@@ -17,6 +17,7 @@ export type AppPage =
   | 'ai-governance'
   | 'agent-memory'
   | 'ai-model-policy'
+  | 'agent-tool-policy'
   | 'integrations'
   | 'credentials'
   | 'knowledge-base'
