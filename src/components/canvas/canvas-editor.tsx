@@ -38,6 +38,8 @@ import { CoEditingOverlay } from './co-editing-overlay'
 import { TypedEdgesOverlay } from './typed-edges-overlay'
 import { ReviewOverlay } from './review-overlay'
 import { ReviewToolbar } from './review-toolbar'
+import { InlineNodeEditor } from './inline-node-editor'
+import { useInlineExpansionStore } from '@/lib/inline-expansion-store'
 import { NODE_CATEGORIES } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -673,6 +675,20 @@ function CanvasArea() {
     [setSelectedNode]
   )
 
+  // Double-click a node to expand its configuration inline on the canvas —
+  // the Zapier killer (Commit 14). Strictly additive: the existing right
+  // sidebar still works unchanged; this adds an alternative in-context
+  // path. The inline editor itself reads from a dedicated store and
+  // mounts the existing PropertyPanel, so there is zero UI duplication.
+  const expandInline = useInlineExpansionStore(s => s.expand)
+  const onNodeDoubleClick = useCallback(
+    (_: React.MouseEvent, node: Node) => {
+      setSelectedNode(node.id)
+      expandInline(node.id)
+    },
+    [setSelectedNode, expandInline]
+  )
+
   const onPaneClick = useCallback(() => {
     setSelectedNode(null)
   }, [setSelectedNode])
@@ -891,6 +907,7 @@ function CanvasArea() {
       <TypedEdgesOverlay />
       <ReviewToolbar />
       <ReviewOverlay />
+      <InlineNodeEditor />
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -902,6 +919,7 @@ function CanvasArea() {
         selectionKeyCode="Shift"
         panOnDrag={[1, 2]}
         onNodeClick={onNodeClick}
+        onNodeDoubleClick={onNodeDoubleClick}
         onPaneClick={onPaneClick}
         onSelectionChange={onSelectionChange}
         onNodesDelete={onNodesDelete}
