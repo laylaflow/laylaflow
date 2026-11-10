@@ -10,6 +10,7 @@ import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import { cellAfterKey, cellFromPoint, deskAtCell, isDeskMoveKey, parseTrackSizes, type OfficeCell } from '@/lib/virtual-office'
 import { OfficeDeskHealth } from './office-desk-health'
 import { OfficeDeskActivity } from './office-desk-activity'
+import { OfficeMiniMap } from './office-minimap'
 
 type Desk = {
   id: string; memberId: string; userId: string; memberName: string; role: string
@@ -214,6 +215,7 @@ export default function VirtualOfficePage() {
             {Object.values(cursors).map(cursor => <div key={cursor.userId} className="pointer-events-none absolute z-20 text-[10px] text-cyan-200 drop-shadow"
               style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}><Circle className="mr-1 inline h-2 w-2 fill-cyan-400" />{cursor.displayName}</div>)}
           </div>}
+        <OfficeMiniMap desks={desks} />
       </main>
     </div>
   )
