@@ -30,21 +30,30 @@ import { useReactFlow } from '@xyflow/react'
 import { useAppStore } from '@/lib/store'
 import { useInlineExpansionStore } from '@/lib/inline-expansion-store'
 import { suggestNextNodes, type NextNodeSuggestion } from '@/lib/next-node-rules'
+import { requestAiNextNodeSuggestions } from '@/lib/ai-next-node'
 import { resolveCanvasDropConfig } from '@/lib/canvas-graph'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import type { WorkflowNode } from '@/lib/types'
-import { Sparkles, Plus } from 'lucide-react'
+import { Sparkles, Plus, Brain, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 export function NextNodeSuggestions() {
   const selectedNodeId = useAppStore(s => s.selectedNodeId)
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
+  const selectedProjectId = useAppStore(s => s.selectedProjectId)
+  const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const addNode = useAppStore(s => s.addNode)
   const addEdge = useAppStore(s => s.addEdge)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
   const expandedNodeId = useInlineExpansionStore(s => s.expandedNodeId)
   const { flowToScreenPosition, getNodes } = useReactFlow()
   const [, setTick] = useState(0)
+  // AI-driven suggestions: separate from the static ones. When the
+  // user clicks "Ask AI for more", we fetch context-aware suggestions
+  // and render them below the static ones. Strictly additive — the
+  // static suggestions remain the default; the AI is opt-in.
+  const [aiSuggestions, setAiSuggestions] = useState<NextNodeSuggestion[]>([])
+  const [askingAi, setAskingAi] = useState(false)
 
   // Re-render on pan/zoom via the same MutationObserver trick used by the
   // other overlays so the popover stays anchored to the node.
@@ -66,6 +75,48 @@ export function NextNodeSuggestions() {
     if (!node) return { selectedNode: null, suggestions: [] as NextNodeSuggestion[] }
     return { selectedNode: node, suggestions: suggestNextNodes(node) }
   }, [selectedNodeId, workflowDefinition.nodes])
+
+  // Clear AI suggestions when the selected node changes (so stale
+  // suggestions from a previous node don't leak across selections).
+  useEffect(() => {
+    setAiSuggestions([])
+    setAskingAi(false)
+  }, [selectedNodeId])
+
+  const handleAskAi = async () => {
+    if (!selectedNode || !selectedProjectId || !selectedWorkflowId) {
+      toast.error('Select a project and workflow first', {
+        description: 'AI next-node suggestions need the current project + workflow context.',
+      })
+      return
+    }
+    setAskingAi(true)
+    setAiSuggestions([])
+    try {
+      const ai = await requestAiNextNodeSuggestions(
+        selectedNode,
+        workflowDefinition,
+        selectedProjectId,
+        selectedWorkflowId,
+      )
+      if (!ai || ai.length === 0) {
+        toast.error('AI had no suggestions', {
+          description: 'The static suggestions above are still available.',
+        })
+        return
+      }
+      setAiSuggestions(ai)
+      toast.success(`AI suggested ${ai.length} more node${ai.length === 1 ? '' : 's'}`, {
+        description: 'Context-aware picks based on the workflow so far.',
+      })
+    } catch {
+      toast.error('AI request failed', {
+        description: 'Check that AI workflow generation is configured and try again.',
+      })
+    } finally {
+      setAskingAi(false)
+    }
+  }
 
   // Hide when:
   //  - No selected node, or no suggestions, or
@@ -158,6 +209,58 @@ export function NextNodeSuggestions() {
           </button>
         )
       })}
+
+      {/* AI suggestions — shown below the static ones after the user
+          clicks "Ask AI for more". Strictly additive; the static
+          suggestions above are the default. */}
+      {aiSuggestions.length > 0 && (
+        <>
+          <div className="mt-1 pt-1 border-t border-violet-100 flex items-center gap-1 px-1">
+            <Brain className="h-3 w-3 text-violet-500" />
+            <span className="text-[10px] font-semibold text-violet-700">AI suggestions</span>
+          </div>
+          {aiSuggestions.map((suggestion, idx) => {
+            const config = getNodeTypeConfig(suggestion.type)
+            if (!config) return null
+            return (
+              <button
+                key={`ai-${suggestion.type}-${idx}`}
+                type="button"
+                onClick={() => handleAccept(suggestion)}
+                className="group flex items-start gap-2 rounded-md p-1.5 text-left hover:bg-violet-50 transition-colors"
+                title={`AI suggested: add a ${config.label} node — ${suggestion.reason}`}
+              >
+                <div
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md"
+                  style={{ backgroundColor: `${config.color}15` }}
+                >
+                  <Brain className="h-3 w-3" style={{ color: config.color }} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[11px] font-medium text-slate-800 truncate">{config.label}</div>
+                  <div className="text-[10px] text-slate-500 truncate">{suggestion.reason}</div>
+                </div>
+              </button>
+            )
+          })}
+        </>
+      )}
+
+      {/* "Ask AI for more" button — fires the AI fallback. Strictly
+          additive; the user always sees the static suggestions first
+          and only opts in to the AI call if they want more. */}
+      {aiSuggestions.length === 0 && (
+        <button
+          type="button"
+          onClick={() => void handleAskAi()}
+          disabled={askingAi || !selectedProjectId || !selectedWorkflowId}
+          title={(!selectedProjectId || !selectedWorkflowId) ? 'Select a project and workflow first' : 'Ask the AI for context-aware next-node suggestions'}
+          className="mt-1 pt-1 border-t border-slate-100 flex items-center justify-center gap-1 py-1 text-[10px] text-violet-700 hover:bg-violet-50 rounded-md disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        >
+          {askingAi ? <Loader2 className="h-3 w-3 animate-spin" /> : <Brain className="h-3 w-3" />}
+          {askingAi ? 'Asking AI…' : 'Ask AI for more'}
+        </button>
+      )}
     </div>
   )
 }
