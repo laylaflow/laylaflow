@@ -2,6 +2,7 @@ import { requireValidEnv } from '@/lib/env'
 import { startExecutionWorker, stopExecutionWorker } from '@/services/execution-worker'
 import { startStuckExecutionCleanup, stopStuckExecutionCleanup } from '@/services/stuck-execution-cleanup'
 import { startAgentMemorySweep, stopAgentMemorySweep } from '@/services/agent-memory-sweep'
+import { startAgentRunSweep, stopAgentRunSweep } from '@/services/agent-run-sweep'
 import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review-digest'
 import { closeQueueManager } from '@/services/queue-manager'
 import logger from '@/lib/logger'
@@ -10,6 +11,7 @@ requireValidEnv()
 await startExecutionWorker()
 startStuckExecutionCleanup()
 startAgentMemorySweep()
+startAgentRunSweep()
 startReviewDigestSweep()
 
 let shutdownPromise: Promise<void> | null = null
@@ -20,6 +22,7 @@ const shutdown = (): Promise<void> => {
       stopExecutionWorker()
       stopStuckExecutionCleanup()
       stopAgentMemorySweep()
+      stopAgentRunSweep()
       stopReviewDigestSweep()
       try {
         await closeQueueManager()
