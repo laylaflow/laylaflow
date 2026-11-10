@@ -47,6 +47,7 @@ import { TemplatesLauncher } from './templates-launcher'
 import { CostEstimateWidget } from './cost-estimate-widget'
 import { EdgeSchemaPreviewOverlay } from './edge-schema-preview'
 import { OnboardingTourOverlay } from './onboarding-tour-overlay'
+import { DoctorLauncher } from './doctor-launcher'
 import { NODE_CATEGORIES } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -986,6 +987,7 @@ function CanvasArea() {
       <CostEstimateWidget />
       <EdgeSchemaPreviewOverlay />
       <OnboardingTourOverlay />
+      <DoctorLauncher />
       <InlineNodeEditor />
       <ReactFlow
         nodes={nodes}
