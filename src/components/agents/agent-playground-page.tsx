@@ -5,6 +5,7 @@ import { Bot, Check, CircleAlert, Clock3, History, Loader2, Play, Plug, RefreshC
 import { toast } from 'sonner'
 import { api, ApiClientError } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
+import { describeTrace } from '@/lib/agent-run-trace-view'
 import { AGENT_MCP_PICKER_MAX, countAgentReadyTools, type ToolGrant } from '@/lib/mcp-tool-rows'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,7 +16,7 @@ type CredentialOption = { id: string; project_id: string; integration_id: string
 type CredentialListResponse = { data?: CredentialOption[] }
 type AgentAction = { toolName: string; observation: string }
 type AgentRunHistoryAction = { id: string; tool_name: string; integration_id: string; operation: string; status: 'running' | 'succeeded' | 'failed'; duration_ms: number | null; error_code: string | null; created_at: string }
-type AgentRunHistory = { id: string; provider: string; model: string; status: 'running' | 'completed' | 'failed'; project_name: string | null; tool_count: number; enabled_tool_count: number; prompt_tokens: number; completion_tokens: number; total_tokens: number; error_code: string | null; started_at: string; finished_at: string | null; created_at: string; actions: AgentRunHistoryAction[] }
+type AgentRunHistory = { id: string; provider: string; model: string; status: 'running' | 'completed' | 'failed'; project_name: string | null; tool_count: number; enabled_tool_count: number; prompt_tokens: number; completion_tokens: number; total_tokens: number; error_code: string | null; trace?: unknown; started_at: string; finished_at: string | null; created_at: string; actions: AgentRunHistoryAction[] }
 type AgentProposalEvent = { id: string; event_type: 'claimed' | 'succeeded' | 'failed' | 'unknown' | 'interrupted'; payload_sha256: string | null; result_code: string | null; duration_ms: number | null; created_at: string }
 type AgentProposal = { id: string; project_id: string; run_id: string; integration_id: string; operation: string; title: string; summary: string; action_preview: unknown; payload_sha256: string; status: 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'; execution_status: 'not_started' | 'running' | 'succeeded' | 'failed' | 'unknown'; execution_result_code: string | null; execution_attempted_at: string | null; expires_at: string; created_at: string; execution_events?: AgentProposalEvent[] }
 type AgentRunResponse = {
@@ -31,6 +32,20 @@ const TOOL_ENABLED_INTEGRATIONS = new Set(['airtable', 'stripe', 'google_sheets'
 function errorMessage(error: unknown): string {
   if (error instanceof ApiClientError) return error.message
   return error instanceof Error ? error.message : 'The agent request failed.'
+}
+
+function RunTrail({ trace }: { trace: unknown }) {
+  const view = describeTrace(trace)
+  if (!view) return <p className="text-xs text-slate-500">No decision trail was recorded for this run.</p>
+  return (
+    <div className="space-y-2 rounded-md border p-3" data-testid="run-trail">
+      <div className="flex flex-wrap items-center gap-2 text-xs"><span className="font-semibold text-slate-700">Decision trail</span><Badge variant={view.stop.ok ? 'default' : 'destructive'}>{view.stop.label}</Badge></div>
+      {view.flags.length > 0 && <ul className="list-disc space-y-0.5 pl-5 text-xs text-amber-700">{view.flags.map(flag => <li key={flag}>{flag}</li>)}</ul>}
+      {view.steps.length > 0 && <ol className="list-decimal space-y-0.5 pl-5 text-xs">{view.steps.map(step => <li key={step.key} className={step.problem ? 'text-rose-600' : 'text-slate-600'}>{step.text}</li>)}</ol>}
+      {view.dropped > 0 && <p className="text-xs text-slate-500">{view.dropped} more steps were not recorded.</p>}
+      <p className="text-xs text-slate-500">Shows what the agent did, not its reasoning. Argument values, results and prompts are never stored.</p>
+    </div>
+  )
 }
 
 export default function AgentPlaygroundPage() {
@@ -342,6 +357,7 @@ export default function AgentPlaygroundPage() {
                 </summary>
                 <div className="mt-3 space-y-2 border-t pt-3">
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span className="flex items-center gap-1"><Clock3 className="size-3" />Started {new Date(run.started_at).toLocaleTimeString()}</span><span>{run.tool_count} tool calls</span><span>{run.enabled_tool_count} tools enabled</span><span>{run.prompt_tokens} prompt / {run.completion_tokens} completion tokens</span>{run.error_code && <span className="text-rose-600">{run.error_code}</span>}</div>
+                  <RunTrail trace={run.trace} />
                   {run.actions.length > 0 ? <div className="space-y-2">{run.actions.map((action) => <div key={action.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-slate-50 p-2 text-xs"><span className="font-medium text-slate-700">{action.integration_id.replaceAll('_', ' ')} · {action.operation}</span><span className="flex items-center gap-2"><Badge variant={action.status === 'succeeded' ? 'outline' : action.status === 'failed' ? 'destructive' : 'secondary'}>{action.status}</Badge>{action.duration_ms !== null && <span className="text-slate-500">{action.duration_ms} ms</span>}</span></div>)}</div> : <p className="text-xs text-slate-500">No integration tool calls recorded for this run.</p>}
                 </div>
               </details>)}
