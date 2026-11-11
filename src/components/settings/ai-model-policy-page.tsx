@@ -15,7 +15,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 const errorText = (error: unknown, fallback: string) => (error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : fallback)
-const EMPTY: PolicyForm = { restrict: false, allowed: [], extraAllowed: '', fallbackEnabled: false, fallback: [], ceilingUsd: '' }
+const EMPTY: PolicyForm = { restrict: false, allowed: [], extraAllowed: '', fallbackEnabled: false, fallback: [], ceilingUsd: '', restrictEmbeddings: false, embeddingModels: '' }
 
 export default function AiModelPolicyPage() {
   const user = useAppStore(s => s.user)
@@ -88,7 +88,7 @@ export default function AiModelPolicyPage() {
       <p className="text-sm text-muted-foreground">Current: {describePolicy(policy)}</p>
       <Alert>
         <AlertTitle>What this controls</AlertTitle>
-        <AlertDescription>With a policy, a request for a model that is not allowed, or whose worst-case cost is above the ceiling, is refused with a clear error. It is never silently switched to another model. If the policy cannot be read, requests are refused. Automatic fallback applies to agent runs only, and only after a temporary provider error, never after a tool has run. Workflow AI nodes, RAG, workflow generate/explain, execution debug and AI connector calls use the allowlist and ceiling but never fall back. Embeddings are not covered.</AlertDescription>
+        <AlertDescription>With a policy, a request for a model that is not allowed, or whose worst-case cost is above the ceiling, is refused with a clear error. It is never silently switched to another model. If the policy cannot be read, requests are refused. Automatic fallback applies to agent runs only, and only after a temporary provider error, never after a tool has run. Workflow AI nodes, RAG, workflow generate/explain, execution debug and AI connector calls use the allowlist and ceiling but never fall back. Embeddings have their own allowlist and share the ceiling.</AlertDescription>
       </Alert>
       {!isAdmin && <p className="text-xs text-muted-foreground">Only owners and admins can change the policy.</p>}
 
@@ -125,6 +125,25 @@ export default function AiModelPolicyPage() {
             <Switch id="policy-fallback" checked={form.fallbackEnabled} disabled={locked} onCheckedChange={checked => setForm(current => ({ ...current, fallbackEnabled: checked }))} />
           </div>
           {form.fallbackEnabled && <div className="space-y-1">{sorted.filter(m => !form.restrict || form.allowed.includes(modelKey(m)) || form.extraAllowed.toLowerCase().includes(modelKey(m))).map(m => modelRow(m, 'fallback', locked))}</div>}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Embedding models</CardTitle>
+          <CardDescription>Knowledge-base search, document ingestion and embedding calls use these. Off means any embedding model. The cost ceiling below also applies to them.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="policy-restrict-embeddings">Only allow the embedding models I list</Label>
+            <Switch id="policy-restrict-embeddings" checked={form.restrictEmbeddings} disabled={locked} onCheckedChange={checked => setForm(current => ({ ...current, restrictEmbeddings: checked }))} />
+          </div>
+          {form.restrictEmbeddings && (
+            <div className="space-y-1">
+              <Label htmlFor="policy-embeddings">One per line</Label>
+              <Textarea id="policy-embeddings" value={form.embeddingModels} disabled={locked} placeholder="openai:text-embedding-3-small" onChange={event => setForm(current => ({ ...current, embeddingModels: event.target.value }))} />
+            </div>
+          )}
         </CardContent>
       </Card>
 

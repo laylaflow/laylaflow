@@ -1,7 +1,7 @@
 /** Form helpers for the AI model policy page. Pure, so they can be unit tested. The server re-validates everything. */
 
 export interface CatalogModel { provider: string; model: string; inputUsdPerMillion: number; outputUsdPerMillion: number }
-export interface PolicyShape { allowedModels: string[] | null; fallbackEnabled: boolean; fallbackModels: string[]; maxCostPerRequestMicrousd: number | null }
+export interface PolicyShape { allowedModels: string[] | null; fallbackEnabled: boolean; fallbackModels: string[]; maxCostPerRequestMicrousd: number | null; allowedEmbeddingModels?: string[] | null }
 export interface PolicyForm {
   restrict: boolean
   allowed: string[]
@@ -9,6 +9,9 @@ export interface PolicyForm {
   fallbackEnabled: boolean
   fallback: string[]
   ceilingUsd: string
+  restrictEmbeddings: boolean
+  /** One provider:model per line or comma, e.g. openai:text-embedding-3-small. */
+  embeddingModels: string
 }
 
 export const modelKey = (m: Pick<CatalogModel, 'provider' | 'model'>) => `${m.provider}:${m.model}`
@@ -24,6 +27,8 @@ export function formFromPolicy(policy: PolicyShape | null, catalog: CatalogModel
     fallbackEnabled: policy?.fallbackEnabled === true,
     fallback: policy?.fallbackModels ?? [],
     ceilingUsd: policy?.maxCostPerRequestMicrousd == null ? '' : String(policy.maxCostPerRequestMicrousd / 1_000_000),
+    restrictEmbeddings: policy?.allowedEmbeddingModels != null,
+    embeddingModels: (policy?.allowedEmbeddingModels ?? []).join('\n'),
   }
 }
 
@@ -39,6 +44,10 @@ export function payloadFromForm(form: PolicyForm, catalog: CatalogModel[]): { er
   if (allowed && allowed.length === 0) return { error: 'Pick at least one allowed model, or turn the restriction off.' }
   const bad = (allowed ?? []).find(entry => !/^(openai|anthropic):[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(entry))
   if (bad) return { error: `"${bad.slice(0, 60)}" must look like openai:model or anthropic:model (model routing only supports those two).` }
+  const embeddings = form.restrictEmbeddings ? extraEntries(form.embeddingModels) : null
+  if (embeddings && embeddings.length === 0) return { error: 'List at least one embedding model, or turn the embedding restriction off.' }
+  const badEmbedding = (embeddings ?? []).find(entry => !/^openai:text-embedding-[A-Za-z0-9._-]{1,100}$/.test(entry))
+  if (badEmbedding) return { error: `"${badEmbedding.slice(0, 60)}" must look like openai:text-embedding-3-small.` }
   const fallback = form.fallbackEnabled ? form.fallback : []
   if (form.fallbackEnabled && fallback.length === 0) return { error: 'Choose at least one fallback model or turn fallback off.' }
   const priced = new Set(catalog.map(modelKey))
@@ -53,13 +62,14 @@ export function payloadFromForm(form: PolicyForm, catalog: CatalogModel[]): { er
     ceiling = Math.round(usd * 1_000_000)
     if (ceiling < 1) return { error: 'The cost ceiling is too small (minimum $0.000001).' }
   }
-  return { payload: { allowedModels: allowed, fallbackEnabled: form.fallbackEnabled, fallbackModels: fallback, maxCostPerRequestMicrousd: ceiling } }
+  return { payload: { allowedModels: allowed, fallbackEnabled: form.fallbackEnabled, fallbackModels: fallback, maxCostPerRequestMicrousd: ceiling, allowedEmbeddingModels: embeddings } }
 }
 
 export const describePolicy = (policy: PolicyShape | null): string => {
   if (!policy) return 'No policy: any model may be used, and there is no automatic fallback.'
   const parts = [policy.allowedModels ? `${policy.allowedModels.length} model${policy.allowedModels.length === 1 ? '' : 's'} allowed` : 'any model allowed']
   parts.push(policy.fallbackEnabled ? `fallback to ${policy.fallbackModels.length} model${policy.fallbackModels.length === 1 ? '' : 's'}` : 'no fallback')
+  parts.push(policy.allowedEmbeddingModels != null ? `${policy.allowedEmbeddingModels.length} embedding model${policy.allowedEmbeddingModels.length === 1 ? '' : 's'} allowed` : 'any embedding model')
   parts.push(policy.maxCostPerRequestMicrousd == null ? 'no cost ceiling' : `ceiling $${policy.maxCostPerRequestMicrousd / 1_000_000} per request`)
   return parts.join(' · ')
 }

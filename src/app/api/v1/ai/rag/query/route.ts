@@ -1,4 +1,4 @@
-import { gateAiModel } from '@/services/ai-model-gate'
+import { gateAiModel, gateEmbeddingModel } from '@/services/ai-model-gate'
 import { NextResponse } from 'next/server'
 import { createHandlers, ok, badRequest, forbidden, serverError, getOrgProjectIds, AuthContext, rateLimited, serviceUnavailable } from '@/lib/api-handler'
 import { buildServerAiConfig, runRAGPipeline } from '@/services/ai-orchestrator'
@@ -80,6 +80,8 @@ const handlers = createHandlers({
       // Org model policy (allowlist / cost ceiling), fail closed, before any budget is reserved.
       const modelGate = await gateAiModel({ orgId: ctx.orgId, provider: config.provider, model: config.model, estimatedInputTokens: 0, maxOutputTokens: reservedBudgetTokens })
       if (!modelGate.ok) return NextResponse.json({ success: false, error: modelGate.message, code: modelGate.code }, { status: modelGate.status })
+      const embeddingGate = await gateEmbeddingModel({ orgId: ctx.orgId, provider: config.provider, model: config.embeddingModel || 'text-embedding-3-small', estimatedTokens: Math.ceil(String(query).length * 1.5) })
+      if (!embeddingGate.ok) return NextResponse.json({ success: false, error: embeddingGate.message, code: embeddingGate.code }, { status: embeddingGate.status })
       const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'rag_query', provider: providerValue, model: config.model })
       if (!reservation.allowed) return forbidden(`Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       const result = await runRAGPipeline({

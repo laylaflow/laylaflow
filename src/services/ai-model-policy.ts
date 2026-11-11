@@ -1,8 +1,12 @@
 import { z } from 'zod'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
-import { listPricedChatModels } from './ai-pricing'
+import { estimateAiCostMicrousd, listPricedChatModels } from './ai-pricing'
 import { parsePolicyModelEntry, ROUTING_PROVIDERS, type AiModelPolicy } from './ai-routing'
+
+function embeddingModelPriced(model: string): boolean {
+  return estimateAiCostMicrousd({ provider: 'openai', model, inputTokens: 1000, outputTokens: 0 }).costMicrousd !== null
+}
 
 export class AiModelPolicyUnavailableError extends Error {
   constructor() {
@@ -11,7 +15,7 @@ export class AiModelPolicyUnavailableError extends Error {
   }
 }
 
-export const AI_MODEL_POLICY_COLUMNS = 'allowed_models,fallback_enabled,fallback_models,max_cost_per_request_microusd,updated_at'
+export const AI_MODEL_POLICY_COLUMNS = 'allowed_models,fallback_enabled,fallback_models,max_cost_per_request_microusd,allowed_embedding_models,updated_at'
 
 function toPolicy(row: Record<string, unknown>): AiModelPolicy {
   const list = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [])
@@ -22,6 +26,7 @@ function toPolicy(row: Record<string, unknown>): AiModelPolicy {
     fallbackModels: list(row.fallback_models),
     // bigint may arrive as a string
     maxCostPerRequestMicrousd: cost == null ? null : Number(cost),
+    allowedEmbeddingModels: row.allowed_embedding_models == null ? null : list(row.allowed_embedding_models),
   }
 }
 
@@ -46,6 +51,7 @@ export const AiModelPolicyInputSchema = z.object({
   fallbackEnabled: z.boolean(),
   fallbackModels: z.array(modelEntry).max(10).default([]),
   maxCostPerRequestMicrousd: z.number().int().min(1).max(1_000_000_000_000).nullable().default(null),
+  allowedEmbeddingModels: z.array(modelEntry).max(20).nullable().default(null),
 }).strict()
 
 export type AiModelPolicyInput = z.output<typeof AiModelPolicyInputSchema>
@@ -78,7 +84,20 @@ export function normalizeAiModelPolicy(input: AiModelPolicyInput): { error: stri
   const unpriced = fallback.find(key => !priced.has(key))
   if (unpriced) return { error: `Fallback model ${unpriced} has no known price; automatic fallback is only allowed to priced models` }
 
-  return { policy: { allowedModels: allowed as string[] | null, fallbackEnabled: input.fallbackEnabled, fallbackModels: fallback, maxCostPerRequestMicrousd: input.maxCostPerRequestMicrousd } }
+  let embeddings: string[] | null = null
+  if (input.allowedEmbeddingModels !== null) {
+    embeddings = []
+    for (const entry of input.allowedEmbeddingModels) {
+      const parsed = parsePolicyModelEntry(entry)
+      if (!parsed || parsed.provider !== 'openai' || !parsed.model.startsWith('text-embedding-') || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(parsed.model)) {
+        return { error: `Embedding model entry "${entry.slice(0, 60)}" must look like openai:text-embedding-<name>` }
+      }
+      if (!embeddingModelPriced(parsed.model)) return { error: `Embedding model ${parsed.key} has no known price` }
+      if (!embeddings.includes(parsed.key)) embeddings.push(parsed.key)
+    }
+  }
+
+  return { policy: { allowedModels: allowed as string[] | null, fallbackEnabled: input.fallbackEnabled, fallbackModels: fallback, maxCostPerRequestMicrousd: input.maxCostPerRequestMicrousd, allowedEmbeddingModels: embeddings } }
 }
 
 export async function saveAiModelPolicy(orgId: string, userId: string, policy: AiModelPolicy): Promise<void> {
@@ -88,6 +107,7 @@ export async function saveAiModelPolicy(orgId: string, userId: string, policy: A
     fallback_enabled: policy.fallbackEnabled,
     fallback_models: policy.fallbackModels,
     max_cost_per_request_microusd: policy.maxCostPerRequestMicrousd,
+    allowed_embedding_models: policy.allowedEmbeddingModels ?? null,
     updated_by: userId,
   }, { onConflict: 'org_id' })
   if (error) {

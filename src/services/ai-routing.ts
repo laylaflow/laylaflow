@@ -23,6 +23,8 @@ export interface AiModelPolicy {
   fallbackModels: string[]
   /** Worst-case estimated cost of one request in micro-USD, or null for no ceiling. */
   maxCostPerRequestMicrousd: number | null
+  /** Embedding models allowed (provider:model). null/undefined = any. */
+  allowedEmbeddingModels?: string[] | null
 }
 
 export type RouteRole = 'primary' | 'fallback'

@@ -9,12 +9,12 @@ import { listPricedChatModels } from '@/services/ai-pricing'
 const catalog = listPricedChatModels().filter(m => ROUTING_PROVIDERS.has(m.provider))
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), 'utf8')
 const [a, b] = catalog.map(m => `${m.provider}:${m.model}`)
-const form = (over: Partial<PolicyForm> = {}): PolicyForm => ({ restrict: false, allowed: [], extraAllowed: '', fallbackEnabled: false, fallback: [], ceilingUsd: '', ...over })
+const form = (over: Partial<PolicyForm> = {}): PolicyForm => ({ restrict: false, allowed: [], extraAllowed: '', fallbackEnabled: false, fallback: [], ceilingUsd: '', restrictEmbeddings: false, embeddingModels: '', ...over })
 const payload = (f: PolicyForm) => { const r = payloadFromForm(f, catalog); if ('error' in r) throw new Error(r.error); return r.payload }
 
 describe('model policy form helpers', () => {
   test('an empty form means no restriction, no fallback and no ceiling', () => {
-    expect(payload(form())).toEqual({ allowedModels: null, fallbackEnabled: false, fallbackModels: [], maxCostPerRequestMicrousd: null })
+    expect(payload(form())).toEqual({ allowedModels: null, fallbackEnabled: false, fallbackModels: [], maxCostPerRequestMicrousd: null, allowedEmbeddingModels: null })
   })
   test('restricting with nothing picked is an error, never an empty allowlist', () => {
     expect(payloadFromForm(form({ restrict: true }), catalog)).toHaveProperty('error')
@@ -41,6 +41,7 @@ describe('model policy form helpers', () => {
       form(), form({ ceilingUsd: '1.5' }),
       form({ restrict: true, allowed: [a, b], fallbackEnabled: true, fallback: [b], ceilingUsd: '0.01' }),
       form({ restrict: true, allowed: [a], extraAllowed: 'openai:dev-model' }),
+      form({ restrictEmbeddings: true, embeddingModels: 'openai:text-embedding-3-small\nopenai:text-embedding-3-large' }),
     ]
     for (const f of forms) {
       const sent = payload(f)
@@ -51,9 +52,15 @@ describe('model policy form helpers', () => {
       if ('policy' in normalized) expect(payload(formFromPolicy(normalized.policy, catalog))).toEqual(normalized.policy)
     }
   })
+  test('embedding restriction needs valid openai embedding models', () => {
+    expect(payloadFromForm(form({ restrictEmbeddings: true, embeddingModels: '' }), catalog)).toHaveProperty('error')
+    expect(payloadFromForm(form({ restrictEmbeddings: true, embeddingModels: 'openai:gpt-4o' }), catalog)).toHaveProperty('error')
+    expect(payload(form({ restrictEmbeddings: true, embeddingModels: 'OpenAI:text-embedding-3-small, openai:text-embedding-3-small' })).allowedEmbeddingModels).toEqual(['openai:text-embedding-3-small'])
+    expect(payload(form()).allowedEmbeddingModels).toBeNull()
+  })
   test('plain-language summary', () => {
     expect(describePolicy(null)).toContain('No policy')
-    expect(describePolicy({ allowedModels: [a], fallbackEnabled: true, fallbackModels: [b], maxCostPerRequestMicrousd: 250_000 })).toBe('1 model allowed · fallback to 1 model · ceiling $0.25 per request')
+    expect(describePolicy({ allowedModels: [a], fallbackEnabled: true, fallbackModels: [b], maxCostPerRequestMicrousd: 250_000 })).toBe('1 model allowed · fallback to 1 model · any embedding model · ceiling $0.25 per request')
   })
 })
 

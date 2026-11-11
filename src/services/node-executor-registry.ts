@@ -1,4 +1,4 @@
-import { gateAiModel } from './ai-model-gate'
+import { gateAiModel, gateEmbeddingModel } from './ai-model-gate'
 import crypto from 'node:crypto'
 import { applyFieldMapping } from '@/lib/field-mapper'
 import type { NodeType } from '@/lib/types'
@@ -667,7 +667,7 @@ const mergeExecutor: NodeExecutor = {
 
 const ragQueryExecutor: NodeExecutor = {
   type: 'rag_query',
-  async execute({ node, credentialVault, context, projectId, signal }) {
+  async execute({ node, credentialVault, context, projectId, signal, orgId }) {
     const start = Date.now()
     const query = String(node.data.query || '')
     if (!projectId) return { output: {}, error: { message: 'Knowledge-base queries require a project context', code: 'RAG_PROJECT_REQUIRED', retryable: false }, durationMs: 0 }
@@ -688,6 +688,13 @@ const ragQueryExecutor: NodeExecutor = {
     const trustedPricingRateType = vault ? vault.trustedPricingRateType : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE : null
     if (!apiKey) return { output: {}, error: { message: 'Select a project OpenAI credential', code: 'MISSING_CREDENTIALS', retryable: false }, durationMs: 0 }
 
+    // Org model policy for the query embedding and the answer model, fail closed.
+    if (!orgId) return { output: {}, error: { message: 'Knowledge-base queries require organization context', code: 'AI_BUDGET_CONTEXT_REQUIRED', retryable: false }, durationMs: 0 }
+    {
+      const ragProvider = process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai'
+      const embedGate = await gateEmbeddingModel({ orgId, provider: ragProvider, model: 'text-embedding-3-small', estimatedTokens: Math.ceil(query.length * 1.5) })
+      if (!embedGate.ok) return { output: {}, error: { message: embedGate.message, code: embedGate.code, retryable: false }, durationMs: 0 }
+    }
     try {
       const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
       const localBase = configuredLocalUrl ? assertLoopbackHttpUrl(configuredLocalUrl) : null
@@ -1212,10 +1219,11 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   if (spec.requestedTokens > 327680) return { output: {}, error: { message: 'AI custom-connector request exceeds the metered request limit; split the input', code: 'AI_BUDGET_REQUEST_TOO_LARGE', retryable: false }, durationMs: 0 }
 
   const runId = `custom-connector-ai:${crypto.randomUUID()}`
-  // Org model policy for completions (embeddings are not policy models). A
-  // 'custom' provider cannot be allowlisted or priced, so a policy refuses it.
-  if (spec.kind === 'completion') {
-    const gate = await gateAiModel({ orgId, provider: spec.provider, model: spec.model, estimatedInputTokens: 0, maxOutputTokens: spec.requestedTokens })
+  // Org model policy. A 'custom' provider cannot be allowlisted or priced, so a policy refuses it.
+  {
+    const gate = spec.kind === 'completion'
+      ? await gateAiModel({ orgId, provider: spec.provider, model: spec.model, estimatedInputTokens: 0, maxOutputTokens: spec.requestedTokens })
+      : await gateEmbeddingModel({ orgId, provider: spec.provider, model: spec.model, estimatedTokens: spec.requestedTokens })
     if (!gate.ok) return { output: {}, error: { message: gate.message, code: gate.code, retryable: false }, durationMs: 0 }
   }
   try {

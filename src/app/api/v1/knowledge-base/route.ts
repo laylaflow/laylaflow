@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server'
 import { createHandlers, serverError, ok, created, badRequest, forbidden, parseValidatedPagination, paginatedResponse, getOrgProjectIds } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, CreateKnowledgeBaseSchema } from '@/lib/validations'
@@ -6,6 +7,7 @@ import { ingestKnowledgeBaseDocument } from '@/services/knowledge-base-ingestion
 import { buildServerAiConfig } from '@/services/ai-orchestrator'
 import { serviceUnavailable } from '@/lib/api-handler'
 import crypto from 'node:crypto'
+import { gateEmbeddingModel } from '@/services/ai-model-gate'
 import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 import { readBoundedRequestJson } from '@/services/http-utils'
 
@@ -85,6 +87,9 @@ const handlers = createHandlers({
     const requestedBudgetTokens = Math.min(327680, Math.max(1000, Math.ceil(content.length * 1.5) + 2048))
     let budgetReserved = false
     let budgetFinalized = false
+    // Org model policy for the embedding model, fail closed, before any budget is reserved.
+    const embeddingGate = await gateEmbeddingModel({ orgId: ctx.orgId, provider: aiConfig.provider, model: embeddingModel, estimatedTokens: requestedBudgetTokens })
+    if (!embeddingGate.ok) return NextResponse.json({ success: false, error: embeddingGate.message, code: embeddingGate.code }, { status: embeddingGate.status })
     try {
       const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, requestedBudgetTokens, {
         operation: 'knowledge_base_ingestion', provider: aiConfig.provider, model: aiConfig.model,

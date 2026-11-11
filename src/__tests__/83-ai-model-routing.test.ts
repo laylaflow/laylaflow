@@ -274,7 +274,7 @@ describe('policy validation (what an admin may save)', () => {
     })
     expect(result).toEqual({ policy: {
       allowedModels: ['openai:gpt-4o', 'openai:gpt-6-luna'], fallbackEnabled: true,
-      fallbackModels: ['openai:gpt-6-luna'], maxCostPerRequestMicrousd: 50_000,
+      fallbackModels: ['openai:gpt-6-luna'], maxCostPerRequestMicrousd: 50_000, allowedEmbeddingModels: null,
     } })
   })
 

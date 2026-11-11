@@ -1,5 +1,6 @@
 import { AiModelPolicyUnavailableError, loadAiModelPolicy } from './ai-model-policy'
-import { describeRouteRefusal, planModelRoute } from './ai-routing'
+import { estimateAiCostMicrousd } from './ai-pricing'
+import { describeRouteRefusal, parsePolicyModelEntry, planModelRoute } from './ai-routing'
 
 /**
  * Policy gate for AI paths that call exactly one model with the organization's
@@ -41,4 +42,43 @@ export async function gateAiModel(input: {
   if (plan.candidates.length > 0) return { ok: true }
   const refusal = describeRouteRefusal(plan)
   return { ok: false, status: 403, code: refusal.code, message: refusal.message }
+}
+
+/**
+ * Policy gate for embedding requests (RAG queries, knowledge-base ingestion,
+ * workflow RAG nodes, the openai-extra embedding operation and AI custom
+ * connectors). Same rules as chat models, against the separate
+ * allowedEmbeddingModels list:
+ * - no policy, or no embedding list: allowed (any embedding model),
+ * - a list: the model must be on it (the local provider can never be listed),
+ * - a cost ceiling: the model must be priced and the worst-case estimate under it,
+ * - unreadable policy: refused (fail closed).
+ */
+export async function gateEmbeddingModel(input: {
+  orgId: string
+  provider: string
+  model: string
+  estimatedTokens: number
+}): Promise<AiModelGateResult> {
+  let policy
+  try {
+    policy = await loadAiModelPolicy(input.orgId)
+  } catch (error) {
+    const unavailable = error instanceof AiModelPolicyUnavailableError
+    return { ok: false, status: 503, code: 'AI_MODEL_POLICY_UNAVAILABLE', message: unavailable ? 'AI model policy is temporarily unavailable' : 'Unable to evaluate the AI model policy' }
+  }
+  if (!policy) return { ok: true }
+  const provider = input.provider.trim().toLowerCase()
+  const model = input.model.trim().toLowerCase()
+  if (policy.allowedEmbeddingModels != null) {
+    const allowed = new Set(policy.allowedEmbeddingModels.map(entry => parsePolicyModelEntry(entry)?.key).filter((key): key is string => Boolean(key)))
+    if (!allowed.has(`${provider}:${model}`)) return { ok: false, status: 403, code: 'AI_MODEL_NOT_ALLOWED', message: 'This embedding model is not allowed by your organization\'s AI model policy.' }
+  }
+  if (policy.maxCostPerRequestMicrousd != null) {
+    const tokens = Math.max(0, Math.trunc(input.estimatedTokens))
+    const cost = provider === 'local' ? null : estimateAiCostMicrousd({ provider, model, inputTokens: tokens, outputTokens: 0 }).costMicrousd
+    if (cost === null) return { ok: false, status: 403, code: 'AI_MODEL_UNPRICED', message: 'This embedding model has no known price, so it cannot be used while a per-request cost ceiling is set.' }
+    if (cost > policy.maxCostPerRequestMicrousd) return { ok: false, status: 403, code: 'AI_MODEL_OVER_COST_CEILING', message: 'This request\'s estimated cost exceeds your organization\'s per-request ceiling. Use a cheaper model or a smaller request.' }
+  }
+  return { ok: true }
 }
