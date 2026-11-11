@@ -48,10 +48,42 @@ export async function sweepInterruptedAgentRuns(): Promise<RunSweepResult> {
   }
 }
 
+export interface ProposalExpiryResult { pending: number; approved: number; failed: boolean }
+let expiring = false
+
+/**
+ * Marks agent action proposals whose expiry time has passed as "expired" (pending ones nobody decided, and
+ * approved ones nobody executed). Claiming already refuses expired proposals; this only keeps the stored
+ * status truthful. Proposals whose execution has started are never touched. Never throws.
+ */
+export async function expireOverdueAgentActionProposals(): Promise<ProposalExpiryResult> {
+  const empty: ProposalExpiryResult = { pending: 0, approved: 0, failed: false }
+  if (expiring) return empty
+  expiring = true
+  try {
+    const { data, error } = await supabaseAdmin.rpc('expire_agent_action_proposals', { p_limit: RUN_SWEEP_BATCH })
+    const raw = (data ?? null) as Record<string, unknown> | null
+    const pending = raw ? count(raw.pending) : -1
+    const approved = raw ? count(raw.approved) : -1
+    if (error || pending < 0 || approved < 0) {
+      logger.error({ error }, 'Agent proposal expiry sweep failed')
+      return { ...empty, failed: true }
+    }
+    if (pending + approved > 0) logger.info({ pending, approved }, 'Agent proposal expiry sweep marked proposals expired')
+    return { pending, approved, failed: false }
+  } catch (error) {
+    logger.error({ error }, 'Agent proposal expiry sweep failed')
+    return { ...empty, failed: true }
+  } finally {
+    expiring = false
+  }
+}
+
 export function startAgentRunSweep(): void {
   if (timer) return
-  void sweepInterruptedAgentRuns()
-  timer = setInterval(() => { void sweepInterruptedAgentRuns() }, RUN_SWEEP_INTERVAL_MS)
+  const tick = () => { void sweepInterruptedAgentRuns(); void expireOverdueAgentActionProposals() }
+  tick()
+  timer = setInterval(tick, RUN_SWEEP_INTERVAL_MS)
   if (typeof timer === 'object' && timer !== null && 'unref' in timer) (timer as { unref: () => void }).unref()
   logger.info({ intervalMs: RUN_SWEEP_INTERVAL_MS, staleMinutes: RUN_SWEEP_STALE_MINUTES }, 'Agent run recovery sweep started')
 }

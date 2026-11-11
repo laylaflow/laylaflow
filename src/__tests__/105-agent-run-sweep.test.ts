@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { supabaseAdmin } from '@/lib/db'
-import { BOARD_RETENTION_DAYS, RUN_SWEEP_BATCH, RUN_SWEEP_STALE_MINUTES, startAgentRunSweep, stopAgentRunSweep, sweepInterruptedAgentRuns } from '@/services/agent-run-sweep'
+import { expireOverdueAgentActionProposals, BOARD_RETENTION_DAYS, RUN_SWEEP_BATCH, RUN_SWEEP_STALE_MINUTES, startAgentRunSweep, stopAgentRunSweep, sweepInterruptedAgentRuns } from '@/services/agent-run-sweep'
 
 const original = (supabaseAdmin as any).rpc
 let calls: Array<{ name: string; args: Record<string, unknown> }> = []
@@ -50,10 +50,29 @@ describe('agent run recovery sweep', () => {
     release(); await first
     expect(calls).toHaveLength(1)
   })
-  test('start is idempotent and runs once at startup', async () => {
+  test('start is idempotent and runs both sweeps once at startup', async () => {
     startAgentRunSweep(); startAgentRunSweep()
     await new Promise(resolve => setTimeout(resolve, 20))
-    expect(calls).toHaveLength(1)
+    expect(calls.map(c => c.name).sort()).toEqual(['expire_agent_action_proposals', 'sweep_agent_run_state'])
+  })
+  test('proposal expiry calls its function with the batch limit and reports counts', async () => {
+    results = [{ data: { pending: 2, approved: 3 }, error: null }]
+    expect(await expireOverdueAgentActionProposals()).toEqual({ pending: 2, approved: 3, failed: false })
+    expect(calls).toEqual([{ name: 'expire_agent_action_proposals', args: { p_limit: RUN_SWEEP_BATCH } }])
+  })
+  test('proposal expiry reports errors, exceptions and invalid results as failures, never throws', async () => {
+    for (const next of [{ data: null, error: { message: 'boom' } }, new Error('down'), { data: null, error: null }, { data: { pending: -1, approved: 0 }, error: null }, { data: { pending: 1 }, error: null }]) {
+      results = [next as any]
+      expect((await expireOverdueAgentActionProposals()).failed).toBe(true)
+    }
+  })
+  test('the migration only expires unstarted pending/approved proposals, skips locked rows and is service-role only', () => {
+    const sql = read('supabase/migrations/0085_expire_agent_action_proposals.sql')
+    expect(sql).toContain("status in ('pending','approved')")
+    expect(sql).toContain("execution_status = 'not_started'")
+    expect(sql).toContain('for update skip locked')
+    expect(sql).toContain('to service_role')
+    expect(sql).toContain('from public, anon, authenticated')
   })
   test('the worker starts and stops it', () => {
     const worker = read('src/worker.ts')

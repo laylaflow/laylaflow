@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Real-connection test for the agent action proposal lifecycle (migrations 0035, 0036, 0037):
+# Real-connection test for the agent action proposal lifecycle (migrations 0035, 0036, 0037, 0085):
 # approval, expiry, one-time execution claim, stale-claim reconciliation and the append-only ledger.
 #
 # Needs a DISPOSABLE PostgreSQL database named agent_proposals_test with: roles anon/authenticated/service_role,
 # schema auth with users(id uuid) and auth.role() (reads request.jwt.claim.role), schema extensions with
 # pgcrypto, public.organizations(id), public.projects(id, org_id), public.credentials(id, project_id,
-# integration_id, is_valid), and migrations 0034, 0035, 0036, 0037 applied. It truncates the proposal tables
+# integration_id, is_valid), and migrations 0034, 0035, 0036, 0037, 0085 applied. It truncates the proposal tables
 # (the ledger's truncate guard is lifted for the reset by dropping and recreating that trigger).
 #
 #   PGDATABASE=agent_proposals_test PGHOST=/path/to/socket PGPORT=5544 PGUSER=postgres bash scripts/test-agent-proposals-sql.sh
@@ -135,6 +135,33 @@ P=$(propose); resolve "$P" A approved >/dev/null; claim "$P" >/dev/null
 check "ledger rows cannot be updated" "$($SVC -c "update public.agent_action_execution_events set event_type='failed'" 2>&1 | grep -c append-only)" 1
 check "ledger rows cannot be deleted" "$($SVC -c "delete from public.agent_action_execution_events" 2>&1 | grep -c append-only)" 1
 check "the ledger cannot be truncated" "$($SVC -c "truncate public.agent_action_execution_events" 2>&1 | grep -c append-only)" 1
+
+# Expiry sweep (0085): stored status must match reality without anybody trying to decide/claim.
+EXP() { $SVC -c "select public.expire_agent_action_proposals(${1:-500})::text"; }
+PAST() { $SVC -c "update public.agent_action_proposals set expires_at = now() - interval '1 minute' where id='$1'" >/dev/null; }
+reset
+PP=$(propose A pA runA credA pend); PA=$(propose A pA runA credA appr); PF=$(propose A pA runA credA fresh); PR=$(propose A pA runA credA rej); PX=$(propose A pA runA credA ran)
+resolve "$PA" A approved >/dev/null; resolve "$PR" A rejected >/dev/null; resolve "$PX" A approved >/dev/null; claim "$PX" >/dev/null
+for id in "$PP" "$PA" "$PR" "$PX"; do PAST "$id"; done
+check "the sweep reports what it expired" "$(EXP)" '{"pending": 1, "approved": 1}'
+check "an overdue pending proposal becomes expired" "$(status "$PP")" "expired:not_started"
+check "an overdue approved, never-executed proposal becomes expired" "$(status "$PA")" "expired:not_started"
+check "a proposal that is not yet due is left alone" "$(status "$PF")" "pending:not_started"
+check "a rejected proposal is left alone" "$(status "$PR")" "rejected:not_started"
+check "a proposal whose execution already started is never touched" "$(status "$PX")" "approved:running"
+check "a second sweep finds nothing" "$(EXP)" '{"pending": 0, "approved": 0}'
+check "an expired proposal cannot be approved afterwards" "$(resolve "$PP" A approved)" "proposal_not_pending"
+check "the limit caps one run" "$(reset; for n in a b c; do q=$(propose A pA runA credA $n); PAST "$q"; done; EXP 2)" '{"pending": 2, "approved": 0}'
+reset
+P=$(propose); H=$(HASH "$P"); PAST "$P"
+$SVC -c "begin; select 1 from public.agent_action_proposals where id='$P' for update; select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.5
+check "a proposal locked by a decision in flight is skipped, not waited on" "$(EXP)" '{"pending": 0, "approved": 0}'
+wait
+check "and is picked up by the next sweep" "$(EXP)" '{"pending": 1, "approved": 0}'
+reset
+check "anon cannot run the expiry sweep" "$(PGOPTIONS= $SVC -c "set role anon; select public.expire_agent_action_proposals()" 2>&1 | grep -c 'permission denied')" 1
+check "without the service role claim the sweep refuses" "$(PGOPTIONS= $SVC -c "select public.expire_agent_action_proposals()" 2>&1 | grep -c 'service_role required')" 1
 
 reset
 P=$(propose)
