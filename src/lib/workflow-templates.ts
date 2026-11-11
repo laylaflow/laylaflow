@@ -900,6 +900,99 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── Batch E (Commit 28) — 4 premium HR & recruiting templates ───────
+
+  {
+    id: 'ai-resume-screening-ranking',
+    name: 'AI resume screening & ranking',
+    description: 'Job application webhook → AI extracts skills + ranks candidate against job description → human approval → create candidate record in ATS.',
+    category: 'HR',
+    premium: true,
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Application submitted webhook', method: 'POST', path: 'application' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Extract skills + rank', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Read the resume and the job description. Extract the candidate\'s top skills, score fit on 0-100, and write a 2-sentence assessment. Return JSON: {score: number, skills: string[], assessment: string}. Reply with only the JSON.', userMessage: '', maxTokens: 250, temperature: 0.2, credentialId: '' }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve ATS record', message: 'Approve creating a candidate record in the ATS for this applicant?', expiresInMinutes: 1440 }),
+        n('ats', 'custom_connector', 750, 100, { label: 'Create candidate (Greenhouse/Lever)', connectorId: '', operation: '', credentialId: '', input: {} }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'approval'),
+        e('e3', 'approval', 'ats'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'interview-scheduling-automation',
+    name: 'Interview scheduling automation',
+    description: 'Candidate reply webhook → AI detects availability + matches interviewer calendar → human approval → send calendar invite + confirmation email.',
+    category: 'HR',
+    premium: true,
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Candidate availability reply', method: 'POST', path: 'interview-reply' }),
+        n('fetch-cal', 'http_request', 250, 100, { label: 'Fetch interviewer calendar', method: 'GET', url: '', headers: {}, body: '' }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Find best slot', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Read the candidate\'s availability and the interviewer\'s calendar. Pick the earliest overlapping 1-hour slot. Return JSON: {start: ISO string, end: ISO string}. Reply with only the JSON.', userMessage: '', maxTokens: 100, temperature: 0.1, credentialId: '' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve invite', message: 'Approve sending the calendar invite and confirmation email?', expiresInMinutes: 240 }),
+        n('invite', 'custom_connector', 1000, 0, { label: 'Send calendar invite (Google Calendar)', connectorId: '', operation: '', credentialId: '', input: {} }),
+        n('confirm', 'gmail_send', 1000, 200, { label: 'Send confirmation email', to: '', subject: 'Your interview is scheduled', body: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'fetch-cal'),
+        e('e2', 'fetch-cal', 'ai'),
+        e('e3', 'ai', 'approval'),
+        e('e4', 'approval', 'invite'),
+        e('e5', 'approval', 'confirm'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'onboarding-checklist-generator',
+    name: 'Onboarding checklist generator',
+    description: 'New hire webhook → AI generates a role-specific onboarding checklist (per team, per seniority) → human approval → create tasks in Jira/Asana.',
+    category: 'HR',
+    premium: true,
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'New hire webhook (HRIS)', method: 'POST', path: 'new-hire' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate role-specific checklist', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Generate an onboarding checklist for the new hire based on their role, team, and seniority. Include: equipment, accounts to provision, intro meetings, training modules, and 30/60/90-day milestones. Return as a markdown list.', userMessage: '', maxTokens: 500, temperature: 0.3, credentialId: '' }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve checklist', message: 'Approve creating onboarding tasks in Jira/Asana from this checklist?', expiresInMinutes: 1440 }),
+        n('tasks', 'custom_connector', 750, 100, { label: 'Create onboarding tasks (Jira/Asana)', connectorId: '', operation: '', credentialId: '', input: {} }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'approval'),
+        e('e3', 'approval', 'tasks'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'employee-offboarding-workflow',
+    name: 'Employee offboarding workflow',
+    description: 'Termination webhook → AI generates an offboarding checklist (revoke access, recover assets, exit interview) → human approval → create tasks + notify IT.',
+    category: 'HR',
+    premium: true,
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Termination webhook (HRIS)', method: 'POST', path: 'termination' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate offboarding checklist', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Generate an offboarding checklist for the departing employee. Include: accounts to revoke (email, Slack, GitHub, AWS, etc.), hardware to recover, knowledge transfer items, exit interview scheduling, and final paycheck processing. Return as a markdown list.', userMessage: '', maxTokens: 400, temperature: 0.2, credentialId: '' }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve offboarding tasks', message: 'Approve creating offboarding tasks in Jira/Asana and notifying IT?', expiresInMinutes: 1440 }),
+        n('tasks', 'custom_connector', 750, 0, { label: 'Create offboarding tasks (Jira/Asana)', connectorId: '', operation: '', credentialId: '', input: {} }),
+        n('it-alert', 'slack_message', 750, 200, { label: 'Notify IT team', channel: '#it-ops', text: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'approval'),
+        e('e3', 'approval', 'tasks'),
+        e('e4', 'approval', 'it-alert'),
+      ],
+      variables: [],
+    },
+  },
 ]
 
 /**
