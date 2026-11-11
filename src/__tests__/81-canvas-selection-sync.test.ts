@@ -137,4 +137,12 @@ describe('n8n style connecting', () => {
     expect(editor).toContain('selectionOnDrag={!touchDevice}')
     expect(fs.readFileSync('src/components/canvas/templates-launcher.tsx', 'utf8')).toContain('top-12 left-1/2')
   })
+  it('phone layout uses sheets and the top bar never falls back to native browser dialogs', () => {
+    const editor = fs.readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
+    expect(editor).toContain('useIsMobile()')
+    expect(editor).toContain('side="bottom"')
+    expect(editor).toContain('<MobileToolsMenu')
+    expect(editor).not.toMatch(/window\.(alert|prompt|confirm)\(/)
+    expect(editor).toContain('setRestoreVersion(version.version)')
+  })
 })

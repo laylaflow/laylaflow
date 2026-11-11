@@ -23,6 +23,7 @@ import { useAppStore } from '@/lib/store'
 import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types'
 import { CanvasConnectionLine } from './connection-line'
 import { MobileToolsMenu } from './mobile-tools-menu'
+import { ExplainDialog, GeneratePromptDialog, ReplaceDraftDialog, RestoreVersionDialog, type ExplainResult, type DraftReview } from './topbar-dialogs'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './flow-edge'
@@ -315,57 +316,67 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
     })
   }, [selectedWorkflowId, ensureSaved, handleActiveChange, runWorkflow])
 
+  const [explainResult, setExplainResult] = useState<ExplainResult | null>(null)
+  const [promptOpen, setPromptOpen] = useState(false)
+  const [draftReview, setDraftReview] = useState<DraftReview | null>(null)
+  const pendingDraft = useRef<WorkflowDefinition | null>(null)
+  const [restoreVersion, setRestoreVersion] = useState<number | null>(null)
+
   const handleExplain = async () => {
-      if (!selectedProjectId || !selectedWorkflowId) return
-      setIsExplaining(true)
-      try {
-        const response = await api.post<{ explanation: string; validation: { isValid: boolean; warnings: string[] } }>(
-          '/api/v1/ai/workflows/explain',
-          { projectId: selectedProjectId, workflowId: selectedWorkflowId },
-        )
-        if (!response.success || !response.data) {
-          window.alert(!response.success ? response.error : 'AI explanation returned no result.')
-          return
-        }
-        const warnings = response.data.validation.warnings || []
-        window.alert(`${response.data.explanation}${warnings.length ? `\n\nValidation warnings:\n${warnings.map(item => `• ${item}`).join('\n')}` : ''}`)
-      } catch {
-        window.alert('Could not explain this workflow. Check that AI workflow explanation is configured and try again.')
-      } finally {
-        setIsExplaining(false)
+    if (!selectedProjectId || !selectedWorkflowId) return
+    setIsExplaining(true)
+    try {
+      const response = await api.post<{ explanation: string; validation: { isValid: boolean; warnings: string[] } }>(
+        '/api/v1/ai/workflows/explain',
+        { projectId: selectedProjectId, workflowId: selectedWorkflowId },
+      )
+      if (!response.success || !response.data) {
+        toast.error(!response.success ? response.error : 'AI explanation returned no result.')
+        return
       }
+      setExplainResult({ explanation: response.data.explanation, warnings: response.data.validation.warnings || [] })
+    } catch {
+      toast.error('Could not explain this workflow', { description: 'Check that AI workflow explanation is configured and try again.' })
+    } finally {
+      setIsExplaining(false)
+    }
   }
 
-  const handleGenerate = async () => {
-      const description = window.prompt('Describe the business process you want FlowPilot to automate:')
-      if (!description?.trim()) return
-      setIsGenerating(true)
-      try {
-        const response = await api.post<{ definition: WorkflowDefinition; reviewRequired: Array<{ label: string; type: string }>; configurationWarnings: string[]; saved: boolean; executed: boolean }>(
-          '/api/v1/ai/workflows/generate',
-          { projectId: selectedProjectId, workflowId: selectedWorkflowId, description: description.trim() },
-        )
-        if (!response.success || !response.data) {
-          window.alert(!response.success ? response.error : 'AI workflow generation returned no draft.')
-          return
-        }
-        const sideEffects = response.data.reviewRequired || []
-        const configWarnings = response.data.configurationWarnings || []
-        const reviewMessage = `${sideEffects.length ? `\n\nExternal actions gated by human approval:\n${sideEffects.map(item => `• ${item.label} (${item.type})`).join('\n')}` : ''}${configWarnings.length ? `\n\nConfiguration required before running:\n${configWarnings.map(item => `• ${item}`).join('\n')}` : ''}\n\nThe draft will NOT be saved or executed automatically.`
-        if (window.confirm(`Replace the current canvas with the generated draft?${reviewMessage}`)) {
-          applyWorkflowDraft(response.data.definition)
-        }
-      } catch {
-        window.alert('Could not generate a workflow draft. Check that AI workflow generation is configured and try again.')
-      } finally {
-        setIsGenerating(false)
+  const handleGenerate = () => setPromptOpen(true)
+
+  const submitGenerate = async (description: string) => {
+    setIsGenerating(true)
+    try {
+      const response = await api.post<{ definition: WorkflowDefinition; reviewRequired: Array<{ label: string; type: string }>; configurationWarnings: string[]; saved: boolean; executed: boolean }>(
+        '/api/v1/ai/workflows/generate',
+        { projectId: selectedProjectId, workflowId: selectedWorkflowId, description },
+      )
+      if (!response.success || !response.data) {
+        toast.error(!response.success ? response.error : 'AI workflow generation returned no draft.')
+        return
       }
+      pendingDraft.current = response.data.definition
+      setPromptOpen(false)
+      setDraftReview({
+        sideEffects: (response.data.reviewRequired || []).map(item => `${item.label} (${item.type})`),
+        configWarnings: response.data.configurationWarnings || [],
+      })
+    } catch {
+      toast.error('Could not generate a workflow draft', { description: 'Check that AI workflow generation is configured and try again.' })
+    } finally {
+      setIsGenerating(false)
+    }
   }
 
   const handleShare = async () => {
     if (!selectedWorkflowId) return
     const url = `${window.location.origin}/?workflow=${encodeURIComponent(selectedWorkflowId)}`
-    try { await navigator.clipboard.writeText(url) } catch { window.prompt('Copy workflow URL', url) }
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success('Workflow link copied')
+    } catch {
+      toast.message('Copy this workflow link', { description: url, duration: 15000 })
+    }
   }
 
   return (
@@ -498,7 +509,7 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
             {(selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).length === 0 ? (
               <DropdownMenuItem disabled className="text-xs">No saved versions yet</DropdownMenuItem>
             ) : (selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).slice(0, 10).map((version) => (
-              <DropdownMenuItem key={version.version} className="text-xs">
+              <DropdownMenuItem key={version.version} className="text-xs" onSelect={() => setRestoreVersion(version.version)}>
                 <span className="flex-1">Version {version.version}</span>
                 <span className="text-slate-400 ml-2">{version.createdAt ? formatDistanceToNow(new Date(version.createdAt), { addSuffix: true }) : ''}</span>
               </DropdownMenuItem>
@@ -506,6 +517,31 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <ExplainDialog result={explainResult} onClose={() => setExplainResult(null)} />
+      <GeneratePromptDialog open={promptOpen} busy={isGenerating} onClose={() => setPromptOpen(false)} onSubmit={description => { void submitGenerate(description) }} />
+      <ReplaceDraftDialog
+        review={draftReview}
+        onCancel={() => { pendingDraft.current = null; setDraftReview(null) }}
+        onConfirm={() => {
+          if (pendingDraft.current) applyWorkflowDraft(pendingDraft.current)
+          pendingDraft.current = null
+          setDraftReview(null)
+        }}
+      />
+      <RestoreVersionDialog
+        version={restoreVersion}
+        dirty={isDirty}
+        onCancel={() => setRestoreVersion(null)}
+        onConfirm={() => {
+          const target = (selectedWorkflowId ? workflowVersions[selectedWorkflowId] || [] : []).find(item => item.version === restoreVersion)
+          if (target) {
+            applyWorkflowDraft(structuredClone(target.definition))
+            toast.success(`Version ${target.version} loaded`, { description: 'Press Save to keep it.' })
+          }
+          setRestoreVersion(null)
+        }}
+      />
     </header>
   )
 }
