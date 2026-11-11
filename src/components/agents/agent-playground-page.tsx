@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { api, ApiClientError } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { describeTrace } from '@/lib/agent-run-trace-view'
+import { describeRefusal, refusalCodeOf, refusalLabel } from '@/lib/ai-refusal-view'
 import { AGENT_MCP_PICKER_MAX, countAgentReadyTools, type ToolGrant } from '@/lib/mcp-tool-rows'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -69,6 +70,8 @@ export default function AgentPlaygroundPage() {
   const [maxIterations, setMaxIterations] = useState(6)
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<AgentRunResponse | null>(null)
+  const [refusal, setRefusal] = useState<{ code: string; message: string } | null>(null)
+  const navigate = useAppStore((state) => state.navigate)
   const [runHistory, setRunHistory] = useState<AgentRunHistory[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [proposals, setProposals] = useState<AgentProposal[]>([])
@@ -202,6 +205,7 @@ export default function AgentPlaygroundPage() {
     if (provider !== 'local' && !apiKey.trim()) { toast.error('Enter an API key for the selected provider.'); return }
     setRunning(true)
     setResult(null)
+    setRefusal(null)
     try {
       const response = await api.post<AgentRunResponse>('/api/v1/ai/agent/run', {
         provider,
@@ -219,7 +223,10 @@ export default function AgentPlaygroundPage() {
       if (user?.role === 'owner' || user?.role === 'admin') void loadProposals()
       toast.success('Agent run completed')
     } catch (error) {
-      toast.error(errorMessage(error))
+      const code = refusalCodeOf(error)
+      if (code && describeRefusal(code)) setRefusal({ code, message: errorMessage(error) })
+      else toast.error(errorMessage(error))
+      void loadRunHistory()
     } finally {
       setRunning(false)
     }
@@ -312,6 +319,19 @@ export default function AgentPlaygroundPage() {
         </Card>}
       </div>
 
+      {refusal && (() => {
+        const view = describeRefusal(refusal.code)
+        if (!view) return null
+        const canFix = Boolean(view.fixPage) && (user?.role === 'owner' || user?.role === 'admin')
+        return <div role="alert" data-testid="refusal-banner" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <div className="flex items-center gap-2 font-semibold"><CircleAlert className="size-4 shrink-0" />{view.title}<Badge variant="outline">Nothing was run</Badge></div>
+          <p>{view.why}</p>
+          <p><span className="font-medium">What to do: </span>{view.next}{view.adminOnly && !(user?.role === 'owner' || user?.role === 'admin') ? ' Only an owner or admin can change this.' : ''}</p>
+          {/\d/.test(refusal.message) && <p className="text-xs text-amber-800">Details: {refusal.message}</p>}
+          <div className="flex flex-wrap items-center gap-3">{canFix && <Button type="button" size="sm" variant="outline" onClick={() => navigate(view.fixPage!)}>{view.fixLabel}</Button>}<button type="button" className="text-xs underline" onClick={() => setRefusal(null)}>Dismiss</button></div>
+        </div>
+      })()}
+
       {result && <Card>
         <CardHeader><CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base"><span>Agent result</span><Badge variant="secondary">{result.totalTokens.totalTokens.toLocaleString()} tokens</Badge></CardTitle></CardHeader>
         <CardContent className="space-y-4">
@@ -356,7 +376,7 @@ export default function AgentPlaygroundPage() {
                   <span className="flex items-center gap-2"><Badge variant={run.status === 'completed' ? 'default' : run.status === 'failed' ? 'destructive' : 'secondary'}>{run.status}</Badge><Badge variant="outline">{run.total_tokens.toLocaleString()} tokens</Badge></span>
                 </summary>
                 <div className="mt-3 space-y-2 border-t pt-3">
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span className="flex items-center gap-1"><Clock3 className="size-3" />Started {new Date(run.started_at).toLocaleTimeString()}</span><span>{run.tool_count} tool calls</span><span>{run.enabled_tool_count} tools enabled</span><span>{run.prompt_tokens} prompt / {run.completion_tokens} completion tokens</span>{run.error_code && <span className="text-rose-600">{run.error_code}</span>}</div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span className="flex items-center gap-1"><Clock3 className="size-3" />Started {new Date(run.started_at).toLocaleTimeString()}</span><span>{run.tool_count} tool calls</span><span>{run.enabled_tool_count} tools enabled</span><span>{run.prompt_tokens} prompt / {run.completion_tokens} completion tokens</span>{run.error_code && <span className="text-rose-600" title={run.error_code}>{refusalLabel(run.error_code)}</span>}</div>
                   <RunTrail trace={run.trace} />
                   {run.actions.length > 0 ? <div className="space-y-2">{run.actions.map((action) => <div key={action.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-slate-50 p-2 text-xs"><span className="font-medium text-slate-700">{action.integration_id.replaceAll('_', ' ')} · {action.operation}</span><span className="flex items-center gap-2"><Badge variant={action.status === 'succeeded' ? 'outline' : action.status === 'failed' ? 'destructive' : 'secondary'}>{action.status}</Badge>{action.duration_ms !== null && <span className="text-slate-500">{action.duration_ms} ms</span>}</span></div>)}</div> : <p className="text-xs text-slate-500">No integration tool calls recorded for this run.</p>}
                 </div>
