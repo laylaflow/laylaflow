@@ -3,7 +3,7 @@
 #
 # Needs a DISPOSABLE PostgreSQL database named agent_sweep_test with roles anon/authenticated/service_role,
 # an auth.users table, public.organizations and public.projects, a public.set_updated_at() trigger function,
-# and migrations 0034, 0070, 0080 and 0081 applied. It truncates the agent tables.
+# and migrations 0034, 0070, 0080 and 0081 applied (0035-0037 may also be applied). It truncates the agent tables.
 #
 #   PGDATABASE=agent_sweep_test PGHOST=/path/to/socket PGPORT=5544 PGUSER=postgres bash scripts/test-agent-sweep-sql.sh
 set -u
@@ -18,8 +18,21 @@ FAILED=0
 check() { if [ "$2" = "$3" ]; then echo "PASS  $1"; else echo "FAIL  $1 (expected $3, got $2)"; FAILED=1; fi; }
 U='00000000-0000-0000-0000-000000000001'
 reset() {
-  $P -c "truncate public.agent_runs, public.agent_delegation_runs, public.agent_board_tasks cascade" >/dev/null 2>&1
-  $P -c "insert into public.organizations values ('A','A') on conflict do nothing; insert into auth.users (id) values ('$U') on conflict do nothing" >/dev/null 2>&1
+  # With migration 0037 applied, truncating agent_runs cascades to the append-only ledger, whose
+  # no-truncate trigger would refuse it. This is a disposable database, so lift the triggers around it.
+  # Errors are left visible: a reset that silently fails leaves rows behind and corrupts later checks.
+  $P >/dev/null <<'SQL'
+do $$ begin
+  if to_regclass('public.agent_action_execution_events') is not null then
+    alter table public.agent_action_execution_events disable trigger user;
+  end if;
+  truncate public.agent_runs, public.agent_delegation_runs, public.agent_board_tasks cascade;
+  if to_regclass('public.agent_action_execution_events') is not null then
+    alter table public.agent_action_execution_events enable trigger user;
+  end if;
+end $$;
+SQL
+  $P -c "insert into public.organizations (id, name, slug) values ('A','A','a') on conflict do nothing; insert into auth.users (id) values ('$U') on conflict do nothing" >/dev/null 2>&1
 }
 run() { $P -c "insert into public.agent_runs (id, org_id, user_id, provider, model, status, error_code, started_at, finished_at) values ('$1','A','$U','openai','m','$2',${4:-null},now() - interval '$3',case when '$2'='running' then null else now() end)" >/dev/null; }
 action() { $P -c "insert into public.agent_tool_actions (run_id, org_id, user_id, tool_name, integration_id, operation, status, started_at) values ('$1','A','$U','t','i','o','running',now() - interval '$2')" >/dev/null; }

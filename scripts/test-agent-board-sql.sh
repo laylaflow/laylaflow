@@ -19,7 +19,7 @@ FAILED=0
 check() { if [ "$2" = "$3" ]; then echo "PASS  $1"; else echo "FAIL  $1 (expected $3, got $2)"; FAILED=1; fi; }
 reset() {
   $P -c "truncate public.agent_board_tasks" >/dev/null 2>&1
-  $P -c "insert into public.organizations values ('A','A'),('B','B') on conflict do nothing" >/dev/null
+  $P -c "insert into public.organizations (id, name, slug) values ('A','A','a'),('B','B','b') on conflict do nothing" >/dev/null
   rm -f "$OUT"/*
 }
 add() { $P -c "select public.agent_board_add_task('$1','$2','$3','$4',null,${5:-30},${6:-10})"; }

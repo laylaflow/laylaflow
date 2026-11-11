@@ -30,10 +30,10 @@ truncate public.agent_action_execution_events, public.agent_action_proposals, pu
 alter table public.agent_action_execution_events enable trigger agent_action_execution_events_append_only;
 alter table public.agent_action_execution_events enable trigger agent_action_execution_events_no_truncate;
 truncate public.credentials, public.projects cascade;
-insert into public.organizations values ('A','A'),('B','B') on conflict do nothing;
-insert into auth.users values ('$U1'),('$U2') on conflict do nothing;
-insert into public.projects values ('pA','A'),('pB','B');
-insert into public.credentials values ('credA','pA','github',true),('credB','pB','github',true);
+insert into public.organizations (id, name, slug) values ('A','A','a'),('B','B','b') on conflict do nothing;
+insert into auth.users (id) values ('$U1'),('$U2') on conflict do nothing;
+insert into public.projects (id, name, org_id) values ('pA','pA','A'),('pB','pB','B');
+insert into public.credentials (id, project_id, integration_id, name, encrypted_data, is_valid) values ('credA','pA','github','c','x',true),('credB','pB','github','c','x',true);
 insert into public.agent_runs (id, org_id, user_id, project_id, provider, model) values ('runA','A','$U1','pA','openai','m'),('runB','B','$U1','pB','openai','m');
 SQL
   rm -f "$OUT"/*
