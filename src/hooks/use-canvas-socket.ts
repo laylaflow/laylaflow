@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js'
-import { getAccessToken } from '@/lib/api-client'
+import { getAccessToken, onAccessTokenChange, tryRefreshSession } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 
 export type OfficePresence = {
@@ -23,6 +23,19 @@ type Options = {
   workflowId?: string | null
   onDeskUpdate: () => void
   onWorkflowNodePosition?: (nodeId: string, position: { x: number; y: number }, committed: boolean) => void
+}
+
+/** Milliseconds until a JWT's `exp`, or 50 minutes when it cannot be read. */
+export function msUntilExpiry(token: string | null): number {
+  const fallback = 50 * 60_000
+  if (!token) return fallback
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const exp = Number((JSON.parse(atob(payload)) as { exp?: number }).exp)
+    return Number.isFinite(exp) ? Math.max(0, exp * 1000 - Date.now()) : fallback
+  } catch {
+    return fallback
+  }
 }
 
 export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflowNodePosition }: Options) {
@@ -105,8 +118,28 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
         })
     }).catch(() => setConnected(false))
 
+    // Realtime authorizes the channel with the access token, which expires
+    // (about an hour). Push every refreshed token to the open connection, and
+    // refresh a few minutes before expiry so a long-lived tab keeps its
+    // presence and live cursors instead of silently going read-only.
+    const unsubscribe = onAccessTokenChange(next => {
+      if (next && !disposed) void client.realtime.setAuth(next)
+    })
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const scheduleRefresh = () => {
+      if (disposed) return
+      const delay = Math.max(30_000, msUntilExpiry(getAccessToken()) - 5 * 60_000)
+      timer = setTimeout(async () => {
+        await tryRefreshSession()
+        scheduleRefresh()
+      }, Math.min(delay, 2_147_000_000))
+    }
+    scheduleRefresh()
+
     return () => {
       disposed = true
+      unsubscribe()
+      if (timer) clearTimeout(timer)
       channelRef.current = null
       if (channel) void client.removeChannel(channel)
       setConnected(false)

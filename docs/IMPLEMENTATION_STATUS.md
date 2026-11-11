@@ -847,3 +847,8 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - The Fix button on a mismatch now applies the real auto-fix (unsaved, one step) or selects the node that needs a manual change. The cost finding no longer has a Fix button that only showed a hint.
 - Sketch to Workflow asks before replacing a canvas that already has nodes.
 - Still to audit: co-editing overlay (cursor sharing, token refresh), review-mode diff logic, the API routes behind these features.
+
+## Realtime token refresh (Virtual Office and canvas presence)
+
+- Fixed the suspected gap: the realtime connection was authorized once and never re-authorized, so a tab open past token expiry (about an hour) would lose presence and live cursors. The API client now announces token changes, the socket pushes each new token to the open connection, and it refreshes about 5 minutes before expiry (read from the token). Covered by unit tests; a real two-user session against Supabase Realtime is still unverified here.
+- Review labels no longer show raw user ids.

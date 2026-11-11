@@ -37,8 +37,23 @@ export interface PaginatedData<T> {
 
 let accessToken: string | null = null
 
+const tokenListeners = new Set<(token: string | null) => void>()
+
+/** Subscribe to access-token changes (sign-in, silent refresh, sign-out). */
+export function onAccessTokenChange(listener: (token: string | null) => void): () => void {
+  tokenListeners.add(listener)
+  return () => { tokenListeners.delete(listener) }
+}
+
+function notifyTokenListeners() {
+  for (const listener of tokenListeners) {
+    try { listener(accessToken) } catch { /* a listener must never break auth */ }
+  }
+}
+
 export function setTokens(access: string) {
   accessToken = access
+  notifyTokenListeners()
 }
 
 export function getAccessToken(): string | null {
@@ -47,6 +62,7 @@ export function getAccessToken(): string | null {
 
 export function clearTokens() {
   accessToken = null
+  notifyTokenListeners()
 }
 
 // ─── Fetch Wrapper ──────────────────────────────────────
@@ -140,7 +156,8 @@ export async function fetchWithTimeout(input: RequestInfo | URL, init: RequestIn
 
 let refreshPromise: Promise<string | null> | null = null
 
-async function tryRefreshSession(): Promise<string | null> {
+/** Refresh the access token through the HttpOnly refresh cookie. */
+export async function tryRefreshSession(): Promise<string | null> {
   if (refreshPromise) return refreshPromise
   refreshPromise = (async () => {
     try {

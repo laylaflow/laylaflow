@@ -43,7 +43,7 @@ export function ReviewToolbar() {
   const handlePickVersion = (versionIndex: number) => {
     const v = versions[versionIndex]
     if (!v) return
-    start(v.definition, `v${v.version} · ${v.createdAt ? formatDistanceToNow(new Date(v.createdAt), { addSuffix: true }) : 'unknown date'}${v.createdBy ? ` · ${v.createdBy}` : ''}`)
+    start(v.definition, `v${v.version} · ${v.createdAt ? formatDistanceToNow(new Date(v.createdAt), { addSuffix: true }) : 'unknown date'}`)
   }
 
   return (
@@ -81,7 +81,6 @@ export function ReviewToolbar() {
                 <span className="font-mono">v{v.version}</span>
                 {' · '}
                 {v.createdAt ? formatDistanceToNow(new Date(v.createdAt), { addSuffix: true }) : 'unknown'}
-                {v.createdBy ? ` · ${v.createdBy}` : ''}
               </button>
             ))
           )}
