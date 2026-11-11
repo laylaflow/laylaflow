@@ -128,7 +128,7 @@ export default function AiGovernancePage() {
     if (invoiceFormat !== 'normalized_csv' && (!invoiceId.trim() || !invoicePeriodStart || !invoicePeriodEnd)) {
       toast.error('Native provider exports require invoice ID and service-period start/end'); return
     }
-    let payload: Record<string,unknown> = { format:invoiceFormat }
+    const payload: Record<string,unknown> = { format:invoiceFormat }
     if (invoiceFormat === 'normalized_csv' || invoiceFormat === 'openai_cost_csv' || invoiceFormat === 'aws_cur_csv') payload.csv = invoiceCsv
     else {
       try { payload.report = JSON.parse(invoiceCsv) } catch { toast.error('The selected provider JSON export is not valid JSON'); return }

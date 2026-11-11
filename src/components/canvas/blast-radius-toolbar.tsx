@@ -37,7 +37,7 @@ export function BlastRadiusToolbar() {
   }
 
   return (
-    <div className="absolute top-12 left-3 z-20 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
+    <div className="absolute top-12 left-3 z-20 hidden md:flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
       <button
         type="button"
         onClick={handleSimulate}

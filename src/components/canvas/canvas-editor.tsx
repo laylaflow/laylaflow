@@ -22,6 +22,9 @@ import '@xyflow/react/dist/style.css'
 import { useAppStore } from '@/lib/store'
 import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types'
 import { CanvasConnectionLine } from './connection-line'
+import { MobileToolsMenu } from './mobile-tools-menu'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './flow-edge'
 import { ADD_NEXT_EVENT, type AddNextDetail } from './custom-nodes'
 import { findFreeNodePosition, preserveFlowNodeState, propertyPanelNodeId, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
@@ -220,7 +223,7 @@ function ExecutionLogPanel() {
   )
 }
 
-function TopBar() {
+function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpenPalette?: () => void }) {
   const isDirty = useAppStore(s => s.isDirty)
   const saveWorkflow = useAppStore(s => s.saveWorkflow)
   const runWorkflow = useAppStore(s => s.runWorkflow)
@@ -312,15 +315,69 @@ function TopBar() {
     })
   }, [selectedWorkflowId, ensureSaved, handleActiveChange, runWorkflow])
 
+  const handleExplain = async () => {
+      if (!selectedProjectId || !selectedWorkflowId) return
+      setIsExplaining(true)
+      try {
+        const response = await api.post<{ explanation: string; validation: { isValid: boolean; warnings: string[] } }>(
+          '/api/v1/ai/workflows/explain',
+          { projectId: selectedProjectId, workflowId: selectedWorkflowId },
+        )
+        if (!response.success || !response.data) {
+          window.alert(!response.success ? response.error : 'AI explanation returned no result.')
+          return
+        }
+        const warnings = response.data.validation.warnings || []
+        window.alert(`${response.data.explanation}${warnings.length ? `\n\nValidation warnings:\n${warnings.map(item => `• ${item}`).join('\n')}` : ''}`)
+      } catch {
+        window.alert('Could not explain this workflow. Check that AI workflow explanation is configured and try again.')
+      } finally {
+        setIsExplaining(false)
+      }
+  }
+
+  const handleGenerate = async () => {
+      const description = window.prompt('Describe the business process you want FlowPilot to automate:')
+      if (!description?.trim()) return
+      setIsGenerating(true)
+      try {
+        const response = await api.post<{ definition: WorkflowDefinition; reviewRequired: Array<{ label: string; type: string }>; configurationWarnings: string[]; saved: boolean; executed: boolean }>(
+          '/api/v1/ai/workflows/generate',
+          { projectId: selectedProjectId, workflowId: selectedWorkflowId, description: description.trim() },
+        )
+        if (!response.success || !response.data) {
+          window.alert(!response.success ? response.error : 'AI workflow generation returned no draft.')
+          return
+        }
+        const sideEffects = response.data.reviewRequired || []
+        const configWarnings = response.data.configurationWarnings || []
+        const reviewMessage = `${sideEffects.length ? `\n\nExternal actions gated by human approval:\n${sideEffects.map(item => `• ${item.label} (${item.type})`).join('\n')}` : ''}${configWarnings.length ? `\n\nConfiguration required before running:\n${configWarnings.map(item => `• ${item}`).join('\n')}` : ''}\n\nThe draft will NOT be saved or executed automatically.`
+        if (window.confirm(`Replace the current canvas with the generated draft?${reviewMessage}`)) {
+          applyWorkflowDraft(response.data.definition)
+        }
+      } catch {
+        window.alert('Could not generate a workflow draft. Check that AI workflow generation is configured and try again.')
+      } finally {
+        setIsGenerating(false)
+      }
+  }
+
+  const handleShare = async () => {
+    if (!selectedWorkflowId) return
+    const url = `${window.location.origin}/?workflow=${encodeURIComponent(selectedWorkflowId)}`
+    try { await navigator.clipboard.writeText(url) } catch { window.prompt('Copy workflow URL', url) }
+  }
+
   return (
     <header className="h-12 flex items-center justify-between px-3 border-b border-slate-200 bg-white shrink-0 z-10">
       {/* Left section */}
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
         <Button
           variant="ghost"
           size="sm"
           className="h-8 w-8 p-0 text-slate-500 hover:text-slate-700"
-          onClick={toggleLeft}
+          aria-label={isMobile ? 'Add a node' : leftOpen ? 'Hide node palette' : 'Show node palette'}
+          onClick={isMobile ? onOpenPalette : toggleLeft}
         >
           {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
         </Button>
@@ -329,14 +386,14 @@ function TopBar() {
           value={editingName}
           onChange={e => setEditingName(e.target.value)}
           onBlur={async () => { if (selectedWorkflowId && editingName.trim() && editingName.trim() !== workflowName) await updateWorkflow(selectedWorkflowId, { name: editingName.trim() }) }}
-          className="h-7 w-56 text-sm font-medium border-transparent hover:border-slate-200 focus-visible:border-emerald-300 focus-visible:ring-emerald-500/20 bg-transparent"
+          className="h-7 w-full min-w-0 md:w-56 text-sm font-medium border-transparent hover:border-slate-200 focus-visible:border-emerald-300 focus-visible:ring-emerald-500/20 bg-transparent"
         />
       </div>
 
       {/* Right section */}
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
         <label
-          className="flex items-center gap-1.5 mr-1 text-[10px] text-slate-500"
+          className="hidden md:flex items-center gap-1.5 mr-1 text-[10px] text-slate-500"
           title="Active workflows respond to webhooks and schedules. You can still run an inactive workflow manually."
         >
           <Switch
@@ -356,7 +413,7 @@ function TopBar() {
               isDirty ? 'bg-amber-400' : 'bg-emerald-500'
             )}
           />
-          <span className="text-[10px] text-slate-400">
+          <span className="hidden md:inline text-[10px] text-slate-400">
             {isDirty ? 'Unsaved changes' : justSaved ? 'Saved!' : 'Saved'}
           </span>
         </div>
@@ -364,29 +421,10 @@ function TopBar() {
         <Button
           variant="outline"
           size="sm"
-          className="h-8 text-xs gap-1.5 text-indigo-700 border-indigo-200 hover:border-indigo-300"
+          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-indigo-700 border-indigo-200 hover:border-indigo-300"
           disabled={isExplaining || !selectedProjectId || !selectedWorkflowId || isDirty}
           title={isDirty ? 'Save changes before asking AI to explain this workflow' : 'Explain the saved workflow'}
-          onClick={async () => {
-            if (!selectedProjectId || !selectedWorkflowId) return
-            setIsExplaining(true)
-            try {
-              const response = await api.post<{ explanation: string; validation: { isValid: boolean; warnings: string[] } }>(
-                '/api/v1/ai/workflows/explain',
-                { projectId: selectedProjectId, workflowId: selectedWorkflowId },
-              )
-              if (!response.success || !response.data) {
-                window.alert(!response.success ? response.error : 'AI explanation returned no result.')
-                return
-              }
-              const warnings = response.data.validation.warnings || []
-              window.alert(`${response.data.explanation}${warnings.length ? `\n\nValidation warnings:\n${warnings.map(item => `• ${item}`).join('\n')}` : ''}`)
-            } catch {
-              window.alert('Could not explain this workflow. Check that AI workflow explanation is configured and try again.')
-            } finally {
-              setIsExplaining(false)
-            }
-          }}
+          onClick={handleExplain}
         >
           <Sparkles className="w-3.5 h-3.5" /> {isExplaining ? 'Explaining…' : 'Explain'}
         </Button>
@@ -394,33 +432,9 @@ function TopBar() {
         <Button
           variant="outline"
           size="sm"
-          className="h-8 text-xs gap-1.5 text-violet-700 border-violet-200 hover:border-violet-300"
+          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-violet-700 border-violet-200 hover:border-violet-300"
           disabled={isGenerating || !selectedProjectId || !selectedWorkflowId}
-          onClick={async () => {
-            const description = window.prompt('Describe the business process you want FlowPilot to automate:')
-            if (!description?.trim()) return
-            setIsGenerating(true)
-            try {
-              const response = await api.post<{ definition: WorkflowDefinition; reviewRequired: Array<{ label: string; type: string }>; configurationWarnings: string[]; saved: boolean; executed: boolean }>(
-                '/api/v1/ai/workflows/generate',
-                { projectId: selectedProjectId, workflowId: selectedWorkflowId, description: description.trim() },
-              )
-              if (!response.success || !response.data) {
-                window.alert(!response.success ? response.error : 'AI workflow generation returned no draft.')
-                return
-              }
-              const sideEffects = response.data.reviewRequired || []
-              const configWarnings = response.data.configurationWarnings || []
-              const reviewMessage = `${sideEffects.length ? `\n\nExternal actions gated by human approval:\n${sideEffects.map(item => `• ${item.label} (${item.type})`).join('\n')}` : ''}${configWarnings.length ? `\n\nConfiguration required before running:\n${configWarnings.map(item => `• ${item}`).join('\n')}` : ''}\n\nThe draft will NOT be saved or executed automatically.`
-              if (window.confirm(`Replace the current canvas with the generated draft?${reviewMessage}`)) {
-                applyWorkflowDraft(response.data.definition)
-              }
-            } catch {
-              window.alert('Could not generate a workflow draft. Check that AI workflow generation is configured and try again.')
-            } finally {
-              setIsGenerating(false)
-            }
-          }}
+          onClick={handleGenerate}
         >
           <Sparkles className="w-3.5 h-3.5" /> {isGenerating ? 'Generating…' : 'AI Draft'}
         </Button>
@@ -432,9 +446,9 @@ function TopBar() {
           onClick={handleSave}
         >
           {justSaved ? (
-            <><Check className="w-3.5 h-3.5 text-emerald-500" /> Saved</>
+            <><Check className="w-3.5 h-3.5 text-emerald-500" /> <span className="hidden sm:inline">Saved</span></>
           ) : (
-            <><Save className="w-3.5 h-3.5" /> Save</>
+            <><Save className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Save</span></>
           )}
         </Button>
 
@@ -449,22 +463,33 @@ function TopBar() {
         <Button
           variant="outline"
           size="sm"
-          className="h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
-          onClick={async () => {
-            if (!selectedWorkflowId) return
-            const url = `${window.location.origin}/?workflow=${encodeURIComponent(selectedWorkflowId)}`
-            try { await navigator.clipboard.writeText(url) } catch { window.prompt('Copy workflow URL', url) }
-          }}
+          className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
+          onClick={handleShare}
         >
           <Share2 className="w-3.5 h-3.5" />
         </Button>
+
+        {isMobile && (
+          <MobileToolsMenu
+            isActive={isActive}
+            activeBusy={isTogglingActive}
+            onActiveChange={checked => { void handleActiveChange(checked) }}
+            canExplain={!!selectedProjectId && !!selectedWorkflowId && !isDirty}
+            explaining={isExplaining}
+            onExplain={handleExplain}
+            canGenerate={!!selectedProjectId && !!selectedWorkflowId}
+            generating={isGenerating}
+            onGenerate={handleGenerate}
+            onShare={handleShare}
+          />
+        )}
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               variant="outline"
               size="sm"
-              className="h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
+              className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
             >
               <History className="w-3.5 h-3.5" />
             </Button>
@@ -964,7 +989,7 @@ function CanvasArea() {
 
   return (
     <div className="flex-1 h-full relative">
-      <div className="absolute top-3 left-3 z-20 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
+      <div className="absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
@@ -1017,7 +1042,7 @@ function CanvasArea() {
         nodeTypes={nodeTypes}
         deleteKeyCode={['Backspace', 'Delete']}
         fitView
-        fitViewOptions={{ padding: 0.18, maxZoom: 1, minZoom: 0.3 }}
+        fitViewOptions={{ padding: 0.18, maxZoom: 1, minZoom: touchDevice ? 0.55 : 0.3 }}
         minZoom={0.15}
         maxZoom={2}
         snapToGrid
@@ -1037,7 +1062,7 @@ function CanvasArea() {
           showInteractive={false}
           className="!bg-white !border-slate-200 !rounded-lg !shadow-sm [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-white [&>button]:!border-slate-200 [&>button]:!rounded [&>button]:!text-slate-600 [&>button:hover]:!bg-slate-50 [&>button]:!border-slate-300"
         />
-        <MiniMap
+        {!touchDevice && <MiniMap
           nodeStrokeWidth={2}
           nodeColor={(node) => {
             switch (node.type) {
@@ -1056,7 +1081,7 @@ function CanvasArea() {
           }}
           className="!bg-white !border-slate-200 !rounded-lg !shadow-sm"
           maskColor="rgba(255,255,255,0.7)"
-        />
+        />}
       </ReactFlow>
     </div>
   )
@@ -1071,6 +1096,10 @@ export default function CanvasEditor() {
 }
 
 function CanvasEditorInner() {
+  const isMobile = useIsMobile()
+  const [paletteSheetOpen, setPaletteSheetOpen] = useState(false)
+  const selectedNodeId = useAppStore(s => s.selectedNodeId)
+  const setSelectedNode = useAppStore(s => s.setSelectedNode)
   const [rightOpen, setRightOpen] = useState(true)
   const bottomOpen = useAppStore(s => s.canvasBottomPanelOpen)
   const toggleBottom = useAppStore(s => s.toggleCanvasBottomPanel)
@@ -1091,9 +1120,36 @@ function CanvasEditorInner() {
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-white">
       {/* Top bar */}
-      <TopBar />
+      <TopBar isMobile={isMobile} onOpenPalette={() => setPaletteSheetOpen(true)} />
 
-      {/* Main content area */}
+      {isMobile ? (
+        <div className="relative flex-1 overflow-hidden">
+          <CanvasArea />
+
+          {/* Palette: a left sheet opened from the top bar. Tapping a node adds it. */}
+          <Sheet open={paletteSheetOpen} onOpenChange={setPaletteSheetOpen}>
+            <SheetContent side="left" className="w-[85vw] max-w-sm p-0">
+              <SheetHeader className="sr-only"><SheetTitle>Add a node</SheetTitle></SheetHeader>
+              <div onClickCapture={e => {
+                if ((e.target as HTMLElement).closest('[data-palette-item], button')) {
+                  setTimeout(() => setPaletteSheetOpen(false), 0)
+                }
+              }} className="h-full">
+                <NodePalette className="h-full" />
+              </div>
+            </SheetContent>
+          </Sheet>
+
+          {/* Properties: slide-up sheet that only exists while a node is selected. */}
+          <Sheet open={!!selectedNodeId} onOpenChange={open => { if (!open) setSelectedNode(null) }}>
+            <SheetContent side="bottom" className="h-[70vh] gap-0 rounded-t-2xl p-0">
+              <SheetHeader className="sr-only"><SheetTitle>Node properties</SheetTitle></SheetHeader>
+              <PropertyPanel className="h-full" />
+            </SheetContent>
+          </Sheet>
+        </div>
+      ) : (
+      /* Main content area */
       <div className="flex-1 flex flex-col overflow-hidden relative">
         <ResizablePanelGroup direction="horizontal" className="flex-1">
           {/* Left sidebar - Node Palette */}
@@ -1180,6 +1236,7 @@ function CanvasEditorInner() {
           <PanelRightOpen className="w-3.5 h-3.5" />
         </button>
       </div>
+      )}
     </div>
   )
 }

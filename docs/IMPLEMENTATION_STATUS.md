@@ -817,3 +817,11 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Touch screens: one finger pans the canvas, pinch zooms, no accidental selection box.
 - The Templates button no longer sits on top of the toolbar.
 - **Known, not yet fixed:** on a phone the sidebar overlays the page by default, the 300px property panel and the top overlays (toolbar, Templates, Sketch, Review) crowd and overlap in a ~300px canvas. Needs a phone layout pass.
+
+
+## Canvas on phones
+
+- Below 768px the canvas is full width. The node palette opens in a left sheet from the top bar button and closes after a node is added.
+- The properties panel is a bottom sheet that exists only while a node is selected; closing it clears the selection.
+- Explain, AI draft, Copy link, Active, Templates, Sketch, Simulate failure and Review collapse into one More menu. The minimap is hidden on touch devices and fit view keeps a minimum zoom of 0.55 so nodes stay readable.
+- Still to do: replace native alert/prompt/confirm in Explain, AI draft and Share, and make the History menu actionable.

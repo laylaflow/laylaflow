@@ -47,7 +47,7 @@ export function ReviewToolbar() {
   }
 
   return (
-    <div className="absolute top-12 right-3 z-20 flex flex-col gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
+    <div className="absolute top-12 right-3 z-20 hidden md:flex flex-col gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
       <div className="flex items-center gap-1 px-1">
         <GitCompare className="h-3.5 w-3.5 text-slate-500" />
         <span className="text-[10px] font-semibold text-slate-700">Review</span>
