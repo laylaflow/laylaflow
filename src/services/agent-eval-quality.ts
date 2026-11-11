@@ -26,6 +26,8 @@ export interface QualityFixture {
   /** 'synthetic' = written by hand in the shape of a recording; 'recorded' = captured from a real model run. */
   origin: 'synthetic' | 'recorded'
   task: string
+  /** Where a recorded fixture came from. Absent for synthetic ones. */
+  recording?: { provider: string; model: string; capturedAt: string }
   /** Canned results for the tools the run may call. `error` makes the tool fail. */
   tools: Array<{ name: string; result?: unknown; error?: string }>
   /** The model's turns as recorded. */
@@ -205,6 +207,11 @@ export function parseQualityFixture(raw: unknown): { fixture: QualityFixture } |
   const f = raw as Record<string, unknown>
   if (typeof f.id !== 'string' || !/^[a-z0-9][a-z0-9-]{2,60}$/.test(f.id)) return { error: 'id must be 3-61 lowercase letters, digits or dashes' }
   if (f.origin !== 'synthetic' && f.origin !== 'recorded') return { error: "origin must be 'synthetic' or 'recorded'" }
+  if (f.recording !== undefined) {
+    const r = f.recording as Record<string, unknown>
+    if (!r || typeof r !== 'object' || typeof r.provider !== 'string' || typeof r.model !== 'string' || typeof r.capturedAt !== 'string' || r.provider.length > 40 || r.model.length > 120 || Number.isNaN(Date.parse(r.capturedAt))) return { error: 'recording must hold provider, model and a valid capturedAt' }
+  }
+  if (f.origin === 'recorded' && f.recording === undefined) return { error: "a 'recorded' fixture must say where it was recorded (recording)" }
   if (typeof f.task !== 'string' || !f.task.trim() || f.task.length > 5000) return { error: 'task must be 1-5000 characters' }
   if (!Array.isArray(f.tools) || f.tools.length > 20) return { error: 'tools must be a list of at most 20' }
   const toolNames = new Set<string>()
