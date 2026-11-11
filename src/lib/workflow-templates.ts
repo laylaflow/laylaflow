@@ -597,6 +597,86 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── Batch A (Commit 25) — 3 sales premium templates ──────────────────
+
+  {
+    id: 'ai-lead-scoring-routing',
+    name: 'AI-enriched lead scoring & routing',
+    description: 'Typeform/website webhook → fetch domain data → AI researches company + scores lead fit → create CRM record → high-value leads routed to rep\'s Slack.',
+    category: 'Sales',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Form submission webhook', method: 'POST', path: 'lead' }),
+        n('fetch', 'http_request', 250, 100, { label: 'Fetch domain data', method: 'GET', url: '', headers: {}, body: '' }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Research + score lead', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Research the company from the form submission. Score lead fit on 0-100 based on industry, size, and budget signals. Return JSON: {score: number, summary: string}.', userMessage: '', maxTokens: 200, temperature: 0.2, credentialId: '' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve CRM write', message: 'Approve creating a CRM record for this lead?', expiresInMinutes: 1440 }),
+        n('crm', 'custom_connector', 1000, 100, { label: 'Create CRM record (HubSpot/Salesforce)', connectorId: '', operation: '', credentialId: '', input: {} }),
+        n('cond', 'condition', 1250, 100, { label: 'High-value lead?', condition: 'false' }),
+        n('alert-approval', 'human_approval', 1500, 0, { label: 'Approve rep alert', message: 'Approve routing this high-value lead directly to a rep\'s Slack?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 1750, 0, { label: 'Notify sales rep', channel: '#sales', text: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'fetch'),
+        e('e2', 'fetch', 'ai'),
+        e('e3', 'ai', 'approval'),
+        e('e4', 'approval', 'crm'),
+        e('e5', 'crm', 'cond'),
+        e('e6', 'cond', 'alert-approval', 'true'),
+        e('e7', 'alert-approval', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'autonomous-inbound-sales-sdr',
+    name: 'Autonomous inbound sales SDR',
+    description: 'Inbound sales email webhook → query knowledge base for technical answers → AI drafts personalized reply → human approval before sending.',
+    category: 'Sales',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Inbound sales email webhook', method: 'POST', path: 'sales-email' }),
+        n('rag', 'rag_query', 250, 100, { label: 'Query product KB', query: '', topK: 5, minScore: 0.5, model: 'gpt-4o-mini' }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Draft personalized reply', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Read the inbound email + KB context. Draft a personalized technical reply that addresses the prospect\'s question and proposes a 15-minute call. Be brief and warm.', userMessage: '', maxTokens: 400, temperature: 0.4, credentialId: '' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve reply', message: 'Approve sending this reply to the prospect?', expiresInMinutes: 1440 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send reply', to: '', subject: '', body: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'rag'),
+        e('e2', 'rag', 'ai'),
+        e('e3', 'ai', 'approval'),
+        e('e4', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'churn-warning-account-health',
+    name: 'Churn warning & account health monitor',
+    description: 'Daily cron → fetch product usage + recent payment failures → AI generates account risk score → create high-priority task in Jira/Asana for the Account Manager.',
+    category: 'Sales',
+    definition: {
+      nodes: [
+        n('cron', 'manual_trigger', 0, 100, { label: 'Daily account check' }),
+        n('usage', 'http_request', 250, 0, { label: 'Fetch product usage', method: 'GET', url: '', headers: {}, body: '' }),
+        n('payments', 'http_request', 250, 200, { label: 'Fetch payment failures', method: 'GET', url: '', headers: {}, body: '' }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Generate account risk score', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Read the account\'s product usage and payment history. Generate an account risk score (low/medium/high) and a 2-sentence summary of why. Return JSON: {risk: low|medium|high, summary: string}.', userMessage: '', maxTokens: 200, temperature: 0.2, credentialId: '' }),
+        n('cond', 'condition', 750, 100, { label: 'High risk account?', condition: 'false' }),
+        n('approval', 'human_approval', 1000, 0, { label: 'Approve task creation', message: 'Approve creating a high-priority task for the Account Manager?', expiresInMinutes: 1440 }),
+        n('task', 'custom_connector', 1250, 0, { label: 'Create task (Jira/Asana)', connectorId: '', operation: '', credentialId: '', input: {} }),
+      ],
+      edges: [
+        e('e1', 'cron', 'usage'),
+        e('e2', 'cron', 'payments'),
+        e('e3', 'usage', 'ai'),
+        e('e4', 'payments', 'ai'),
+        e('e5', 'ai', 'cond'),
+        e('e6', 'cond', 'approval', 'true'),
+        e('e7', 'approval', 'task'),
+      ],
+      variables: [],
+    },
+  },
 ]
 
 /**
