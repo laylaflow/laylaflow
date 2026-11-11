@@ -110,7 +110,9 @@ const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortSpec[] }
   },
   rag_query: {
     sources: [{ handle: '*', types: ['ai_response', 'object'] }],
-    targets: [{ handle: '*', types: ['string', 'any'] }],
+    // The query is typed text on the node itself; the run never reads the
+    // connected node's output into it, so no upstream shape can mismatch.
+    targets: [{ handle: '*', types: ['any'] }],
   },
 
   // ── Logic & Flow ──────────────────────────────────────────────────────────
@@ -131,7 +133,9 @@ const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortSpec[] }
   },
   merge: {
     sources: [{ handle: '*', types: ['array', 'object', 'any'] }],
-    targets: [{ handle: '*', types: ['array', 'any'] }],
+    // Merge appends any upstream object (wrapping non-list outputs), so it
+    // accepts every shape. Flagging objects as mismatches was a false positive.
+    targets: [{ handle: '*', types: ['any'] }],
   },
   iterator: {
     sources: [{ handle: '*', types: ['array', 'any'] }],

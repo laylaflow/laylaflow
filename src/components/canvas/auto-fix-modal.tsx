@@ -37,7 +37,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Sparkles, Wrench, X, CheckCircle2, AlertCircle, Brain, Loader2 } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { computeEdgeTypeVerdicts } from '@/lib/typed-ports'
-import { proposeAutoFix, type AutoFixProposal } from '@/lib/auto-fix'
+import { proposeAutoFix, applyAutoFix, type AutoFixProposal } from '@/lib/auto-fix'
 import { requestAiAutoFix } from '@/lib/ai-auto-fix'
 import { toast } from 'sonner'
 
@@ -56,9 +56,7 @@ export function AutoFixModal({ edgeId, anchorLeft, anchorTop, onClose }: AutoFix
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
   const selectedProjectId = useAppStore(s => s.selectedProjectId)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
-  const addNode = useAppStore(s => s.addNode)
-  const addEdge = useAppStore(s => s.addEdge)
-  const removeEdge = useAppStore(s => s.removeEdge)
+  const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
   const [applying, setApplying] = useState(false)
   const [askingAi, setAskingAi] = useState(false)
@@ -93,24 +91,18 @@ export function AutoFixModal({ edgeId, anchorLeft, anchorTop, onClose }: AutoFix
   // Modal position: try to appear above-and-right of the anchor; clamp
   // inside the viewport so it never overflows. Width is 320px.
   // Height grows when an AI proposal is shown so the description fits.
-  const width = 320
-  const baseHeight = 220
-  const height = aiProposal ? baseHeight + 60 : baseHeight
+  const width = Math.min(320, window.innerWidth - 16)
   const left = Math.min(Math.max(8, anchorLeft + 12), window.innerWidth - width - 8)
-  const top = Math.min(Math.max(8, anchorTop - height - 8), window.innerHeight - height - 8)
+  const top = Math.min(Math.max(8, anchorTop - 8), Math.max(8, window.innerHeight - 340))
 
   const handleAutoFix = async (fixProposal: AutoFixProposal) => {
     setApplying(true)
     try {
-      // Apply via the existing store actions — same path the canvas uses
-      // for normal edits. We do NOT call setWorkflowDefinition directly
-      // because that would replace the array wholesale and clobber any
-      // in-flight React Flow state.
-      addNode(fixProposal.node)
-      for (const edge of fixProposal.addEdges) addEdge(edge)
-      for (const edgeId of fixProposal.removeEdgeIds) removeEdge(edgeId)
+      // One atomic update: node, edges and target settings change together,
+      // so the canvas never shows a half-applied fix.
+      applyWorkflowDraft(applyAutoFix(workflowDefinition, fixProposal))
       toast.success('Mismatch auto-fixed', {
-        description: 'An intermediary node was inserted and the edges rewired.',
+        description: 'A node was inserted and the edges rewired. Save to keep the change.',
       })
       onClose()
     } catch (err) {
@@ -158,14 +150,13 @@ export function AutoFixModal({ edgeId, anchorLeft, anchorTop, onClose }: AutoFix
   }
 
   const handleManualFix = () => {
-    // Manual Fix opens the field-mapper drawer by selecting the source
-    // node of the mismatched edge. The existing property panel already
-    // renders the field-mapping UI for any selected node.
+    // The target node is the one that reads a list, so that is where the
+    // user edits the expression.
     const edge = workflowDefinition.edges.find(e => e.id === edgeId)
     if (edge) {
-      setSelectedNode(edge.source)
-      toast.info('Field mapper opened', {
-        description: 'Map the source fields to the target schema by hand.',
+      setSelectedNode(edge.target)
+      toast.info('Target node selected', {
+        description: proposal?.mappingHint || 'Set the expression this node reads so it returns a list.',
       })
     }
     onClose()
@@ -175,8 +166,8 @@ export function AutoFixModal({ edgeId, anchorLeft, anchorTop, onClose }: AutoFix
     <div
       role="dialog"
       aria-label="Type mismatch — Auto-Fix or Manual Fix"
-      className="fixed z-50 rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
-      style={{ left, top, width, height }}
+      className="fixed z-50 flex max-h-[85vh] flex-col overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
+      style={{ left, top, width }}
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-2 mb-2">
@@ -257,7 +248,7 @@ export function AutoFixModal({ edgeId, anchorLeft, anchorTop, onClose }: AutoFix
         >
           <Wrench className="h-3.5 w-3.5" />
           Manual Fix
-          {!proposal && !aiProposal && <span className="text-slate-400 ml-1">(no auto-fix available)</span>}
+          {!proposal && !aiProposal && <span className="text-slate-400 ml-1">(no automatic fix)</span>}
         </button>
       </div>
     </div>

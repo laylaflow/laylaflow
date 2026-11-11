@@ -106,7 +106,7 @@ describe('extractIntermediaryFromAiResponse', () => {
       definition: {
         nodes: [
           node('m', 'manual_trigger'),
-          node('inter', 'set_variable', { label: 'Format' }),
+          node('inter', 'set_variable', { label: 'Format', variableName: 'formatted', value: 'x' }),
         ],
         edges: [{ id: 'e1', source: 'm', target: 'inter' }],
         variables: [],
@@ -128,7 +128,7 @@ describe('extractIntermediaryFromAiResponse', () => {
         nodes: [
           node('m', 'manual_trigger'),
           node('approval', 'human_approval'),
-          node('inter', 'mapper'),
+          node('inter', 'mapper', { mapping: '{"text":"text"}' }),
           node('slack', 'slack_message'),
         ],
         edges: [],
@@ -150,8 +150,8 @@ describe('extractIntermediaryFromAiResponse', () => {
       definition: {
         nodes: [
           node('m', 'manual_trigger'),
-          node('first', 'set_variable'),
-          node('second', 'mapper'),
+          node('first', 'set_variable', { variableName: 'a', value: '1' }),
+          node('second', 'mapper', { mapping: '{}' }),
         ],
         edges: [],
         variables: [],
@@ -163,6 +163,36 @@ describe('extractIntermediaryFromAiResponse', () => {
     }
     const intermediary = extractIntermediaryFromAiResponse(response)
     expect(intermediary!.id).toBe('first')
+  })
+})
+
+describe('AI bridge safety', () => {
+  const wrap = (nodes: WorkflowNode[]) => ({
+    definition: { nodes, edges: [], variables: [] } as WorkflowDefinition,
+    reviewRequired: [], configurationWarnings: [], saved: false, executed: false,
+  })
+
+  it('rejects side-effect nodes and the target type even when the model returns them', () => {
+    expect(extractIntermediaryFromAiResponse(wrap([
+      node('m', 'manual_trigger'),
+      node('h', 'http_request', { url: 'https://example.com' }),
+      node('s', 'slack_message', { channel: '#a', text: 'b' }),
+      node('r', 'rag_query', { query: 'q' }),
+    ]))).toBeNull()
+  })
+
+  it('rejects transform nodes without the settings their executor requires', () => {
+    expect(extractIntermediaryFromAiResponse(wrap([
+      node('a', 'formula', {}), node('b', 'set_variable', { label: 'x' }), node('c', 'mapper', {}), node('d', 'code', { code: '  ' }),
+    ]))).toBeNull()
+    expect(extractIntermediaryFromAiResponse(wrap([
+      node('a', 'formula', {}), node('b', 'formula', { expression: '$.x' }),
+    ]))!.id).toBe('b')
+  })
+
+  it('prompt tells the model the exact reference syntax for the real source node', () => {
+    const prompt = buildAiAutoFixPrompt(mismatch('e1', 'object', 'array'), node('http-1', 'http_request'), node('it', 'iterator'))
+    expect(prompt).toContain('$["http-1"]')
   })
 })
 
@@ -205,7 +235,7 @@ describe('buildAiAutoFixProposal', () => {
       definition: {
         nodes: [
           node('m', 'manual_trigger'),
-          node('ai-inter', 'set_variable', { label: 'AI-suggested' }),
+          node('ai-inter', 'set_variable', { label: 'AI-suggested', variableName: 'v', value: '' }),
         ],
         edges: [],
         variables: [],

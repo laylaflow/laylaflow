@@ -825,3 +825,12 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - The properties panel is a bottom sheet that exists only while a node is selected; closing it clears the selection.
 - Explain, AI draft, Copy link, Active, Templates, Sketch, Simulate failure and Review collapse into one More menu. The minimap is hidden on touch devices and fit view keeps a minimum zoom of 0.55 so nodes stay readable.
 - Still to do: replace native alert/prompt/confirm in Explain, AI draft and Share, and make the History menu actionable.
+
+## Auto-fix made functional
+
+- Confirmed against the executors: a node never receives a typed value on its input. The run context is keyed by node id and a node reads upstream data only through an expression in its own settings. `{{ }}` templating is not used at run time.
+- The old fixes inserted nodes with empty settings (empty variable, empty mapping, empty list) or `{{ $.source }}` mappings, so they silenced the red chip without changing behavior. They are removed.
+- Merge and Knowledge Base Query no longer report mismatches (Merge accepts any object; the query is typed text).
+- The remaining mismatch is a list expected by Iterator or Aggregator. The fix inserts a Formula node `[$["source-id"]]` and points the target's empty Items/Source expression at it; a configured expression is never overwritten.
+- AI suggestions are limited to pure transform nodes with their required settings, are told the real reference syntax, and are applied atomically as an unsaved change.
+- Still to audit: workflow-doctor, blast radius, sketch panel, review mode, co-editing overlay, templates gallery and the API routes behind them.

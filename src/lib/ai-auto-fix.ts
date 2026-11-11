@@ -35,7 +35,7 @@
 import { api } from '@/lib/api-client'
 import type { WorkflowDefinition, WorkflowNode } from '@/lib/types'
 import type { EdgeTypeVerdict } from '@/lib/typed-ports'
-import type { AutoFixProposal } from '@/lib/auto-fix'
+import { nodeOutputRef, type AutoFixProposal } from '@/lib/auto-fix'
 
 /** Maximum prompt length to keep the request well under the endpoint's
  *  12,000-character limit. */
@@ -61,7 +61,7 @@ export function buildAiAutoFixPrompt(
     `- Target node: type "${targetNode.type}", label "${targetLabel}", accepts values of type "${verdict.targetType ?? 'unknown'}".`,
     `- The mismatch reason: ${verdict.reason}.`,
     ``,
-    `Design a 3-node workflow that bridges this gap: a manual_trigger, ONE intermediary transform node (use set_variable, mapper, formula, or code only — never a side-effect node like http_request or slack_message), and a node of type "${targetNode.type}". The intermediary must convert the source's output shape into the target's expected input shape. Configure the intermediary's data fields with sensible default values (no real credentials). Return only the JSON workflow.`,
+    `Design a 3-node workflow that bridges this gap: a manual_trigger, ONE intermediary transform node (use set_variable, mapper, formula, or code only — never a side-effect node like http_request or slack_message), and a node of type "${targetNode.type}". The intermediary must convert the source's output shape into the target's expected input shape. Configure the intermediary's data fields with sensible default values (no real credentials). Inside the intermediary's expressions, read the source node's output exactly as ${nodeOutputRef(sourceNode.id)} (for example ${nodeOutputRef(sourceNode.id)}.text); other node references will not exist at run time. Return only the JSON workflow.`,
   ].join('\n')
   // Truncate defensively so we never exceed the endpoint limit.
   return prompt.length > MAX_PROMPT_CHARS ? prompt.slice(0, MAX_PROMPT_CHARS) : prompt
@@ -79,28 +79,37 @@ interface AiGenerateResponse {
   executed: boolean
 }
 
-/** Node types we treat as "context, not intermediary" when extracting
- *  the AI's proposed bridge. The endpoint auto-inserts manual_trigger
- *  (when no trigger exists) and human_approval (before any side-effect
- *  action); both should be excluded from the intermediary chain. */
-const CONTEXT_NODE_TYPES = new Set(['manual_trigger', 'webhook_trigger', 'trigger', 'human_approval'])
+/** The only node types an AI-suggested bridge may use: pure transforms with no side effects. */
+const BRIDGE_NODE_TYPES = new Set(['set_variable', 'mapper', 'formula', 'code'])
+
+function hasText(value: unknown): boolean {
+  return typeof value === 'string' ? value.trim().length > 0 : value !== undefined && value !== null
+}
+
+/** True when a transform node carries the settings its executor requires. */
+export function isRunnableBridgeNode(node: WorkflowNode): boolean {
+  if (!BRIDGE_NODE_TYPES.has(node.type)) return false
+  const data = node.data ?? {}
+  switch (node.type) {
+    case 'set_variable': return hasText(data.variableName)
+    case 'formula': return hasText(data.expression)
+    case 'code': return hasText(data.code)
+    case 'mapper': return hasText(data.mapping)
+    default: return false
+  }
+}
 
 /**
- * Extract the intermediary node(s) from the AI-generated workflow by
- * excluding the auto-inserted trigger and any approval nodes.
- *
- * Returns the first non-context node found (in declaration order). If
- * the AI returned multiple candidates, returns the first one — future
- * commits may chain them.
- *
- * Pure function — easy to unit-test with synthetic AI responses.
+ * Pick the first node of the AI workflow that is a runnable pure transform.
+ * Triggers, approvals, side-effect nodes and nodes of the target's own type
+ * are never accepted, whatever the model returned. Pure function.
  */
 export function extractIntermediaryFromAiResponse(
   response: AiGenerateResponse,
 ): WorkflowNode | null {
-  const candidates = response.definition.nodes.filter(n => !CONTEXT_NODE_TYPES.has(n.type))
-  if (candidates.length === 0) return null
-  return candidates[0]
+  const nodes = response.definition?.nodes
+  if (!Array.isArray(nodes)) return null
+  return nodes.find(isRunnableBridgeNode) ?? null
 }
 
 /**
@@ -147,16 +156,12 @@ export function buildAiAutoFixProposal(
   ]
 
   return {
-    kind: 'inject_set_variable', // The kind is approximate; the AI may
-                                  // have picked a different node type. The
-                                  // modal shows the actual node type via
-                                  // the description, so this label is
-                                  // internal only.
-    description: `AI suggested a ${newNode.type} node to bridge the type gap.`,
+    kind: 'ai_bridge',
+    description: `AI suggested a ${newNode.type.replace(/_/g, ' ')} node to bridge the type gap. Review its settings after applying; it was not run or tested.`,
     node: newNode,
     addEdges,
     removeEdgeIds: [verdict.edgeId],
-    mappingHint: '',
+    mappingHint: 'Open the target node and check how it reads the inserted node.',
   }
 }
 
