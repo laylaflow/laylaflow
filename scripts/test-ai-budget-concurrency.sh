@@ -18,8 +18,11 @@ OUT="$(mktemp -d)"; trap 'rm -rf "$OUT"' EXIT
 FAILED=0
 check() { if [ "$2" = "$3" ]; then echo "PASS  $1"; else echo "FAIL  $1 (expected $3, got $2)"; FAILED=1; fi; }
 reset() {
-  $P -c "truncate public.ai_budget_reservations, public.org_ai_budgets, public.organizations cascade" >/dev/null 2>&1
-  $P -c "insert into public.organizations values ('A','A'),('B','B')" >/dev/null
+  # Truncating organizations would cascade into every table that references it, including append-only tables whose
+  # no-truncate triggers refuse it once all migrations are applied, and the failure would be silent. Only the budget
+  # tables are cleared; the two organizations are created once. Errors stay visible: a reset that fails leaves rows behind.
+  $P -c "truncate public.ai_budget_reservations, public.org_ai_budgets cascade" >/dev/null
+  $P -c "insert into public.organizations (id, name, slug) values ('A','A','a'),('B','B','b') on conflict do nothing" >/dev/null
   $P -c "insert into public.org_ai_budgets (org_id, daily_token_limit) values ('A',1000),('B',1000)" >/dev/null
   rm -f "$OUT"/*
 }

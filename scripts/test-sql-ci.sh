@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Runs the agent SQL scripts against copies of a fully migrated database.
+# Runs the real-PostgreSQL SQL scripts (agent task board, recovery sweep, proposal lifecycle, AI budget
+# concurrency) against copies of a fully migrated database.
 #
 # For each script it creates a throwaway database with the exact name that script
 # insists on, copies the schema (public and auth) from the migrated source database
 # with pg_dump, then runs the script. The source database is never modified.
 #
-#   SRC_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres bash scripts/test-agent-sql-ci.sh
+#   SRC_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres bash scripts/test-sql-ci.sh
 #
 # Needs psql, pg_dump and a source database with every migration applied (CI:
 # `supabase db reset --local`). Exits non-zero when any script fails or cannot start.
@@ -24,12 +25,12 @@ if [ -z "$WORK" ] || [ ! -d "$WORK" ]; then echo "Could not create a temporary d
 trap 'rm -rf "$WORK"' EXIT
 FAILED=0
 run_one() {
-  local db="$1" script="$2"
+  local db="$1" script="$2" probe="$3"
   echo "=== $script (database $db)"
   PGDATABASE="$SRC_DB" psql -q -v ON_ERROR_STOP=1 -c "drop database if exists $db" -c "create database $db" || { echo "FAIL  could not create $db"; FAILED=1; return; }
   PGDATABASE="$db" psql -q -v ON_ERROR_STOP=1 -c "create schema if not exists extensions" -c "create extension if not exists pgcrypto schema extensions" || { echo "FAIL  could not prepare $db"; FAILED=1; return; }
   PGDATABASE="$SRC_DB" pg_dump --schema-only --no-owner -n public -n auth | PGDATABASE="$db" psql -q -v ON_ERROR_STOP=0 >/dev/null 2>"$WORK/${db}.restore.err"
-  if ! PGDATABASE="$db" psql -q -t -A -c "select to_regclass('public.agent_runs') is not null and to_regprocedure('public.sweep_agent_run_state(integer,integer,integer)') is not null" | grep -qx t; then
+  if ! PGDATABASE="$db" psql -q -t -A -c "select $probe" | grep -qx t; then
     echo "FAIL  schema copy into $db is incomplete"; head -5 "$WORK/${db}.restore.err"; FAILED=1; return
   fi
   local out
@@ -41,7 +42,10 @@ run_one() {
   if [ "$status" -ne 0 ] || [ "$fails" -ne 0 ] || [ "$passes" -eq 0 ]; then echo "FAIL  $script (exit $status, $passes passed, $fails failed)"; FAILED=1; else echo "OK    $script ($passes checks)"; fi
   PGDATABASE="$SRC_DB" psql -q -c "drop database if exists $db" >/dev/null 2>&1
 }
-run_one agent_board_test test-agent-board-sql.sh
-run_one agent_sweep_test test-agent-sweep-sql.sh
-run_one agent_proposals_test test-agent-proposals-sql.sh
+AGENT_PROBE="to_regclass('public.agent_runs') is not null and to_regprocedure('public.sweep_agent_run_state(integer,integer,integer)') is not null"
+BUDGET_PROBE="to_regclass('public.ai_budget_reservations') is not null and to_regclass('public.org_ai_budgets') is not null"
+run_one agent_board_test test-agent-board-sql.sh "$AGENT_PROBE"
+run_one agent_sweep_test test-agent-sweep-sql.sh "$AGENT_PROBE"
+run_one agent_proposals_test test-agent-proposals-sql.sh "$AGENT_PROBE"
+run_one budget_concurrency_test test-ai-budget-concurrency.sh "$BUDGET_PROBE"
 exit "$FAILED"
