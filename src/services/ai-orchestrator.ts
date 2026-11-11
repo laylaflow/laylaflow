@@ -401,6 +401,8 @@ function codedError(message: string, code: string): Error {
   return error
 }
 
+import type { LoopStepEvent, TraceOutcome } from './agent-run-trace'
+
 export interface ReActResult {
   finalAnswer: string
   iterations: Array<{ thought: string; action?: string; observation?: string }>
@@ -425,8 +427,11 @@ export async function runReActLoop(params: {
    * times what was reserved for it. Checked before each provider request.
    */
   tokenCeiling?: number
+  /** Called after each step with shapes only (never values). A failure inside it never affects the run. */
+  onStep?: (event: LoopStepEvent) => void
 }): Promise<ReActResult> {
-  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [], signal, deadlineAt, tokenCeiling } = params
+  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [], signal, deadlineAt, tokenCeiling, onStep } = params
+  const report = (event: LoopStepEvent) => { try { onStep?.(event) } catch { /* observability must not change the run */ } }
   if (userMessage.length > 200_000 || systemPrompt.length > 200_000) throw new Error('Agent prompt exceeds the 200 KB limit')
   const contextJson = context ? JSON.stringify(context) : ''
   if (contextJson.length > 300_000) throw new Error('Agent context exceeds the 300 KB limit')
@@ -498,6 +503,7 @@ export async function runReActLoop(params: {
     totalTokens.providerRequestIds = [...new Set([...totalTokens.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100)
 
     if (response.toolCalls.length === 0) {
+      report({ kind: 'answer', answerChars: response.content.length })
       iterations.push({ thought: response.content })
       return {
         finalAnswer: response.content,
@@ -519,23 +525,33 @@ export async function runReActLoop(params: {
       const tool = localTool
 
       let observation: string
+      let outcome: TraceOutcome = 'ok'
+      let truncated = false
+      let argKeys: string[] = []
       if (tool) {
+        let parsed = false
         try {
           if (typeof tc.function.arguments !== 'string' || Buffer.byteLength(tc.function.arguments, 'utf8') > MAX_TOOL_ARGUMENT_BYTES) throw new Error('Tool arguments exceed the 32 KiB limit')
           const args = JSON.parse(tc.function.arguments)
           if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be a JSON object')
+          parsed = true
+          argKeys = Object.keys(args as Record<string, unknown>)
           const result = await tool.execute(args as Record<string, unknown>)
           observation = JSON.stringify(result)
           if (typeof observation === 'string' && observation.length > MAX_TOOL_OBSERVATION_CHARS) {
             const marker = `… [truncated: the tool result exceeded ${MAX_TOOL_OBSERVATION_CHARS} characters]`
             observation = `${observation.slice(0, MAX_TOOL_OBSERVATION_CHARS - marker.length)}${marker}`
+            truncated = true
           }
         } catch (err) {
+          outcome = parsed ? 'error' : 'invalid_arguments'
           observation = `Error: ${sanitizeErrorMessage(err instanceof Error ? err.message : 'Tool execution failed')}`
         }
       } else {
+        outcome = 'unknown_tool'
         observation = `Error: Unknown tool '${toolName}'`
       }
+      report({ kind: 'tool', tool: toolName, argKeys, outcome, resultChars: typeof observation === 'string' ? observation.length : 0, truncated, reasoningChars: response.content.length })
 
       iterations.push({
         thought: response.content,

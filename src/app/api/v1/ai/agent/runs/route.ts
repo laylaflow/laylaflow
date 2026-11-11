@@ -6,7 +6,7 @@ const handlers = createHandlers({
   async GET(_req, ctx) {
     try {
       let query = supabaseAdmin.from('agent_runs')
-        .select('id, user_id, project_id, provider, model, status, tool_count, enabled_tool_count, prompt_tokens, completion_tokens, total_tokens, error_code, started_at, finished_at, created_at')
+        .select('id, user_id, project_id, provider, model, status, tool_count, enabled_tool_count, prompt_tokens, completion_tokens, total_tokens, error_code, trace, started_at, finished_at, created_at')
         .eq('org_id', ctx.orgId)
         .order('created_at', { ascending: false })
         .limit(25)

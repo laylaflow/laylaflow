@@ -9,6 +9,7 @@ import { AgentMcpToolsError, buildMcpReadOnlyAgentTools, AGENT_MCP_MAX_SERVERS, 
 import type { LLMConfig } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
+import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
 import { agentRunProvider, finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { normalizeAiModelId } from '@/services/ai-models'
 import { finalizeAiRunBudget, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
@@ -275,6 +276,8 @@ const handlers = createHandlers({
     // Failed attempts are settled by the routing callbacks below, so the final
     // audit must not settle a reservation again.
     let reservationToSettle: string | null = null
+    // One recorder per model attempt; only the attempt that ran last is written.
+    let traceRecorder = createTraceRecorder()
     try {
       // Persist a metadata-only run record before the model or tools execute.
       // Prompts, API keys, tool arguments, observations and model reasoning are
@@ -299,6 +302,7 @@ const handlers = createHandlers({
           await finalizeAiRunBudget(ctx.orgId, budgetRunIdFor(attemptIndex), 0, 'failed')
         },
         attempt: (candidate) => createAgentRun({
+          onStep: (traceRecorder = createTraceRecorder()).onStep,
           config: { ...config, model: candidate.model },
           systemPrompt: effectiveSystemPrompt,
           userMessage: String(userMessage),
@@ -325,6 +329,7 @@ const handlers = createHandlers({
         promptTokens: result.totalTokens.promptTokens, completionTokens: result.totalTokens.completionTokens,
         totalTokens: result.totalTokens.totalTokens, cacheReadInputTokens: result.totalTokens.cacheReadInputTokens, cacheWrite5mInputTokens: result.totalTokens.cacheWrite5mInputTokens, cacheWrite1hInputTokens: result.totalTokens.cacheWrite1hInputTokens, cacheWrite30mInputTokens: result.totalTokens.cacheWrite30mInputTokens, cacheWrite12hInputTokens: result.totalTokens.cacheWrite12hInputTokens, usageReported: result.totalTokens.usageReported, providerRequestIds: result.totalTokens.providerRequestIds, pricingRegion: result.totalTokens.pricingRegion, pricingTier: result.totalTokens.pricingTier, pricingRateType: result.totalTokens.pricingRateType, allowServerPricingScopeFallback: false, budgetReserved: true,
         budgetRunId: reservationToSettle,
+        trace: traceRecorder.build({ stopReason: 'answered', usageReported: result.totalTokens.usageReported, attempts }),
         ...(policy ? { provider: agentRunProvider(used.provider), model: used.model, routing: attempts } : {}),
       })
       logger.info({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, provider: used.provider, model: used.model, attempts: attempts.length, toolCount: serverTools.length, iterations: result.iterations.length, totalTokens: result.totalTokens.totalTokens }, 'AI agent run completed')
@@ -348,6 +353,7 @@ const handlers = createHandlers({
           // attempt that completed (and then failed to be recorded) is still open.
           budgetReserved: reservationToSettle !== null,
           ...(reservationToSettle !== null ? { budgetRunId: reservationToSettle } : {}),
+          trace: traceRecorder.build({ stopReason: stopReasonFor(err, budgetRefused), attempts: routeError?.attempts }),
           ...(policy && routeError ? {
             ...(lastAttempt ? { provider: agentRunProvider(lastAttempt.provider), model: lastAttempt.model } : {}),
             routing: routeError.attempts,

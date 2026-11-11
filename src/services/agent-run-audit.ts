@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/db'
 import logger from '@/lib/logger'
 import { finalizeAiRunBudget } from '@/services/ai-budget'
 import type { RouteAttempt } from '@/services/ai-routing'
+import type { AgentRunTrace } from '@/services/agent-run-trace'
 
 export type AgentRunStatus = 'running' | 'completed' | 'failed'
 export type AgentToolActionStatus = 'running' | 'succeeded' | 'failed'
@@ -68,6 +69,8 @@ export async function finishAgentRunAudit(params: {
   model?: string
   /** Metadata-only model attempts; only written when an AI model policy applied. */
   routing?: RouteAttempt[]
+  /** Secret-free decision trail (see agent-run-trace.ts). */
+  trace?: AgentRunTrace
 }) {
   const { error } = await supabaseAdmin.from('agent_runs').update({
     status: params.status,
@@ -77,6 +80,7 @@ export async function finishAgentRunAudit(params: {
     total_tokens: Math.max(0, Math.trunc(params.totalTokens || 0)),
     error_code: params.errorCode || null,
     finished_at: new Date().toISOString(),
+    ...(params.trace ? { trace: params.trace } : {}),
     ...(params.provider ? { provider: params.provider } : {}),
     ...(params.model ? { model: params.model.slice(0, 120) } : {}),
     ...(params.routing ? { routing: params.routing.slice(0, 6).map(attempt => ({ provider: attempt.provider, model: attempt.model, role: attempt.role, outcome: attempt.outcome, ...(attempt.code ? { code: attempt.code } : {}) })) } : {}),

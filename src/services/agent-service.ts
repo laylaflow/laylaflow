@@ -1,3 +1,4 @@
+import type { LoopStepEvent } from './agent-run-trace'
 import { runReActLoop, type LLMConfig, type ReActResult, type ToolDef } from './ai-orchestrator'
 
 export interface AgentRunParams {
@@ -10,10 +11,11 @@ export interface AgentRunParams {
   signal?: AbortSignal
   deadlineAt?: number
   tokenCeiling?: number
+  onStep?: (event: LoopStepEvent) => void
 }
 
 export async function createAgentRun(params: AgentRunParams): Promise<ReActResult> {
-  const { config, systemPrompt, userMessage, tools = [], maxIterations = 10, context, signal, deadlineAt, tokenCeiling } = params
+  const { config, systemPrompt, userMessage, tools = [], maxIterations = 10, context, signal, deadlineAt, tokenCeiling, onStep } = params
 
   // Tool definitions are request-scoped. Never mutate a global registry for a
   // user request: concurrent agent calls must not inherit each other's tools.
@@ -27,5 +29,6 @@ export async function createAgentRun(params: AgentRunParams): Promise<ReActResul
     signal,
     deadlineAt,
     tokenCeiling,
+    onStep,
   })
 }
