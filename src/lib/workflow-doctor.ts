@@ -38,7 +38,7 @@ export interface DoctorFinding {
   category: 'structure' | 'types' | 'cost' | 'security' | 'ai'
   /** Optional one-click fix id; when set, the modal shows a Fix button.
    *  The fix is applied by the modal via the existing store actions. */
-  fixId?: 'auto_fix_mismatch' | 'switch_to_mini_model'
+  fixId?: 'auto_fix_mismatch'
   /** The edge or node id this finding refers to, when applicable. */
   targetId?: string
 }
@@ -133,7 +133,6 @@ export function runDoctorChecks(definition: WorkflowDefinition): DoctorFinding[]
       title: 'High per-run cost',
       description: `This workflow's worst-case cost is $${cost.totalUsd.toFixed(4)}/run. Consider switching AI nodes to gpt-4o-mini (the cheapest tier) where you don't need GPT-4o quality.`,
       category: 'cost',
-      fixId: 'switch_to_mini_model',
     })
   } else if (cost.totalUsd !== null) {
     findings.push({
@@ -173,119 +172,6 @@ export function runDoctorChecks(definition: WorkflowDefinition): DoctorFinding[]
   }
 
   return findings
-}
-
-/** Response shape from the existing /api/v1/ai/workflows/generate endpoint. */
-interface AiGenerateResponse {
-  definition: unknown
-  reviewRequired: Array<{ nodeId: string; label: string; type: string }>
-  configurationWarnings: string[]
-  saved: boolean
-  executed: boolean
-}
-
-/** Build a constrained prompt for the AI Doctor review. Pure function. */
-export function buildAiDoctorPrompt(definition: WorkflowDefinition): string {
-  // We don't send the full definition — we summarize it so the prompt
-  // stays small. The AI is asked to return a list of issues, not a new
-  // workflow.
-  const nodeSummary = definition.nodes.slice(0, 12).map(n => {
-    const label = String(n.data?.label ?? n.type)
-    return `- ${n.id} (${n.type}, label: "${label}")`
-  }).join('\n')
-  const edgeSummary = definition.edges.slice(0, 20).map(e => `- ${e.source} → ${e.target}`).join('\n')
-
-  return [
-    `Review this workflow for problems. Return only a JSON array of objects: [{"title": "...", "description": "...", "severity": "critical" | "warning" | "info"}]. Do not return a workflow definition.`,
-    ``,
-    `Workflow:`,
-    `Nodes:`,
-    nodeSummary || '(none)',
-    `Edges:`,
-    edgeSummary || '(none)',
-    ``,
-    `Look for:`,
-    `- Missing credentials or empty required fields`,
-    `- Side-effect actions (http_request, slack_message, gmail_send, custom_connector) without a human_approval gate before them`,
-    `- AI nodes using expensive models (gpt-4o) when gpt-4o-mini would suffice`,
-    `- Dead branches (condition/router paths with no downstream nodes)`,
-    `- Logic errors (e.g. a condition that always evaluates to true)`,
-    `- Missing triggers`,
-    ``,
-    `Return only the JSON array. Maximum 5 findings. Be specific — reference the node id when relevant.`,
-  ].join('\n')
-}
-
-/**
- * Request an AI-augmented Doctor review. Returns the AI's findings as
- * DoctorFinding entries, or null on failure.
- *
- * The AI is opt-in: the modal always shows the deterministic findings
- * first; the user can click "Ask AI for deeper review" to add the AI's
- * findings below.
- */
-export async function requestAiDoctorReview(
-  definition: WorkflowDefinition,
-  projectId: string,
-  workflowId: string,
-): Promise<DoctorFinding[] | null> {
-  const description = buildAiDoctorPrompt(definition)
-  try {
-    const response = await apiPostAiGenerate(description, projectId, workflowId)
-    if (!response) return null
-    // The endpoint returns a workflow definition, not a findings array.
-    // We can't easily parse a findings array out of a workflow response,
-    // so the AI Doctor path is best-effort: we look at the
-    // configurationWarnings and reviewRequired fields the endpoint
-    // already returns and convert them to findings.
-    const findings: DoctorFinding[] = []
-    for (const w of response.configurationWarnings) {
-      findings.push({
-        id: `ai-config-${findings.length}`,
-        severity: 'warning',
-        title: 'AI: configuration warning',
-        description: w,
-        category: 'ai',
-      })
-    }
-    for (const r of response.reviewRequired) {
-      findings.push({
-        id: `ai-review-${r.nodeId}`,
-        severity: 'info',
-        title: `AI: review required for ${r.label}`,
-        description: `Node ${r.label} (${r.type}) was flagged for review by the AI.`,
-        category: 'ai',
-        targetId: r.nodeId,
-      })
-    }
-    return findings
-  } catch {
-    return null
-  }
-}
-
-/** Tiny shim around the api client so this module is testable without
- *  mocking the network. The real implementation lives in the
- *  presentation component; this is only used by requestAiDoctorReview. */
-async function apiPostAiGenerate(
-  _description: string,
-  _projectId: string,
-  _workflowId: string,
-): Promise<AiGenerateResponse | null> {
-  // Lazy import to avoid a hard dependency on the api-client in unit
-  // tests. In production this is always called from the browser, so
-  // the dynamic import resolves fine.
-  try {
-    const { api } = await import('@/lib/api-client')
-    const response = await api.post<AiGenerateResponse>(
-      '/api/v1/ai/workflows/generate',
-      { projectId: _projectId, workflowId: _workflowId, description: _description },
-    )
-    if (!response.success || !response.data) return null
-    return response.data
-  } catch {
-    return null
-  }
 }
 
 /** Count findings by severity. Pure helper used by the modal. */

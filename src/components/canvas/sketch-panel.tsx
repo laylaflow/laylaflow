@@ -49,12 +49,15 @@ export function SketchPanel({ open, onClose }: SketchPanelProps) {
   const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
   const selectedProjectId = useAppStore(s => s.selectedProjectId)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
+  const existingNodeCount = useAppStore(s => s.workflowDefinition.nodes.length)
+  const [confirmReplace, setConfirmReplace] = useState(false)
 
   const handleGenerate = async () => {
     if (!description.trim() || !selectedProjectId || !selectedWorkflowId) return
     setStatus('generating')
     setError(null)
     setPreview(null)
+    setConfirmReplace(false)
     setReviewRequired([])
     setWarnings([])
     try {
@@ -86,6 +89,9 @@ export function SketchPanel({ open, onClose }: SketchPanelProps) {
 
   const handleAccept = () => {
     if (!preview) return
+    // Applying replaces the whole canvas, so ask once when there is work on it.
+    if (existingNodeCount > 0 && !confirmReplace) { setConfirmReplace(true); return }
+    setConfirmReplace(false)
     applyWorkflowDraft(preview)
     // Reset for next time.
     setDescription('')
@@ -204,7 +210,7 @@ export function SketchPanel({ open, onClose }: SketchPanelProps) {
               onClick={handleAccept}
               className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 transition-colors"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" /> Apply to canvas
+              <CheckCircle2 className="w-3.5 h-3.5" /> {confirmReplace ? `Replace ${existingNodeCount} existing node${existingNodeCount === 1 ? '' : 's'}?` : 'Apply to canvas'}
             </button>
           )}
           <button

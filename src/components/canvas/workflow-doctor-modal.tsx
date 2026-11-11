@@ -22,13 +22,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import {
   runDoctorChecks,
-  requestAiDoctorReview,
   summarizeFindings,
   type DoctorFinding,
   type FindingSeverity,
 } from '@/lib/workflow-doctor'
-import { Stethoscope, X, AlertTriangle, AlertCircle, Info, CheckCircle2, Brain, Loader2 } from 'lucide-react'
+import { Stethoscope, X, AlertTriangle, AlertCircle, Info, CheckCircle2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { computeEdgeTypeVerdicts } from '@/lib/typed-ports'
+import { proposeAutoFix, applyAutoFix } from '@/lib/auto-fix'
 
 export interface WorkflowDoctorModalProps {
   open: boolean
@@ -44,10 +45,8 @@ const SEVERITY_META: Record<FindingSeverity, { icon: typeof AlertTriangle; color
 
 export function WorkflowDoctorModal({ open, onClose }: WorkflowDoctorModalProps) {
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
-  const selectedProjectId = useAppStore(s => s.selectedProjectId)
-  const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
-  const [aiFindings, setAiFindings] = useState<DoctorFinding[]>([])
-  const [askingAi, setAskingAi] = useState(false)
+  const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
+  const setSelectedNode = useAppStore(s => s.setSelectedNode)
 
   // Close on Escape.
   useEffect(() => {
@@ -57,68 +56,31 @@ export function WorkflowDoctorModal({ open, onClose }: WorkflowDoctorModalProps)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
-  // Clear AI findings whenever the workflow changes (so stale findings
-  // don't leak across workflows).
-  useEffect(() => {
-    setAiFindings([])
-  }, [selectedWorkflowId])
-
   // Deterministic findings — recomputed whenever the workflow changes.
   const deterministicFindings = useMemo(
     () => runDoctorChecks(workflowDefinition),
     [workflowDefinition],
   )
 
-  const allFindings = [...deterministicFindings, ...aiFindings]
+  const allFindings = deterministicFindings
   const summary = summarizeFindings(allFindings)
 
-  const handleAskAi = async () => {
-    if (!selectedProjectId || !selectedWorkflowId) {
-      toast.error('Select a project and workflow first', {
-        description: 'AI Doctor review needs the current project + workflow context.',
-      })
-      return
-    }
-    setAskingAi(true)
-    setAiFindings([])
-    try {
-      const ai = await requestAiDoctorReview(
-        workflowDefinition,
-        selectedProjectId,
-        selectedWorkflowId,
-      )
-      if (!ai || ai.length === 0) {
-        toast.success('AI found no additional issues', {
-          description: 'The deterministic checks above are the current state.',
-        })
-        return
-      }
-      setAiFindings(ai)
-      toast.success(`AI surfaced ${ai.length} additional finding${ai.length === 1 ? '' : 's'}`, {
-        description: 'Listed below the deterministic checks.',
-      })
-    } catch {
-      toast.error('AI review failed', {
-        description: 'Check that AI workflow generation is configured and try again.',
-      })
-    } finally {
-      setAskingAi(false)
-    }
-  }
-
   const handleFix = (finding: DoctorFinding) => {
-    if (finding.fixId === 'switch_to_mini_model') {
-      toast.info('Model switch is a manual step', {
-        description: 'Open the AI node and change the model to gpt-4o-mini in its property panel.',
+    if (finding.fixId !== 'auto_fix_mismatch' || !finding.targetId) return
+    const verdict = computeEdgeTypeVerdicts(workflowDefinition).find(v => v.edgeId === finding.targetId)
+    const proposal = verdict ? proposeAutoFix(verdict, workflowDefinition) : null
+    if (!proposal) {
+      // No deterministic fix exists for this pair: take the user to the node that needs editing.
+      const edge = workflowDefinition.edges.find(e => e.id === finding.targetId)
+      if (edge) setSelectedNode(edge.target)
+      toast.info('This one needs a manual change', {
+        description: 'The target node is selected. Set its expression so it returns a list.',
       })
+      onClose()
       return
     }
-    if (finding.fixId === 'auto_fix_mismatch') {
-      toast.info('Click the red "Mismatch" chip on the edge', {
-        description: 'The auto-fix modal (Commit add4d4e) will offer a deterministic or AI fix.',
-      })
-      return
-    }
+    applyWorkflowDraft(applyAutoFix(workflowDefinition, proposal))
+    toast.success('Mismatch fixed', { description: `${proposal.description} Save to keep the change.` })
   }
 
   if (!open) return null
@@ -224,18 +186,8 @@ export function WorkflowDoctorModal({ open, onClose }: WorkflowDoctorModalProps)
         {/* Footer */}
         <div className="px-5 py-3 border-t border-slate-100 flex items-center justify-between">
           <span className="text-[10px] text-slate-400">
-            Deterministic checks run instantly; AI review is opt-in.
+            Checks run instantly on the canvas as it is now, including unsaved edits.
           </span>
-          <button
-            type="button"
-            onClick={() => void handleAskAi()}
-            disabled={askingAi || !selectedProjectId || !selectedWorkflowId}
-            title={(!selectedProjectId || !selectedWorkflowId) ? 'Select a project and workflow first' : 'Ask the AI for a deeper review'}
-            className="inline-flex items-center gap-1.5 rounded-md border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700 hover:bg-violet-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            {askingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Brain className="h-3.5 w-3.5" />}
-            {askingAi ? 'Asking AI…' : 'Ask AI for deeper review'}
-          </button>
         </div>
       </div>
     </div>

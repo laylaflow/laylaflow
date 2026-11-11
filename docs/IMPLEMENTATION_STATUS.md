@@ -840,3 +840,10 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Confirmed in the browser: the Failure Simulator reported "4 impacted" but drew nothing, because the overlays read a node `width` the current canvas library no longer sets and projected with page coordinates. Blast radius, Review and Mismatch chips now use the viewport transform and measured node sizes (`flow-geometry.ts`), follow node drags, and align exactly at any zoom (checked at 0.61).
 - Failure Simulator now matches the engine: the first failed node (after its own retries, default 3, max 3) stops the whole run, and nothing absorbs it, including approval nodes and later retry settings. The failed node shows its retry count. The simulation refreshes when the workflow is edited.
 - All 40 starter templates now have a permanent structural test (no cycles, valid handles, no trigger inputs).
+
+## Workflow Doctor and Sketch
+
+- Removed "Ask AI for deeper review". It called the workflow generator and turned the warnings about the newly generated workflow into findings about yours, so it reported on the wrong workflow and spent AI budget for nothing.
+- The Fix button on a mismatch now applies the real auto-fix (unsaved, one step) or selects the node that needs a manual change. The cost finding no longer has a Fix button that only showed a hint.
+- Sketch to Workflow asks before replacing a canvas that already has nodes.
+- Still to audit: co-editing overlay (cursor sharing, token refresh), review-mode diff logic, the API routes behind these features.

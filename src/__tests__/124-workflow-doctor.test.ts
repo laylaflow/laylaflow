@@ -4,7 +4,7 @@
  * Confirms runDoctorChecks composes the existing DAG validator,
  * typed-ports, and cost-estimate validators into a single findings
  * list with the right severities. Confirms summarizeFindings counts
- * by severity correctly. Confirms buildAiDoctorPrompt produces a
+ * by severity correctly. Confirms 
  * constrained prompt that asks for a JSON array (not a workflow).
  *
  * The AI call (requestAiDoctorReview) is async and integration-level;
@@ -16,7 +16,6 @@ import { describe, it, expect } from 'bun:test'
 import {
   runDoctorChecks,
   summarizeFindings,
-  buildAiDoctorPrompt,
   type DoctorFinding,
 } from '@/lib/workflow-doctor'
 import type { WorkflowDefinition, WorkflowNode } from '@/lib/types'
@@ -178,66 +177,25 @@ describe('summarizeFindings', () => {
   })
 })
 
-describe('buildAiDoctorPrompt', () => {
-  it('asks for a JSON array of findings, not a workflow', () => {
-    const d = def([node('t', 'manual_trigger')], [])
-    const prompt = buildAiDoctorPrompt(d)
-    expect(prompt.toLowerCase()).toContain('json array')
-    expect(prompt).toContain('severity')
-    // The prompt explicitly tells the AI NOT to return a workflow
-    // definition. The phrase "do not return a workflow definition" is
-    // the constraint, not a request to return one.
-    expect(prompt.toLowerCase()).toContain('do not return a workflow')
-  })
 
-  it('includes a summary of the workflow nodes', () => {
-    const d = def(
-      [node('t', 'manual_trigger'), node('a', 'http_request', { label: 'Fetch data' })],
-      [{ id: 'e1', source: 't', target: 'a' }],
-    )
-    const prompt = buildAiDoctorPrompt(d)
-    expect(prompt).toContain('manual_trigger')
-    expect(prompt).toContain('http_request')
-    expect(prompt).toContain('Fetch data')
-  })
-
-  it('caps the workflow summary to keep the prompt small', () => {
-    // 15 nodes (n0..n14) + the trigger 't' = 16 total. The prompt
-    // takes the first 12 nodes — t + n0..n10 — so n11 should NOT
-    // appear, but n10 should.
-    const many = Array.from({ length: 15 }, (_, i) => node(`n${i}`, 'http_request'))
-    const d = def([node('t', 'manual_trigger'), ...many], [])
-    const prompt = buildAiDoctorPrompt(d)
-    expect(prompt).toContain('n0')
-    expect(prompt).toContain('n10')
-    expect(prompt).not.toContain('n11')
-    expect(prompt).not.toContain('n14')
-  })
-
-  it('tells the AI to look for missing credentials and approval gates', () => {
-    const d = def([node('t', 'manual_trigger')], [])
-    const prompt = buildAiDoctorPrompt(d)
-    expect(prompt.toLowerCase()).toContain('credentials')
-    expect(prompt.toLowerCase()).toContain('approval')
-  })
-
-  it('tells the AI to look for expensive models', () => {
-    const d = def([node('t', 'manual_trigger')], [])
-    const prompt = buildAiDoctorPrompt(d)
-    expect(prompt.toLowerCase()).toContain('gpt-4o-mini')
-    expect(prompt.toLowerCase()).toContain('expensive')
-  })
-
-  it('tells the AI to cap at 5 findings', () => {
-    const d = def([node('t', 'manual_trigger')], [])
-    const prompt = buildAiDoctorPrompt(d)
-    expect(prompt).toMatch(/maximum 5/i)
-  })
-
-  it('tells the AI to be specific and reference node ids', () => {
-    const d = def([node('t', 'manual_trigger')], [])
-    const prompt = buildAiDoctorPrompt(d)
-    expect(prompt.toLowerCase()).toContain('node id')
-    expect(prompt.toLowerCase()).toContain('specific')
+describe('doctor fixes are real, not hints', () => {
+  it('offers a fix only for list mismatches, and that fix resolves them', async () => {
+    const { proposeAutoFix, applyAutoFix } = await import('@/lib/auto-fix')
+    const { computeEdgeTypeVerdicts } = await import('@/lib/typed-ports')
+    const definition = {
+      nodes: [
+        { id: 'h', type: 'http_request', position: { x: 0, y: 0 }, data: { label: 'h' } },
+        { id: 'i', type: 'iterator', position: { x: 300, y: 0 }, data: { label: 'i', items: '' } },
+      ],
+      edges: [{ id: 'e', source: 'h', target: 'i' }],
+      variables: [],
+    } as never
+    const findings = runDoctorChecks(definition)
+    const finding = findings.find(f => f.fixId === 'auto_fix_mismatch')!
+    expect(finding.targetId).toBe('e')
+    const verdict = computeEdgeTypeVerdicts(definition).find(v => v.edgeId === finding.targetId)!
+    const fixed = applyAutoFix(definition, proposeAutoFix(verdict, definition)!)
+    expect(runDoctorChecks(fixed).some(f => f.fixId === 'auto_fix_mismatch')).toBe(false)
+    expect(findings.some(f => (f as { fixId?: string }).fixId === 'switch_to_mini_model')).toBe(false)
   })
 })
