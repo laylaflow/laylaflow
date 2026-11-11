@@ -149,3 +149,27 @@ describe('template type safety', () => {
     }
   })
 })
+
+describe('template wiring (run-time correctness)', () => {
+  it('passes structural DAG validation with no errors or cycles', async () => {
+    const { validateWorkflowDAG } = await import('@/services/dag-validator')
+    for (const t of WORKFLOW_TEMPLATES) {
+      const result = validateWorkflowDAG(t.definition, { allowIncompleteConfig: true })
+      expect({ id: t.id, errors: result.errors }).toEqual({ id: t.id, errors: [] })
+    }
+  })
+
+  it('condition edges use true/false handles, router edges use configured routes, triggers have no inputs', () => {
+    for (const t of WORKFLOW_TEMPLATES) {
+      for (const n of t.definition.nodes) {
+        const outs = t.definition.edges.filter(e => e.source === n.id)
+        if (n.type === 'condition') for (const e of outs) expect(['true', 'false']).toContain(String(e.sourceHandle))
+        if (n.type === 'router') {
+          const routes = String(n.data.routes || 'primary,secondary').split(',').map(x => x.trim())
+          for (const e of outs) expect(routes).toContain(String(e.sourceHandle))
+        }
+        if (/trigger/.test(n.type)) expect(t.definition.edges.some(e => e.target === n.id)).toBe(false)
+      }
+    }
+  })
+})

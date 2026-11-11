@@ -828,9 +828,15 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 
 ## Auto-fix made functional
 
-- Confirmed against the executors: a node never receives a typed value on its input. The run context is keyed by node id and a node reads upstream data only through an expression in its own settings. `{{ }}` templating is not used at run time.
+- Confirmed against the executors: a node never receives a typed value on its input. The run context is keyed by node id and a node reads upstream data through an expression (`$["node-id"].field`) or a `{{ node-id.field }}` reference in its own settings, resolved before it runs.
 - The old fixes inserted nodes with empty settings (empty variable, empty mapping, empty list) or `{{ $.source }}` mappings, so they silenced the red chip without changing behavior. They are removed.
-- Merge and Knowledge Base Query no longer report mismatches (Merge accepts any object; the query is typed text).
+- Merge and Knowledge Base Query no longer report mismatches (Merge accepts any object; the query is the node's own text, which may contain a `{{ node-id.field }}` reference, so no upstream shape can be wrong).
 - The remaining mismatch is a list expected by Iterator or Aggregator. The fix inserts a Formula node `[$["source-id"]]` and points the target's empty Items/Source expression at it; a configured expression is never overwritten.
 - AI suggestions are limited to pure transform nodes with their required settings, are told the real reference syntax, and are applied atomically as an unsaved change.
 - Still to audit: workflow-doctor, blast radius, sketch panel, review mode, co-editing overlay, templates gallery and the API routes behind them.
+
+## Canvas overlays and Failure Simulator
+
+- Confirmed in the browser: the Failure Simulator reported "4 impacted" but drew nothing, because the overlays read a node `width` the current canvas library no longer sets and projected with page coordinates. Blast radius, Review and Mismatch chips now use the viewport transform and measured node sizes (`flow-geometry.ts`), follow node drags, and align exactly at any zoom (checked at 0.61).
+- Failure Simulator now matches the engine: the first failed node (after its own retries, default 3, max 3) stops the whole run, and nothing absorbs it, including approval nodes and later retry settings. The failed node shows its retry count. The simulation refreshes when the workflow is edited.
+- All 40 starter templates now have a permanent structural test (no cycles, valid handles, no trigger inputs).

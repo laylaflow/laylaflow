@@ -58,7 +58,7 @@ describe('Blast radius — toggle and compute impacted closure', () => {
     expect([...state.impactedNodeIds].sort()).toEqual(['a', 'b', 'c', 'd'])
   })
 
-  it('stops propagation at a human_approval gate', () => {
+  it('does not stop at a human_approval node: the engine fails the whole run', () => {
     const def = makeDefinition(
       [
         { id: 't', type: 'manual_trigger' },
@@ -72,14 +72,10 @@ describe('Blast radius — toggle and compute impacted closure', () => {
         { id: 'e3', source: 'gate', target: 'b' },
       ],
     )
-    // Fail 'a' — should impact a and gate (gate absorbs), but NOT b.
     useBlastRadiusStore.getState().toggleNode('a', def)
     const state = useBlastRadiusStore.getState()
-    expect(state.impactedNodeIds.has('a')).toBe(true)
-    expect(state.impactedNodeIds.has('gate')).toBe(true)
-    expect(state.impactedNodeIds.has('b')).toBe(false)
-    // The gate is marked resilient.
-    expect(state.infoFor('gate').resilience).toBe('compensation')
+    expect([...state.impactedNodeIds].sort()).toEqual(['a', 'b', 'gate'])
+    expect(state.infoFor('gate').resilience).toBe('none')
   })
 
   it('toggling the same node off deactivates the overlay', () => {
@@ -101,22 +97,46 @@ describe('Blast radius — toggle and compute impacted closure', () => {
     expect(info.resilience).toBe('none')
   })
 
-  it('marks a node with maxRetries as retry-resilient but does not stop propagation', () => {
+  it('reports the retries the engine will attempt on the failed node, default 3 and capped at 3', () => {
+    const node = (id: string, data: Record<string, unknown> = {}) => ({ id, type: 'http_request' as const, position: { x: 0, y: 0 }, data: { label: id, ...data } })
+    const def: WorkflowDefinition = {
+      nodes: [node('a'), node('b', { maxRetries: 1 }), node('c', { maxRetries: 0 }), node('d', { maxRetries: 9 }), node('e', { max_retries: 2 })],
+      edges: [{ id: 'e1', source: 'a', target: 'b' }],
+      variables: [],
+    }
+    const store = useBlastRadiusStore.getState()
+    for (const id of ['a', 'b', 'c', 'd', 'e']) store.toggleNode(id, def)
+    const info = useBlastRadiusStore.getState()
+    expect([info.infoFor('a').retries, info.infoFor('b').retries, info.infoFor('c').retries, info.infoFor('d').retries, info.infoFor('e').retries]).toEqual([3, 1, 0, 3, 2])
+    expect(info.infoFor('c').resilience).toBe('none')
+    expect(info.infoFor('b').resilience).toBe('retry')
+  })
+
+  it('a retry setting on a downstream node does not absorb an upstream failure', () => {
     const def: WorkflowDefinition = {
       nodes: [
         { id: 't', type: 'manual_trigger', position: { x: 0, y: 0 }, data: { label: 't' } },
         { id: 'a', type: 'http_request', position: { x: 0, y: 0 }, data: { label: 'a', maxRetries: 3 } },
-        { id: 'b', type: 'slack_message', position: { x: 0, y: 0 }, data: { label: 'b' } },
       ],
-      edges: [
-        { id: 'e1', source: 't', target: 'a' },
-        { id: 'e2', source: 'a', target: 'b' },
-      ],
+      edges: [{ id: 'e1', source: 't', target: 'a' }],
       variables: [],
     }
     useBlastRadiusStore.getState().toggleNode('t', def)
-    // a is resilient (retry) but propagation continues to b
-    expect(useBlastRadiusStore.getState().infoFor('a').resilience).toBe('retry')
+    expect(useBlastRadiusStore.getState().infoFor('a').resilience).toBe('none')
+    expect(useBlastRadiusStore.getState().impactedNodeIds.has('a')).toBe(true)
+  })
+
+  it('refresh recomputes after edits and drops failed nodes that were deleted', () => {
+    const def = makeDefinition(
+      [{ id: 't', type: 'manual_trigger' }, { id: 'a', type: 'http_request' }, { id: 'b', type: 'slack_message' }],
+      [{ id: 'e1', source: 't', target: 'a' }],
+    )
+    useBlastRadiusStore.getState().toggleNode('t', def)
+    expect(useBlastRadiusStore.getState().impactedNodeIds.has('b')).toBe(false)
+    const edited = { ...def, edges: [...def.edges, { id: 'e2', source: 'a', target: 'b' }] }
+    useBlastRadiusStore.getState().refresh(edited)
     expect(useBlastRadiusStore.getState().impactedNodeIds.has('b')).toBe(true)
+    useBlastRadiusStore.getState().refresh({ ...edited, nodes: edited.nodes.filter(n => n.id !== 't') })
+    expect(useBlastRadiusStore.getState().active).toBe(false)
   })
 })

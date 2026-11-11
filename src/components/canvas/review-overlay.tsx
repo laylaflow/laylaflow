@@ -27,8 +27,8 @@
  * appear as floating ghost boxes at the spot where the node used to be.
  */
 
-import { useEffect, useState } from 'react'
-import { useReactFlow } from '@xyflow/react'
+import { useNodes } from '@xyflow/react'
+import { useFlowProjector } from './flow-geometry'
 import { useReviewModeStore } from '@/lib/review-mode-store'
 import { useAppStore } from '@/lib/store'
 import { computeWorkflowDiff, type NodeChange } from '@/lib/workflow-diff'
@@ -45,25 +45,13 @@ export function ReviewOverlay() {
   const active = useReviewModeStore(s => s.active)
   const base = useReviewModeStore(s => s.base)
   const head = useAppStore(s => s.workflowDefinition)
-  const { flowToScreenPosition, getNodes } = useReactFlow()
-  const [, setTick] = useState(0)
-
-  // Re-render on pan/zoom via the same MutationObserver trick used by the
-  // other overlays so the highlight boxes stay aligned with the nodes.
-  useEffect(() => {
-    if (!active) return
-    const pane = document.querySelector('.react-flow__pane') as HTMLElement | null
-    const parent = pane?.parentElement
-    if (!parent) return
-    const observer = new MutationObserver(() => setTick(t => t + 1))
-    observer.observe(parent, { subtree: true, attributes: true, attributeFilter: ['style', 'class'] })
-    return () => observer.disconnect()
-  }, [active])
+  const flowNodes = useNodes()
+  const project = useFlowProjector()
 
   if (!active || !base) return null
 
   const diff = computeWorkflowDiff(base, head)
-  const allNodes = getNodes()
+  const allNodes = flowNodes
   const liveById = new Map(allNodes.map(n => [n.id, n]))
 
   // Build overlay boxes for every node diff entry that is not unchanged.
@@ -78,15 +66,10 @@ export function ReviewOverlay() {
     const position = entry.change === 'removed'
       ? (entry.basePosition ?? { x: 0, y: 0 })
       : (live?.position ?? entry.headPosition ?? { x: 0, y: 0 })
-    const width = live?.width ?? 180
-    const height = live?.height ?? 60
-    const screenTopLeft = flowToScreenPosition(position)
+    const screen = project.box({ position, measured: live?.measured, width: live?.width, height: live?.height }, { width: 110, height: 40 })
     boxes.push({
       key: nodeId,
-      left: screenTopLeft.x,
-      top: screenTopLeft.y,
-      width,
-      height,
+      ...screen,
       change: entry.change,
       changedKeys: entry.changedKeys,
     })

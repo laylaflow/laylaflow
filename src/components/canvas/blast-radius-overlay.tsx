@@ -15,64 +15,31 @@
  * blocks interaction with the canvas underneath.
  */
 
-import { useEffect, useState } from 'react'
-import { useReactFlow } from '@xyflow/react'
+import { useEffect } from 'react'
+import { useNodes } from '@xyflow/react'
+import { useAppStore } from '@/lib/store'
 import { useBlastRadiusStore } from '@/lib/blast-radius'
+import { useFlowProjector } from './flow-geometry'
 
-/**
- * Project a flow-positioned rectangle into screen coordinates using
- * React Flow's `flowToScreenPosition`. Re-runs whenever the viewport
- * changes (pan/zoom) by subscribing to React Flow's transform.
- */
 export function BlastRadiusOverlay() {
   const active = useBlastRadiusStore(s => s.active)
   const failedNodeIds = useBlastRadiusStore(s => s.failedNodeIds)
   const impactedNodeIds = useBlastRadiusStore(s => s.impactedNodeIds)
+  const retriesById = useBlastRadiusStore(s => s.retriesById)
+  const refresh = useBlastRadiusStore(s => s.refresh)
+  const definition = useAppStore(s => s.workflowDefinition)
+  const flowNodes = useNodes()
+  const project = useFlowProjector()
 
-  // Subscribe to React Flow's viewport so the overlay re-renders on pan/zoom.
-  // useReactFlow exposes `getViewport` but not a reactive viewport; we use a
-  // `useStore` from xyflow instead. Fall back to a window resize listener.
-  const { flowToScreenPosition, getNodes } = useReactFlow()
-  const [, setTick] = useState(0)
-
-  useEffect(() => {
-    // Re-render on any viewport change. The cleanest way without pulling
-    // xyflow internals is to listen to the pane's transform via a
-    // ResizeObserver on the react-flow pane and a scroll/zoom listener.
-    const pane = document.querySelector('.react-flow__pane') as HTMLElement | null
-    if (!pane) return
-    const parent = pane.parentElement
-    if (!parent) return
-    const observer = new MutationObserver(() => setTick(t => t + 1))
-    // React Flow updates node transforms via inline style mutations on
-    // .react-flow__node children; observing the parent catches them.
-    observer.observe(parent, { subtree: true, attributes: true, attributeFilter: ['style', 'class'] })
-    return () => observer.disconnect()
-  }, [])
+  // Keep the simulation in step with edits so it never describes an old graph.
+  useEffect(() => { refresh(definition) }, [definition, refresh])
 
   if (!active) return null
 
-  const allNodes = getNodes()
-  const overlays: Array<{
-    key: string
-    left: number
-    top: number
-    width: number
-    height: number
-    kind: 'failed' | 'impacted'
-  }> = []
-  for (const node of allNodes) {
+  const overlays: Array<{ key: string; left: number; top: number; width: number; height: number; kind: 'failed' | 'impacted' }> = []
+  for (const node of flowNodes) {
     if (!impactedNodeIds.has(node.id) && !failedNodeIds.has(node.id)) continue
-    if (!node.width || !node.height) continue
-    const screenTopLeft = flowToScreenPosition(node.position)
-    overlays.push({
-      key: node.id,
-      left: screenTopLeft.x,
-      top: screenTopLeft.y,
-      width: node.width,
-      height: node.height,
-      kind: failedNodeIds.has(node.id) ? 'failed' : 'impacted',
-    })
+    overlays.push({ key: node.id, ...project.box(node, { width: 110, height: 40 }), kind: failedNodeIds.has(node.id) ? 'failed' : 'impacted' })
   }
 
   return (
@@ -92,7 +59,13 @@ export function BlastRadiusOverlay() {
             width: box.width,
             height: box.height,
           }}
-        />
+        >
+          {box.kind === 'failed' && (
+            <span className="absolute -top-4 left-0 whitespace-nowrap rounded bg-rose-50 px-1 text-[9px] font-medium text-rose-700">
+              {retriesById[box.key] > 0 ? `fails after ${retriesById[box.key]} retr${retriesById[box.key] === 1 ? 'y' : 'ies'}, run stops` : 'fails, run stops'}
+            </span>
+          )}
+        </div>
       ))}
     </div>
   )
