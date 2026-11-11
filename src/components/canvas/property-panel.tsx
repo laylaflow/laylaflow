@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/select'
 import { Trash2, Settings2, Puzzle } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { NodeTestPanel } from './node-test-panel'
 
 interface PropertyPanelProps {
   className?: string
@@ -918,6 +919,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
       <ScrollArea className="flex-1 px-4">
         <div className="py-3 space-y-4">
           {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' ? { nodeType: selectedNode.type } : {})} />}
+          <NodeTestPanel key={selectedNode.id} node={selectedNode} />
         </div>
       </ScrollArea>
 

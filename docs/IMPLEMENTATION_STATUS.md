@@ -859,3 +859,14 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Connections reflect the run: animated dots while data moves into a node that has not finished, a solid line once the target has run, red when the source failed, faded and dashed when a branch was not taken.
 - Click the `{}` chip on a connection to see the payload that travelled along it (the source node's output), its status and duration, with copy and a size cap. Verified in a browser against a simulated engine.
 - Not built: re-run from a single node. The engine only supports a full re-run (retry is blocked after side effects), so a per-node re-run would need checkpoint resume in the engine. Left for a design decision.
+
+## Test one step and pin its output (canvas feature B)
+
+- New route `POST /api/v1/workflows/[id]/test-node`: runs ONE node from the editor draft against stand-in upstream data and returns its output. Stateless: no execution record, nothing saved, no credentials supplied. Org access check and rate limit (30/min) first.
+- Only steps with no outside effect are testable (`src/lib/node-test.ts`, `testBlockReason`): set variable, formula, code, mapper, condition, router, merge, iterator, aggregator, and HTTP GET/HEAD without a saved credential. Everything else (AI, messages, email, delay, approval, sub-workflow, MCP, custom connector, credentialed or non-GET HTTP) says it only runs in a full workflow run.
+- `{{ }}` templates in the node's settings are resolved the same way the engine does before the node runs; context is built with the engine's own `mergeWorkflowNodeOutput`.
+- Stand-in upstream data: a node's pinned output wins, otherwise its output from the run being viewed. Sample trigger data is entered in the panel and read as `{{ trigger.field }}`.
+- Pinning stores the output on the node as `data.pinned` (object only, 50 KB cap), saved with the workflow. Any step with a run output can be pinned from the viewed run, including ones that cannot be tested alone. Canvas nodes show a pin mark.
+- Pinned data is only a testing stand-in. A real run always executes the node, and the engine never interpolates the `pinned` key.
+- Not built: running a downstream chain, or making the real engine skip a pinned node.
+- Verified: unit tests (132), browser check against mocked API. Not verified against a real Supabase run.

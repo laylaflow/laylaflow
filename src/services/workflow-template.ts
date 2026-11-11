@@ -1,7 +1,7 @@
 const MAX_TEMPLATE_DEPTH = 20
 const MAX_TEMPLATE_STRING_LENGTH = 200_000
 const BLOCKED_PATH_SEGMENT = /(?:^__proto__$|^constructor$|^prototype$|secret|password|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|credential)/i
-const NEVER_INTERPOLATE_KEYS = /^(?:credentialId|credential_id|apiKey|api_key|access_token|refresh_token|authorization|base_url)$/i
+const NEVER_INTERPOLATE_KEYS = /^(?:credentialId|credential_id|apiKey|api_key|access_token|refresh_token|authorization|base_url|pinned)$/i
 
 function lookupPath(path: string, context: Record<string, unknown>): unknown {
   const segments = path.trim().split('.').filter(Boolean)

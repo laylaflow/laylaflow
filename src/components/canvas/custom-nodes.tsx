@@ -32,7 +32,7 @@ import {
   Puzzle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Plus } from 'lucide-react'
+import { Plus, Pin } from 'lucide-react'
 import { AiCostBadge } from './ai-cost-badge'
 import { ExecutionStatusBadge } from './execution-status-badge'
 
@@ -283,6 +283,9 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           <span className="text-xs font-semibold text-slate-800 truncate flex-1">
             {label}
           </span>
+          {Boolean(data.pinned) && typeof data.pinned === 'object' && (
+            <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
+          )}
           {isAiNode && (
             <AiCostBadge nodeType={type} data={data as Record<string, unknown>} />
           )}
