@@ -34,6 +34,11 @@ export interface WorkflowTemplate {
   category: string
   /** The complete workflow definition inserted on click. */
   definition: WorkflowDefinition
+  /** Premium flag — when true, the gallery renders a "Premium" badge on
+   *  the card. Purely visual; not a gating flag (any user can still
+   *  insert the template). Default: false for backwards compatibility
+   *  with the 20 starter templates from Commit 7cd9c98. */
+  premium?: boolean
 }
 
 /** Helper to build a node with sensible defaults. */
@@ -470,6 +475,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'Incident triage → AI root-cause analysis',
     description: 'Sentry/PagerDuty error webhook → fetch logs + recent commits → AI proposes root cause → post summary to incident channel.',
     category: 'DevOps',
+    premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'Error webhook (Sentry/PagerDuty)', method: 'POST', path: 'incident' }),
@@ -495,6 +501,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'Security pre-flight on PR',
     description: 'GitHub PR opened webhook → scan code via security API → AI analyze findings → post PR comment with remediation steps.',
     category: 'Security',
+    premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'PR opened webhook', method: 'POST', path: 'pr-opened' }),
@@ -517,6 +524,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'Cloud LLM budget guardrail',
     description: 'Daily cron → query LLM token logs across providers → AI calculate team cost → spike >20% triggers Slack alert to engineering lead.',
     category: 'DevOps',
+    premium: true,
     definition: {
       nodes: [
         n('cron', 'manual_trigger', 0, 100, { label: 'Daily cost check' }),
@@ -547,6 +555,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'Receipt / invoice extraction pipeline',
     description: 'Email attachment or cloud-storage webhook → AI extracts line items, tax IDs, totals → write to expense system → flag if discrepancy exceeds threshold.',
     category: 'Finance',
+    premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'File received webhook', method: 'POST', path: 'invoice' }),
@@ -575,6 +584,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'Vendor payment approval & fraud check',
     description: 'New vendor invoice webhook → match against purchase orders → AI security check → under $1k auto-approves, over $1k routes to CFO dashboard.',
     category: 'Finance',
+    premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'New vendor invoice', method: 'POST', path: 'vendor-invoice' }),
@@ -605,6 +615,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'AI-enriched lead scoring & routing',
     description: 'Typeform/website webhook → fetch domain data → AI researches company + scores lead fit → create CRM record → high-value leads routed to rep\'s Slack.',
     category: 'Sales',
+    premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'Form submission webhook', method: 'POST', path: 'lead' }),
@@ -633,6 +644,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'Autonomous inbound sales SDR',
     description: 'Inbound sales email webhook → query knowledge base for technical answers → AI drafts personalized reply → human approval before sending.',
     category: 'Sales',
+    premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'Inbound sales email webhook', method: 'POST', path: 'sales-email' }),
@@ -655,6 +667,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'Churn warning & account health monitor',
     description: 'Daily cron → fetch product usage + recent payment failures → AI generates account risk score → create high-priority task in Jira/Asana for the Account Manager.',
     category: 'Sales',
+    premium: true,
     definition: {
       nodes: [
         n('cron', 'manual_trigger', 0, 100, { label: 'Daily account check' }),
@@ -685,6 +698,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'Multi-channel content atomization',
     description: 'YouTube/Blog webhook → AI transcribes + extracts key insights → route to LinkedIn / X / email digest channels → human approval before staging in scheduler.',
     category: 'Marketing',
+    premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'New content webhook (YouTube/RSS)', method: 'POST', path: 'content' }),
@@ -715,6 +729,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'SEO & competitor intelligence monitor',
     description: 'Weekly cron → scrape target competitor landing pages → AI diffs pricing + content changes → email executive intelligence report.',
     category: 'Marketing',
+    premium: true,
     definition: {
       nodes: [
         n('cron', 'manual_trigger', 0, 100, { label: 'Weekly competitor scan' }),
@@ -743,6 +758,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'Smart ticket triage & dynamic escalation',
     description: 'Zendesk/Intercom webhook → AI sentiment + classification → route to docs / standard reply / tier-3 escalation based on classification + VIP status.',
     category: 'Support',
+    premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'Support ticket webhook (Zendesk/Intercom)', method: 'POST', path: 'ticket' }),
@@ -769,6 +785,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     name: 'Knowledge base auto-updater',
     description: 'Resolved Slack thread or closed GitHub issue webhook → AI synthesizes the resolution into FAQ markdown → propose a Notion page update (with human approval).',
     category: 'Support',
+    premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'Resolved thread webhook', method: 'POST', path: 'resolved' }),
@@ -780,6 +797,105 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
         e('e1', 'webhook', 'ai'),
         e('e2', 'ai', 'approval'),
         e('e3', 'approval', 'notion'),
+      ],
+      variables: [],
+    },
+  },
+
+  // ── Batch D (Commit 27) — 4 premium e-commerce templates ────────────
+
+  {
+    id: 'abandoned-cart-recovery',
+    name: 'Abandoned cart recovery',
+    description: 'Shopify/WooCommerce cart-abandoned webhook → AI writes a personalized cart-recovery email referencing the items left behind → human approval → send.',
+    category: 'E-commerce',
+    premium: true,
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Cart abandoned webhook (Shopify)', method: 'POST', path: 'cart-abandoned' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Write personalized recovery email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a warm, personalized cart-recovery email referencing the specific items the customer left behind. Offer a small discount code. Be brief — 150 words max. Return only the email body.', userMessage: '', maxTokens: 250, temperature: 0.5, credentialId: '' }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve recovery email', message: 'Approve sending this cart-recovery email to the customer?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 750, 100, { label: 'Send recovery email', to: '', subject: 'Did you forget something? Your cart is waiting', body: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'approval'),
+        e('e3', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'order-fraud-preflight',
+    name: 'Order fraud pre-flight',
+    description: 'New order webhook → AI checks fraud signals (billing/shipping mismatch, order velocity, address risk) → low-risk auto-fulfills, high-risk routes to manual review.',
+    category: 'E-commerce',
+    premium: true,
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'New order webhook (Shopify/Woo)', method: 'POST', path: 'new-order' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Fraud signal check', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Analyze the order for fraud signals: billing/shipping address mismatch, unusual order velocity, high-value first order, suspicious email patterns. Return JSON: {risk: low|medium|high, reasons: [...]}. Reply with only the JSON.', userMessage: '', maxTokens: 150, temperature: 0.1, credentialId: '' }),
+        n('cond', 'condition', 500, 100, { label: 'High-risk order?', condition: 'false' }),
+        n('auto-fulfill', 'set_variable', 750, 0, { label: 'Auto-fulfill (low risk)', variableName: 'fulfillmentStatus', value: 'auto-approved' }),
+        n('review-approval', 'human_approval', 750, 200, { label: 'Route to manual review', message: 'High-risk order detected. Approve routing to manual review and pausing fulfillment?', expiresInMinutes: 240 }),
+        n('alert', 'slack_message', 1000, 200, { label: 'Alert fraud team', channel: '#fraud-review', text: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'cond'),
+        e('e3', 'cond', 'auto-fulfill', 'true'),
+        e('e4', 'cond', 'review-approval', 'false'),
+        e('e5', 'review-approval', 'alert'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'product-review-summarization',
+    name: 'Product review summarization',
+    description: 'Daily cron → fetch new product reviews → AI summarizes sentiment + surfaces issues → post digest to Slack + email store manager.',
+    category: 'E-commerce',
+    premium: true,
+    definition: {
+      nodes: [
+        n('cron', 'manual_trigger', 0, 100, { label: 'Daily review digest' }),
+        n('fetch', 'http_request', 250, 100, { label: 'Fetch new reviews', method: 'GET', url: '', headers: {}, body: '' }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Summarize sentiment + issues', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Read the new product reviews from the last 24 hours. Summarize overall sentiment, surface the top 3 issues customers mentioned, and highlight any 1-star reviews that need a response. Be brief — 6 bullets max.', userMessage: '', maxTokens: 300, temperature: 0.2, credentialId: '' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve digest', message: 'Approve posting the daily review digest to Slack and emailing the store manager?', expiresInMinutes: 1440 }),
+        n('slack', 'slack_message', 1000, 0, { label: 'Post to #reviews', channel: '#reviews', text: '', credentialId: '' }),
+        n('email', 'gmail_send', 1000, 200, { label: 'Email store manager', to: '', subject: 'Daily product review digest', body: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'cron', 'fetch'),
+        e('e2', 'fetch', 'ai'),
+        e('e3', 'ai', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'low-inventory-alert',
+    name: 'Low-inventory prediction alert',
+    description: 'Daily cron → fetch inventory levels → AI predicts which SKUs will stock out in 7 days based on velocity → critical SKUs alert the buyer via Slack.',
+    category: 'E-commerce',
+    premium: true,
+    definition: {
+      nodes: [
+        n('cron', 'manual_trigger', 0, 100, { label: 'Daily inventory check' }),
+        n('fetch', 'http_request', 250, 100, { label: 'Fetch inventory levels', method: 'GET', url: '', headers: {}, body: '' }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Predict 7-day stockout risk', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Read current inventory levels + 30-day sales velocity. For each SKU, predict whether it will stock out within 7 days. Return JSON: {critical_skus: [{sku, days_until_out, current_stock}], warning_skus: [...]}. Reply with only the JSON.', userMessage: '', maxTokens: 300, temperature: 0.1, credentialId: '' }),
+        n('cond', 'condition', 750, 100, { label: 'Any critical SKUs?', condition: 'false' }),
+        n('approval', 'human_approval', 1000, 0, { label: 'Approve buyer alert', message: 'Approve alerting the buyer about critical stockout risks?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 1250, 0, { label: 'Alert buyer', channel: '#procurement', text: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'cron', 'fetch'),
+        e('e2', 'fetch', 'ai'),
+        e('e3', 'ai', 'cond'),
+        e('e4', 'cond', 'approval', 'true'),
+        e('e5', 'approval', 'slack'),
       ],
       variables: [],
     },
