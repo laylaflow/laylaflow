@@ -677,6 +677,113 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── Batch C (Commit 26) — 4 content/support premium templates ────────
+
+  {
+    id: 'multi-channel-content-atomization',
+    name: 'Multi-channel content atomization',
+    description: 'YouTube/Blog webhook → AI transcribes + extracts key insights → route to LinkedIn / X / email digest channels → human approval before staging in scheduler.',
+    category: 'Marketing',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'New content webhook (YouTube/RSS)', method: 'POST', path: 'content' }),
+        n('ai-extract', 'ai_agent', 250, 100, { label: 'Transcribe + extract insights', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Transcribe the video and extract 3-5 key insights. Return as JSON: {insights: string[], summary: string}.', userMessage: '', maxTokens: 500, temperature: 0.3, credentialId: '' }),
+        n('router', 'router', 500, 100, { label: 'Route to channels', expression: "'linkedin'", defaultRoute: 'linkedin', routes: 'linkedin,twitter,email' }),
+        n('linkedin', 'ai_agent', 750, 0, { label: 'Draft LinkedIn post', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a 200-word LinkedIn post from the key insights. Hook + 3 main points + CTA. Professional tone.', userMessage: '', maxTokens: 300, temperature: 0.5, credentialId: '' }),
+        n('twitter', 'ai_agent', 750, 100, { label: 'Draft X thread', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a 5-tweet X thread from the key insights. Each tweet ≤ 280 chars. Hook tweet first.', userMessage: '', maxTokens: 400, temperature: 0.5, credentialId: '' }),
+        n('email-digest', 'ai_agent', 750, 200, { label: 'Draft email newsletter', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a 3-section email newsletter from the key insights. Subject + intro + 3 sections + sign-off.', userMessage: '', maxTokens: 500, temperature: 0.4, credentialId: '' }),
+        n('approval', 'human_approval', 1000, 100, { label: 'Approve for scheduling', message: 'Approve staging these drafts into the social scheduling buffer?', expiresInMinutes: 1440 }),
+        n('stage', 'custom_connector', 1250, 100, { label: 'Stage in social scheduler (Buffer/Hootsuite)', connectorId: '', operation: '', credentialId: '', input: {} }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai-extract'),
+        e('e2', 'ai-extract', 'router'),
+        e('e3', 'router', 'linkedin', 'linkedin'),
+        e('e4', 'router', 'twitter', 'twitter'),
+        e('e5', 'router', 'email-digest', 'email'),
+        e('e6', 'linkedin', 'approval'),
+        e('e7', 'twitter', 'approval'),
+        e('e8', 'email-digest', 'approval'),
+        e('e9', 'approval', 'stage'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'seo-competitor-intelligence',
+    name: 'SEO & competitor intelligence monitor',
+    description: 'Weekly cron → scrape target competitor landing pages → AI diffs pricing + content changes → email executive intelligence report.',
+    category: 'Marketing',
+    definition: {
+      nodes: [
+        n('cron', 'manual_trigger', 0, 100, { label: 'Weekly competitor scan' }),
+        n('scrape-a', 'http_request', 250, 0, { label: 'Scrape competitor A landing', method: 'GET', url: '', headers: {}, body: '' }),
+        n('scrape-b', 'http_request', 250, 100, { label: 'Scrape competitor B landing', method: 'GET', url: '', headers: {}, body: '' }),
+        n('scrape-c', 'http_request', 250, 200, { label: 'Scrape competitor C landing', method: 'GET', url: '', headers: {}, body: '' }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Diff + summarize shifts', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Compare each competitor\'s current landing page to its previous snapshot. Surface pricing changes, new features, removed features, and messaging shifts. Return an executive summary in 4 bullets.', userMessage: '', maxTokens: 400, temperature: 0.2, credentialId: '' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve report', message: 'Approve sending the competitor intelligence report to executives?', expiresInMinutes: 1440 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send executive report', to: '', subject: 'Weekly competitor intelligence report', body: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'cron', 'scrape-a'),
+        e('e2', 'cron', 'scrape-b'),
+        e('e3', 'cron', 'scrape-c'),
+        e('e4', 'scrape-a', 'ai'),
+        e('e5', 'scrape-b', 'ai'),
+        e('e6', 'scrape-c', 'ai'),
+        e('e7', 'ai', 'approval'),
+        e('e8', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'smart-ticket-triage-escalation',
+    name: 'Smart ticket triage & dynamic escalation',
+    description: 'Zendesk/Intercom webhook → AI sentiment + classification → route to docs / standard reply / tier-3 escalation based on classification + VIP status.',
+    category: 'Support',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Support ticket webhook (Zendesk/Intercom)', method: 'POST', path: 'ticket' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Sentiment + classify', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Analyze the support ticket. Return JSON: {sentiment: positive|neutral|frustrated|angry, category: bug|billing|feature_request|question, is_vip: boolean}. Reply with only the JSON.', userMessage: '', maxTokens: 100, temperature: 0.1, credentialId: '' }),
+        n('router', 'router', 500, 100, { label: 'Route by classification', expression: "'docs'", defaultRoute: 'docs', routes: 'docs,standard,escalate' }),
+        n('docs', 'rag_query', 750, 0, { label: 'Reply with docs', query: '', topK: 3, minScore: 0.5, model: 'gpt-4o-mini' }),
+        n('standard', 'ai_agent', 750, 100, { label: 'Draft standard reply', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Draft a friendly reply to the customer acknowledging their question and explaining next steps. Be brief.', userMessage: '', maxTokens: 200, temperature: 0.4, credentialId: '' }),
+        n('escalate-approval', 'human_approval', 750, 200, { label: 'Approve tier-3 escalation', message: 'A frustrated or VIP ticket needs human escalation. Approve alerting tier-3 support?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 1000, 200, { label: 'Notify tier-3 team', channel: '#support-tier3', text: '', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'router'),
+        e('e3', 'router', 'docs', 'docs'),
+        e('e4', 'router', 'standard', 'standard'),
+        e('e5', 'router', 'escalate-approval', 'escalate'),
+        e('e6', 'escalate-approval', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'knowledge-base-auto-updater',
+    name: 'Knowledge base auto-updater',
+    description: 'Resolved Slack thread or closed GitHub issue webhook → AI synthesizes the resolution into FAQ markdown → propose a Notion page update (with human approval).',
+    category: 'Support',
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Resolved thread webhook', method: 'POST', path: 'resolved' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Synthesize resolution', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Read the resolved support thread or issue. Synthesize the resolution into a structured FAQ entry: question, answer, related links. Return as markdown.', userMessage: '', maxTokens: 500, temperature: 0.2, credentialId: '' }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve KB update', message: 'Approve proposing this FAQ entry as a Notion page update?', expiresInMinutes: 1440 }),
+        n('notion', 'custom_connector', 750, 100, { label: 'Propose Notion page update', connectorId: '', operation: '', credentialId: '', input: {} }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'approval'),
+        e('e3', 'approval', 'notion'),
+      ],
+      variables: [],
+    },
+  },
 ]
 
 /**
