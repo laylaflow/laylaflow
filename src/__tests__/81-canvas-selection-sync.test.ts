@@ -130,7 +130,7 @@ describe('n8n style connecting', () => {
   })
   it('lines stay thin, fit-to-view never zooms past 100%, and touch screens pan with one finger', () => {
     const edge = fs.readFileSync('src/components/canvas/flow-edge.tsx', 'utf8')
-    expect(edge).toContain("strokeWidth: active ? 2 : 1.5")
+    expect(edge).toContain("strokeWidth: active || flowing ? 2 : 1.5")
     const editor = fs.readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
     expect(editor).toContain('maxZoom: 1')
     expect(editor).toContain('panOnDrag={touchDevice ? true : [1, 2]}')
