@@ -852,3 +852,10 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 
 - Fixed the suspected gap: the realtime connection was authorized once and never re-authorized, so a tab open past token expiry (about an hour) would lose presence and live cursors. The API client now announces token changes, the socket pushes each new token to the open connection, and it refreshes about 5 minutes before expiry (read from the token). Covered by unit tests; a real two-user session against Supabase Realtime is still unverified here.
 - Review labels no longer show raw user ids.
+
+## Live run on the canvas (feature A)
+
+- Pressing Run now selects the new run and polls its status and node records every second (up to 10 minutes, stopping at a terminal status). Node badges update live.
+- Connections reflect the run: animated dots while data moves into a node that has not finished, a solid line once the target has run, red when the source failed, faded and dashed when a branch was not taken.
+- Click the `{}` chip on a connection to see the payload that travelled along it (the source node's output), its status and duration, with copy and a size cap. Verified in a browser against a simulated engine.
+- Not built: re-run from a single node. The engine only supports a full re-run (retry is blocked after side effects), so a per-node re-run would need checkpoint resume in the engine. Left for a design decision.

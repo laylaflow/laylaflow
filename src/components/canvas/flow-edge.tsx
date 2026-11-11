@@ -1,8 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, useStore, type EdgeProps } from '@xyflow/react'
-import { Plus, X } from 'lucide-react'
+import { Braces, Copy, Plus, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { useAppStore } from '@/lib/store'
 
@@ -20,6 +22,22 @@ const FALLBACK_COLOR = '#64748b'
  */
 export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected }: EdgeProps) {
   const [hovered, setHovered] = useState(false)
+  const [inspecting, setInspecting] = useState(false)
+  const runState = useAppStore(state => {
+    const runId = state.selectedExecutionId
+    if (!runId) return 'idle' as const
+    const status = state.executions.find(item => item.id === runId)?.status
+    return edgeRunState(state.nodeExecutions[runId], source, target, !isTerminalExecution(status))
+  })
+  const runEntries = useAppStore(state => (state.selectedExecutionId ? state.nodeExecutions[state.selectedExecutionId] : undefined))
+  // Computed from a stable array so the store selector never returns a fresh object.
+  const payload = useMemo(
+    () => (inspecting && runState !== 'idle' ? edgePayload(runEntries, source, target) : null),
+    [inspecting, runState, runEntries, source, target],
+  )
+  const flowing = runState === 'flowing'
+  const failed = runState === 'failed'
+  const skipped = runState === 'skipped'
   const sourceType = useStore(state => state.nodeLookup.get(source)?.type)
   const targetType = useStore(state => state.nodeLookup.get(target)?.type)
   const from = (sourceType && getNodeTypeConfig(sourceType)?.color) || FALLBACK_COLOR
@@ -27,6 +45,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.4 })
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
+  const lineStroke = failed ? '#e11d48' : `url(#${gradientId})`
 
   return (
     <g onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} data-testid="flow-edge" data-edge-id={id}>
@@ -36,16 +55,64 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
           <stop offset="100%" stopColor={to} />
         </linearGradient>
       </defs>
-      {active && <path d={path} fill="none" stroke={`url(#${gradientId})`} strokeWidth={5} strokeOpacity={0.14} strokeLinecap="round" />}
-      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: `url(#${gradientId})`, strokeWidth: active ? 2 : 1.5, strokeLinecap: 'round' }} />
+      {(active || flowing) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : 5} strokeOpacity={flowing ? 0.22 : 0.14} strokeLinecap="round" />}
+      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : 1.5, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
       <path d={`M ${targetX - 8} ${targetY - 3.5} L ${targetX - 2} ${targetY} L ${targetX - 8} ${targetY + 3.5}`} fill="none" stroke={to} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
-      {active && (
+      {flowing && (
+        <>
+          <circle r={3} fill={to} data-testid="edge-flow-dot"><animateMotion dur="0.9s" repeatCount="indefinite" path={path} /></circle>
+          <circle r={3} fill={from}><animateMotion dur="0.9s" begin="0.3s" repeatCount="indefinite" path={path} /></circle>
+          <circle r={3} fill={to}><animateMotion dur="0.9s" begin="0.6s" repeatCount="indefinite" path={path} /></circle>
+        </>
+      )}
+      {active && !flowing && (
         <>
           <circle r={2.5} fill={to}><animateMotion dur="1.6s" repeatCount="indefinite" path={path} /></circle>
           <circle r={2.5} fill={from}><animateMotion dur="1.6s" begin="0.8s" repeatCount="indefinite" path={path} /></circle>
         </>
       )}
       <EdgeLabelRenderer>
+        {(runState === 'done' || runState === 'failed' || flowing) && !active && (
+          <button
+            type="button"
+            data-testid="edge-data"
+            aria-label="Inspect the data on this connection"
+            onClick={event => { event.stopPropagation(); setInspecting(open => !open) }}
+            className={`nodrag nopan absolute flex h-5 w-5 items-center justify-center rounded-full border bg-white shadow-sm ${failed ? 'border-rose-300 text-rose-600' : 'border-emerald-300 text-emerald-600'}`}
+            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: 'all' }}
+          ><Braces className="h-3 w-3" /></button>
+        )}
+        {inspecting && payload && (
+          <div
+            data-testid="edge-payload"
+            className="nodrag nopan nowheel absolute z-30 w-72 max-w-[80vw] rounded-lg border border-slate-200 bg-white p-2 text-[11px] shadow-xl"
+            style={{ transform: `translate(-50%, 0) translate(${labelX}px, ${labelY + 14}px)`, pointerEvents: 'all' }}
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="font-medium text-slate-700">
+                Data on this connection
+                <span className="ml-1 font-normal text-slate-400">{payload.sourceStatus}{payload.sourceDurationMs != null ? ` · ${payload.sourceDurationMs} ms` : ''}</span>
+              </span>
+              <span className="flex items-center gap-1">
+                <button type="button" aria-label="Copy payload" className="text-slate-400 hover:text-slate-700"
+                  onClick={() => { void navigator.clipboard?.writeText(previewJson(payload.output, 1_000_000).text).then(() => toast.success('Payload copied'), () => toast.error('Could not copy')) }}
+                ><Copy className="h-3 w-3" /></button>
+                <button type="button" aria-label="Close" className="text-slate-400 hover:text-slate-700" onClick={() => setInspecting(false)}><X className="h-3 w-3" /></button>
+              </span>
+            </div>
+            {payload.error && <p className="mb-1 rounded bg-rose-50 p-1 text-rose-700">{payload.error}</p>}
+            {(() => {
+              const preview = previewJson(payload.output)
+              return (
+                <>
+                  <pre className="max-h-48 overflow-auto rounded bg-slate-50 p-1.5 font-mono text-[10px] text-slate-700">{preview.text}</pre>
+                  {preview.truncated && <p className="mt-1 text-slate-400">Truncated. Use Copy for the full payload.</p>}
+                </>
+              )
+            })()}
+          </div>
+        )}
         {label && !active && (
           <div
             className="nodrag nopan pointer-events-none absolute rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 shadow-sm"

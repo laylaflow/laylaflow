@@ -85,6 +85,8 @@ interface AppState {
   fetchExecutions: (workflowId?: string) => Promise<void>
   fetchExecutionById: (executionId: string) => Promise<void>
   fetchNodeExecutions: (executionId: string) => Promise<void>
+  /** Select a run and poll its status and node records until it reaches a terminal state. */
+  trackExecution: (executionId: string) => void
   workflowVersions: Record<string, Array<{ version: number; createdAt: string; createdBy: string | null; definition: WorkflowDefinition }>>
   fetchWorkflowVersions: (workflowId: string) => Promise<void>
 
@@ -188,6 +190,11 @@ const EMPTY_STATS: DashboardStats = {
 }
 
 // ─── Store ──────────────────────────────────────────────
+
+import { isTerminalExecution } from '@/lib/run-flow'
+const livePollers = new Set<string>()
+const LIVE_POLL_MS = 1000
+const LIVE_POLL_MAX_MS = 10 * 60_000
 
 export const useAppStore = create<AppState>((set, get) => ({
   // Loading / init
@@ -696,6 +703,24 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch { /* transient refresh failures are retried by the detail page */ }
   },
 
+  trackExecution: (executionId) => {
+    set({ selectedExecutionId: executionId })
+    if (livePollers.has(executionId)) return
+    livePollers.add(executionId)
+    const startedAt = Date.now()
+    const tick = async () => {
+      await Promise.all([get().fetchExecutionById(executionId), get().fetchNodeExecutions(executionId)])
+      const status = get().executions.find(item => item.id === executionId)?.status
+      if (isTerminalExecution(status) || Date.now() - startedAt > LIVE_POLL_MAX_MS) {
+        livePollers.delete(executionId)
+        void get().fetchExecutions()
+        return
+      }
+      setTimeout(() => { void tick() }, LIVE_POLL_MS)
+    }
+    void tick()
+  },
+
   runWorkflow: async (workflowId, triggerData = {}) => {
     try {
       const res = await api.post<{ executionId: string }>(`/api/v1/workflows/${workflowId}/execute`, {
@@ -721,8 +746,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
         set((state) => ({ executions: [newExec, ...state.executions] }))
 
-        // Refresh executions after a delay to pick up status changes
-        setTimeout(() => get().fetchExecutions(), 5000)
+        // Follow the run live: select it and poll its node records until it ends.
+        get().trackExecution(execId)
         return true
       }
       toast.error('Could not start the run', { description: res.success ? undefined : res.error })
