@@ -111,7 +111,7 @@ describe('second reviewer for agent action proposals', () => {
     expect(rpcCalls).toHaveLength(0)
   })
   test('the execute migration refuses the proposer only, only when another active owner/admin exists, before the claim changes anything', () => {
-    const sql = read('supabase/migrations/0087_agent_proposal_second_executor.sql')
+    const sql = read('supabase/migrations/0088_agent_proposal_second_executor.sql')
     expect(sql).toContain('proposal_row.requested_by = p_executor_id')
     expect(sql).toContain("m.status = 'active' and m.role in ('owner','admin') and m.user_id <> p_executor_id")
     expect(sql.indexOf('different_executor_required')).toBeLessThan(sql.indexOf("set execution_status='running'"))
