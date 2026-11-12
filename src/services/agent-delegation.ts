@@ -90,6 +90,12 @@ export interface DelegationEnv {
   childTools?: (child: { childRunId: string; rootRunId: string; depth: number }) => ToolDef[]
   /** @internal the top-level run of the tree; set from parentRunId at depth 0. */
   rootRunId?: string
+  /**
+   * Awaited before a sub-agent's first model request and again before each later one. It may throw to stop
+   * the child (for example when the organization's model policy changed after the run started); the child
+   * then fails with the error's code and its reservation is settled as failed.
+   */
+  beforeModelCall?: () => Promise<void>
   /** Overrides the child loop; tests only. */
   runChild?: typeof runReActLoop
   /** @internal shared by the whole tree; do not pass from outside. */
@@ -211,6 +217,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
         const autoNames = new Set(autoTools.map(tool => tool.name))
         // An automatic tool wins over a lent tool of the same name, so a parent cannot hand down a look-alike.
         const lent = childTools.filter(tool => !autoNames.has(tool.name))
+        await env.beforeModelCall?.()
         const result: ReActResult = await runChild({
           config: { ...env.config, maxTokens: Math.min(env.config.maxTokens ?? limits.childMaxTokens, limits.childMaxTokens) },
           systemPrompt: CHILD_SYSTEM_PROMPT,
@@ -221,6 +228,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
           signal: env.signal,
           deadlineAt: Date.now() + limits.childTimeoutMs,
           tokenCeiling: estimatedTokens + 256,
+          beforeProviderCall: env.beforeModelCall ? () => env.beforeModelCall!() : undefined,
         })
         settledTokens = result.totalTokens.totalTokens
         settledStatus = 'completed'

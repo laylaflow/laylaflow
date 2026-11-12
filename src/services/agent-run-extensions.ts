@@ -70,6 +70,8 @@ export function buildRunDelegationTool(input: {
   signal?: AbortSignal
   /** Shared task board. When given, every child gets its own board tool bound to its own run id. */
   board?: TaskBoardStore
+  /** Re-checks policy before each sub-agent model request; may throw to stop the child. */
+  beforeModelCall?: () => Promise<void>
 }): ToolDef | null {
   const { orgId, runId, config } = input
   return createDelegationTool({
@@ -79,6 +81,7 @@ export function buildRunDelegationTool(input: {
     config,
     grantableTools: input.readTools,
     signal: input.signal,
+    beforeModelCall: input.beforeModelCall,
     reserveBudget: async (childRunId, tokens) => {
       try {
         const result = await reserveAiRunBudget(orgId, childRunId, tokens, { operation: 'agent_delegation', provider: config.provider, model: config.model })

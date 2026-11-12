@@ -263,7 +263,11 @@ const handlers = createHandlers({
     if (body.delegation === true) {
       // The board is shared by this run and its sub-agents only: it is keyed by this org and this run id.
       const board = new SupabaseTaskBoardStore()
-      const delegationTool = buildRunDelegationTool({ orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: lendableReadTools, signal: req.signal, board })
+      // Sub-agents run on the same model; the policy is re-read before each of their model requests too.
+      const delegationTool = buildRunDelegationTool({
+        orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: lendableReadTools,
+        beforeModelCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: config.provider, model: primaryModel, estimatedInputTokens, maxOutputTokens: maxTokensValue * maxIterationsValue }),
+        signal: req.signal, board })
       if (delegationTool) serverTools = [...serverTools, delegationTool, buildRunTaskBoardTool({ orgId: ctx.orgId, runId, store: board })]
     }
 
