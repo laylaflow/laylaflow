@@ -324,7 +324,7 @@ export default function AgentPlaygroundPage() {
         if (!view) return null
         const canFix = Boolean(view.fixPage) && (user?.role === 'owner' || user?.role === 'admin')
         return <div role="alert" data-testid="refusal-banner" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          <div className="flex items-center gap-2 font-semibold"><CircleAlert className="size-4 shrink-0" />{view.title}<Badge variant="outline">Nothing was run</Badge></div>
+          <div className="flex items-center gap-2 font-semibold"><CircleAlert className="size-4 shrink-0" />{view.title}<Badge variant="outline">{refusal.message.includes('stopped before its next model call') ? 'Stopped part-way: earlier steps may have run' : 'Nothing was run'}</Badge></div>
           <p>{view.why}</p>
           <p><span className="font-medium">What to do: </span>{view.next}{view.adminOnly && !(user?.role === 'owner' || user?.role === 'admin') ? ' Only an owner or admin can change this.' : ''}</p>
           {/\d/.test(refusal.message) && <p className="text-xs text-amber-800">Details: {refusal.message}</p>}

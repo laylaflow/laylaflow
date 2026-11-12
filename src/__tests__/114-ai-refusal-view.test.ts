@@ -53,5 +53,9 @@ describe('plain-language refusals', () => {
     expect(page).toMatch(/canFix = Boolean\(view\.fixPage\) && \(user\?\.role === 'owner' \|\| user\?\.role === 'admin'\)/)
     expect(page).toContain('refusalLabel(run.error_code)')
     expect(page).toContain('refusalCodeOf(error)')
+    // A refusal in the middle of a run must not claim that nothing ran.
+    expect(page).toContain("refusal.message.includes('stopped before its next model call')")
+    expect(page).toContain('Stopped part-way: earlier steps may have run')
+    expect(fs.readFileSync(path.join(process.cwd(), 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')).toContain('The run was stopped before its next model call.')
   })
 })

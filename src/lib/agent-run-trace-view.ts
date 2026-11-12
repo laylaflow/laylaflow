@@ -15,6 +15,7 @@ const STOP: Record<string, { label: string; ok: boolean }> = {
   deadline: { label: 'Stopped: ran out of time', ok: false },
   cancelled: { label: 'Stopped: cancelled', ok: false },
   budget_refused: { label: 'Not run: the daily AI budget was reached', ok: false },
+  policy_refused: { label: 'Stopped: your organization\'s model policy no longer allows this model', ok: false },
   error: { label: 'Stopped: an error occurred', ok: false },
 }
 const FLAGS: Record<string, string> = {

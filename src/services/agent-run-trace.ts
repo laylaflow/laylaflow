@@ -13,7 +13,7 @@ import type { RouteAttempt } from './ai-routing'
  */
 
 export type TraceOutcome = 'ok' | 'error' | 'unknown_tool' | 'invalid_arguments'
-export type TraceStopReason = 'answered' | 'max_iterations' | 'tool_limit' | 'token_budget' | 'deadline' | 'cancelled' | 'budget_refused' | 'error'
+export type TraceStopReason = 'answered' | 'max_iterations' | 'tool_limit' | 'token_budget' | 'deadline' | 'cancelled' | 'budget_refused' | 'policy_refused' | 'error'
 export type TraceUncertainty = 'usage_not_reported' | 'tool_error' | 'unknown_tool' | 'truncated_result' | 'fallback_model_used' | 'answered_after_tool_error' | 'no_answer'
 
 export interface TraceStep {
@@ -120,6 +120,7 @@ export function stopReasonFor(error: unknown, budgetRefused = false): TraceStopR
   if (budgetRefused) return 'budget_refused'
   const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined
   const message = error instanceof Error ? error.message : ''
+  if (error instanceof Error && error.name === 'AiModelPolicyRefusedError') return 'policy_refused'
   if (code === 'AGENT_MAX_ITERATIONS') return 'max_iterations'
   if (code === 'AGENT_CANCELLED') return 'cancelled'
   if (code === 'AGENT_DEADLINE') return 'deadline'

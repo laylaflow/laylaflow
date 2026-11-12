@@ -429,8 +429,13 @@ export async function runReActLoop(params: {
   tokenCeiling?: number
   /** Called after each step with shapes only (never values). A failure inside it never affects the run. */
   onStep?: (event: LoopStepEvent) => void
+  /**
+   * Awaited before every provider request after the first (the caller already checked before starting).
+   * It may throw to stop the run, for example when a policy changed mid-run. Errors propagate unchanged.
+   */
+  beforeProviderCall?: (iteration: number) => Promise<void>
 }): Promise<ReActResult> {
-  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [], signal, deadlineAt, tokenCeiling, onStep } = params
+  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [], signal, deadlineAt, tokenCeiling, onStep, beforeProviderCall } = params
   const report = (event: LoopStepEvent) => { try { onStep?.(event) } catch { /* observability must not change the run */ } }
   if (userMessage.length > 200_000 || systemPrompt.length > 200_000) throw new Error('Agent prompt exceeds the 200 KB limit')
   const contextJson = context ? JSON.stringify(context) : ''
@@ -462,6 +467,7 @@ export async function runReActLoop(params: {
       if (spent + nextRequest > tokenCeiling) throw codedError('Agent reached the maximum token budget for this run', AGENT_TOKEN_BUDGET_ERROR)
       estimatedSpent += nextRequest
     }
+    if (i > 0 && beforeProviderCall) await beforeProviderCall(i)
     let response: LLMResponse
     try {
       response = await callLLM(config, messages, tools)

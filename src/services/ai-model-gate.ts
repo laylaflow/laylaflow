@@ -82,3 +82,25 @@ export async function gateEmbeddingModel(input: {
   }
   return { ok: true }
 }
+
+/**
+ * Raised mid-run when the organization's model policy no longer allows the model a run is using
+ * (the policy was changed, or became unreadable, after the run started). Carries the same stable
+ * code and message the start-of-run gate uses. Never eligible for model fallback.
+ */
+export class AiModelPolicyRefusedError extends Error {
+  readonly code: string
+  readonly status: 403 | 503
+  constructor(refusal: { status: 403 | 503; code: string; message: string }) {
+    super(refusal.message)
+    this.name = 'AiModelPolicyRefusedError'
+    this.code = refusal.code
+    this.status = refusal.status
+  }
+}
+
+/** Re-reads the policy and throws AiModelPolicyRefusedError when the model is no longer allowed (fail closed). */
+export async function assertModelStillAllowed(input: Parameters<typeof gateAiModel>[0]): Promise<void> {
+  const verdict = await gateAiModel(input)
+  if (!verdict.ok) throw new AiModelPolicyRefusedError(verdict)
+}
