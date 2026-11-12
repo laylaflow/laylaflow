@@ -870,3 +870,14 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Pinned data is only a testing stand-in. A real run always executes the node, and the engine never interpolates the `pinned` key.
 - Not built: running a downstream chain, or making the real engine skip a pinned node.
 - Verified: unit tests (132), browser check against mocked API. Not verified against a real Supabase run.
+
+## Sticky notes and group frames (canvas feature C)
+
+- Decision (product owner): annotations are a separate list, `definition.annotations`, never nodes. The engine, DAG validator, run counts and failure simulator read only nodes and edges, so an annotation cannot change or break a run. A test pins that the engine never references them.
+- `WorkflowAnnotation` {id, kind 'note'|'group', x, y, width, height, text, color}. Save schema `WorkflowAnnotationSchema`: max 200, text up to 2000 characters, optional so existing workflows are unchanged.
+- Pure logic in `src/lib/annotations.ts` (add/update/remove/move, `frameAround`, `membersOfFrame`). Drawn by `annotations-layer.tsx` through React Flow's `ViewportPortal`, so they pan and zoom with the canvas.
+- Group frame: "Group" wraps the selected steps (or drops an empty frame). Dragging a frame carries the steps whose centre is inside it, live, and writes the store once on release, so it is one undo step. Frames are tinted, titled, resizable and recolourable. Notes sit above frames, are free text, and are placed in the nearest empty spot.
+- Toolbar buttons Note and Group, and command palette entries. Undo/redo and save work because annotations are part of the definition.
+- Auto-layout (already present, layered by depth) keeps annotations but does not move them with their steps.
+- Not built: copy/paste of annotations, notes in the minimap, multi-select of annotations, a smarter auto-layout that avoids crossings or respects frames.
+- Verified: unit tests (133) and a browser check against a mocked API (drag carries steps, resize, colour, undo, save payload, delete). Not verified against a real Supabase save.

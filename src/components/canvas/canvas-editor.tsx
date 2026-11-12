@@ -33,6 +33,7 @@ import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
+import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
 import { NodePalette } from './node-palette'
 import { PropertyPanel } from './property-panel'
 import { WorkflowTestRunner } from './workflow-test-runner'
@@ -88,6 +89,8 @@ import {
   Copy,
   ClipboardPaste,
   WandSparkles,
+  StickyNote,
+  Group,
   Search,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -717,6 +720,8 @@ function CanvasArea() {
     toast.success(`${pastedNodes.length} node${pastedNodes.length === 1 ? '' : 's'} pasted`)
   }, [setNodes])
 
+  const { addNote, addGroup } = useAnnotationActions()
+
   const layout = useCallback(() => {
     const current = useAppStore.getState().workflowDefinition
     useAppStore.getState().applyWorkflowDraft(autoLayoutWorkflow(current))
@@ -963,6 +968,8 @@ function CanvasArea() {
       { id: 'ed-copy', label: 'Copy selection', group: 'Edit', shortcut: '⌘C', perform: copySelection },
       { id: 'ed-paste', label: 'Paste', group: 'Edit', shortcut: '⌘V', perform: () => { void pasteSelection() } },
       { id: 'ed-layout', label: 'Auto-layout workflow', group: 'Edit', perform: layout },
+      { id: 'ed-note', label: 'Add sticky note', group: 'Edit', perform: addNote },
+      { id: 'ed-group', label: 'Group selected steps in a frame', group: 'Edit', perform: addGroup },
       { id: 'ed-fit', label: 'Fit workflow to view', group: 'Edit', perform: () => { void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }) } },
     ]
 
@@ -979,6 +986,8 @@ function CanvasArea() {
     copySelection,
     fitView,
     layout,
+    addNote,
+    addGroup,
     pasteSelection,
     redo,
     screenToFlowPosition,
@@ -1033,6 +1042,8 @@ function CanvasArea() {
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Paste copied nodes (Ctrl/Cmd+V)" disabled={!historyAvailability.canPaste} onClick={pasteSelection}><ClipboardPaste className="mr-1 h-3.5 w-3.5" />Paste</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Automatically arrange workflow nodes" onClick={layout}><WandSparkles className="mr-1 h-3.5 w-3.5" />Auto-layout</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Add a sticky note to the canvas" onClick={addNote}><StickyNote className="mr-1 h-3.5 w-3.5" />Note</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Frame the selected steps in a group, or add an empty group" onClick={addGroup}><Group className="mr-1 h-3.5 w-3.5" />Group</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Command palette (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}><Search className="mr-1 h-3.5 w-3.5" />Search<kbd className="ml-1 hidden sm:inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1 text-[9px] font-medium text-slate-400">⌘K</kbd></Button>
       </div>
@@ -1094,6 +1105,7 @@ function CanvasArea() {
           size={1}
           color="#e2e8f0"
         />
+        <AnnotationsLayer />
         <Controls
           showInteractive={false}
           className="!bg-white !border-slate-200 !rounded-lg !shadow-sm [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-white [&>button]:!border-slate-200 [&>button]:!rounded [&>button]:!text-slate-600 [&>button:hover]:!bg-slate-50 [&>button]:!border-slate-300"

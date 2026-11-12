@@ -76,6 +76,20 @@ export interface WorkflowDefinition {
   nodes: WorkflowNode[]
   edges: WorkflowEdge[]
   variables: WorkflowVariable[]
+  /** Sticky notes and group frames. Never executed or validated; see src/lib/annotations.ts. */
+  annotations?: WorkflowAnnotation[]
+}
+
+export interface WorkflowAnnotation {
+  id: string
+  kind: 'note' | 'group'
+  x: number
+  y: number
+  width: number
+  height: number
+  /** Note text, or the frame title. */
+  text: string
+  color: string
 }
 
 export interface WorkflowVariable {

@@ -67,10 +67,22 @@ export const WorkflowVariableSchema = z.object({
   defaultValue: z.unknown().optional(),
 })
 
+export const WorkflowAnnotationSchema = z.object({
+  id: z.string().min(1).max(100),
+  kind: z.enum(['note', 'group']),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  width: z.number().finite().min(1).max(10_000),
+  height: z.number().finite().min(1).max(10_000),
+  text: z.string().max(2000),
+  color: z.string().max(20),
+})
+
 export const WorkflowDefinitionSchema = z.object({
   nodes: z.array(WorkflowNodeSchema).max(500, 'A workflow may contain at most 500 nodes').default([]),
   edges: z.array(WorkflowEdgeSchema).max(2000, 'A workflow may contain at most 2000 edges').default([]),
   variables: z.array(WorkflowVariableSchema).max(200, 'A workflow may contain at most 200 variables').default([]),
+  annotations: z.array(WorkflowAnnotationSchema).max(200, 'A workflow may contain at most 200 notes and groups').optional(),
 }).superRefine((definition, ctx) => {
   const bytes = JSON.stringify(definition).length * 2
   if (bytes > 2 * 1024 * 1024) {
