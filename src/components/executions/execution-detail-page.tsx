@@ -364,6 +364,7 @@ export default function ExecutionDetailPage() {
   const isLiveExecution = Boolean(execution && ['pending', 'running', 'waiting'].includes(execution.status))
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isReplaying, setIsReplaying] = useState(false)
+  const [isResuming, setIsResuming] = useState(false)
   const [replayError, setReplayError] = useState('')
 
   const refreshExecution = async () => {
@@ -511,6 +512,29 @@ export default function ExecutionDetailPage() {
     }
   }
 
+  /** Continue from the failed step; steps that already succeeded are not run again. */
+  const handleResume = async () => {
+    const confirmed = window.confirm(
+      'This starts a new run that keeps the results of every step that already succeeded and continues at the step that failed. Only the failed step and the steps after it run. The workflow as saved now is used.',
+    )
+    if (!confirmed) return
+    setIsResuming(true)
+    setReplayError('')
+    try {
+      const response = await api.post<{ executionId: string }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/resume`, {})
+      if (!response.success) throw new Error(response.error || 'Unable to resume this execution')
+      const resumedId = response.data?.executionId
+      if (!resumedId) throw new Error('Resume request returned no execution ID')
+      await fetchExecutions()
+      selectExecution(resumedId)
+      await Promise.all([fetchExecutionById(resumedId), fetchNodeExecutions(resumedId)])
+    } catch (error) {
+      setReplayError(error instanceof Error ? error.message : 'Unable to resume this execution')
+    } finally {
+      setIsResuming(false)
+    }
+  }
+
   const handleReplay = async () => {
     const confirmed = window.confirm(
       'This starts a new workflow execution from the saved snapshot. It can repeat external actions such as sending messages, emails, or making API changes. Confirm that repeating those actions is safe before continuing.',
@@ -598,11 +622,24 @@ export default function ExecutionDetailPage() {
             <Sparkles className="mr-1.5 h-3.5 w-3.5" />
             {isDiagnosing ? 'Diagnosing…' : 'AI Diagnose'}
           </Button>
+          {execution.status === 'failed' && (
+            <Button
+              size="sm"
+              className="shrink-0 bg-indigo-600 text-white hover:bg-indigo-700"
+              data-testid="resume-from-failed"
+              onClick={() => void handleResume()}
+              disabled={isResuming || isReplaying}
+              title="Continue from the failed step without repeating steps that already succeeded"
+            >
+              {isResuming ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
+              {isResuming ? 'Resuming…' : 'Resume from failed step'}
+            </Button>
+          )}
           <Button
             size="sm"
             className="shrink-0 bg-emerald-600 text-white hover:bg-emerald-700"
             onClick={() => void handleReplay()}
-            disabled={isReplaying}
+            disabled={isReplaying || isResuming}
           >
             {isReplaying ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
             {isReplaying ? 'Starting new run…' : 'Run snapshot again'}

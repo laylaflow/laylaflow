@@ -1,0 +1,79 @@
+import { describe, it, expect } from 'bun:test'
+import fs from 'node:fs'
+import { carriedStepIds, findChangedCarriedSteps, findUnknownOutcomeStep } from '@/services/execution-resume'
+import type { WorkflowDefinition } from '@/lib/types'
+
+const n = (id: string, type: string, data: Record<string, unknown> = {}) => ({ id, type: type as never, position: { x: 0, y: 0 }, data })
+const def = (nodes: ReturnType<typeof n>[], edges: Array<[string, string]>): WorkflowDefinition => ({ nodes, edges: edges.map(([source, target], i) => ({ id: `e${i}`, source, target })), variables: [] })
+
+describe('findUnknownOutcomeStep', () => {
+  it('flags steps whose outcome is not known, and nothing else', () => {
+    expect(findUnknownOutcomeStep([{ status: 'error', error: { code: 'PROVIDER_OUTCOME_UNKNOWN' } }])).toBeDefined()
+    expect(findUnknownOutcomeStep([{ status: 'error', error: { code: 'WORKER_CRASH_DURING_NODE' } }])).toBeDefined()
+    expect(findUnknownOutcomeStep([{ status: 'timeout', error: { outcome: 'unknown' } }])).toBeDefined()
+    expect(findUnknownOutcomeStep([{ status: 'error', error: { code: 'HTTP_401', message: 'nope' } }])).toBeUndefined()
+    expect(findUnknownOutcomeStep([{ status: 'success', error: null }, { status: 'skipped', error: { code: 'UPSTREAM_NODE_SKIPPED' } }])).toBeUndefined()
+    expect(findUnknownOutcomeStep([])).toBeUndefined()
+  })
+})
+
+describe('carriedStepIds', () => {
+  it('carries success and skipped steps once each, never failed ones', () => {
+    expect(carriedStepIds([
+      { node_id: 'a', status: 'success' }, { node_id: 'a', status: 'success' }, { node_id: 'b', status: 'skipped' },
+      { node_id: 'c', status: 'error' }, { node_id: 'd', status: 'running' }, { node_id: 5, status: 'success' },
+    ]).sort()).toEqual(['a', 'b'])
+  })
+})
+
+describe('findChangedCarriedSteps', () => {
+  const before = def([n('a', 'set_variable', { variableName: 'v', label: 'Start' }), n('b', 'slack_message', { channel: '#x', label: 'Notify' }), n('c', 'http_request', { url: 'https://old' })], [['a', 'b'], ['b', 'c']])
+  it('allows fixing only the failed step and later ones', () => {
+    const after = def([n('a', 'set_variable', { variableName: 'v', label: 'Start' }), n('b', 'slack_message', { channel: '#x', label: 'Notify' }), n('c', 'http_request', { url: 'https://fixed' }), n('d', 'formula', { expression: '1' })], [['a', 'b'], ['b', 'c'], ['c', 'd']])
+    expect(findChangedCarriedSteps(before, after, ['a', 'b'])).toEqual([])
+  })
+  it('ignores label, position and pinned samples', () => {
+    const after = def([n('a', 'set_variable', { variableName: 'v', label: 'Renamed', pinned: { x: 1 } }), { ...n('b', 'slack_message', { channel: '#x' }), position: { x: 99, y: 99 } }, n('c', 'http_request', { url: 'https://old' })], [['a', 'b'], ['b', 'c']])
+    expect(findChangedCarriedSteps(before, after, ['a', 'b'])).toEqual([])
+  })
+  it('names carried steps that were changed, rewired or removed', () => {
+    const edited = def([n('a', 'set_variable', { variableName: 'other' }), n('b', 'slack_message', { channel: '#x' }), n('c', 'http_request', { url: 'https://old' })], [['a', 'b'], ['b', 'c']])
+    expect(findChangedCarriedSteps(before, edited, ['a', 'b'])).toEqual(['Start'])
+    const rewired = def([n('a', 'set_variable', { variableName: 'v' }), n('b', 'slack_message', { channel: '#x' }), n('c', 'http_request', { url: 'https://old' })], [['b', 'c']])
+    expect(findChangedCarriedSteps(before, rewired, ['a', 'b'])).toEqual(['Notify'])
+    const removed = def([n('a', 'set_variable', { variableName: 'v' })], [])
+    expect(findChangedCarriedSteps(before, removed, ['a', 'b'])).toEqual(['Notify'])
+    const retyped = def([n('a', 'set_variable', { variableName: 'v' }), n('b', 'gmail_send', { channel: '#x' })], [['a', 'b']])
+    expect(findChangedCarriedSteps(before, retyped, ['b'])).toEqual(['Notify'])
+  })
+  it('key order in settings does not count as a change', () => {
+    const a = def([n('x', 'http_request', { url: 'u', method: 'GET', headers: { a: 1, b: 2 } })], [])
+    const b = def([n('x', 'http_request', { headers: { b: 2, a: 1 }, method: 'GET', url: 'u' })], [])
+    expect(findChangedCarriedSteps(a, b, ['x'])).toEqual([])
+  })
+})
+
+describe('resume wiring', () => {
+  const route = fs.readFileSync('src/app/api/v1/executions/[id]/resume/route.ts', 'utf8')
+  const engine = fs.readFileSync('src/services/execution-engine.ts', 'utf8')
+  it('checks access, status, unknown outcomes and changed steps before starting, and uses the atomic copy', () => {
+    const order = ['verifyOrgAccess', "execution.status !== 'failed'", 'findUnknownOutcomeStep(', 'findChangedCarriedSteps(', 'startExecution('].map(token => route.indexOf(token))
+    expect(order.every(index => index > -1)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(route).toContain('resumeFrom: id')
+    expect(engine).toContain("rpc('resume_execution_from_checkpoints'")
+    expect(engine).toContain('resumeFrom')
+  })
+  it('the migration copies checkpoints and the run in one function and is service-role only', () => {
+    const sql = fs.readFileSync('supabase/migrations/0088_resume_execution_from_checkpoints.sql', 'utf8')
+    expect(sql).toContain('insert into public.executions')
+    expect(sql).toContain('insert into public.node_executions')
+    expect(sql).toContain("status in ('success', 'skipped')")
+    expect(sql).toContain('to service_role')
+    expect(sql).toContain('from public, anon, authenticated')
+  })
+  it('the page offers the button only on failed runs', () => {
+    const page = fs.readFileSync('src/components/executions/execution-detail-page.tsx', 'utf8')
+    expect(page).toMatch(/execution\.status === 'failed' && \(\s*<Button[\s\S]{0,200}resume-from-failed/)
+  })
+})

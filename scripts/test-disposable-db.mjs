@@ -92,6 +92,8 @@ try {
     'supabase/tests/0075_ai_budget_atomic_attribution.sql',
     'supabase/tests/0076_ai_budget_pending_settlement.sql',
     'supabase/tests/0077_execution_timeout_snapshot.sql',
+    'supabase/tests/0087_workflow_snippets.sql',
+    'supabase/tests/0088_resume_execution_from_checkpoints.sql',
     'supabase/tests/0046_stale_execution_recovery.sql',
     'supabase/tests/0056_api_token_mcp_workflow_allowlist.sql',
     'supabase/tests/0062_ai_model_policy.sql',

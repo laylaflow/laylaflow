@@ -27,7 +27,7 @@ const handlers = createHandlers({
     if (unsafeCompletedNode) {
       return NextResponse.json({
         success: false,
-        error: 'Automatic full-workflow retry is blocked because a previous node may already have performed an external side effect. Reconcile the provider outcome first; checkpoint-aware resume is required to continue safely.',
+        error: 'Automatic full-workflow retry is blocked because a previous node may already have performed an external side effect. Use Resume from failed step to continue without repeating completed steps, or reconcile the provider outcome first.',
         code: 'RETRY_MAY_DUPLICATE_SIDE_EFFECT',
       }, { status: 409 })
     }

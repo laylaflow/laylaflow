@@ -133,6 +133,8 @@ export async function startExecution(params: {
   /** With requireActive: still run an inactive workflow (interactive manual runs only). Invalid workflows never run. */
   allowInactive?: boolean
   replayOf?: string
+  /** Continue a failed run: start a new run that carries its successful and skipped steps (needs retryRequestKey). */
+  resumeFrom?: string
   retryRequestKey?: string
   scheduleRunKey?: string
   triggerIdempotencyKey?: string
@@ -203,8 +205,25 @@ export async function startExecution(params: {
     ? Math.min(300_000, requestedTimeoutMs)
     : DEFAULT_TIMEOUT_MS
 
+  // A resume copies the failed run's checkpoints in the same transaction as the insert, so a
+  // recovery scan can never see the new run without them and start it from scratch.
+  if (params.resumeFrom) {
+    if (!params.retryRequestKey) throw new Error('Resuming an execution requires a retry request key')
+    const { data: resumedId, error: resumeError } = await supabaseAdmin.rpc('resume_execution_from_checkpoints', {
+      p_source_id: params.resumeFrom,
+      p_new_id: id,
+      p_workflow_definition: workflowDefinition,
+      p_workflow_version: workflowVersion,
+      p_created_by: params.userId,
+      p_retry_request_key: params.retryRequestKey,
+    })
+    if (resumeError) throw new Error(`Failed to resume execution: ${resumeError.message}`)
+    // The same key returns the run created first; it was already queued.
+    if (typeof resumedId === 'string' && resumedId !== id) return resumedId
+  }
+
   // Persist the execution snapshot before publishing any asynchronous work.
-  const { error: insertError } = await supabaseAdmin.from(TABLES.executions).insert({
+  const { error: insertError } = params.resumeFrom ? { error: null } : await supabaseAdmin.from(TABLES.executions).insert({
     id,
     workflow_id: params.workflowId,
     project_id: params.projectId,

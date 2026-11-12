@@ -899,3 +899,13 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - **You must apply migration 0087 before the snippet routes work.**
 - Not built: renaming or editing a snippet, snippet folders or tags, versioning, copying a snippet's notes and group frames.
 - Verified: unit tests (135, 136), a real-engine test for pasted references, and a browser check against mocked snippet endpoints. Not verified against a real database.
+
+## Resume a failed run from the failed step
+
+- Decision (product owner): a resume is a NEW run seeded from the old one. The old failed run is only read, never changed.
+- Migration `0088_resume_execution_from_checkpoints.sql`: `resume_execution_from_checkpoints(...)` inserts the new run (copying context, trigger data, timeout) and copies the newest successful or skipped record of every step, in one transaction, so the pending-run recovery scan can never see the new run without its checkpoints. Idempotent per (source, key). Service role only. The engine's existing checkpoint resume (the one used after a worker restart) then skips the copied steps and continues at the failed step.
+- `POST /api/v1/executions/[id]/resume`: owner, admin or member. Only failed runs. Refuses with 409 when a step's outcome is unknown (`RESUME_OUTCOME_UNKNOWN`), the same fail-closed rule as retry. Uses the workflow as saved now, so a fix to the failed step applies; refuses (`RESUME_COMPLETED_STEPS_CHANGED`) if any step that already ran was changed, rewired or removed, because its carried result would no longer match it. Label, position and pinned samples do not count as changes.
+- Button "Resume from failed step" on the failed run page, next to "Run snapshot again". The blocked-retry message now points to it.
+- What resume does not do: it re-runs the failed step itself. If that step failed with a clear error it is safe; if the outcome was unknown the resume is refused.
+- Verified: unit tests (137) and the migration against a real PostgreSQL 16 (SQL test `supabase/tests/0088_...sql`, also registered in the disposable DB runner): checkpoints copied, failed step not copied, source untouched, idempotent key, non-failed and missing sources rejected, client roles cannot execute. 0087 snippets migration was verified the same way (`supabase/tests/0087_workflow_snippets.sql`: case-insensitive unique name, name and size checks, cascade).
+- Not verified: a full engine run of a resumed execution against a live Supabase (the engine reads exactly the rows the SQL test proves are copied). Run one before relying on it in production.

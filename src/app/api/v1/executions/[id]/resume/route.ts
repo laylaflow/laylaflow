@@ -1,0 +1,87 @@
+import { NextResponse } from 'next/server'
+import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
+import { startExecution } from '@/services/execution-engine'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { carriedStepIds, findChangedCarriedSteps, findUnknownOutcomeStep } from '@/services/execution-resume'
+import type { WorkflowDefinition } from '@/lib/types'
+
+function isDefinition(value: unknown): value is WorkflowDefinition {
+  return !!value && typeof value === 'object' && Array.isArray((value as WorkflowDefinition).nodes) && Array.isArray((value as WorkflowDefinition).edges)
+}
+
+/**
+ * Continue a failed run from the step that failed. Starts a new run that keeps the
+ * results of every step that already succeeded, so nothing that was sent is sent again.
+ */
+const handlers = createHandlers({
+  async POST(req, ctx, params) {
+    const denial = requireOrgRole(ctx, ['owner', 'admin', 'member']); if (denial) return denial
+    const id = params.id
+    const execution = await verifyOrgAccess(TABLES.executions, id, ctx.orgId)
+    if (!execution) return notFound('Execution not found')
+    if (execution.status !== 'failed') return badRequest('Only failed executions can be resumed')
+
+    const { data: rows, error: rowsError } = await supabaseAdmin
+      .from(TABLES.node_executions)
+      .select('node_id, node_type, status, error')
+      .eq('execution_id', id)
+    if (rowsError) return serverError('Failed to read the failed run')
+    const steps = rows || []
+
+    if (findUnknownOutcomeStep(steps)) {
+      return NextResponse.json({
+        success: false,
+        error: 'A step in this run may already have acted on an outside service and its outcome is unknown. Check the result with the provider first, then run the workflow again from the start.',
+        code: 'RESUME_OUTCOME_UNKNOWN',
+      }, { status: 409 })
+    }
+
+    const snapshot = execution.workflow_definition
+    if (!isDefinition(snapshot)) return badRequest('The failed run has no valid workflow snapshot and cannot be resumed')
+
+    // Use the workflow as saved now, so a fix to the failed step applies.
+    const { data: workflow, error: workflowError } = await supabaseAdmin
+      .from(TABLES.workflows)
+      .select('definition, version')
+      .eq('id', execution.workflow_id as string)
+      .eq('project_id', execution.project_id as string)
+      .maybeSingle()
+    if (workflowError) return serverError('Failed to read the workflow')
+    if (!workflow || !isDefinition(workflow.definition)) return badRequest('The workflow no longer exists and the run cannot be resumed')
+
+    const changed = findChangedCarriedSteps(snapshot, workflow.definition, carriedStepIds(steps))
+    if (changed.length) {
+      return NextResponse.json({
+        success: false,
+        error: `These steps already ran in the failed run and have since changed: ${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ` and ${changed.length - 5} more` : ''}. Resuming would reuse results that no longer match them. Change only the failed step or later steps, or run the workflow again from the start.`,
+        code: 'RESUME_COMPLETED_STEPS_CHANGED',
+      }, { status: 409 })
+    }
+
+    const suppliedKey = req.headers.get('idempotency-key')?.trim()
+    if (suppliedKey && (suppliedKey.length > 200 || /[\r\n]/.test(suppliedKey))) return badRequest('Idempotency-Key must be at most 200 characters and contain no line breaks')
+
+    try {
+      const newId = await startExecution({
+        workflowId: execution.workflow_id as string,
+        projectId: execution.project_id as string,
+        userId: ctx.userId,
+        triggeredBy: 'retry',
+        triggerData: (execution.trigger_data as Record<string, unknown>) || {},
+        workflowDefinition: workflow.definition,
+        workflowVersion: typeof workflow.version === 'number' ? workflow.version : undefined,
+        timeoutMs: typeof execution.timeout_ms === 'number' ? execution.timeout_ms : undefined,
+        replayOf: id,
+        resumeFrom: id,
+        retryRequestKey: suppliedKey || `resume:${id}`,
+      })
+      return ok({ executionId: newId, carriedSteps: carriedStepIds(steps).length })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      if (message.startsWith('Workflow validation failed') || message.includes('not valid') || message.startsWith('Invalid')) return badRequest(message)
+      return serverError('Failed to resume the execution')
+    }
+  },
+})
+
+export const { POST } = handlers
