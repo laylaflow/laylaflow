@@ -909,3 +909,13 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - What resume does not do: it re-runs the failed step itself. If that step failed with a clear error it is safe; if the outcome was unknown the resume is refused.
 - Verified: unit tests (137) and the migration against a real PostgreSQL 16 (SQL test `supabase/tests/0088_...sql`, also registered in the disposable DB runner): checkpoints copied, failed step not copied, source untouched, idempotent key, non-failed and missing sources rejected, client roles cannot execute. 0087 snippets migration was verified the same way (`supabase/tests/0087_workflow_snippets.sql`: case-insensitive unique name, name and size checks, cascade).
 - Not verified: a full engine run of a resumed execution against a live Supabase (the engine reads exactly the rows the SQL test proves are copied). Run one before relying on it in production.
+
+## Cross-provider AI fallback with organization stored keys
+
+- Decision (product owner): when the model policy allows fallback to a model from another provider, the key comes from the organization's stored provider credentials.
+- `src/services/ai-fallback-credentials.ts`: for `openai` and `anthropic`, a provider key is usable only when exactly one distinct valid `api_key` credential exists for it across the organization's projects. None, or several different ones, means no credential, so that fallback candidate is rejected (`no_credential`) rather than guessing which account to bill.
+- Agent run route: only owners and admins (who already manage stored credentials) can fall back to a stored key. Members keep the old rule: their own key is only ever sent to its own provider. A cross-provider attempt builds its own config with the stored key, never the caller's key.
+- Unchanged and still authoritative: model allow-list, cost ceiling, daily budget reservation per attempt (recorded against the provider actually used), and the policy re-check before every provider call. Keys stay server side and are never logged or returned.
+- Scope: only the agent run route. Workflow AI nodes are not changed.
+- Verified by unit tests (138). Not verified against live providers or a live Supabase join on `credentials` and `projects`.
+

@@ -22,6 +22,7 @@ import { RunExtensionError, buildRunDelegationTool, buildRunTaskBoardTool, prepa
 import { SupabaseTaskBoardStore } from '@/services/agent-task-board'
 import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 import { AiModelPolicyRefusedError, assertModelStillAllowed } from '@/services/ai-model-gate'
+import { loadStoredProviderKeys, type StoredProviderKeys } from '@/services/ai-fallback-credentials'
 import { describeRouteRefusal, planModelRoute, runWithModelRoute, RouteExhaustedError, type RoutePlan } from '@/services/ai-routing'
 
 const handlers = createHandlers({
@@ -242,15 +243,22 @@ const handlers = createHandlers({
       return serverError('Unable to evaluate the AI model policy')
     }
     let plan: RoutePlan = { candidates: [{ provider: config.provider, model: config.model, role: 'primary', estimatedCostMicrousd: null }], rejected: [] }
+    // Fallback to another provider needs that provider's key. Owners and admins (who may already manage
+    // stored credentials) can fall back to the organization's single stored key for the provider; for
+    // everyone else the caller's own key stays the only key, so fallback stays within its provider.
+    let storedKeys: StoredProviderKeys = new Map()
+    if (policy && config.provider !== 'local' && requireOrgRole(ctx, ['owner', 'admin']) === null) {
+      storedKeys = await loadStoredProviderKeys(ctx.orgId, new Set([config.provider]))
+    }
     if (policy) {
       plan = planModelRoute({
         primary: { provider: config.provider, model: config.model },
         estimatedInputTokens,
         maxOutputTokens: maxTokensValue * maxIterationsValue,
         policy,
-        // This endpoint is bring-your-own-key: the caller's key is only ever
-        // sent to the provider it was issued for, so fallback stays within it.
-        hasCredential: (candidateProvider) => candidateProvider === config.provider,
+        // The caller's key is only ever sent to the provider it was issued for; another provider
+        // is a candidate only when the organization has exactly one stored key for it.
+        hasCredential: (candidateProvider) => candidateProvider === config.provider || storedKeys.has(candidateProvider),
       })
       if (plan.candidates.length === 0) {
         const refusal = describeRouteRefusal(plan)
@@ -310,7 +318,9 @@ const handlers = createHandlers({
         },
         attempt: (candidate) => createAgentRun({
           onStep: (traceRecorder = createTraceRecorder()).onStep,
-          config: { ...config, model: candidate.model },
+          config: candidate.provider === config.provider
+            ? { ...config, model: candidate.model }
+            : { provider: candidate.provider as LLMConfig['provider'], model: candidate.model, apiKey: storedKeys.get(candidate.provider) || '', temperature: temperatureValue, maxTokens: maxTokensValue },
           systemPrompt: effectiveSystemPrompt,
           userMessage: String(userMessage),
           // Tool functions and credential bindings are constructed only on the
