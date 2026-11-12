@@ -32,6 +32,7 @@ export const { POST } = createHandlers({
     if (!data || typeof data !== 'object') return serverError('Invalid execution claim response')
     const claim = data as Record<string, unknown>
     if (claim.error === 'proposal_not_found') return notFound('Proposal not found')
+    if (claim.error === 'different_executor_required') return forbidden('Your agent run proposed this action, so another owner or admin must execute it.')
     if (claim.error === 'proposal_not_approved') return badRequest('Approve the proposal before execution')
     if (claim.error === 'proposal_expired') return badRequest('Proposal expired and cannot be executed')
     if (claim.error === 'payload_hash_mismatch' || claim.error === 'payload_integrity_failure') return badRequest('Proposal payload integrity check failed')

@@ -10,11 +10,13 @@ import { createFakeDb, startSessionAuth, type Row, type Tables } from './session
 const tables: Tables = {}
 let rpcCalls: Array<{ name: string; args: Row }> = []
 let rpcResult: Row = {}
-const fake = createFakeDb(tables, { rpc: (name, args) => { rpcCalls.push({ name, args }); if (name === 'resolve_agent_action_proposal') return { data: rpcResult, error: null }; return undefined } })
+const fake = createFakeDb(tables, { rpc: (name, args) => { rpcCalls.push({ name, args }); if (name === 'resolve_agent_action_proposal') return { data: rpcResult, error: null }; if (name === 'claim_agent_action_proposal_execution') return { data: claimResult, error: null }; return undefined } })
 const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc }
 let auth: Awaited<ReturnType<typeof startSessionAuth>>
 type H = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>
 let PATCH: H
+let EXECUTE: H
+let claimResult: Row = {}
 const ID = '11111111-1111-4111-8111-111111111111'
 const HASH = 'a'.repeat(64)
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), 'utf8')
@@ -24,12 +26,13 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).from = fake.from
   ;(supabaseAdmin as any).rpc = fake.rpc
   PATCH = (await import('@/app/api/v1/ai/agent/proposals/[id]/route')).PATCH as unknown as H
+  EXECUTE = (await import('@/app/api/v1/ai/agent/proposals/[id]/execute/route')).POST as unknown as H
 })
 afterAll(() => { auth.stop(); (supabaseAdmin as any).from = original.from; (supabaseAdmin as any).rpc = original.rpc })
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
   Object.assign(tables, { profiles: [], organization_members: [], audit_logs: [], api_tokens: [] })
-  rpcCalls = []; rpcResult = {}
+  rpcCalls = []; rpcResult = {}; claimResult = {}
 })
 let counter = 0
 async function signIn(role: 'owner' | 'admin' | 'member') {
@@ -84,5 +87,35 @@ describe('second reviewer for agent action proposals', () => {
     expect(sql).toContain('different_reviewer_required')
     expect(sql).toContain('to service_role')
     expect(sql).toContain('from public, anon, authenticated')
+  })
+  test('executing: the proposer is refused with a plain 403 and nothing is run', async () => {
+    const { token, userId } = await signIn('admin')
+    claimResult = { error: 'different_executor_required' }
+    let providerCalls = 0
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async () => { providerCalls++; return new Response('{}') }) as typeof fetch
+    const res = await EXECUTE(new NextRequest(`https://app.test/api/v1/ai/agent/proposals/${ID}/execute`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ payloadSha256: HASH }) }), { params: Promise.resolve({ id: ID }) })
+    globalThis.fetch = realFetch
+    expect(res.status).toBe(403)
+    const body = await res.json()
+    expect(body.error).toContain('another owner or admin must execute it')
+    expect(JSON.stringify(body)).not.toContain('different_executor_required')
+    expect(providerCalls).toBe(0)
+    expect(rpcCalls.find(c => c.name === 'claim_agent_action_proposal_execution')!.args).toMatchObject({ p_executor_id: userId })
+    expect(rpcCalls.some(c => c.name === 'finish_agent_action_proposal_execution')).toBe(false)
+  })
+  test('executing: members are refused before the database is asked', async () => {
+    const { token } = await signIn('member')
+    const res = await EXECUTE(new NextRequest(`https://app.test/api/v1/ai/agent/proposals/${ID}/execute`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ payloadSha256: HASH }) }), { params: Promise.resolve({ id: ID }) })
+    expect(res.status).toBe(403)
+    expect(rpcCalls).toHaveLength(0)
+  })
+  test('the execute migration refuses the proposer only, only when another active owner/admin exists, before the claim changes anything', () => {
+    const sql = read('supabase/migrations/0087_agent_proposal_second_executor.sql')
+    expect(sql).toContain('proposal_row.requested_by = p_executor_id')
+    expect(sql).toContain("m.status = 'active' and m.role in ('owner','admin') and m.user_id <> p_executor_id")
+    expect(sql.indexOf('different_executor_required')).toBeLessThan(sql.indexOf("set execution_status='running'"))
+    expect(sql).toContain('to service_role')
+    expect(read('src/components/agents/agent-playground-page.tsx')).toContain('data-testid="own-execute-hint"')
   })
 })

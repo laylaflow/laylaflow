@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Real-connection test for the agent action proposal lifecycle (migrations 0035, 0036, 0037, 0085, 0086):
+# Real-connection test for the agent action proposal lifecycle (migrations 0035, 0036, 0037, 0085, 0086, 0087):
 # approval, expiry, one-time execution claim, stale-claim reconciliation and the append-only ledger.
 #
 # Needs a DISPOSABLE PostgreSQL database named agent_proposals_test with: roles anon/authenticated/service_role,
 # schema auth with users(id uuid) and auth.role() (reads request.jwt.claim.role), schema extensions with
 # pgcrypto, public.organizations(id), public.projects(id, org_id), public.credentials(id, project_id,
-# integration_id, is_valid), and migrations 0034, 0035, 0036, 0037, 0085, 0086 applied. It truncates the proposal tables
+# integration_id, is_valid), and migrations 0034, 0035, 0036, 0037, 0085, 0086, 0087 applied. It truncates the proposal tables
 # (the ledger's truncate guard is lifted for the reset by dropping and recreating that trigger).
 #
 #   PGDATABASE=agent_proposals_test PGHOST=/path/to/socket PGPORT=5544 PGUSER=postgres bash scripts/test-agent-proposals-sql.sh
@@ -159,6 +159,23 @@ check "a suspended second admin does not count" "$(resolve_as "$P3" "$U1" approv
 $SVC -c "update public.organization_members set status='active' where org_id='A' and user_id='$U2'; update public.organization_members set role='member' where org_id='A' and user_id='$U2'" >/dev/null
 P4=$(propose A pA runA credA fourth)
 check "a plain member does not count as a second reviewer" "$(resolve_as "$P4" "$U1" approved)" "approved"
+reset
+
+# Second person at the execute step (0087): the proposer cannot run their own approved action while another
+# active owner/admin exists; a lone admin can; a refusal changes nothing and leaves it claimable by someone else.
+reset
+$SVC -c "delete from public.organization_members where org_id='A'; insert into public.organization_members (org_id, user_id, email, role, status) values ('A','$U1','u1@x.test','admin','active'),('A','$U2','u2@x.test','owner','active')" >/dev/null
+P=$(propose); resolve "$P" A approved >/dev/null
+check "the proposer cannot execute their own action while another admin/owner exists" "$(claim "$P" A "$U1")" "different_executor_required"
+check "a refusal changes nothing" "$(status "$P")" "approved:not_started"
+check "and writes no ledger event" "$(events "$P")" ""
+check "the other admin can execute it" "$(claim "$P" A "$U2")" "claimed"
+$SVC -c "update public.organization_members set status='suspended' where org_id='A' and user_id='$U2'" >/dev/null
+P2=$(propose A pA runA credA solo); $SVC -c "select public.resolve_agent_action_proposal('$P2','A','$U1','approved','$(HASH $P2)')" >/dev/null
+check "a lone admin can approve and execute their own (second admin suspended)" "$(claim "$P2" A "$U1")" "claimed"
+$SVC -c "update public.organization_members set status='active', role='member' where org_id='A' and user_id='$U2'" >/dev/null
+P3=$(propose A pA runA credA plain); $SVC -c "select public.resolve_agent_action_proposal('$P3','A','$U1','approved','$(HASH $P3)')" >/dev/null
+check "a plain member does not count as a second person" "$(claim "$P3" A "$U1")" "claimed"
 reset
 
 # Expiry sweep (0085): stored status must match reality without anybody trying to decide/claim.
