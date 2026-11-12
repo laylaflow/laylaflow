@@ -20,6 +20,7 @@ import { buildProposeMemoryTool } from '@/services/agent-memory-tool'
 import { SupabaseMemoryStore } from '@/services/agent-memory-supabase-store'
 import { RunExtensionError, buildRunDelegationTool, buildRunTaskBoardTool, prepareRunMemory } from '@/services/agent-run-extensions'
 import { SupabaseTaskBoardStore } from '@/services/agent-task-board'
+import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 import { AiModelPolicyRefusedError, assertModelStillAllowed } from '@/services/ai-model-gate'
 import { describeRouteRefusal, planModelRoute, runWithModelRoute, RouteExhaustedError, type RoutePlan } from '@/services/ai-routing'
 
@@ -296,6 +297,7 @@ const handlers = createHandlers({
         model: primaryModel,
         enabledToolCount: serverTools.length,
       })
+      const runDeadlineAt = Date.now() + AGENT_RUN_DEADLINE_MS
       const routed = await runWithModelRoute({
         plan,
         reserve: async (candidate, attemptIndex) => {
@@ -319,6 +321,9 @@ const handlers = createHandlers({
           context: runContext,
           // The run may not spend more than was reserved for it (plus a small slack for message framing).
           tokenCeiling: requestedBudgetTokens + 256,
+          // A client that disconnects or cancels stops the run at the next step, and no run outlives the deadline.
+          signal: req.signal,
+          deadlineAt: runDeadlineAt,
           // The policy is re-read before every later model request, so a change made while the run is
           // working (or a policy that becomes unreadable) stops it before the next provider call.
           beforeProviderCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: candidate.provider, model: candidate.model, estimatedInputTokens, maxOutputTokens: maxTokensValue * maxIterationsValue }),
@@ -356,7 +361,7 @@ const handlers = createHandlers({
       try {
         await finishAgentRunAudit({
           runId, orgId: ctx.orgId, userId: ctx.userId, status: 'failed',
-          errorCode: budgetRefused ? 'AI_DAILY_BUDGET_EXCEEDED' : err instanceof AiModelPolicyRefusedError ? err.code : err instanceof Error && err.message.includes('maximum') ? 'EXECUTION_LIMIT_REACHED' : routeError ? routeError.attempts[routeError.attempts.length - 1]?.code || 'AGENT_EXECUTION_FAILED' : 'AGENT_EXECUTION_FAILED',
+          errorCode: budgetRefused ? 'AI_DAILY_BUDGET_EXCEEDED' : err instanceof AiModelPolicyRefusedError ? err.code : (err as { code?: unknown } | null)?.code === 'AGENT_CANCELLED' || (err as { code?: unknown } | null)?.code === 'AGENT_DEADLINE' ? (err as { code: string }).code : err instanceof Error && err.message.includes('maximum') ? 'EXECUTION_LIMIT_REACHED' : routeError ? routeError.attempts[routeError.attempts.length - 1]?.code || 'AGENT_EXECUTION_FAILED' : 'AGENT_EXECUTION_FAILED',
           // Failed routed attempts already settled their own reservations. Only an
           // attempt that completed (and then failed to be recorded) is still open.
           budgetReserved: reservationToSettle !== null,
@@ -375,6 +380,7 @@ const handlers = createHandlers({
       if (err instanceof AiModelPolicyRefusedError) {
         return NextResponse.json({ success: false, error: `${err.message} The run was stopped before its next model call.`, code: err.code }, { status: err.status })
       }
+      if ((err as { code?: unknown } | null)?.code === 'AGENT_DEADLINE') return serverError('Agent reached its time limit')
       if (err instanceof Error && (err.message.includes('maximum iterations') || err.message.includes('maximum tool-call limit') || err.message.includes('maximum token budget'))) {
         return serverError('Agent reached its execution limit')
       }
