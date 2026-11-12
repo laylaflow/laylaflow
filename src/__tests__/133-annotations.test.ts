@@ -93,7 +93,8 @@ describe('annotations never affect running or validating', () => {
   })
   it('auto-layout keeps them, and validation gives the same verdict with or without', () => {
     const def = addAnnotation(base(), makeNote({ x: 0, y: 0 }, []))
-    expect(autoLayoutWorkflow(def).annotations).toEqual(def.annotations)
+    const laid = autoLayoutWorkflow(def).annotations!
+    expect(laid.map(a => [a.id, a.kind, a.text, a.color])).toEqual(def.annotations!.map(a => [a.id, a.kind, a.text, a.color]))
     const plain = validateWorkflowDAG(base())
     const withNotes = validateWorkflowDAG(def)
     expect(withNotes.isValid).toBe(plain.isValid)

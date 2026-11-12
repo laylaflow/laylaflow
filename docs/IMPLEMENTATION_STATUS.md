@@ -878,6 +878,13 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Pure logic in `src/lib/annotations.ts` (add/update/remove/move, `frameAround`, `membersOfFrame`). Drawn by `annotations-layer.tsx` through React Flow's `ViewportPortal`, so they pan and zoom with the canvas.
 - Group frame: "Group" wraps the selected steps (or drops an empty frame). Dragging a frame carries the steps whose centre is inside it, live, and writes the store once on release, so it is one undo step. Frames are tinted, titled, resizable and recolourable. Notes sit above frames, are free text, and are placed in the nearest empty spot.
 - Toolbar buttons Note and Group, and command palette entries. Undo/redo and save work because annotations are part of the definition.
-- Auto-layout (already present, layered by depth) keeps annotations but does not move them with their steps.
+- Auto-layout is now group-aware (see below).
 - Not built: copy/paste of annotations, notes in the minimap, multi-select of annotations, a smarter auto-layout that avoids crossings or respects frames.
 - Verified: unit tests (133) and a browser check against a mocked API (drag carries steps, resize, colour, undo, save payload, delete). Not verified against a real Supabase save.
+
+## Group-aware auto-layout (canvas)
+
+- `src/lib/auto-layout.ts` replaces the old layout (re-exported from `canvas-editing.ts`). Layers by longest path as before; order inside each layer by neighbour average (barycenter, 4 sweeps) to remove avoidable crossings; deterministic.
+- Groups: steps inside a frame (same centre rule as dragging) form that frame's lane. Lanes stack vertically with room for the frame, so after layout each frame is re-wrapped around its steps and covers no other step; frames do not overlap each other. Steps in no frame share the last lane. A frame with no steps stays put. With no frames the layout is the plain one.
+- Notes keep their offset from the nearest step. Measured node sizes are passed in from the canvas.
+- Limits: not a full graph-drawing algorithm. Crossings are reduced, not guaranteed minimal. Nested frames are treated as overlapping frames: a step belongs to the first frame that contains it. Long edges are not routed around steps.

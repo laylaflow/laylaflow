@@ -57,46 +57,7 @@ export function cloneCanvasSelection(
   return { nodes, edges }
 }
 
-/** Deterministic left-to-right DAG layout. Cycles/invalid endpoints are kept in a final layer. */
-export function autoLayoutWorkflow(definition: WorkflowDefinition): WorkflowDefinition {
-  const ids = definition.nodes.map(node => node.id)
-  const indegree = new Map(ids.map(id => [id, 0]))
-  const outgoing = new Map(ids.map(id => [id, [] as string[]]))
-  for (const edge of definition.edges) {
-    if (!indegree.has(edge.source) || !indegree.has(edge.target)) continue
-    outgoing.get(edge.source)!.push(edge.target)
-    indegree.set(edge.target, indegree.get(edge.target)! + 1)
-  }
-  const layer = new Map(ids.map(id => [id, 0]))
-  const queue = ids.filter(id => indegree.get(id) === 0)
-  const visited = new Set<string>()
-  while (queue.length) {
-    const id = queue.shift()!
-    if (visited.has(id)) continue
-    visited.add(id)
-    for (const target of outgoing.get(id) || []) {
-      layer.set(target, Math.max(layer.get(target) || 0, (layer.get(id) || 0) + 1))
-      indegree.set(target, indegree.get(target)! - 1)
-      if (indegree.get(target) === 0) queue.push(target)
-    }
-  }
-  const maxLayer = Math.max(0, ...layer.values())
-  for (const id of ids) if (!visited.has(id)) layer.set(id, maxLayer + 1)
-  const grouped = new Map<number, string[]>()
-  for (const id of ids) {
-    const depth = layer.get(id) || 0
-    grouped.set(depth, [...(grouped.get(depth) || []), id])
-  }
-  const positions = new Map<string, { x: number; y: number }>()
-  for (const [depth, members] of grouped) {
-    members.forEach((id, index) => positions.set(id, { x: 80 + depth * 280, y: 80 + index * 160 }))
-  }
-  return {
-    ...definition,
-    nodes: definition.nodes.map(node => ({ ...node, position: positions.get(node.id) || node.position })),
-  }
-}
-
+export { autoLayoutWorkflow } from '@/lib/auto-layout'
 
 export interface CanvasClipboard {
   nodes: WorkflowNode[]

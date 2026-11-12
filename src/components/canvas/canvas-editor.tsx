@@ -557,7 +557,7 @@ function CanvasArea() {
   const addEdge = useAppStore(s => s.addEdge)
   const removeEdge = useAppStore(s => s.removeEdge)
 
-  const { screenToFlowPosition, fitView, setCenter } = useReactFlow()
+  const { screenToFlowPosition, fitView, setCenter, getNodes } = useReactFlow()
 
   // Touch screens have no middle or right button, so one finger pans the canvas and two fingers pinch to zoom.
   const [touchDevice, setTouchDevice] = useState(false)
@@ -724,10 +724,11 @@ function CanvasArea() {
 
   const layout = useCallback(() => {
     const current = useAppStore.getState().workflowDefinition
-    useAppStore.getState().applyWorkflowDraft(autoLayoutWorkflow(current))
+    const sizes = Object.fromEntries(getNodes().map(node => [node.id, { width: node.measured?.width, height: node.measured?.height }]))
+    useAppStore.getState().applyWorkflowDraft(autoLayoutWorkflow(current, sizes))
     window.requestAnimationFrame(() => void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }))
     toast.success('Workflow layout organized')
-  }, [fitView])
+  }, [fitView, getNodes])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
