@@ -12,9 +12,7 @@ import { createFakeDb, startSessionAuth, type Tables } from './session-route-fix
 
 const KEY = 'sk-test-LEAKCHECK-123456'
 const tables: Tables = {}
-let failPolicy = false
 const fake = createFakeDb(tables, {
-  failure: (table) => (failPolicy && table === 'ai_model_policies' ? { message: 'policy table unavailable' } : null),
   rpc: (name, args) => {
     if (name === 'reserve_ai_run_budget_with_attribution') {
       tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', operation: args.p_operation, provider: args.p_provider, model: args.p_model, created_at: new Date().toISOString() })
