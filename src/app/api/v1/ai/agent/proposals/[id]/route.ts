@@ -1,4 +1,4 @@
-import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, notFound, forbidden, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import logger from '@/lib/logger'
 
@@ -31,6 +31,7 @@ export const { PATCH } = createHandlers({
     if (result.error === 'proposal_not_found') return notFound('Proposal not found')
     if (result.error === 'proposal_not_pending') return badRequest('Proposal is no longer pending')
     if (result.error === 'proposal_expired') return badRequest('Proposal expired and cannot be reviewed')
+    if (result.error === 'different_reviewer_required') return forbidden('Your agent run proposed this action, so another owner or admin must approve it. You can still reject it.')
     if (result.error === 'payload_hash_mismatch') return badRequest('Proposal payload changed; refresh before reviewing')
     if (result.error) return badRequest('Proposal could not be reviewed')
     return ok({ ...result, executionStarted: false, message: 'Decision recorded. This proposal has not been executed.' })

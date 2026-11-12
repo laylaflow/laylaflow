@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Real-connection test for the agent action proposal lifecycle (migrations 0035, 0036, 0037, 0085):
+# Real-connection test for the agent action proposal lifecycle (migrations 0035, 0036, 0037, 0085, 0086):
 # approval, expiry, one-time execution claim, stale-claim reconciliation and the append-only ledger.
 #
 # Needs a DISPOSABLE PostgreSQL database named agent_proposals_test with: roles anon/authenticated/service_role,
 # schema auth with users(id uuid) and auth.role() (reads request.jwt.claim.role), schema extensions with
 # pgcrypto, public.organizations(id), public.projects(id, org_id), public.credentials(id, project_id,
-# integration_id, is_valid), and migrations 0034, 0035, 0036, 0037, 0085 applied. It truncates the proposal tables
+# integration_id, is_valid), and migrations 0034, 0035, 0036, 0037, 0085, 0086 applied. It truncates the proposal tables
 # (the ledger's truncate guard is lifted for the reset by dropping and recreating that trigger).
 #
 #   PGDATABASE=agent_proposals_test PGHOST=/path/to/socket PGPORT=5544 PGUSER=postgres bash scripts/test-agent-proposals-sql.sh
@@ -41,6 +41,7 @@ SQL
 propose() { $SVC -c "select public.create_agent_action_proposal('${1:-A}','${2:-pA}','${3:-runA}','$U1','github','${4:-credA}','create_issue','t','s','{\"arguments\":{\"title\":\"${5:-x}\"}}'::jsonb)->>'id'"; }
 status() { $SVC -c "select status || ':' || execution_status from public.agent_action_proposals where id='$1'"; }
 resolve() { $SVC -c "select coalesce(r->>'error', r->>'status') from (select public.resolve_agent_action_proposal('$1','${2:-A}','$U2','$3','$(HASH $1)') as r) q"; }
+resolve_as() { $SVC -c "select coalesce(r->>'error', r->>'status') from (select public.resolve_agent_action_proposal('$1','A','$2','$3','$(HASH $1)') as r) q"; }
 claim() { $SVC -c "select coalesce(r->>'error', 'claimed') from (select public.claim_agent_action_proposal_execution('$1','${2:-A}','${3:-$U2}','${4:-$(HASH $1)}') as r) q"; }
 finish() { $SVC -c "select coalesce(r->>'error', r->>'execution_status') from (select public.finish_agent_action_proposal_execution('$1','A','${2:-$U2}','$3','CODE',5) as r) q"; }
 events() { $SVC -c "select string_agg(event_type, ',' order by created_at, event_type) from public.agent_action_execution_events where proposal_id='$1'"; }
@@ -135,6 +136,30 @@ P=$(propose); resolve "$P" A approved >/dev/null; claim "$P" >/dev/null
 check "ledger rows cannot be updated" "$($SVC -c "update public.agent_action_execution_events set event_type='failed'" 2>&1 | grep -c append-only)" 1
 check "ledger rows cannot be deleted" "$($SVC -c "delete from public.agent_action_execution_events" 2>&1 | grep -c append-only)" 1
 check "the ledger cannot be truncated" "$($SVC -c "truncate public.agent_action_execution_events" 2>&1 | grep -c append-only)" 1
+
+# Second reviewer (0086): the person whose run proposed an action cannot approve it when another active
+# owner/admin exists; a lone admin may, and it is recorded.
+reset
+$SVC -c "delete from public.organization_members where org_id='A'; insert into public.organization_members (org_id, user_id, email, role, status) values ('A','$U1','u1@x.test','admin','active')" >/dev/null
+P=$(propose)
+check "a lone admin may approve their own agent's proposal" "$(resolve_as "$P" "$U1" approved)" "approved"
+check "and it is recorded as self-approved" "$($SVC -c "select self_approved from public.agent_action_proposals where id='$P'")" "t"
+reset
+$SVC -c "delete from public.organization_members where org_id='A'; insert into public.organization_members (org_id, user_id, email, role, status) values ('A','$U1','u1@x.test','admin','active'),('A','$U2','u2@x.test','owner','active')" >/dev/null
+P=$(propose)
+check "with another active owner/admin the proposer cannot approve" "$(resolve_as "$P" "$U1" approved)" "different_reviewer_required"
+check "the proposal stays pending after the refusal" "$(status "$P")" "pending:not_started"
+check "the proposer can still reject" "$(resolve_as "$P" "$U1" rejected)" "rejected"
+P2=$(propose A pA runA credA other)
+check "the other admin can approve" "$(resolve_as "$P2" "$U2" approved)" "approved"
+check "a normal approval is not marked self-approved" "$($SVC -c "select self_approved from public.agent_action_proposals where id='$P2'")" "f"
+$SVC -c "update public.organization_members set status='suspended' where org_id='A' and user_id='$U2'" >/dev/null
+P3=$(propose A pA runA credA third)
+check "a suspended second admin does not count" "$(resolve_as "$P3" "$U1" approved)" "approved"
+$SVC -c "update public.organization_members set status='active' where org_id='A' and user_id='$U2'; update public.organization_members set role='member' where org_id='A' and user_id='$U2'" >/dev/null
+P4=$(propose A pA runA credA fourth)
+check "a plain member does not count as a second reviewer" "$(resolve_as "$P4" "$U1" approved)" "approved"
+reset
 
 # Expiry sweep (0085): stored status must match reality without anybody trying to decide/claim.
 EXP() { $SVC -c "select public.expire_agent_action_proposals(${1:-500})::text"; }

@@ -21,7 +21,7 @@ export const { GET } = createHandlers({
       .eq('org_id', ctx.orgId).eq('status', 'pending').lte('expires_at', now)
     if (expiryError) return serverError('Could not reconcile expired action proposals')
     let query = supabaseAdmin.from('agent_action_proposals')
-      .select('id,org_id,project_id,run_id,requested_by,integration_id,operation,title,summary,action_payload,payload_sha256,status,reviewed_by,review_note,reviewed_at,expires_at,execution_status,execution_attempted_at,execution_finished_at,execution_result_code,execution_duration_ms,created_at,updated_at')
+      .select('id,org_id,project_id,run_id,requested_by,integration_id,operation,title,summary,action_payload,payload_sha256,status,reviewed_by,self_approved,review_note,reviewed_at,expires_at,execution_status,execution_attempted_at,execution_finished_at,execution_result_code,execution_duration_ms,created_at,updated_at')
       .eq('org_id', ctx.orgId).order('created_at', { ascending: false }).limit(100)
     if (status) query = query.eq('status', status)
     const { data, error } = await query
