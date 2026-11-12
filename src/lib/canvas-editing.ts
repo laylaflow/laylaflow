@@ -1,3 +1,4 @@
+import { referencedNodeIds, remapNodeReferences } from '@/lib/node-references'
 import type { WorkflowDefinition, WorkflowNode, WorkflowEdge } from './types'
 
 export const MAX_CANVAS_HISTORY = 100
@@ -45,6 +46,7 @@ export function cloneCanvasSelection(
     ...structuredClone(node),
     id: idMap.get(node.id)!,
     position: { x: node.position.x + offset.x, y: node.position.y + offset.y },
+    data: remapNodeReferences(structuredClone(node.data ?? {}), idMap),
   }))
   const edges = definition.edges
     .filter(edge => idMap.has(edge.source) && idMap.has(edge.target))
@@ -62,17 +64,44 @@ export { autoLayoutWorkflow } from '@/lib/auto-layout'
 export interface CanvasClipboard {
   nodes: WorkflowNode[]
   edges: WorkflowEdge[]
+  /** Workflow the steps were copied from. */
+  sourceWorkflowId?: string
+  /** Steps that were NOT copied but that the copied steps read from. */
+  outsideRefs?: Array<{ id: string; label: string }>
 }
 
 /** Copy a bounded selection while retaining only edges whose endpoints are copied. */
-export function createCanvasClipboard(definition: WorkflowDefinition, selectedIds: string[]): CanvasClipboard {
+export function createCanvasClipboard(definition: WorkflowDefinition, selectedIds: string[], sourceWorkflowId?: string): CanvasClipboard {
   const selected = new Set(selectedIds)
   const nodes = definition.nodes.filter(node => selected.has(node.id)).slice(0, MAX_CANVAS_CLIPBOARD_NODES)
   const copiedIds = new Set(nodes.map(node => node.id))
+  const others = new Map(definition.nodes.filter(node => !copiedIds.has(node.id)).map(node => [node.id, String(node.data?.label ?? node.type)]))
+  const outside = new Set<string>()
+  for (const node of nodes) for (const id of referencedNodeIds(node.data ?? {}, new Set(others.keys()))) outside.add(id)
   return {
     nodes: structuredClone(nodes),
     edges: structuredClone(definition.edges.filter(edge => copiedIds.has(edge.source) && copiedIds.has(edge.target)).slice(0, 500)),
+    ...(sourceWorkflowId ? { sourceWorkflowId } : {}),
+    ...(outside.size ? { outsideRefs: [...outside].slice(0, 20).map(id => ({ id, label: others.get(id)!.slice(0, 80) })) } : {}),
   }
+}
+
+export interface PasteWarnings {
+  /** Labels of steps the pasted steps read from that do not exist in this workflow. */
+  missingReferences: string[]
+  /** Pasted steps that carry a saved connection chosen in another workflow. */
+  connectionSteps: number
+}
+
+/** What to tell the user after pasting: references that now point at nothing, and connections to re-check. */
+export function pasteWarnings(clipboard: CanvasClipboard, target: WorkflowDefinition, targetWorkflowId: string | null): PasteWarnings {
+  const present = new Set(target.nodes.map(node => node.id))
+  const missingReferences = (clipboard.outsideRefs ?? []).filter(ref => !present.has(ref.id)).map(ref => ref.label)
+  const elsewhere = Boolean(clipboard.sourceWorkflowId) && clipboard.sourceWorkflowId !== targetWorkflowId
+  const connectionSteps = elsewhere
+    ? clipboard.nodes.filter(node => String(node.data?.credentialId ?? node.data?.credential_id ?? '').trim() !== '').length
+    : 0
+  return { missingReferences, connectionSteps }
 }
 
 /** Parse only bounded FlowPilot canvas clipboard payloads; never trust pasted IDs or endpoints. */
@@ -111,7 +140,14 @@ export function parseCanvasClipboard(raw: string): CanvasClipboard | null {
       edgeIds.add(edge.id)
       edges.push(structuredClone(edge) as unknown as WorkflowEdge)
     }
-    return { nodes, edges }
+    const sourceWorkflowId = typeof payload.sourceWorkflowId === 'string' && payload.sourceWorkflowId.length <= 200 ? payload.sourceWorkflowId : undefined
+    const outsideRefs = Array.isArray(payload.outsideRefs)
+      ? payload.outsideRefs.slice(0, 20).flatMap(raw => {
+          const ref = raw as Record<string, unknown> | null
+          return ref && typeof ref.id === 'string' && ref.id.length <= 200 && typeof ref.label === 'string' ? [{ id: ref.id, label: ref.label.slice(0, 80) }] : []
+        })
+      : undefined
+    return { nodes, edges, ...(sourceWorkflowId ? { sourceWorkflowId } : {}), ...(outsideRefs?.length ? { outsideRefs } : {}) }
   } catch {
     return null
   }
@@ -128,6 +164,7 @@ export function instantiateCanvasClipboard(
     ...structuredClone(node),
     id: idMap.get(node.id)!,
     position: { x: node.position.x + offset.x, y: node.position.y + offset.y },
+    data: remapNodeReferences(structuredClone(node.data ?? {}), idMap),
   }))
   const edges = clipboard.edges
     .filter(edge => idMap.has(edge.source) && idMap.has(edge.target))

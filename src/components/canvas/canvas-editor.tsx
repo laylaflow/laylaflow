@@ -30,10 +30,11 @@ import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './
 import { ADD_NEXT_EVENT, type AddNextDetail } from './custom-nodes'
 import { findFreeNodePosition, preserveFlowNodeState, propertyPanelNodeId, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
-import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
+import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, pasteWarnings, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
 import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
+import { SnippetsPanel } from './snippets-panel'
 import { NodePalette } from './node-palette'
 import { PropertyPanel } from './property-panel'
 import { WorkflowTestRunner } from './workflow-test-runner'
@@ -91,6 +92,7 @@ import {
   WandSparkles,
   StickyNote,
   Group,
+  Library,
   Search,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -686,7 +688,7 @@ function CanvasArea() {
     const selectedIds = nodes.filter(node => node.selected).map(node => node.id)
     if (!selectedIds.length) return
     const definition = useAppStore.getState().workflowDefinition
-    clipboard.current = createCanvasClipboard(definition, selectedIds)
+    clipboard.current = createCanvasClipboard(definition, selectedIds, useAppStore.getState().selectedWorkflowId ?? undefined)
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(JSON.stringify(clipboard.current)).catch(() => {
         // The in-memory clipboard remains available when browser permissions deny access.
@@ -718,9 +720,20 @@ function CanvasArea() {
     setNodes(existing => existing.map(node => ({ ...node, selected: false })).concat(pastedNodes.map(toFlowNode).map(node => ({ ...node, selected: true }))))
     setHistoryAvailability({ canUndo: true, canRedo: false, canPaste: true })
     toast.success(`${pastedNodes.length} node${pastedNodes.length === 1 ? '' : 's'} pasted`)
+    const warnings = pasteWarnings(copied, current, useAppStore.getState().selectedWorkflowId)
+    if (warnings.missingReferences.length) {
+      toast.warning('Some pasted steps read from steps that are not in this workflow', {
+        description: `${warnings.missingReferences.slice(0, 3).join(', ')}${warnings.missingReferences.length > 3 ? ` and ${warnings.missingReferences.length - 3} more` : ''}. Update those expressions.`,
+        duration: 9000,
+      })
+    }
+    if (warnings.connectionSteps) {
+      toast.warning(`${warnings.connectionSteps} pasted step${warnings.connectionSteps === 1 ? ' uses' : 's use'} a saved connection from another workflow`, { description: 'Open each one and check the connection is the one you want here.', duration: 9000 })
+    }
   }, [setNodes])
 
   const { addNote, addGroup } = useAnnotationActions()
+  const [snippetsOpen, setSnippetsOpen] = useState(false)
 
   const layout = useCallback(() => {
     const current = useAppStore.getState().workflowDefinition
@@ -969,6 +982,7 @@ function CanvasArea() {
       { id: 'ed-copy', label: 'Copy selection', group: 'Edit', shortcut: '⌘C', perform: copySelection },
       { id: 'ed-paste', label: 'Paste', group: 'Edit', shortcut: '⌘V', perform: () => { void pasteSelection() } },
       { id: 'ed-layout', label: 'Auto-layout workflow', group: 'Edit', perform: layout },
+      { id: 'ed-snippets', label: 'Snippets: save selection or insert', group: 'Edit', perform: () => setSnippetsOpen(true) },
       { id: 'ed-note', label: 'Add sticky note', group: 'Edit', perform: addNote },
       { id: 'ed-group', label: 'Group selected steps in a frame', group: 'Edit', perform: addGroup },
       { id: 'ed-fit', label: 'Fit workflow to view', group: 'Edit', perform: () => { void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }) } },
@@ -1045,9 +1059,11 @@ function CanvasArea() {
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Automatically arrange workflow nodes" onClick={layout}><WandSparkles className="mr-1 h-3.5 w-3.5" />Auto-layout</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Add a sticky note to the canvas" onClick={addNote}><StickyNote className="mr-1 h-3.5 w-3.5" />Note</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Frame the selected steps in a group, or add an empty group" onClick={addGroup}><Group className="mr-1 h-3.5 w-3.5" />Group</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Save the selected steps as a shared snippet, or insert one" onClick={() => setSnippetsOpen(true)}><Library className="mr-1 h-3.5 w-3.5" />Snippets</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Command palette (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}><Search className="mr-1 h-3.5 w-3.5" />Search<kbd className="ml-1 hidden sm:inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1 text-[9px] font-medium text-slate-400">⌘K</kbd></Button>
       </div>
+      <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
       <BlastRadiusToolbar />
       <BlastRadiusOverlay />

@@ -29,6 +29,7 @@ export const TABLES = {
   agent_delegation_runs: 'agent_delegation_runs',
   agent_board_tasks: 'agent_board_tasks',
   workflow_templates: 'workflow_templates',
+  workflow_snippets: 'workflow_snippets',
   workflow_schedules: 'workflow_schedules',
   human_approvals: 'human_approvals',
   contacts: 'contacts',

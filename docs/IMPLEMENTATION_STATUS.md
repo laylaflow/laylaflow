@@ -888,3 +888,14 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Groups: steps inside a frame (same centre rule as dragging) form that frame's lane. Lanes stack vertically with room for the frame, so after layout each frame is re-wrapped around its steps and covers no other step; frames do not overlap each other. Steps in no frame share the last lane. A frame with no steps stays put. With no frames the layout is the plain one.
 - Notes keep their offset from the nearest step. Measured node sizes are passed in from the canvas.
 - Limits: not a full graph-drawing algorithm. Crossings are reduced, not guaranteed minimal. Nested frames are treated as overlapping frames: a step belongs to the first frame that contains it. Long edges are not routed around steps.
+
+## Copy a branch across workflows, and shared snippets (canvas feature D)
+
+- Cross-workflow copy and paste already worked through the system clipboard. Fixed a real gap: pasted steps kept expressions pointing at the OLD step ids (`$["old"]`, `{{ old.field }}`), so a pasted branch read from the original. `src/lib/node-references.ts` rewrites both forms for every copied step (never inside a pinned sample); a test runs a pasted pair through the real engine.
+- Paste warnings: steps the pasted branch reads from that do not exist in the target workflow are listed; steps carrying a saved connection from another workflow are counted. Not verified: how a saved connection resolves across projects, so this only asks the user to check.
+- Snippet library (organization-shared): migration `0087_workflow_snippets.sql` (RLS on, client access revoked, unique name per org, size caps), `GET/POST /api/v1/snippets`, `GET/DELETE /api/v1/snippets/[id]`, all scoped to the caller's org. Any org member can save; the author or an owner/admin can delete. Rate limit 20 saves/min.
+- Scrubbed before storing (shared data): saved-connection ids, pinned samples, secret-looking keys and bearer tokens. The panel tells the user what was left out.
+- Panel: toolbar button Snippets and a command palette entry. Save the selected steps (up to 100), insert a snippet in empty space near the view centre (never on top of steps), and delete with a confirm step. References inside the snippet are rewired to the new copies.
+- **You must apply migration 0087 before the snippet routes work.**
+- Not built: renaming or editing a snippet, snippet folders or tags, versioning, copying a snippet's notes and group frames.
+- Verified: unit tests (135, 136), a real-engine test for pasted references, and a browser check against mocked snippet endpoints. Not verified against a real database.
