@@ -985,3 +985,12 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Cloud budget guardrail: reads a "LLM usage" tab (date, provider, cost) instead of three blank usage URLs, then a mapper, a >20% check, approval, Slack and a row in "Cost alerts". The AI does the arithmetic (treats the latest date as today), so spot-check the first runs.
 - Security pre-flight: fetches the changed files from the GitHub API (URL filled from the webhook's `repository` and `pull_request`), AI review, approval, Slack and a row in "Security reviews". It works on public repositories as shipped. The HTTP step refuses stored Authorization headers by design, so private repositories and posting the review as a PR comment need a GitHub custom connector. That part is not built.
 - Not verified against live Google Sheets, GitHub or AI replies. 12 premium templates still to do.
+
+## Premium templates: production-ready rework, group 3 (e-commerce and sales)
+
+- Order fraud pre-flight, Abandoned cart recovery, Low-inventory alert and Churn warning follow the same pattern (read the user's sheet, editable AI instructions, strict JSON, mapper, approval, sheet row).
+- Order fraud: reads "Order history", AI risk check. Low-risk orders are logged in "Orders cleared" **automatically** (the one deliberate write that runs without a person, because auto-clearing is the point of the template, and test 139 names it explicitly). High-risk orders need an approval, then Slack and "Orders held". The workflow does not ship or cancel orders.
+- Abandoned cart: reads "Offer" and "Do not email". The AI must use the real discount code from the sheet (the old prompt let it invent one) and skips people on the list. Approval, send, then a row in "Recovery log".
+- Low-inventory: reads "Inventory" instead of a blank URL. AI forecasts 7-day stockouts and gives a summary, approval, Slack and "Stock alerts". The AI does the arithmetic, so spot-check the first runs.
+- Churn warning: reads "Account usage" and "Payment failures" and flags high-risk accounts in one run. After approval it alerts Slack and adds a row to "Churn watch", which replaces the blank Jira/Asana connector. It writes one summary row per run, not one task per account.
+- Not verified against live Google Sheets or live AI replies. 8 premium templates still to do.

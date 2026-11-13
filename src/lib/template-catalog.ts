@@ -175,21 +175,22 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "churn-warning-account-health",
     "name": "Churn warning & account health monitor",
-    "description": "Daily cron → fetch product usage + recent payment failures → AI generates account risk score → create high-priority task in Jira/Asana for the Account Manager.",
+    "description": "Daily run → reads your Account usage and Payment failures sheets → AI flags the accounts at high risk of churning → you approve → alerts your account managers in Slack and adds the summary to your Churn watch sheet (your task list). One run covers all accounts in the sheets.",
     "category": "Sales",
-    "nodeCount": 7,
-    "edgeCount": 7,
+    "nodeCount": 9,
+    "edgeCount": 9,
     "nodeTypes": [
       "manual_trigger",
-      "http_request",
-      "http_request",
+      "spreadsheet",
+      "spreadsheet",
       "ai_agent",
-      "condition"
+      "mapper"
     ],
     "needs": [
       "AI provider key",
-      "2 request URLs",
-      "Custom connector"
+      "Slack connection",
+      "Google Sheets connection (3 steps)",
+      "Spreadsheet and range (3 steps)"
     ]
   },
   {
@@ -273,38 +274,43 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "abandoned-cart-recovery",
     "name": "Abandoned cart recovery",
-    "description": "Shopify/WooCommerce cart-abandoned webhook (with the customer's \"email\") → AI writes a personalized cart-recovery email referencing the items left behind → human approval → send.",
+    "description": "Cart-abandoned webhook (with the customer's \"email\") → reads your Offer sheet and Do not email list → AI writes the recovery email using your real discount code, and skips people on the list → you approve → sends it and logs it in your Recovery log sheet.",
     "category": "E-commerce",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 9,
+    "edgeCount": 8,
     "nodeTypes": [
       "webhook_trigger",
+      "spreadsheet",
+      "spreadsheet",
       "ai_agent",
-      "human_approval",
-      "gmail_send"
+      "mapper"
     ],
     "needs": [
       "AI provider key",
-      "Gmail connection"
+      "Gmail connection",
+      "Google Sheets connection (3 steps)",
+      "Spreadsheet and range (3 steps)"
     ]
   },
   {
     "id": "order-fraud-preflight",
     "name": "Order fraud pre-flight",
-    "description": "New order webhook → AI checks fraud signals (billing/shipping mismatch, order velocity, address risk) → low-risk auto-fulfills, high-risk routes to manual review.",
+    "description": "New order webhook → reads your order history sheet → AI checks fraud signals → low-risk orders are logged as cleared in your Orders cleared sheet automatically, high-risk orders wait for your approval, then alert Slack and go to your Orders held sheet. The workflow does not ship or cancel anything.",
     "category": "E-commerce",
-    "nodeCount": 6,
-    "edgeCount": 5,
+    "nodeCount": 9,
+    "edgeCount": 8,
     "nodeTypes": [
       "webhook_trigger",
+      "spreadsheet",
       "ai_agent",
-      "condition",
-      "set_variable",
-      "human_approval"
+      "mapper",
+      "condition"
     ],
     "needs": [
       "AI provider key",
-      "Slack connection"
+      "Slack connection",
+      "Google Sheets connection (3 steps)",
+      "Spreadsheet and range (3 steps)"
     ]
   },
   {
@@ -333,21 +339,22 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "low-inventory-alert",
     "name": "Low-inventory prediction alert",
-    "description": "Daily cron → fetch inventory levels → AI predicts which SKUs will stock out in 7 days based on velocity → critical SKUs alert the buyer via Slack.",
+    "description": "Daily run → reads your Inventory sheet (SKU, stock, recent sales) → AI predicts which SKUs run out within 7 days → if any are critical, you approve, then the buyer is alerted in Slack and it is logged in your Stock alerts sheet. The AI does the arithmetic, so spot-check the first runs.",
     "category": "E-commerce",
-    "nodeCount": 6,
-    "edgeCount": 5,
+    "nodeCount": 8,
+    "edgeCount": 7,
     "nodeTypes": [
       "manual_trigger",
-      "http_request",
+      "spreadsheet",
       "ai_agent",
-      "condition",
-      "human_approval"
+      "mapper",
+      "condition"
     ],
     "needs": [
       "AI provider key",
       "Slack connection",
-      "Request URL"
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
     ]
   },
   {

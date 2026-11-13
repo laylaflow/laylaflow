@@ -23,10 +23,11 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'receipt-invoice-extraction': [{ ai: { ai: '{"vendor_name": "Acme", "invoice_number": "INV-1", "tax_id": "T1", "subtotal": 100, "tax": 10, "total": 110}' } }, { ai: { ai: '{"vendor_name": "Acme", "invoice_number": "INV-1", "tax_id": "T1", "subtotal": 100, "tax": 10, "total": 150}' } }],
   'vendor-payment-approval': [{ input: { amount: 450 }, ai: { ai: '{"risk": "low", "reasons": "none"}' } }, { input: { amount: 5000 }, ai: { ai: '{"risk": "low", "reasons": "none"}' } }, { input: { amount: 450 }, ai: { ai: '{"risk": "high", "reasons": "domain mismatch"}' } }],
   'ai-lead-scoring-routing': [{ ai: { ai: '{"score": 85, "tier": "hot", "summary": "Strong fit", "next_step": "Call today"}' } }, { ai: { ai: '```json\n{"score": 40, "tier": "cold", "summary": "Weak fit", "next_step": "Nurture"}\n```' } }],
-  'churn-warning-account-health': [{ ai: { ai: '{"risk": "high", "summary": "Usage fell 60%"}' } }, { ai: { ai: '{"risk": "low", "summary": "Healthy"}' } }],
+  'churn-warning-account-health': [{ ai: { ai: '{"high_risk": [{"account": "Acme", "reason": "Usage fell 60%"}], "summary": "Acme usage fell 60%."}' } }, { ai: { ai: '{"high_risk": [], "summary": "No high-risk accounts."}' } }],
   'multi-channel-content-atomization': [{ input: { channel: 'linkedin' } }, { input: { channel: 'twitter' } }, { input: { channel: 'email' } }],
-  'order-fraud-preflight': [{ ai: { ai: '{"risk": "low", "reasons": "none"}' } }, { ai: { ai: '{"risk": "high", "reasons": ["address mismatch"]}' } }],
-  'low-inventory-alert': [{ ai: { ai: '{"critical_skus": [{"sku": "A1", "days_until_out": 3, "current_stock": 5}], "warning_skus": []}' } }, { ai: { ai: '{"critical_skus": [], "warning_skus": []}' } }],
+  'order-fraud-preflight': [{ ai: { ai: '{"risk": "low", "reasons": "none"}' } }, { ai: { ai: '{"risk": "high", "reasons": "address mismatch"}' } }],
+  'low-inventory-alert': [{ ai: { ai: '{"critical_skus": [{"sku": "A1", "days_until_out": 3, "current_stock": 5}], "warning_skus": [], "summary": "A1 has 3 days left."}' } }, { ai: { ai: '{"critical_skus": [], "warning_skus": [], "summary": "No critical stockouts."}' } }],
+  'abandoned-cart-recovery': [{ ai: { ai: '{"send": true, "subject": "Your cart", "body": "Hi Ana, your trail shoes are waiting."}' } }, { ai: { ai: '{"send": false, "subject": "", "body": ""}' } }],
   'smart-ticket-triage-escalation': [
     { ai: { ai: '{"sentiment": "angry", "category": "bug", "is_vip": false}' } },
     { ai: { ai: '{"sentiment": "neutral", "category": "billing", "is_vip": true}' } },
@@ -160,7 +161,9 @@ describe('built-in templates are wired', () => {
         return incoming.some(e => !seen.has(e.source) && (seen.add(e.source), unguarded(e.source, seen)))
       }
       const writes = (n: { type: string; data: Record<string, unknown> }) => ['custom_connector', 'gmail_send', 'slack_message'].includes(n.type) || (n.type === 'spreadsheet' && n.data.operation === 'append_row')
-      for (const node of nodes.filter(writes)) {
+      // The only write that may run without a person: logging a low-risk order as cleared in the user's own sheet.
+      const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared'])
+      for (const node of nodes.filter(writes).filter(w => !AUTOMATIC_LOG.has(t.id + '/' + w.id))) {
         expect(unguarded(node.id), `${t.id}/${node.id} can run without approval`).toBe(false)
       }
     }
