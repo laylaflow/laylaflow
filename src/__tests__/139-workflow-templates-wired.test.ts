@@ -144,4 +144,27 @@ describe('built-in templates are wired', () => {
       }
     }
   })
+
+  test('nothing that sends, posts or pays can run without a human approving first', () => {
+    for (const t of WORKFLOW_TEMPLATES) {
+      const { nodes, edges } = t.definition
+      const typeOf = new Map(nodes.map(n => [n.id, n.type]))
+      // True when some path from a trigger reaches `id` without passing a human_approval step.
+      const unguarded = (id: string, seen = new Set<string>()): boolean => {
+        if (typeOf.get(id) === 'human_approval') return false
+        const incoming = edges.filter(e => e.target === id)
+        if (incoming.length === 0) return true
+        return incoming.some(e => !seen.has(e.source) && (seen.add(e.source), unguarded(e.source, seen)))
+      }
+      for (const node of nodes.filter(n => ['custom_connector', 'gmail_send', 'slack_message'].includes(n.type))) {
+        expect(unguarded(node.id), `${t.id}/${node.id} can run without approval`).toBe(false)
+      }
+    }
+  })
+
+  test('vendor payments always wait for an approval, whatever the amount', () => {
+    const t = WORKFLOW_TEMPLATES.find(x => x.id === 'vendor-payment-approval')!
+    const into = t.definition.edges.filter(e => e.target === 'pay').map(e => t.definition.nodes.find(n => n.id === e.source)!.type)
+    expect(into).toEqual(['human_approval', 'human_approval'])
+  })
 })

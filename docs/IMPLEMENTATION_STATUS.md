@@ -937,3 +937,8 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Checked in a browser with mocked APIs: badge count, prompt, cancel, add (note kept), replace (note gone), undo.
 - Not changed: the server-side `workflow_templates` table and install route are still separate from this gallery.
 
+## Vendor payment template: always needs approval
+
+- Decision (product owner): no payment is made without a human approving it. The old "auto-approve under $1k" path is gone. Invoices under $1k with a low security risk go to a Finance approval, everything else goes to the CFO. Both approval messages include the invoice and the AI security check.
+- Test 139 now also guards every template: nothing that sends, posts or pays can run on any path without passing a human approval first.
+
