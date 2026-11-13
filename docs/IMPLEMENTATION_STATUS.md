@@ -994,3 +994,11 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Low-inventory: reads "Inventory" instead of a blank URL. AI forecasts 7-day stockouts and gives a summary, approval, Slack and "Stock alerts". The AI does the arithmetic, so spot-check the first runs.
 - Churn warning: reads "Account usage" and "Payment failures" and flags high-risk accounts in one run. After approval it alerts Slack and adds a row to "Churn watch", which replaces the blank Jira/Asana connector. It writes one summary row per run, not one task per account.
 - Not verified against live Google Sheets or live AI replies. 8 premium templates still to do.
+
+## Premium templates: production-ready rework, group 4 (sales, marketing, support)
+
+- Autonomous inbound sales SDR: searches the knowledge base and reads a "Sales info" sheet (plans, pricing, booking link, sign-off). The AI may only use those, must not promise terms that are not in them, and says a teammate will follow up when unsure. Approval shows the full email, then send, then a row in "Sales replies".
+- SEO and competitor monitor: still needs the user's competitor page addresses (up to three GET requests, which is real user input). New: reads earlier notes from "Competitor log" so the AI reports what changed, then after approval emails the report and adds this week's summary to the log. Pages arrive as raw content, so long pages may be cut off by the AI model's input limit.
+- Smart ticket triage: reads "VIP customers" so VIP status is checked against data, not guessed. Every route (docs answer, standard draft, tier-3 escalation) waits for an approval, then lands in "Ticket queue" (escalations also alert Slack). Nothing is sent to the customer by the workflow, because no helpdesk connection exists yet.
+- Knowledge base updater: reads "KB proposals" so duplicates are skipped, AI writes the FAQ entry, approval, then a row in "KB proposals" for the docs owner to publish. Replaces the blank Notion connector.
+- Not verified against live Google Sheets or live AI replies. 4 premium templates still to do (HR).

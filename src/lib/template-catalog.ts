@@ -156,20 +156,22 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "autonomous-inbound-sales-sdr",
     "name": "Autonomous inbound sales SDR",
-    "description": "Inbound sales email webhook (with from, subject and body fields) → query knowledge base for technical answers → AI drafts personalized reply → human approval before sending.",
+    "description": "Inbound sales email webhook (with from, subject and body fields) → searches your knowledge base and reads your Sales info sheet (plans, pricing, booking link, sign-off) → AI drafts a reply using only those → you approve → sends it and logs it in your Sales replies sheet.",
     "category": "Sales",
-    "nodeCount": 5,
-    "edgeCount": 4,
+    "nodeCount": 7,
+    "edgeCount": 6,
     "nodeTypes": [
       "webhook_trigger",
       "rag_query",
+      "spreadsheet",
       "ai_agent",
-      "human_approval",
-      "gmail_send"
+      "human_approval"
     ],
     "needs": [
       "AI provider key",
-      "Gmail connection"
+      "Gmail connection",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
     ]
   },
   {
@@ -216,59 +218,65 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "seo-competitor-intelligence",
     "name": "SEO & competitor intelligence monitor",
-    "description": "Weekly cron → scrape target competitor landing pages → AI summarizes pricing, features and messaging → email executive intelligence report.",
+    "description": "Weekly run → fetches up to three competitor pages (you enter the page addresses) → reads last week's notes from your Competitor log sheet → AI summarizes pricing, features and messaging and what changed → you approve → emails the report and adds this week's summary to the log.",
     "category": "Marketing",
-    "nodeCount": 7,
-    "edgeCount": 8,
+    "nodeCount": 9,
+    "edgeCount": 10,
     "nodeTypes": [
       "manual_trigger",
       "http_request",
       "http_request",
       "http_request",
-      "ai_agent"
+      "spreadsheet"
     ],
     "needs": [
       "AI provider key",
       "Gmail connection",
       "Email recipient",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)",
       "3 request URLs"
     ]
   },
   {
     "id": "smart-ticket-triage-escalation",
     "name": "Smart ticket triage & dynamic escalation",
-    "description": "Zendesk/Intercom webhook (with a \"body\" field) → AI sentiment + classification → route to docs / standard reply / tier-3 escalation based on classification + VIP status.",
+    "description": "Support ticket webhook (with \"email\", \"subject\" and \"body\" fields) → reads your VIP customers sheet → AI rates sentiment and category → routes to a docs answer, a standard reply or a tier-3 escalation → every route waits for your approval, then goes to your Ticket queue sheet (escalations also alert Slack). Nothing is sent to the customer by the workflow.",
     "category": "Support",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 14,
+    "edgeCount": 13,
     "nodeTypes": [
       "webhook_trigger",
+      "spreadsheet",
       "ai_agent",
-      "router",
-      "rag_query",
-      "ai_agent"
+      "mapper",
+      "router"
     ],
     "needs": [
       "AI provider key (2 steps)",
-      "Slack connection"
+      "Slack connection",
+      "Google Sheets connection (4 steps)",
+      "Spreadsheet and range (4 steps)"
     ]
   },
   {
     "id": "knowledge-base-auto-updater",
     "name": "Knowledge base auto-updater",
-    "description": "Resolved Slack thread or closed GitHub issue webhook → AI synthesizes the resolution into FAQ markdown → propose a Notion page update (with human approval).",
+    "description": "Resolved Slack thread or closed issue webhook (with \"title\" and \"resolution\") → reads your KB proposals sheet → AI writes an FAQ entry and skips it if the question is already covered → you approve → adds the entry to your KB proposals sheet for your docs owner to publish.",
     "category": "Support",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 7,
+    "edgeCount": 6,
     "nodeTypes": [
       "webhook_trigger",
+      "spreadsheet",
       "ai_agent",
-      "human_approval",
-      "custom_connector"
+      "mapper",
+      "condition"
     ],
     "needs": [
       "AI provider key",
-      "Custom connector"
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
     ]
   },
   {
