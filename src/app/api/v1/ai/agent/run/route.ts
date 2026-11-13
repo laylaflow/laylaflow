@@ -176,12 +176,12 @@ const handlers = createHandlers({
         return badRequest(`mcpServerIds must list 1–${AGENT_MCP_MAX_SERVERS} MCP server ids`)
       }
       try {
-        const mcpTools = await buildMcpReadOnlyAgentTools({ orgId: ctx.orgId, userId: ctx.userId, runId, serverIds: mcpServerIds as string[], signal: req.signal })
+        const mcpTools = await buildMcpReadOnlyAgentTools({ orgId: ctx.orgId, userId: ctx.userId, runId, serverIds: mcpServerIds as string[], signal: req.signal, allowedResources: toolPolicy.allowedResources })
         serverTools = [...serverTools, ...mcpTools]
         mcpReadTools = mcpTools.filter(isLendableMcpReadTool)
       } catch (error) {
         if (error instanceof AgentMcpToolsError) {
-          if (error.code === 'INVALID_SCOPE') return forbidden(error.message)
+          if (error.code === 'INVALID_SCOPE' || error.code === 'RESOURCE_DENIED') return forbidden(error.message)
           if (error.code === 'UNREACHABLE') return serviceUnavailable(error.message)
           return badRequest(error.message)
         }

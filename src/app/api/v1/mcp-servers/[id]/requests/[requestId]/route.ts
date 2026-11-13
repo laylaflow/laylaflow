@@ -8,6 +8,8 @@ import { readBoundedRequestJson } from '@/services/http-utils'
 import { callRemoteTool, McpClientError, type McpServerTarget } from '@/services/mcp-client'
 import { canRunApprovedRequest, hashMcpArguments, type McpToolGrantRow } from '@/services/mcp-server-registry'
 import { decideReviewerRule, otherReviewerExists } from '@/services/mcp-reviewers'
+import { AgentToolPolicyUnavailableError, loadAgentToolPolicy } from '@/services/agent-tool-policy'
+import { AgentResourceDeniedError, assertResourceAllowed } from '@/services/agent-resource-scope'
 
 const conflict = (message: string) => NextResponse.json({ success: false, error: message }, { status: 409 })
 
@@ -28,7 +30,7 @@ export const { POST } = createHandlers({
     if ('error' in parsed) return badRequest(parsed.error)
 
     const { data: request, error: requestError } = await supabaseAdmin.from(TABLES.mcp_tool_call_requests)
-      .select('id,server_id,tool_name,arguments,arguments_sha256,server_url,status,expires_at,requested_by')
+      .select('id,server_id,tool_name,arguments,arguments_sha256,server_url,status,expires_at,requested_by,proposed_by_agent_run_id')
       .eq('id', params.requestId).eq('server_id', params.id).eq('org_id', ctx.orgId).maybeSingle()
     if (requestError) return serverError('Failed to load request')
     if (!request) return notFound('Request not found')
@@ -59,6 +61,16 @@ export const { POST } = createHandlers({
       selfApproved = verdict.selfApproved
     }
     if (new Date(String(request.expires_at)) <= now) return conflict('This request has expired')
+    // A call an agent proposed is held to the organization's CURRENT agent resource limits, even if the limits
+    // changed after the agent queued it. People's own requests (workflows, the test console) are not agent calls.
+    if (request.proposed_by_agent_run_id != null) {
+      try { assertResourceAllowed((await loadAgentToolPolicy(ctx.orgId)).allowedResources, 'mcp', 'call', { server_id: String(request.server_id) }) }
+      catch (error) {
+        if (error instanceof AgentResourceDeniedError) return forbidden(`${error.message} The call was not made.`)
+        if (error instanceof AgentToolPolicyUnavailableError) return NextResponse.json({ success: false, error: 'Approval is temporarily unavailable' }, { status: 503 })
+        return serverError('Failed to check agent limits')
+      }
+    }
     if (hashMcpArguments(request.arguments as Record<string, unknown>) !== request.arguments_sha256) {
       return serverError('Stored request failed its integrity check')
     }

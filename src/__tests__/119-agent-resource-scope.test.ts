@@ -78,8 +78,8 @@ describe('resource scope rules', () => {
     expect(denied({ github: [5, null, { a: 1 }, 'acme/other'] as never }, 'github', 'list_prs', { owner: 'acme', repo: 'site' })).toBe(true)
     expect(denied({ github: 'acme/site' as never }, 'github', 'list_prs', { owner: 'acme', repo: 'site' })).toBe(true)
   })
-  test('every integration that can be limited has operations the broker can expose', () => {
-    expect(SCOPABLE_INTEGRATIONS.sort()).toEqual(['airtable', 'github', 'google_sheets', 'notion'])
+  test('the integrations that can be limited are the broker ones plus MCP servers (limited by server id, see 123)', () => {
+    expect([...SCOPABLE_INTEGRATIONS].sort()).toEqual(['airtable', 'github', 'google_sheets', 'mcp', 'notion'])
   })
   test('the denial message does not reveal the allowed list', () => {
     try { assertResourceAllowed({ github: ['secret-org/secret-repo'] }, 'github', 'list_prs', { owner: 'acme', repo: 'site' }); throw new Error('not denied') } catch (error) {

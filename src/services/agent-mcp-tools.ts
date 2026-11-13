@@ -9,6 +9,7 @@ import { decideRemoteToolCall, hashMcpArguments, MCP_REQUEST_TTL_MS, type McpToo
 import { loadMcpGrant, loadMcpServer, readMcpSecret, type McpServerRow } from './mcp-workflow-node'
 import { defaultOAuthConnectionDeps, getMcpAccessToken } from './mcp-oauth-connection'
 import { checkRateLimit } from './rate-limiter'
+import { AgentResourceDeniedError, assertResourceAllowed, type AllowedResources } from './agent-resource-scope'
 
 /**
  * MCP tools for the AI agent. Deliberately narrow:
@@ -30,7 +31,7 @@ export const AGENT_MCP_MAX_OUTPUT_BYTES = 32 * 1024
 export const AGENT_MCP_PROPOSAL_CODES = { CAP: 'AGENT_PROPOSAL_CAP' } as const
 
 export class AgentMcpToolsError extends Error {
-  constructor(message: string, readonly code: 'INVALID_SCOPE' | 'UNREACHABLE' | 'NO_TOOLS') {
+  constructor(message: string, readonly code: 'INVALID_SCOPE' | 'UNREACHABLE' | 'NO_TOOLS' | 'RESOURCE_DENIED') {
     super(message)
     this.name = 'AgentMcpToolsError'
   }
@@ -137,11 +138,20 @@ async function secretFor(deps: AgentMcpDeps, server: McpServerRow): Promise<stri
 }
 
 export function createAgentMcpToolBuilder(deps: AgentMcpDeps) {
-  return async function buildMcpReadOnlyAgentTools(params: { orgId: string; userId: string; runId: string; serverIds: string[]; signal?: AbortSignal }): Promise<ToolDef[]> {
-    const { orgId, userId, runId, signal } = params
+  return async function buildMcpReadOnlyAgentTools(params: { orgId: string; userId: string; runId: string; serverIds: string[]; signal?: AbortSignal; allowedResources?: AllowedResources }): Promise<ToolDef[]> {
+    const { orgId, userId, runId, signal, allowedResources } = params
     const serverIds = [...new Set(params.serverIds)]
     if (serverIds.length < 1 || serverIds.length > AGENT_MCP_MAX_SERVERS || serverIds.some((id) => typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(id))) {
       throw new AgentMcpToolsError(`Select between 1 and ${AGENT_MCP_MAX_SERVERS} MCP servers.`, 'INVALID_SCOPE')
+    }
+    // The organization may limit agents to specific MCP servers. Checked for every requested server before any
+    // server is contacted, so a refused run never reaches a remote server, and a limit is never silently skipped.
+    for (const serverId of serverIds) {
+      try { assertResourceAllowed(allowedResources, 'mcp', 'call', { server_id: serverId }) }
+      catch (error) {
+        if (error instanceof AgentResourceDeniedError) throw new AgentMcpToolsError(error.message, 'RESOURCE_DENIED')
+        throw error
+      }
     }
     const tools: ToolDef[] = []
     const usedNames = new Set<string>()

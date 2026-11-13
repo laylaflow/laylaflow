@@ -23,6 +23,9 @@ const RESOURCE_OF: Record<string, Record<string, (args: Record<string, unknown>)
   google_sheets: { read_rows: arg('spreadsheet_id'), append_row: arg('spreadsheet_id') },
   notion: { query_database: arg('database_id'), create_page: arg('parent_id') },
   airtable: { list_records: airtableTable },
+  // An MCP tool is limited by the MCP SERVER it lives on (its id), because what a remote tool's arguments
+  // mean cannot be known. Every tool on a listed server is allowed; every tool on any other server is refused.
+  mcp: { call: arg('server_id') },
 }
 /** Integrations an admin can set a resource limit for in the UI. */
 export const SCOPABLE_INTEGRATIONS = Object.keys(RESOURCE_OF)

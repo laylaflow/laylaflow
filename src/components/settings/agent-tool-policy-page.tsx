@@ -22,6 +22,7 @@ const RESOURCE_HINT: Record<string, string> = {
   google_sheets: 'spreadsheet ids',
   notion: 'database ids (and parent page ids for new pages)',
   airtable: 'a base id, or base_id/table',
+  mcp: 'MCP server ids; every tool on a listed server is allowed, all other servers are refused',
 }
 
 export default function AgentToolPolicyPage() {
@@ -111,7 +112,7 @@ export default function AgentToolPolicyPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Limit to specific resources</CardTitle>
-          <CardDescription>Optional. List the only repositories, spreadsheets, databases or bases an agent may touch. Leave a box empty for no limit on that integration. Applies to reads, proposals and the moment an approved action is executed. Stripe and Gmail cannot be limited this way.</CardDescription>
+          <CardDescription>Optional. List the only repositories, spreadsheets, databases, bases or MCP servers an agent may touch. Leave a box empty for no limit on that integration. Applies to reads, proposals and the moment an approved action is executed. Stripe and Gmail cannot be limited this way.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3" data-testid="resource-limits">
           {SCOPABLE_INTEGRATIONS.map(id => (
