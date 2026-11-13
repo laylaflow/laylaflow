@@ -77,7 +77,7 @@ describe('delegation history route', () => {
     const admin = await signIn('owner')
     run('run-1', admin.userId); del('c1', 'run-1', 1)
     const { body } = await list(admin.token)
-    expect(Object.keys(body.data.delegations[0]).sort()).toEqual(['childRunId', 'depth', 'errorCode', 'finishedAt', 'parentRunId', 'rootRunId', 'startedAt', 'startedByMe', 'status', 'toolCalls', 'toolNames', 'totalTokens'])
+    expect(Object.keys(body.data.delegations[0]).sort()).toEqual(['childRunId', 'depth', 'errorCode', 'finishedAt', 'parentRunId', 'rootRunId', 'startedAt', 'startedByMe', 'status', 'toolCalls', 'toolNames', 'totalTokens', 'trace'])
   })
   test('a database failure is a 500 with no data', async () => {
     const admin = await signIn('admin')

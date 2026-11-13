@@ -1,5 +1,6 @@
 import { runReActLoop, type LLMConfig, type ReActResult, type ToolDef } from './ai-orchestrator'
 import { sanitizeErrorMessage } from '@/lib/redaction'
+import { createTraceRecorder, stopReasonFor, type AgentRunTrace } from './agent-run-trace'
 
 /**
  * Bounded agent-to-agent delegation (Phase 3.2).
@@ -81,7 +82,8 @@ export interface DelegationEnv {
   /** Settle a reservation. Called exactly once for every successful reserve. */
   settleBudget: (childRunId: string, actualTokens: number, status: 'completed' | 'failed') => Promise<void>
   onChildStarted?: (record: ChildRunRecord) => Promise<void> | void
-  onChildFinished?: (record: ChildRunRecord, outcome: DelegationOutcome) => Promise<void> | void
+  /** `trace` is the child's secret-free decision trail (tool names, argument names, outcomes; see agent-run-trace.ts). It is never part of the outcome the parent model sees. */
+  onChildFinished?: (record: ChildRunRecord, outcome: DelegationOutcome, trace?: AgentRunTrace) => Promise<void> | void
   signal?: AbortSignal
   /**
    * Server-built tools every child receives automatically (for example its own task-board tool, bound to that
@@ -207,6 +209,8 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
       if (!reserved) return { status: 'refused', summary: 'Daily AI token budget reached; the sub-agent was not started', code: 'AI_DAILY_BUDGET_EXCEEDED' }
 
       let outcome: DelegationOutcome
+      const recorder = createTraceRecorder()
+      let trace: AgentRunTrace | undefined
       let settledTokens = 0
       let settledStatus: 'completed' | 'failed' = 'failed'
       try {
@@ -229,9 +233,11 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
           deadlineAt: Date.now() + limits.childTimeoutMs,
           tokenCeiling: estimatedTokens + 256,
           beforeProviderCall: env.beforeModelCall ? () => env.beforeModelCall!() : undefined,
+          onStep: recorder.onStep,
         })
         settledTokens = result.totalTokens.totalTokens
         settledStatus = 'completed'
+        trace = recorder.build({ stopReason: 'answered', usageReported: result.totalTokens.usageReported })
         outcome = {
           status: 'completed',
           summary: truncate(result.finalAnswer, limits.maxResultChars),
@@ -240,6 +246,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
           totalTokens: result.totalTokens.totalTokens,
         }
       } catch (error) {
+        trace = recorder.build({ stopReason: stopReasonFor(error) })
         const code = typeof (error as { code?: unknown })?.code === 'string' ? String((error as { code: string }).code) : 'DELEGATION_CHILD_FAILED'
         outcome = {
           status: 'failed',
@@ -250,7 +257,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
       }
 
       try { await env.settleBudget(childRunId, settledTokens, settledStatus) } catch { /* a settlement problem must not hide the child's result from the parent */ }
-      try { await env.onChildFinished?.(record, outcome) } catch { /* provenance hooks must not break the run */ }
+      try { await env.onChildFinished?.(record, outcome, trace) } catch { /* provenance hooks must not break the run */ }
       return outcome
     },
   }

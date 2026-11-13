@@ -18,6 +18,7 @@ export interface DelegationRow {
   tool_calls: number | null
   started_at: string
   finished_at: string | null
+  trace?: unknown
 }
 
 export interface DelegationEntry {
@@ -33,6 +34,8 @@ export interface DelegationEntry {
   startedAt: string
   finishedAt: string | null
   startedByMe: boolean
+  /** Secret-free decision trail of the child (see agent-run-trace.ts); null for children that predate it. */
+  trace: unknown | null
 }
 
 export const DELEGATION_HISTORY_LIMIT = 100
@@ -60,7 +63,7 @@ export function buildDelegationHistory(rows: DelegationRow[], runOwners: Map<str
       childRunId: row.child_run_id, parentRunId: row.parent_run_id, rootRunId: root, depth: row.depth,
       toolNames: (row.tool_names ?? []).slice(0, 20), status: (STATUSES.has(row.status) ? row.status : 'failed') as DelegationEntry['status'],
       errorCode: row.error_code, totalTokens: row.total_tokens, toolCalls: row.tool_calls,
-      startedAt: row.started_at, finishedAt: row.finished_at, startedByMe,
+      startedAt: row.started_at, finishedAt: row.finished_at, startedByMe, trace: row.trace ?? null,
     })
   }
   return out.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || a.childRunId.localeCompare(b.childRunId))
@@ -68,7 +71,7 @@ export function buildDelegationHistory(rows: DelegationRow[], runOwners: Map<str
 
 export async function loadDelegationHistory(ctx: { orgId: string; userId: string; role?: string }): Promise<DelegationEntry[]> {
   const { data, error } = await supabaseAdmin.from(TABLES.agent_delegation_runs)
-    .select('child_run_id,parent_run_id,depth,tool_names,status,error_code,total_tokens,tool_calls,started_at,finished_at')
+    .select('child_run_id,parent_run_id,depth,tool_names,status,error_code,total_tokens,tool_calls,started_at,finished_at,trace')
     .eq('org_id', ctx.orgId).order('started_at', { ascending: false }).limit(DELEGATION_HISTORY_LIMIT)
   if (error) throw new Error('Delegation history is unavailable')
   const rows = (data ?? []) as DelegationRow[]

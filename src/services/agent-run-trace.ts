@@ -13,8 +13,8 @@ import type { RouteAttempt } from './ai-routing'
  */
 
 export type TraceOutcome = 'ok' | 'error' | 'unknown_tool' | 'invalid_arguments'
-export type TraceStopReason = 'answered' | 'max_iterations' | 'tool_limit' | 'token_budget' | 'deadline' | 'cancelled' | 'budget_refused' | 'policy_refused' | 'error'
-export type TraceUncertainty = 'usage_not_reported' | 'tool_error' | 'unknown_tool' | 'truncated_result' | 'fallback_model_used' | 'answered_after_tool_error' | 'no_answer'
+export type TraceStopReason = 'answered' | 'max_iterations' | 'tool_limit' | 'token_budget' | 'deadline' | 'cancelled' | 'budget_refused' | 'policy_refused' | 'interrupted' | 'error'
+export type TraceUncertainty = 'usage_not_reported' | 'tool_error' | 'unknown_tool' | 'truncated_result' | 'fallback_model_used' | 'answered_after_tool_error' | 'no_answer' | 'steps_lost'
 
 export interface TraceStep {
   step: number

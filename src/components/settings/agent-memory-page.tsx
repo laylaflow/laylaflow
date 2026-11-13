@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Brain, Check, Download, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
+import { describeTrace } from '@/lib/agent-run-trace-view'
 import { api, ApiClientError } from '@/lib/api-client'
 import { delegationDuration, delegationStatusLabel, delegationSummary, bulkApprovable, type DelegationEntryView } from '@/lib/agent-delegation-rows'
 import { MEMORY_PENDING_CHANGED_EVENT } from '@/lib/use-pending-memory-suggestions'
@@ -21,6 +22,20 @@ interface Settings { memoryEnabled: boolean; delegationEnabled: boolean }
 const MAX_CHARS = 2000
 const errorText = (error: unknown, fallback: string) => (error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : fallback)
 const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
+
+function ChildTrail({ trace }: { trace: unknown }) {
+  const view = describeTrace(trace)
+  if (!view) return <p className="w-full text-xs text-muted-foreground">No decision trail was recorded for this sub-agent.</p>
+  return (
+    <details className="w-full text-xs" data-testid="child-trail">
+      <summary className="cursor-pointer text-muted-foreground">Decision trail: {view.stop.label}</summary>
+      {view.flags.length > 0 && <ul className="mt-1 list-disc space-y-0.5 pl-5 text-amber-700">{view.flags.map(flag => <li key={flag}>{flag}</li>)}</ul>}
+      {view.steps.length > 0 && <ol className="mt-1 list-decimal space-y-0.5 pl-5">{view.steps.map(step => <li key={step.key} className={step.problem ? 'text-rose-600' : 'text-muted-foreground'}>{step.text}</li>)}</ol>}
+      {view.dropped > 0 && <p className="mt-1 text-muted-foreground">{view.dropped} more steps were not recorded.</p>}
+      <p className="mt-1 text-muted-foreground">Shows what the sub-agent did, not its reasoning. Argument values, results and prompts are never stored.</p>
+    </details>
+  )
+}
 
 export default function AgentMemoryPage() {
   const user = useAppStore(s => s.user)
@@ -243,6 +258,7 @@ export default function AgentMemoryPage() {
                 <Badge variant="outline" className="text-[10px]">{entry.depth === 1 ? 'Sub-agent' : 'Sub-sub-agent'}</Badge>
                 <span className="text-xs text-muted-foreground">{new Date(entry.startedAt).toLocaleString()} · {delegationDuration(entry)} · {entry.totalTokens === null ? 'tokens unknown' : `${entry.totalTokens.toLocaleString()} tokens`} · {entry.toolCalls === null ? 'tool calls unknown' : `${entry.toolCalls} tool call${entry.toolCalls === 1 ? '' : 's'}`}</span>
                 <span className="w-full text-xs text-muted-foreground">Tools lent: {entry.toolNames.length ? entry.toolNames.join(', ') : 'none'}{entry.errorCode ? ` · Error: ${entry.errorCode}` : ''}{entry.startedByMe ? ' · started by you' : ''}</span>
+                {entry.status !== 'running' && entry.status !== 'refused' && <ChildTrail trace={entry.trace} />}
               </div>
             ))}
           </>

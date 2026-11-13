@@ -109,9 +109,9 @@ export function buildRunDelegationTool(input: {
       }
     },
     // Best effort: the outcome is also in the parent's tool result.
-    onChildFinished: async (record, outcome) => {
+    onChildFinished: async (record, outcome, trace) => {
       const { error } = await supabaseAdmin.from(TABLES.agent_delegation_runs).update({
-        status: outcome.status, error_code: outcome.code ? outcome.code.slice(0, 80) : null, total_tokens: outcome.totalTokens ?? null, tool_calls: outcome.toolCalls ?? null, finished_at: new Date().toISOString(),
+        status: outcome.status, error_code: outcome.code ? outcome.code.slice(0, 80) : null, total_tokens: outcome.totalTokens ?? null, tool_calls: outcome.toolCalls ?? null, ...(trace ? { trace } : {}), finished_at: new Date().toISOString(),
       }).eq('org_id', orgId).eq('child_run_id', record.childRunId)
       if (error) logger.error({ orgId, runId, childRunId: record.childRunId, error }, 'Delegation outcome could not be recorded')
     },

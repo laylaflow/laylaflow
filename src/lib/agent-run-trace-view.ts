@@ -16,6 +16,7 @@ const STOP: Record<string, { label: string; ok: boolean }> = {
   cancelled: { label: 'Stopped: cancelled', ok: false },
   budget_refused: { label: 'Not run: the daily AI budget was reached', ok: false },
   policy_refused: { label: 'Stopped: your organization\'s model policy no longer allows this model', ok: false },
+  interrupted: { label: 'Stopped: the process running it ended before it finished', ok: false },
   error: { label: 'Stopped: an error occurred', ok: false },
 }
 const FLAGS: Record<string, string> = {
@@ -26,6 +27,7 @@ const FLAGS: Record<string, string> = {
   fallback_model_used: 'A fallback model served this run',
   answered_after_tool_error: 'The answer came after a failed tool call, so check it',
   no_answer: 'The run did not produce an answer',
+  steps_lost: 'What it did before it stopped was not recorded',
 }
 const OUTCOME: Record<string, { text: string; problem: boolean }> = {
   ok: { text: 'worked', problem: false },

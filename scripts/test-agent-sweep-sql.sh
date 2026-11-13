@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Real-connection test for sweep_agent_run_state (migration 0081).
+# Real-connection test for sweep_agent_run_state (migrations 0081 and 0092).
 #
 # Needs a DISPOSABLE PostgreSQL database named agent_sweep_test with roles anon/authenticated/service_role,
 # an auth.users table, public.organizations and public.projects, a public.set_updated_at() trigger function,
-# and migrations 0034, 0070, 0080 and 0081 applied (0035-0037 may also be applied). It truncates the agent tables.
+# and migrations 0034, 0070, 0080, 0081, 0084 and 0092 applied (0035-0037 may also be applied). It truncates the agent tables.
 #
 #   PGDATABASE=agent_sweep_test PGHOST=/path/to/socket PGPORT=5544 PGUSER=postgres bash scripts/test-agent-sweep-sql.sh
 set -u
@@ -76,6 +76,21 @@ task mixed 1 '10 days'; task mixed 2 '1 hour'
 task fresh 1 '1 day'
 check "an idle board is removed" "$(sweep "60,7,500" | cut -d/ -f4)" 2
 check "a board with any recent task is kept whole" "$($P -c "select root_run_id || ':' || n from (select root_run_id, count(*) as n from public.agent_board_tasks group by root_run_id) q order by 1" | tr '\n' ' ')" "fresh:1 mixed:2 "
+
+# Decision trail on interrupted work (0092).
+reset
+run "t-run" running '3 hours'
+run "t-done" completed '3 hours'
+run "t-has" running '3 hours'
+$P -c "update public.agent_runs set trace = '{\"version\":1,\"steps\":[],\"droppedSteps\":0,\"stopReason\":\"answered\",\"uncertainty\":[]}'::jsonb where id = 't-has'" >/dev/null
+deleg "t-child" '3 hours'
+sweep "60,7,500" >/dev/null
+check "a swept run gets the interrupted trail" "$($P -c "select trace->>'stopReason' || ':' || (trace->'uncertainty')::text || ':' || jsonb_array_length(trace->'steps') from public.agent_runs where id='t-run'")" 'interrupted:["steps_lost", "no_answer"]:0'
+check "a swept sub-agent gets the interrupted trail" "$($P -c "select trace->>'stopReason' || ':' || jsonb_array_length(trace->'steps') from public.agent_delegation_runs where child_run_id='t-child'")" 'interrupted:0'
+check "a trail already written is never replaced" "$($P -c "select trace->>'stopReason' from public.agent_runs where id='t-has'")" answered
+check "a run that was not running is not given a trail" "$($P -c "select (trace is null)::text from public.agent_runs where id='t-done'")" true
+check "the trail column on sub-agents refuses a malformed value" "$($P -c "update public.agent_delegation_runs set trace = '[1]'::jsonb where child_run_id='t-child'" 2>&1 | grep -c 'agent_delegation_runs_trace_shape')" 1
+check "and one with too many steps" "$($P -c "update public.agent_delegation_runs set trace = jsonb_build_object('version',1,'stopReason','answered','steps',(select jsonb_agg(1) from generate_series(1,41))) where child_run_id='t-child'" 2>&1 | grep -c 'agent_delegation_runs_trace_shape')" 1
 
 reset
 check "anon cannot execute it" "$($P -c "set role anon; select public.sweep_agent_run_state(60,7,500)" 2>&1 | grep -c 'permission denied')" 1

@@ -13,6 +13,7 @@ export interface DelegationEntryView {
   startedAt: string
   finishedAt: string | null
   startedByMe: boolean
+  trace?: unknown
 }
 
 export const delegationStatusLabel = (status: DelegationEntryView['status']): string =>
