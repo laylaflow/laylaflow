@@ -12,7 +12,9 @@
 
 const BRACKET = /\[\s*(["'])((?:(?!\1)[^\\])*)\1\s*\]/g
 const TEMPLATE = /\{\{([^{}]+?)\}\}/g
-const TOKEN = /[A-Za-z0-9_-]+/g
+// In {{ path }} only the first segment names a step (after an optional "context."); later segments are
+// field names, which can coincide with a step id ({{ webhook.trigger.email }} next to a step called "email").
+const TEMPLATE_STEP = /^(\s*(?:context\.)?)([A-Za-z0-9_-]+)/
 const MAX_DEPTH = 20
 
 function mapStrings(value: unknown, change: (text: string) => string, depth = 0): unknown {
@@ -41,7 +43,10 @@ export function referencedNodeIds(data: Record<string, unknown>, known: Readonly
   const found = new Set<string>()
   visitStrings(data, text => {
     for (const match of text.matchAll(BRACKET)) if (known.has(match[2])) found.add(match[2])
-    for (const body of text.matchAll(TEMPLATE)) for (const token of body[1].matchAll(TOKEN)) if (known.has(token[0])) found.add(token[0])
+    for (const body of text.matchAll(TEMPLATE)) {
+      const step = TEMPLATE_STEP.exec(body[1])?.[2]
+      if (step && known.has(step)) found.add(step)
+    }
   })
   return found
 }
@@ -51,7 +56,7 @@ export function remapNodeReferences<T extends Record<string, unknown>>(data: T, 
   if (idMap.size === 0) return data
   return mapStrings(data, text => {
     let next = text.replace(BRACKET, (whole, quote: string, id: string) => (idMap.has(id) ? `[${quote}${idMap.get(id)}${quote}]` : whole))
-    next = next.replace(TEMPLATE, (whole, body: string) => `{{${body.replace(TOKEN, token => idMap.get(token) ?? token)}}}`)
+    next = next.replace(TEMPLATE, (whole, body: string) => `{{${body.replace(TEMPLATE_STEP, (_whole, lead: string, id: string) => `${lead}${idMap.get(id) ?? id}`)}}}`)
     return next
   }) as T
 }

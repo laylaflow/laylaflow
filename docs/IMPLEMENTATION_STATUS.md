@@ -919,3 +919,13 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Scope: only the agent run route. Workflow AI nodes are not changed.
 - Verified by unit tests (138). Not verified against live providers or a live Supabase join on `credentials` and `projects`.
 
+## Built-in templates: wired to real data (group A)
+
+- All 40 built-in templates (20 starter, 20 premium) now read real data. AI steps get an explicit message built from the trigger and earlier steps, Slack and email text come from earlier steps, and routers and conditions evaluate what an earlier step produced instead of a constant. Each template carries a `sampleInput` that documents the JSON it expects (a webhook body or a manual-run input).
+- Three templates had their true and false branches reversed against their own labels (vendor payment approval, order fraud preflight, receipt and invoice extraction). The logic and labels now agree: "Under $1k and low risk?", "Low-risk order?", "Totals match?".
+- AI JSON replies are parsed with a helper that tolerates a markdown code fence. A reply that is not JSON fails the run rather than guessing, which is the safe outcome for risk and money checks.
+- Still needed from the user after inserting (by design, because they are specific to the account): credentials, URLs for HTTP steps, connector and operation, sub-workflow id, and recipients that are not in the payload.
+- Test 139 simulates every template on its sample input using the real router, condition, set-variable, iterator, mapper and aggregator executors, with stubs for steps that call out. It fails if a reference points at a step that does not run before it, a branch is unreachable, a router or condition is constant, or a message resolves to nothing.
+- Two real bugs found and fixed on the way: the expression evaluator threw on `a || 'x'` when `a` was truthy and on `a && b` when `a` was falsy (test 140), and copy and paste of steps could rename a field that shared a step id inside `{{ }}` (test 135).
+- Known limits: the evaluator does not support `??`. AI text cannot be safely embedded in a JSON string for an HTTP body, so the two HTTP-posting templates leave that body for the user. The iterator step outputs the list but does not run later steps once per item. Premium templates that read an earlier snapshot (competitor diff) have no storage to keep one.
+

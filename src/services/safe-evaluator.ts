@@ -318,13 +318,15 @@ class SafeEvaluator {
 
   private logicalOr(): unknown {
     let left = this.logicalAnd()
-    while (this.matchOp('||')) { left = left || this.logicalAnd() }
+    // The right side is always parsed (this evaluator interprets while it parses), then combined.
+    // `left || this.logicalAnd()` would skip the parse when `left` is truthy and leave its tokens unread.
+    while (this.matchOp('||')) { const right = this.logicalAnd(); left = left || right }
     return left
   }
 
   private logicalAnd(): unknown {
     let left = this.equality()
-    while (this.matchOp('&&')) { left = left && this.equality() }
+    while (this.matchOp('&&')) { const right = this.equality(); left = left && right }
     return left
   }
 

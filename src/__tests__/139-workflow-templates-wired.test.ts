@@ -1,0 +1,147 @@
+/**
+ * Built-in templates must be wired, not just drawn: every reference points at
+ * an earlier step, routers and conditions read real data, and every branch can
+ * be reached. Pure steps run on the real executors; steps that call outside
+ * (AI, HTTP, Slack, email, connectors, knowledge base, sub-workflows) are
+ * replaced by stubs that return the same output shape.
+ */
+import { describe, expect, test } from 'bun:test'
+import { WORKFLOW_TEMPLATES, type WorkflowTemplate } from '@/lib/workflow-templates'
+import { get } from '@/services/node-executor-registry'
+import { resolveWorkflowTemplates } from '@/services/workflow-template'
+import { mergeWorkflowNodeOutput } from '@/services/workflow-context'
+import { referencedNodeIds } from '@/lib/node-references'
+
+/** One run of a template: what its AI steps reply and, optionally, a different input. */
+type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown> }
+const SCENARIOS: Record<string, Scenario[]> = {
+  'ai-classify-and-route': [{ ai: { ai: 'urgent' } }, { ai: { ai: 'Normal.' } }, { ai: { ai: 'low' } }],
+  'ai-triage-support': [{ ai: { ai: 'URGENT' } }, { ai: { ai: 'normal' } }, { ai: { ai: 'low priority' } }],
+  'ai-content-moderation': [{ ai: { ai: 'unsafe' } }, { ai: { ai: 'safe' } }],
+  'multi-branch-router': [{ input: { route: 'primary' } }, { input: { route: 'secondary' } }, { input: { route: 'tertiary' } }],
+  'cloud-budget-guardrail': [{ ai: { ai: '{"today_usd": 130, "average_usd": 100, "percent_change": 30}' } }, { ai: { ai: '```json\n{"today_usd": 101, "average_usd": 100, "percent_change": 1}\n```' } }],
+  'receipt-invoice-extraction': [{ ai: { ai: '{"subtotal": 100, "tax": 10, "total": 110}' } }, { ai: { ai: '{"subtotal": 100, "tax": 10, "total": 150}' } }],
+  'vendor-payment-approval': [{ input: { amount: 450 }, ai: { ai: '{"risk": "low", "reasons": []}' } }, { input: { amount: 5000 }, ai: { ai: '{"risk": "low", "reasons": []}' } }, { input: { amount: 450 }, ai: { ai: '{"risk": "high", "reasons": ["domain mismatch"]}' } }],
+  'ai-lead-scoring-routing': [{ ai: { ai: '{"score": 85, "summary": "Strong fit"}' } }, { ai: { ai: '{"score": 40, "summary": "Weak fit"}' } }],
+  'churn-warning-account-health': [{ ai: { ai: '{"risk": "high", "summary": "Usage fell 60%"}' } }, { ai: { ai: '{"risk": "low", "summary": "Healthy"}' } }],
+  'multi-channel-content-atomization': [{ input: { channel: 'linkedin' } }, { input: { channel: 'twitter' } }, { input: { channel: 'email' } }],
+  'order-fraud-preflight': [{ ai: { ai: '{"risk": "low", "reasons": []}' } }, { ai: { ai: '{"risk": "high", "reasons": ["address mismatch"]}' } }],
+  'low-inventory-alert': [{ ai: { ai: '{"critical_skus": [{"sku": "A1", "days_until_out": 3, "current_stock": 5}], "warning_skus": []}' } }, { ai: { ai: '{"critical_skus": [], "warning_skus": []}' } }],
+  'smart-ticket-triage-escalation': [
+    { ai: { ai: '{"sentiment": "angry", "category": "bug", "is_vip": false}' } },
+    { ai: { ai: '{"sentiment": "neutral", "category": "billing", "is_vip": true}' } },
+    { ai: { ai: '{"sentiment": "neutral", "category": "question", "is_vip": false}' } },
+    { ai: { ai: '{"sentiment": "positive", "category": "billing", "is_vip": false}' } },
+  ],
+  'conditional-delay-then-notify': [{ input: { notify: true, message: 'Deployment finished' } }, { input: { notify: false, message: 'x' } }],
+}
+
+type Result = { visited: Set<string>; resolved: Record<string, Record<string, unknown>>; errors: string[] }
+
+function ancestors(t: WorkflowTemplate, id: string): Set<string> {
+  const found = new Set<string>()
+  const walk = (node: string) => {
+    for (const edge of t.definition.edges) if (edge.target === node && !found.has(edge.source)) { found.add(edge.source); walk(edge.source) }
+  }
+  walk(id)
+  return found
+}
+
+async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result> {
+  const replies = scenario.ai || {}
+  const { nodes, edges } = t.definition
+  const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger')!
+  let context: Record<string, unknown> = { triggerData: scenario.input || t.sampleInput || {} }
+  const active = new Set<string>([trigger.id])
+  const visited = new Set<string>()
+  const resolved: Result['resolved'] = {}
+  const errors: string[] = []
+  const done = new Set<string>()
+  // Nodes in dependency order; a node runs once every incoming edge has been decided.
+  const order: string[] = []
+  const indegree = new Map(nodes.map(n => [n.id, edges.filter(e => e.target === n.id).length]))
+  const queue = nodes.filter(n => indegree.get(n.id) === 0).map(n => n.id)
+  while (queue.length) {
+    const id = queue.shift()!
+    order.push(id)
+    for (const edge of edges.filter(e => e.source === id)) {
+      indegree.set(edge.target, (indegree.get(edge.target) || 0) - 1)
+      if (indegree.get(edge.target) === 0) queue.push(edge.target)
+    }
+  }
+  const taken = new Map<string, string | null>() // node -> chosen handle (null = all)
+  for (const id of order) {
+    const node = nodes.find(n => n.id === id)!
+    const incoming = edges.filter(e => e.target === id)
+    if (id !== trigger.id) {
+      const live = incoming.some(e => done.has(e.source) && (taken.get(e.source) == null || taken.get(e.source) === e.sourceHandle))
+      if (!live) continue
+    }
+    void active
+    const data = resolveWorkflowTemplates(node.data, context)
+    resolved[id] = data
+    visited.add(id)
+    done.add(id)
+    let output: Record<string, unknown> = {}
+    const pure = ['webhook_trigger', 'manual_trigger', 'condition', 'router', 'set_variable', 'iterator', 'mapper', 'aggregator'].includes(node.type)
+    if (pure) {
+      const result = await get(node.type)!.execute({ node: { id, type: node.type, data }, context })
+      if (result.error) errors.push(`${id}: ${result.error.message}`)
+      output = result.output
+      if (node.type === 'router') taken.set(id, String(output.branch))
+      if (node.type === 'condition') taken.set(id, String(output.branch))
+    } else if (node.type === 'ai_agent') output = { response: replies[id] ?? 'Sample reply' }
+    else if (node.type === 'http_request') output = { status: 200, data: { sample: true } }
+    else if (node.type === 'rag_query') output = { answer: 'Sample answer', sources: [] }
+    else if (node.type === 'sub_workflow') output = { childExecutionId: 'c1', status: 'completed', context: { done: true } }
+    else output = { ok: true }
+    if (!taken.has(id)) taken.set(id, null)
+    context = mergeWorkflowNodeOutput(context, id, output)
+  }
+  return { visited, resolved, errors }
+}
+
+describe('built-in templates are wired', () => {
+  test('every template has a sample input', () => {
+    expect(WORKFLOW_TEMPLATES.filter(x => !x.sampleInput).map(x => x.id)).toEqual([])
+  })
+
+  for (const t of WORKFLOW_TEMPLATES.filter(x => x.sampleInput)) {
+    test(`${t.id}: references point at earlier steps`, () => {
+      const ids = new Set(t.definition.nodes.map(n => n.id))
+      for (const node of t.definition.nodes) {
+        const upstream = ancestors(t, node.id)
+        for (const ref of referencedNodeIds(node.data, ids)) {
+          expect(upstream.has(ref), `${node.id} reads ${ref}, which does not run before it`).toBe(true)
+        }
+      }
+    })
+
+    test(`${t.id}: runs on its sample input with no errors and no empty text`, async () => {
+      const scenarios = SCENARIOS[t.id] || [{}]
+      const reached = new Set<string>()
+      for (const scenario of scenarios) {
+        const run = await simulate(t, scenario)
+        expect(run.errors).toEqual([])
+        for (const id of run.visited) reached.add(id)
+        for (const id of run.visited) {
+          const node = t.definition.nodes.find(n => n.id === id)!
+          const data = run.resolved[id]
+          const text = node.type === 'ai_agent' ? data.userMessage : node.type === 'slack_message' ? data.text : node.type === 'set_variable' ? data.value : node.type === 'rag_query' ? data.query : node.type === 'gmail_send' ? data.body : 'x'
+          expect(text !== '' && text !== undefined && text !== null, `${id} resolved to nothing`).toBe(true)
+        }
+      }
+      for (const node of t.definition.nodes) expect(reached.has(node.id), `${node.id} is never reached`).toBe(true)
+    })
+  }
+
+  test('no router or condition ignores the run', () => {
+    for (const t of WORKFLOW_TEMPLATES.filter(x => x.sampleInput)) {
+      for (const node of t.definition.nodes) {
+        if (node.type !== 'router' && node.type !== 'condition') continue
+        const expression = String(node.data.expression ?? node.data.condition ?? '')
+        expect(expression.includes('$['), `${t.id}/${node.id} is a constant`).toBe(true)
+      }
+    }
+  })
+})

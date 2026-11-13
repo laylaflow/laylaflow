@@ -91,3 +91,14 @@ describe('branch copy and paste', () => {
     expect(pasteWarnings(unknownSource, { nodes: [], edges: [], variables: [] }, 'wf-2').connectionSteps).toBe(0)
   })
 })
+
+describe('references only rename the step a template starts with', () => {
+  it('a field that shares a step id is left alone', () => {
+    const data = { to: '{{ webhook.trigger.email }}', body: '{{ email.sent }} and {{ context.email.sent }}' }
+    const renamed = remapNodeReferences(data, new Map([['email', 'email-2']]))
+    expect(renamed.to).toBe('{{ webhook.trigger.email }}')
+    expect(renamed.body).toBe('{{ email-2.sent }} and {{ context.email-2.sent }}')
+    expect([...referencedNodeIds(data, new Set(['webhook', 'email']))].sort()).toEqual(['email', 'webhook'])
+    expect([...referencedNodeIds({ to: '{{ webhook.trigger.email }}' }, new Set(['webhook', 'email']))]).toEqual(['webhook'])
+  })
+})
