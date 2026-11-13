@@ -942,3 +942,14 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Decision (product owner): no payment is made without a human approving it. The old "auto-approve under $1k" path is gone. Invoices under $1k with a low security risk go to a Finance approval, everything else goes to the CFO. Both approval messages include the invoice and the AI security check.
 - Test 139 now also guards every template: nothing that sends, posts or pays can run on any path without passing a human approval first.
 
+
+## Spreadsheet step (Google Sheets, read and append)
+
+- New workflow step "Spreadsheet" (`spreadsheet`). Operations: **Read rows** and **Append row(s)**. Provider: Google Sheets only. Decision by the product owner.
+- It runs through the existing integration layer (`executeIntegrationOperation`), so the credential scope check, validity check and OAuth refresh apply. The credential must be a `google_sheets` connection in the same org and project.
+- Settings: connection, spreadsheet id or full Google Sheets link, range (for example `Leads!A1:C100`), and for read: header row (on by default) and max rows (default 500, cap 5000). Append takes a row or a list of rows (arrays or JSON text), max 1000 rows of 200 cells.
+- Read output: `rows`, `headers`, `records` (one object per row keyed by the header), `count`, `truncated`, `range`. Later steps use `{{ sheet.records }}` or `$["sheet"].records`.
+- Safety: appended text that starts with `=`, `+`, `-`, `@` or a tab/CR (and is not a plain number) is stored as text with a leading apostrophe, so webhook or AI text cannot plant a formula. Spreadsheet ids that could change the API host or path are rejected before any call.
+- Retry: a finished read can be replayed, a finished append cannot (it would add duplicate rows). The doctor warns when an append has no human approval ahead of it.
+- Wired into: palette, canvas node, property panel, validator, runtime support, doctor, AI workflow generator, next-step rules, typed ports, execution detail view, template setup list.
+- Verified by unit tests (142) with a fake provider. Not verified against live Google Sheets.

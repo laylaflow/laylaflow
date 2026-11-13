@@ -40,6 +40,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Slack Message', channel: '', text: '', credentialId: '' }, inputs: ['channel', 'text'], outputs: ['messageTs', 'channelId'],
       },
       {
+        type: 'spreadsheet', editor: 'advanced', label: 'Spreadsheet (Google Sheets)', description: 'Read rows from, or append rows to, a Google Sheet. Appending writes data: put a Human Approval step before it when the rows matter', icon: 'Table2', color: '#16a34a',
+        defaultData: { label: 'Spreadsheet', operation: 'read_rows', credentialId: '', spreadsheet: '', range: '', headerRow: true, maxRows: 1000 }, inputs: ['spreadsheet', 'range', 'values'], outputs: ['records', 'rows', 'headers', 'count'],
+      },
+      {
         type: 'custom_connector', editor: 'advanced', label: 'Custom Connector', description: 'Call an organization-owned REST connector', icon: 'Puzzle', color: '#6366f1',
         defaultData: { label: 'Custom Connector', connectorId: '', operation: '', credentialId: '', input: {} }, inputs: ['connectorId', 'operation', 'input'], outputs: ['data', 'status'],
       },
@@ -153,6 +157,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   http_request: 'executor',
   gmail_send: 'executor',
   slack_message: 'executor',
+  spreadsheet: 'executor',
   custom_connector: 'executor',
   mcp_tool: 'executor',
   ai_agent: 'executor',

@@ -95,6 +95,15 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     if (node.type === 'gmail_send' && !hasText('to')) addConfigIssue(`Email node '${node.id}' requires a recipient.`)
     if (node.type === 'slack_message' && (!hasText('channel') || !hasText('text'))) addConfigIssue(`Slack node '${node.id}' requires a channel and message.`)
     if (node.type === 'mcp_tool' && (!hasText('serverId') || !hasText('operation'))) addConfigIssue(`MCP Tool node '${node.id}' requires an MCP server and a tool.`)
+    if (node.type === 'spreadsheet') {
+      const operation = typeof data.operation === 'string' && data.operation ? data.operation : 'read_rows'
+      if (!['read_rows', 'append_row'].includes(operation)) addConfigIssue(`Spreadsheet node '${node.id}' must read rows or append rows.`)
+      if (!hasText('credentialId')) addConfigIssue(`Spreadsheet node '${node.id}' requires a Google Sheets connection.`)
+      if (!hasText('spreadsheet')) addConfigIssue(`Spreadsheet node '${node.id}' requires the spreadsheet id or link.`)
+      if (!hasText('range')) addConfigIssue(`Spreadsheet node '${node.id}' requires a range such as Sheet1!A1:F500.`)
+      const values = data.values
+      if (operation === 'append_row' && !((typeof values === 'string' && values.trim()) || (Array.isArray(values) && values.length))) addConfigIssue(`Spreadsheet node '${node.id}' requires the row values to append.`)
+    }
     if (node.type === 'custom_connector' && (!hasText('connectorId') || !hasText('operation'))) addConfigIssue(`Custom Connector node '${node.id}' requires a connector and operation.`)
     if (node.type === 'condition' && !hasText('condition')) addConfigIssue(`Condition node '${node.id}' requires an expression.`)
     if (node.type === 'router') {

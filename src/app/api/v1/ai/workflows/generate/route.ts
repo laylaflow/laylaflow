@@ -14,7 +14,7 @@ import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 
 const MAX_DESCRIPTION_CHARS = 12_000
 const EXECUTABLE_NODE_TYPES = new Set([...listNodeExecutors().map(executor => executor.type).filter(type => type !== 'merge' && type !== 'transform' && type !== 'mcp_tool'), 'manual_trigger', 'human_approval', 'sub_workflow'])
-const SIDE_EFFECT_TYPES = new Set(['http_request', 'gmail_send', 'slack_message', 'custom_connector'])
+const SIDE_EFFECT_TYPES = new Set(['http_request', 'gmail_send', 'slack_message', 'custom_connector', 'spreadsheet'])
 
 const SYSTEM_PROMPT = `You are FlowPilot's workflow designer. Return only a JSON object matching this exact shape:
 {"nodes":[{"id":"node-1","type":"...","position":{"x":0,"y":0},"data":{}}],"edges":[{"id":"edge-1","source":"node-1","target":"node-2","sourceHandle":"true"}],"variables":[]}
@@ -128,9 +128,9 @@ const handlers = createHandlers({
       const sanitized = sanitizeGeneratedValue(node.data) as Record<string, unknown> | undefined
       node.data = sanitized && typeof sanitized === 'object' ? sanitized : {}
       // Never let model output carry a credential reference into the user's workflow.
-      if ('credentialId' in node.data || ['ai_agent', 'openai_completion', 'rag_query', 'gmail_send', 'slack_message', 'custom_connector'].includes(node.type)) node.data.credentialId = ''
+      if ('credentialId' in node.data || ['ai_agent', 'openai_completion', 'rag_query', 'gmail_send', 'slack_message', 'custom_connector', 'spreadsheet'].includes(node.type)) node.data.credentialId = ''
       delete node.data.credential_id
-      if (['gmail_send', 'slack_message'].includes(node.type)) {
+      if (['gmail_send', 'slack_message', 'spreadsheet'].includes(node.type)) {
         configurationWarnings.push(`${String(node.data.label || node.type)} needs a matching project credential selected before execution.`)
       }
     }

@@ -30,6 +30,7 @@ import {
   Search,
   Braces,
   Puzzle,
+  Table2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Plus, Pin } from 'lucide-react'
@@ -65,6 +66,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?:
   Braces,
   Hourglass,
   Plug,
+  Table2,
   Variable: Puzzle,
 }
 
@@ -100,6 +102,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'human_approval': return 'Hourglass'
     case 'custom_connector': return 'Puzzle'
     case 'mcp_tool': return 'Plug'
+    case 'spreadsheet': return 'Table2'
     case 'sub_workflow': return 'Puzzle'
     case 'delay': return 'Hourglass'
     default: return iconHint || 'Puzzle'
@@ -178,6 +181,7 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     case 'human_approval': return String(data.approvers || 'Human approval')
     case 'custom_connector': return String(data.operation || data.connectorKey || 'Custom connector')
     case 'mcp_tool': return String(data.operation || 'MCP tool')
+    case 'spreadsheet': return data.operation === 'append_row' ? `Append to ${String(data.range || 'sheet').slice(0, 24)}` : `Read ${String(data.range || 'sheet').slice(0, 24)}`
     case 'sub_workflow': return String(data.workflowId || 'Select workflow')
     case 'merge': {
       const mode = (data.mode as string) || 'append'
@@ -405,6 +409,7 @@ const FormulaNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="
 const MapperNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mapper" />)
 const HumanApprovalNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="human_approval" />)
 const CustomConnectorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="custom_connector" />)
+const SpreadsheetNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="spreadsheet" />)
 const McpToolNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mcp_tool" />)
 const SubWorkflowNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="sub_workflow" />)
 const WebhookTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="webhook_trigger" />)
@@ -444,4 +449,5 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   human_approval: HumanApprovalNode,
   custom_connector: CustomConnectorNode,
   mcp_tool: McpToolNode,
+  spreadsheet: SpreadsheetNode,
 }

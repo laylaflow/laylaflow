@@ -54,6 +54,7 @@ export type NodeType =
   | 'openai_completion'
   | 'rag_query'
   | 'gmail_send'
+  | 'spreadsheet'
   | 'router'
   | 'iterator'
   | 'aggregator'

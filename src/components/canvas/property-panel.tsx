@@ -715,6 +715,46 @@ function DelayFields({ nodeId, data }: { nodeId: string; data: Record<string, un
 }
 
 
+/** Google Sheets read/append step. Row values stay an array so each cell is filled in separately. */
+function SpreadsheetFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const operation = data.operation === 'append_row' ? 'append_row' : 'read_rows'
+  const valuesText = typeof data.values === 'string' ? data.values : JSON.stringify(data.values ?? [], null, 2)
+  // Text typed so far. It becomes the step's value only once it is a valid, non-empty JSON array.
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = draft ?? valuesText
+  let valuesProblem = ''
+  if (operation === 'append_row') {
+    try { const parsed = JSON.parse(shown || '[]'); if (!Array.isArray(parsed) || parsed.length === 0) valuesProblem = 'Enter a JSON array, one row or several rows.' } catch { valuesProblem = 'This is not valid JSON yet.' }
+  }
+  const set = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
+  return <>
+    <FieldWrapper><Label className="text-xs text-slate-500">Action</Label>
+      <Select value={operation} onValueChange={value => set({ operation: value })}>
+        <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent><SelectItem value="read_rows">Read rows</SelectItem><SelectItem value="append_row">Append rows</SelectItem></SelectContent>
+      </Select>
+    </FieldWrapper>
+    <CredentialSelect nodeId={nodeId} data={data} label="Google Sheets connection" integrationIds={['google_sheets']} authTypes={['oauth2']} />
+    <FieldWrapper><Label className="text-xs text-slate-500">Spreadsheet (id or link)</Label><Input value={String(data.spreadsheet || '')} onChange={e => set({ spreadsheet: e.target.value })} className="h-8 text-xs" placeholder="https://docs.google.com/spreadsheets/d/..." data-testid="spreadsheet-id" /></FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Range</Label><Input value={String(data.range || '')} onChange={e => set({ range: e.target.value })} className="h-8 text-xs" placeholder="Leads!A1:F500 or Leads" data-testid="spreadsheet-range" /></FieldWrapper>
+    {operation === 'read_rows' && <>
+      <FieldWrapper><Label className="text-xs text-slate-500">First row is the header</Label>
+        <Select value={data.headerRow === false ? 'no' : 'yes'} onValueChange={value => set({ headerRow: value === 'yes' })}>
+          <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="yes">Yes, use it as field names</SelectItem><SelectItem value="no">No, rows only</SelectItem></SelectContent>
+        </Select>
+        <p className="text-[10px] text-slate-400">With a header, later steps can read {'{{ this-step.records }}'} as a list of rows keyed by column name.</p>
+      </FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Rows to keep (up to 5000)</Label><Input type="number" min={1} max={5000} value={Number(data.maxRows) || 1000} onChange={e => set({ maxRows: Math.max(1, Math.min(5000, Math.trunc(Number(e.target.value)) || 1000)) })} className="h-8 text-xs" /></FieldWrapper>
+    </>}
+    {operation === 'append_row' && <FieldWrapper><Label className="text-xs text-slate-500">Row values (JSON array)</Label>
+      <Textarea value={shown} onChange={e => { setDraft(e.target.value); try { const parsed = JSON.parse(e.target.value); if (Array.isArray(parsed) && parsed.length) set({ values: parsed }) } catch { /* keep the last valid value until the text is valid */ } }} onBlur={() => setDraft(null)} className="text-xs font-mono min-h-[90px]" placeholder={'["{{ webhook.trigger.name }}", "{{ ai.response }}"]'} data-testid="spreadsheet-values" />
+      {valuesProblem ? <p className="text-[10px] text-amber-600">{valuesProblem}</p> : <p className="text-[10px] text-slate-400">One row is a list of cells. Text starting with = or @ is saved as plain text, never as a formula. Add a Human Approval step before this one when the rows matter.</p>}
+    </FieldWrapper>}
+  </>
+}
+
 function MapperFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
@@ -841,6 +881,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
       {selectedConnector && selectedConnector.auth_type !== 'none' && <CredentialSelect nodeId={nodeId} data={data} label="Connector credential" authTypes={[selectedConnector.auth_type]} />}
       <FieldWrapper><Label className="text-xs text-slate-500">Input JSON</Label><Textarea value={typeof data.input==='string'?data.input:JSON.stringify(data.input||{},null,2)} onChange={e=>{try{update({input:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/></FieldWrapper>
     </>}
+    {data.__nodeType==='spreadsheet' && <SpreadsheetFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='mcp_tool' && <>
       <FieldWrapper><Label className="text-xs text-slate-500">MCP server</Label><Select value={mcpServerId || 'none'} onValueChange={value=>{ setMcpGrants([]); update({serverId:value==='none'?'':value,operation:''}) }}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select server"/></SelectTrigger><SelectContent><SelectItem value="none">Select server</SelectItem>{mcpServers.map(server=><SelectItem key={server.id} value={server.id}>{server.name}</SelectItem>)}</SelectContent></Select>{mcpServers.length===0&&<p className="text-[10px] text-slate-400">No active MCP servers. An owner or admin can add one under MCP Servers.</p>}</FieldWrapper>
       <FieldWrapper><Label className="text-xs text-slate-500">Tool</Label><Select value={String(data.operation || 'none')} onValueChange={value=>update({operation:value==='none'?'':value})} disabled={!mcpServerId}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select tool"/></SelectTrigger><SelectContent><SelectItem value="none">Select tool</SelectItem>{mcpGrants.map(grant=><SelectItem key={grant.tool_name} value={grant.tool_name}>{grant.tool_name}{grant.read_only?' · read-only':' · needs approval'}</SelectItem>)}</SelectContent></Select>{mcpServerId&&mcpGrants.length===0&&<p className="text-[10px] text-slate-400">No tools are enabled for this server. Enable tools under MCP Servers.</p>}</FieldWrapper>

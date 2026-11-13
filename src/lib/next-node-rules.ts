@@ -74,6 +74,11 @@ const NEXT_NODE_RULES: Record<string, Array<{ type: string; reason: string; prio
     { type: 'mapper', reason: 'Map the connector output', priority: 1 },
     { type: 'set_variable', reason: 'Extract a field', priority: 2 },
   ],
+  spreadsheet: [
+    { type: 'iterator', reason: 'Go through the rows', priority: 1 },
+    { type: 'condition', reason: 'Branch on a row value', priority: 2 },
+    { type: 'set_variable', reason: 'Keep a value from the sheet', priority: 3 },
+  ],
   mcp_tool: [
     { type: 'human_approval', reason: 'Gate the next action', priority: 1 },
     { type: 'set_variable', reason: 'Extract from the tool output', priority: 2 },

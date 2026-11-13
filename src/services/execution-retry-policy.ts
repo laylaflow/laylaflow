@@ -22,6 +22,10 @@ export function findUnsafeWorkflowRetryNode(nodes: PriorNodeExecution[]): PriorN
         const input = node.input && typeof node.input === 'object' ? node.input as Record<string, unknown> : {}
         return !['GET', 'HEAD', 'OPTIONS'].includes(String(input.method || input.httpMethod || 'GET').toUpperCase())
       }
+      if (nodeType === 'spreadsheet') {
+        const input = node.input && typeof node.input === 'object' ? node.input as Record<string, unknown> : {}
+        return String(input.operation || 'read_rows') !== 'read_rows'
+      }
       return !SAFE_COMPLETED_NODE_TYPES.has(nodeType)
     }
     const error = node.error && typeof node.error === 'object' ? node.error as Record<string, unknown> : {}

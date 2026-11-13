@@ -121,6 +121,7 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   human_approval: 'Human Approval',
   custom_connector: 'Custom Connector',
   mcp_tool: 'MCP Tool',
+  spreadsheet: 'Spreadsheet',
 }
 
 // ---- Helpers ----
