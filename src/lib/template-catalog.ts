@@ -368,78 +368,84 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "ai-resume-screening-ranking",
     "name": "AI resume screening & ranking",
-    "description": "Job application webhook → AI extracts skills + ranks candidate against job description → human approval → create candidate record in ATS.",
-    "category": "HR",
-    "nodeCount": 4,
-    "edgeCount": 3,
-    "nodeTypes": [
-      "webhook_trigger",
-      "ai_agent",
-      "human_approval",
-      "custom_connector"
-    ],
-    "needs": [
-      "AI provider key",
-      "Custom connector"
-    ]
-  },
-  {
-    "id": "interview-scheduling-automation",
-    "name": "Interview scheduling automation",
-    "description": "Candidate reply webhook (with the candidate's \"email\") → AI detects availability + matches interviewer calendar → human approval → send calendar invite + confirmation email.",
+    "description": "Application webhook (with \"name\", \"email\", \"job_title\" and \"resume_text\") → reads your Job descriptions sheet → AI scores fit against the role's requirements and summarizes skills → a recruiter approves → adds the candidate to your Candidates sheet. The AI ranks, a person decides: it never rejects anyone.",
     "category": "HR",
     "nodeCount": 6,
     "edgeCount": 5,
     "nodeTypes": [
       "webhook_trigger",
-      "http_request",
+      "spreadsheet",
       "ai_agent",
-      "human_approval",
-      "custom_connector"
+      "mapper",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
+    ]
+  },
+  {
+    "id": "interview-scheduling-automation",
+    "name": "Interview scheduling automation",
+    "description": "Candidate reply webhook (with \"email\" and \"message\") → reads your Interviewer availability sheet (interviewer, date, start, end, timezone) → AI finds the earliest overlap → you approve → emails the candidate the slot and logs it in your Interviews sheet. It does not create a calendar event. If there is no overlap, the run ends without sending anything.",
+    "category": "HR",
+    "nodeCount": 8,
+    "edgeCount": 7,
+    "nodeTypes": [
+      "webhook_trigger",
+      "spreadsheet",
+      "ai_agent",
+      "mapper",
+      "condition"
     ],
     "needs": [
       "AI provider key",
       "Gmail connection",
-      "Request URL",
-      "Custom connector"
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
     ]
   },
   {
     "id": "onboarding-checklist-generator",
     "name": "Onboarding checklist generator",
-    "description": "New hire webhook → AI generates a role-specific onboarding checklist (per team, per seniority) → human approval → create tasks in Jira/Asana.",
+    "description": "New hire webhook (with \"name\", \"role\", \"team\" and \"seniority\") → reads your Onboarding standards sheet → AI builds a role-specific checklist from your own standard tasks → you approve → adds it to your Onboarding tasks sheet and tells People Ops in Slack. One row per hire.",
     "category": "HR",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 6,
+    "edgeCount": 5,
     "nodeTypes": [
       "webhook_trigger",
+      "spreadsheet",
       "ai_agent",
       "human_approval",
-      "custom_connector"
+      "spreadsheet"
     ],
     "needs": [
       "AI provider key",
-      "Custom connector"
+      "Slack connection",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
     ]
   },
   {
     "id": "employee-offboarding-workflow",
     "name": "Employee offboarding workflow",
-    "description": "Termination webhook → AI generates an offboarding checklist (revoke access, recover assets, exit interview) → human approval → create tasks + notify IT.",
+    "description": "Termination webhook (with \"name\", \"role\", \"team\" and \"last_day\") → reads your Offboarding standards sheet → AI builds the checklist (access to revoke, assets to recover, knowledge transfer, exit interview) → you approve → adds it to your Offboarding tasks sheet and notifies IT in Slack. The workflow does not revoke any access itself.",
     "category": "HR",
-    "nodeCount": 5,
-    "edgeCount": 4,
+    "nodeCount": 6,
+    "edgeCount": 5,
     "nodeTypes": [
       "webhook_trigger",
+      "spreadsheet",
       "ai_agent",
       "human_approval",
-      "custom_connector",
-      "slack_message"
+      "spreadsheet"
     ],
     "needs": [
       "AI provider key",
       "Slack connection",
-      "Custom connector"
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
     ]
   }
 ]

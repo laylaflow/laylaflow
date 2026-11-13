@@ -28,6 +28,8 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'order-fraud-preflight': [{ ai: { ai: '{"risk": "low", "reasons": "none"}' } }, { ai: { ai: '{"risk": "high", "reasons": "address mismatch"}' } }],
   'low-inventory-alert': [{ ai: { ai: '{"critical_skus": [{"sku": "A1", "days_until_out": 3, "current_stock": 5}], "warning_skus": [], "summary": "A1 has 3 days left."}' } }, { ai: { ai: '{"critical_skus": [], "warning_skus": [], "summary": "No critical stockouts."}' } }],
   'knowledge-base-auto-updater': [{ ai: { ai: '{"question": "Why does login loop on Safari?", "answer": "Clear cookies and update to v2.3.", "related": "", "duplicate": false}' } }, { ai: { ai: '{"question": "Login loop", "answer": "x", "related": "", "duplicate": true}' } }],
+  'ai-resume-screening-ranking': [{ ai: { ai: '{"score": 82, "skills": "Go, Postgres", "assessment": "Strong backend match."}' } }],
+  'interview-scheduling-automation': [{ ai: { ai: '{"found": true, "interviewer": "Sam", "start": "2026-11-17T14:00", "end": "2026-11-17T15:00", "when": "Tuesday 17 November, 2 PM to 3 PM (WAT)"}' } }, { ai: { ai: '{"found": false, "interviewer": "", "start": "", "end": "", "when": ""}' } }],
   'abandoned-cart-recovery': [{ ai: { ai: '{"send": true, "subject": "Your cart", "body": "Hi Ana, your trail shoes are waiting."}' } }, { ai: { ai: '{"send": false, "subject": "", "body": ""}' } }],
   'smart-ticket-triage-escalation': [
     { ai: { ai: '{"sentiment": "angry", "category": "bug", "is_vip": false}' } },
