@@ -1,3 +1,4 @@
+import { parseSpreadsheetId } from '@/lib/spreadsheet-id'
 import { executeIntegrationOperation } from './integration-manager'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node-executor-registry'
 
@@ -26,15 +27,7 @@ const MAX_APPEND_ROWS = 1000
 const MAX_APPEND_COLUMNS = 200
 const MAX_CELL_CHARS = 50_000
 
-/** A spreadsheet id, or a docs.google.com/spreadsheets link containing one. Null when it is neither. */
-export function parseSpreadsheetId(input: unknown): string | null {
-  const text = typeof input === 'string' ? input.trim() : ''
-  if (!text) return null
-  const fromLink = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]{10,100})(?:[/?#]|$)/.exec(text)
-  const id = fromLink ? fromLink[1] : text
-  // The id is placed in an API path, so nothing else may get through.
-  return /^[A-Za-z0-9_-]{10,100}$/.test(id) ? id : null
-}
+export { parseSpreadsheetId }
 
 /** Column names from a header row: trimmed, blanks become column_N, repeats get _2, _3. */
 export function headerNames(row: readonly unknown[]): string[] {

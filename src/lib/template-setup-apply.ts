@@ -1,0 +1,79 @@
+import type { WorkflowDefinition } from '@/lib/types'
+import { templateSetup } from '@/lib/template-insert'
+import { parseSpreadsheetId } from '@/lib/spreadsheet-id'
+
+/** What the user chose in the setup dialog. Anything left out is left alone. */
+export interface SetupValues {
+  /** AI provider ("openai", "anthropic", "gemini") to the credential id to use for AI steps on that provider. */
+  aiCredentials?: Record<string, string>
+  slackCredentialId?: string
+  gmailCredentialId?: string
+  sheetsCredentialId?: string
+  /** One spreadsheet id or link for every Spreadsheet step. */
+  spreadsheet?: string
+  /** Range or tab per Spreadsheet step, by node id. */
+  ranges?: Record<string, string>
+  recipient?: string
+  /** Request URL per HTTP step, by node id. */
+  urls?: Record<string, string>
+}
+
+export interface NodePatch { nodeId: string; patch: Record<string, unknown> }
+
+const blank = (value: unknown) => typeof value !== 'string' || value.trim() === ''
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+
+/**
+ * The step changes for the values chosen. Only fills what is still empty, except a range the user edited,
+ * so a connection already set on a step is never overwritten.
+ */
+export function setupPatches(definition: Pick<WorkflowDefinition, 'nodes'>, values: SetupValues): NodePatch[] {
+  const patches: NodePatch[] = []
+  const spreadsheetId = values.spreadsheet ? parseSpreadsheetId(values.spreadsheet) : null
+  for (const node of definition.nodes) {
+    const patch: Record<string, unknown> = {}
+    const d = node.data
+    if (node.type === 'ai_agent' && blank(d.credentialId)) {
+      const provider = text(d.provider) || 'openai'
+      const id = values.aiCredentials?.[provider]
+      if (id) patch.credentialId = id
+    }
+    if (node.type === 'slack_message' && blank(d.credentialId) && values.slackCredentialId) patch.credentialId = values.slackCredentialId
+    if (node.type === 'gmail_send') {
+      if (blank(d.credentialId) && values.gmailCredentialId) patch.credentialId = values.gmailCredentialId
+      if (blank(d.to) && text(values.recipient)) patch.to = text(values.recipient)
+    }
+    if (node.type === 'spreadsheet') {
+      if (blank(d.credentialId) && values.sheetsCredentialId) patch.credentialId = values.sheetsCredentialId
+      if (blank(d.spreadsheet) && spreadsheetId) patch.spreadsheet = spreadsheetId
+      const range = text(values.ranges?.[node.id])
+      if (range && range !== text(d.range)) patch.range = range
+    }
+    if (node.type === 'http_request' && blank(d.url)) {
+      const url = text(values.urls?.[node.id])
+      if (url) patch.url = url
+    }
+    if (Object.keys(patch).length) patches.push({ nodeId: node.id, patch })
+  }
+  return patches
+}
+
+/** Problems with what was typed, in plain words. Empty when the values can be saved. */
+export function setupProblems(values: SetupValues): string[] {
+  const problems: string[] = []
+  if (text(values.spreadsheet) && !parseSpreadsheetId(values.spreadsheet)) problems.push('The spreadsheet is not a Google Sheets link or id.')
+  for (const url of Object.values(values.urls ?? {})) {
+    if (text(url) && !/^https?:\/\/\S+$/i.test(text(url))) { problems.push('A request address must start with http:// or https://.'); break }
+  }
+  if (text(values.recipient) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text(values.recipient))) problems.push('The email recipient is not a valid email address.')
+  return problems
+}
+
+/** What is still missing after the patches, using the same rules as the Needs line. */
+export function remainingSetup(definition: Pick<WorkflowDefinition, 'nodes'>, patches: NodePatch[]) {
+  const patched = structuredClone(definition.nodes).map(node => {
+    const found = patches.find(p => p.nodeId === node.id)
+    return found ? { ...node, data: { ...node.data, ...found.patch } } : node
+  })
+  return templateSetup({ nodes: patched })
+}

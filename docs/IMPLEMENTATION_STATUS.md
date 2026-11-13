@@ -1010,3 +1010,12 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Onboarding checklist and Offboarding workflow: read "Onboarding standards" and "Offboarding standards", AI builds the checklist from the company's own standard tasks, approval, then a row in "Onboarding tasks" or "Offboarding tasks" and a Slack note to People Ops or IT. One row per person. Offboarding does not revoke any access itself.
 - All 20 premium templates are now reworked: none uses a blank custom connector. The only inputs left are the user's own: AI key, Slack or Gmail connection, Google Sheets connection and sheet link, and in one template the competitor page addresses.
 - Known limits across the premium set: the connection must be picked in each Sheets step (a guided setup checklist, Group B, would fix this), the engine cannot loop so batch templates write one summary row per run, and AI arithmetic in the budget, inventory and churn templates should be spot-checked. Nothing has been run against live Google Sheets or live AI replies.
+
+## Guided setup: "Finish setup" (Group B)
+
+- After a template is placed, a **Finish setup** dialog opens. The user picks each connection once (AI key per provider, Slack, Gmail, Google Sheets), pastes the spreadsheet link once, edits the tab and range of each Spreadsheet step, and fills the email recipient and any request addresses. It is applied to every step that needs it.
+- It only fills what is still empty, so a connection or sheet already set on a step is never overwritten. A range is changed only when the user edited it.
+- Input is checked in plain words first: the spreadsheet must be a Google Sheets link or id (same parser as the server, now in `src/lib/spreadsheet-id.ts`), request addresses must start with http, the recipient must look like an email.
+- A "Finish setup (N)" button stays on the canvas after a template is inserted until nothing is missing. It works on whatever is on the canvas, so it also fits a workflow the user built by hand.
+- Custom connectors and sub-workflows are still chosen inside the step.
+- `src/lib/template-setup-apply.ts` holds the logic (pure, test 144); `src/components/canvas/template-setup-dialog.tsx` the dialog. Browser-checked with mocked connections.

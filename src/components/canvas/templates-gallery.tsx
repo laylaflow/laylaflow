@@ -40,9 +40,11 @@ export interface TemplatesGalleryProps {
   open: boolean
   /** Close handler. */
   onClose: () => void
+  /** Called after a template is placed, so the caller can offer the Finish setup dialog. */
+  onInserted?: () => void
 }
 
-export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
+export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGalleryProps) {
   const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
   const plan = useAppStore(s => s.org?.plan)
   const navigate = useAppStore(s => s.navigate)
@@ -84,12 +86,13 @@ export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
   }, [search, activeCategory])
 
   const finish = (template: WorkflowTemplate, how: 'inserted' | 'added') => {
-    const needs = templateSetup(template.definition).map(describeSetupItem)
+    const needs = templateSetup(useAppStore.getState().workflowDefinition).map(describeSetupItem)
     toast.success(`Template ${how}: ${template.name}`, {
       description: needs.length ? `Still needed: ${needs.join(', ')}.` : 'Nothing else to connect.',
     })
     setPending(null)
     onClose()
+    if (needs.length) onInserted?.()
   }
 
   const place = (template: WorkflowTemplate) => {
