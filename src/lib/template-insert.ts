@@ -1,5 +1,5 @@
 import type { WorkflowDefinition, WorkflowNode } from '@/lib/types'
-import type { WorkflowTemplate } from '@/lib/workflow-templates'
+import type { WorkflowTemplate } from '@/lib/template-helpers'
 import { instantiateCanvasClipboard } from '@/lib/canvas-editing'
 import { freeOffset } from '@/lib/snippets'
 

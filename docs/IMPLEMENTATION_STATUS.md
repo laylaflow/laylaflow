@@ -953,3 +953,13 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Retry: a finished read can be replayed, a finished append cannot (it would add duplicate rows). The doctor warns when an append has no human approval ahead of it.
 - Wired into: palette, canvas node, property panel, validator, runtime support, doctor, AI workflow generator, next-step rules, typed ports, execution detail view, template setup list.
 - Verified by unit tests (142) with a fake provider. Not verified against live Google Sheets.
+
+## Premium templates: plan gate
+
+- Decision (product owner): the 20 starter templates are free for everyone. Of the 20 premium templates, 4 are free to try (AI lead scoring and routing, Product review summarization, Multi-channel content atomization, Incident triage root cause). The other 16 need a Pro or Enterprise plan. Locked templates stay visible with a lock and open an Upgrade prompt.
+- The gate is real, not visual. The 20 premium step definitions moved out of the browser bundle into `src/lib/premium-templates.ts`, which only the server loads. The browser gets `src/lib/template-catalog.ts` (name, description, category, "Needs" line, small preview), so a free account sees that a locked template exists but never receives its steps. `src/lib/workflow-templates.ts` still lists all 40 for the server and tests.
+- `GET /api/v1/builtin-templates/[id]` reads the caller's organization plan from the database (never from the client) and returns the steps, or 403 with code `UPGRADE_REQUIRED`. A missing or unknown plan counts as free. Starters are served by the same route, the gallery uses its local copy for them.
+- Gallery: the Premium badge, a lock on locked cards, a "Free to try" label for free accounts, and an Upgrade prompt. If the browser thinks the plan allows a template but the server says no (plan changed), the prompt appears too.
+- New in-app Upgrade page (`upgrade` view): current plan, Free versus Pro and Enterprise, and the 16 templates an upgrade unlocks. Also reachable from Organization settings. The button goes to `NEXT_PUBLIC_UPGRADE_URL` if set. Until billing exists it says upgrades are set up by the team.
+- Test 143: plan rules, server never returns steps for a locked template, catalog matches the definitions, and a guard that fails if any component imports the premium module.
+- Not done yet: there is still no billing flow, so an organization's plan has to be set by hand in Supabase. The premium templates are not yet reworked to be production ready (next).

@@ -25,10 +25,14 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/lib/store'
-import { WORKFLOW_TEMPLATES, templateCategories, type WorkflowTemplate } from '@/lib/workflow-templates'
+import type { WorkflowTemplate } from '@/lib/template-helpers'
+import { STARTER_TEMPLATES } from '@/lib/starter-templates'
+import { TEMPLATE_CATALOG, catalogCategories, type TemplateCatalogEntry } from '@/lib/template-catalog'
+import { FREE_PREMIUM_TEMPLATE_IDS, canUseTemplate, normalizePlan } from '@/lib/template-plans'
+import { api, ApiClientError } from '@/lib/api-client'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { addTemplateToCanvas, canvasContents, canvasHasContent, describeSetupItem, replaceWithTemplate, templateSetup } from '@/lib/template-insert'
-import { LayoutGrid, X, Search } from 'lucide-react'
+import { LayoutGrid, Lock, X, Search } from 'lucide-react'
 import { toast } from 'sonner'
 
 export interface TemplatesGalleryProps {
@@ -40,28 +44,34 @@ export interface TemplatesGalleryProps {
 
 export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
   const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
+  const plan = useAppStore(s => s.org?.plan)
+  const navigate = useAppStore(s => s.navigate)
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState<string>('All')
   // A template picked while the canvas has content waits here for Replace, Add or Cancel.
   const [pending, setPending] = useState<WorkflowTemplate | null>(null)
+  // A premium template the plan does not include waits here for the Upgrade prompt.
+  const [lockedPick, setLockedPick] = useState<string | null>(null)
+  const [loadingId, setLoadingId] = useState<string | null>(null)
 
   // Close on Escape.
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      if (pending) setPending(null)
+      if (lockedPick) setLockedPick(null)
+      else if (pending) setPending(null)
       else onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose, pending])
+  }, [open, onClose, pending, lockedPick])
 
-  const categories = useMemo(() => ['All', ...templateCategories()], [])
+  const categories = useMemo(() => ['All', ...catalogCategories()], [])
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
-    return WORKFLOW_TEMPLATES.filter(t => {
+    return TEMPLATE_CATALOG.filter(t => {
       const matchesCategory = activeCategory === 'All' || t.category === activeCategory
       if (!matchesCategory) return false
       if (!q) return true
@@ -82,10 +92,32 @@ export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
     onClose()
   }
 
-  const handleApply = (template: WorkflowTemplate) => {
+  const place = (template: WorkflowTemplate) => {
     if (canvasHasContent(useAppStore.getState().workflowDefinition)) { setPending(template); return }
     applyWorkflowDraft(replaceWithTemplate(template))
     finish(template, 'inserted')
+  }
+
+  // Starters are in the bundle. A premium template's steps come from the server, which checks the plan.
+  const handlePick = async (entry: TemplateCatalogEntry) => {
+    if (!entry.premium) {
+      const starter = STARTER_TEMPLATES.find(t => t.id === entry.id)
+      if (starter) place(starter)
+      return
+    }
+    if (!canUseTemplate(plan, entry)) { setLockedPick(entry.id); return }
+    setLoadingId(entry.id)
+    try {
+      const res = await api.get<WorkflowTemplate>(`/api/v1/builtin-templates/${entry.id}`)
+      if (res.success && res.data) place(res.data)
+      else toast.error('Could not load the template')
+    } catch (err) {
+      const code = err instanceof ApiClientError ? (err.body as { code?: string }).code : undefined
+      if (code === 'UPGRADE_REQUIRED') setLockedPick(entry.id)
+      else toast.error(err instanceof ApiClientError ? err.message : 'Could not load the template')
+    } finally {
+      setLoadingId(null)
+    }
   }
 
   const replaceCanvas = (template: WorkflowTemplate) => {
@@ -116,7 +148,7 @@ export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
           <div className="flex items-center gap-2">
             <LayoutGrid className="h-4 w-4 text-violet-600" />
             <h2 className="text-sm font-semibold text-slate-800">Workflow templates</h2>
-            <span className="text-[10px] text-slate-400">({WORKFLOW_TEMPLATES.length})</span>
+            <span className="text-[10px] text-slate-400">({TEMPLATE_CATALOG.length})</span>
           </div>
           <button
             type="button"
@@ -169,7 +201,7 @@ export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {filtered.map(template => (
-                <TemplateCard key={template.id} template={template} onApply={handleApply} />
+                <TemplateCard key={template.id} entry={template} locked={!canUseTemplate(plan, template)} onFreePlan={normalizePlan(plan) === 'free'} loading={loadingId === template.id} onPick={handlePick} />
               ))}
             </div>
           )}
@@ -179,57 +211,68 @@ export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
         <div className="px-5 py-2 border-t border-slate-100 text-[10px] text-slate-400">
           Each card lists what you still need to connect. Messages and conditions already read from the trigger and earlier steps.
         </div>
+        {lockedPick && <UpgradePrompt entry={TEMPLATE_CATALOG.find(t => t.id === lockedPick)!} onUpgrade={() => { setLockedPick(null); onClose(); navigate('upgrade') }} onCancel={() => setLockedPick(null)} />}
         {pending && <InsertChoice template={pending} onReplace={replaceCanvas} onAdd={addToCanvas} onCancel={() => setPending(null)} />}
       </div>
     </div>
   )
 }
 
-function TemplateCard({ template, onApply }: { template: WorkflowTemplate; onApply: (t: WorkflowTemplate) => void }) {
-  const nodeCount = template.definition.nodes.length
-  const edgeCount = template.definition.edges.length
-  const needs = templateSetup(template.definition).map(describeSetupItem)
+function TemplateCard({ entry, locked, onFreePlan, loading, onPick }: { entry: TemplateCatalogEntry; locked: boolean; onFreePlan: boolean; loading: boolean; onPick: (t: TemplateCatalogEntry) => void }) {
+  const freeTaste = onFreePlan && entry.premium && FREE_PREMIUM_TEMPLATE_IDS.includes(entry.id)
   return (
     <button
       type="button"
-      onClick={() => onApply(template)}
-      className="group text-left rounded-lg border border-slate-200 bg-white p-3 hover:border-violet-300 hover:shadow-md transition-all flex flex-col gap-2"
-      title={`Insert the "${template.name}" template`}
+      onClick={() => onPick(entry)}
+      disabled={loading}
+      data-testid={locked ? 'template-card-locked' : 'template-card'}
+      className={'group text-left rounded-lg border bg-white p-3 hover:shadow-md transition-all flex flex-col gap-2 ' + (locked ? 'border-amber-200 hover:border-amber-300' : 'border-slate-200 hover:border-violet-300')}
+      title={locked ? `"${entry.name}" needs a Pro or Enterprise plan` : `Insert the "${entry.name}" template`}
     >
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-800 group-hover:text-violet-700">{template.name}</h3>
+        <h3 className="text-sm font-semibold text-slate-800 group-hover:text-violet-700">{entry.name}</h3>
         <span className="flex items-center gap-1 shrink-0">
-          {template.premium && <span className="rounded-full bg-amber-100 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-amber-700" data-testid="template-premium">Premium</span>}
-          <span className="text-[10px] text-slate-400">{template.category}</span>
+          {locked && <Lock className="h-3 w-3 text-amber-600" aria-label="Locked" data-testid="template-lock" />}
+          {entry.premium && <span className="rounded-full bg-amber-100 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-amber-700" data-testid="template-premium">Premium</span>}
+          {freeTaste && <span className="rounded-full bg-emerald-100 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-emerald-700" data-testid="template-free-try">Free to try</span>}
+          <span className="text-[10px] text-slate-400">{entry.category}</span>
         </span>
       </div>
-      <p className="text-[11px] text-slate-500 line-clamp-2">{template.description}</p>
+      <p className="text-[11px] text-slate-500 line-clamp-2">{entry.description}</p>
       <p className="text-[10px] text-slate-500" data-testid="template-needs">
         <span className="font-medium text-slate-600">Needs: </span>
-        {needs.length ? needs.join(' · ') : 'nothing else'}
+        {entry.needs.length ? entry.needs.join(' · ') : 'nothing else'}
       </p>
-      {/* Mini node preview — show the first 5 node types as colored dots */}
+      {/* Mini node preview — the first 5 step types as colored dots */}
       <div className="flex items-center gap-1 mt-auto">
-        {template.definition.nodes.slice(0, 5).map(node => {
-          const config = getNodeTypeConfig(node.type)
-          const color = config?.color ?? '#94a3b8'
-          return (
-            <span
-              key={node.id}
-              title={`${node.type} — ${String(node.data?.label ?? node.type)}`}
-              className="inline-block h-2 w-2 rounded-full"
-              style={{ backgroundColor: color }}
-            />
-          )
+        {entry.nodeTypes.map((type, i) => {
+          const config = getNodeTypeConfig(type as Parameters<typeof getNodeTypeConfig>[0])
+          return <span key={i} title={type} className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: config?.color ?? '#94a3b8' }} />
         })}
-        {template.definition.nodes.length > 5 && (
-          <span className="text-[9px] text-slate-400 ml-1">+{template.definition.nodes.length - 5}</span>
-        )}
+        {entry.nodeCount > 5 && <span className="text-[9px] text-slate-400 ml-1">+{entry.nodeCount - 5}</span>}
         <span className="ml-auto text-[10px] text-slate-400">
-          {nodeCount} node{nodeCount === 1 ? '' : 's'} · {edgeCount} edge{edgeCount === 1 ? '' : 's'}
+          {locked ? 'Upgrade to use' : loading ? 'Loading…' : `${entry.nodeCount} node${entry.nodeCount === 1 ? '' : 's'} · ${entry.edgeCount} edge${entry.edgeCount === 1 ? '' : 's'}`}
         </span>
       </div>
     </button>
+  )
+}
+
+function UpgradePrompt({ entry, onUpgrade, onCancel }: { entry: TemplateCatalogEntry; onUpgrade: () => void; onCancel: () => void }) {
+  return (
+    <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/80 p-6" data-testid="template-upgrade-prompt">
+      <div role="alertdialog" aria-label="Upgrade required" className="w-full max-w-sm rounded-xl border border-amber-200 bg-white p-4 shadow-xl">
+        <div className="flex items-center gap-2">
+          <Lock className="h-4 w-4 text-amber-600" />
+          <h3 className="text-sm font-semibold text-slate-800">Upgrade to use this template</h3>
+        </div>
+        <p className="mt-2 text-xs text-slate-600">&ldquo;{entry.name}&rdquo; is a premium template. Pro and Enterprise plans unlock all premium templates. Free accounts can try {FREE_PREMIUM_TEMPLATE_IDS.length} of them.</p>
+        <div className="mt-3 flex gap-2">
+          <button type="button" onClick={onUpgrade} className="flex-1 rounded-lg bg-amber-500 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-600" data-testid="template-upgrade">See upgrade options</button>
+          <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-xs text-slate-500 hover:bg-slate-50" data-testid="template-upgrade-cancel">Not now</button>
+        </div>
+      </div>
+    </div>
   )
 }
 

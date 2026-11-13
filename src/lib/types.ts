@@ -24,6 +24,7 @@ export type AppPage =
   | 'automation-hub'
   | 'conversations'
   | 'org-settings'
+  | 'upgrade'
   | 'profile'
 
 // ===== Workflow Types =====

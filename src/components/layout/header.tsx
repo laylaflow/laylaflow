@@ -26,6 +26,7 @@ const PAGE_TITLES: Record<string, string> = {
   'credentials': 'Credentials',
   'knowledge-base': 'Knowledge Base',
   'org-settings': 'Organization Settings',
+  'upgrade': 'Upgrade',
   'profile': 'Profile Settings',
   'project': 'Project',
 }

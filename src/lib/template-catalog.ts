@@ -1,0 +1,437 @@
+/**
+ * What the gallery shows for every template: name, description, category, the
+ * "Needs" line and a small preview. No steps. Safe in the browser bundle, so
+ * a free account sees premium templates exist but never receives their
+ * definitions. The server sends those after a plan check.
+ *
+ * PREMIUM_CATALOG is generated from premium-templates.ts. Test 143 fails if
+ * it drifts; regenerate by copying the values it prints.
+ */
+
+import { STARTER_TEMPLATES } from '@/lib/starter-templates'
+import { describeSetupItem, templateSetup } from '@/lib/template-insert'
+
+export interface TemplateCatalogEntry {
+  id: string
+  name: string
+  description: string
+  category: string
+  premium: boolean
+  nodeCount: number
+  edgeCount: number
+  /** Types of the first five steps, for the colored dots on the card. */
+  nodeTypes: string[]
+  /** What the user still has to connect, already worded for display. */
+  needs: string[]
+}
+
+type PremiumEntry = Omit<TemplateCatalogEntry, 'premium'>
+
+export const PREMIUM_CATALOG: PremiumEntry[] = [
+  {
+    "id": "incident-triage-root-cause",
+    "name": "Incident triage → AI root-cause analysis",
+    "description": "Sentry/PagerDuty error webhook → fetch logs + recent commits → AI proposes root cause → post summary to incident channel.",
+    "category": "DevOps",
+    "nodeCount": 6,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "http_request",
+      "http_request",
+      "ai_agent",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "2 request URLs"
+    ]
+  },
+  {
+    "id": "security-preflight-monitor",
+    "name": "Security pre-flight on PR",
+    "description": "GitHub PR opened webhook → scan code via security API → AI analyze findings → post PR comment with remediation steps.",
+    "category": "Security",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "http_request",
+      "ai_agent",
+      "human_approval",
+      "http_request"
+    ],
+    "needs": [
+      "AI provider key",
+      "2 request URLs"
+    ]
+  },
+  {
+    "id": "cloud-budget-guardrail",
+    "name": "Cloud LLM budget guardrail",
+    "description": "Daily cron → query LLM token logs across providers → AI calculate team cost → spike >20% triggers Slack alert to engineering lead.",
+    "category": "DevOps",
+    "nodeCount": 8,
+    "edgeCount": 9,
+    "nodeTypes": [
+      "manual_trigger",
+      "http_request",
+      "http_request",
+      "http_request",
+      "ai_agent"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "3 request URLs"
+    ]
+  },
+  {
+    "id": "receipt-invoice-extraction",
+    "name": "Receipt / invoice extraction pipeline",
+    "description": "Email attachment or cloud-storage webhook → AI extracts line items, tax IDs, totals → write to expense system → flag if discrepancy exceeds threshold.",
+    "category": "Finance",
+    "nodeCount": 8,
+    "edgeCount": 7,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "set_variable",
+      "condition",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Custom connector"
+    ]
+  },
+  {
+    "id": "vendor-payment-approval",
+    "name": "Vendor payment approval & fraud check",
+    "description": "New vendor invoice webhook (with an \"amount\" field) → match against purchase orders → AI security check → every payment needs a human to approve it first: Finance for invoices under $1k with low risk, the CFO for everything else.",
+    "category": "Finance",
+    "nodeCount": 7,
+    "edgeCount": 7,
+    "nodeTypes": [
+      "webhook_trigger",
+      "http_request",
+      "ai_agent",
+      "condition",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Request URL",
+      "Custom connector"
+    ]
+  },
+  {
+    "id": "ai-lead-scoring-routing",
+    "name": "AI-enriched lead scoring & routing",
+    "description": "Typeform/website webhook → fetch domain data → AI researches company + scores lead fit → create CRM record → high-value leads routed to rep's Slack.",
+    "category": "Sales",
+    "nodeCount": 8,
+    "edgeCount": 7,
+    "nodeTypes": [
+      "webhook_trigger",
+      "http_request",
+      "ai_agent",
+      "human_approval",
+      "custom_connector"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Request URL",
+      "Custom connector"
+    ]
+  },
+  {
+    "id": "autonomous-inbound-sales-sdr",
+    "name": "Autonomous inbound sales SDR",
+    "description": "Inbound sales email webhook (with from, subject and body fields) → query knowledge base for technical answers → AI drafts personalized reply → human approval before sending.",
+    "category": "Sales",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "rag_query",
+      "ai_agent",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection"
+    ]
+  },
+  {
+    "id": "churn-warning-account-health",
+    "name": "Churn warning & account health monitor",
+    "description": "Daily cron → fetch product usage + recent payment failures → AI generates account risk score → create high-priority task in Jira/Asana for the Account Manager.",
+    "category": "Sales",
+    "nodeCount": 7,
+    "edgeCount": 7,
+    "nodeTypes": [
+      "manual_trigger",
+      "http_request",
+      "http_request",
+      "ai_agent",
+      "condition"
+    ],
+    "needs": [
+      "AI provider key",
+      "2 request URLs",
+      "Custom connector"
+    ]
+  },
+  {
+    "id": "multi-channel-content-atomization",
+    "name": "Multi-channel content atomization",
+    "description": "YouTube/Blog webhook (with a \"channel\" field: linkedin, twitter or email) → AI extracts key insights → writes the draft for that channel → human approval before staging in the scheduler.",
+    "category": "Marketing",
+    "nodeCount": 8,
+    "edgeCount": 9,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "router",
+      "ai_agent",
+      "ai_agent"
+    ],
+    "needs": [
+      "4 AI provider key",
+      "Custom connector"
+    ]
+  },
+  {
+    "id": "seo-competitor-intelligence",
+    "name": "SEO & competitor intelligence monitor",
+    "description": "Weekly cron → scrape target competitor landing pages → AI summarizes pricing, features and messaging → email executive intelligence report.",
+    "category": "Marketing",
+    "nodeCount": 7,
+    "edgeCount": 8,
+    "nodeTypes": [
+      "manual_trigger",
+      "http_request",
+      "http_request",
+      "http_request",
+      "ai_agent"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Email recipient",
+      "3 request URLs"
+    ]
+  },
+  {
+    "id": "smart-ticket-triage-escalation",
+    "name": "Smart ticket triage & dynamic escalation",
+    "description": "Zendesk/Intercom webhook (with a \"body\" field) → AI sentiment + classification → route to docs / standard reply / tier-3 escalation based on classification + VIP status.",
+    "category": "Support",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "router",
+      "rag_query",
+      "ai_agent"
+    ],
+    "needs": [
+      "2 AI provider key",
+      "Slack connection"
+    ]
+  },
+  {
+    "id": "knowledge-base-auto-updater",
+    "name": "Knowledge base auto-updater",
+    "description": "Resolved Slack thread or closed GitHub issue webhook → AI synthesizes the resolution into FAQ markdown → propose a Notion page update (with human approval).",
+    "category": "Support",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "custom_connector"
+    ],
+    "needs": [
+      "AI provider key",
+      "Custom connector"
+    ]
+  },
+  {
+    "id": "abandoned-cart-recovery",
+    "name": "Abandoned cart recovery",
+    "description": "Shopify/WooCommerce cart-abandoned webhook (with the customer's \"email\") → AI writes a personalized cart-recovery email referencing the items left behind → human approval → send.",
+    "category": "E-commerce",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection"
+    ]
+  },
+  {
+    "id": "order-fraud-preflight",
+    "name": "Order fraud pre-flight",
+    "description": "New order webhook → AI checks fraud signals (billing/shipping mismatch, order velocity, address risk) → low-risk auto-fulfills, high-risk routes to manual review.",
+    "category": "E-commerce",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "condition",
+      "set_variable",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection"
+    ]
+  },
+  {
+    "id": "product-review-summarization",
+    "name": "Product review summarization",
+    "description": "Daily cron → fetch new product reviews → AI summarizes sentiment + surfaces issues → post digest to Slack + email store manager.",
+    "category": "E-commerce",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "manual_trigger",
+      "http_request",
+      "ai_agent",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Gmail connection",
+      "Email recipient",
+      "Request URL"
+    ]
+  },
+  {
+    "id": "low-inventory-alert",
+    "name": "Low-inventory prediction alert",
+    "description": "Daily cron → fetch inventory levels → AI predicts which SKUs will stock out in 7 days based on velocity → critical SKUs alert the buyer via Slack.",
+    "category": "E-commerce",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "manual_trigger",
+      "http_request",
+      "ai_agent",
+      "condition",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Request URL"
+    ]
+  },
+  {
+    "id": "ai-resume-screening-ranking",
+    "name": "AI resume screening & ranking",
+    "description": "Job application webhook → AI extracts skills + ranks candidate against job description → human approval → create candidate record in ATS.",
+    "category": "HR",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "custom_connector"
+    ],
+    "needs": [
+      "AI provider key",
+      "Custom connector"
+    ]
+  },
+  {
+    "id": "interview-scheduling-automation",
+    "name": "Interview scheduling automation",
+    "description": "Candidate reply webhook (with the candidate's \"email\") → AI detects availability + matches interviewer calendar → human approval → send calendar invite + confirmation email.",
+    "category": "HR",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "http_request",
+      "ai_agent",
+      "human_approval",
+      "custom_connector"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Request URL",
+      "Custom connector"
+    ]
+  },
+  {
+    "id": "onboarding-checklist-generator",
+    "name": "Onboarding checklist generator",
+    "description": "New hire webhook → AI generates a role-specific onboarding checklist (per team, per seniority) → human approval → create tasks in Jira/Asana.",
+    "category": "HR",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "custom_connector"
+    ],
+    "needs": [
+      "AI provider key",
+      "Custom connector"
+    ]
+  },
+  {
+    "id": "employee-offboarding-workflow",
+    "name": "Employee offboarding workflow",
+    "description": "Termination webhook → AI generates an offboarding checklist (revoke access, recover assets, exit interview) → human approval → create tasks + notify IT.",
+    "category": "HR",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "custom_connector",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Custom connector"
+    ]
+  }
+]
+
+export const TEMPLATE_CATALOG: TemplateCatalogEntry[] = [
+  ...STARTER_TEMPLATES.map(t => ({
+    id: t.id, name: t.name, description: t.description, category: t.category, premium: false,
+    nodeCount: t.definition.nodes.length, edgeCount: t.definition.edges.length,
+    nodeTypes: t.definition.nodes.slice(0, 5).map(x => x.type as string),
+    needs: templateSetup(t.definition).map(describeSetupItem),
+  })),
+  ...PREMIUM_CATALOG.map(t => ({ ...t, premium: true })),
+]
+
+export function catalogCategories(): string[] {
+  return [...new Set(TEMPLATE_CATALOG.map(t => t.category))]
+}

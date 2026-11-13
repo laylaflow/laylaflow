@@ -92,7 +92,7 @@ const roleBadgeClass: Record<string, string> = {
 }
 
 export default function OrgSettingsPage() {
-  const { org, members } = useAppStore()
+  const { org, members, navigate } = useAppStore()
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState('member')
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -404,6 +404,9 @@ export default function OrgSettingsPage() {
                       </Badge>
                     ))}
                   </div>
+                  {org?.plan !== 'pro' && org?.plan !== 'enterprise' && (
+                    <Button variant="outline" size="sm" onClick={() => navigate('upgrade')}>See upgrade options</Button>
+                  )}
                 </div>
 
                 <div className="flex justify-end pt-2">
