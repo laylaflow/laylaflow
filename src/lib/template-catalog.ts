@@ -72,7 +72,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   },
   {
     "id": "cloud-budget-guardrail",
-    "name": "Cloud LLM budget guardrail",
+    "name": "Cloud LLM cost spike alert",
     "description": "Daily run → reads your LLM usage sheet (date, provider, cost) → AI compares the latest day to the recent average → a spike over 20% goes through an approval, then alerts Slack and is logged in your Cost alerts sheet. The AI does the arithmetic, so spot-check the first few runs.",
     "category": "DevOps",
     "nodeCount": 8,
@@ -155,7 +155,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   },
   {
     "id": "autonomous-inbound-sales-sdr",
-    "name": "Autonomous inbound sales SDR",
+    "name": "Inbound sales reply assistant",
     "description": "Inbound sales email webhook (with from, subject and body fields) → searches your knowledge base and reads your Sales info sheet (plans, pricing, booking link, sign-off) → AI drafts a reply using only those → you approve → sends it and logs it in your Sales replies sheet.",
     "category": "Sales",
     "nodeCount": 7,
@@ -261,7 +261,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   },
   {
     "id": "knowledge-base-auto-updater",
-    "name": "Knowledge base auto-updater",
+    "name": "Knowledge base update proposals",
     "description": "Resolved Slack thread or closed issue webhook (with \"title\" and \"resolution\") → reads your KB proposals sheet → AI writes an FAQ entry and skips it if the question is already covered → you approve → adds the entry to your KB proposals sheet for your docs owner to publish.",
     "category": "Support",
     "nodeCount": 7,

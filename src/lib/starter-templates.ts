@@ -74,8 +74,8 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   },
   {
     id: 'gmail-daily-digest',
-    name: 'Gmail digest (manual)',
-    description: 'Run manually with the emails to summarize (an "emails" field), get a 3-bullet digest, and send it to Slack (with approval).',
+    name: 'Email digest → Slack',
+    description: 'Run manually with the emails to summarize (an "emails" field), get a 3-bullet digest, and send it to Slack (with approval). It does not read your inbox.',
     category: 'Productivity',
     sampleInput: { emails: 'From Ana: invoice attached. From Dev team: build is green. From HR: holiday schedule.' },
     definition: {
@@ -114,7 +114,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   },
   {
     id: 'iterator-batch-process',
-    name: 'Iterate items → process each',
+    name: 'List → count and first item',
     description: 'Run manually with an "items" array, read it, pick out the count and first item, and aggregate the list.',
     category: 'Logic',
     sampleInput: { items: [{ name: 'A', amount: 10 }, { name: 'B', amount: 20 }] },
@@ -202,13 +202,13 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'github-pr-review-summarize',
     name: 'GitHub PR → AI summary',
-    description: 'Webhook on new PR, summarize the diff with AI, store the summary for review.',
+    description: 'Webhook on new PR, summarize the pull request details the webhook sends (title, description, branch) with AI, store the summary for review. GitHub's own PR webhook does not include the code changes, so send a "diff" field if you want them summarized.',
     category: 'DevOps',
     sampleInput: { title: 'Add retry to uploads', diff: '+ retry(upload, 3)' },
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'PR webhook', method: 'POST', path: 'pr' }),
-        n('ai', 'ai_agent', 250, 100, { label: 'Summarize diff', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Summarize the GitHub PR diff in 3 bullets, focusing on the biggest changes.', userMessage: 'Pull request:\n{{ webhook.trigger }}', maxTokens: 200, temperature: 0.2, credentialId: '' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Summarize pull request', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Summarize this GitHub pull request in 3 bullets, using only the details given (title, description, branch, and a diff if one is included). Do not guess at code changes that are not included.', userMessage: 'Pull request:\n{{ webhook.trigger }}', maxTokens: 200, temperature: 0.2, credentialId: '' }),
         n('set-var', 'set_variable', 500, 100, { label: 'Store summary', variableName: 'prSummary', value: '{{ ai.response }}' }),
       ],
       edges: [
@@ -266,8 +266,8 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   },
   {
     id: 'slack-command-ai',
-    name: 'Slack command → AI response',
-    description: 'Webhook fires on a Slack slash command, AI generates a response, store it.',
+    name: 'Slack command → AI answer',
+    description: 'Webhook fires on a Slack slash command, AI generates a response, store it. It does not post the answer back to Slack.',
     category: 'Productivity',
     sampleInput: { command: '/ask', text: 'What is our standup time?' },
     definition: {
@@ -365,7 +365,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   },
   {
     id: 'iterator-aggregate',
-    name: 'Iterate → aggregate stats',
+    name: 'Group a list by category',
     description: 'Run manually with an "items" array, group the items by their "category" field, and store the groups.',
     category: 'Logic',
     sampleInput: { items: [{ category: 'food', amount: 12 }, { category: 'food', amount: 8 }, { category: 'travel', amount: 90 }] },

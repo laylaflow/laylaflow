@@ -1019,3 +1019,17 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - A "Finish setup (N)" button stays on the canvas after a template is inserted until nothing is missing. It works on whatever is on the canvas, so it also fits a workflow the user built by hand.
 - Custom connectors and sub-workflows are still chosen inside the step.
 - `src/lib/template-setup-apply.ts` holds the logic (pure, test 144); `src/components/canvas/template-setup-dialog.tsx` the dialog. Browser-checked with mocked connections.
+
+## Template names that overstated what they do
+
+Checked against the actual steps. Ids are unchanged, only names and descriptions.
+
+- "Iterate items → process each" is now "List → count and first item" (the iterator does not run steps per item).
+- "Iterate → aggregate stats" is now "Group a list by category" (it groups, it computes no statistics).
+- "Gmail digest (manual)" is now "Email digest → Slack" (it summarizes emails you pass in, it never reads Gmail).
+- "Slack command → AI response" is now "Slack command → AI answer", and says it does not post back to Slack.
+- "GitHub PR → AI summary": the prompt and step said "diff", but GitHub's PR webhook has none. It now summarizes the PR details sent, and says to send a "diff" field to include code changes.
+- "Autonomous inbound sales SDR" is now "Inbound sales reply assistant" (every reply needs approval, so it is not autonomous).
+- "Cloud LLM budget guardrail" is now "Cloud LLM cost spike alert" (it alerts, it does not stop spend).
+- "Knowledge base auto-updater" is now "Knowledge base update proposals" (it proposes entries, it does not update the knowledge base).
+- Left as is, needs a decision: "Knowledge base lookup" and "Knowledge base Q&A" have identical steps apart from labels.
