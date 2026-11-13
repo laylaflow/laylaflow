@@ -202,7 +202,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'github-pr-review-summarize',
     name: 'GitHub PR → AI summary',
-    description: 'Webhook on new PR, summarize the pull request details the webhook sends (title, description, branch) with AI, store the summary for review. GitHub's own PR webhook does not include the code changes, so send a "diff" field if you want them summarized.',
+    description: 'Webhook on new PR, summarize the pull request details the webhook sends (title, description, branch) with AI, store the summary for review. GitHub\'s own PR webhook does not include the code changes, so send a "diff" field if you want them summarized.',
     category: 'DevOps',
     sampleInput: { title: 'Add retry to uploads', diff: '+ retry(upload, 3)' },
     definition: {
