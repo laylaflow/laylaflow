@@ -1033,3 +1033,8 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 - "Cloud LLM budget guardrail" is now "Cloud LLM cost spike alert" (it alerts, it does not stop spend).
 - "Knowledge base auto-updater" is now "Knowledge base update proposals" (it proposes entries, it does not update the knowledge base).
 - Left as is, needs a decision: "Knowledge base lookup" and "Knowledge base Q&A" have identical steps apart from labels.
+
+## Duplicate template removed
+
+- "Knowledge base Q&A" (`rag-doc-q-and-a`) was identical to "Knowledge base lookup" (`rag-knowledge-lookup`) apart from step labels, so it was removed on the product owner's decision. "Knowledge base lookup" stays. Workflows already created from the removed template are unaffected, because inserting a template copies its steps.
+- Built-in templates are now 39: 19 starter and 20 premium.

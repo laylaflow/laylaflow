@@ -284,25 +284,6 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     },
   },
   {
-    id: 'rag-doc-q-and-a',
-    name: 'Knowledge base Q&A',
-    description: 'Run manually with a question (a "question" field), query the knowledge base, and keep the answer. Sources stay on the query step.',
-    category: 'AI',
-    sampleInput: { question: 'How do I reset my password?' },
-    definition: {
-      nodes: [
-        n('manual', 'manual_trigger', 0, 100, { label: 'Ask a question' }),
-        n('rag', 'rag_query', 250, 100, { label: 'Query KB', query: '{{ manual.trigger.question }}', topK: 5, minScore: 0.5, model: 'gpt-4o-mini' }),
-        n('set-var', 'set_variable', 500, 100, { label: 'Store answer', variableName: 'answer', value: '{{ rag.answer }}' }),
-      ],
-      edges: [
-        e('e1', 'manual', 'rag'),
-        e('e2', 'rag', 'set-var'),
-      ],
-      variables: [],
-    },
-  },
-  {
     id: 'conditional-delay-then-notify',
     name: 'Condition → delay → notify',
     description: 'Run manually with "notify" and "message" fields. If notify is true, wait 60s, then send the message to Slack (with approval).',
