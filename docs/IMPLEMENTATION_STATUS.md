@@ -976,3 +976,12 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Test 139 now runs spreadsheet steps with stubs and requires an approval before every spreadsheet append. `bun run scripts/generate-template-catalog.ts` regenerates the browser catalog after any premium template change.
 - Tab names and column headers in each template are suggestions. The user renames the range to match their own sheet.
 - Not verified against live Google Sheets or live AI replies. 16 premium templates still to do.
+
+## Premium templates: production-ready rework, group 2 (finance and security)
+
+- Receipt/invoice extraction, Vendor payment approval, Cloud LLM budget guardrail and Security pre-flight now use the same pattern as group 1: read the user's sheet, editable AI instructions with strict JSON, a mapper that turns the JSON into fields, approval, then a sheet row.
+- Receipt extraction: AI extracts vendor, invoice number, tax ID and totals. When subtotal plus tax matches the total, one approval then a row in "Expenses". Otherwise one approval, then a Slack alert and a row in "Needs review". Removed the blank QuickBooks/Xero connector and the unused "store" step.
+- Vendor payment: reads "Purchase orders" and "Payment queue" (to catch duplicates), AI risk check, Finance approval for under $1k and low risk, CFO approval otherwise, then a row in "Payment queue". **The workflow no longer pays anything itself.** The blank "Issue payment" connector is replaced by queueing the approved invoice for the finance team, because a payment needs the user's own banking or accounting login, which a workflow cannot hold safely. Every path to the queue still goes through a human approval.
+- Cloud budget guardrail: reads a "LLM usage" tab (date, provider, cost) instead of three blank usage URLs, then a mapper, a >20% check, approval, Slack and a row in "Cost alerts". The AI does the arithmetic (treats the latest date as today), so spot-check the first runs.
+- Security pre-flight: fetches the changed files from the GitHub API (URL filled from the webhook's `repository` and `pull_request`), AI review, approval, Slack and a row in "Security reviews". It works on public repositories as shipped. The HTTP step refuses stored Authorization headers by design, so private repositories and posting the review as a PR comment need a GitHub custom connector. That part is not built.
+- Not verified against live Google Sheets, GitHub or AI replies. 12 premium templates still to do.

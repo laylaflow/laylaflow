@@ -52,80 +52,84 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "security-preflight-monitor",
     "name": "Security pre-flight on PR",
-    "description": "GitHub PR opened webhook → scan code via security API → AI analyze findings → post PR comment with remediation steps.",
+    "description": "GitHub PR webhook (with \"repository\" and \"pull_request\" fields) → fetches the changed files from the GitHub API → AI security review → you approve → posts it to Slack and logs it in your Security reviews sheet. Works on public repositories as shipped. Private repositories and posting the review as a PR comment need a GitHub connector with your own login.",
     "category": "Security",
-    "nodeCount": 5,
-    "edgeCount": 4,
+    "nodeCount": 6,
+    "edgeCount": 5,
     "nodeTypes": [
       "webhook_trigger",
       "http_request",
       "ai_agent",
       "human_approval",
-      "http_request"
+      "slack_message"
     ],
     "needs": [
       "AI provider key",
-      "2 request URLs"
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
     ]
   },
   {
     "id": "cloud-budget-guardrail",
     "name": "Cloud LLM budget guardrail",
-    "description": "Daily cron → query LLM token logs across providers → AI calculate team cost → spike >20% triggers Slack alert to engineering lead.",
+    "description": "Daily run → reads your LLM usage sheet (date, provider, cost) → AI compares the latest day to the recent average → a spike over 20% goes through an approval, then alerts Slack and is logged in your Cost alerts sheet. The AI does the arithmetic, so spot-check the first few runs.",
     "category": "DevOps",
     "nodeCount": 8,
-    "edgeCount": 9,
+    "edgeCount": 7,
     "nodeTypes": [
       "manual_trigger",
-      "http_request",
-      "http_request",
-      "http_request",
-      "ai_agent"
+      "spreadsheet",
+      "ai_agent",
+      "mapper",
+      "condition"
     ],
     "needs": [
       "AI provider key",
       "Slack connection",
-      "3 request URLs"
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
     ]
   },
   {
     "id": "receipt-invoice-extraction",
     "name": "Receipt / invoice extraction pipeline",
-    "description": "Email attachment or cloud-storage webhook → AI extracts line items, tax IDs, totals → write to expense system → flag if discrepancy exceeds threshold.",
+    "description": "Webhook with the invoice or receipt text → AI extracts vendor, invoice number, tax ID and totals → checks that subtotal plus tax equals the total → you approve → adds the row to your Expenses sheet, or flags the mismatch in Slack and your Needs review sheet.",
     "category": "Finance",
-    "nodeCount": 8,
-    "edgeCount": 7,
+    "nodeCount": 9,
+    "edgeCount": 8,
     "nodeTypes": [
       "webhook_trigger",
       "ai_agent",
-      "set_variable",
+      "mapper",
       "condition",
       "human_approval"
     ],
     "needs": [
       "AI provider key",
       "Slack connection",
-      "Custom connector"
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
     ]
   },
   {
     "id": "vendor-payment-approval",
     "name": "Vendor payment approval & fraud check",
-    "description": "New vendor invoice webhook (with an \"amount\" field) → match against purchase orders → AI security check → every payment needs a human to approve it first: Finance for invoices under $1k with low risk, the CFO for everything else.",
+    "description": "New vendor invoice webhook (with an \"amount\" field) → checks it against your purchase orders and payment queue sheets → AI fraud check → a human always approves first: Finance for invoices under $1k with low risk, the CFO for everything else → adds the approved invoice to your Payment queue sheet for payment. Nothing is paid by the workflow itself.",
     "category": "Finance",
-    "nodeCount": 7,
-    "edgeCount": 7,
+    "nodeCount": 9,
+    "edgeCount": 9,
     "nodeTypes": [
       "webhook_trigger",
-      "http_request",
+      "spreadsheet",
+      "spreadsheet",
       "ai_agent",
-      "condition",
-      "human_approval"
+      "mapper"
     ],
     "needs": [
       "AI provider key",
-      "Request URL",
-      "Custom connector"
+      "Google Sheets connection (3 steps)",
+      "Spreadsheet and range (3 steps)"
     ]
   },
   {
