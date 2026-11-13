@@ -5,7 +5,7 @@
  * definitions. The server sends those after a plan check.
  *
  * PREMIUM_CATALOG is generated from premium-templates.ts. Test 143 fails if
- * it drifts; regenerate by copying the values it prints.
+ * it drifts; regenerate with: bun run scripts/generate-template-catalog.ts
  */
 
 import { STARTER_TEMPLATES } from '@/lib/starter-templates'
@@ -31,21 +31,22 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "incident-triage-root-cause",
     "name": "Incident triage → AI root-cause analysis",
-    "description": "Sentry/PagerDuty error webhook → fetch logs + recent commits → AI proposes root cause → post summary to incident channel.",
+    "description": "Error webhook (Sentry, PagerDuty or your own) → reads your runbook sheet → AI proposes a root cause and fix → you approve → posts to Slack and logs the incident in your sheet.",
     "category": "DevOps",
     "nodeCount": 6,
-    "edgeCount": 6,
+    "edgeCount": 5,
     "nodeTypes": [
       "webhook_trigger",
-      "http_request",
-      "http_request",
+      "spreadsheet",
       "ai_agent",
-      "human_approval"
+      "human_approval",
+      "slack_message"
     ],
     "needs": [
       "AI provider key",
       "Slack connection",
-      "2 request URLs"
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
     ]
   },
   {
@@ -130,22 +131,22 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "ai-lead-scoring-routing",
     "name": "AI-enriched lead scoring & routing",
-    "description": "Typeform/website webhook → fetch domain data → AI researches company + scores lead fit → create CRM record → high-value leads routed to rep's Slack.",
+    "description": "Form or website webhook → reads your scoring rules from a sheet → AI scores the lead → you approve → logs it in your leads sheet and alerts a rep in Slack when it is hot.",
     "category": "Sales",
-    "nodeCount": 8,
-    "edgeCount": 7,
+    "nodeCount": 10,
+    "edgeCount": 9,
     "nodeTypes": [
       "webhook_trigger",
-      "http_request",
+      "spreadsheet",
       "ai_agent",
-      "human_approval",
-      "custom_connector"
+      "mapper",
+      "condition"
     ],
     "needs": [
       "AI provider key",
       "Slack connection",
-      "Request URL",
-      "Custom connector"
+      "Google Sheets connection (3 steps)",
+      "Spreadsheet and range (3 steps)"
     ]
   },
   {
@@ -190,20 +191,21 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "multi-channel-content-atomization",
     "name": "Multi-channel content atomization",
-    "description": "YouTube/Blog webhook (with a \"channel\" field: linkedin, twitter or email) → AI extracts key insights → writes the draft for that channel → human approval before staging in the scheduler.",
+    "description": "Webhook with the content (title, transcript, and a \"channel\" of linkedin, twitter or email) → AI extracts the key insights → writes the draft for that channel → you approve → adds it to your content queue sheet.",
     "category": "Marketing",
-    "nodeCount": 8,
-    "edgeCount": 9,
+    "nodeCount": 12,
+    "edgeCount": 11,
     "nodeTypes": [
       "webhook_trigger",
       "ai_agent",
       "router",
       "ai_agent",
-      "ai_agent"
+      "human_approval"
     ],
     "needs": [
-      "4 AI provider key",
-      "Custom connector"
+      "AI provider key (4 steps)",
+      "Google Sheets connection (3 steps)",
+      "Spreadsheet and range (3 steps)"
     ]
   },
   {
@@ -242,7 +244,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "ai_agent"
     ],
     "needs": [
-      "2 AI provider key",
+      "AI provider key (2 steps)",
       "Slack connection"
     ]
   },
@@ -304,13 +306,13 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "product-review-summarization",
     "name": "Product review summarization",
-    "description": "Daily cron → fetch new product reviews → AI summarizes sentiment + surfaces issues → post digest to Slack + email store manager.",
+    "description": "Reads the reviews in your sheet (put the reviews to summarize on one tab) → AI summarizes sentiment and top issues → you approve → posts the digest to Slack and emails the store manager. Run it daily from the workflow schedule.",
     "category": "E-commerce",
     "nodeCount": 6,
     "edgeCount": 5,
     "nodeTypes": [
       "manual_trigger",
-      "http_request",
+      "spreadsheet",
       "ai_agent",
       "human_approval",
       "slack_message"
@@ -320,7 +322,8 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Slack connection",
       "Gmail connection",
       "Email recipient",
-      "Request URL"
+      "Google Sheets connection",
+      "Spreadsheet and range"
     ]
   },
   {

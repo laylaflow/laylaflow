@@ -39,6 +39,16 @@ export function e(id: string, source: string, target: string, sourceHandle?: str
   return { id, source, target, ...(sourceHandle ? { sourceHandle } : {}) }
 }
 
+/** A Spreadsheet step that reads rows. The user connects Google Sheets and pastes their sheet link. */
+export function sheetRead(id: string, x: number, y: number, label: string, range: string, maxRows = 500): WorkflowNode {
+  return n(id, 'spreadsheet', x, y, { label, operation: 'read_rows', credentialId: '', spreadsheet: '', range, headerRow: true, maxRows })
+}
+
+/** A Spreadsheet step that adds one row. `values` are the cells, left to right. */
+export function sheetAppend(id: string, x: number, y: number, label: string, range: string, values: string[]): WorkflowNode {
+  return n(id, 'spreadsheet', x, y, { label, operation: 'append_row', credentialId: '', spreadsheet: '', range, values })
+}
+
 /**
  * Expression helpers. Templates must not hardcode a branch, so routers and
  * conditions read what an earlier step produced. Expressions are evaluated by

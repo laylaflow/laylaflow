@@ -947,7 +947,7 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 
 - New workflow step "Spreadsheet" (`spreadsheet`). Operations: **Read rows** and **Append row(s)**. Provider: Google Sheets only. Decision by the product owner.
 - It runs through the existing integration layer (`executeIntegrationOperation`), so the credential scope check, validity check and OAuth refresh apply. The credential must be a `google_sheets` connection in the same org and project.
-- Settings: connection, spreadsheet id or full Google Sheets link, range (for example `Leads!A1:C100`), and for read: header row (on by default) and max rows (default 500, cap 5000). Append takes a row or a list of rows (arrays or JSON text), max 1000 rows of 200 cells.
+- Settings: connection, spreadsheet id or full Google Sheets link, range (for example `Leads!A1:C100`), and for read: header row (on by default) and max rows (default 1000, cap 5000). Append takes a row or a list of rows (arrays or JSON text), max 1000 rows of 200 cells.
 - Read output: `rows`, `headers`, `records` (one object per row keyed by the header), `count`, `truncated`, `range`. Later steps use `{{ sheet.records }}` or `$["sheet"].records`.
 - Safety: appended text that starts with `=`, `+`, `-`, `@` or a tab/CR (and is not a plain number) is stored as text with a leading apostrophe, so webhook or AI text cannot plant a formula. Spreadsheet ids that could change the API host or path are rejected before any call.
 - Retry: a finished read can be replayed, a finished append cannot (it would add duplicate rows). The doctor warns when an append has no human approval ahead of it.
@@ -963,3 +963,16 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - New in-app Upgrade page (`upgrade` view): current plan, Free versus Pro and Enterprise, and the 16 templates an upgrade unlocks. Also reachable from Organization settings. The button goes to `NEXT_PUBLIC_UPGRADE_URL` if set. Until billing exists it says upgrades are set up by the team.
 - Test 143: plan rules, server never returns steps for a locked template, catalog matches the definitions, and a guard that fails if any component imports the premium module.
 - Not done yet: there is still no billing flow, so an organization's plan has to be set by hand in Supabase. The premium templates are not yet reworked to be production ready (next).
+
+## Premium templates: production-ready rework, group 1 (the 4 free-to-try)
+
+- Lead scoring, Product review summarization, Multi-channel content atomization and Incident triage were reworked so a user edits the instructions and points them at their own spreadsheet, with no blank connector or guessed URL left in the way.
+- Pattern: **Read** the user's own data from a Google Sheet (scoring rules, reviews, runbook), a clearly marked "EDIT THESE INSTRUCTIONS" system prompt, strict JSON output where a later step reads it (a mapper turns the AI JSON into real columns, a non-JSON reply fails the run), a human approval, then **Append** the result to the user's sheet.
+- Lead scoring: reads "Scoring rules", AI scores 0 to 100, hot leads (70 or more) go through one approval, are logged in "Leads" and alerted to Slack, other leads go through one approval and are logged. Removed the blank "fetch domain data" and "CRM connector" steps.
+- Review summarization: reads the "Reviews" tab (put the reviews to summarize there), summary to Slack and email after approval.
+- Content atomization: drafts per channel, one approval per channel, row added to "Content queue". The old "transcribe the video" prompt was removed because the AI only receives text.
+- Incident triage: reads "Runbook", AI proposes root cause or quotes the runbook fix, approval, then Slack and a row in "Incident log". Removed the two blank log and commit URL steps.
+- Needs line now says "Google Sheets connection (2 steps)" style for repeated items.
+- Test 139 now runs spreadsheet steps with stubs and requires an approval before every spreadsheet append. `bun run scripts/generate-template-catalog.ts` regenerates the browser catalog after any premium template change.
+- Tab names and column headers in each template are suggestions. The user renames the range to match their own sheet.
+- Not verified against live Google Sheets or live AI replies. 16 premium templates still to do.

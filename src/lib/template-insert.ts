@@ -34,11 +34,13 @@ export function templateSetup(definition: Pick<WorkflowDefinition, 'nodes'>): Te
   return items
 }
 
-/** "Slack connection", "2 request URLs". */
+/** "Slack connection", "2 request URLs", "Google Sheets connection (3 steps)". */
 export function describeSetupItem(item: TemplateSetupItem): string {
-  if (item.nodeIds.length === 1) return item.label
-  const plural = item.kind === 'url' ? 'request URLs' : item.kind === 'connector' ? 'custom connectors' : item.label
-  return `${item.nodeIds.length} ${plural}`
+  const count = item.nodeIds.length
+  if (count === 1) return item.label
+  if (item.kind === 'url') return `${count} request URLs`
+  if (item.kind === 'connector') return `${count} custom connectors`
+  return `${item.label} (${count} steps)`
 }
 
 export interface CanvasContents { steps: number; notes: number }

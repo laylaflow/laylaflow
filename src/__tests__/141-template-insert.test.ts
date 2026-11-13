@@ -21,7 +21,7 @@ describe('what a template still needs', () => {
     expect(templateSetup(template('webhook-to-slack').definition).map(describeSetupItem)).toEqual(['Slack connection'])
     expect(templateSetup(template('rag-knowledge-lookup').definition)).toEqual([])
     const incident = templateSetup(template('incident-triage-root-cause').definition).map(describeSetupItem)
-    expect(incident).toEqual(['AI provider key', 'Slack connection', '2 request URLs'])
+    expect(incident).toEqual(['AI provider key', 'Slack connection', 'Google Sheets connection (2 steps)', 'Spreadsheet and range (2 steps)'])
   })
 
   test('a recipient already taken from the payload is not asked for', () => {
@@ -49,6 +49,8 @@ describe('what a template still needs', () => {
           if (item.kind === 'recipient') node.data.to = 'someone@example.com'
           if (item.kind === 'connector') { node.data.connectorId = 'c1'; node.data.operation = 'op' }
           if (item.kind === 'sub_workflow') node.data.workflowId = 'w1'
+          if (item.kind === 'sheets') node.data.credentialId = 'c1'
+          if (item.kind === 'spreadsheet') node.data.spreadsheet = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abc'
         }
       }
       const result = validateWorkflowDAG(def)

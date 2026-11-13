@@ -22,7 +22,7 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'cloud-budget-guardrail': [{ ai: { ai: '{"today_usd": 130, "average_usd": 100, "percent_change": 30}' } }, { ai: { ai: '```json\n{"today_usd": 101, "average_usd": 100, "percent_change": 1}\n```' } }],
   'receipt-invoice-extraction': [{ ai: { ai: '{"subtotal": 100, "tax": 10, "total": 110}' } }, { ai: { ai: '{"subtotal": 100, "tax": 10, "total": 150}' } }],
   'vendor-payment-approval': [{ input: { amount: 450 }, ai: { ai: '{"risk": "low", "reasons": []}' } }, { input: { amount: 5000 }, ai: { ai: '{"risk": "low", "reasons": []}' } }, { input: { amount: 450 }, ai: { ai: '{"risk": "high", "reasons": ["domain mismatch"]}' } }],
-  'ai-lead-scoring-routing': [{ ai: { ai: '{"score": 85, "summary": "Strong fit"}' } }, { ai: { ai: '{"score": 40, "summary": "Weak fit"}' } }],
+  'ai-lead-scoring-routing': [{ ai: { ai: '{"score": 85, "tier": "hot", "summary": "Strong fit", "next_step": "Call today"}' } }, { ai: { ai: '```json\n{"score": 40, "tier": "cold", "summary": "Weak fit", "next_step": "Nurture"}\n```' } }],
   'churn-warning-account-health': [{ ai: { ai: '{"risk": "high", "summary": "Usage fell 60%"}' } }, { ai: { ai: '{"risk": "low", "summary": "Healthy"}' } }],
   'multi-channel-content-atomization': [{ input: { channel: 'linkedin' } }, { input: { channel: 'twitter' } }, { input: { channel: 'email' } }],
   'order-fraud-preflight': [{ ai: { ai: '{"risk": "low", "reasons": []}' } }, { ai: { ai: '{"risk": "high", "reasons": ["address mismatch"]}' } }],
@@ -92,6 +92,9 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
       if (node.type === 'condition') taken.set(id, String(output.branch))
     } else if (node.type === 'ai_agent') output = { response: replies[id] ?? 'Sample reply' }
     else if (node.type === 'http_request') output = { status: 200, data: { sample: true } }
+    else if (node.type === 'spreadsheet') output = data.operation === 'read_rows'
+      ? { rows: [['key', 'value'], ['a', '1']], headers: ['key', 'value'], records: [{ key: 'a', value: '1' }], count: 1, truncated: false, range: String(data.range) }
+      : { updatedRange: String(data.range), updatedRows: 1 }
     else if (node.type === 'rag_query') output = { answer: 'Sample answer', sources: [] }
     else if (node.type === 'sub_workflow') output = { childExecutionId: 'c1', status: 'completed', context: { done: true } }
     else output = { ok: true }
@@ -127,7 +130,7 @@ describe('built-in templates are wired', () => {
         for (const id of run.visited) {
           const node = t.definition.nodes.find(n => n.id === id)!
           const data = run.resolved[id]
-          const text = node.type === 'ai_agent' ? data.userMessage : node.type === 'slack_message' ? data.text : node.type === 'set_variable' ? data.value : node.type === 'rag_query' ? data.query : node.type === 'gmail_send' ? data.body : 'x'
+          const text = node.type === 'ai_agent' ? data.userMessage : node.type === 'slack_message' ? data.text : node.type === 'set_variable' ? data.value : node.type === 'rag_query' ? data.query : node.type === 'gmail_send' ? data.body : node.type === 'spreadsheet' && data.operation === 'append_row' ? (data.values as unknown[]).every(v => v !== undefined && v !== null) : 'x'
           expect(text !== '' && text !== undefined && text !== null, `${id} resolved to nothing`).toBe(true)
         }
       }
@@ -156,7 +159,8 @@ describe('built-in templates are wired', () => {
         if (incoming.length === 0) return true
         return incoming.some(e => !seen.has(e.source) && (seen.add(e.source), unguarded(e.source, seen)))
       }
-      for (const node of nodes.filter(n => ['custom_connector', 'gmail_send', 'slack_message'].includes(n.type))) {
+      const writes = (n: { type: string; data: Record<string, unknown> }) => ['custom_connector', 'gmail_send', 'slack_message'].includes(n.type) || (n.type === 'spreadsheet' && n.data.operation === 'append_row')
+      for (const node of nodes.filter(writes)) {
         expect(unguarded(node.id), `${t.id}/${node.id} can run without approval`).toBe(false)
       }
     }
