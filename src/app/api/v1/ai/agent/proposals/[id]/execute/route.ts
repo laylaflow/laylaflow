@@ -5,6 +5,8 @@ import { sanitizeErrorMessage } from '@/lib/redaction'
 import { assertAgentToolArguments, SAFE_AGENT_PROPOSAL_OPERATIONS } from '@/services/agent-tool-broker'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
 import { executeIntegrationOperation } from '@/services/integration-manager'
+import { AgentResourceDeniedError, assertResourceAllowed } from '@/services/agent-resource-scope'
+import { loadAgentToolPolicy } from '@/services/agent-tool-policy'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -18,6 +20,26 @@ export const { POST } = createHandlers({
     if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('A payload hash is required')
     const payloadSha256 = (body as Record<string, unknown>).payloadSha256
     if (typeof payloadSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(payloadSha256)) return badRequest('A valid proposal payload hash is required')
+
+    // Organization resource limits, checked with the CURRENT policy before anything is claimed, so a limit set
+    // after approval still applies and a refusal leaves the proposal untouched (it can run if the limit is lifted).
+    {
+      let policy
+      try { policy = await loadAgentToolPolicy(ctx.orgId) }
+      catch { return serviceUnavailable('Action execution is temporarily unavailable') }
+      const { data: stored, error: storedError } = await supabaseAdmin.from('agent_action_proposals')
+        .select('integration_id,operation,action_payload').eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
+      if (storedError) return serviceUnavailable('Action execution is temporarily unavailable')
+      if (!stored) return notFound('Proposal not found')
+      const storedArgs = (stored.action_payload as { arguments?: unknown } | null)?.arguments
+      try {
+        assertResourceAllowed(policy.allowedResources, String(stored.integration_id || ''), String(stored.operation || ''),
+          storedArgs && typeof storedArgs === 'object' && !Array.isArray(storedArgs) ? storedArgs as Record<string, unknown> : {})
+      } catch (error) {
+        if (error instanceof AgentResourceDeniedError) return forbidden(`${error.message} The action was not executed.`)
+        throw error
+      }
+    }
 
     // Claim and verify the exact immutable proposal atomically. A second request
     // can never invoke the provider after the first request has claimed it.

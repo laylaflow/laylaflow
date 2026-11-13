@@ -19,7 +19,7 @@ export const { GET, PUT } = createHandlers({
     const denied = requireOrgRole(ctx, ['owner', 'admin'])
     if (denied) return denied
     let body: unknown
-    try { body = await readBoundedRequestJson(req, 4 * 1024) }
+    try { body = await readBoundedRequestJson(req, 32 * 1024) }
     catch { return badRequest('Invalid or oversized JSON body') }
     const parsed = validateInput(AgentToolPolicyInputSchema, body)
     if ('error' in parsed) return badRequest(parsed.error)

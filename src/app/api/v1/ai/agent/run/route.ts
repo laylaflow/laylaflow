@@ -143,7 +143,7 @@ const handlers = createHandlers({
         return badRequest('projectId and 1–10 credentialIds are required to enable agent tools')
       }
       try {
-        const toolParams = { orgId: ctx.orgId, userId: ctx.userId, projectId, credentialIds: credentialIds as string[], runId, allowedIntegrations: toolPolicy.allowedIntegrations }
+        const toolParams = { orgId: ctx.orgId, userId: ctx.userId, projectId, credentialIds: credentialIds as string[], runId, allowedIntegrations: toolPolicy.allowedIntegrations, allowedResources: toolPolicy.allowedResources }
         const readTools = await buildReadOnlyAgentTools({ ...toolParams, signal: req.signal })
         const proposalTools = toolPolicy.proposalsEnabled ? await buildAgentActionProposalTools(toolParams) : []
         brokerReadTools = readTools

@@ -5,6 +5,7 @@ import { ShieldHalf, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { api, ApiClientError } from '@/lib/api-client'
+import { SCOPABLE_INTEGRATIONS } from '@/services/agent-resource-scope'
 import { DEFAULT_TOOL_POLICY, KNOWN_AGENT_INTEGRATIONS, describePolicy, formFromPolicy, isDefaultPolicy, payloadFromForm, type ToolPolicyForm, type ToolPolicyShape } from '@/lib/agent-tool-policy-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,6 +16,13 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 const errorText = (error: unknown, fallback: string) => (error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : fallback)
+
+const RESOURCE_HINT: Record<string, string> = {
+  github: 'owner/repo, for example acme/website',
+  google_sheets: 'spreadsheet ids',
+  notion: 'database ids (and parent page ids for new pages)',
+  airtable: 'a base id, or base_id/table',
+}
 
 export default function AgentToolPolicyPage() {
   const user = useAppStore(s => s.user)
@@ -67,7 +75,7 @@ export default function AgentToolPolicyPage() {
       <p className="text-sm text-muted-foreground">Current: {describePolicy(policy)}</p>
       <Alert>
         <AlertTitle>What this controls</AlertTitle>
-        <AlertDescription>Limits what an AI agent run may use. It is checked on the server when a run starts, so it applies to every client. A run that asks for something the policy does not allow is refused with a clear error, not silently reduced. If the policy cannot be read, runs that use tools are refused. Changes apply to runs that start after you save; a run already in progress is not affected. It limits tools (project integrations, MCP and action proposals); it does not limit plain model calls, and it cannot restrict to a single project or table.</AlertDescription>
+        <AlertDescription>Limits what an AI agent run may use. It is checked on the server when a run starts, so it applies to every client. A run that asks for something the policy does not allow is refused with a clear error, not silently reduced. If the policy cannot be read, runs that use tools are refused. Changes apply to runs that start after you save; a run already in progress is not affected. It limits tools (project integrations, MCP and action proposals); it does not limit plain model calls. It can limit an integration to specific repositories, spreadsheets, databases or bases (below), but not to a single project.</AlertDescription>
       </Alert>
       {!isAdmin && <p className="text-xs text-muted-foreground">Only owners and admins can change the policy.</p>}
 
@@ -97,6 +105,23 @@ export default function AgentToolPolicyPage() {
               </div>
             </>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Limit to specific resources</CardTitle>
+          <CardDescription>Optional. List the only repositories, spreadsheets, databases or bases an agent may touch. Leave a box empty for no limit on that integration. Applies to reads, proposals and the moment an approved action is executed. Stripe and Gmail cannot be limited this way.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3" data-testid="resource-limits">
+          {SCOPABLE_INTEGRATIONS.map(id => (
+            <div key={id}>
+              <Label htmlFor={`tp-res-${id}`}><span className="font-mono text-xs">{id}</span> — {RESOURCE_HINT[id] ?? 'one resource per line'}</Label>
+              <Textarea id={`tp-res-${id}`} rows={3} value={form.resources[id] ?? ''} disabled={locked} placeholder="No limit" onChange={event => setForm(current => ({ ...current, resources: { ...current.resources, [id]: event.target.value } }))} />
+            </div>
+          ))}
+          {Object.keys(form.preservedResources).length > 0 && <p className="text-xs text-muted-foreground">Limits set elsewhere for {Object.keys(form.preservedResources).join(', ')} are kept as they are.</p>}
+          <p className="text-xs text-muted-foreground">An agent that names a resource not on the list is refused, and a call that names no valid resource is refused too. Names are matched ignoring upper/lower case for GitHub, and ignoring hyphens for Notion ids.</p>
         </CardContent>
       </Card>
 

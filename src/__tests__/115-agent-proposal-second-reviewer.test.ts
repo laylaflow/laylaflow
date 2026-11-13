@@ -31,7 +31,7 @@ beforeAll(async () => {
 afterAll(() => { auth.stop(); (supabaseAdmin as any).from = original.from; (supabaseAdmin as any).rpc = original.rpc })
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { profiles: [], organization_members: [], audit_logs: [], api_tokens: [] })
+  Object.assign(tables, { profiles: [], organization_members: [], audit_logs: [], api_tokens: [], ai_agent_settings: [], agent_action_proposals: [{ id: ID, org_id: 'org-a', integration_id: 'github', operation: 'create_issue', action_payload: { arguments: { owner: 'acme', repo: 'site', title: 't' } } }] })
   rpcCalls = []; rpcResult = {}; claimResult = {}
 })
 let counter = 0

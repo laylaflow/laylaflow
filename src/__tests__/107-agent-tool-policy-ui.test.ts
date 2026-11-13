@@ -6,7 +6,7 @@ import { AgentToolPolicyInputSchema } from '@/services/agent-tool-policy'
 import { SAFE_AGENT_PROPOSAL_OPERATIONS, SAFE_AGENT_READ_OPERATIONS } from '@/services/agent-tool-broker'
 
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), 'utf8')
-const form = (over: Partial<ToolPolicyForm> = {}): ToolPolicyForm => ({ restrict: false, integrations: [], extra: '', mcpEnabled: true, proposalsEnabled: true, maxToolCalls: '', maxIterations: '', ...over })
+const form = (over: Partial<ToolPolicyForm> = {}): ToolPolicyForm => ({ restrict: false, integrations: [], extra: '', mcpEnabled: true, proposalsEnabled: true, maxToolCalls: '', maxIterations: '', resources: {}, preservedResources: {}, ...over })
 const payload = (f: ToolPolicyForm) => { const r = payloadFromForm(f); if ('error' in r) throw new Error(r.error); return r.payload }
 
 describe('agent tool policy form helpers', () => {

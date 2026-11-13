@@ -8,6 +8,7 @@ import { listOperations } from './connectors/registry'
 import { executeIntegrationOperation } from './integration-manager'
 import type { ToolDef } from './ai-orchestrator'
 import { finishAgentToolAction, startAgentToolAction } from './agent-run-audit'
+import { assertResourceAllowed, type AllowedResources } from './agent-resource-scope'
 
 const MAX_SELECTED_CREDENTIALS = 10
 const MAX_TOOL_OUTPUT_BYTES = 32 * 1024
@@ -119,8 +120,10 @@ export async function buildReadOnlyAgentTools(params: {
   signal?: AbortSignal
   /** Organization policy: when an array, credentials of any other integration are refused. null/undefined = any. */
   allowedIntegrations?: string[] | null
+  /** Organization policy: per-integration list of the only resources the tools may touch. null/undefined = no limits. */
+  allowedResources?: AllowedResources
 }): Promise<ToolDef[]> {
-  const { orgId, userId, projectId, credentialIds, runId, signal } = params
+  const { orgId, userId, projectId, credentialIds, runId, signal, allowedResources } = params
   const uniqueCredentialIds = [...new Set(credentialIds)]
   if (!projectId || uniqueCredentialIds.length === 0 || uniqueCredentialIds.length > MAX_SELECTED_CREDENTIALS || uniqueCredentialIds.some((id) => typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(id))) {
     throw new AgentToolBrokerError('Select between 1 and 10 valid project credentials to enable agent tools.', 'INVALID_SCOPE')
@@ -167,6 +170,8 @@ export async function buildReadOnlyAgentTools(params: {
         execute: async (args) => {
           if (signal?.aborted) throw new Error('Agent request was cancelled')
           assertAgentToolArguments(operation, args)
+          // Organization resource limits, before the provider or the audit row is touched.
+          assertResourceAllowed(allowedResources, integrationId, operation.key, args)
 
           // Re-check the tenant/project/provider boundary immediately before the
           // operation. The model never supplies a credential ID or integration.
@@ -228,8 +233,9 @@ export async function buildAgentActionProposalTools(params: {
   credentialIds: string[]
   runId: string
   allowedIntegrations?: string[] | null
+  allowedResources?: AllowedResources
 }): Promise<ToolDef[]> {
-  const { orgId, userId, projectId, runId } = params
+  const { orgId, userId, projectId, runId, allowedResources } = params
   const credentialIds = [...new Set(params.credentialIds)]
   if (!projectId || credentialIds.length < 1 || credentialIds.length > MAX_SELECTED_CREDENTIALS) {
     throw new AgentToolBrokerError('Select between 1 and 10 project credentials to enable action proposals.', 'INVALID_SCOPE')
@@ -286,6 +292,8 @@ export async function buildAgentActionProposalTools(params: {
         if (!args.arguments || typeof args.arguments !== 'object' || Array.isArray(args.arguments)) throw new Error('Proposal arguments must be an object')
         const actionArguments = args.arguments as Record<string, unknown>
         assertAgentToolArguments(operation, actionArguments)
+        // A proposal for a resource the organization does not allow is never created, so no one is asked to approve it.
+        assertResourceAllowed(allowedResources, integrationId, operation.key, actionArguments)
         const { data: currentCredential, error: credentialError } = await safeSingle(
           supabaseAdmin.from(TABLES.credentials).select('id, project_id, integration_id, is_valid')
             .eq('id', credentialId).eq('project_id', projectId).eq('integration_id', integrationId).eq('is_valid', true),

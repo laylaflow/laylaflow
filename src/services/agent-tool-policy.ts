@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import type { ToolDef } from './ai-orchestrator'
+import { AllowedResourcesSchema, parseStoredResources, type AllowedResources } from './agent-resource-scope'
 
 /**
  * Organization policy for agent runs (Phase 3.3), enforced on the server before tools exist:
@@ -18,10 +19,12 @@ export interface AgentToolPolicy {
   proposalsEnabled: boolean
   maxToolCalls: number | null
   maxIterations: number | null
+  /** Per-integration list of the only resources agent tools may touch; null = no resource limits. */
+  allowedResources: AllowedResources
 }
 
 export const DEFAULT_AGENT_TOOL_POLICY: Readonly<AgentToolPolicy> = Object.freeze({
-  allowedIntegrations: null, mcpEnabled: true, proposalsEnabled: true, maxToolCalls: null, maxIterations: null,
+  allowedIntegrations: null, mcpEnabled: true, proposalsEnabled: true, maxToolCalls: null, maxIterations: null, allowedResources: null,
 })
 
 export class AgentToolPolicyUnavailableError extends Error {
@@ -36,9 +39,10 @@ export const AgentToolPolicyInputSchema = z.object({
   proposalsEnabled: z.boolean(),
   maxToolCalls: z.number().int().min(1).max(100).nullable(),
   maxIterations: z.number().int().min(1).max(20).nullable(),
+  allowedResources: AllowedResourcesSchema,
 }).strict()
 
-const COLUMNS = 'tool_allowed_integrations,tool_mcp_enabled,tool_proposals_enabled,tool_max_calls,tool_max_iterations'
+const COLUMNS = 'tool_allowed_integrations,tool_mcp_enabled,tool_proposals_enabled,tool_max_calls,tool_max_iterations,tool_allowed_resources'
 
 export async function loadAgentToolPolicy(orgId: string): Promise<AgentToolPolicy> {
   const { data, error } = await supabaseAdmin.from(TABLES.ai_agent_settings).select(COLUMNS).eq('org_id', orgId).maybeSingle()
@@ -58,6 +62,14 @@ export async function loadAgentToolPolicy(orgId: string): Promise<AgentToolPolic
     proposalsEnabled: row.tool_proposals_enabled !== false,
     maxToolCalls: intOrNull(row.tool_max_calls),
     maxIterations: intOrNull(row.tool_max_iterations),
+    allowedResources: readResources(row.tool_allowed_resources, orgId),
+  }
+}
+
+function readResources(value: unknown, orgId: string): AllowedResources {
+  try { return parseStoredResources(value) } catch {
+    logger.error({ orgId }, 'Agent tool policy resource scopes are malformed')
+    throw new AgentToolPolicyUnavailableError()
   }
 }
 
@@ -67,6 +79,7 @@ export async function saveAgentToolPolicy(orgId: string, userId: string, policy:
     tool_allowed_integrations: policy.allowedIntegrations === null ? null : [...new Set(policy.allowedIntegrations)],
     tool_mcp_enabled: policy.mcpEnabled, tool_proposals_enabled: policy.proposalsEnabled,
     tool_max_calls: policy.maxToolCalls, tool_max_iterations: policy.maxIterations,
+    tool_allowed_resources: policy.allowedResources,
   }, { onConflict: 'org_id' })
   if (error) {
     logger.error({ orgId, error }, 'Agent tool policy save failed')

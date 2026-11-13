@@ -67,7 +67,7 @@ describe('integration allow-list', () => {
 })
 
 describe('policy input schema', () => {
-  const ok = { allowedIntegrations: ['github'], mcpEnabled: true, proposalsEnabled: false, maxToolCalls: 5, maxIterations: 4 }
+  const ok = { allowedIntegrations: ['github'], mcpEnabled: true, proposalsEnabled: false, maxToolCalls: 5, maxIterations: 4, allowedResources: null }
   test('accepts a valid policy and null limits', () => {
     expect(AgentToolPolicyInputSchema.safeParse(ok).success).toBe(true)
     expect(AgentToolPolicyInputSchema.safeParse({ ...ok, allowedIntegrations: null, maxToolCalls: null, maxIterations: null }).success).toBe(true)
@@ -111,7 +111,7 @@ async function signIn(role: 'owner' | 'admin' | 'member', orgId = 'org-a') {
 const call = (handler: H, method: string, token: string | null, body?: unknown, path = 'agent-tool-policy') => handler(new NextRequest(`https://app.test/api/v1/ai/${path}`, {
   method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 }), { params: Promise.resolve({}) })
-const POLICY = { allowedIntegrations: ['github'], mcpEnabled: false, proposalsEnabled: false, maxToolCalls: 5, maxIterations: 4 }
+const POLICY = { allowedIntegrations: ['github'], mcpEnabled: false, proposalsEnabled: false, maxToolCalls: 5, maxIterations: 4, allowedResources: null }
 
 describe('/api/v1/ai/agent-tool-policy', () => {
   test('requires sign-in; with no row the policy is the unrestricted default', async () => {
