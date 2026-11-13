@@ -70,3 +70,30 @@ export function originLabel(row: Pick<MemoryRow, 'source' | 'sourceRunId' | 'ori
   const outcome = row.origin.status === 'failed' ? ', which then failed' : row.origin.status === 'running' ? ', still running' : ''
   return `Suggested during your agent run${when}${model}${outcome}${short}`
 }
+
+/**
+ * A downloadable copy of what this person may read: every note with its scope,
+ * type, source, status, dates and (for earlier versions) which note it replaced.
+ * Deleted or expired notes appear as records without text, because their text is
+ * erased on the server. Expired notes whose text has not been swept yet are
+ * exported without text too, so the file never shows what a run could no longer use.
+ */
+export function buildMemoryExport(rows: MemoryRow[], now: Date) {
+  const notes = [...rows]
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id))
+    .map(row => ({
+      id: row.id,
+      scope: row.scope,
+      kind: row.kind,
+      source: row.source,
+      status: isExpired(row, now) && row.status !== 'deleted' ? 'expired' : row.status,
+      text: row.status === 'deleted' || isExpired(row, now) ? null : row.content,
+      createdAt: row.createdAt,
+      expiresAt: row.expiresAt,
+      replaces: row.supersedesId,
+    }))
+  return {
+    filename: `agent-memory-${now.toISOString().slice(0, 10)}.json`,
+    json: JSON.stringify({ exportedAt: now.toISOString(), notes }, null, 2),
+  }
+}

@@ -1,13 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Brain, Check, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
+import { Brain, Check, Download, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { api, ApiClientError } from '@/lib/api-client'
 import { delegationDuration, delegationStatusLabel, delegationSummary, bulkApprovable, type DelegationEntryView } from '@/lib/agent-delegation-rows'
 import { MEMORY_PENDING_CHANGED_EVENT } from '@/lib/use-pending-memory-suggestions'
-import { originLabel, canManageRow, expiryLabel, groupMemories, scopeLabel, sourceLabel, statusLabel, type MemoryRow } from '@/lib/agent-memory-rows'
+import { buildMemoryExport, originLabel, canManageRow, expiryLabel, groupMemories, scopeLabel, sourceLabel, statusLabel, type MemoryRow } from '@/lib/agent-memory-rows'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -42,6 +42,17 @@ export default function AgentMemoryPage() {
   const now = useMemo(() => new Date(), [rows])
   const projectNames = useMemo(() => Object.fromEntries(projects.map(p => [p.id, p.name])), [projects])
   const groups = useMemo(() => groupMemories(rows, now), [rows, now])
+
+  const downloadExport = () => {
+    try {
+      const file = buildMemoryExport(rows, new Date())
+      const url = URL.createObjectURL(new Blob([file.json], { type: 'application/json' }))
+      const link = document.createElement('a')
+      link.href = url; link.download = file.filename
+      document.body.appendChild(link); link.click(); link.remove()
+      URL.revokeObjectURL(url)
+    } catch { toast.error('Could not create the download') }
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -213,7 +224,10 @@ export default function AgentMemoryPage() {
       )}
 
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold">Active notes ({groups.active.length})</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Active notes ({groups.active.length})</h2>
+          <Button size="sm" variant="outline" data-testid="memory-export" disabled={loading || rows.length === 0} onClick={downloadExport}><Download className="mr-1 h-3 w-3" />Download my notes</Button>
+        </div>
         {loading && rows.length === 0 ? <p className="text-sm text-muted-foreground">Loading…</p> : groups.active.length === 0 ? <p className="text-sm text-muted-foreground">No active notes yet.</p> : groups.active.map(row => rowView(row, true))}
       </section>
 
