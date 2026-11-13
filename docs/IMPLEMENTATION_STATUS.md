@@ -929,3 +929,11 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Two real bugs found and fixed on the way: the expression evaluator threw on `a || 'x'` when `a` was truthy and on `a && b` when `a` was falsy (test 140), and copy and paste of steps could rename a field that shared a step id inside `{{ }}` (test 135).
 - Known limits: the evaluator does not support `??`. AI text cannot be safely embedded in a JSON string for an HTTP body, so the two HTTP-posting templates leave that body for the user. The iterator step outputs the list but does not run later steps once per item. Premium templates that read an earlier snapshot (competitor diff) have no storage to keep one.
 
+## Templates gallery fixes (group C)
+
+- Picking a template on a canvas that already has steps, notes or groups now asks: **Add to canvas** (places the template below what is there with fresh ids, keeps every step, connection, note, group and variable) or **Replace everything** (clears the canvas including notes and groups, one undo restores it) or Cancel. Escape closes the prompt first. An empty canvas inserts straight away. Decision by the product owner.
+- Cards show a **Premium** badge (visual only, nothing is gated) and a **Needs:** line listing what the user must still connect (AI provider key, Slack or Gmail connection, request URLs, email recipient, custom connector, sub-workflow). The toast after inserting lists the same items.
+- `src/lib/template-insert.ts` holds the pure logic (`templateSetup`, `addTemplateToCanvas`, `replaceWithTemplate`). Test 141 proves that once the listed items are filled in, all 40 templates pass the server validity check, so the lists are complete. The same function is the base for a guided setup checklist.
+- Checked in a browser with mocked APIs: badge count, prompt, cancel, add (note kept), replace (note gone), undo.
+- Not changed: the server-side `workflow_templates` table and install route are still separate from this gallery.
+

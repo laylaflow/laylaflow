@@ -27,6 +27,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import { WORKFLOW_TEMPLATES, templateCategories, type WorkflowTemplate } from '@/lib/workflow-templates'
 import { getNodeTypeConfig } from '@/lib/node-config'
+import { addTemplateToCanvas, canvasContents, canvasHasContent, describeSetupItem, replaceWithTemplate, templateSetup } from '@/lib/template-insert'
 import { LayoutGrid, X, Search } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -41,14 +42,20 @@ export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
   const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState<string>('All')
+  // A template picked while the canvas has content waits here for Replace, Add or Cancel.
+  const [pending, setPending] = useState<WorkflowTemplate | null>(null)
 
   // Close on Escape.
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (pending) setPending(null)
+      else onClose()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open, onClose, pending])
 
   const categories = useMemo(() => ['All', ...templateCategories()], [])
 
@@ -66,12 +73,29 @@ export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
     })
   }, [search, activeCategory])
 
-  const handleApply = (template: WorkflowTemplate) => {
-    applyWorkflowDraft(structuredClone(template.definition))
-    toast.success(`Template inserted: ${template.name}`, {
-      description: 'Edit the placeholder fields and configure credentials before running.',
+  const finish = (template: WorkflowTemplate, how: 'inserted' | 'added') => {
+    const needs = templateSetup(template.definition).map(describeSetupItem)
+    toast.success(`Template ${how}: ${template.name}`, {
+      description: needs.length ? `Still needed: ${needs.join(', ')}.` : 'Nothing else to connect.',
     })
+    setPending(null)
     onClose()
+  }
+
+  const handleApply = (template: WorkflowTemplate) => {
+    if (canvasHasContent(useAppStore.getState().workflowDefinition)) { setPending(template); return }
+    applyWorkflowDraft(replaceWithTemplate(template))
+    finish(template, 'inserted')
+  }
+
+  const replaceCanvas = (template: WorkflowTemplate) => {
+    applyWorkflowDraft(replaceWithTemplate(template))
+    finish(template, 'inserted')
+  }
+
+  const addToCanvas = (template: WorkflowTemplate) => {
+    applyWorkflowDraft(addTemplateToCanvas(useAppStore.getState().workflowDefinition, template))
+    finish(template, 'added')
   }
 
   if (!open) return null
@@ -84,7 +108,7 @@ export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
       <div
         role="dialog"
         aria-label="Workflow templates"
-        className="mt-4 w-full max-w-3xl max-h-[80vh] flex flex-col rounded-2xl bg-white shadow-2xl overflow-hidden"
+        className="relative mt-4 w-full max-w-3xl max-h-[80vh] flex flex-col rounded-2xl bg-white shadow-2xl overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -153,8 +177,9 @@ export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
 
         {/* Footer hint */}
         <div className="px-5 py-2 border-t border-slate-100 text-[10px] text-slate-400">
-          Templates use placeholder values. Replace URLs, channels, and credential IDs before running.
+          Each card lists what you still need to connect. Messages and conditions already read from the trigger and earlier steps.
         </div>
+        {pending && <InsertChoice template={pending} onReplace={replaceCanvas} onAdd={addToCanvas} onCancel={() => setPending(null)} />}
       </div>
     </div>
   )
@@ -163,6 +188,7 @@ export function TemplatesGallery({ open, onClose }: TemplatesGalleryProps) {
 function TemplateCard({ template, onApply }: { template: WorkflowTemplate; onApply: (t: WorkflowTemplate) => void }) {
   const nodeCount = template.definition.nodes.length
   const edgeCount = template.definition.edges.length
+  const needs = templateSetup(template.definition).map(describeSetupItem)
   return (
     <button
       type="button"
@@ -172,9 +198,16 @@ function TemplateCard({ template, onApply }: { template: WorkflowTemplate; onApp
     >
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-sm font-semibold text-slate-800 group-hover:text-violet-700">{template.name}</h3>
-        <span className="text-[10px] text-slate-400 shrink-0">{template.category}</span>
+        <span className="flex items-center gap-1 shrink-0">
+          {template.premium && <span className="rounded-full bg-amber-100 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-amber-700" data-testid="template-premium">Premium</span>}
+          <span className="text-[10px] text-slate-400">{template.category}</span>
+        </span>
       </div>
       <p className="text-[11px] text-slate-500 line-clamp-2">{template.description}</p>
+      <p className="text-[10px] text-slate-500" data-testid="template-needs">
+        <span className="font-medium text-slate-600">Needs: </span>
+        {needs.length ? needs.join(' · ') : 'nothing else'}
+      </p>
       {/* Mini node preview — show the first 5 node types as colored dots */}
       <div className="flex items-center gap-1 mt-auto">
         {template.definition.nodes.slice(0, 5).map(node => {
@@ -197,5 +230,29 @@ function TemplateCard({ template, onApply }: { template: WorkflowTemplate; onApp
         </span>
       </div>
     </button>
+  )
+}
+
+function InsertChoice({ template, onReplace, onAdd, onCancel }: { template: WorkflowTemplate; onReplace: (t: WorkflowTemplate) => void; onAdd: (t: WorkflowTemplate) => void; onCancel: () => void }) {
+  const { steps, notes } = canvasContents(useAppStore.getState().workflowDefinition)
+  const has = [steps ? `${steps} step${steps === 1 ? '' : 's'}` : '', notes ? `${notes} note${notes === 1 ? '' : 's'} or group${notes === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')
+  return (
+    <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/80 p-6" data-testid="template-insert-choice">
+      <div role="alertdialog" aria-label="Insert template" className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
+        <h3 className="text-sm font-semibold text-slate-800">Insert &ldquo;{template.name}&rdquo;</h3>
+        <p className="mt-1 text-xs text-slate-500">This canvas already has {has}.</p>
+        <div className="mt-3 space-y-2">
+          <button type="button" onClick={() => onAdd(template)} className="w-full rounded-lg bg-violet-600 px-3 py-2 text-left text-xs text-white hover:bg-violet-700" data-testid="template-add">
+            <span className="font-semibold">Add to canvas</span>
+            <span className="block text-[11px] text-violet-100">Place it below what is here. Nothing is removed.</span>
+          </button>
+          <button type="button" onClick={() => onReplace(template)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50" data-testid="template-replace">
+            <span className="font-semibold">Replace everything</span>
+            <span className="block text-[11px] text-slate-500">Clears the {has}. Undo (Ctrl+Z) brings them back.</span>
+          </button>
+          <button type="button" onClick={onCancel} className="w-full rounded-lg px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-50" data-testid="template-cancel">Cancel</button>
+        </div>
+      </div>
+    </div>
   )
 }
