@@ -1052,3 +1052,9 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 - Expressions in Code and Condition steps now support `a ?? b`, which uses `b` only when `a` is null or undefined. Unlike `||`, it keeps `0`, an empty string and `false`. It chains (`a ?? b ?? c`) and works inside ternaries and arithmetic.
 - Optional chaining (`a?.b`) is still not supported.
 - Test: `146-safe-evaluator-nullish.test.ts`.
+
+## Seeded duplicate templates removed
+
+- Migration `0093_remove_seeded_duplicate_templates.sql` deletes the 3 public templates seeded by migration 0027 (Lead Intake & Qualification, Customer Support Triage, Daily Operations Digest). They repeated built-in templates. It only matches untouched seeds (public, no organization, no author, those names), so teams' saved templates are never affected, and workflows already created from them are copies and stay.
+- Not yet applied to any database: it runs with the next migration push. Not run locally (needs Docker and the Supabase CLI).
+- Billing: for now the Upgrade button needs only `NEXT_PUBLIC_UPGRADE_URL` and `organizations.plan` set by hand after payment.
