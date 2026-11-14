@@ -2,6 +2,7 @@ import { createHandlers, badRequest, notFound, ok, verifyOrgAccess, rateLimited,
 import { executeNode } from '@/services/execution-engine'
 import { mergeWorkflowNodeOutput } from '@/services/workflow-context'
 import { resolveWorkflowTemplates } from '@/services/workflow-template'
+import { itemContext, readForEachSetting, withoutForEach } from '@/services/for-each'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { redactSensitive, sanitizeErrorMessage } from '@/lib/redaction'
 import { parseNodeTestRequest, testBlockReason, withoutPinned } from '@/lib/node-test'
@@ -34,9 +35,20 @@ const handlers = createHandlers({
     for (const [id, output] of Object.entries(outputs)) context = mergeWorkflowNodeOutput(context, id, output)
 
     // The engine resolves {{ }} templates in a node's settings before running it; do the same.
-    const resolved = { ...node, data: resolveWorkflowTemplates(withoutPinned(node.data), context) }
-    const result = await executeNode(resolved, context, undefined, TEST_TIMEOUT_MS)
+    // A step set to run once per item is tested on the first item only.
+    let runContext = context
+    let nodeData = withoutPinned(node.data)
+    const loop = readForEachSetting(nodeData)
+    if (loop) {
+      const items = resolveWorkflowTemplates(loop.source, context)
+      if (!Array.isArray(items) || items.length === 0) return badRequest('This step runs once per item, but its list is empty or missing. Test an earlier step first so its list exists.')
+      runContext = itemContext(context, items[0], 0, items.length)
+      nodeData = withoutForEach(nodeData)
+    }
+    const resolved = { ...node, data: resolveWorkflowTemplates(nodeData, runContext) }
+    const result = await executeNode(resolved, runContext, undefined, TEST_TIMEOUT_MS)
     return ok({
+      ...(loop ? { note: 'Tested with the first item only.' } : {}),
       status: result.error ? 'error' : 'success',
       output: redactSensitive(result.output),
       error: result.error ? { message: sanitizeErrorMessage(result.error.message), code: result.error.code } : null,

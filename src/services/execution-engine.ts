@@ -16,6 +16,7 @@ import { estimateWorkflowAiNodeBudget, extractAiUsageDetails, finalizeAiRunBudge
 import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { runWithSafeRetries } from './safe-node-retry'
 import { mergeWorkflowNodeOutput } from './workflow-context'
+import { FOR_EACH_ALLOWED_TYPES, readForEachSetting, runForEachStep } from './for-each'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
 import { executionGate } from '@/lib/workflow-run-gate'
 
@@ -921,7 +922,10 @@ export async function runWorkflowExecution(
     }
     const node = nodes.find(n => n.id === nodeId)
     if (!node) continue
-    const resolvedNode = { ...node, data: resolveWorkflowTemplates(node.data, context) }
+    // A step set to run once per item is resolved per item (so {{ item.x }} works), not once here.
+    const forEachSetting = readForEachSetting(node.data)
+    const forEachBlocked = Boolean(forEachSetting) && !FOR_EACH_ALLOWED_TYPES.has(node.type)
+    const resolvedNode = { ...node, data: forEachSetting ? node.data : resolveWorkflowTemplates(node.data, context) }
 
     const nodeExecId = `ne-${crypto.randomUUID()}`
     const nodeStart = Date.now()
@@ -1015,7 +1019,7 @@ export async function runWorkflowExecution(
     const aiReservationModel = normalizeAiModelId(aiReservationProvider || 'openai', String(resolvedNode.data.model || defaultAiModelId(aiReservationProvider)))
     let result: { output: Record<string, unknown>; error?: { message: string; code?: string; stack?: string; retryable?: boolean }; durationMs: number; retryCount?: number }
     let aiBudgetReserved = false
-    if (aiReservationTokens > 0) {
+    if (aiReservationTokens > 0 && !forEachBlocked) {
       try {
         // Org model policy (allowlist / cost ceiling), fail closed, checked before any budget is reserved.
         const gate = await gateAiModel({ orgId: executionOrgId, provider: aiReservationProvider || 'openai', model: aiReservationModel, estimatedInputTokens: 0, maxOutputTokens: aiReservationTokens })
@@ -1035,6 +1039,13 @@ export async function runWorkflowExecution(
       } catch (error) {
         result = { output: {}, error: { message: error instanceof Error ? error.message : 'AI usage budget could not be reserved', code: 'AI_BUDGET_UNAVAILABLE', retryable: false }, durationMs: 0 }
       }
+    } else if (forEachBlocked) {
+      result = { output: {}, error: { message: `A ${node.type} step cannot run once per item yet. Remove "Run once per item" from it.`, code: 'FOR_EACH_NOT_SUPPORTED', retryable: false }, durationMs: 0 }
+    } else if (forEachSetting) {
+      const incomingIds = [...new Set(edges.filter(edge => edge.target === nodeId).map(edge => edge.source))]
+      result = await runForEachStep(resolvedNode, forEachSetting, context,
+        (stepNode, stepContext) => executeNodeWithSafeRetries(stepNode, stepContext, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, incomingIds),
+        executionAbortController.signal)
     } else {
       result = node.type === 'sub_workflow'
         ? await executeSubWorkflow(resolvedNode, context, executionId, projectId, executionCreatedById, executionOrgId, effectiveTimeoutMs, executionAbortController.signal)

@@ -23,6 +23,7 @@ import {
 import { Trash2, Settings2, Puzzle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { NodeTestPanel } from './node-test-panel'
+import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_DEFAULT_MAX, FOR_EACH_HARD_MAX } from '@/services/for-each'
 
 interface PropertyPanelProps {
   className?: string
@@ -892,6 +893,28 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
   </>
 }
 
+function RepeatFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const on = typeof data.forEach === 'string' && data.forEach.trim().length > 0
+  return (
+    <div className="space-y-2 rounded-md border border-slate-200 p-2.5" data-testid="repeat-fields">
+      <Label className="text-xs text-slate-600">Run once per item</Label>
+      <Input value={String(data.forEach || '')} onChange={e => updateNodeData(nodeId, { forEach: e.target.value })} className="h-8 text-xs font-mono" placeholder="{{ read.records }}" data-testid="for-each-source" />
+      {on ? (
+        <>
+          <div className="flex items-center gap-2">
+            <Label className="text-[11px] text-slate-500 whitespace-nowrap">Most items</Label>
+            <Input type="number" min={1} max={FOR_EACH_HARD_MAX} value={String(data.forEachMax ?? '')} onChange={e => updateNodeData(nodeId, { forEachMax: e.target.value === '' ? undefined : Number(e.target.value) })} className="h-8 w-24 text-xs" placeholder={String(FOR_EACH_DEFAULT_MAX)} data-testid="for-each-max" />
+          </div>
+          <p className="text-[11px] text-slate-500">This step repeats for every entry of the list. Use {'{{ item.field }}'} for the current entry and {'{{ index }}'} for its position. Items run one by one and stop at the first failure. The result is {'{{ this_step.results }}'}.</p>
+        </>
+      ) : (
+        <p className="text-[11px] text-slate-400">Leave empty to run once. Point it at a list from an earlier step to repeat this step for each entry.</p>
+      )}
+    </div>
+  )
+}
+
 export function PropertyPanel({ className }: PropertyPanelProps) {
   const selectedNodeId = useAppStore(s => s.selectedNodeId)
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
@@ -960,6 +983,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
       <ScrollArea className="flex-1 px-4">
         <div className="py-3 space-y-4">
           {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' ? { nodeType: selectedNode.type } : {})} />}
+          {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} data={selectedNode.data} />}
           <NodeTestPanel key={selectedNode.id} node={selectedNode} />
         </div>
       </ScrollArea>

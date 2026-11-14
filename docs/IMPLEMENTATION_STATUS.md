@@ -1058,3 +1058,13 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 - Migration `0093_remove_seeded_duplicate_templates.sql` deletes the 3 public templates seeded by migration 0027 (Lead Intake & Qualification, Customer Support Triage, Daily Operations Digest). They repeated built-in templates. It only matches untouched seeds (public, no organization, no author, those names), so teams' saved templates are never affected, and workflows already created from them are copies and stay.
 - Not yet applied to any database: it runs with the next migration push. Not run locally (needs Docker and the Supabase CLI).
 - Billing: for now the Upgrade button needs only `NEXT_PUBLIC_UPGRADE_URL` and `organizations.plan` set by hand after payment.
+
+## Run once per item (for-each on a single step)
+
+- New "Run once per item" box in the property panel of these steps: Spreadsheet, HTTP Request, Slack Message, Send Email, Set Variable, Formula, Safe Expression, Custom Connector. Put a list reference in it, for example `{{ read.records }}`. Optional "Most items" (default 50, at most 200).
+- Inside the step: `{{ item.field }}` is the current entry, `{{ index }}` its position from 0, `{{ total }}` the list length. The step's result is `{ results: [one output per item], count, total }`, used later as `{{ step_id.results }}`.
+- It is still one step to the engine, so saved progress, approvals and resume work as before. Items run one after another and stop at the first failure.
+- Safety: a list that is not a list, or longer than the limit, fails before anything runs. If the first item fails, it is a normal failure that can be run again. If a later item fails, the step is marked "outcome unknown" (code `FOR_EACH_PARTIAL`), so resume is blocked until someone checks what the earlier items already did. A Slack or email step still needs one approval directly before it; that one approval covers all its items.
+- Not supported in this version (the editor and the validator refuse it): AI steps (each item needs its own budget reservation), approvals, triggers, sub-workflows, branching steps. Looping a chain of several steps is also not supported.
+- "Test this step" on a repeating step uses the first item only.
+- Code: `src/services/for-each.ts`; wiring in `execution-engine.ts`, `dag-validator.ts`, `property-panel.tsx` and the test-step route. Tests: `147-for-each.test.ts`. The engine wiring itself is covered by a source check and by running the real Set Variable step per item, but there is no engine run against a database yet, so try it once in a live run (it is part of the live trial).

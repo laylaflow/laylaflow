@@ -1,3 +1,4 @@
+import { FOR_EACH_ALLOWED_TYPES, readForEachSetting } from './for-each'
 import type { WorkflowDefinition } from '@/lib/types'
 import { getNodeRuntimeSupport, getNodeTypeConfig } from '@/lib/node-config'
 
@@ -121,6 +122,12 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     if (node.type === 'webhook_trigger' && !hasText('path')) addConfigIssue(`Webhook Trigger node '${node.id}' requires a path.`)
     if (node.type === 'aggregator' && !hasText('source')) addConfigIssue(`Aggregator node '${node.id}' requires a source expression.`)
     if (node.type === 'iterator' && !hasText('items')) addConfigIssue(`Iterator node '${node.id}' requires an items expression.`)
+    const forEach = readForEachSetting(data)
+    if (forEach) {
+      if (!FOR_EACH_ALLOWED_TYPES.has(node.type)) errors.push(`Node '${node.id}' (${node.type}) cannot run once per item. Remove "Run once per item" from it.`)
+      else if (!/^\{\{[^{}]+\}\}$/.test(forEach.source)) addConfigIssue(`Node '${node.id}' runs once per item, so its list must be a reference such as {{ read.records }}.`)
+      if (data.forEachMax !== undefined && data.forEachMax !== '' && !(Number.isFinite(Number(data.forEachMax)) && Number(data.forEachMax) >= 1)) addConfigIssue(`Node '${node.id}' needs "Most items" to be a number of at least 1.`)
+    }
     if (node.type === 'delay' && (!Number.isFinite(Number(data.seconds)) || Number(data.seconds) < 0)) addConfigIssue(`Delay node '${node.id}' requires a non-negative duration in seconds.`)
   }
 

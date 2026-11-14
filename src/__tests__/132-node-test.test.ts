@@ -89,7 +89,7 @@ describe('test-node route safety order', () => {
     expect(access).toBeGreaterThan(-1)
     expect(access).toBeLessThan(block)
     expect(block).toBeLessThan(exec)
-    expect(src).toContain('executeNode(resolved, context, undefined,')
+    expect(src).toContain('executeNode(resolved, runContext, undefined,')
     expect(src).not.toMatch(/supabaseAdmin|startExecution/)
   })
 })
