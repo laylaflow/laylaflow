@@ -10,10 +10,10 @@ const specs = readdirSync(specDir).filter(name => name.endsWith('.cjs') && name 
 const read = (file: string) => readFileSync(file, 'utf8')
 
 describe('agent UI browser suite', () => {
-  test('there is a runner, a package script, and the four specs', () => {
+  test('there is a runner, a package script, and the five specs', () => {
     expect(existsSync('scripts/test-browser-agent-ui.mjs')).toBe(true)
     expect(JSON.parse(read('package.json')).scripts['test:browser:agent-ui']).toBe('node scripts/test-browser-agent-ui.mjs')
-    expect(specs.sort()).toEqual(['memory.cjs', 'refusal.cjs', 'tool-policy.cjs', 'trail.cjs'])
+    expect(specs.sort()).toEqual(['approvals.cjs', 'memory.cjs', 'refusal.cjs', 'tool-policy.cjs', 'trail.cjs'])
   })
   test('every spec reports through the shared helper, so a crash or timeout is a failure and never a silent pass', () => {
     const lib = read(`${specDir}/lib.cjs`)
@@ -40,5 +40,6 @@ describe('agent UI browser suite', () => {
     const playground = read('src/components/agents/agent-playground-page.tsx')
     expect(playground).toContain('data-testid="refusal-banner"')
     expect(playground).toContain('data-testid="run-trail"')
+    for (const id of ['own-proposal-hint', 'own-execute-hint', 'self-approved-note']) expect(playground).toContain(`data-testid="${id}"`)
   })
 })
