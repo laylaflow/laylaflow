@@ -5,7 +5,7 @@
 // Proper tokenizer + recursive-descent parser+evaluator.
 // Supports: property access, array indexing, [∗].prop sugar,
 //   whitelisted String/Array/Number methods, arrow functions for
-//   array callbacks, arithmetic/comparison/logical/ternary operators,
+//   array callbacks, arithmetic/comparison/logical/nullish (??)/ternary operators,
 //   JSON, Math, Object.keys/values/entries, type utilities.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -190,7 +190,7 @@ function tokenize(code: string): Token[] {
       const two = code.slice(i, i + 2)
       if (
         two === '==' || two === '!=' || two === '<=' || two === '>=' ||
-        two === '&&' || two === '||' || two === '**'
+        two === '&&' || two === '||' || two === '**' || two === '??'
       ) {
         tokens.push({ type: 'op', value: two }); i += 2; continue
       }
@@ -306,7 +306,7 @@ class SafeEvaluator {
   private expression(): unknown  { return this.ternary() }
 
   private ternary(): unknown {
-    const result = this.logicalOr()
+    const result = this.nullish()
     if (this.matchPunct('?')) {
       const consequent = this.expression()
       this.expect('punct', ':')
@@ -314,6 +314,14 @@ class SafeEvaluator {
       return result ? consequent : alternate
     }
     return result
+  }
+
+  /** `a ?? b`: b only when a is null or undefined (unlike `||`, 0, '' and false are kept). */
+  private nullish(): unknown {
+    let left = this.logicalOr()
+    // Same rule as `||`: the right side is always parsed so its tokens are consumed.
+    while (this.matchOp('??')) { const right = this.logicalOr(); left = left ?? right }
+    return left
   }
 
   private logicalOr(): unknown {

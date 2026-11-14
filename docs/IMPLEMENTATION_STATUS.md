@@ -927,7 +927,7 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Still needed from the user after inserting (by design, because they are specific to the account): credentials, URLs for HTTP steps, connector and operation, sub-workflow id, and recipients that are not in the payload.
 - Test 139 simulates every template on its sample input using the real router, condition, set-variable, iterator, mapper and aggregator executors, with stubs for steps that call out. It fails if a reference points at a step that does not run before it, a branch is unreachable, a router or condition is constant, or a message resolves to nothing.
 - Two real bugs found and fixed on the way: the expression evaluator threw on `a || 'x'` when `a` was truthy and on `a && b` when `a` was falsy (test 140), and copy and paste of steps could rename a field that shared a step id inside `{{ }}` (test 135).
-- Known limits: the evaluator does not support `??`. AI text cannot be safely embedded in a JSON string for an HTTP body, so the two HTTP-posting templates leave that body for the user. The iterator step outputs the list but does not run later steps once per item. Premium templates that read an earlier snapshot (competitor diff) have no storage to keep one.
+- Known limits: (the evaluator now supports `??`, see below). AI text cannot be safely embedded in a JSON string for an HTTP body, so the two HTTP-posting templates leave that body for the user. The iterator step outputs the list but does not run later steps once per item. Premium templates that read an earlier snapshot (competitor diff) have no storage to keep one.
 
 ## Templates gallery fixes (group C)
 
@@ -1046,3 +1046,9 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 - On save the server strips what belongs to one project (`src/lib/template-sanitize.ts`): connection ids, spreadsheet links, custom connector and sub-workflow choices, literal email recipients, request addresses with a query string, login or template, and headers named like auth, key, token, secret, cookie, password or signature. The author is told what was removed. Whoever uses the template fills these in with Finish setup.
 - Limit: text the author typed (prompts, messages, a fixed request path) is kept, so authors should check it before saving. Team templates are not plan gated.
 - Tests: `145-team-templates.test.ts`. Browser-checked with mocked routes (save, chip, delete, member sees no save button).
+
+## Evaluator: `??` (nullish fallback)
+
+- Expressions in Code and Condition steps now support `a ?? b`, which uses `b` only when `a` is null or undefined. Unlike `||`, it keeps `0`, an empty string and `false`. It chains (`a ?? b ?? c`) and works inside ternaries and arithmetic.
+- Optional chaining (`a?.b`) is still not supported.
+- Test: `146-safe-evaluator-nullish.test.ts`.
