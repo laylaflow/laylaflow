@@ -1,6 +1,6 @@
 # Phase 3 — Advanced AI expansion
 
-**Status:** In progress, not complete. Started 2026-11-07 at the owner's direction with the Phase 1 and Phase 2 exit gates still open (the roadmap order was deliberately overridden). Slices 1-48 below are built and tested locally; the checklist items are deliberately left unticked until the exit criteria have real evidence (see the readiness review). FlowPilot is not live.  
+**Status:** In progress, not complete. Started 2026-11-07 at the owner's direction with the Phase 1 and Phase 2 exit gates still open (the roadmap order was deliberately overridden). Slices 1-49 below are built and tested locally; the checklist items are deliberately left unticked until the exit criteria have real evidence (see the readiness review). FlowPilot is not live.  
 **Scope:** Extend the existing agent, orchestrator, tool broker, model/provider, RAG, memory, and budget services. No parallel agent or accounting system.
 
 ## Readiness review (2026-11-14)
@@ -22,7 +22,7 @@ An honest read of every checklist item against what exists. "Built" means code p
 1. Fix GitHub billing so CI runs, then run the database job (`scripts/test-sql-ci.sh` and the migration suite) on a fully migrated Supabase database. Until then every SQL result here comes from a hand-built stand-in, and two older memory SQL tests (0069, 0072) did not run there.
 2. Add an OpenAI key and run `scripts/capture-quality-fixture.ts` for a small set of real recorded fixtures, then run one real agent run end to end on real Supabase and the real provider.
 3. Run the browser suite in CI once billing is fixed, and repeat it against a real database.
-4. ~~Write the provider-path inventory (3.1)~~ done in slice 48. Still open: one test that follows an agent run, including a sub-agent, from provider request id to an invoice match (3.5).
+4. ~~Provider-path inventory (3.1)~~ done in slice 48; ~~request id to invoice match test~~ done in slice 49.
 5. Ask you again about Render build checks at go-live (nothing is checked now because the app is not live).
 
 ## Existing foundations to preserve
@@ -131,6 +131,8 @@ An honest read of every checklist item against what exists. "Built" means code p
 | integration AI operations | integration execute route, agent broker, proposal execute | `integration-manager` | `integration-manager` |
 
 No path without a gate or budget was found. Deliberately outside the budget: the evaluation harness and `scripts/capture-quality-fixture.ts` (manual, needs `--confirm` and a key). `127-provider-call-sites.test.ts` (18 checks) fails if a new file names a provider host, a new caller of an entry point appears, or a listed caller loses its gate or budget code; two mutations (removing a sub-agent gate, adding a new provider file) each failed it. Not covered: the test reads source text, so it proves the code is present, not that it runs first. Still open: a sub-agent that fails part-way records no usage.
+
+**Slice 49 (implemented): provider request ids reach the invoice match.** The invoice match compares a provider invoice line's request id with `provider_request_ids` on the budget reservation (the SQL side was already tested in `0063`). `147-agent-request-id-to-invoice-match.test.ts` covers the other half with a stubbed provider: the ids a sub-agent's provider calls return are stored on that sub-agent's own reservation and not on the parent's, and a main run's ids are stored de-duplicated with control-character and empty ids dropped, on its own row only. Dropping the write, dropping the run filter, and dropping the ids in sub-agent settlement each failed it. Not covered: a real database and a real invoice import in one run (needs the full Supabase suite, blocked by billing).
 - **Not covered yet:** the mock plays the server's side of the second-person rules, so this proves what the page sends and shows, not that the real server enforces them (that is `115`, `116` and the SQL scripts); the MCP call review screen is not in the suite (no component for it was found under `src/components`); not run in CI.
 
 ### 3.5 Model routing and cost governance
