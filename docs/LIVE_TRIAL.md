@@ -1,0 +1,40 @@
+# Live trial: premium templates with real Google, Slack and AI
+
+Everything so far was verified with fakes and mocks. This checklist is the first run against the real services. Use a throwaway Google account, a test Slack workspace and a test sheet. Nothing here is destructive, but the Sheets step does append real rows.
+
+## 1. Settings the app needs (set in the host's environment, not in the repo)
+
+| Setting | Why |
+| --- | --- |
+| `NEXT_PUBLIC_APP_URL` | The OAuth return address is `<NEXT_PUBLIC_APP_URL>/api/v1/oauth/callback`. It must match exactly what you register below. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | One Google OAuth client serves both Google Sheets and Gmail. |
+| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | Slack connection. |
+| An AI key | Either connect an OpenAI, Anthropic or Gemini key as a connection in the app, or set `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` (platform fallbacks only work if `ALLOW_PLATFORM_ENV_CREDENTIALS` allows it). |
+| `NEXT_PUBLIC_UPGRADE_URL` (optional) | Where the Upgrade page button points. |
+
+Register in Google Cloud: an OAuth client (type Web), with the redirect URI above, and enable the Google Sheets API, the Google Drive API and the Gmail API. Scopes the app asks for: spreadsheets, drive.readonly (Sheets); gmail.send, gmail.readonly, userinfo.email (Gmail). While the Google app is in "Testing", add your test account as a test user.
+Register in Slack: an app with the same redirect URI and bot scopes chat:write, chat:write.public, channels:read, channels:history, users:read.
+
+## 2. Prepare a test sheet
+
+Create a Google Sheet with a header row and 3 or 4 rows (for example name, email, company, notes). Add a second tab named `Log` with the same headers. Copy the sheet link.
+
+## 3. Run these checks in order
+
+Mark each pass or fail and note what the screen or error said.
+
+1. **Connect Google Sheets, Slack, and your AI key** in Integrations. Each shows as valid.
+2. **Free plan gate.** On a free organization, open Templates. The 4 free premium templates open; the other 16 show the lock and ask to upgrade. Set the organization to `pro` in Supabase (`organizations.plan`) and confirm the 16 unlock.
+3. **AI-enriched lead scoring.** Insert it, use Finish setup (Sheets, Slack, AI, your sheet link, tab/range of the Log step). Run it with a sample lead.
+   - The AI step returns JSON that the mapper turns into fields.
+   - The hot or cold branch is chosen.
+   - A human approval appears in the Approvals inbox. Approve it.
+   - The Slack message arrives, and a row is appended to the `Log` tab.
+4. **Spreadsheet read.** Insert a template that reads rows (for example the review summary one), point it at your sheet, run it. Check count, headers and that a cell starting with `=` is stored as text when appended.
+5. **Save as team template.** On a built workflow, Save current workflow. Confirm the saved card shows under Your team, that connection and sheet link are blank when you insert it, and that a second organization does not see it.
+6. **Delete** the team template.
+7. **Failure cases.** Run a sheet step with a connection that has no access to that sheet (expect a plain error, not a crash), and with a wrong tab name.
+
+## 4. What to send back
+
+For each failure: the template name, the step that failed, the message shown in the run log, and the time. That is enough to fix it.
