@@ -80,7 +80,7 @@ export interface DelegationEnv {
   /** Reserve budget for one child BEFORE it runs. Return false to refuse. */
   reserveBudget: (childRunId: string, estimatedTokens: number) => Promise<boolean>
   /** Settle a reservation. Called exactly once for every successful reserve. */
-  /** `usage` is the child's full usage report (token kinds, provider request ids, whether usage was reported) when the child finished; a child that failed part-way has none. */
+  /** `usage` is the child's full usage report (token kinds, provider request ids, whether usage was reported) when the child finished; a child that failed part-way has only the request ids of the requests that reached the provider. */
   settleBudget: (childRunId: string, actualTokens: number, status: 'completed' | 'failed', usage?: ReActResult['totalTokens']) => Promise<void>
   onChildStarted?: (record: ChildRunRecord) => Promise<void> | void
   /** `trace` is the child's secret-free decision trail (tool names, argument names, outcomes; see agent-run-trace.ts). It is never part of the outcome the parent model sees. */
@@ -214,6 +214,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
       let trace: AgentRunTrace | undefined
       let settledTokens = 0
       let settledUsage: ReActResult['totalTokens'] | undefined
+      let liveUsage: ReActResult['totalTokens'] | undefined
       let settledStatus: 'completed' | 'failed' = 'failed'
       try {
         await env.onChildStarted?.(record)
@@ -236,6 +237,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
           tokenCeiling: estimatedTokens + 256,
           beforeProviderCall: env.beforeModelCall ? () => env.beforeModelCall!() : undefined,
           onStep: recorder.onStep,
+          usageSink: usage => { liveUsage = usage },
         })
         settledTokens = result.totalTokens.totalTokens
         settledUsage = result.totalTokens
@@ -249,6 +251,9 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
           totalTokens: result.totalTokens.totalTokens,
         }
       } catch (error) {
+        // A child that failed part-way still sent requests to the provider. Their request ids go with the settlement so
+        // the spend can be matched to the invoice. Tokens stay as they were: a failed run keeps its full reservation.
+        if (liveUsage && liveUsage.providerRequestIds.length > 0) settledUsage = liveUsage
         trace = recorder.build({ stopReason: stopReasonFor(error) })
         const code = typeof (error as { code?: unknown })?.code === 'string' ? String((error as { code: string }).code) : 'DELEGATION_CHILD_FAILED'
         outcome = {

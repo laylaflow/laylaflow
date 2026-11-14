@@ -434,8 +434,14 @@ export async function runReActLoop(params: {
    * It may throw to stop the run, for example when a policy changed mid-run. Errors propagate unchanged.
    */
   beforeProviderCall?: (iteration: number) => Promise<void>
+  /**
+   * Receives the run's live usage totals once, before the first request. The object keeps updating as requests
+   * finish, so a caller whose run throws part-way can still read the provider request ids of the requests that
+   * did reach the provider (the result is lost on a throw).
+   */
+  usageSink?: (usage: ReActResult['totalTokens']) => void
 }): Promise<ReActResult> {
-  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [], signal, deadlineAt, tokenCeiling, onStep, beforeProviderCall } = params
+  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [], signal, deadlineAt, tokenCeiling, onStep, beforeProviderCall, usageSink } = params
   const report = (event: LoopStepEvent) => { try { onStep?.(event) } catch { /* observability must not change the run */ } }
   if (userMessage.length > 200_000 || systemPrompt.length > 200_000) throw new Error('Agent prompt exceeds the 200 KB limit')
   const contextJson = context ? JSON.stringify(context) : ''
@@ -449,6 +455,7 @@ export async function runReActLoop(params: {
   const iterations: ReActResult['iterations'] = []
   const allToolCalls: ToolCall[] = []
   const totalTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, cacheWrite30mInputTokens: 0, cacheWrite12hInputTokens: 0, usageReported: true, providerRequestIds: [] as string[], pricingRegion: null as string | null, pricingTier: null as string | null, pricingRateType: null as string | null }
+  try { usageSink?.(totalTokens) } catch { /* observability must not change the run */ }
   let pricingScopeInitialized = false
   let pricingScopeConsistent = true
 

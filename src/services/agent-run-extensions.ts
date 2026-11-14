@@ -94,7 +94,7 @@ export function buildRunDelegationTool(input: {
     settleBudget: async (childRunId, actualTokens, status, usage) => {
       try {
         // The same usage evidence the main run records, so a sub-agent's provider request ids and token kinds
-        // reach cost reconciliation too. A child that failed part-way has none: it settles as before.
+        // reach cost reconciliation too. A child that failed part-way sends only the request ids of the requests that reached the provider; a failed run keeps its full reservation.
         await finalizeAiRunBudget(orgId, childRunId, actualTokens, status, usage ? {
           inputTokens: usage.promptTokens, outputTokens: usage.completionTokens,
           cacheReadInputTokens: usage.cacheReadInputTokens, cacheWrite5mInputTokens: usage.cacheWrite5mInputTokens, cacheWrite1hInputTokens: usage.cacheWrite1hInputTokens,

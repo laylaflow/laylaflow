@@ -21,12 +21,22 @@ const fake = createFakeDb(tables, {
 })
 const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc, fetch: globalThis.fetch }
 let providerStatus = 200
+let secondCallFails = false
+let providerCalls = 0
 
 beforeAll(() => {
   ;(supabaseAdmin as any).from = fake.from
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     if (!String(input).includes('chat/completions')) return original.fetch(input as never)
+    providerCalls++
+    if (secondCallFails) {
+      if (providerCalls >= 2) return new Response('{"error":"boom"}', { status: 500 })
+      return new Response(JSON.stringify({
+        id: 'chatcmpl_part_1', choices: [{ message: { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'read_things', arguments: '{}' } }] }, finish_reason: 'tool_calls' }],
+        usage: { prompt_tokens: 40, completion_tokens: 5, total_tokens: 45 },
+      }), { status: 200, headers: { 'content-type': 'application/json', 'x-request-id': 'req_part_1' } })
+    }
     if (providerStatus !== 200) return new Response('{"error":"boom"}', { status: providerStatus })
     return new Response(JSON.stringify({
       id: 'chatcmpl_child_1', choices: [{ message: { content: 'child answer' }, finish_reason: 'stop' }],
@@ -35,7 +45,7 @@ beforeAll(() => {
   }) as typeof fetch
 })
 afterAll(() => { (supabaseAdmin as any).from = original.from; (supabaseAdmin as any).rpc = original.rpc; globalThis.fetch = original.fetch })
-beforeEach(() => { rpcLog = []; providerStatus = 200; tables.agent_delegation_runs.splice(0) })
+beforeEach(() => { rpcLog = []; providerStatus = 200; secondCallFails = false; providerCalls = 0; tables.agent_delegation_runs.splice(0) })
 
 const lent: ToolDef = { name: 'read_things', description: '', parameters: { type: 'object', properties: {} }, execute: async () => ({ ok: true }) }
 const config = { provider: 'openai' as const, model: 'gpt-4o-mini', apiKey: 'k' }
@@ -71,6 +81,33 @@ describe('sub-agent settlement carries usage evidence', () => {
     expect(settlements()).toHaveLength(1)
     expect(settlements()[0].args.p_status).toBe('failed')
     expect(settlements()[0].args.p_usage.providerRequestIds ?? []).toEqual([])
+  })
+})
+
+describe('a sub-agent that fails part-way still reports the requests that reached the provider', () => {
+  test('its first request\'s ids are settled with the failure, and tokens are not invented', async () => {
+    secondCallFails = true
+    const outcome = await delegate()
+    expect(outcome.status).toBe('failed')
+    expect(settlements()).toHaveLength(1)
+    const call = settlements()[0].args
+    expect(call.p_status).toBe('failed')
+    expect(call.p_usage.providerRequestIds).toEqual(expect.arrayContaining(['chatcmpl_part_1', 'req_part_1']))
+    // The failed run keeps its reservation: no token count of the partial run is claimed.
+    expect(call.p_actual_tokens).toBe(0)
+  })
+  test('the delegation tool passes what the loop exposed, only when it holds request ids', async () => {
+    const seen: Array<unknown> = []
+    const make = (child: (params: { usageSink?: (u: unknown) => void }) => Promise<unknown>) => createDelegationTool({
+      parentRunId: 'r', depth: 0, config, grantableTools: [lent], reserveBudget: async () => true,
+      settleBudget: async (_id, tokens, status, usage) => { seen.push({ tokens, status, usage }) },
+      runChild: child as never,
+    })!
+    const live = { providerRequestIds: ['req_live'], totalTokens: 9 }
+    await make(async params => { params.usageSink?.(live); throw new Error('boom') }).execute({ task: 't', tools: ['read_things'] })
+    await make(async params => { params.usageSink?.({ providerRequestIds: [] }); throw new Error('boom') }).execute({ task: 't', tools: ['read_things'] })
+    expect(seen[0]).toEqual({ tokens: 0, status: 'failed', usage: live })
+    expect((seen[1] as { usage?: unknown }).usage).toBeUndefined()
   })
 })
 
