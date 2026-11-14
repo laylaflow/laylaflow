@@ -1,6 +1,6 @@
 # Phase 3 — Advanced AI expansion
 
-**Status:** In progress, not complete. Started 2026-11-07 at the owner's direction with the Phase 1 and Phase 2 exit gates still open (the roadmap order was deliberately overridden). Slices 1-47 below are built and tested locally; the checklist items are deliberately left unticked until the exit criteria have real evidence (see the readiness review). FlowPilot is not live.  
+**Status:** In progress, not complete. Started 2026-11-07 at the owner's direction with the Phase 1 and Phase 2 exit gates still open (the roadmap order was deliberately overridden). Slices 1-48 below are built and tested locally; the checklist items are deliberately left unticked until the exit criteria have real evidence (see the readiness review). FlowPilot is not live.  
 **Scope:** Extend the existing agent, orchestrator, tool broker, model/provider, RAG, memory, and budget services. No parallel agent or accounting system.
 
 ## Readiness review (2026-11-14)
@@ -9,7 +9,7 @@ An honest read of every checklist item against what exists. "Built" means code p
 
 | Area | Status | What is still missing |
 |---|---|---|
-| 3.1 Baseline: inventory, provider-path bypass review, contracts | Partly. Contracts and limits are built (slices 3a, 5, 20). | No standalone inventory or provider-path bypass document was written. Slices describe each path, but nobody has listed every provider call site and checked each for budget and policy gates in one place. |
+| 3.1 Baseline: inventory, provider-path bypass review, contracts | Mostly. Contracts and limits are built (slices 3a, 5, 20) and the provider-path inventory is written and guarded (slice 48). | The inventory is a code review plus a guard test, not a runtime proof. A failed sub-agent part-way records no usage (see slice 48). |
 | 3.2 Multi-agent: bounded delegation, limits, cancellation, no escalation | Built (slices 3a, 5, 8, 19, 20, 21, 37, 44, 45). | Children run one after another (no parallel fan-out); an in-flight provider request cannot be cancelled; the child uses its parent's model; a child that fails part-way records no usage (see slice 45). |
 | 3.3 Governed autonomy: tool policy, resource limits, approvals, audit | Built (slices 22, 23, 24, 27, 28, 33, 35, 36, 38, 40, 43, 44). | Resource limits cover four integrations and MCP servers (not per MCP tool or argument); Stripe and Gmail cannot be narrowed below the integration. The policy is read at run start, except the model policy, which is re-read before each model call. |
 | 3.4 Memory: ownership, retention, correction, deletion, export, injection safety | Built (slices 4a-4b, 5, 6, 7, 9, 10, 13, 17, 18, 41, 42). | Deletion across derived summaries and logs: none exist, and run records, traces and audit entries were checked to hold no note text, but a provider that already received a note keeps its own copy. No bulk "delete all my notes". Semantic (embedding) retrieval of memory is not built. |
@@ -22,7 +22,7 @@ An honest read of every checklist item against what exists. "Built" means code p
 1. Fix GitHub billing so CI runs, then run the database job (`scripts/test-sql-ci.sh` and the migration suite) on a fully migrated Supabase database. Until then every SQL result here comes from a hand-built stand-in, and two older memory SQL tests (0069, 0072) did not run there.
 2. Add an OpenAI key and run `scripts/capture-quality-fixture.ts` for a small set of real recorded fixtures, then run one real agent run end to end on real Supabase and the real provider.
 3. Run the browser suite in CI once billing is fixed, and repeat it against a real database.
-4. Write the provider-path inventory (3.1) and add one test that follows an agent run, including a sub-agent, from provider request id to an invoice match (3.5).
+4. ~~Write the provider-path inventory (3.1)~~ done in slice 48. Still open: one test that follows an agent run, including a sub-agent, from provider request id to an invoice match (3.5).
 5. Ask you again about Render build checks at go-live (nothing is checked now because the app is not live).
 
 ## Existing foundations to preserve
@@ -119,6 +119,18 @@ An honest read of every checklist item against what exists. "Built" means code p
 - **Not covered yet:** not run in CI (GitHub billing); the approval queue, proposal execute and budget screens are not in it; it uses a mocked API, so it proves the pages behave, not that they work against the real server; it takes about two minutes because it compiles the app on first load.
 
 **Slice 47 (implemented): browser tests for proposal review and execute.** `scripts/browser-agent-ui/approvals.cjs` (25 checks) drives the agent playground's proposal screens: a pending proposal shows its integration, operation, summary and redacted arguments; approve and reject send the decision with the proposal's own payload hash and execute nothing; a proposal your own agent run made says another owner or admin must approve it (reject still works) and the server's refusal is shown while it stays pending; the execute step asks for confirmation (cancel sends nothing), sends the hash once, tells the proposer another owner or admin must execute it, says when a proposal was self-approved, and cannot be clicked again after it ran or after it expired; the audit timeline lists each event and says only metadata is stored; a hostile proposal (markup in title, summary and arguments) is shown as text and nothing runs; a member sees none of it. Breaking the screen nine ways (wrong or missing hash, a removed hint, no confirmation, execute allowed after running or expiry, cards shown to members, a dropped note) failed the matching checks each time.
+
+**Slice 48 (implemented): provider-path inventory and guard.** Every place that can send a request to OpenAI, Anthropic or Gemini was listed and checked for the model-policy gate and the budget reservation. Hosts appear only in `ai-orchestrator.ts`, `rag-service.ts`, `integration-manager.ts`, `node-executor-registry.ts` and `connectors/openai-extra.ts`.
+
+| Entry point | Callers | Model gate | Budget |
+|---|---|---|---|
+| `completeText` | debug, explain and generate routes | `gateAiModel` | reserve and finalize |
+| `runRAGPipeline` | rag/query route, workflow nodes | chat and embedding gates | reserve and finalize |
+| embeddings | knowledge-base upload, RAG | `gateEmbeddingModel` | reserve and finalize |
+| `runReActLoop` | agent run route, sub-agents | policy re-checked before every model request | route reserves; each sub-agent reserves and settles its own |
+| integration AI operations | integration execute route, agent broker, proposal execute | `integration-manager` | `integration-manager` |
+
+No path without a gate or budget was found. Deliberately outside the budget: the evaluation harness and `scripts/capture-quality-fixture.ts` (manual, needs `--confirm` and a key). `127-provider-call-sites.test.ts` (18 checks) fails if a new file names a provider host, a new caller of an entry point appears, or a listed caller loses its gate or budget code; two mutations (removing a sub-agent gate, adding a new provider file) each failed it. Not covered: the test reads source text, so it proves the code is present, not that it runs first. Still open: a sub-agent that fails part-way records no usage.
 - **Not covered yet:** the mock plays the server's side of the second-person rules, so this proves what the page sends and shows, not that the real server enforces them (that is `115`, `116` and the SQL scripts); the MCP call review screen is not in the suite (no component for it was found under `src/components`); not run in CI.
 
 ### 3.5 Model routing and cost governance
