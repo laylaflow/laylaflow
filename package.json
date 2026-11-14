@@ -13,6 +13,7 @@
     "ci": "bun run verifyProduction && bun run lint && bun run typecheck && bun run test:ai-pricing && bun run test:ai-invoices && bun run test:ai-money && bun run test:request-body && bun run test:safe-retries && bun test && bun run build",
     "verifyProduction": "node scripts/verify-production.mjs",
     "e2e": "node scripts/e2e-smoke.mjs",
+    "test:browser:agent-ui": "node scripts/test-browser-agent-ui.mjs",
     "openapi:generate": "node scripts/generate-openapi.mjs",
     "openapi:check": "node scripts/generate-openapi.mjs --check",
     "test:ai-pricing": "node scripts/test-ai-pricing.cjs",
