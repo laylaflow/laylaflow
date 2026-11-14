@@ -1,0 +1,91 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { supabaseAdmin } from '@/lib/db'
+import { buildRunDelegationTool } from '@/services/agent-run-extensions'
+import { createDelegationTool, type DelegationOutcome } from '@/services/agent-delegation'
+import type { ToolDef } from '@/services/ai-orchestrator'
+import { createFakeDb, type Row, type Tables } from './session-route-fixture'
+
+// A sub-agent's budget is settled with the same usage evidence a main run records (provider request ids, token
+// kinds, whether usage was reported), so its spending can be matched against the provider's invoice.
+
+const tables: Tables = { agent_delegation_runs: [] }
+let rpcLog: Array<{ name: string; args: Row }> = []
+const fake = createFakeDb(tables, {
+  rpc: (name, args) => {
+    rpcLog.push({ name, args })
+    if (name === 'reserve_ai_run_budget_with_attribution') return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990 }], error: null }
+    if (name === 'get_ai_pricing_profile') return { data: [], error: null }
+    if (name === 'record_ai_run_pending_settlement' || name === 'finalize_ai_run_cost_v3') return { data: true, error: null }
+    return undefined
+  },
+})
+const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc, fetch: globalThis.fetch }
+let providerStatus = 200
+
+beforeAll(() => {
+  ;(supabaseAdmin as any).from = fake.from
+  ;(supabaseAdmin as any).rpc = fake.rpc
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (!String(input).includes('chat/completions')) return original.fetch(input as never)
+    if (providerStatus !== 200) return new Response('{"error":"boom"}', { status: providerStatus })
+    return new Response(JSON.stringify({
+      id: 'chatcmpl_child_1', choices: [{ message: { content: 'child answer' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120, prompt_tokens_details: { cached_tokens: 30 } },
+    }), { status: 200, headers: { 'content-type': 'application/json', 'x-request-id': 'req_child_abc' } })
+  }) as typeof fetch
+})
+afterAll(() => { (supabaseAdmin as any).from = original.from; (supabaseAdmin as any).rpc = original.rpc; globalThis.fetch = original.fetch })
+beforeEach(() => { rpcLog = []; providerStatus = 200; tables.agent_delegation_runs.splice(0) })
+
+const lent: ToolDef = { name: 'read_things', description: '', parameters: { type: 'object', properties: {} }, execute: async () => ({ ok: true }) }
+const config = { provider: 'openai' as const, model: 'gpt-4o-mini', apiKey: 'k' }
+const delegate = async () => {
+  const tool = buildRunDelegationTool({ orgId: 'org-a', runId: 'run-1', config, readTools: [lent] })!
+  return await tool.execute({ task: 'look it up', tools: ['read_things'] }) as DelegationOutcome
+}
+const settlements = () => rpcLog.filter(call => call.name === 'record_ai_run_pending_settlement')
+
+describe('sub-agent settlement carries usage evidence', () => {
+  test('a finished sub-agent settles with its provider request ids, token kinds and usage flag', async () => {
+    const outcome = await delegate()
+    expect(outcome.status).toBe('completed')
+    expect(settlements()).toHaveLength(1)
+    const call = settlements()[0].args
+    expect(call.p_status).toBe('completed')
+    expect(call.p_actual_tokens).toBe(120)
+    expect(call.p_usage).toMatchObject({ inputTokens: 100, outputTokens: 20, usageReported: true })
+    // Like the main agent run, never price a tenant's own key with the server's default pricing region or tier.
+    expect(call.p_usage.allowServerPricingScopeFallback).toBe(false)
+    expect(call.p_usage.providerRequestIds).toEqual(expect.arrayContaining(['chatcmpl_child_1', 'req_child_abc']))
+  })
+  test('the evidence is for the child\'s own reservation, not the parent\'s', async () => {
+    await delegate()
+    const reserved = rpcLog.find(call => call.name === 'reserve_ai_run_budget_with_attribution')!.args.p_run_id
+    expect(settlements()[0].args.p_run_id).toBe(reserved)
+    expect(reserved).not.toBe('run-1')
+  })
+  test('a sub-agent whose provider call fails settles as failed with no invented usage', async () => {
+    providerStatus = 500
+    const outcome = await delegate()
+    expect(outcome.status).toBe('failed')
+    expect(settlements()).toHaveLength(1)
+    expect(settlements()[0].args.p_status).toBe('failed')
+    expect(settlements()[0].args.p_usage.providerRequestIds ?? []).toEqual([])
+  })
+})
+
+describe('the delegation tool hands usage over only when the child finished', () => {
+  test('success passes the usage object; failure passes none', async () => {
+    const seen: Array<unknown> = []
+    const make = (child: () => Promise<unknown>) => createDelegationTool({
+      parentRunId: 'r', depth: 0, config, grantableTools: [lent], reserveBudget: async () => true,
+      settleBudget: async (_id, _tokens, _status, usage) => { seen.push(usage) },
+      runChild: child as never,
+    })!
+    const usage = { promptTokens: 1, completionTokens: 2, totalTokens: 3, providerRequestIds: ['x'] }
+    await make(async () => ({ finalAnswer: 'ok', iterations: [], toolCalls: [], totalTokens: usage })).execute({ task: 't', tools: ['read_things'] })
+    await make(async () => { throw new Error('boom') }).execute({ task: 't', tools: ['read_things'] })
+    expect(seen[0]).toEqual(usage)
+    expect(seen[1]).toBeUndefined()
+  })
+})

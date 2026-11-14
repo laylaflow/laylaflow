@@ -1,7 +1,29 @@
 # Phase 3 — Advanced AI expansion
 
-**Status:** In progress (started 2026-11-07 at the owner's direction, with the Phase 1 and Phase 2 exit gates still open; the roadmap order was deliberately overridden). First slice: governed model routing for the agent run endpoint (3.5). Everything else below is not started.  
+**Status:** In progress, not complete. Started 2026-11-07 at the owner's direction with the Phase 1 and Phase 2 exit gates still open (the roadmap order was deliberately overridden). Slices 1-45 below are built and tested locally; the checklist items are deliberately left unticked until the exit criteria have real evidence (see the readiness review). FlowPilot is not live.  
 **Scope:** Extend the existing agent, orchestrator, tool broker, model/provider, RAG, memory, and budget services. No parallel agent or accounting system.
+
+## Readiness review (2026-11-14)
+
+An honest read of every checklist item against what exists. "Built" means code plus tests that run locally (in-memory fakes, a stubbed provider, and a hand-built PostgreSQL 16 stand-in for the SQL). It does not mean verified on real Supabase, a real model provider, or CI: GitHub CI has been blocked by billing, so no CI commit evidence exists yet, which the exit criteria require.
+
+| Area | Status | What is still missing |
+|---|---|---|
+| 3.1 Baseline: inventory, provider-path bypass review, contracts | Partly. Contracts and limits are built (slices 3a, 5, 20). | No standalone inventory or provider-path bypass document was written. Slices describe each path, but nobody has listed every provider call site and checked each for budget and policy gates in one place. |
+| 3.2 Multi-agent: bounded delegation, limits, cancellation, no escalation | Built (slices 3a, 5, 8, 19, 20, 21, 37, 44, 45). | Children run one after another (no parallel fan-out); an in-flight provider request cannot be cancelled; the child uses its parent's model; a child that fails part-way records no usage (see slice 45). |
+| 3.3 Governed autonomy: tool policy, resource limits, approvals, audit | Built (slices 22, 23, 24, 27, 28, 33, 35, 36, 38, 40, 43, 44). | Resource limits cover four integrations and MCP servers (not per MCP tool or argument); Stripe and Gmail cannot be narrowed below the integration. The policy is read at run start, except the model policy, which is re-read before each model call. |
+| 3.4 Memory: ownership, retention, correction, deletion, export, injection safety | Built (slices 4a-4b, 5, 6, 7, 9, 10, 13, 17, 18, 41, 42). | Deletion across derived summaries and logs: none exist, and run records, traces and audit entries were checked to hold no note text, but a provider that already received a note keeps its own copy. No bulk "delete all my notes". Semantic (embedding) retrieval of memory is not built. |
+| 3.5 Routing and cost: model policy, budgets, request ids, estimates vs invoices | Built for policy, budgets, fallback and embeddings (slices 1, 11, 12, 15, 25, 31, 32). Request ids and usage now reach settlement for main runs and finished sub-agents (slice 45). | Capability and context-window metadata and per-task constraints are not modelled. Provider-side billing of a request that timed out is not captured. The invoice-reconciliation requirement is only partly shown for agents: the reconciliation code and its tests are from earlier phases, the agent route's use of it is checked by tests that read its source text (`46-ai-invoice-reconciliation`), and no test yet follows an agent run, including a sub-agent, from provider request id into an invoice match. |
+| 3.6 Evaluation and safety: fixtures, thresholds, red-team, failure tests | Built as deterministic pipelines (slices 2, 14, 15, 29, 31, 39). | No recordings from a real model exist, so quality graders have only stub-provider evidence and "whether a real model resists injection" is unmeasured. Not red-teamed: cross-tenant retrieval through the tool broker's own queries, and RAG injection through the real chunking and embedding path. |
+| Required verification: browser tests | Not met. Pages were driven in a browser against a mocked API in scratch scripts that are not in the repository. | Committed browser tests, and runs against a real database. |
+| Required verification: real credentials | Not met. | Needs your OpenAI key and the billing fix (item below). |
+
+**What blocks go-live, in order**
+1. Fix GitHub billing so CI runs, then run the database job (`scripts/test-sql-ci.sh` and the migration suite) on a fully migrated Supabase database. Until then every SQL result here comes from a hand-built stand-in, and two older memory SQL tests (0069, 0072) did not run there.
+2. Add an OpenAI key and run `scripts/capture-quality-fixture.ts` for a small set of real recorded fixtures, then run one real agent run end to end on real Supabase and the real provider.
+3. Commit the browser checks (agent playground, agent tool policy, agent memory, approvals) so they can be re-run.
+4. Write the provider-path inventory (3.1) and add one test that follows an agent run, including a sub-agent, from provider request id to an invoice match (3.5).
+5. Ask you again about Render build checks at go-live (nothing is checked now because the app is not live).
 
 ## Existing foundations to preserve
 
@@ -89,6 +111,9 @@
 
 **Slice 44 (implemented): decision trail for sub-agents and for runs the sweep closed.** Migration `0092` adds the same bounded, secret-free `trace` to `agent_delegation_runs`, and redefines the recovery sweep so a run or sub-agent it closes as interrupted gets an honest trail: stop reason "interrupted", flags "steps_lost" and "no_answer", no steps (the process that knew them is gone). It only fills an empty trail, never replaces one a finishing process wrote. Each sub-agent now records its own steps (tool names, argument names, outcomes, sizes, how it ended) and the trail is stored with its outcome but never given to the parent model. The delegation history on the Agent Memory page shows it under each finished sub-agent ("Decision trail"). Tests: `124-decision-trail-gaps` (10, nine mutations caught), `scripts/test-agent-sweep-sql.sh` (26 checks on a real PostgreSQL 16 stand-in, three SQL mutations caught: old function, overwriting an existing trail, stamping runs that were not swept).
 - **Not covered yet:** a sub-agent refused before it started has no run, so no trail (the refusal itself is in the parent's trail as a tool result); children that ran before this migration show "No decision trail was recorded"; the Agent Memory page display was not browser-checked; the stand-in database is hand-built, not the full Supabase stack.
+
+**Slice 45 (implemented): sub-agent spending now carries its usage evidence (found in the readiness review).** A main run settles its budget with the full usage report (token kinds, provider request ids, whether usage was reported). A sub-agent settled with only a token count, so its provider request ids and token kinds never reached the cost records used to match provider invoices. `createDelegationTool` now hands a finished child's usage to `settleBudget`, and the run's settlement passes it to `finalizeAiRunBudget` exactly as the main run does, including `allowServerPricingScopeFallback: false` (the main run never prices a tenant's own key with the server's default pricing region or tier; before this a sub-agent defaulted to allowing it). Tests: `125-subagent-usage-settlement` (4, through the real delegation tool and real budget calls with a stubbed provider and in-memory database; five mutations caught).
+- **Not covered yet:** a child that fails part-way (an error thrown inside its loop) still settles as failed with no usage evidence, because the loop does not hand back partial usage when it throws; its reservation stays counted in full (the budget fails closed) but its provider request ids are not kept. No test yet follows a sub-agent's request id into an invoice match.
 
 ### 3.5 Model routing and cost governance
 

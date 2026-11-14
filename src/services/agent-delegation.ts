@@ -80,7 +80,8 @@ export interface DelegationEnv {
   /** Reserve budget for one child BEFORE it runs. Return false to refuse. */
   reserveBudget: (childRunId: string, estimatedTokens: number) => Promise<boolean>
   /** Settle a reservation. Called exactly once for every successful reserve. */
-  settleBudget: (childRunId: string, actualTokens: number, status: 'completed' | 'failed') => Promise<void>
+  /** `usage` is the child's full usage report (token kinds, provider request ids, whether usage was reported) when the child finished; a child that failed part-way has none. */
+  settleBudget: (childRunId: string, actualTokens: number, status: 'completed' | 'failed', usage?: ReActResult['totalTokens']) => Promise<void>
   onChildStarted?: (record: ChildRunRecord) => Promise<void> | void
   /** `trace` is the child's secret-free decision trail (tool names, argument names, outcomes; see agent-run-trace.ts). It is never part of the outcome the parent model sees. */
   onChildFinished?: (record: ChildRunRecord, outcome: DelegationOutcome, trace?: AgentRunTrace) => Promise<void> | void
@@ -212,6 +213,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
       const recorder = createTraceRecorder()
       let trace: AgentRunTrace | undefined
       let settledTokens = 0
+      let settledUsage: ReActResult['totalTokens'] | undefined
       let settledStatus: 'completed' | 'failed' = 'failed'
       try {
         await env.onChildStarted?.(record)
@@ -236,6 +238,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
           onStep: recorder.onStep,
         })
         settledTokens = result.totalTokens.totalTokens
+        settledUsage = result.totalTokens
         settledStatus = 'completed'
         trace = recorder.build({ stopReason: 'answered', usageReported: result.totalTokens.usageReported })
         outcome = {
@@ -256,7 +259,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
         }
       }
 
-      try { await env.settleBudget(childRunId, settledTokens, settledStatus) } catch { /* a settlement problem must not hide the child's result from the parent */ }
+      try { await env.settleBudget(childRunId, settledTokens, settledStatus, settledUsage) } catch { /* a settlement problem must not hide the child's result from the parent */ }
       try { await env.onChildFinished?.(record, outcome, trace) } catch { /* provenance hooks must not break the run */ }
       return outcome
     },

@@ -91,9 +91,19 @@ export function buildRunDelegationTool(input: {
         return false
       }
     },
-    settleBudget: async (childRunId, actualTokens, status) => {
+    settleBudget: async (childRunId, actualTokens, status, usage) => {
       try {
-        await finalizeAiRunBudget(orgId, childRunId, actualTokens, status)
+        // The same usage evidence the main run records, so a sub-agent's provider request ids and token kinds
+        // reach cost reconciliation too. A child that failed part-way has none: it settles as before.
+        await finalizeAiRunBudget(orgId, childRunId, actualTokens, status, usage ? {
+          inputTokens: usage.promptTokens, outputTokens: usage.completionTokens,
+          cacheReadInputTokens: usage.cacheReadInputTokens, cacheWrite5mInputTokens: usage.cacheWrite5mInputTokens, cacheWrite1hInputTokens: usage.cacheWrite1hInputTokens,
+          cacheWrite30mInputTokens: usage.cacheWrite30mInputTokens, cacheWrite12hInputTokens: usage.cacheWrite12hInputTokens,
+          usageReported: usage.usageReported, providerRequestIds: usage.providerRequestIds,
+          pricingRegion: usage.pricingRegion, pricingTier: usage.pricingTier, pricingRateType: usage.pricingRateType,
+          // Same as the main agent run: never price a tenant's own key with the server's default region or tier.
+          allowServerPricingScopeFallback: false,
+        } : {})
       } catch (error) {
         logger.error({ orgId, runId, childRunId, error }, 'Delegation budget settlement failed')
       }
