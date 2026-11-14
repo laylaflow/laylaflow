@@ -28,11 +28,13 @@ import { useAppStore } from '@/lib/store'
 import type { WorkflowTemplate } from '@/lib/template-helpers'
 import { STARTER_TEMPLATES } from '@/lib/starter-templates'
 import { TEMPLATE_CATALOG, catalogCategories, type TemplateCatalogEntry } from '@/lib/template-catalog'
+import type { WorkflowDefinition } from '@/lib/types'
 import { FREE_PREMIUM_TEMPLATE_IDS, canUseTemplate, normalizePlan } from '@/lib/template-plans'
 import { api, ApiClientError } from '@/lib/api-client'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { addTemplateToCanvas, canvasContents, canvasHasContent, describeSetupItem, replaceWithTemplate, templateSetup } from '@/lib/template-insert'
-import { LayoutGrid, Lock, X, Search } from 'lucide-react'
+import { LayoutGrid, Lock, Save, Trash2, X, Search } from 'lucide-react'
+import { SaveTemplateDialog } from './save-template-dialog'
 import { toast } from 'sonner'
 
 export interface TemplatesGalleryProps {
@@ -55,6 +57,24 @@ export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGallery
   // A premium template the plan does not include waits here for the Upgrade prompt.
   const [lockedPick, setLockedPick] = useState<string | null>(null)
   const [loadingId, setLoadingId] = useState<string | null>(null)
+  // This organization's own saved templates, loaded from the server each time the gallery opens.
+  const [team, setTeam] = useState<WorkflowTemplate[]>([])
+  const canManageTeam = useAppStore(s => s.user?.role === 'owner' || s.user?.role === 'admin')
+  const TEAM = 'Your team'
+  const [saveOpen, setSaveOpen] = useState(false)
+  const [reload, setReload] = useState(0)
+
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    api.get<{ data: Array<{ id: string; name: string; description: string; definition: WorkflowDefinition }> }>('/api/v1/templates?scope=org&limit=100')
+      .then(res => {
+        if (cancelled || !res.success) return
+        setTeam((res.data?.data ?? []).map(r => ({ id: r.id, name: r.name, description: r.description, category: TEAM, definition: r.definition })))
+      })
+      .catch(() => { /* the built-in templates still work without the team list */ })
+    return () => { cancelled = true }
+  }, [open, reload])
 
   // Close on Escape.
   useEffect(() => {
@@ -69,11 +89,20 @@ export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGallery
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose, pending, lockedPick])
 
-  const categories = useMemo(() => ['All', ...catalogCategories()], [])
+  const catalog = useMemo<TemplateCatalogEntry[]>(() => [
+    ...TEMPLATE_CATALOG,
+    ...team.map(t => ({
+      id: t.id, name: t.name, description: t.description, category: TEAM, premium: false,
+      nodeCount: t.definition.nodes.length, edgeCount: t.definition.edges.length,
+      nodeTypes: t.definition.nodes.slice(0, 5).map(x => x.type as string),
+      needs: templateSetup(t.definition).map(describeSetupItem),
+    })),
+  ], [team])
+  const categories = useMemo(() => ['All', ...catalogCategories(), ...(team.length ? [TEAM] : [])], [team])
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
-    return TEMPLATE_CATALOG.filter(t => {
+    return catalog.filter(t => {
       const matchesCategory = activeCategory === 'All' || t.category === activeCategory
       if (!matchesCategory) return false
       if (!q) return true
@@ -83,7 +112,7 @@ export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGallery
         t.category.toLowerCase().includes(q)
       )
     })
-  }, [search, activeCategory])
+  }, [search, activeCategory, catalog])
 
   const finish = (template: WorkflowTemplate, how: 'inserted' | 'added') => {
     const needs = templateSetup(useAppStore.getState().workflowDefinition).map(describeSetupItem)
@@ -101,8 +130,21 @@ export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGallery
     finish(template, 'inserted')
   }
 
+  const deleteTeamTemplate = async (entry: TemplateCatalogEntry) => {
+    if (!window.confirm(`Delete the team template "${entry.name}"? Workflows already made from it are not affected.`)) return
+    try {
+      await api.delete(`/api/v1/templates/${entry.id}`)
+      setTeam(list => list.filter(t => t.id !== entry.id))
+      toast.success('Team template deleted')
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? err.message : 'Could not delete the template')
+    }
+  }
+
   // Starters are in the bundle. A premium template's steps come from the server, which checks the plan.
   const handlePick = async (entry: TemplateCatalogEntry) => {
+    const saved = team.find(t => t.id === entry.id)
+    if (saved) { place(structuredClone(saved)); return }
     if (!entry.premium) {
       const starter = STARTER_TEMPLATES.find(t => t.id === entry.id)
       if (starter) place(starter)
@@ -151,8 +193,14 @@ export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGallery
           <div className="flex items-center gap-2">
             <LayoutGrid className="h-4 w-4 text-violet-600" />
             <h2 className="text-sm font-semibold text-slate-800">Workflow templates</h2>
-            <span className="text-[10px] text-slate-400">({TEMPLATE_CATALOG.length})</span>
+            <span className="text-[10px] text-slate-400">({catalog.length})</span>
           </div>
+          <div className="flex items-center gap-3">
+          {canManageTeam && (
+            <button type="button" onClick={() => setSaveOpen(true)} data-testid="save-as-template" className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50" title="Save the workflow on the canvas as a template for your team">
+              <Save className="h-3 w-3" /> Save current workflow
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -162,6 +210,7 @@ export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGallery
           >
             <X className="h-4 w-4" />
           </button>
+          </div>
         </div>
 
         {/* Search + category tabs */}
@@ -204,7 +253,7 @@ export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGallery
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {filtered.map(template => (
-                <TemplateCard key={template.id} entry={template} locked={!canUseTemplate(plan, template)} onFreePlan={normalizePlan(plan) === 'free'} loading={loadingId === template.id} onPick={handlePick} />
+                <TemplateCard key={template.id} entry={template} locked={!canUseTemplate(plan, template)} onFreePlan={normalizePlan(plan) === 'free'} loading={loadingId === template.id} onPick={handlePick} onDelete={canManageTeam && template.category === TEAM ? deleteTeamTemplate : undefined} />
               ))}
             </div>
           )}
@@ -214,14 +263,15 @@ export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGallery
         <div className="px-5 py-2 border-t border-slate-100 text-[10px] text-slate-400">
           Each card lists what you still need to connect. Messages and conditions already read from the trigger and earlier steps.
         </div>
-        {lockedPick && <UpgradePrompt entry={TEMPLATE_CATALOG.find(t => t.id === lockedPick)!} onUpgrade={() => { setLockedPick(null); onClose(); navigate('upgrade') }} onCancel={() => setLockedPick(null)} />}
+        <SaveTemplateDialog open={saveOpen} onClose={() => setSaveOpen(false)} onSaved={() => { setReload(n => n + 1); setActiveCategory('Your team') }} />
+        {lockedPick && <UpgradePrompt entry={catalog.find(t => t.id === lockedPick)!} onUpgrade={() => { setLockedPick(null); onClose(); navigate('upgrade') }} onCancel={() => setLockedPick(null)} />}
         {pending && <InsertChoice template={pending} onReplace={replaceCanvas} onAdd={addToCanvas} onCancel={() => setPending(null)} />}
       </div>
     </div>
   )
 }
 
-function TemplateCard({ entry, locked, onFreePlan, loading, onPick }: { entry: TemplateCatalogEntry; locked: boolean; onFreePlan: boolean; loading: boolean; onPick: (t: TemplateCatalogEntry) => void }) {
+function TemplateCard({ entry, locked, onFreePlan, loading, onPick, onDelete }: { entry: TemplateCatalogEntry; locked: boolean; onFreePlan: boolean; loading: boolean; onPick: (t: TemplateCatalogEntry) => void; onDelete?: (t: TemplateCatalogEntry) => void }) {
   const freeTaste = onFreePlan && entry.premium && FREE_PREMIUM_TEMPLATE_IDS.includes(entry.id)
   return (
     <button
@@ -239,6 +289,17 @@ function TemplateCard({ entry, locked, onFreePlan, loading, onPick }: { entry: T
           {entry.premium && <span className="rounded-full bg-amber-100 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-amber-700" data-testid="template-premium">Premium</span>}
           {freeTaste && <span className="rounded-full bg-emerald-100 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-emerald-700" data-testid="template-free-try">Free to try</span>}
           <span className="text-[10px] text-slate-400">{entry.category}</span>
+          {onDelete && (
+            <span
+              role="button"
+              tabIndex={0}
+              aria-label={`Delete ${entry.name}`}
+              data-testid="template-delete"
+              onClick={e => { e.stopPropagation(); onDelete(entry) }}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); onDelete(entry) } }}
+              className="rounded p-0.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+            ><Trash2 className="h-3 w-3" /></span>
+          )}
         </span>
       </div>
       <p className="text-[11px] text-slate-500 line-clamp-2">{entry.description}</p>

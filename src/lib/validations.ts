@@ -226,6 +226,13 @@ export const CustomConnectorOperationSchema = z.object({
   inputSchema: z.record(z.string(), z.string()).default({}),
 })
 
+export const CreateTeamTemplateSchema = z.object({
+  name: NameSchema,
+  description: z.string().max(2000).default(''),
+  category: z.string().trim().min(1).max(60).default('Team'),
+  definition: WorkflowDefinitionSchema.refine(d => d.nodes.length > 0, { message: 'A template needs at least one step' }),
+})
+
 export const CreateCustomConnectorSchema = z.object({
   name: NameSchema,
   key: z.string().regex(/^[a-z0-9][a-z0-9_-]{1,79}$/),

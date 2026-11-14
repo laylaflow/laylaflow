@@ -1038,3 +1038,11 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 
 - "Knowledge base Q&A" (`rag-doc-q-and-a`) was identical to "Knowledge base lookup" (`rag-knowledge-lookup`) apart from step labels, so it was removed on the product owner's decision. "Knowledge base lookup" stays. Workflows already created from the removed template are unaffected, because inserting a template copies its steps.
 - Built-in templates are now 39: 19 starter and 20 premium.
+
+## Team templates (save, list, delete)
+
+- The template gallery has a **Save current workflow** button (owners and admins only). It saves the canvas as a template for that organization only (`is_public` false, `org_id` set) in the existing `workflow_templates` table. Saved templates appear under a **Your team** chip, and owners and admins get a delete icon on them.
+- Routes: `POST /api/v1/templates` (owner/admin, 2 MiB body, at most 100 per organization), `GET /api/v1/templates?scope=org` (this organization's own only), `DELETE /api/v1/templates/{id}` (owner/admin, only the caller's own organization, 404 otherwise).
+- On save the server strips what belongs to one project (`src/lib/template-sanitize.ts`): connection ids, spreadsheet links, custom connector and sub-workflow choices, literal email recipients, request addresses with a query string, login or template, and headers named like auth, key, token, secret, cookie, password or signature. The author is told what was removed. Whoever uses the template fills these in with Finish setup.
+- Limit: text the author typed (prompts, messages, a fixed request path) is kept, so authors should check it before saving. Team templates are not plan gated.
+- Tests: `145-team-templates.test.ts`. Browser-checked with mocked routes (save, chip, delete, member sees no save button).
