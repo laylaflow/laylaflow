@@ -7,12 +7,25 @@ import { retrieveMemories, type MemoryDeps } from './agent-memory'
 import { actorFromContext } from './agent-memory-api'
 import { SupabaseMemoryStore } from './agent-memory-supabase-store'
 import { finalizeAiRunBudget, reserveAiRunBudget } from './ai-budget'
-import type { LLMConfig, ToolDef } from './ai-orchestrator'
+import type { LLMConfig, ReActResult, ToolDef } from './ai-orchestrator'
 
 /**
  * Opt-in extensions for POST /api/v1/ai/agent/run (Phase 3). Both default to off,
  * so a run that does not ask for them behaves exactly as before.
  */
+
+/** Maps an agent loop's usage totals to the evidence a budget settlement records (shared by main runs, fallbacks and sub-agents). */
+export function settlementUsage(usage: ReActResult['totalTokens']) {
+  return {
+    inputTokens: usage.promptTokens, outputTokens: usage.completionTokens,
+    cacheReadInputTokens: usage.cacheReadInputTokens, cacheWrite5mInputTokens: usage.cacheWrite5mInputTokens, cacheWrite1hInputTokens: usage.cacheWrite1hInputTokens,
+    cacheWrite30mInputTokens: usage.cacheWrite30mInputTokens, cacheWrite12hInputTokens: usage.cacheWrite12hInputTokens,
+    usageReported: usage.usageReported, providerRequestIds: usage.providerRequestIds,
+    pricingRegion: usage.pricingRegion, pricingTier: usage.pricingTier, pricingRateType: usage.pricingRateType,
+    // Never price a tenant's own key with the server's default pricing region or tier.
+    allowServerPricingScopeFallback: false,
+  }
+}
 
 export class RunExtensionError extends Error {
   constructor(message: string, public readonly code: 'INVALID_CONTEXT' | 'MEMORY_UNAVAILABLE') {
@@ -95,15 +108,7 @@ export function buildRunDelegationTool(input: {
       try {
         // The same usage evidence the main run records, so a sub-agent's provider request ids and token kinds
         // reach cost reconciliation too. A child that failed part-way sends only the request ids of the requests that reached the provider; a failed run keeps its full reservation.
-        await finalizeAiRunBudget(orgId, childRunId, actualTokens, status, usage ? {
-          inputTokens: usage.promptTokens, outputTokens: usage.completionTokens,
-          cacheReadInputTokens: usage.cacheReadInputTokens, cacheWrite5mInputTokens: usage.cacheWrite5mInputTokens, cacheWrite1hInputTokens: usage.cacheWrite1hInputTokens,
-          cacheWrite30mInputTokens: usage.cacheWrite30mInputTokens, cacheWrite12hInputTokens: usage.cacheWrite12hInputTokens,
-          usageReported: usage.usageReported, providerRequestIds: usage.providerRequestIds,
-          pricingRegion: usage.pricingRegion, pricingTier: usage.pricingTier, pricingRateType: usage.pricingRateType,
-          // Same as the main agent run: never price a tenant's own key with the server's default region or tier.
-          allowServerPricingScopeFallback: false,
-        } : {})
+        await finalizeAiRunBudget(orgId, childRunId, actualTokens, status, usage ? settlementUsage(usage) : {})
       } catch (error) {
         logger.error({ orgId, runId, childRunId, error }, 'Delegation budget settlement failed')
       }

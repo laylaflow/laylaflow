@@ -12,6 +12,7 @@ import { createFakeDb, startSessionAuth, type Tables } from './session-route-fix
 
 const KEY = 'sk-test-LEAKCHECK-123456'
 const tables: Tables = {}
+const settlementLog: Array<Record<string, any>> = []
 const fake = createFakeDb(tables, {
   rpc: (name, args) => {
     if (name === 'reserve_ai_run_budget_with_attribution') {
@@ -19,7 +20,7 @@ const fake = createFakeDb(tables, {
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990 }], error: null }
     }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
-    if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
+    if (name === 'record_ai_run_pending_settlement') { settlementLog.push(args); return { data: true, error: null } }
     if (name === 'finalize_ai_run_cost_v3') {
       const row = tables.ai_budget_reservations.find(r => r.run_id === args.p_run_id && r.org_id === args.p_org_id)
       if (!row) return { data: false, error: null }
@@ -62,7 +63,7 @@ afterAll(() => {
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
   Object.assign(tables, { profiles: [], organization_members: [], ai_model_policies: [], ai_agent_settings: [], agent_runs: [], agent_tool_actions: [], ai_budget_reservations: [], audit_logs: [], api_tokens: [], projects: [] })
-  script = []; providerCalls = 0; afterCall = []
+  script = []; providerCalls = 0; afterCall = []; settlementLog.splice(0)
 })
 
 
@@ -134,6 +135,27 @@ describe('malformed provider replies', () => {
     const res = await post(token)
     await expectCleanFailure(res, userId, { status: 500 })
     expect(providerCalls).toBeLessThanOrEqual(4)
+  })
+})
+
+describe('a run that fails part-way still records the requests that reached the provider', () => {
+  const withRequestId = (id: string, requestId: string, body: Record<string, unknown>) => () => new Response(JSON.stringify({ ...body, id }), { status: 200, headers: { 'content-type': 'application/json', 'x-request-id': requestId } })
+  test('the first request\'s ids are settled with the failure; no tokens are claimed', async () => {
+    const { token, userId } = await signIn()
+    script = [withRequestId('chatcmpl_main_part', 'req_main_part', toolTurn('no_such_tool', '{}')), json(500, { error: { message: 'PROVIDER-INTERNALS down' } })]
+    const res = await post(token)
+    await expectCleanFailure(res, userId)
+    expect(providerCalls).toBe(2)
+    expect(settlementLog).toHaveLength(1)
+    expect(settlementLog[0].p_status).toBe('failed')
+    expect(settlementLog[0].p_actual_tokens).toBe(0)
+    expect(settlementLog[0].p_usage.providerRequestIds).toEqual(expect.arrayContaining(['chatcmpl_main_part', 'req_main_part']))
+  })
+  test('a run whose first request fails records no request ids', async () => {
+    const { token, userId } = await signIn()
+    script = [json(500, { error: { message: 'PROVIDER-INTERNALS down' } })]
+    await expectCleanFailure(await post(token), userId)
+    expect(settlementLog.every(call => (call.p_usage.providerRequestIds ?? []).length === 0)).toBe(true)
   })
 })
 

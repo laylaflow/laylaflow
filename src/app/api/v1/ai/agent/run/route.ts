@@ -6,7 +6,7 @@ import { sanitizeErrorMessage } from '@/lib/redaction'
 import { createAgentRun } from '@/services/agent-service'
 import { AgentToolBrokerError, buildAgentActionProposalTools, buildReadOnlyAgentTools } from '@/services/agent-tool-broker'
 import { AgentMcpToolsError, buildMcpReadOnlyAgentTools, AGENT_MCP_MAX_SERVERS, isLendableMcpReadTool } from '@/services/agent-mcp-tools'
-import type { LLMConfig } from '@/services/ai-orchestrator'
+import type { LLMConfig, ReActResult } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
@@ -18,7 +18,7 @@ import { AgentSettingsUnavailableError, loadAgentSettings } from '@/services/age
 import { AgentToolPolicyUnavailableError, DEFAULT_AGENT_TOOL_POLICY, limitToolCalls, loadAgentToolPolicy, type AgentToolPolicy } from '@/services/agent-tool-policy'
 import { buildProposeMemoryTool } from '@/services/agent-memory-tool'
 import { SupabaseMemoryStore } from '@/services/agent-memory-supabase-store'
-import { RunExtensionError, buildRunDelegationTool, buildRunTaskBoardTool, prepareRunMemory } from '@/services/agent-run-extensions'
+import { RunExtensionError, settlementUsage, buildRunDelegationTool, buildRunTaskBoardTool, prepareRunMemory } from '@/services/agent-run-extensions'
 import { SupabaseTaskBoardStore } from '@/services/agent-task-board'
 import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 import { AiModelPolicyRefusedError, assertModelStillAllowed } from '@/services/ai-model-gate'
@@ -292,6 +292,8 @@ const handlers = createHandlers({
     let reservationToSettle: string | null = null
     // One recorder per model attempt; only the attempt that ran last is written.
     let traceRecorder = createTraceRecorder()
+    // Live usage of the attempt in progress (replaced when the next attempt starts).
+    let attemptUsage: ReActResult['totalTokens'] | undefined
     try {
       // Persist a metadata-only run record before the model or tools execute.
       // Prompts, API keys, tool arguments, observations and model reasoning are
@@ -309,14 +311,19 @@ const handlers = createHandlers({
       const routed = await runWithModelRoute({
         plan,
         reserve: async (candidate, attemptIndex) => {
+          attemptUsage = undefined // a new attempt starts with no usage of its own
           const budget = await reserveAiRunBudget(ctx.orgId, budgetRunIdFor(attemptIndex), requestedBudgetTokens, { operation: 'agent_playground', provider: candidate.provider, model: candidate.model })
           lastBudget = budget
           return budget.allowed
         },
         finalizeFailed: async (_candidate, attemptIndex) => {
-          await finalizeAiRunBudget(ctx.orgId, budgetRunIdFor(attemptIndex), 0, 'failed')
+          // Requests that reached the provider before the attempt failed keep their ids, so that spend can be matched
+          // to the invoice. No tokens are claimed: a failed attempt keeps its full reservation.
+          const partial = attemptUsage && attemptUsage.providerRequestIds.length > 0 ? settlementUsage(attemptUsage) : {}
+          await finalizeAiRunBudget(ctx.orgId, budgetRunIdFor(attemptIndex), 0, 'failed', partial)
         },
         attempt: (candidate) => createAgentRun({
+          usageSink: usage => { attemptUsage = usage },
           onStep: (traceRecorder = createTraceRecorder()).onStep,
           config: candidate.provider === config.provider
             ? { ...config, model: candidate.model }
