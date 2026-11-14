@@ -122,7 +122,7 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     if (node.type === 'webhook_trigger' && !hasText('path')) addConfigIssue(`Webhook Trigger node '${node.id}' requires a path.`)
     if (node.type === 'aggregator' && !hasText('source')) addConfigIssue(`Aggregator node '${node.id}' requires a source expression.`)
     if (node.type === 'iterator' && !hasText('items')) addConfigIssue(`Iterator node '${node.id}' requires an items expression.`)
-    const forEach = readForEachSetting(data)
+    const forEach = readForEachSetting(data, node.type)
     if (forEach) {
       if (!FOR_EACH_ALLOWED_TYPES.has(node.type)) errors.push(`Node '${node.id}' (${node.type}) cannot run once per item. Remove "Run once per item" from it.`)
       else if (!/^\{\{[^{}]+\}\}$/.test(forEach.source)) addConfigIssue(`Node '${node.id}' runs once per item, so its list must be a reference such as {{ read.records }}.`)

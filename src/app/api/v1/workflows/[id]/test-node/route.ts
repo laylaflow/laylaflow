@@ -38,7 +38,7 @@ const handlers = createHandlers({
     // A step set to run once per item is tested on the first item only.
     let runContext = context
     let nodeData = withoutPinned(node.data)
-    const loop = readForEachSetting(nodeData)
+    const loop = readForEachSetting(nodeData, node.type)
     if (loop) {
       const items = resolveWorkflowTemplates(loop.source, context)
       if (!Array.isArray(items) || items.length === 0) return badRequest('This step runs once per item, but its list is empty or missing. Test an earlier step first so its list exists.')

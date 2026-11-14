@@ -1065,6 +1065,14 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 - Inside the step: `{{ item.field }}` is the current entry, `{{ index }}` its position from 0, `{{ total }}` the list length. The step's result is `{ results: [one output per item], count, total }`, used later as `{{ step_id.results }}`.
 - It is still one step to the engine, so saved progress, approvals and resume work as before. Items run one after another and stop at the first failure.
 - Safety: a list that is not a list, or longer than the limit, fails before anything runs. If the first item fails, it is a normal failure that can be run again. If a later item fails, the step is marked "outcome unknown" (code `FOR_EACH_PARTIAL`), so resume is blocked until someone checks what the earlier items already did. A Slack or email step still needs one approval directly before it; that one approval covers all its items.
-- Not supported in this version (the editor and the validator refuse it): AI steps (each item needs its own budget reservation), approvals, triggers, sub-workflows, branching steps. Looping a chain of several steps is also not supported.
+- Not supported (the editor and the validator refuse it): approvals, triggers, sub-workflows, branching steps. AI steps are supported, see the next section. Looping a chain of several steps is also not supported.
 - "Test this step" on a repeating step uses the first item only.
 - Code: `src/services/for-each.ts`; wiring in `execution-engine.ts`, `dag-validator.ts`, `property-panel.tsx` and the test-step route. Tests: `147-for-each.test.ts`. The engine wiring itself is covered by a source check and by running the real Set Variable step per item, but there is no engine run against a database yet, so try it once in a live run (it is part of the live trial).
+
+## Run once per item for AI steps
+
+- AI Completion, OpenAI Completion and Knowledge Base Query steps can now repeat per item. Their list is capped lower because every item spends tokens: default 20, at most 50.
+- Budget: before item 1 the engine adds up the estimate for every item and compares it with what is left of the organization's daily AI budget (read only, `get_ai_budget_usage`, nothing reserved). If it does not fit, the step fails with `AI_DAILY_BUDGET_EXCEEDED` and nothing is spent. Then each item checks the model policy, reserves its own share, runs, and settles its own actual usage (reservation id `<execution>:<step run>:<item number>`), so the usage ledger shows one entry per item.
+- The up-front check is advisory (another run may use budget meanwhile); the per-item reservation is the real limit. If it fails part-way, the step stops. Earlier items' usage is already settled. Like other repeating steps, a stop after item 1 marks the outcome unknown and blocks resume, so the whole workflow is run again after review (the earlier AI answers are not kept).
+- Not run against a database yet: the per-item reserve and settle calls reuse the same functions as a single AI step, with source-level and unit tests only. Try it once in the live trial.
+- Tests: `147-for-each.test.ts`, `148-ai-budget-peek.test.ts`.

@@ -12,11 +12,11 @@ import logger from '@/lib/logger'
 import { sanitizeErrorMessage } from '@/lib/redaction'
 import { resolveWorkflowTemplates } from './workflow-template'
 import { buildDownstreamApprovalActions } from './approval-actions'
-import { estimateWorkflowAiNodeBudget, extractAiUsageDetails, finalizeAiRunBudget, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
+import { estimateWorkflowAiNodeBudget, extractAiUsageDetails, finalizeAiRunBudget, peekAiBudgetRemaining, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
 import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { runWithSafeRetries } from './safe-node-retry'
 import { mergeWorkflowNodeOutput } from './workflow-context'
-import { FOR_EACH_ALLOWED_TYPES, readForEachSetting, runForEachStep } from './for-each'
+import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, itemContext, readForEachSetting, runForEachStep, withoutForEach } from './for-each'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
 import { executionGate } from '@/lib/workflow-run-gate'
 
@@ -923,7 +923,7 @@ export async function runWorkflowExecution(
     const node = nodes.find(n => n.id === nodeId)
     if (!node) continue
     // A step set to run once per item is resolved per item (so {{ item.x }} works), not once here.
-    const forEachSetting = readForEachSetting(node.data)
+    const forEachSetting = readForEachSetting(node.data, node.type)
     const forEachBlocked = Boolean(forEachSetting) && !FOR_EACH_ALLOWED_TYPES.has(node.type)
     const resolvedNode = { ...node, data: forEachSetting ? node.data : resolveWorkflowTemplates(node.data, context) }
 
@@ -1019,7 +1019,50 @@ export async function runWorkflowExecution(
     const aiReservationModel = normalizeAiModelId(aiReservationProvider || 'openai', String(resolvedNode.data.model || defaultAiModelId(aiReservationProvider)))
     let result: { output: Record<string, unknown>; error?: { message: string; code?: string; stack?: string; retryable?: boolean }; durationMs: number; retryCount?: number }
     let aiBudgetReserved = false
-    if (aiReservationTokens > 0 && !forEachBlocked) {
+    if (forEachSetting && !forEachBlocked && FOR_EACH_AI_TYPES.has(node.type)) {
+      // An AI step that repeats: check the day's remaining budget for the whole list first (nothing is
+      // spent if it cannot fit), then every item reserves and settles its own share.
+      const incomingIds = [...new Set(edges.filter(edge => edge.target === nodeId).map(edge => edge.source))]
+      const itemData = (item: unknown, index: number, total: number) => {
+        const itemCtx = itemContext(context, item, index, total)
+        return { itemCtx, data: resolveWorkflowTemplates(withoutForEach(node.data), itemCtx) as Record<string, unknown> }
+      }
+      const runAiItem = async (stepNode: { id: string; type: string; data: Record<string, unknown> }, stepContext: Record<string, unknown>): Promise<NodeExecutionResult & { retryCount?: number }> => {
+        const type = stepNode.type === 'ai_agent' && stepNode.data.knowledgeBaseId !== undefined ? 'rag_query' : stepNode.type
+        const tokens = estimateWorkflowAiNodeBudget(stepNode.type, stepNode.data, stepContext)
+        const local = Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL) && ['openai_completion', 'rag_query'].includes(type)
+        const provider = type === 'ai_agent' ? String(stepNode.data.provider || 'openai') : (local ? 'local' : 'openai')
+        const model = normalizeAiModelId(provider, String(stepNode.data.model || defaultAiModelId(provider)))
+        const reservationId = `${executionId}:${nodeExecId}:${String(stepContext.index)}`
+        try {
+          const gate = await gateAiModel({ orgId: executionOrgId, provider, model, estimatedInputTokens: 0, maxOutputTokens: tokens })
+          if (!gate.ok) return { output: {}, error: { message: gate.message, code: gate.code, retryable: false }, durationMs: 0 }
+          const reservation = await reserveAiRunBudget(executionOrgId, reservationId, tokens, { operation: `workflow_node:${type}`, provider, model })
+          if (!reservation.allowed) return { output: {}, error: { message: `Organization daily AI token budget exceeded (${reservation.used_tokens}/${reservation.daily_limit} tokens used or reserved).`, code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
+        } catch (error) {
+          return { output: {}, error: { message: error instanceof Error ? error.message : 'AI usage budget could not be reserved', code: 'AI_BUDGET_UNAVAILABLE', retryable: false }, durationMs: 0 }
+        }
+        const itemResult = await executeNodeWithSafeRetries(stepNode, stepContext, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, incomingIds)
+        const failed = Boolean(itemResult.error) || executionAbortController.signal.aborted
+        try {
+          await finalizeAiRunBudget(executionOrgId, reservationId, failed ? tokens : reportedWorkflowAiUsageTokens(itemResult.output, tokens), failed ? 'failed' : 'completed', extractAiUsageDetails(itemResult.output))
+        } catch (error) {
+          // The provider call already returned; keep its result and leave the reservation for reconciliation.
+          logger.error({ executionId, nodeId, budgetRunId: reservationId, error }, 'Workflow AI usage finalization failed for a repeated step; preserving the item outcome and reserved budget for reconciliation')
+        }
+        return itemResult
+      }
+      result = await runForEachStep(resolvedNode, forEachSetting, context, runAiItem, executionAbortController.signal, async items => {
+        try {
+          const need = items.reduce<number>((sum, item, index) => { const { itemCtx, data } = itemData(item, index, items.length); return sum + estimateWorkflowAiNodeBudget(node.type, data, itemCtx) }, 0)
+          const budget = await peekAiBudgetRemaining(executionOrgId)
+          if (need > budget.remainingTokens) return { message: `This step would need about ${need} AI tokens for ${items.length} item${items.length === 1 ? '' : 's'}, but only ${budget.remainingTokens} are left in today's budget. Nothing was run. Use a shorter list or try again after the daily limit resets.`, code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }
+          return null
+        } catch (error) {
+          return { message: error instanceof Error ? error.message : 'AI usage budget could not be checked', code: 'AI_BUDGET_UNAVAILABLE', retryable: false }
+        }
+      })
+    } else if (aiReservationTokens > 0 && !forEachBlocked) {
       try {
         // Org model policy (allowlist / cost ceiling), fail closed, checked before any budget is reserved.
         const gate = await gateAiModel({ orgId: executionOrgId, provider: aiReservationProvider || 'openai', model: aiReservationModel, estimatedInputTokens: 0, maxOutputTokens: aiReservationTokens })

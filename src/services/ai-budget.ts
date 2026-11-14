@@ -92,6 +92,19 @@ export async function reserveAiRunBudget(orgId: string, runId: string, requested
   }
 }
 
+/** Today's remaining AI tokens for an organization, without reserving anything. */
+export async function peekAiBudgetRemaining(orgId: string): Promise<{ dailyLimit: number; usedTokens: number; remainingTokens: number }> {
+  const { data, error } = await supabaseAdmin.rpc('get_ai_budget_usage', { p_org_id: orgId })
+  if (error) {
+    logger.error({ orgId, error }, 'AI budget check failed')
+    throw new Error('AI usage budget is unavailable; the run was blocked')
+  }
+  const row = Array.isArray(data) ? data[0] : data
+  const dailyLimit = Number(row?.daily_token_limit), usedTokens = Number(row?.used_tokens), remainingTokens = Number(row?.remaining_tokens)
+  if (![dailyLimit, usedTokens, remainingTokens].every(Number.isFinite)) throw new Error('AI usage budget returned an invalid result')
+  return { dailyLimit, usedTokens, remainingTokens }
+}
+
 export interface AiUsageDetails {
   inputTokens?: number | null
   outputTokens?: number | null

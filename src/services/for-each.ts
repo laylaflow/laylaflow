@@ -17,29 +17,43 @@ import { resolveWorkflowTemplates } from './workflow-template'
 
 export const FOR_EACH_DEFAULT_MAX = 50
 export const FOR_EACH_HARD_MAX = 200
+/** AI steps spend tokens on every item, so their list is capped lower. */
+export const FOR_EACH_AI_DEFAULT_MAX = 20
+export const FOR_EACH_AI_HARD_MAX = 50
+export const FOR_EACH_AI_TYPES: ReadonlySet<string> = new Set(['openai_completion', 'ai_agent', 'rag_query'])
+
+export function forEachLimits(nodeType?: string): { defaultMax: number; hardMax: number } {
+  return nodeType && FOR_EACH_AI_TYPES.has(nodeType)
+    ? { defaultMax: FOR_EACH_AI_DEFAULT_MAX, hardMax: FOR_EACH_AI_HARD_MAX }
+    : { defaultMax: FOR_EACH_DEFAULT_MAX, hardMax: FOR_EACH_HARD_MAX }
+}
 
 /**
- * Steps that may repeat. Left out on purpose in this version: AI steps (each item needs
- * its own budget reservation), approvals (one pause per item makes no sense), triggers,
- * sub-workflows and branching steps.
+ * Steps that may repeat. AI steps are included: each item reserves and settles its own
+ * share of the organization's daily AI budget. Left out on purpose: approvals (one pause
+ * per item makes no sense), triggers, sub-workflows and branching steps.
  */
 export const FOR_EACH_ALLOWED_TYPES: ReadonlySet<string> = new Set([
   'spreadsheet', 'http_request', 'slack_message', 'gmail_send', 'set_variable', 'formula', 'code', 'custom_connector',
+  ...FOR_EACH_AI_TYPES,
 ])
 
 export interface ForEachSetting {
   /** The raw reference, e.g. `{{ read.records }}`. */
   source: string
   max: number
+  /** The highest "Most items" this kind of step allows. */
+  hardMax: number
 }
 
 /** The for-each setting of a step, or null when the step runs once as usual. */
-export function readForEachSetting(data: Record<string, unknown> | undefined): ForEachSetting | null {
+export function readForEachSetting(data: Record<string, unknown> | undefined, nodeType?: string): ForEachSetting | null {
   const raw = data?.forEach
   if (typeof raw !== 'string' || !raw.trim()) return null
   const configured = Number(data?.forEachMax)
-  const max = Number.isFinite(configured) && configured >= 1 ? Math.min(Math.trunc(configured), FOR_EACH_HARD_MAX) : FOR_EACH_DEFAULT_MAX
-  return { source: raw.trim(), max }
+  const limits = forEachLimits(nodeType)
+  const max = Number.isFinite(configured) && configured >= 1 ? Math.min(Math.trunc(configured), limits.hardMax) : limits.defaultMax
+  return { source: raw.trim(), max, hardMax: limits.hardMax }
 }
 
 export type ForEachItems = { ok: true; items: unknown[] } | { ok: false; code: string; message: string }
@@ -50,7 +64,7 @@ export function pickForEachItems(resolved: unknown, setting: ForEachSetting): Fo
     return { ok: false, code: 'FOR_EACH_NOT_A_LIST', message: `"Run once per item" needs a list, but ${setting.source} did not give one. Point it at a step's list output, for example {{ read.records }}.` }
   }
   if (resolved.length > setting.max) {
-    return { ok: false, code: 'FOR_EACH_TOO_MANY_ITEMS', message: `The list has ${resolved.length} items, more than the limit of ${setting.max} for this step. Nothing was done. Raise "Most items" (up to ${FOR_EACH_HARD_MAX}) or shorten the list.` }
+    return { ok: false, code: 'FOR_EACH_TOO_MANY_ITEMS', message: `The list has ${resolved.length} items, more than the limit of ${setting.max} for this step. Nothing was done. Raise "Most items" (up to ${setting.hardMax}) or shorten the list.` }
   }
   return { ok: true, items: resolved }
 }
@@ -99,11 +113,17 @@ export async function runForEachStep(
   context: Record<string, unknown>,
   runOne: (node: StepNode, context: Record<string, unknown>) => Promise<StepResult>,
   signal?: AbortSignal,
+  /** Runs once after the list is read and before the first item. Return an error to stop with nothing done. */
+  precheck?: (items: unknown[]) => Promise<NonNullable<StepResult['error']> | null>,
 ): Promise<StepResult> {
   const started = Date.now()
   const picked = pickForEachItems(resolveWorkflowTemplates(setting.source, context), setting)
   if (!picked.ok) return { output: {}, error: { message: picked.message, code: picked.code, retryable: false }, durationMs: Date.now() - started }
   const total = picked.items.length
+  if (precheck) {
+    const blocked = await precheck(picked.items)
+    if (blocked) return { output: {}, error: blocked, durationMs: Date.now() - started }
+  }
   const outputs: Record<string, unknown>[] = []
   let retries = 0
   for (let index = 0; index < total; index++) {

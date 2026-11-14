@@ -34,7 +34,8 @@ Mark each pass or fail and note what the screen or error said.
 5. **Save as team template.** On a built workflow, Save current workflow. Confirm the saved card shows under Your team, that connection and sheet link are blank when you insert it, and that a second organization does not see it.
 6. **Delete** the team template.
 7. **Run once per item.** Read a sheet with 3 rows, then add a Spreadsheet append step to the `Log` tab with "Run once per item" set to `{{ read.records }}` and a value row using `{{ item.name }}`. Run it: 3 rows appear and the step result shows count 3. Then set "Most items" to 2 and confirm it fails before writing anything.
-8. **Failure cases.** Run a sheet step with a connection that has no access to that sheet (expect a plain error, not a crash), and with a wrong tab name.
+8. **Run once per item with AI.** Add an AI step with "Run once per item" set to `{{ read.records }}` and a prompt using `{{ item.name }}`. Run it: the step result has one answer per row, and AI usage shows one entry per row. Then lower the organization's daily AI limit below what 3 items need and confirm it fails before calling the AI.
+9. **Failure cases.** Run a sheet step with a connection that has no access to that sheet (expect a plain error, not a crash), and with a wrong tab name.
 
 ## 4. What to send back
 
