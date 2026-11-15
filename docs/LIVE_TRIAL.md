@@ -9,6 +9,7 @@ Everything so far was verified with fakes and mocks. This checklist is the first
 | `NEXT_PUBLIC_APP_URL` | The OAuth return address is `<NEXT_PUBLIC_APP_URL>/api/v1/oauth/callback`. It must match exactly what you register below. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | One Google OAuth client serves both Google Sheets and Gmail. |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | Slack connection. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub connection (or add a personal access token credential instead). |
 | An AI key | Either connect an OpenAI, Anthropic or Gemini key as a connection in the app, or set `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` (platform fallbacks only work if `ALLOW_PLATFORM_ENV_CREDENTIALS` allows it). |
 | `NEXT_PUBLIC_UPGRADE_URL` (optional) | Where the Upgrade page button points. |
 
@@ -35,7 +36,8 @@ Mark each pass or fail and note what the screen or error said.
 6. **Delete** the team template.
 7. **Run once per item.** Read a sheet with 3 rows, then add a Spreadsheet append step to the `Log` tab with "Run once per item" set to `{{ read.records }}` and a value row using `{{ item.name }}`. Run it: 3 rows appear and the step result shows count 3. Then set "Most items" to 2 and confirm it fails before writing anything.
 8. **Run once per item with AI.** Add an AI step with "Run once per item" set to `{{ read.records }}` and a prompt using `{{ item.name }}`. Run it: the step result has one answer per row, and AI usage shows one entry per row. Then lower the organization's daily AI limit below what 3 items need and confirm it fails before calling the AI.
-9. **Failure cases.** Run a sheet step with a connection that has no access to that sheet (expect a plain error, not a crash), and with a wrong tab name.
+9. **GitHub step.** Connect GitHub, open Security pre-flight on PR, run Finish setup (it asks for a GitHub connection), and send the webhook a test body such as `{"repository":"you/private-repo","pull_request":1,"branch":"x"}` for a real pull request. The first step should return the diff; after you approve, a comment appears on that pull request. Also try a wrong number and expect a plain "Not Found" message.
+10. **Failure cases.** Run a sheet step with a connection that has no access to that sheet (expect a plain error, not a crash), and with a wrong tab name.
 
 ## 4. What to send back
 

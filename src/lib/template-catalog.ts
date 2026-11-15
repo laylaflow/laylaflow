@@ -52,20 +52,21 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "security-preflight-monitor",
     "name": "Security pre-flight on PR",
-    "description": "GitHub PR webhook (with \"repository\" and \"pull_request\" fields) → fetches the changed files from the GitHub API → AI security review → you approve → posts it to Slack and logs it in your Security reviews sheet. Works on public repositories as shipped. Private repositories and posting the review as a PR comment need a GitHub connector with your own login.",
+    "description": "GitHub PR webhook (with \"repository\" and \"pull_request\" fields) → reads the changed files through your GitHub connection (private repositories work) → AI security review → you approve → posts it as a comment on the pull request and to Slack, and logs it in your Security reviews sheet.",
     "category": "Security",
-    "nodeCount": 6,
-    "edgeCount": 5,
+    "nodeCount": 7,
+    "edgeCount": 6,
     "nodeTypes": [
       "webhook_trigger",
-      "http_request",
+      "github",
       "ai_agent",
       "human_approval",
-      "slack_message"
+      "github"
     ],
     "needs": [
       "AI provider key",
       "Slack connection",
+      "GitHub connection (2 steps)",
       "Google Sheets connection",
       "Spreadsheet and range"
     ]

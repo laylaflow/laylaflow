@@ -94,6 +94,10 @@ const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortSpec[] }
     sources: [{ handle: '*', types: ['object', 'any'] }],
     targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
   },
+  github: {
+    sources: [{ handle: '*', types: ['object', 'any'] }],
+    targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
+  },
   mcp_tool: {
     sources: [{ handle: '*', types: ['string', 'object', 'any'] }],
     targets: [{ handle: '*', types: ['object', 'any'] }],

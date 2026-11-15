@@ -42,6 +42,7 @@ import {
   Braces,
   Puzzle,
   Table2,
+  GitPullRequest,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -70,6 +71,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?:
   Hourglass,
   Plug,
   Table2,
+  GitPullRequest,
   Variable: Puzzle,
 }
 

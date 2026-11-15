@@ -8,7 +8,7 @@ const SHEET = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abc'
 const template = (id: string) => WORKFLOW_TEMPLATES.find(t => t.id === id)!
 const all: SetupValues = {
   aiCredentials: { openai: 'ai1', anthropic: 'ai2', gemini: 'ai3' },
-  slackCredentialId: 'sl1', gmailCredentialId: 'gm1', sheetsCredentialId: 'sh1',
+  slackCredentialId: 'sl1', gmailCredentialId: 'gm1', sheetsCredentialId: 'sh1', githubCredentialId: 'gh1',
   spreadsheet: `https://docs.google.com/spreadsheets/d/${SHEET}/edit`, recipient: 'boss@example.com',
 }
 

@@ -756,6 +756,32 @@ function SpreadsheetFields({ nodeId, data }: { nodeId: string; data: Record<stri
   </>
 }
 
+function GithubFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const operation = data.operation === 'comment_pr' ? 'comment_pr' : 'read_pr_files'
+  const set = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
+  return <>
+    <FieldWrapper><Label className="text-xs text-slate-500">Action</Label>
+      <Select value={operation} onValueChange={value => set({ operation: value })}>
+        <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent><SelectItem value="read_pr_files">Read pull request files</SelectItem><SelectItem value="comment_pr">Comment on pull request</SelectItem></SelectContent>
+      </Select>
+    </FieldWrapper>
+    <CredentialSelect nodeId={nodeId} data={data} label="GitHub connection" integrationIds={['github']} authTypes={['oauth2', 'bearer_token']} />
+    <FieldWrapper><Label className="text-xs text-slate-500">Repository (owner/repo or link)</Label><Input value={String(data.repository || '')} onChange={e => set({ repository: e.target.value })} className="h-8 text-xs font-mono" placeholder="acme/website or {{ trigger.repository.full_name }}" data-testid="github-repository" /></FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Pull request number</Label><Input value={String(data.pullNumber ?? '')} onChange={e => set({ pullNumber: e.target.value })} className="h-8 text-xs font-mono" placeholder="42 or {{ trigger.pull_request.number }}" data-testid="github-number" />
+      <p className="text-[10px] text-slate-400">Leave empty if the repository field is a pull request link.</p></FieldWrapper>
+    {operation === 'read_pr_files' && <>
+      <FieldWrapper><Label className="text-xs text-slate-500">Files to keep (up to 300)</Label><Input type="number" min={1} max={300} value={Number(data.maxFiles) || 100} onChange={e => set({ maxFiles: Math.max(1, Math.min(300, Math.trunc(Number(e.target.value) || 100))) })} className="h-8 text-xs" /></FieldWrapper>
+      <p className="text-[10px] text-slate-400">Later steps can use {'{{ this-step.diff }}'} (all changes as text), {'{{ this-step.filenames }}'} and {'{{ this-step.files }}'}. Long diffs are cut, so very large pull requests are reviewed in part.</p>
+    </>}
+    {operation === 'comment_pr' && <FieldWrapper><Label className="text-xs text-slate-500">Comment</Label>
+      <Textarea value={String(data.body || '')} onChange={e => set({ body: e.target.value })} className="min-h-24 text-xs" placeholder="{{ review.response }}" data-testid="github-body" />
+      <p className="text-[10px] text-slate-400">Posts on the pull request as the connected GitHub user. Add a Human Approval step before it.</p>
+    </FieldWrapper>}
+  </>
+}
+
 function MapperFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
@@ -883,6 +909,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
       <FieldWrapper><Label className="text-xs text-slate-500">Input JSON</Label><Textarea value={typeof data.input==='string'?data.input:JSON.stringify(data.input||{},null,2)} onChange={e=>{try{update({input:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/></FieldWrapper>
     </>}
     {data.__nodeType==='spreadsheet' && <SpreadsheetFields key={nodeId} nodeId={nodeId} data={data} />}
+    {data.__nodeType==='github' && <GithubFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='mcp_tool' && <>
       <FieldWrapper><Label className="text-xs text-slate-500">MCP server</Label><Select value={mcpServerId || 'none'} onValueChange={value=>{ setMcpGrants([]); update({serverId:value==='none'?'':value,operation:''}) }}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select server"/></SelectTrigger><SelectContent><SelectItem value="none">Select server</SelectItem>{mcpServers.map(server=><SelectItem key={server.id} value={server.id}>{server.name}</SelectItem>)}</SelectContent></Select>{mcpServers.length===0&&<p className="text-[10px] text-slate-400">No active MCP servers. An owner or admin can add one under MCP Servers.</p>}</FieldWrapper>
       <FieldWrapper><Label className="text-xs text-slate-500">Tool</Label><Select value={String(data.operation || 'none')} onValueChange={value=>update({operation:value==='none'?'':value})} disabled={!mcpServerId}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select tool"/></SelectTrigger><SelectContent><SelectItem value="none">Select tool</SelectItem>{mcpGrants.map(grant=><SelectItem key={grant.tool_name} value={grant.tool_name}>{grant.tool_name}{grant.read_only?' · read-only':' · needs approval'}</SelectItem>)}</SelectContent></Select>{mcpServerId&&mcpGrants.length===0&&<p className="text-[10px] text-slate-400">No tools are enabled for this server. Enable tools under MCP Servers.</p>}</FieldWrapper>

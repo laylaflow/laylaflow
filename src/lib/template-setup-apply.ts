@@ -9,6 +9,7 @@ export interface SetupValues {
   slackCredentialId?: string
   gmailCredentialId?: string
   sheetsCredentialId?: string
+  githubCredentialId?: string
   /** One spreadsheet id or link for every Spreadsheet step. */
   spreadsheet?: string
   /** Range or tab per Spreadsheet step, by node id. */
@@ -43,6 +44,7 @@ export function setupPatches(definition: Pick<WorkflowDefinition, 'nodes'>, valu
       if (blank(d.credentialId) && values.gmailCredentialId) patch.credentialId = values.gmailCredentialId
       if (blank(d.to) && text(values.recipient)) patch.to = text(values.recipient)
     }
+    if (node.type === 'github' && blank(d.credentialId) && values.githubCredentialId) patch.credentialId = values.githubCredentialId
     if (node.type === 'spreadsheet') {
       if (blank(d.credentialId) && values.sheetsCredentialId) patch.credentialId = values.sheetsCredentialId
       if (blank(d.spreadsheet) && spreadsheetId) patch.spreadsheet = spreadsheetId

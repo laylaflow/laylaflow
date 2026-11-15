@@ -56,6 +56,7 @@ export type NodeType =
   | 'rag_query'
   | 'gmail_send'
   | 'spreadsheet'
+  | 'github'
   | 'router'
   | 'iterator'
   | 'aggregator'

@@ -122,6 +122,7 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   custom_connector: 'Custom Connector',
   mcp_tool: 'MCP Tool',
   spreadsheet: 'Spreadsheet',
+  github: 'GitHub',
 }
 
 // ---- Helpers ----

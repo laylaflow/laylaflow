@@ -6,6 +6,22 @@ import { readBoundedJson } from '@/services/http-utils'
  * GitHub connector — uses Personal Access Token (bearer_token auth type).
  * REST API v3: https://docs.github.com/en/rest
  */
+
+const GITHUB_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/
+const MAX_PR_FILES = 300
+const MAX_PATCH_CHARS = 20_000
+const MAX_COMMENT_CHARS = 65_000
+
+/** owner, repo and pull request number from operation input, or an error. Keeps odd values out of the URL path. */
+function readPullRequestTarget(input: Record<string, unknown>): { owner: string; repo: string; number: number } | { error: string } {
+  const { owner, repo } = input
+  const number = Number(input.number)
+  if (typeof owner !== 'string' || !GITHUB_NAME.test(owner) || owner.endsWith('.git')) return { error: 'owner must be a GitHub user or organization name' }
+  if (typeof repo !== 'string' || !GITHUB_NAME.test(repo) || repo === '.' || repo === '..') return { error: 'repo must be a repository name' }
+  if (!Number.isSafeInteger(number) || number < 1) return { error: 'number must be a pull request number' }
+  return { owner, repo, number }
+}
+
 const githubConnector: ConnectorDefinition = {
   key: 'github',
   name: 'GitHub',
@@ -135,6 +151,80 @@ const githubConnector: ConnectorDefinition = {
             return { data, error: msg || `GitHub API error ${response.status}` }
           }
           return { data: { webhookId: data.id, url: data.html_url } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'GitHub request failed' }
+        }
+      },
+    },
+    list_pr_files: {
+      name: 'List Pull Request Files',
+      description: 'List the files changed by a pull request, with their diffs',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.accessToken
+        if (!token) return { data: null, error: 'GitHub access token is required' }
+        const target = readPullRequestTarget(input)
+        if ('error' in target) return { data: null, error: target.error }
+        const configured = Number(input.max_files)
+        const maxFiles = Number.isFinite(configured) && configured >= 1 ? Math.min(MAX_PR_FILES, Math.trunc(configured)) : 100
+        const files: Array<Record<string, unknown>> = []
+        let truncated = false
+        try {
+          for (let page = 1; files.length < maxFiles; page++) {
+            const response = await fetchWithoutRedirects(
+              `https://api.github.com/repos/${target.owner}/${target.repo}/pulls/${target.number}/files?per_page=100&page=${page}`,
+              { method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.v3+json', 'User-Agent': 'FlowPilot' }, signal: ctx.signal ?? AbortSignal.timeout(30000) },
+            )
+            const data = await readBoundedJson<unknown>(response)
+            if (!response.ok) {
+              const body = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : {}
+              return { data: null, error: typeof body.message === 'string' && body.message ? `GitHub: ${body.message}` : `GitHub API error ${response.status}` }
+            }
+            if (!Array.isArray(data)) return { data: null, error: 'GitHub API returned an invalid file list' }
+            for (let i = 0; i < data.length; i++) {
+              const item = data[i]
+              if (!item || typeof item !== 'object') return { data: null, error: 'GitHub returned an invalid file entry' }
+              if (files.length >= maxFiles) { truncated = true; break }
+              const file = item as Record<string, unknown>
+              const patch = typeof file.patch === 'string' ? file.patch : ''
+              files.push({
+                filename: file.filename, status: file.status, additions: file.additions, deletions: file.deletions, changes: file.changes,
+                patch: patch.length > MAX_PATCH_CHARS ? patch.slice(0, MAX_PATCH_CHARS) : patch,
+                patchTruncated: patch.length > MAX_PATCH_CHARS,
+              })
+            }
+            // A full page that ended exactly at the limit may still have more files after it.
+            if (truncated || data.length < 100) break
+            if (files.length >= maxFiles) { truncated = true; break }
+          }
+          return { data: { files, count: files.length, truncated } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'GitHub request failed' }
+        }
+      },
+    },
+    create_pr_comment: {
+      name: 'Comment on Pull Request',
+      description: 'Post a comment on a pull request',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = ctx.auth.accessToken
+        if (!token) return { data: null, error: 'GitHub access token is required' }
+        const target = readPullRequestTarget(input)
+        if ('error' in target) return { data: null, error: target.error }
+        const text = typeof input.body === 'string' ? input.body.trim() : ''
+        if (!text) return { data: null, error: 'The comment text is empty' }
+        const body = text.length > MAX_COMMENT_CHARS ? `${text.slice(0, MAX_COMMENT_CHARS)}\n\n(comment shortened)` : text
+        try {
+          // Pull requests are issues for comments, so this is the issue comments endpoint.
+          const response = await fetchWithoutRedirects(`https://api.github.com/repos/${target.owner}/${target.repo}/issues/${target.number}/comments`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/vnd.github.v3+json', 'User-Agent': 'FlowPilot' },
+            body: JSON.stringify({ body }),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const raw = await readBoundedJson<unknown>(response)
+          const data = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
+          if (!response.ok) return { data: null, error: typeof data.message === 'string' && data.message ? `GitHub: ${data.message}` : `GitHub API error ${response.status}` }
+          return { data: { commentId: data.id, url: data.html_url } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'GitHub request failed' }
         }

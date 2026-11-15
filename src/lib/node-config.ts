@@ -44,6 +44,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Spreadsheet', operation: 'read_rows', credentialId: '', spreadsheet: '', range: '', headerRow: true, maxRows: 1000 }, inputs: ['spreadsheet', 'range', 'values'], outputs: ['records', 'rows', 'headers', 'count'],
       },
       {
+        type: 'github', editor: 'advanced', label: 'GitHub (pull requests)', description: 'Read the files a pull request changes, or post a comment on it. Commenting writes to GitHub: put a Human Approval step before it', icon: 'GitPullRequest', color: '#24292f',
+        defaultData: { label: 'GitHub', operation: 'read_pr_files', credentialId: '', repository: '', pullNumber: '', maxFiles: 100 }, inputs: ['repository', 'pullNumber', 'body'], outputs: ['diff', 'files', 'filenames', 'count'],
+      },
+      {
         type: 'custom_connector', editor: 'advanced', label: 'Custom Connector', description: 'Call an organization-owned REST connector', icon: 'Puzzle', color: '#6366f1',
         defaultData: { label: 'Custom Connector', connectorId: '', operation: '', credentialId: '', input: {} }, inputs: ['connectorId', 'operation', 'input'], outputs: ['data', 'status'],
       },
@@ -158,6 +162,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   gmail_send: 'executor',
   slack_message: 'executor',
   spreadsheet: 'executor',
+  github: 'executor',
   custom_connector: 'executor',
   mcp_tool: 'executor',
   ai_agent: 'executor',

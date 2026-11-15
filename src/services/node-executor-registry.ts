@@ -16,6 +16,7 @@ import { defaultAiModelId, normalizeAiModelId, WORKFLOW_AI_PROVIDERS } from './a
 import { readBoundedData, readBoundedJson } from '@/services/http-utils'
 import { mcpToolExecutor } from './mcp-workflow-node'
 import { spreadsheetExecutor } from './spreadsheet-node'
+import { githubExecutor } from './github-node'
 export interface NodeExecutor {
   type: string
   execute(input: NodeExecutorInput): Promise<NodeExecutorOutput>
@@ -1400,6 +1401,7 @@ const builtInExecutors: NodeExecutor[] = [
   customConnectorExecutor,
   mcpToolExecutor,
   spreadsheetExecutor,
+  githubExecutor,
 ]
 
 for (const executor of builtInExecutors) {

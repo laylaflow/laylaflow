@@ -105,6 +105,13 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
       const values = data.values
       if (operation === 'append_row' && !((typeof values === 'string' && values.trim()) || (Array.isArray(values) && values.length))) addConfigIssue(`Spreadsheet node '${node.id}' requires the row values to append.`)
     }
+    if (node.type === 'github') {
+      const operation = typeof data.operation === 'string' && data.operation ? data.operation : 'read_pr_files'
+      if (!['read_pr_files', 'comment_pr'].includes(operation)) addConfigIssue(`GitHub node '${node.id}' must read pull request files or comment on a pull request.`)
+      if (!hasText('credentialId')) addConfigIssue(`GitHub node '${node.id}' requires a GitHub connection.`)
+      if (!hasText('repository')) addConfigIssue(`GitHub node '${node.id}' requires the repository (owner/repo) or a pull request link.`)
+      if (operation === 'comment_pr' && !hasText('body')) addConfigIssue(`GitHub node '${node.id}' requires the comment text.`)
+    }
     if (node.type === 'custom_connector' && (!hasText('connectorId') || !hasText('operation'))) addConfigIssue(`Custom Connector node '${node.id}' requires a connector and operation.`)
     if (node.type === 'condition' && !hasText('condition')) addConfigIssue(`Condition node '${node.id}' requires an expression.`)
     if (node.type === 'router') {

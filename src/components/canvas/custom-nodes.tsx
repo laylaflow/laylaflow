@@ -31,6 +31,7 @@ import {
   Braces,
   Puzzle,
   Table2,
+  GitPullRequest,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Plus, Pin } from 'lucide-react'
@@ -67,6 +68,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?:
   Hourglass,
   Plug,
   Table2,
+  GitPullRequest,
   Variable: Puzzle,
 }
 
@@ -103,6 +105,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'custom_connector': return 'Puzzle'
     case 'mcp_tool': return 'Plug'
     case 'spreadsheet': return 'Table2'
+    case 'github': return 'GitPullRequest'
     case 'sub_workflow': return 'Puzzle'
     case 'delay': return 'Hourglass'
     default: return iconHint || 'Puzzle'
@@ -182,6 +185,7 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     case 'custom_connector': return String(data.operation || data.connectorKey || 'Custom connector')
     case 'mcp_tool': return String(data.operation || 'MCP tool')
     case 'spreadsheet': return data.operation === 'append_row' ? `Append to ${String(data.range || 'sheet').slice(0, 24)}` : `Read ${String(data.range || 'sheet').slice(0, 24)}`
+    case 'github': return data.operation === 'comment_pr' ? `Comment on ${String(data.repository || 'PR').slice(0, 24)}` : `Read PR files ${String(data.repository || '').slice(0, 24)}`
     case 'sub_workflow': return String(data.workflowId || 'Select workflow')
     case 'merge': {
       const mode = (data.mode as string) || 'append'
@@ -410,6 +414,7 @@ const MapperNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="m
 const HumanApprovalNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="human_approval" />)
 const CustomConnectorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="custom_connector" />)
 const SpreadsheetNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="spreadsheet" />)
+const GithubNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="github" />)
 const McpToolNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mcp_tool" />)
 const SubWorkflowNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="sub_workflow" />)
 const WebhookTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="webhook_trigger" />)
@@ -450,4 +455,5 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   custom_connector: CustomConnectorNode,
   mcp_tool: McpToolNode,
   spreadsheet: SpreadsheetNode,
+  github: GithubNode,
 }

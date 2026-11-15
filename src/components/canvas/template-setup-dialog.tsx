@@ -95,6 +95,7 @@ export function TemplateSetupDialog({ open, onClose }: { open: boolean; onClose:
                 emptyHint="No matching key in this project. Add one under Credentials, or leave it to use the server key if one is configured." />
             ))}
             {kinds.has('slack') && <CredentialPick label="Slack connection" testId="setup-slack" value={values.slackCredentialId || ''} options={options('slack', 'oauth2')} onChange={id => set({ slackCredentialId: id })} emptyHint="No Slack connection in this project. Add one under Credentials first." />}
+            {kinds.has('github') && <CredentialPick label="GitHub connection" testId="setup-github" value={values.githubCredentialId || ''} options={[...options('github', 'oauth2'), ...options('github', 'bearer_token')]} onChange={id => set({ githubCredentialId: id })} emptyHint="No GitHub connection in this project. Add one under Credentials first." />}
             {kinds.has('gmail') && <CredentialPick label="Gmail connection" testId="setup-gmail" value={values.gmailCredentialId || ''} options={options('gmail', 'oauth2')} onChange={id => set({ gmailCredentialId: id })} emptyHint="No Gmail connection in this project. Add one under Credentials first." />}
             {kinds.has('recipient') && (
               <div className="space-y-1">
