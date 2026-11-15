@@ -3,6 +3,7 @@ import airtableConnector from './airtable'
 import stripeConnector from './stripe'
 import hubspotConnector from './hubspot'
 import googleSheetsConnector from './google-sheets'
+import googleCalendarConnector from './google-calendar'
 import notionConnector from './notion'
 import twilioConnector from './twilio'
 import githubConnector from './github'
@@ -37,6 +38,7 @@ const connectorList: ConnectorDefinition[] = [
   stripeConnector,
   hubspotConnector,
   googleSheetsConnector,
+  googleCalendarConnector,
   notionConnector,
   twilioConnector,
   githubConnector,

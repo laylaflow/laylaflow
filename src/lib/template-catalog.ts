@@ -389,10 +389,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "interview-scheduling-automation",
     "name": "Interview scheduling automation",
-    "description": "Candidate reply webhook (with \"email\" and \"message\") → reads your Interviewer availability sheet (interviewer, date, start, end, timezone) → AI finds the earliest overlap → you approve → emails the candidate the slot and logs it in your Interviews sheet. It does not create a calendar event. If there is no overlap, the run ends without sending anything.",
+    "description": "Candidate reply webhook (with \"email\" and \"message\") → reads your Interviewer availability sheet (interviewer, date, start, end, timezone) → AI finds the earliest overlap → you approve → creates the Google Calendar event and invites the candidate, emails them a confirmation and logs it in your Interviews sheet. The AI converts the date and time in your sheet into the event time, so check the time shown in the approval before approving. If there is no overlap, the run ends without sending anything.",
     "category": "HR",
-    "nodeCount": 8,
-    "edgeCount": 7,
+    "nodeCount": 9,
+    "edgeCount": 8,
     "nodeTypes": [
       "webhook_trigger",
       "spreadsheet",
@@ -403,6 +403,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
     "needs": [
       "AI provider key",
       "Gmail connection",
+      "Google Calendar connection",
       "Google Sheets connection (2 steps)",
       "Spreadsheet and range (2 steps)"
     ]

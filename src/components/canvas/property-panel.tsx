@@ -782,6 +782,35 @@ function GithubFields({ nodeId, data }: { nodeId: string; data: Record<string, u
   </>
 }
 
+function CalendarFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const set = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
+  const attendees = Array.isArray(data.attendees) ? data.attendees.join(', ') : String(data.attendees ?? '')
+  return <>
+    <CredentialSelect nodeId={nodeId} data={data} label="Google Calendar connection" integrationIds={['google_calendar']} authTypes={['oauth2']} />
+    <FieldWrapper><Label className="text-xs text-slate-500">Title</Label><Input value={String(data.title || '')} onChange={e => set({ title: e.target.value })} className="h-8 text-xs" placeholder="Interview with {{ webhook.trigger.name }}" data-testid="calendar-title" /></FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Start</Label><Input value={String(data.start || '')} onChange={e => set({ start: e.target.value })} className="h-8 text-xs font-mono" placeholder="2026-05-12T14:00:00+01:00" data-testid="calendar-start" /></FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">End</Label><Input value={String(data.end || '')} onChange={e => set({ end: e.target.value })} className="h-8 text-xs font-mono" placeholder="2026-05-12T15:00:00+01:00" data-testid="calendar-end" />
+      <p className="text-[10px] text-slate-400">Date and time with an offset (+01:00 or Z), at most 24 hours long. A time that is not in this form stops the step before anything is created.</p></FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Attendees (emails, comma separated)</Label><Input value={attendees} onChange={e => set({ attendees: e.target.value })} className="h-8 text-xs" placeholder="{{ webhook.trigger.email }}" data-testid="calendar-attendees" /></FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Description (optional)</Label><Textarea value={String(data.description || '')} onChange={e => set({ description: e.target.value })} className="min-h-16 text-xs" /></FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Location (optional)</Label><Input value={String(data.location || '')} onChange={e => set({ location: e.target.value })} className="h-8 text-xs" /></FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Google Meet link</Label>
+      <Select value={data.addMeet === true ? 'yes' : 'no'} onValueChange={value => set({ addMeet: value === 'yes' })}>
+        <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent><SelectItem value="no">No</SelectItem><SelectItem value="yes">Add a Meet link</SelectItem></SelectContent>
+      </Select>
+    </FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Email invitations</Label>
+      <Select value={data.sendInvites === false ? 'no' : 'yes'} onValueChange={value => set({ sendInvites: value === 'yes' })}>
+        <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent><SelectItem value="yes">Google emails the attendees</SelectItem><SelectItem value="no">Add them without emailing</SelectItem></SelectContent>
+      </Select>
+      <p className="text-[10px] text-slate-400">Creates the event on the connected user's main calendar. Add a Human Approval step before it. Later steps can use {'{{ this-step.url }}'} and {'{{ this-step.meetLink }}'}.</p>
+    </FieldWrapper>
+  </>
+}
+
 function MapperFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
@@ -909,6 +938,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
       <FieldWrapper><Label className="text-xs text-slate-500">Input JSON</Label><Textarea value={typeof data.input==='string'?data.input:JSON.stringify(data.input||{},null,2)} onChange={e=>{try{update({input:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/></FieldWrapper>
     </>}
     {data.__nodeType==='spreadsheet' && <SpreadsheetFields key={nodeId} nodeId={nodeId} data={data} />}
+    {data.__nodeType==='calendar_event' && <CalendarFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='github' && <GithubFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='mcp_tool' && <>
       <FieldWrapper><Label className="text-xs text-slate-500">MCP server</Label><Select value={mcpServerId || 'none'} onValueChange={value=>{ setMcpGrants([]); update({serverId:value==='none'?'':value,operation:''}) }}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select server"/></SelectTrigger><SelectContent><SelectItem value="none">Select server</SelectItem>{mcpServers.map(server=><SelectItem key={server.id} value={server.id}>{server.name}</SelectItem>)}</SelectContent></Select>{mcpServers.length===0&&<p className="text-[10px] text-slate-400">No active MCP servers. An owner or admin can add one under MCP Servers.</p>}</FieldWrapper>

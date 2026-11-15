@@ -1085,3 +1085,13 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 - The Security pre-flight template now reads files through this step and posts the approved review as a pull request comment, to Slack and to the log sheet. Its setup list asks for a GitHub connection, and Finish setup can apply one to both GitHub steps. The HTTP step with a public API address is gone from that template.
 - The comment is posted as the connected GitHub user. Needs `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` on the host for OAuth sign-in, or a token credential.
 - Not verified against live GitHub. Tests: `149-github-node.test.ts` (with GitHub replaced by fakes).
+
+## Google Calendar step (create an event)
+
+- New step "Calendar Event (Google Calendar)" and a new Google Calendar connection (same `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as Sheets and Gmail, but its own sign-in). It asks only for the `calendar.events` scope (create and edit events), not full calendar access.
+- Fields: title, start, end, attendees (emails, comma or line separated, or a list), description, location, Google Meet link on or off, email invitations on or off (default on: Google emails the attendees), calendar (the connected user's main calendar by default). Result: `eventId`, `url`, `meetLink`, `start`, `end`.
+- Times must be ISO 8601 with an offset, for example `2026-05-12T14:00:00+01:00` or ending in `Z`. A time without an offset, an impossible date (30 February), an end that is not after the start, or an event longer than 24 hours stops the step before anything is sent. Attendees are checked as email addresses (at most 50), the calendar id is checked before it goes into the address.
+- Safety: creating an event is never retried automatically and blocks a later automatic re-run. The Workflow Doctor warns when there is no Human Approval right before it. Agents were not given the operation.
+- The Interview scheduling template now creates the event and invites the candidate after the approval (in parallel with the confirmation email and the log). The AI also returns `startIso` and `endIso`, converted from the sheet's date, time and timezone. The approval message shows those times, so check them before approving: the AI does the conversion.
+- The setup list and Finish setup ask for a Google Calendar connection.
+- Limits: it only creates events (no reading free and busy times, no updating or deleting). Google may show an "unverified app" screen for the calendar scope until the Google app is verified. Not verified against live Google; tests use fakes (`150-calendar-node.test.ts`).

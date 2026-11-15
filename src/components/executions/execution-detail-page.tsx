@@ -123,6 +123,7 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   mcp_tool: 'MCP Tool',
   spreadsheet: 'Spreadsheet',
   github: 'GitHub',
+  calendar_event: 'Calendar Event',
 }
 
 // ---- Helpers ----

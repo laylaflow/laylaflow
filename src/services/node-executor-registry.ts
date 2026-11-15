@@ -17,6 +17,7 @@ import { readBoundedData, readBoundedJson } from '@/services/http-utils'
 import { mcpToolExecutor } from './mcp-workflow-node'
 import { spreadsheetExecutor } from './spreadsheet-node'
 import { githubExecutor } from './github-node'
+import { calendarExecutor } from './calendar-node'
 export interface NodeExecutor {
   type: string
   execute(input: NodeExecutorInput): Promise<NodeExecutorOutput>
@@ -1402,6 +1403,7 @@ const builtInExecutors: NodeExecutor[] = [
   mcpToolExecutor,
   spreadsheetExecutor,
   githubExecutor,
+  calendarExecutor,
 ]
 
 for (const executor of builtInExecutors) {

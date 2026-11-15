@@ -13,7 +13,7 @@ Everything so far was verified with fakes and mocks. This checklist is the first
 | An AI key | Either connect an OpenAI, Anthropic or Gemini key as a connection in the app, or set `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` (platform fallbacks only work if `ALLOW_PLATFORM_ENV_CREDENTIALS` allows it). |
 | `NEXT_PUBLIC_UPGRADE_URL` (optional) | Where the Upgrade page button points. |
 
-Register in Google Cloud: an OAuth client (type Web), with the redirect URI above, and enable the Google Sheets API, the Google Drive API and the Gmail API. Scopes the app asks for: spreadsheets, drive.readonly (Sheets); gmail.send, gmail.readonly, userinfo.email (Gmail). While the Google app is in "Testing", add your test account as a test user.
+Register in Google Cloud: an OAuth client (type Web), with the redirect URI above, and enable the Google Sheets API, the Google Drive API and the Gmail API and the Google Calendar API. Scopes the app asks for: spreadsheets, drive.readonly (Sheets); gmail.send, gmail.readonly, userinfo.email (Gmail); calendar.events, userinfo.email (Calendar). While the Google app is in "Testing", add your test account as a test user.
 Register in Slack: an app with the same redirect URI and bot scopes chat:write, chat:write.public, channels:read, channels:history, users:read.
 
 ## 2. Prepare a test sheet
@@ -37,7 +37,8 @@ Mark each pass or fail and note what the screen or error said.
 7. **Run once per item.** Read a sheet with 3 rows, then add a Spreadsheet append step to the `Log` tab with "Run once per item" set to `{{ read.records }}` and a value row using `{{ item.name }}`. Run it: 3 rows appear and the step result shows count 3. Then set "Most items" to 2 and confirm it fails before writing anything.
 8. **Run once per item with AI.** Add an AI step with "Run once per item" set to `{{ read.records }}` and a prompt using `{{ item.name }}`. Run it: the step result has one answer per row, and AI usage shows one entry per row. Then lower the organization's daily AI limit below what 3 items need and confirm it fails before calling the AI.
 9. **GitHub step.** Connect GitHub, open Security pre-flight on PR, run Finish setup (it asks for a GitHub connection), and send the webhook a test body such as `{"repository":"you/private-repo","pull_request":1,"branch":"x"}` for a real pull request. The first step should return the diff; after you approve, a comment appears on that pull request. Also try a wrong number and expect a plain "Not Found" message.
-10. **Failure cases.** Run a sheet step with a connection that has no access to that sheet (expect a plain error, not a crash), and with a wrong tab name.
+10. **Google Calendar step.** Connect Google Calendar, open Interview scheduling, run Finish setup, and send the webhook a test reply with an email you control. Check the times shown in the approval, approve, and confirm the event appears on your calendar with a Meet link and the invitation arrives. Then edit the start to `tomorrow 3pm` in the step and expect a plain message before anything is created.
+11. **Failure cases.** Run a sheet step with a connection that has no access to that sheet (expect a plain error, not a crash), and with a wrong tab name.
 
 ## 4. What to send back
 

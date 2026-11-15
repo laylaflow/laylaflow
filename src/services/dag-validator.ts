@@ -105,6 +105,11 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
       const values = data.values
       if (operation === 'append_row' && !((typeof values === 'string' && values.trim()) || (Array.isArray(values) && values.length))) addConfigIssue(`Spreadsheet node '${node.id}' requires the row values to append.`)
     }
+    if (node.type === 'calendar_event') {
+      if (!hasText('credentialId')) addConfigIssue(`Calendar node '${node.id}' requires a Google Calendar connection.`)
+      if (!hasText('title')) addConfigIssue(`Calendar node '${node.id}' requires the event title.`)
+      if (!hasText('start') || !hasText('end')) addConfigIssue(`Calendar node '${node.id}' requires a start and an end time.`)
+    }
     if (node.type === 'github') {
       const operation = typeof data.operation === 'string' && data.operation ? data.operation : 'read_pr_files'
       if (!['read_pr_files', 'comment_pr'].includes(operation)) addConfigIssue(`GitHub node '${node.id}' must read pull request files or comment on a pull request.`)

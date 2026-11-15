@@ -43,6 +43,7 @@ import {
   Puzzle,
   Table2,
   GitPullRequest,
+  CalendarPlus,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -72,6 +73,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?:
   Plug,
   Table2,
   GitPullRequest,
+  CalendarPlus,
   Variable: Puzzle,
 }
 

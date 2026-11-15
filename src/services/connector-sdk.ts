@@ -178,6 +178,20 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [{ name: 'spreadsheet_id', type: 'string', label: 'Spreadsheet ID', required: true }],
   },
   {
+    key: 'google_calendar',
+    name: 'Google Calendar',
+    description: 'Create calendar events and invite people',
+    category: 'communication',
+    logoUrl: '/integrations/google-calendar.svg',
+    isPremium: false,
+    authTypes: ['oauth2'],
+    operations: [
+      { key: 'create_event', name: 'Create Event', description: 'Create an event', inputs: [{ name: 'summary', type: 'string', label: 'Title', required: true }, { name: 'start', type: 'string', label: 'Start (ISO 8601 with offset)', required: true }, { name: 'end', type: 'string', label: 'End (ISO 8601 with offset)', required: true }, { name: 'attendees', type: 'array', label: 'Attendee emails' }], outputs: { eventId: 'string', url: 'string' } },
+    ],
+    triggers: [],
+    inputFields: [],
+  },
+  {
     key: 'notion',
     name: 'Notion',
     description: 'Manage pages, databases, and content',

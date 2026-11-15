@@ -48,6 +48,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'GitHub', operation: 'read_pr_files', credentialId: '', repository: '', pullNumber: '', maxFiles: 100 }, inputs: ['repository', 'pullNumber', 'body'], outputs: ['diff', 'files', 'filenames', 'count'],
       },
       {
+        type: 'calendar_event', editor: 'advanced', label: 'Calendar Event (Google Calendar)', description: 'Create a Google Calendar event and optionally invite people. Invites go out by email: put a Human Approval step before it', icon: 'CalendarPlus', color: '#2563eb',
+        defaultData: { label: 'Calendar Event', credentialId: '', title: '', start: '', end: '', attendees: '', description: '', location: '', addMeet: false, sendInvites: true }, inputs: ['title', 'start', 'end', 'attendees'], outputs: ['eventId', 'url', 'meetLink'],
+      },
+      {
         type: 'custom_connector', editor: 'advanced', label: 'Custom Connector', description: 'Call an organization-owned REST connector', icon: 'Puzzle', color: '#6366f1',
         defaultData: { label: 'Custom Connector', connectorId: '', operation: '', credentialId: '', input: {} }, inputs: ['connectorId', 'operation', 'input'], outputs: ['data', 'status'],
       },
@@ -163,6 +167,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   slack_message: 'executor',
   spreadsheet: 'executor',
   github: 'executor',
+  calendar_event: 'executor',
   custom_connector: 'executor',
   mcp_tool: 'executor',
   ai_agent: 'executor',

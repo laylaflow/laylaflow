@@ -49,7 +49,7 @@ describe('what a template still needs', () => {
           if (item.kind === 'recipient') node.data.to = 'someone@example.com'
           if (item.kind === 'connector') { node.data.connectorId = 'c1'; node.data.operation = 'op' }
           if (item.kind === 'sub_workflow') node.data.workflowId = 'w1'
-          if (item.kind === 'sheets' || item.kind === 'github') node.data.credentialId = 'c1'
+          if (item.kind === 'sheets' || item.kind === 'github' || item.kind === 'calendar') node.data.credentialId = 'c1'
           if (item.kind === 'spreadsheet') node.data.spreadsheet = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abc'
         }
       }

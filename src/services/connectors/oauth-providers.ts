@@ -63,6 +63,18 @@ export function getOAuthProviders(): Record<string, OAuthProviderConfig> {
         extraParams: { access_type: 'offline', prompt: 'consent' },
       },
     },
+    google_calendar: {
+      key: 'google_calendar',
+      name: 'Google Calendar',
+      config: {
+        authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+        tokenUrl: 'https://oauth2.googleapis.com/token',
+        clientId: env('GOOGLE_CLIENT_ID'),
+        clientSecret: env('GOOGLE_CLIENT_SECRET'),
+        scopes: ['https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/userinfo.email'],
+        extraParams: { access_type: 'offline', prompt: 'consent' },
+      },
+    },
     hubspot: {
       key: 'hubspot',
       name: 'HubSpot',

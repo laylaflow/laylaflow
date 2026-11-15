@@ -57,6 +57,7 @@ export type NodeType =
   | 'gmail_send'
   | 'spreadsheet'
   | 'github'
+  | 'calendar_event'
   | 'router'
   | 'iterator'
   | 'aggregator'

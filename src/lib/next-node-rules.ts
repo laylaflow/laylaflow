@@ -79,6 +79,11 @@ const NEXT_NODE_RULES: Record<string, Array<{ type: string; reason: string; prio
     { type: 'condition', reason: 'Branch on a row value', priority: 2 },
     { type: 'set_variable', reason: 'Keep a value from the sheet', priority: 3 },
   ],
+  calendar_event: [
+    { type: 'gmail_send', reason: 'Send a confirmation email', priority: 1 },
+    { type: 'slack_message', reason: 'Tell the team', priority: 2 },
+    { type: 'set_variable', reason: 'Keep the event link', priority: 3 },
+  ],
   github: [
     { type: 'openai_completion', reason: 'Review the changes with AI', priority: 1 },
     { type: 'human_approval', reason: 'Approve before commenting', priority: 2 },
