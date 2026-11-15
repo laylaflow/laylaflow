@@ -1105,3 +1105,11 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 - Smart ticket triage now writes an internal note on the ticket after each approval path (the escalation path also sets priority to high and adds the tags `ai_triaged` and `escalated`). The webhook body must include `ticket_id`. Notes are internal only, nothing is sent to the customer.
 - The setup list and Finish setup ask for a Zendesk connection and subdomain. The subdomain parser lives in `src/lib/zendesk-subdomain.ts` because the setup dialog runs in the browser and must not import server code (a guard test checks this).
 - Limits: not verified against a live Zendesk account; tests use fakes (`151-zendesk-node.test.ts`). No ticket search or creation.
+
+## Freshdesk ticket step (read, reply, private note, update)
+
+- New step "Freshdesk Ticket" and a Freshdesk connection (the agent's API key; the domain is a step setting). Domain accepts `acme`, `acme.freshdesk.com` or a full link, and is checked so the key is only ever sent to `*.freshdesk.com`.
+- Operations: read ticket, public reply (emails the customer), private note, update (status open/pending/resolved/closed, priority low/medium/high/urgent, tags). Freshdesk replaces tags on update, so new tags are merged into the current ones first (nothing is removed).
+- A comment is sent before any status, priority or tag change. If the later change fails, the error says the comment was already added.
+- Safety: only reading is retried. Writes are never retried and block an automatic re-run. The Workflow Doctor warns when a write has no Human Approval right before it. Agents were not given these operations.
+- No template uses it yet, so Finish setup does not ask for Freshdesk values. Not verified against a live Freshdesk account; tests use fakes (`152-freshdesk-node.test.ts`).

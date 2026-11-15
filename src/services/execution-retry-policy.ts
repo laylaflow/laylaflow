@@ -22,7 +22,7 @@ export function findUnsafeWorkflowRetryNode(nodes: PriorNodeExecution[]): PriorN
         const input = node.input && typeof node.input === 'object' ? node.input as Record<string, unknown> : {}
         return !['GET', 'HEAD', 'OPTIONS'].includes(String(input.method || input.httpMethod || 'GET').toUpperCase())
       }
-      if (nodeType === 'zendesk_ticket') {
+      if (nodeType === 'zendesk_ticket' || nodeType === 'freshdesk_ticket') {
         const input = node.input && typeof node.input === 'object' ? node.input as Record<string, unknown> : {}
         return String(input.operation || 'read_ticket') !== 'read_ticket'
       }

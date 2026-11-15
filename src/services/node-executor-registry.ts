@@ -19,6 +19,7 @@ import { spreadsheetExecutor } from './spreadsheet-node'
 import { githubExecutor } from './github-node'
 import { calendarExecutor } from './calendar-node'
 import { zendeskExecutor } from './zendesk-node'
+import { freshdeskExecutor } from './freshdesk-node'
 export interface NodeExecutor {
   type: string
   execute(input: NodeExecutorInput): Promise<NodeExecutorOutput>
@@ -1406,6 +1407,7 @@ const builtInExecutors: NodeExecutor[] = [
   githubExecutor,
   calendarExecutor,
   zendeskExecutor,
+  freshdeskExecutor,
 ]
 
 for (const executor of builtInExecutors) {

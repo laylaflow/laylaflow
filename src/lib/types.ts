@@ -59,6 +59,7 @@ export type NodeType =
   | 'github'
   | 'calendar_event'
   | 'zendesk_ticket'
+  | 'freshdesk_ticket'
   | 'router'
   | 'iterator'
   | 'aggregator'

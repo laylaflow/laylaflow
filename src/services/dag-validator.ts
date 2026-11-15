@@ -113,6 +113,14 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
       if (!hasText('ticketId') && typeof data.ticketId !== 'number') addConfigIssue(`Zendesk node '${node.id}' requires the ticket number.`)
       if ((operation === 'reply' || operation === 'internal_note') && !hasText('body')) addConfigIssue(`Zendesk node '${node.id}' requires the reply text.`)
     }
+    if (node.type === 'freshdesk_ticket') {
+      const operation = typeof data.operation === 'string' && data.operation ? data.operation : 'read_ticket'
+      if (!['read_ticket', 'reply', 'internal_note', 'update_ticket'].includes(operation)) addConfigIssue(`Freshdesk node '${node.id}' must read, reply, add an private note or update a ticket.`)
+      if (!hasText('credentialId')) addConfigIssue(`Freshdesk node '${node.id}' requires a Freshdesk connection.`)
+      if (!hasText('domain')) addConfigIssue(`Freshdesk node '${node.id}' requires your Freshdesk domain.`)
+      if (!hasText('ticketId') && typeof data.ticketId !== 'number') addConfigIssue(`Freshdesk node '${node.id}' requires the ticket number.`)
+      if ((operation === 'reply' || operation === 'internal_note') && !hasText('body')) addConfigIssue(`Freshdesk node '${node.id}' requires the reply text.`)
+    }
     if (node.type === 'calendar_event') {
       if (!hasText('credentialId')) addConfigIssue(`Calendar node '${node.id}' requires a Google Calendar connection.`)
       if (!hasText('title')) addConfigIssue(`Calendar node '${node.id}' requires the event title.`)

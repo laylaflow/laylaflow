@@ -855,6 +855,50 @@ function ZendeskFields({ nodeId, data }: { nodeId: string; data: Record<string, 
   </>
 }
 
+function FreshdeskFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const operation = ['reply', 'internal_note', 'update_ticket'].includes(String(data.operation)) ? String(data.operation) : 'read_ticket'
+  const set = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
+  const tags = Array.isArray(data.tags) ? data.tags.join(', ') : String(data.tags ?? '')
+  return <>
+    <FieldWrapper><Label className="text-xs text-slate-500">Action</Label>
+      <Select value={operation} onValueChange={value => set({ operation: value })}>
+        <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="read_ticket">Read ticket</SelectItem>
+          <SelectItem value="internal_note">Add private note (agents only)</SelectItem>
+          <SelectItem value="reply">Reply to customer (public)</SelectItem>
+          <SelectItem value="update_ticket">Update status, priority or tags</SelectItem>
+        </SelectContent>
+      </Select>
+    </FieldWrapper>
+    <CredentialSelect nodeId={nodeId} data={data} label="Freshdesk connection" integrationIds={['freshdesk']} authTypes={['api_key']} />
+    <FieldWrapper><Label className="text-xs text-slate-500">Freshdesk domain</Label><Input value={String(data.domain || '')} onChange={e => set({ domain: e.target.value })} className="h-8 text-xs font-mono" placeholder="acme (for acme.freshdesk.com)" data-testid="freshdesk-domain" /></FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Ticket number</Label><Input value={String(data.ticketId ?? '')} onChange={e => set({ ticketId: e.target.value })} className="h-8 text-xs font-mono" placeholder="{{ webhook.trigger.ticket_id }}" data-testid="freshdesk-ticket" /></FieldWrapper>
+    {(operation === 'reply' || operation === 'internal_note') && <FieldWrapper><Label className="text-xs text-slate-500">{operation === 'reply' ? 'Reply to the customer' : 'Private note'}</Label>
+      <Textarea value={String(data.body || '')} onChange={e => set({ body: e.target.value })} className="min-h-24 text-xs" placeholder="{{ draft.response }}" data-testid="freshdesk-body" />
+      {operation === 'reply' && <p className="text-[10px] text-amber-600">A public reply is emailed to the customer by Freshdesk. Add a Human Approval step before it.</p>}
+    </FieldWrapper>}
+    {operation !== 'read_ticket' && <>
+      <FieldWrapper><Label className="text-xs text-slate-500">Status (optional)</Label>
+        <Select value={String(data.status || 'keep')} onValueChange={value => set({ status: value === 'keep' ? '' : value })}>
+          <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="keep">Leave as is</SelectItem>{['open', 'pending', 'resolved', 'closed'].map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent>
+        </Select>
+      </FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Priority (optional)</Label>
+        <Select value={String(data.priority || 'keep')} onValueChange={value => set({ priority: value === 'keep' ? '' : value })}>
+          <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="keep">Leave as is</SelectItem>{['low', 'medium', 'high', 'urgent'].map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent>
+        </Select>
+      </FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Add tags (comma separated)</Label><Input value={tags} onChange={e => set({ tags: e.target.value })} className="h-8 text-xs" placeholder="ai_triaged, escalated" data-testid="freshdesk-tags" />
+        <p className="text-[10px] text-slate-400">Sign in with your Freshdesk API key (Credentials, API key). Tags are merged with the ticket's current tags.</p></FieldWrapper>
+    </>}
+    {operation === 'read_ticket' && <p className="text-[10px] text-slate-400">Later steps can use {'{{ this-step.subject }}'}, {'{{ this-step.description }}'}, {'{{ this-step.status }}'} and {'{{ this-step.tags }}'}.</p>}
+  </>
+}
+
 function MapperFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
@@ -983,6 +1027,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
     </>}
     {data.__nodeType==='spreadsheet' && <SpreadsheetFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='zendesk_ticket' && <ZendeskFields key={nodeId} nodeId={nodeId} data={data} />}
+    {data.__nodeType==='freshdesk_ticket' && <FreshdeskFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='calendar_event' && <CalendarFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='github' && <GithubFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='mcp_tool' && <>
