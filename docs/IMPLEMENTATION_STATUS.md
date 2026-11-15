@@ -1113,3 +1113,12 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 - A comment is sent before any status, priority or tag change. If the later change fails, the error says the comment was already added.
 - Safety: only reading is retried. Writes are never retried and block an automatic re-run. The Workflow Doctor warns when a write has no Human Approval right before it. Agents were not given these operations.
 - No template uses it yet, so Finish setup does not ask for Freshdesk values. Not verified against a live Freshdesk account; tests use fakes (`152-freshdesk-node.test.ts`).
+
+## Help Scout conversation step (read, reply, private note, update)
+
+- New step "Help Scout Conversation" and a Help Scout connection. Help Scout's API (Mailbox API 2.0) accepts only OAuth tokens, so the connection stores the customer's own Help Scout app ID (user name) and app secret (password), made under Your Profile, My Apps. Each run swaps them for a short-lived token (client credentials), so no sign-in popup and no FlowPilot-owned Help Scout app or environment settings are needed.
+- Operations: read conversation (subject, status, tags, customer, first message as plain text, the last 5 messages), public reply (emails the customer), private note, update (status active/pending/closed, tags). Tags are merged into the current ones. There is no priority in Help Scout. Spam is not offered.
+- A reply is sent to the customer found on the conversation; if none is returned the reply is refused. Actions run in order (comment, status, tags) and if a later one fails the error says what already happened.
+- The step is given the conversation number from its Help Scout address. Wrong app ID or secret gives a plain "sign-in failed" message.
+- Safety: only reading is retried. Writes are never retried and block an automatic re-run. The Workflow Doctor warns when a write has no Human Approval right before it. Agents were not given these operations.
+- No template uses it yet, so Finish setup does not ask for Help Scout values. Not verified against a live Help Scout account; tests use fakes (`153-helpscout-node.test.ts`).

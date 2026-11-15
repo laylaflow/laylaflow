@@ -26,6 +26,10 @@ export function findUnsafeWorkflowRetryNode(nodes: PriorNodeExecution[]): PriorN
         const input = node.input && typeof node.input === 'object' ? node.input as Record<string, unknown> : {}
         return String(input.operation || 'read_ticket') !== 'read_ticket'
       }
+      if (nodeType === 'helpscout_conversation') {
+        const input = node.input && typeof node.input === 'object' ? node.input as Record<string, unknown> : {}
+        return String(input.operation || 'read_conversation') !== 'read_conversation'
+      }
       if (nodeType === 'github') {
         const input = node.input && typeof node.input === 'object' ? node.input as Record<string, unknown> : {}
         return String(input.operation || 'read_pr_files') !== 'read_pr_files'

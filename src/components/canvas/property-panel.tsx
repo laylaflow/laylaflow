@@ -899,6 +899,43 @@ function FreshdeskFields({ nodeId, data }: { nodeId: string; data: Record<string
   </>
 }
 
+function HelpScoutFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const operation = ['reply', 'internal_note', 'update_conversation'].includes(String(data.operation)) ? String(data.operation) : 'read_conversation'
+  const set = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
+  const tags = Array.isArray(data.tags) ? data.tags.join(', ') : String(data.tags ?? '')
+  return <>
+    <FieldWrapper><Label className="text-xs text-slate-500">Action</Label>
+      <Select value={operation} onValueChange={value => set({ operation: value })}>
+        <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="read_conversation">Read conversation</SelectItem>
+          <SelectItem value="internal_note">Add private note (agents only)</SelectItem>
+          <SelectItem value="reply">Reply to customer (public)</SelectItem>
+          <SelectItem value="update_conversation">Update status or tags</SelectItem>
+        </SelectContent>
+      </Select>
+    </FieldWrapper>
+    <CredentialSelect nodeId={nodeId} data={data} label="Help Scout connection" integrationIds={['helpscout']} authTypes={['basic_auth']} />
+    <FieldWrapper><Label className="text-xs text-slate-500">Conversation number</Label><Input value={String(data.conversationId ?? '')} onChange={e => set({ conversationId: e.target.value })} className="h-8 text-xs font-mono" placeholder="{{ webhook.trigger.conversation_id }}" data-testid="helpscout-ticket" /></FieldWrapper>
+    {(operation === 'reply' || operation === 'internal_note') && <FieldWrapper><Label className="text-xs text-slate-500">{operation === 'reply' ? 'Reply to the customer' : 'Private note'}</Label>
+      <Textarea value={String(data.body || '')} onChange={e => set({ body: e.target.value })} className="min-h-24 text-xs" placeholder="{{ draft.response }}" data-testid="helpscout-body" />
+      {operation === 'reply' && <p className="text-[10px] text-amber-600">A public reply is emailed to the customer by Help Scout. Add a Human Approval step before it.</p>}
+    </FieldWrapper>}
+    {operation !== 'read_conversation' && <>
+      <FieldWrapper><Label className="text-xs text-slate-500">Status (optional)</Label>
+        <Select value={String(data.status || 'keep')} onValueChange={value => set({ status: value === 'keep' ? '' : value })}>
+          <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="keep">Leave as is</SelectItem>{['active', 'pending', 'closed'].map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent>
+        </Select>
+      </FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Add tags (comma separated)</Label><Input value={tags} onChange={e => set({ tags: e.target.value })} className="h-8 text-xs" placeholder="ai_triaged, escalated" data-testid="helpscout-tags" />
+        <p className="text-[10px] text-slate-400">Sign in with your Help Scout app ID (user name) and app secret (password) from Your Profile, My Apps. Tags are merged with the current tags.</p></FieldWrapper>
+    </>}
+    {operation === 'read_conversation' && <p className="text-[10px] text-slate-400">Later steps can use {'{{ this-step.subject }}'}, {'{{ this-step.description }}'}, {'{{ this-step.status }}'} and {'{{ this-step.tags }}'}.</p>}
+  </>
+}
+
 function MapperFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
@@ -1028,6 +1065,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
     {data.__nodeType==='spreadsheet' && <SpreadsheetFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='zendesk_ticket' && <ZendeskFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='freshdesk_ticket' && <FreshdeskFields key={nodeId} nodeId={nodeId} data={data} />}
+    {data.__nodeType==='helpscout_conversation' && <HelpScoutFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='calendar_event' && <CalendarFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='github' && <GithubFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='mcp_tool' && <>

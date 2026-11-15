@@ -6,6 +6,7 @@ import googleSheetsConnector from './google-sheets'
 import googleCalendarConnector from './google-calendar'
 import zendeskConnector from './zendesk'
 import freshdeskConnector from './freshdesk'
+import helpscoutConnector from './helpscout'
 import notionConnector from './notion'
 import twilioConnector from './twilio'
 import githubConnector from './github'
@@ -43,6 +44,7 @@ const connectorList: ConnectorDefinition[] = [
   googleCalendarConnector,
   zendeskConnector,
   freshdeskConnector,
+  helpscoutConnector,
   notionConnector,
   twilioConnector,
   githubConnector,

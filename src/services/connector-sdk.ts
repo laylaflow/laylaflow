@@ -222,6 +222,21 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [],
   },
   {
+    key: 'helpscout',
+    name: 'Help Scout',
+    description: 'Read conversations, add replies and private notes, and change status and tags',
+    category: 'communication',
+    logoUrl: '/integrations/helpscout.svg',
+    isPremium: false,
+    authTypes: ['basic_auth'],
+    operations: [
+      { key: 'get_conversation', name: 'Get Conversation', description: 'Read a conversation', inputs: [{ name: 'conversation_id', type: 'number', label: 'Conversation number', required: true }], outputs: { subject: 'string', description: 'string', status: 'string' } },
+      { key: 'update_conversation', name: 'Update Conversation', description: 'Add a reply or note, change status or tags', inputs: [{ name: 'conversation_id', type: 'number', label: 'Conversation number', required: true }, { name: 'comment', type: 'string', label: 'Comment' }], outputs: { status: 'string', url: 'string' } },
+    ],
+    triggers: [],
+    inputFields: [],
+  },
+  {
     key: 'notion',
     name: 'Notion',
     description: 'Manage pages, databases, and content',

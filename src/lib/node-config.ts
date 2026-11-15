@@ -60,6 +60,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Freshdesk Ticket', operation: 'read_ticket', credentialId: '', domain: '', ticketId: '', body: '', status: '', priority: '', tags: '' }, inputs: ['ticketId', 'body'], outputs: ['subject', 'description', 'status', 'url'],
       },
       {
+        type: 'helpscout_conversation', editor: 'advanced', label: 'Help Scout Conversation', description: 'Read a Help Scout conversation, add a reply or private note, or change its status and tags. A public reply emails the customer: put a Human Approval step before any write', icon: 'LifeBuoy', color: '#1292ee',
+        defaultData: { label: 'Help Scout Conversation', operation: 'read_conversation', credentialId: '', conversationId: '', body: '', status: '', tags: '' }, inputs: ['conversationId', 'body'], outputs: ['subject', 'description', 'status', 'url'],
+      },
+      {
         type: 'custom_connector', editor: 'advanced', label: 'Custom Connector', description: 'Call an organization-owned REST connector', icon: 'Puzzle', color: '#6366f1',
         defaultData: { label: 'Custom Connector', connectorId: '', operation: '', credentialId: '', input: {} }, inputs: ['connectorId', 'operation', 'input'], outputs: ['data', 'status'],
       },
@@ -178,6 +182,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   calendar_event: 'executor',
   zendesk_ticket: 'executor',
   freshdesk_ticket: 'executor',
+  helpscout_conversation: 'executor',
   custom_connector: 'executor',
   mcp_tool: 'executor',
   ai_agent: 'executor',

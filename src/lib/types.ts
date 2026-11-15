@@ -60,6 +60,7 @@ export type NodeType =
   | 'calendar_event'
   | 'zendesk_ticket'
   | 'freshdesk_ticket'
+  | 'helpscout_conversation'
   | 'router'
   | 'iterator'
   | 'aggregator'

@@ -126,6 +126,7 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   calendar_event: 'Calendar Event',
   zendesk_ticket: 'Zendesk Ticket',
   freshdesk_ticket: 'Freshdesk Ticket',
+  helpscout_conversation: 'Help Scout Conversation',
 }
 
 // ---- Helpers ----

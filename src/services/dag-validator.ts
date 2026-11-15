@@ -115,11 +115,18 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     }
     if (node.type === 'freshdesk_ticket') {
       const operation = typeof data.operation === 'string' && data.operation ? data.operation : 'read_ticket'
-      if (!['read_ticket', 'reply', 'internal_note', 'update_ticket'].includes(operation)) addConfigIssue(`Freshdesk node '${node.id}' must read, reply, add an private note or update a ticket.`)
+      if (!['read_ticket', 'reply', 'internal_note', 'update_ticket'].includes(operation)) addConfigIssue(`Freshdesk node '${node.id}' must read, reply, add a private note or update a ticket.`)
       if (!hasText('credentialId')) addConfigIssue(`Freshdesk node '${node.id}' requires a Freshdesk connection.`)
       if (!hasText('domain')) addConfigIssue(`Freshdesk node '${node.id}' requires your Freshdesk domain.`)
       if (!hasText('ticketId') && typeof data.ticketId !== 'number') addConfigIssue(`Freshdesk node '${node.id}' requires the ticket number.`)
       if ((operation === 'reply' || operation === 'internal_note') && !hasText('body')) addConfigIssue(`Freshdesk node '${node.id}' requires the reply text.`)
+    }
+    if (node.type === 'helpscout_conversation') {
+      const operation = typeof data.operation === 'string' && data.operation ? data.operation : 'read_conversation'
+      if (!['read_conversation', 'reply', 'internal_note', 'update_conversation'].includes(operation)) addConfigIssue(`Help Scout node '${node.id}' must read, reply, add a private note or update a conversation.`)
+      if (!hasText('credentialId')) addConfigIssue(`Help Scout node '${node.id}' requires a Help Scout connection.`)
+      if (!hasText('conversationId') && typeof data.conversationId !== 'number') addConfigIssue(`Help Scout node '${node.id}' requires the conversation number.`)
+      if ((operation === 'reply' || operation === 'internal_note') && !hasText('body')) addConfigIssue(`Help Scout node '${node.id}' requires the reply text.`)
     }
     if (node.type === 'calendar_event') {
       if (!hasText('credentialId')) addConfigIssue(`Calendar node '${node.id}' requires a Google Calendar connection.`)

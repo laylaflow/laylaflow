@@ -113,6 +113,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'calendar_event': return 'CalendarPlus'
     case 'zendesk_ticket': return 'LifeBuoy'
     case 'freshdesk_ticket': return 'LifeBuoy'
+    case 'helpscout_conversation': return 'LifeBuoy'
     case 'sub_workflow': return 'Puzzle'
     case 'delay': return 'Hourglass'
     default: return iconHint || 'Puzzle'
@@ -196,6 +197,7 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     case 'calendar_event': return String(data.title || 'Create event').slice(0, 30)
     case 'zendesk_ticket': return `${({ read_ticket: 'Read', reply: 'Reply to', internal_note: 'Note on', update_ticket: 'Update' } as Record<string, string>)[String(data.operation || 'read_ticket')] || 'Ticket'} #${String(data.ticketId || '').slice(0, 16)}`
     case 'freshdesk_ticket': return `${({ read_ticket: 'Read', reply: 'Reply to', internal_note: 'Note on', update_ticket: 'Update' } as Record<string, string>)[String(data.operation || 'read_ticket')] || 'Ticket'} #${String(data.ticketId || '').slice(0, 16)}`
+    case 'helpscout_conversation': return `${({ read_conversation: 'Read', reply: 'Reply to', internal_note: 'Note on', update_conversation: 'Update' } as Record<string, string>)[String(data.operation || 'read_conversation')] || 'Conversation'} #${String(data.conversationId || '').slice(0, 16)}`
     case 'sub_workflow': return String(data.workflowId || 'Select workflow')
     case 'merge': {
       const mode = (data.mode as string) || 'append'
@@ -426,6 +428,7 @@ const CustomConnectorNode = memo((props: NodeProps) => <BaseCustomNode {...props
 const SpreadsheetNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="spreadsheet" />)
 const ZendeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="zendesk_ticket" />)
 const FreshdeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="freshdesk_ticket" />)
+const HelpScoutConversationNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="helpscout_conversation" />)
 const CalendarEventNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="calendar_event" />)
 const GithubNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="github" />)
 const McpToolNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mcp_tool" />)
@@ -472,4 +475,5 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   calendar_event: CalendarEventNode,
   zendesk_ticket: ZendeskTicketNode,
   freshdesk_ticket: FreshdeskTicketNode,
+  helpscout_conversation: HelpScoutConversationNode,
 }
