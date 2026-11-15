@@ -8,7 +8,7 @@ import { describeTrace } from '@/lib/agent-run-trace-view'
 import { api, ApiClientError } from '@/lib/api-client'
 import { delegationDuration, delegationStatusLabel, delegationSummary, bulkApprovable, type DelegationEntryView } from '@/lib/agent-delegation-rows'
 import { MEMORY_PENDING_CHANGED_EVENT } from '@/lib/use-pending-memory-suggestions'
-import { buildMemoryExport, originLabel, canManageRow, expiryLabel, groupMemories, scopeLabel, sourceLabel, statusLabel, type MemoryRow } from '@/lib/agent-memory-rows'
+import { buildMemoryExport, originLabel, canManageRow, ownPrivateNoteCount, expiryLabel, groupMemories, scopeLabel, sourceLabel, statusLabel, type MemoryRow } from '@/lib/agent-memory-rows'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -131,6 +131,11 @@ export default function AgentMemoryPage() {
     } finally { setBusy(null); await load(); window.dispatchEvent(new Event(MEMORY_PENDING_CHANGED_EVENT)) }
   }
   const correct = (id: string, text: string) => run(`correct:${id}`, async () => { const r = await api.patch(`/api/v1/ai/memory/${id}`, { action: 'correct', content: text }); if (!r.success) throw new Error(r.error); setEditing(null) }, 'Corrected. The old text is kept as history until deleted.')
+  const privateCount = ownPrivateNoteCount(rows, user?.id)
+  const removeAllPrivate = () => {
+    if (!window.confirm(`Delete all ${privateCount} of your private note${privateCount === 1 ? '' : 's'}? This includes notes waiting for approval and earlier versions. The text is erased and cannot be recovered. Notes shared with your organization or a project are not affected.`)) return
+    return run('delete-all-private', async () => { const r = await api.delete('/api/v1/ai/memory', { confirm: 'delete-my-private-notes' }); if (!r.success) throw new Error(r.error) }, 'Your private notes were deleted')
+  }
   const remove = (row: MemoryRow) => {
     if (!window.confirm('Delete this memory? Its text, and the text of every earlier version, is erased and cannot be recovered.')) return
     return run(`delete:${row.id}`, async () => { const r = await api.delete(`/api/v1/ai/memory/${row.id}`); if (!r.success) throw new Error(r.error) }, 'Deleted')
@@ -241,7 +246,10 @@ export default function AgentMemoryPage() {
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Active notes ({groups.active.length})</h2>
-          <Button size="sm" variant="outline" data-testid="memory-export" disabled={loading || rows.length === 0} onClick={downloadExport}><Download className="mr-1 h-3 w-3" />Download my notes</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" data-testid="memory-export" disabled={loading || rows.length === 0} onClick={downloadExport}><Download className="mr-1 h-3 w-3" />Download my notes</Button>
+            {privateCount > 0 && <Button size="sm" variant="outline" data-testid="memory-delete-all-private" disabled={busy !== null} onClick={() => void removeAllPrivate()}><Trash2 className="mr-1 h-3 w-3" />Delete all my private notes ({privateCount})</Button>}
+          </div>
         </div>
         {loading && rows.length === 0 ? <p className="text-sm text-muted-foreground">Loading…</p> : groups.active.length === 0 ? <p className="text-sm text-muted-foreground">No active notes yet.</p> : groups.active.map(row => rowView(row, true))}
       </section>

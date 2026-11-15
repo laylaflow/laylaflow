@@ -60,6 +60,12 @@ export function canManageRow(row: Pick<MemoryRow, 'scope'>, user: { id?: string;
   return true
 }
 
+/** How many private notes this person has that "Delete all my notes" would erase (their own, not yet deleted). */
+export function ownPrivateNoteCount(rows: Array<Pick<MemoryRow, 'scope' | 'status'>>, userId: string | null | undefined): number {
+  if (!userId) return 0
+  return rows.filter(row => row.scope.kind === 'user' && row.scope.userId === userId && row.status !== 'deleted').length
+}
+
 /** One plain line saying where an agent suggestion came from, so a person can judge it before approving. */
 export function originLabel(row: Pick<MemoryRow, 'source' | 'sourceRunId' | 'origin'>): string | null {
   if (row.source !== 'agent') return null

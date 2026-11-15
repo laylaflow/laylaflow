@@ -253,6 +253,24 @@ export async function deleteMemory(deps: MemoryDeps, actor: MemoryActor, id: str
   return { ok: true, erased }
 }
 
+/**
+ * Erase every private note (user scope) this person owns, including pending and replaced versions.
+ * Shared notes (organization, project) are never touched: they are not this person's to erase in bulk.
+ * Same tombstone as a single delete: the text goes, id, scope, who and when stay.
+ */
+export async function deleteMyPrivateMemories(deps: MemoryDeps, actor: MemoryActor): Promise<{ erased: number }> {
+  const records = await deps.store.list(actor.orgId, { scopeKeys: [`user:${actor.userId}`], statuses: ['pending', 'active', 'superseded'] })
+  const now = nowOf(deps).toISOString()
+  let erased = 0
+  for (const record of records) {
+    // Re-check every row the store returned: only this person's own private notes in this organization.
+    if (record.orgId !== actor.orgId || record.scope.kind !== 'user' || record.scope.userId !== actor.userId) continue
+    const updated = await deps.store.update(actor.orgId, record.id, { content: null, status: 'deleted', deletedAt: now, deletedBy: actor.userId })
+    if (updated) erased += 1
+  }
+  return { erased }
+}
+
 export interface RetrievedMemory { id: string; scope: MemoryScope; kind: MemoryKind; content: string; source: MemorySource; savedAt: string }
 
 const STOP_WORDS = new Set(['the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had', 'her', 'was', 'one', 'our', 'out', 'has', 'have', 'with', 'this', 'that', 'from', 'they', 'will', 'what', 'when', 'where', 'which', 'who', 'how', 'why', 'about', 'into', 'your', 'their'])

@@ -36,6 +36,7 @@ describe('agent UI browser suite', () => {
     const memory = read('src/components/settings/agent-memory-page.tsx')
     expect(memory).toContain('data-testid="memory-export"')
     expect(memory).toContain('data-testid="child-trail"')
+    expect(memory).toContain('data-testid="memory-delete-all-private"')
     expect(read('src/components/settings/agent-tool-policy-page.tsx')).toContain('data-testid="resource-limits"')
     const playground = read('src/components/agents/agent-playground-page.tsx')
     expect(playground).toContain('data-testid="refusal-banner"')

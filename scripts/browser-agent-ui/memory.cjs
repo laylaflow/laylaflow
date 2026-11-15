@@ -37,6 +37,12 @@ async function open(browser, role) {
     s.calls.push({ p, m, body })
     if (p === '/api/v1/ai/memory' && m === 'GET') return route.fulfill(ok({ memories: s.memories }))
     if (p === '/api/v1/ai/memory' && m === 'POST') { s.memories.push({ id: 'n' + s.memories.length, scope: body.scope.kind === 'org' ? { kind: 'org' } : { kind: 'user', userId: 'u-me' }, kind: body.kind, content: body.content, source: 'user', status: 'active', createdAt: iso(0), expiresAt: null, supersedesId: null }); return route.fulfill(ok({})) }
+    if (p === '/api/v1/ai/memory' && m === 'DELETE') {
+      if (!body || body.confirm !== 'delete-my-private-notes') return route.fulfill(err(400, 'Confirm with { "confirm": "delete-my-private-notes" }'))
+      let erased = 0
+      for (const r of s.memories) if (r.scope.kind === 'user' && r.scope.userId === 'u-me' && r.status !== 'deleted') { r.content = null; r.status = 'deleted'; erased++ }
+      return route.fulfill(ok({ deleted: true, erased }))
+    }
     const id = p.split('/').pop(); const row = s.memories.find(r => r.id === id)
     if (m === 'PATCH' && body.action === 'approve') { row.status = 'active'; return route.fulfill(ok({})) }
     if (m === 'PATCH' && body.action === 'correct') { row.status = 'superseded'; s.memories.push({ ...row, id: 'c' + id, content: body.content, status: 'active', source: 'user' }); return route.fulfill(ok({})) }
@@ -80,10 +86,10 @@ main('agent-memory', async ({ check }) => {
     check('correct sends the new text', s.calls.some(c => c.m === 'PATCH' && c.body.action === 'correct' && c.body.content === 'Reports go to finance on Mondays'))
     s.confirm = false
     const before = s.calls.filter(c => c.m === 'DELETE').length
-    await page.getByRole('button', { name: 'Delete' }).first().click(); await page.waitForTimeout(300)
+    await page.getByRole('button', { name: 'Delete', exact: true }).first().click(); await page.waitForTimeout(300)
     check('cancelling the confirm sends no delete', s.calls.filter(c => c.m === 'DELETE').length === before)
     s.confirm = true
-    await page.getByRole('button', { name: 'Delete' }).first().click(); await page.waitForTimeout(500)
+    await page.getByRole('button', { name: 'Delete', exact: true }).first().click(); await page.waitForTimeout(500)
     check('confirming sends the delete', s.calls.filter(c => c.m === 'DELETE').length === before + 1)
     await page.getByRole('button', { name: /Show history/ }).click()
     check('deleted history shows erased text, never old words', await page.locator('text=Text erased').count() >= 1)
@@ -95,6 +101,23 @@ main('agent-memory', async ({ check }) => {
     check('download lists every note, oldest first', Array.isArray(file.notes) && file.notes.length >= 4 && file.notes.every((n, i, a) => i === 0 || Date.parse(a[i - 1].createdAt) <= Date.parse(n.createdAt)))
     check('download keeps active text and shows deleted notes without text', file.notes.some(n => n.text === 'Keep summaries short') && file.notes.filter(n => n.status === 'deleted').every(n => n.text === null))
     check('download never repeats text of a deleted or expired note, even one that still carried text', !JSON.stringify(file).includes('STALE-DELETED-TEXT') && !JSON.stringify(file).includes('STALE-EXPIRED-TEXT') && file.notes.find(n => n.id === 'x1')?.status === 'expired')
+    // Delete all my private notes (slice 52): only the person's own private notes, behind a confirmation.
+    const mine = s.memories.filter(r => r.scope.kind === 'user' && r.scope.userId === 'u-me' && r.status !== 'deleted').length
+    const sharedBefore = s.memories.filter(r => r.scope.kind === 'org' && r.status === 'active').length
+    const bulk = page.getByTestId('memory-delete-all-private')
+    check('the bulk delete button shows how many private notes it would erase', mine > 0 && (await bulk.innerText()).includes(`(${mine})`), await bulk.innerText())
+    s.confirm = false
+    const bulkBefore = s.calls.filter(c => c.m === 'DELETE' && c.p === '/api/v1/ai/memory').length
+    await bulk.click(); await page.waitForTimeout(300)
+    check('cancelling the bulk confirm sends nothing', s.calls.filter(c => c.m === 'DELETE' && c.p === '/api/v1/ai/memory').length === bulkBefore)
+    s.confirm = true
+    let dialogText = ''
+    page.once('dialog', d => { dialogText = d.message() })
+    await bulk.click(); await page.waitForTimeout(600)
+    check('the confirm says shared notes are not affected', /not affected/.test(dialogText) && dialogText.includes(String(mine)), dialogText)
+    const bulkCalls = s.calls.filter(c => c.m === 'DELETE' && c.p === '/api/v1/ai/memory')
+    check('confirming sends one delete with the explicit confirmation', bulkCalls.length === bulkBefore + 1 && bulkCalls[bulkCalls.length - 1].body.confirm === 'delete-my-private-notes')
+    check('afterwards the button is gone and the organization note is still there', (await bulk.count()) === 0 && s.memories.filter(r => r.scope.kind === 'org' && r.status === 'active').length === sharedBefore && await page.getByText('Reports go to finance on Fridays').count() >= 1)
     // Sub-agent decision trail (slice 44) in the delegation history.
     const trails = page.getByTestId('child-trail')
     check('only finished sub-agents get a trail (running and refused ones get none)', (await trails.count()) === 2 && (await page.getByText('No decision trail was recorded for this sub-agent.').count()) === 1, `${await trails.count()} blocks`)
