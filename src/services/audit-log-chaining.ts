@@ -1,0 +1,184 @@
+/**
+ * Chained audit log — tamper-evident hash-chained audit logging.
+ *
+ * Strictly additive: a new file. The existing writeAuditLog function
+ * (src/services/audit-log.ts) is NOT modified and continues to work
+ * unchanged (producing rows with NULL entry_hash/prev_hash). The new
+ * writeChainedAuditLog function below wraps the same insert but adds
+ * cryptographic chaining: each entry's hash includes the previous
+ * entry's hash, making tamper-evident logging possible.
+ *
+ * SOC 2 / ISO 27001 requirement: audit logs must be tamper-evident.
+ * Hash chaining means that if someone modifies or deletes a row,
+ * the chain breaks and a verifyChain() call detects the tampering.
+ *
+ * The hash is SHA-256 of:
+ *   prev_hash + org_id + user_id + action + resource_type + resource_id + created_at
+ *
+ * The chain is per-organization (each org has its own chain).
+ */
+
+import { createHash } from 'node:crypto'
+import { supabaseAdmin } from '@/lib/db'
+
+/**
+ * Write an audit log entry with hash chaining. Finds the previous
+ * entry for this org (the most recent one with an entry_hash),
+ * computes the current entry's hash from prev_hash + entry fields,
+ * and inserts the row.
+ *
+ * Returns the entry_hash of the new row.
+ */
+export async function writeChainedAuditLog(params: {
+  orgId: string
+  userId?: string
+  action: string
+  resourceType: string
+  resourceId?: string
+  metadata?: Record<string, unknown>
+  ipAddress?: string
+  userAgent?: string
+}): Promise<string> {
+  // Find the previous entry for this org (most recent with an entry_hash).
+  const { data: prevEntry } = await supabaseAdmin
+    .from('audit_logs')
+    .select('entry_hash, created_at')
+    .eq('org_id', params.orgId)
+    .not('entry_hash', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  const prevHash = prevEntry?.entry_hash ?? 'GENESIS'
+  const now = new Date().toISOString()
+
+  // Compute the entry hash: SHA-256(prev_hash + org_id + user_id + action +
+  // resource_type + resource_id + created_at).
+  const hashInput = [
+    prevHash,
+    params.orgId,
+    params.userId ?? '',
+    params.action,
+    params.resourceType,
+    params.resourceId ?? '',
+    now,
+  ].join('|')
+
+  const entryHash = createHash('sha256').update(hashInput).digest('hex')
+
+  // Insert the row with both hashes.
+  const { error } = await supabaseAdmin.from('audit_logs').insert({
+    org_id: params.orgId,
+    user_id: params.userId || null,
+    action: params.action,
+    resource_type: params.resourceType,
+    resource_id: params.resourceId || null,
+    metadata: params.metadata || {},
+    ip_address: params.ipAddress || null,
+    user_agent: params.userAgent || null,
+    entry_hash: entryHash,
+    prev_hash: prevHash,
+  })
+
+  if (error) throw error
+  return entryHash
+}
+
+/**
+ * Verify the audit log chain for an org. Returns the first broken
+ * entry (where the hash doesn't match the recomputed value), or null
+ * if the chain is intact.
+ *
+ * A broken chain means someone modified or deleted a row.
+ */
+export async function verifyAuditChain(orgId: string): Promise<{
+  valid: boolean
+  brokenAtId?: string
+  brokenAtHash?: string
+  expectedHash?: string
+  totalEntries: number
+  chainedEntries: number
+}> {
+  const { data: entries } = await supabaseAdmin
+    .from('audit_logs')
+    .select('id, entry_hash, prev_hash, org_id, user_id, action, resource_type, resource_id, created_at')
+    .eq('org_id', orgId)
+    .not('entry_hash', 'is', null)
+    .order('created_at', { ascending: true })
+
+  if (!entries || entries.length === 0) {
+    return { valid: true, totalEntries: 0, chainedEntries: 0 }
+  }
+
+  let prevHash = 'GENESIS'
+  for (const entry of entries) {
+    // Check prev_hash continuity.
+    if (entry.prev_hash !== prevHash) {
+      return {
+        valid: false,
+        brokenAtId: entry.id,
+        brokenAtHash: entry.entry_hash,
+        expectedHash: prevHash,
+        totalEntries: entries.length,
+        chainedEntries: entries.length,
+      }
+    }
+
+    // Recompute the hash.
+    const hashInput = [
+      entry.prev_hash,
+      entry.org_id,
+      entry.user_id ?? '',
+      entry.action,
+      entry.resource_type,
+      entry.resource_id ?? '',
+      // Use the stored created_at (not recomputed) so the hash is
+      // deterministic.
+      new Date(entry.created_at).toISOString(),
+    ].join('|')
+
+    const recomputed = createHash('sha256').update(hashInput).digest('hex')
+
+    if (recomputed !== entry.entry_hash) {
+      return {
+        valid: false,
+        brokenAtId: entry.id,
+        brokenAtHash: entry.entry_hash,
+        expectedHash: recomputed,
+        totalEntries: entries.length,
+        chainedEntries: entries.length,
+      }
+    }
+
+    prevHash = entry.entry_hash
+  }
+
+  return {
+    valid: true,
+    totalEntries: entries.length,
+    chainedEntries: entries.length,
+  }
+}
+
+/** Compute the hash for a given set of audit log fields. Pure function
+ *  — exported for testing. */
+export function computeEntryHash(params: {
+  prevHash: string
+  orgId: string
+  userId: string
+  action: string
+  resourceType: string
+  resourceId: string
+  createdAt: string
+}): string {
+  const hashInput = [
+    params.prevHash,
+    params.orgId,
+    params.userId,
+    params.action,
+    params.resourceType,
+    params.resourceId,
+    params.createdAt,
+  ].join('|')
+  return createHash('sha256').update(hashInput).digest('hex')
+}
