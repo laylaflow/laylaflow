@@ -27,10 +27,26 @@ const shutdown = (): Promise<void> => {
       stopAgentRunSweep()
       stopReviewDigestSweep()
       stopExecutionRetentionSweep()
+
+      // Force-exit timeout: if closeQueueManager hangs, the worker
+      // would never exit and the pod would be killed by the
+      // orchestrator's grace period (usually 30s). We set a 10-second
+      // timeout so the worker exits cleanly even if the queue is
+      // stuck, logging the forced exit for debugging.
+      const FORCE_EXIT_MS = parseInt(process.env.WORKER_SHUTDOWN_TIMEOUT_MS || '10000', 10)
+      const forceExitTimer = setTimeout(() => {
+        logger.error({ timeoutMs: FORCE_EXIT_MS }, 'Worker graceful shutdown timed out — forcing exit')
+        process.exit(1)
+      }, FORCE_EXIT_MS)
+      // Don't let the timer keep the process alive.
+      if (forceExitTimer.unref) forceExitTimer.unref()
+
       try {
         await closeQueueManager()
+        clearTimeout(forceExitTimer)
         process.exit(0)
       } catch (error) {
+        clearTimeout(forceExitTimer)
         logger.error({ error }, 'Worker graceful shutdown failed')
         process.exit(1)
       }
