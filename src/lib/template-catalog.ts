@@ -242,10 +242,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "smart-ticket-triage-escalation",
     "name": "Smart ticket triage & dynamic escalation",
-    "description": "Support ticket webhook (with \"email\", \"subject\" and \"body\" fields) → reads your VIP customers sheet → AI rates sentiment and category → routes to a docs answer, a standard reply or a tier-3 escalation → every route waits for your approval, then goes to your Ticket queue sheet (escalations also alert Slack). Nothing is sent to the customer by the workflow.",
+    "description": "Zendesk ticket webhook (with \"ticket_id\", \"email\", \"subject\" and \"body\" fields) → reads your VIP customers sheet → AI rates sentiment and category → routes to a docs answer, a standard reply or a tier-3 escalation → every route waits for your approval, then goes to your Ticket queue sheet and is added to the Zendesk ticket as an internal note with tags (escalations also set the priority to high and alert Slack). Nothing is sent to the customer by the workflow: only agents see the notes.",
     "category": "Support",
-    "nodeCount": 14,
-    "edgeCount": 13,
+    "nodeCount": 17,
+    "edgeCount": 16,
     "nodeTypes": [
       "webhook_trigger",
       "spreadsheet",
@@ -256,6 +256,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
     "needs": [
       "AI provider key (2 steps)",
       "Slack connection",
+      "Zendesk connection and subdomain (3 steps)",
       "Google Sheets connection (4 steps)",
       "Spreadsheet and range (4 steps)"
     ]

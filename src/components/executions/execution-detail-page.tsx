@@ -124,6 +124,7 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   spreadsheet: 'Spreadsheet',
   github: 'GitHub',
   calendar_event: 'Calendar Event',
+  zendesk_ticket: 'Zendesk Ticket',
 }
 
 // ---- Helpers ----

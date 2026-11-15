@@ -52,6 +52,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Calendar Event', credentialId: '', title: '', start: '', end: '', attendees: '', description: '', location: '', addMeet: false, sendInvites: true }, inputs: ['title', 'start', 'end', 'attendees'], outputs: ['eventId', 'url', 'meetLink'],
       },
       {
+        type: 'zendesk_ticket', editor: 'advanced', label: 'Zendesk Ticket', description: 'Read a Zendesk ticket, add a reply or internal note, or change its status, priority and tags. A public reply emails the customer: put a Human Approval step before any write', icon: 'LifeBuoy', color: '#03363d',
+        defaultData: { label: 'Zendesk Ticket', operation: 'read_ticket', credentialId: '', subdomain: '', ticketId: '', body: '', status: '', priority: '', tags: '' }, inputs: ['ticketId', 'body'], outputs: ['subject', 'description', 'status', 'url'],
+      },
+      {
         type: 'custom_connector', editor: 'advanced', label: 'Custom Connector', description: 'Call an organization-owned REST connector', icon: 'Puzzle', color: '#6366f1',
         defaultData: { label: 'Custom Connector', connectorId: '', operation: '', credentialId: '', input: {} }, inputs: ['connectorId', 'operation', 'input'], outputs: ['data', 'status'],
       },
@@ -168,6 +172,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   spreadsheet: 'executor',
   github: 'executor',
   calendar_event: 'executor',
+  zendesk_ticket: 'executor',
   custom_connector: 'executor',
   mcp_tool: 'executor',
   ai_agent: 'executor',

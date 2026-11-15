@@ -105,6 +105,14 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
       const values = data.values
       if (operation === 'append_row' && !((typeof values === 'string' && values.trim()) || (Array.isArray(values) && values.length))) addConfigIssue(`Spreadsheet node '${node.id}' requires the row values to append.`)
     }
+    if (node.type === 'zendesk_ticket') {
+      const operation = typeof data.operation === 'string' && data.operation ? data.operation : 'read_ticket'
+      if (!['read_ticket', 'reply', 'internal_note', 'update_ticket'].includes(operation)) addConfigIssue(`Zendesk node '${node.id}' must read, reply, add an internal note or update a ticket.`)
+      if (!hasText('credentialId')) addConfigIssue(`Zendesk node '${node.id}' requires a Zendesk connection.`)
+      if (!hasText('subdomain')) addConfigIssue(`Zendesk node '${node.id}' requires your Zendesk subdomain.`)
+      if (!hasText('ticketId') && typeof data.ticketId !== 'number') addConfigIssue(`Zendesk node '${node.id}' requires the ticket number.`)
+      if ((operation === 'reply' || operation === 'internal_note') && !hasText('body')) addConfigIssue(`Zendesk node '${node.id}' requires the reply text.`)
+    }
     if (node.type === 'calendar_event') {
       if (!hasText('credentialId')) addConfigIssue(`Calendar node '${node.id}' requires a Google Calendar connection.`)
       if (!hasText('title')) addConfigIssue(`Calendar node '${node.id}' requires the event title.`)

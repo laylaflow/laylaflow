@@ -94,6 +94,10 @@ const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortSpec[] }
     sources: [{ handle: '*', types: ['object', 'any'] }],
     targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
   },
+  zendesk_ticket: {
+    sources: [{ handle: '*', types: ['object', 'any'] }],
+    targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
+  },
   calendar_event: {
     sources: [{ handle: '*', types: ['object', 'any'] }],
     targets: [{ handle: '*', types: ['string', 'object', 'any'] }],

@@ -58,6 +58,7 @@ export type NodeType =
   | 'spreadsheet'
   | 'github'
   | 'calendar_event'
+  | 'zendesk_ticket'
   | 'router'
   | 'iterator'
   | 'aggregator'

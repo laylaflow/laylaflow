@@ -95,6 +95,12 @@ export function TemplateSetupDialog({ open, onClose }: { open: boolean; onClose:
                 emptyHint="No matching key in this project. Add one under Credentials, or leave it to use the server key if one is configured." />
             ))}
             {kinds.has('slack') && <CredentialPick label="Slack connection" testId="setup-slack" value={values.slackCredentialId || ''} options={options('slack', 'oauth2')} onChange={id => set({ slackCredentialId: id })} emptyHint="No Slack connection in this project. Add one under Credentials first." />}
+            {kinds.has('zendesk') && (
+              <>
+                <CredentialPick label="Zendesk connection" testId="setup-zendesk" value={values.zendeskCredentialId || ''} options={[...options('zendesk', 'basic_auth'), ...options('zendesk', 'api_key')]} onChange={id => set({ zendeskCredentialId: id })} emptyHint="No Zendesk connection in this project. Add one under Credentials first (agent email and API token)." />
+                <div className="space-y-1"><Label className="text-xs text-slate-600">Zendesk subdomain</Label><Input className="h-8 text-xs" placeholder="acme (for acme.zendesk.com)" value={values.zendeskSubdomain || ''} onChange={e => set({ zendeskSubdomain: e.target.value })} data-testid="setup-zendesk-subdomain" /></div>
+              </>
+            )}
             {kinds.has('calendar') && <CredentialPick label="Google Calendar connection" testId="setup-calendar" value={values.calendarCredentialId || ''} options={options('google_calendar', 'oauth2')} onChange={id => set({ calendarCredentialId: id })} emptyHint="No Google Calendar connection in this project. Add one under Credentials first." />}
             {kinds.has('github') && <CredentialPick label="GitHub connection" testId="setup-github" value={values.githubCredentialId || ''} options={[...options('github', 'oauth2'), ...options('github', 'bearer_token')]} onChange={id => set({ githubCredentialId: id })} emptyHint="No GitHub connection in this project. Add one under Credentials first." />}
             {kinds.has('gmail') && <CredentialPick label="Gmail connection" testId="setup-gmail" value={values.gmailCredentialId || ''} options={options('gmail', 'oauth2')} onChange={id => set({ gmailCredentialId: id })} emptyHint="No Gmail connection in this project. Add one under Credentials first." />}

@@ -18,6 +18,7 @@ import { mcpToolExecutor } from './mcp-workflow-node'
 import { spreadsheetExecutor } from './spreadsheet-node'
 import { githubExecutor } from './github-node'
 import { calendarExecutor } from './calendar-node'
+import { zendeskExecutor } from './zendesk-node'
 export interface NodeExecutor {
   type: string
   execute(input: NodeExecutorInput): Promise<NodeExecutorOutput>
@@ -1404,6 +1405,7 @@ const builtInExecutors: NodeExecutor[] = [
   spreadsheetExecutor,
   githubExecutor,
   calendarExecutor,
+  zendeskExecutor,
 ]
 
 for (const executor of builtInExecutors) {

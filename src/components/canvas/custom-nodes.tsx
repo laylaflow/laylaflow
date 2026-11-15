@@ -33,6 +33,7 @@ import {
   Table2,
   GitPullRequest,
   CalendarPlus,
+  LifeBuoy,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Plus, Pin } from 'lucide-react'
@@ -71,6 +72,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?:
   Table2,
   GitPullRequest,
   CalendarPlus,
+  LifeBuoy,
   Variable: Puzzle,
 }
 
@@ -109,6 +111,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'spreadsheet': return 'Table2'
     case 'github': return 'GitPullRequest'
     case 'calendar_event': return 'CalendarPlus'
+    case 'zendesk_ticket': return 'LifeBuoy'
     case 'sub_workflow': return 'Puzzle'
     case 'delay': return 'Hourglass'
     default: return iconHint || 'Puzzle'
@@ -190,6 +193,7 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     case 'spreadsheet': return data.operation === 'append_row' ? `Append to ${String(data.range || 'sheet').slice(0, 24)}` : `Read ${String(data.range || 'sheet').slice(0, 24)}`
     case 'github': return data.operation === 'comment_pr' ? `Comment on ${String(data.repository || 'PR').slice(0, 24)}` : `Read PR files ${String(data.repository || '').slice(0, 24)}`
     case 'calendar_event': return String(data.title || 'Create event').slice(0, 30)
+    case 'zendesk_ticket': return `${({ read_ticket: 'Read', reply: 'Reply to', internal_note: 'Note on', update_ticket: 'Update' } as Record<string, string>)[String(data.operation || 'read_ticket')] || 'Ticket'} #${String(data.ticketId || '').slice(0, 16)}`
     case 'sub_workflow': return String(data.workflowId || 'Select workflow')
     case 'merge': {
       const mode = (data.mode as string) || 'append'
@@ -418,6 +422,7 @@ const MapperNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="m
 const HumanApprovalNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="human_approval" />)
 const CustomConnectorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="custom_connector" />)
 const SpreadsheetNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="spreadsheet" />)
+const ZendeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="zendesk_ticket" />)
 const CalendarEventNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="calendar_event" />)
 const GithubNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="github" />)
 const McpToolNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mcp_tool" />)
@@ -462,4 +467,5 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   spreadsheet: SpreadsheetNode,
   github: GithubNode,
   calendar_event: CalendarEventNode,
+  zendesk_ticket: ZendeskTicketNode,
 }

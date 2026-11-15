@@ -1095,3 +1095,13 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 - The Interview scheduling template now creates the event and invites the candidate after the approval (in parallel with the confirmation email and the log). The AI also returns `startIso` and `endIso`, converted from the sheet's date, time and timezone. The approval message shows those times, so check them before approving: the AI does the conversion.
 - The setup list and Finish setup ask for a Google Calendar connection.
 - Limits: it only creates events (no reading free and busy times, no updating or deleting). Google may show an "unverified app" screen for the calendar scope until the Google app is verified. Not verified against live Google; tests use fakes (`150-calendar-node.test.ts`).
+
+## Zendesk ticket step (read, reply, internal note, update)
+
+- New step "Zendesk Ticket" and a Zendesk connection. The connection uses Basic auth with the agent email and an API token (username and password fields, or an API key written as `email:token`). The Zendesk subdomain is a step setting, not part of the connection.
+- Operations: read ticket, public reply, internal note, update ticket (status new/open/pending/hold/solved, priority low/normal/high/urgent, up to 20 tags added). Result carries the ticket details and a link to the ticket in the agent view. Long descriptions are cut at 10,000 characters.
+- The subdomain accepts `acme`, `acme.zendesk.com` or a full Zendesk address, and is checked before any request goes out, so a request can only ever reach `*.zendesk.com`.
+- Safety: only reading is retried automatically. Replies, notes and updates are never retried and block an automatic re-run. The Workflow Doctor warns when there is no Human Approval right before a write. Agents were not given these operations.
+- Smart ticket triage now writes an internal note on the ticket after each approval path (the escalation path also sets priority to high and adds the tags `ai_triaged` and `escalated`). The webhook body must include `ticket_id`. Notes are internal only, nothing is sent to the customer.
+- The setup list and Finish setup ask for a Zendesk connection and subdomain. The subdomain parser lives in `src/lib/zendesk-subdomain.ts` because the setup dialog runs in the browser and must not import server code (a guard test checks this).
+- Limits: not verified against a live Zendesk account; tests use fakes (`151-zendesk-node.test.ts`). No ticket search or creation.

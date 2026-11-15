@@ -38,7 +38,8 @@ Mark each pass or fail and note what the screen or error said.
 8. **Run once per item with AI.** Add an AI step with "Run once per item" set to `{{ read.records }}` and a prompt using `{{ item.name }}`. Run it: the step result has one answer per row, and AI usage shows one entry per row. Then lower the organization's daily AI limit below what 3 items need and confirm it fails before calling the AI.
 9. **GitHub step.** Connect GitHub, open Security pre-flight on PR, run Finish setup (it asks for a GitHub connection), and send the webhook a test body such as `{"repository":"you/private-repo","pull_request":1,"branch":"x"}` for a real pull request. The first step should return the diff; after you approve, a comment appears on that pull request. Also try a wrong number and expect a plain "Not Found" message.
 10. **Google Calendar step.** Connect Google Calendar, open Interview scheduling, run Finish setup, and send the webhook a test reply with an email you control. Check the times shown in the approval, approve, and confirm the event appears on your calendar with a Meet link and the invitation arrives. Then edit the start to `tomorrow 3pm` in the step and expect a plain message before anything is created.
-11. **Failure cases.** Run a sheet step with a connection that has no access to that sheet (expect a plain error, not a crash), and with a wrong tab name.
+11. **Zendesk step.** Create a Zendesk API token, add a Zendesk connection (agent email plus token), open Smart ticket triage, run Finish setup (connection and subdomain), and send the webhook a test body that includes a real `ticket_id`. After you approve, an internal note appears on that ticket (not visible to the customer). Try a wrong ticket number and expect a plain "not found" message.
+12. **Failure cases.** Run a sheet step with a connection that has no access to that sheet (expect a plain error, not a crash), and with a wrong tab name.
 
 ## 4. What to send back
 

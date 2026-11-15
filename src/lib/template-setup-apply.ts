@@ -1,6 +1,7 @@
 import type { WorkflowDefinition } from '@/lib/types'
 import { templateSetup } from '@/lib/template-insert'
 import { parseSpreadsheetId } from '@/lib/spreadsheet-id'
+import { parseSubdomain } from '@/lib/zendesk-subdomain'
 
 /** What the user chose in the setup dialog. Anything left out is left alone. */
 export interface SetupValues {
@@ -11,6 +12,9 @@ export interface SetupValues {
   sheetsCredentialId?: string
   githubCredentialId?: string
   calendarCredentialId?: string
+  zendeskCredentialId?: string
+  /** Your Zendesk subdomain, e.g. "acme" or acme.zendesk.com. */
+  zendeskSubdomain?: string
   /** One spreadsheet id or link for every Spreadsheet step. */
   spreadsheet?: string
   /** Range or tab per Spreadsheet step, by node id. */
@@ -45,6 +49,11 @@ export function setupPatches(definition: Pick<WorkflowDefinition, 'nodes'>, valu
       if (blank(d.credentialId) && values.gmailCredentialId) patch.credentialId = values.gmailCredentialId
       if (blank(d.to) && text(values.recipient)) patch.to = text(values.recipient)
     }
+    if (node.type === 'zendesk_ticket') {
+      if (blank(d.credentialId) && values.zendeskCredentialId) patch.credentialId = values.zendeskCredentialId
+      const subdomain = values.zendeskSubdomain ? parseSubdomain(values.zendeskSubdomain) : null
+      if (blank(d.subdomain) && subdomain) patch.subdomain = subdomain
+    }
     if (node.type === 'calendar_event' && blank(d.credentialId) && values.calendarCredentialId) patch.credentialId = values.calendarCredentialId
     if (node.type === 'github' && blank(d.credentialId) && values.githubCredentialId) patch.credentialId = values.githubCredentialId
     if (node.type === 'spreadsheet') {
@@ -69,6 +78,7 @@ export function setupProblems(values: SetupValues): string[] {
   for (const url of Object.values(values.urls ?? {})) {
     if (text(url) && !/^https?:\/\/\S+$/i.test(text(url))) { problems.push('A request address must start with http:// or https://.'); break }
   }
+  if (text(values.zendeskSubdomain) && !parseSubdomain(values.zendeskSubdomain)) problems.push('The Zendesk subdomain should look like acme or acme.zendesk.com.')
   if (text(values.recipient) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text(values.recipient))) problems.push('The email recipient is not a valid email address.')
   return problems
 }

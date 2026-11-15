@@ -192,6 +192,21 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [],
   },
   {
+    key: 'zendesk',
+    name: 'Zendesk',
+    description: 'Read tickets, add replies and internal notes, and update status, priority and tags',
+    category: 'communication',
+    logoUrl: '/integrations/zendesk.svg',
+    isPremium: false,
+    authTypes: ['basic_auth', 'api_key'],
+    operations: [
+      { key: 'get_ticket', name: 'Get Ticket', description: 'Read a ticket', inputs: [{ name: 'subdomain', type: 'string', label: 'Subdomain', required: true }, { name: 'ticket_id', type: 'number', label: 'Ticket number', required: true }], outputs: { subject: 'string', description: 'string', status: 'string' } },
+      { key: 'update_ticket', name: 'Update Ticket', description: 'Add a reply or note, change status, priority or tags', inputs: [{ name: 'subdomain', type: 'string', label: 'Subdomain', required: true }, { name: 'ticket_id', type: 'number', label: 'Ticket number', required: true }, { name: 'comment', type: 'string', label: 'Comment' }], outputs: { status: 'string', url: 'string' } },
+    ],
+    triggers: [],
+    inputFields: [],
+  },
+  {
     key: 'notion',
     name: 'Notion',
     description: 'Manage pages, databases, and content',

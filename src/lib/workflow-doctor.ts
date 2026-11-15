@@ -145,7 +145,7 @@ export function runDoctorChecks(definition: WorkflowDefinition): DoctorFinding[]
   }
 
   // ── Security heuristic: side-effect nodes missing approval ───────────
-  const SIDE_EFFECT_TYPES = new Set(['http_request', 'gmail_send', 'slack_message', 'custom_connector', 'spreadsheet', 'github', 'calendar_event'])
+  const SIDE_EFFECT_TYPES = new Set(['http_request', 'gmail_send', 'slack_message', 'custom_connector', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket'])
   for (const node of definition.nodes) {
     if (!SIDE_EFFECT_TYPES.has(node.type)) continue
     // Find incoming edges.
@@ -158,7 +158,7 @@ export function runDoctorChecks(definition: WorkflowDefinition): DoctorFinding[]
     })
     if (!hasApprovalBefore) {
       // Only flag write side-effects; http_request might be a read.
-      if (node.type === 'slack_message' || node.type === 'gmail_send' || node.type === 'custom_connector' || (node.type === 'spreadsheet' && node.data?.operation === 'append_row') || (node.type === 'github' && node.data?.operation === 'comment_pr') || node.type === 'calendar_event') {
+      if (node.type === 'slack_message' || node.type === 'gmail_send' || node.type === 'custom_connector' || (node.type === 'spreadsheet' && node.data?.operation === 'append_row') || (node.type === 'github' && node.data?.operation === 'comment_pr') || node.type === 'calendar_event' || (node.type === 'zendesk_ticket' && String(node.data?.operation || 'read_ticket') !== 'read_ticket')) {
         findings.push({
           id: `missing-approval-${node.id}`,
           severity: 'warning',

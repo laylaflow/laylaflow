@@ -333,9 +333,9 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'smart-ticket-triage-escalation',
     name: 'Smart ticket triage & dynamic escalation',
-    description: 'Support ticket webhook (with "email", "subject" and "body" fields) → reads your VIP customers sheet → AI rates sentiment and category → routes to a docs answer, a standard reply or a tier-3 escalation → every route waits for your approval, then goes to your Ticket queue sheet (escalations also alert Slack). Nothing is sent to the customer by the workflow.',
+    description: 'Zendesk ticket webhook (with "ticket_id", "email", "subject" and "body" fields) → reads your VIP customers sheet → AI rates sentiment and category → routes to a docs answer, a standard reply or a tier-3 escalation → every route waits for your approval, then goes to your Ticket queue sheet and is added to the Zendesk ticket as an internal note with tags (escalations also set the priority to high and alert Slack). Nothing is sent to the customer by the workflow: only agents see the notes.',
     category: 'Support',
-    sampleInput: { email: 'ana@example.com', subject: 'Where is my invoice?', body: 'How do I download last month\'s invoice?' },
+    sampleInput: { ticket_id: 1234, email: 'ana@example.com', subject: 'Where is my invoice?', body: 'How do I download last month\'s invoice?' },
     premium: true,
     definition: {
       nodes: [
@@ -347,12 +347,15 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('docs', 'rag_query', 1250, 0, { label: 'Answer from your docs', query: '{{ webhook.trigger.body }}', topK: 3, minScore: 0.5, model: 'gpt-4o-mini' }),
         n('approve-docs', 'human_approval', 1500, 0, { label: 'Approve docs answer', message: 'Approve adding this docs answer to your Ticket queue for the agent to send?\n\nTicket: {{ webhook.trigger.subject }} ({{ webhook.trigger.email }})\n\n{{ docs.answer }}', expiresInMinutes: 240 }),
         sheetAppend('queue-docs', 1750, 0, 'Add to Ticket queue', 'Ticket queue!A:F', ['{{ webhook.trigger.subject }}', '{{ webhook.trigger.email }}', '{{ parse.result.category }}', '{{ parse.result.sentiment }}', 'Docs answer: {{ docs.answer }}', 'Ready for agent']),
+        n('note-docs', 'zendesk_ticket', 2000, 0, { label: 'Add docs answer as internal note', operation: 'internal_note', credentialId: '', subdomain: '', ticketId: '{{ webhook.trigger.ticket_id }}', body: 'AI draft (docs): {{ docs.answer }}', tags: 'ai_triaged' }),
         n('standard', 'ai_agent', 1250, 150, { label: 'Draft standard reply', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Draft a friendly reply to the customer that acknowledges their question and explains the next step. EDIT THESE INSTRUCTIONS to match your tone. Do not promise refunds, dates or fixes you were not given. Brief, plain text.', userMessage: 'Support ticket:\n{{ webhook.trigger }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('approve-std', 'human_approval', 1500, 150, { label: 'Approve standard reply', message: 'Approve adding this draft to your Ticket queue for the agent to send?\n\nTicket: {{ webhook.trigger.subject }} ({{ webhook.trigger.email }})\n\n{{ standard.response }}', expiresInMinutes: 240 }),
         sheetAppend('queue-std', 1750, 150, 'Add to Ticket queue', 'Ticket queue!A:F', ['{{ webhook.trigger.subject }}', '{{ webhook.trigger.email }}', '{{ parse.result.category }}', '{{ parse.result.sentiment }}', 'Draft: {{ standard.response }}', 'Ready for agent']),
+        n('note-std', 'zendesk_ticket', 2000, 150, { label: 'Add draft reply as internal note', operation: 'internal_note', credentialId: '', subdomain: '', ticketId: '{{ webhook.trigger.ticket_id }}', body: 'AI draft reply: {{ standard.response }}', tags: 'ai_triaged' }),
         n('escalate-approval', 'human_approval', 1250, 300, { label: 'Approve tier-3 escalation', message: 'A frustrated or VIP ticket needs a human. Approve alerting tier-3 support?\n\nTicket: {{ webhook.trigger.subject }} ({{ webhook.trigger.email }})\n{{ parse.result.sentiment }}, {{ parse.result.category }}, VIP: {{ parse.result.is_vip }}\n\n{{ webhook.trigger.body }}', expiresInMinutes: 60 }),
         n('slack', 'slack_message', 1500, 250, { label: 'Notify tier-3 team', channel: '#support-tier3', text: 'Ticket needs escalation: {{ webhook.trigger.subject }} from {{ webhook.trigger.email }} ({{ parse.result.sentiment }}, {{ parse.result.category }}, VIP: {{ parse.result.is_vip }}).', credentialId: '' }),
         sheetAppend('queue-esc', 1500, 350, 'Add to Ticket queue', 'Ticket queue!A:F', ['{{ webhook.trigger.subject }}', '{{ webhook.trigger.email }}', '{{ parse.result.category }}', '{{ parse.result.sentiment }}', 'Escalated to tier 3', 'Escalated']),
+        n('note-esc', 'zendesk_ticket', 1750, 450, { label: 'Flag ticket as escalated', operation: 'internal_note', credentialId: '', subdomain: '', ticketId: '{{ webhook.trigger.ticket_id }}', body: 'Escalated by AI triage: {{ parse.result.sentiment }}, {{ parse.result.category }}, VIP: {{ parse.result.is_vip }}', tags: 'ai_triaged, escalated', priority: 'high' }),
       ],
       edges: [
         e('e1', 'webhook', 'vips'),
@@ -368,6 +371,9 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('e11', 'router', 'escalate-approval', 'escalate'),
         e('e12', 'escalate-approval', 'slack'),
         e('e13', 'escalate-approval', 'queue-esc'),
+        e('e14', 'approve-docs', 'note-docs'),
+        e('e15', 'approve-std', 'note-std'),
+        e('e16', 'escalate-approval', 'note-esc'),
       ],
       variables: [],
     },

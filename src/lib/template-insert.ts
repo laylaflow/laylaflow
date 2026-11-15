@@ -5,7 +5,7 @@ import { freeOffset } from '@/lib/snippets'
 
 /** One thing a template needs from the user before it can run, and the steps it applies to. */
 export interface TemplateSetupItem {
-  kind: 'ai_key' | 'slack' | 'gmail' | 'recipient' | 'url' | 'connector' | 'sub_workflow' | 'sheets' | 'spreadsheet' | 'github' | 'calendar'
+  kind: 'ai_key' | 'slack' | 'gmail' | 'recipient' | 'url' | 'connector' | 'sub_workflow' | 'sheets' | 'spreadsheet' | 'github' | 'calendar' | 'zendesk'
   label: string
   nodeIds: string[]
 }
@@ -18,6 +18,7 @@ const RULES: Array<{ kind: TemplateSetupItem['kind']; label: string; applies: (n
   { kind: 'gmail', label: 'Gmail connection', applies: n => n.type === 'gmail_send' && blank(n.data.credentialId) },
   { kind: 'recipient', label: 'Email recipient', applies: n => n.type === 'gmail_send' && blank(n.data.to) },
   { kind: 'github', label: 'GitHub connection', applies: n => n.type === 'github' && blank(n.data.credentialId) },
+  { kind: 'zendesk', label: 'Zendesk connection and subdomain', applies: n => n.type === 'zendesk_ticket' && (blank(n.data.credentialId) || blank(n.data.subdomain)) },
   { kind: 'calendar', label: 'Google Calendar connection', applies: n => n.type === 'calendar_event' && blank(n.data.credentialId) },
   { kind: 'sheets', label: 'Google Sheets connection', applies: n => n.type === 'spreadsheet' && blank(n.data.credentialId) },
   { kind: 'spreadsheet', label: 'Spreadsheet and range', applies: n => n.type === 'spreadsheet' && (blank(n.data.spreadsheet) || blank(n.data.range)) },
