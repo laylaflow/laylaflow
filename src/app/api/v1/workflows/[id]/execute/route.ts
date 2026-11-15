@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { validateInput, ExecuteWorkflowSchema } from '@/lib/validations'
 import { executionGate } from '@/lib/workflow-run-gate'
+import { checkPlanLimit } from '@/lib/plan-limits'
 
 // Execution-specific rate limit: 20 executions per minute per user
 const EXEC_LIMIT = parseInt(process.env.EXEC_RATE_LIMIT_PER_MIN || '20', 10)
@@ -52,6 +53,18 @@ const handlers = createHandlers({
       isValid: Boolean(workflow.is_valid),
     })
     if (gateFailure) return NextResponse.json({ success: false, error: gateFailure.message }, { status: gateFailure.status })
+
+    // Plan-limits check (Commit 30). Strictly additive — runs BEFORE
+    // startExecution, so the existing engine code is never modified.
+    // Skip for API tokens that are flagged as system-level (webhook
+    // triggers shouldn't be blocked by billing in the middle of the
+    // night); only manual runs from the UI are checked here.
+    if (!ctx.apiTokenId) {
+      const planCheck = await checkPlanLimit(ctx.orgId)
+      if (!planCheck.allowed) {
+        return NextResponse.json({ success: false, error: planCheck.reason ?? 'Plan limit reached' }, { status: 402 })
+      }
+    }
 
     let executionId: string
     try {
