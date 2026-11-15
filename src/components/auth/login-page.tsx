@@ -11,6 +11,7 @@ import { useAppStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { SsoLogin } from './sso-login'
 import {
   Card,
   CardContent,
@@ -235,6 +236,13 @@ export default function LoginPage() {
                 </button>
               </p>
             </CardFooter>
+
+            {/* SSO login — magic link + OAuth providers (Commit 38).
+                Strictly additive: imported and rendered below the existing
+                form. No existing JSX, logic, or styling is modified. */}
+            <div className="px-6 pb-6">
+              <SsoLogin />
+            </div>
           </Card>
         </motion.div>
 
