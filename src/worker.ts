@@ -4,6 +4,7 @@ import { startStuckExecutionCleanup, stopStuckExecutionCleanup } from '@/service
 import { startAgentMemorySweep, stopAgentMemorySweep } from '@/services/agent-memory-sweep'
 import { startAgentRunSweep, stopAgentRunSweep } from '@/services/agent-run-sweep'
 import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review-digest'
+import { startExecutionRetentionSweep, stopExecutionRetentionSweep } from '@/services/execution-retention-sweep'
 import { closeQueueManager } from '@/services/queue-manager'
 import logger from '@/lib/logger'
 
@@ -13,6 +14,7 @@ startStuckExecutionCleanup()
 startAgentMemorySweep()
 startAgentRunSweep()
 startReviewDigestSweep()
+startExecutionRetentionSweep()
 
 let shutdownPromise: Promise<void> | null = null
 
@@ -24,6 +26,7 @@ const shutdown = (): Promise<void> => {
       stopAgentMemorySweep()
       stopAgentRunSweep()
       stopReviewDigestSweep()
+      stopExecutionRetentionSweep()
       try {
         await closeQueueManager()
         process.exit(0)
