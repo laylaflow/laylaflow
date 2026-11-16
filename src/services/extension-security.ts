@@ -2,17 +2,29 @@
  * Extension security — package manifest validation for marketplace
  * connectors.
  *
- * Strictly additive: a new file. No existing code is modified.
- *
  * Validates connector manifests submitted to the marketplace to
- * prevent: SSRF (blocking internal URLs), secret exfiltration
- * (blocking suspicious field names), dependency confusion (checking
- * for known-bad patterns), and privilege escalation (validating that
- * declared operations match the connector's auth scope).
+ * prevent: SSRF (blocking internal URLs — including hex/octal/decimal
+ * IP encodings, which the URL parser normalizes and url-safety
+ * rejects), secret exfiltration (checking for suspicious field names),
+ * and structural problems (empty operations, bad keys, unsupported
+ * auth types).
  *
- * Used by the review endpoint before a connector is approved for
- * publication.
+ * Wiring (previously this validator had zero production callers):
+ *  - POST /api/v1/marketplace/submit validates the connector's manifest
+ *    before the submission is persisted.
+ *  - POST /api/v1/custom-connectors validates the manifest before insert.
+ *
+ * URL checks use the string-level `assertSafeOutboundUrl` from
+ * '@/lib/url-safety' — the same library the runtime safeFetch path uses.
+ * DNS is deliberately NOT resolved here (that would require
+ * assertSafeOutboundUrlResolved, an async check; the marketplace string
+ * contract stays synchronous and DNS-name → private-IP abuse is caught at
+ * request time by safeFetch). Plain http:// is a WARNING, not an error —
+ * matching the long-standing marketplace policy of nudging publishers to
+ * TLS without breaking legitimate non-TLS endpoints.
  */
+
+import { assertSafeOutboundUrl, UnsafeUrlError } from '@/lib/url-safety'
 
 /** A validated connector manifest entry. */
 export interface ConnectorManifestValidation {
@@ -20,22 +32,6 @@ export interface ConnectorManifestValidation {
   errors: string[]
   warnings: string[]
 }
-
-/** Internal/private IP ranges that marketplace connectors must NOT
- *  connect to (prevents SSRF). */
-const BLOCKED_URL_PATTERNS = [
-  /^https?:\/\/localhost/i,
-  /^https?:\/\/127\./i,
-  /^https?:\/\/10\./i,
-  /^https?:\/\/172\.(1[6-9]|2\d|3[01])\./i,
-  /^https?:\/\/192\.168\./i,
-  /^https?:\/\/0\./i,
-  /^https?:\/\/\[::1\]/i,
-  /^https?:\/\/\[fc/i,    // IPv6 unique local
-  /^https?:\/\/\[fd/i,   // IPv6 unique local
-  /^https?:\/\/\[fe80/i, // IPv6 link-local
-  /^https?:\/\/169\.254\./i, // link-local
-]
 
 /** Field names that look like they exfiltrate secrets. */
 const SUSPICIOUS_FIELD_NAMES = [
@@ -48,12 +44,73 @@ const SUSPICIOUS_FIELD_NAMES = [
   /access[_-]?key/i,
 ]
 
+/** Absolute-URL-looking string values (used to sweep operation fields). */
+const ABSOLUTE_URL_PATTERN = /^https?:\/\//i
+
+/**
+ * Collect absolute-URL string values embedded in operation objects (one
+ * level deep, including declared `fields` entries) so every endpoint-like
+ * field in the manifest goes through the same safety check as baseUrl.
+ */
+function collectOperationUrls(operations: unknown[]): Array<{ label: string; url: string }> {
+  const found: Array<{ label: string; url: string }> = []
+  if (!Array.isArray(operations)) return found
+
+  const scanRecord = (record: Record<string, unknown>, labelPrefix: string) => {
+    for (const [field, value] of Object.entries(record)) {
+      if (typeof value === 'string' && ABSOLUTE_URL_PATTERN.test(value)) {
+        found.push({ label: `${labelPrefix} field "${field}"`, url: value })
+      }
+    }
+  }
+
+  for (const op of operations) {
+    if (!op || typeof op !== 'object') continue
+    const record = op as Record<string, unknown>
+    const label = `Operation "${String(record.name ?? record.key ?? 'unnamed')}"`
+    scanRecord(record, label)
+    if (Array.isArray(record.fields)) {
+      for (const field of record.fields) {
+        if (field && typeof field === 'object') {
+          scanRecord(field as Record<string, unknown>, `${label} declared field`)
+        }
+      }
+    }
+  }
+  return found
+}
+
+/**
+ * Run one manifest URL field through the string-level outbound-URL safety
+ * check. Unsafe URLs become hard errors; plain http:// becomes a warning.
+ */
+function checkManifestUrl(label: string, rawUrl: string, errors: string[], warnings: string[]): void {
+  try {
+    const parsed = assertSafeOutboundUrl(rawUrl, { allowHttp: true })
+    if (parsed.protocol === 'http:') {
+      warnings.push(`${label} "${rawUrl}" uses plain http:// — HTTPS is recommended for marketplace connectors.`)
+    }
+  } catch (err) {
+    if (err instanceof UnsafeUrlError) {
+      errors.push(
+        `${label} "${rawUrl}" is not allowed: ${err.message} — marketplace connectors must not target internal/private networks (SSRF protection).`,
+      )
+    } else {
+      errors.push(`${label} "${rawUrl}" could not be validated.`)
+    }
+  }
+}
+
 /**
  * Validate a connector manifest before publishing to the marketplace.
  *
  * Checks:
- *  1. Base URL is not an internal/private address (SSRF prevention)
- *  2. No operation field names look like secret exfiltration
+ *  1. Every URL field (base URL, optional icon URL, and any absolute URL
+ *     embedded in operations) passes outbound-URL safety — internal,
+ *     private, link-local, and cloud-metadata targets are hard errors,
+ *     including encoded forms (hex/octal/decimal IPv4 hosts) which the
+ *     WHATWG URL parser normalizes before the check.
+ *  2. No operation field names look like secret exfiltration (warnings)
  *  3. Operations array is not empty
  *  4. Connector name and key are valid
  *  5. Auth type is one of the supported values
@@ -64,21 +121,26 @@ export function validateConnectorManifest(params: {
   baseUrl: string
   authType: string
   operations: unknown[]
+  /** Optional icon URL submitted with the marketplace listing. */
+  iconUrl?: string
 }): ConnectorManifestValidation {
   const errors: string[] = []
   const warnings: string[] = []
 
-  // 1. SSRF: block internal URLs
-  for (const pattern of BLOCKED_URL_PATTERNS) {
-    if (pattern.test(params.baseUrl)) {
-      errors.push(`Base URL "${params.baseUrl}" is an internal/private address — marketplace connectors must not connect to internal networks (SSRF protection).`)
-      break
-    }
+  // 1. SSRF: every URL field must pass outbound-URL safety.
+  const urlFields: Array<{ label: string; url: string }> = []
+  if (params.baseUrl) {
+    urlFields.push({ label: 'Base URL', url: params.baseUrl })
+  } else {
+    errors.push('Connector must define a base URL.')
+  }
+  if (params.iconUrl) urlFields.push({ label: 'Icon URL', url: params.iconUrl })
+  for (const { label, url } of collectOperationUrls(params.operations)) {
+    urlFields.push({ label, url })
   }
 
-  // Must be HTTPS (marketplace connectors should use TLS)
-  if (!params.baseUrl.startsWith('https://')) {
-    warnings.push('Base URL should use HTTPS for marketplace connectors.')
+  for (const { label, url } of urlFields) {
+    checkManifestUrl(label, url, errors, warnings)
   }
 
   // 2. Secret exfiltration: check operation field names

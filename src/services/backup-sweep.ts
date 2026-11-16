@@ -4,7 +4,9 @@
  *
  * Follows the same pattern as the existing sweep services.
  *
- * Strictly additive: a new file. No existing code is modified.
+ * The S3 destination performs a REAL SigV4-signed PUT Object (no AWS SDK —
+ * node:crypto only). A failed write throws and the org is NOT counted as
+ * backed up — no false coverage.
  *
  * Configuration via env vars:
  *  - BACKUP_ENABLED=true (default: false)
@@ -12,13 +14,16 @@
  *  - BACKUP_DESTINATION=s3|github (default: s3)
  *  - BACKUP_S3_BUCKET=my-backups
  *  - BACKUP_S3_PREFIX=flowpilot/workflows
+ *  - AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION (S3 signing)
  *  - BACKUP_GITHUB_REPO=owner/repo
  *  - BACKUP_GITHUB_PATH=backups/workflows
+ *  - BACKUP_GITHUB_TOKEN
  *
  * The backup writes a single JSON file containing all workflows for
  * each organization, named by date (e.g. 2026-11-10-org-xxx.json).
  */
 
+import { createHash, createHmac } from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 
@@ -98,9 +103,12 @@ export async function runBackup(): Promise<number> {
     })
   }
 
-  // Write each org's workflows to the destination.
+  // Write each org's workflows to the destination. A failed write is
+  // NOT counted as a backup — the sweep never reports complete coverage
+  // for an org whose backup could not be written.
   const date = new Date().toISOString().slice(0, 10)
   let backupCount = 0
+  let failedCount = 0
 
   for (const [orgId, wfs] of orgWorkflows) {
     const filename = `${date}-org-${orgId}.json`
@@ -121,30 +129,194 @@ export async function runBackup(): Promise<number> {
       }
       backupCount += 1
     } catch (err) {
+      failedCount += 1
       logger.error({ orgId, err }, 'Backup sweep: could not write backup')
     }
   }
 
-  logger.info({ backupCount, destination }, 'Backup sweep: completed')
+  if (failedCount > 0) {
+    logger.warn(
+      { backupCount, failedCount, destination },
+      'Backup sweep: completed WITH FAILURES — failed orgs were NOT backed up',
+    )
+  } else {
+    logger.info({ backupCount, destination }, 'Backup sweep: completed')
+  }
   return backupCount
 }
 
-/** Write to S3 via a PUT request (no AWS SDK — uses the S3 REST API). */
-async function backupToS3(filename: string, content: string): Promise<void> {
+/**
+ * AWS Signature Version 4 signing core (node:crypto only, no AWS SDK).
+ *
+ * Pure function: derives the Authorization header value for a request by
+ * building the canonical request → string-to-sign → HMAC-SHA256 signing
+ * key chain as specified by AWS. Exported for test verification against
+ * the AWS SigV4 documentation test vector.
+ *
+ * S3 flavour notes:
+ *  - The canonical URI is the raw single-encoded path from the URL (S3
+ *    does not double-encode paths, unlike most other AWS services).
+ *  - The payload hash is the sha256 hex of the exact bytes sent, and must
+ *    match the x-amz-content-sha256 header.
+ */
+export function computeSigV4Signature(params: {
+  method: string
+  url: URL
+  /** Headers that will be sent AND signed (names lower-cased by this function). */
+  headers: Record<string, string>
+  /** sha256 hex of the request body ('e3b0...' for an empty body). */
+  payloadHash: string
+  /** ISO-ish instant in x-amz-date form: YYYYMMDDTHHMMSSZ. */
+  amzDate: string
+  region: string
+  service?: string
+  accessKeyId: string
+  secretAccessKey: string
+}): { authorization: string; signedHeaders: string } {
+  const service = params.service ?? 's3'
+
+  // Canonical headers: lowercase names, sorted; values trimmed with
+  // sequential whitespace collapsed.
+  const sortedHeaders = Object.entries(params.headers)
+    .map(([name, value]) => [name.toLowerCase(), String(value).trim().replace(/\s+/g, ' ')] as const)
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+  const canonicalHeaders = sortedHeaders.map(([name, value]) => `${name}:${value}\n`).join('')
+  const signedHeaders = sortedHeaders.map(([name]) => name).join(';')
+
+  // Canonical query string: RFC3986-encoded, sorted by key.
+  const canonicalQuery = [...params.url.searchParams.entries()]
+    .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
+    .sort()
+    .join('&')
+
+  const canonicalUri = params.url.pathname || '/'
+  const canonicalRequest = [
+    params.method.toUpperCase(),
+    canonicalUri,
+    canonicalQuery,
+    canonicalHeaders,
+    signedHeaders,
+    params.payloadHash,
+  ].join('\n')
+
+  const dateStamp = params.amzDate.slice(0, 8)
+  const scope = `${dateStamp}/${params.region}/${service}/aws4_request`
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    params.amzDate,
+    scope,
+    createHash('sha256').update(canonicalRequest, 'utf8').digest('hex'),
+  ].join('\n')
+
+  // Signing key: HMAC chain AWS4<secret> → date → region → service → 'aws4_request'.
+  const kDate = createHmac('sha256', `AWS4${params.secretAccessKey}`).update(dateStamp).digest()
+  const kRegion = createHmac('sha256', kDate).update(params.region).digest()
+  const kService = createHmac('sha256', kRegion).update(service).digest()
+  const kSigning = createHmac('sha256', kService).update('aws4_request').digest()
+  const signature = createHmac('sha256', kSigning).update(stringToSign, 'utf8').digest('hex')
+
+  const authorization =
+    `AWS4-HMAC-SHA256 Credential=${params.accessKeyId}/${scope}, ` +
+    `SignedHeaders=${signedHeaders}, Signature=${signature}`
+
+  return { authorization, signedHeaders }
+}
+
+/** RFC3986 percent-encoding (everything but unreserved characters). */
+function encodeRfc3986(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (ch) => {
+    const hex = ch.charCodeAt(0).toString(16).toUpperCase()
+    return `%${hex.length === 1 ? `0${hex}` : hex}`
+  })
+}
+
+/**
+ * Write one backup object to S3 with a real AWS Signature Version 4
+ * signed PUT Object request (no AWS SDK — node:crypto only).
+ *
+ * Environment variables (operator-configured destination):
+ *  - BACKUP_S3_BUCKET      (required) target bucket; used for host-style
+ *                          virtual addressing. Bucket names containing
+ *                          dots would break the virtual-host TLS wildcard
+ *                          and are not supported (path-style is not
+ *                          implemented).
+ *  - BACKUP_S3_PREFIX      (optional, default 'flowpilot/workflows')
+ *                          object key prefix.
+ *  - AWS_ACCESS_KEY_ID     (required) SigV4 access key id.
+ *  - AWS_SECRET_ACCESS_KEY (required) SigV4 secret access key.
+ *  - AWS_REGION            (required) region used BOTH for the virtual-host
+ *                          endpoint (https://<bucket>.s3.<region>.amazonaws.com)
+ *                          and the signing scope <date>/<region>/s3/aws4_request.
+ *
+ * This destination is operator configuration, NOT user input, so plain
+ * fetch() is intentional here (safeFetch's user-input protections are not
+ * required for trusted operator settings).
+ *
+ * Throws on any non-2xx response (status + truncated response body) so the
+ * sweep's per-org failure path records the org as NOT backed up.
+ */
+export async function backupToS3(filename: string, content: string): Promise<void> {
   const bucket = process.env.BACKUP_S3_BUCKET
   const prefix = process.env.BACKUP_S3_PREFIX ?? 'flowpilot/workflows'
-  if (!bucket) throw new Error('BACKUP_S3_BUCKET is not set')
+  const region = process.env.AWS_REGION
+  const accessKeyId = process.env.AWS_ACCESS_KEY_ID
+  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY
 
-  // Use the S3 connector's existing infrastructure if available,
-  // or fall back to a simple fetch PUT (works with S3-compatible
-  // storage like MinIO, R2, DigitalOcean Spaces).
-  const url = `https://${bucket}.s3.amazonaws.com/${prefix}/${filename}`
-  // This is a simplified version — production use would need
-  // proper AWS Signature V4 signing. For now, we log the intent.
-  logger.info({ url, sizeBytes: content.length }, 'Backup: writing to S3')
-  // The actual S3 PUT is deferred to a future commit that adds
-  // AWS SDK or proper signing. This function is a placeholder
-  // that records the intent and the content.
+  if (!bucket) throw new Error('BACKUP_S3_BUCKET is not set')
+  if (!region) throw new Error('AWS_REGION is required for S3 backups')
+  if (!accessKeyId || !secretAccessKey) {
+    throw new Error('AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required for S3 backups')
+  }
+
+  // Host-style virtual addressing: https://<bucket>.s3.<region>.amazonaws.com/<key>
+  const cleanPrefix = prefix.replace(/^\/+|\/+$/g, '')
+  const objectKey = cleanPrefix ? `${cleanPrefix}/${filename}` : filename
+  const encodedKey = objectKey.split('/').map(encodeURIComponent).join('/')
+  const url = new URL(`https://${bucket}.s3.${region}.amazonaws.com/${encodedKey}`)
+
+  // Payload hash must be the sha256 hex of the exact bytes we send.
+  const payloadHash = createHash('sha256').update(content, 'utf8').digest('hex')
+  const amzDate = new Date().toISOString().replace(/[-:]|\.\d{3}/g, '') // YYYYMMDDTHHMMSSZ
+
+  const { authorization } = computeSigV4Signature({
+    method: 'PUT',
+    url,
+    headers: {
+      host: url.host,
+      'content-type': 'application/json; charset=utf-8',
+      'x-amz-content-sha256': payloadHash,
+      'x-amz-date': amzDate,
+    },
+    payloadHash,
+    amzDate,
+    region,
+    accessKeyId,
+    secretAccessKey,
+  })
+
+  const startedAt = Date.now()
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      host: url.host,
+      'content-type': 'application/json; charset=utf-8',
+      'x-amz-content-sha256': payloadHash,
+      'x-amz-date': amzDate,
+      authorization,
+    },
+    body: content,
+  })
+  const durationMs = Date.now() - startedAt
+
+  if (!res.ok) {
+    const excerpt = (await res.text().catch(() => '')).slice(0, 300)
+    throw new Error(`S3 backup failed (${res.status} ${res.statusText}): ${excerpt || 'no response body'}`)
+  }
+
+  logger.info(
+    { destination: url.toString(), sizeBytes: Buffer.byteLength(content, 'utf8'), durationMs },
+    'Backup: S3 PUT complete',
+  )
 }
 
 /** Write to a GitHub repo via the GitHub API (create/update file). */

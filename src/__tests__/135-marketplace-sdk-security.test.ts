@@ -2,7 +2,8 @@
  * Marketplace + SDK + extension security — contract tests.
  */
 
-import { describe, it, expect } from 'bun:test'
+import { describe, it, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { validateConnectorManifest, isValidSemanticVersion } from '@/services/extension-security'
 
 describe('validateConnectorManifest — SSRF prevention', () => {
@@ -60,6 +61,111 @@ describe('validateConnectorManifest — SSRF prevention', () => {
       operations: [{ name: 'op1' }],
     })
     expect(result.valid).toBe(false)
+  })
+
+  it('rejects hex-encoded IPv4 link-local hosts (URL parser normalizes, safety check catches)', () => {
+    // 0xa9fe0150 → 169.254.1.80 (link-local). The WHATWG URL parser
+    // normalizes the hex host to dotted-decimal before the safety check.
+    const result = validateConnectorManifest({
+      name: 'Test',
+      key: 'test',
+      baseUrl: 'http://0xa9fe0150/latest/meta-data',
+      authType: 'none',
+      operations: [{ name: 'op1' }],
+    })
+    expect(result.valid).toBe(false)
+    expect(result.errors.length).toBeGreaterThan(0)
+  })
+
+  it('rejects decimal-encoded IPv4 metadata hosts', () => {
+    // 2852039166 → 169.254.169.254 (cloud metadata endpoint).
+    const result = validateConnectorManifest({
+      name: 'Test',
+      key: 'test',
+      baseUrl: 'http://2852039166/latest/meta-data',
+      authType: 'none',
+      operations: [{ name: 'op1' }],
+    })
+    expect(result.valid).toBe(false)
+    expect(result.errors.some(e => e.includes('metadata') || e.includes('internal/private'))).toBe(true)
+  })
+
+  it('rejects octal-encoded IPv4 hosts', () => {
+    // 0251.0376.0251.0376 → 169.254.169.254.
+    const result = validateConnectorManifest({
+      name: 'Test',
+      key: 'test',
+      baseUrl: 'http://0251.0376.0251.0376/',
+      authType: 'none',
+      operations: [{ name: 'op1' }],
+    })
+    expect(result.valid).toBe(false)
+  })
+
+  it('rejects dotted-hex IPv4 hosts', () => {
+    const result = validateConnectorManifest({
+      name: 'Test',
+      key: 'test',
+      baseUrl: 'http://0xA9.0xFE.0xA9.0xFE/',
+      authType: 'none',
+      operations: [{ name: 'op1' }],
+    })
+    expect(result.valid).toBe(false)
+  })
+
+  it('rejects internal-only DNS-style hostnames at the string level', () => {
+    // metadata.google.internal / *.internal / *.local are rejected without
+    // resolving DNS (resolution-time checks happen in safeFetch at runtime).
+    for (const host of ['metadata.google.internal', 'secrets.internal', 'service.local']) {
+      const result = validateConnectorManifest({
+        name: 'Test',
+        key: 'test',
+        baseUrl: `http://${host}/`,
+        authType: 'none',
+        operations: [{ name: 'op1' }],
+      })
+      expect(result.valid).toBe(false)
+    }
+  })
+
+  it('rejects a private iconUrl', () => {
+    const result = validateConnectorManifest({
+      name: 'Test',
+      key: 'test',
+      baseUrl: 'https://api.example.com',
+      authType: 'none',
+      operations: [{ name: 'op1' }],
+      iconUrl: 'http://169.254.169.254/latest/meta-data/icon.png',
+    })
+    expect(result.valid).toBe(false)
+    expect(result.errors.some(e => e.includes('Icon URL'))).toBe(true)
+  })
+
+  it('rejects absolute URLs embedded in operations', () => {
+    const result = validateConnectorManifest({
+      name: 'Test',
+      key: 'test',
+      baseUrl: 'https://api.example.com',
+      authType: 'none',
+      operations: [
+        { name: 'op1', webhook: 'http://10.0.0.5/internal-hook' },
+      ],
+    })
+    expect(result.valid).toBe(false)
+    expect(result.errors.some(e => e.includes('Operation "op1"'))).toBe(true)
+  })
+
+  it('accepts a fully clean manifest with an https iconUrl', () => {
+    const result = validateConnectorManifest({
+      name: 'Stripe',
+      key: 'stripe',
+      baseUrl: 'https://api.stripe.com',
+      authType: 'bearer_token',
+      operations: [{ name: 'create_charge', path: '/v1/charges' }],
+      iconUrl: 'https://cdn.example.com/icons/stripe.png',
+    })
+    expect(result.valid).toBe(true)
+    expect(result.errors).toHaveLength(0)
   })
 
   it('accepts public HTTPS URLs', () => {
@@ -209,5 +315,39 @@ describe('FlowPilotClient SDK — type contract', () => {
     expect(errorShape.status).toBe(404)
     expect(errorShape.message).toContain('Not found')
     expect(typeof errorShape.details).toBe('object')
+  })
+})
+
+describe('manifest validation — route wiring contracts', () => {
+  // The routes delegate rejection to validateConnectorManifest; these
+  // source-level contracts (same pattern as 68-safe-fetch-call-sites.test.ts)
+  // pin that the validation actually runs BEFORE persistence and returns
+  // the 400 error/warning envelope, so the unit expectations above are
+  // production behavior, not dead code.
+  const read = (p: string) => readFileSync(p, 'utf8')
+
+  test('POST /api/v1/marketplace/submit validates the manifest before persisting', () => {
+    const route = read('src/app/api/v1/marketplace/submit/route.ts')
+    expect(route).toContain("from '@/services/extension-security'")
+    expect(route).toContain('validateConnectorManifest({')
+    // Validation must run before the submission is persisted.
+    expect(route.indexOf('validateConnectorManifest({')).toBeLessThan(route.indexOf('submitConnectorToMarketplace({'))
+    // 400 contract: errors reject, warnings ride along without blocking.
+    expect(route).toContain("'Connector manifest failed validation'")
+    expect(route).toContain('errors: validation.errors')
+    expect(route).toContain('warnings: validation.warnings')
+    expect(route).toContain('status: 400')
+  })
+
+  test('POST /api/v1/custom-connectors validates the manifest before insert', () => {
+    const route = read('src/app/api/v1/custom-connectors/route.ts')
+    expect(route).toContain("from '@/services/extension-security'")
+    expect(route).toContain('validateConnectorManifest({ name, key, baseUrl, authType, operations })')
+    // Validation must run before the insert.
+    expect(route.indexOf('validateConnectorManifest({')).toBeLessThan(route.indexOf(".insert({"))
+    expect(route).toContain("'Connector manifest failed validation'")
+    expect(route).toContain('errors: manifestValidation.errors')
+    expect(route).toContain('warnings: manifestValidation.warnings')
+    expect(route).toContain('status: 400')
   })
 })

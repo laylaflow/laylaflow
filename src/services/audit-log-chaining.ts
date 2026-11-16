@@ -1,12 +1,10 @@
 /**
  * Chained audit log — tamper-evident hash-chained audit logging.
  *
- * Strictly additive: a new file. The existing writeAuditLog function
- * (src/services/audit-log.ts) is NOT modified and continues to work
- * unchanged (producing rows with NULL entry_hash/prev_hash). The new
- * writeChainedAuditLog function below wraps the same insert but adds
- * cryptographic chaining: each entry's hash includes the previous
- * entry's hash, making tamper-evident logging possible.
+ * The production entry point is writeAuditLog (src/services/audit-log.ts),
+ * which routes every audit event through writeChainedAuditLog below and
+ * falls back to a plain insert if the chained path fails (e.g. migration
+ * 0096 not applied).
  *
  * SOC 2 / ISO 27001 requirement: audit logs must be tamper-evident.
  * Hash chaining means that if someone modifies or deletes a row,
@@ -40,7 +38,7 @@ export async function writeChainedAuditLog(params: {
   userAgent?: string
 }): Promise<string> {
   // Find the previous entry for this org (most recent with an entry_hash).
-  const { data: prevEntry } = await supabaseAdmin
+  const { data: prevEntry, error: prevError } = await supabaseAdmin
     .from('audit_logs')
     .select('entry_hash, created_at')
     .eq('org_id', params.orgId)
@@ -48,6 +46,12 @@ export async function writeChainedAuditLog(params: {
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()
+
+  // Surface read failures (e.g. migration 0096 not applied and the
+  // entry_hash column missing): silently defaulting to GENESIS would
+  // insert a row claiming a chain position it cannot have. Callers
+  // (writeAuditLog) fall back to the plain insert on this error.
+  if (prevError) throw prevError
 
   const prevHash = prevEntry?.entry_hash ?? 'GENESIS'
   const now = new Date().toISOString()
@@ -66,7 +70,11 @@ export async function writeChainedAuditLog(params: {
 
   const entryHash = createHash('sha256').update(hashInput).digest('hex')
 
-  // Insert the row with both hashes.
+  // Insert the row with both hashes. created_at is set EXPLICITLY to the
+  // exact instant used in the hash: verifyAuditChain recomputes the hash
+  // from the STORED created_at, so relying on the DB default now() would
+  // drift from this client timestamp and break verification for every
+  // entry.
   const { error } = await supabaseAdmin.from('audit_logs').insert({
     org_id: params.orgId,
     user_id: params.userId || null,
@@ -78,6 +86,7 @@ export async function writeChainedAuditLog(params: {
     user_agent: params.userAgent || null,
     entry_hash: entryHash,
     prev_hash: prevHash,
+    created_at: now,
   })
 
   if (error) throw error

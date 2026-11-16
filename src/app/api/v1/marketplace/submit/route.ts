@@ -1,5 +1,6 @@
-import { createHandlers, badRequest, serverError, ok } from '@/lib/api-handler'
+import { createHandlers, badRequest, ok } from '@/lib/api-handler'
 import { submitConnectorToMarketplace } from '@/services/marketplace-service'
+import { validateConnectorManifest } from '@/services/extension-security'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { NextResponse } from 'next/server'
 
@@ -8,6 +9,11 @@ import { NextResponse } from 'next/server'
  *
  * Submit a custom connector to the marketplace for review.
  * The connector must be owned by the caller's org and in 'published' status.
+ *
+ * The connector's manifest is validated (SSRF on every URL field,
+ * secret-like field names, structure) BEFORE the submission is persisted:
+ * validation errors reject the request with 400 + the error list. Warnings
+ * are included in the response but do not block the submission.
  *
  * Body:
  *   { connectorId, marketplaceDescription, marketplaceCategory, iconUrl? }
@@ -24,6 +30,38 @@ const handlers = createHandlers({
     const iconUrl = typeof body.iconUrl === 'string' ? body.iconUrl : undefined
 
     if (!connectorId) return badRequest('connectorId is required')
+
+    // Validate the connector's manifest BEFORE persisting the submission.
+    // Scoped to the caller's org so ownership is enforced here too; a
+    // missing connector falls through to the service's own error.
+    const { data: connectorManifest } = await supabaseAdmin
+      .from(TABLES.custom_connectors)
+      .select('name, key, base_url, auth_type, operations')
+      .eq('id', connectorId)
+      .eq('org_id', ctx.orgId)
+      .maybeSingle()
+
+    if (connectorManifest) {
+      const validation = validateConnectorManifest({
+        name: String(connectorManifest.name ?? ''),
+        key: String(connectorManifest.key ?? ''),
+        baseUrl: String(connectorManifest.base_url ?? ''),
+        authType: String(connectorManifest.auth_type ?? ''),
+        operations: Array.isArray(connectorManifest.operations) ? connectorManifest.operations : [],
+        iconUrl,
+      })
+      if (!validation.valid) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Connector manifest failed validation',
+            errors: validation.errors,
+            warnings: validation.warnings,
+          },
+          { status: 400 },
+        )
+      }
+    }
 
     // Fetch the user's email for the publisher record.
     const { data: profile } = await supabaseAdmin
