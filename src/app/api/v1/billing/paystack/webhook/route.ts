@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
         const metadataPlan = (payload.data as Record<string, unknown> & { metadata?: { plan?: string } }).metadata?.plan
         const plan = typeof metadataPlan === 'string' ? metadataPlan : inferPlanFromCode(planCode)
 
-        await supabaseAdmin
+        const { error } = await supabaseAdmin
           .from(TABLES.organizations)
           .update({
             plan,
@@ -102,17 +102,20 @@ export async function POST(req: NextRequest) {
             current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
           })
           .eq('id', orgId)
+        // A failed save must not be answered with success, or Paystack would not retry and a paid plan would be lost.
+        if (error) throw error
         break
       }
 
       case 'subscription.disable':
       case 'invoice.payment_failed': {
-        await supabaseAdmin
+        const { error } = await supabaseAdmin
           .from(TABLES.organizations)
           .update({
             subscription_status: payload.event === 'subscription.disable' ? 'cancelled' : 'past_due',
           })
           .eq('id', orgId)
+        if (error) throw error
         break
       }
 

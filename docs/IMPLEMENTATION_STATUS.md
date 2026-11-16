@@ -1126,3 +1126,16 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 ## Migration numbers fixed
 
 - Three migrations added in separate commits reused numbers already taken (0083, 0084, 0085), which would break a database deploy and failed the "no two migrations share a number" test. They were renumbered to 0094 (billing_paystack), 0095 (gdpr_erasure_log) and 0096 (audit_log_chaining). The SQL is unchanged. If any database already applied them under the old numbers, record them there under the new numbers instead of running them again.
+
+## Billing review: two fixes, and open questions
+
+Reviewed the Paystack billing commits (read only, nothing tried live). Fixed two confirmed bugs (`154-billing-fixes.test.ts`):
+- The monthly execution count ignored the organization and counted every execution on the platform, so one busy organization could use up everyone's limit. It now counts only the executions of the organization's own projects.
+- The Paystack webhook answered success even when saving the plan failed, so Paystack would not retry and a paid plan could be lost. It now answers 500 when the save fails.
+
+Found but not changed (need a decision):
+- An organization whose plan was set by hand (plan `pro`, no subscription status) is treated as Free by the run limit, because only status `active` counts. The Upgrade page and premium templates still read `plan` directly, so the two disagree.
+- A cancelled or past-due organization keeps `plan` = `pro`, so premium templates stay unlocked even though run limits drop to Free.
+- Only the monthly execution cap is enforced. AI tokens, active workflows and members are in the limits table but not checked. Runs started by API token (webhooks, schedules) skip the check.
+- Prices are charged in USD. A Paystack account must have USD enabled; many Nigerian accounts are NGN only.
+- Any member can start a payment for the organization (no owner or admin check on the initiate route).

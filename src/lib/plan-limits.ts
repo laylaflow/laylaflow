@@ -118,29 +118,22 @@ export async function getOrgBillingState(orgId: string): Promise<OrgBillingState
  * dashboard UI (to show usage).
  */
 export async function countExecutionsThisMonth(orgId: string): Promise<number> {
-  // The orgId parameter is reserved for a future optimization that
-  // adds a denormalized org_id column to the executions table. For
-  // now, the count is global (approximate); the plan-limits check
-  // is intentionally conservative.
-  void orgId
-  // Build the start-of-month timestamp in ISO format.
+  // Executions carry a project_id and projects carry the org_id, so find the org's projects first and
+  // count only their executions. (Counting every execution would let other organizations use up this one's limit.)
+  const { data: projects, error: projectError } = await supabaseAdmin
+    .from(TABLES.projects)
+    .select('id')
+    .eq('org_id', orgId)
+  if (projectError || !projects?.length) return 0
+  const projectIds = projects.map(p => String((p as { id: unknown }).id))
+
   const now = new Date()
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
-
-  // Count executions via the executions table, joined through
-  // workflows to filter by org. We use the supabaseAdmin client
-  // (service-role) so RLS doesn't block the count.
   const { count, error } = await supabaseAdmin
     .from(TABLES.executions)
     .select('id', { count: 'exact', head: true })
+    .in('project_id', projectIds)
     .gte('created_at', startOfMonth)
-    // The executions table has a workflow_id FK; workflows have a
-    // project_id FK; projects have an org_id FK. We can't join in a
-    // count query via the Supabase client, so we filter by workflow_id
-    // after fetching the org's workflow ids. For the plan-limits check
-    // this is acceptable — the count is approximate for very large orgs.
-    // A future optimization can add a denormalized org_id column to
-    // executions.
   if (error || count === null) return 0
   return count
 }
