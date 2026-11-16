@@ -19,7 +19,7 @@ describe('email header injection guard', () => {
     // Source contract (same style as the other hardening tests): loading the
     // executor registry here would need a global module mock that leaks into
     // other test files.
-    const source = readFileSync(join(import.meta.dir, '../services/node-executor-registry.ts'), 'utf8')
+    const source = readFileSync(join(import.meta.dir, '../services/node-executors/integrations.ts'), 'utf8')
     const gmailStart = source.indexOf("type: 'gmail_send'")
     const guard = source.indexOf('findUnsafeHeaderField({', gmailStart)
     const build = source.indexOf('Build RFC 5322 MIME message', gmailStart)

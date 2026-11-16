@@ -14,13 +14,13 @@ describe('final production hardening contracts', () => {
   })
 
   test('invalid condition expressions fail closed instead of selecting false', () => {
-    const src = read('src/services/node-executor-registry.ts')
+    const src = read('src/services/node-executors/logic.ts')
     expect(src).toContain("code: 'INVALID_CONDITION'")
     expect(src).not.toContain('catch {\n        result = false')
   })
 
   test('generic HTTP execution filters sensitive response headers', () => {
-    const src = read('src/services/node-executor-registry.ts')
+    const src = read('src/services/node-executors/http.ts')
     expect(src).toContain("'set-cookie'")
     expect(src).toContain("'www-authenticate'")
   })

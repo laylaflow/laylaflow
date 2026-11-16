@@ -177,7 +177,8 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
     const knowledgeRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/knowledge-base/route.ts'), 'utf8')
     expect(knowledgeRoute.indexOf('reserveAiRunBudget(')).toBeLessThan(knowledgeRoute.indexOf('ingestKnowledgeBaseDocument('))
     const manager = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
-    const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+    const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executors/integrations.ts'), 'utf8')
+    const aiNodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executors/ai.ts'), 'utf8')
     expect(manager).toContain('getMeteredAiOperation')
     expect(manager).toContain('AI_BUDGET_CONTEXT_REQUIRED')
     expect(manager.indexOf('reserveAiRunBudget(')).toBeLessThan(manager.indexOf('const result = await executeOperation('))
@@ -185,7 +186,7 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
     expect(manager).toContain("operation === 'message'")
     expect(manager).toContain("operation === 'embedding'")
     expect(manager).toContain('providerRequestIds: [...new Set(providerRequestIds)]')
-    expect(nodeExecutors).toContain('providerRequestIds: providerRequestIds(data, response)')
+    expect(aiNodeExecutors).toContain('providerRequestIds: providerRequestIds(data, response)')
     expect(nodeExecutors).toContain('executeCustomConnectorAiAware')
     expect(nodeExecutors).toContain('const openAiEmbedding =')
     expect(nodeExecutors).toContain("url.hostname === 'api.openai.com' ? 'openai' : 'custom'")
@@ -195,7 +196,7 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
   })
 
   test('Gemini generateContent custom connector requests are metered before outbound execution', () => {
-    const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+    const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executors/integrations.ts'), 'utf8')
     expect(nodeExecutors).toContain("url.hostname === 'generativelanguage.googleapis.com'")
     expect(nodeExecutors).toContain('/models\\/[^/]+:generateContent$/.test(url.pathname)')
     expect(nodeExecutors).toContain('Array.isArray(body.contents)')
@@ -233,7 +234,7 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
 
   test('local provider instrumentation is loopback-only and remains under shared workflow budgets', () => {
     const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
-    const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+    const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executors/ai.ts'), 'utf8')
     const urlSafety = fs.readFileSync(path.join(root, 'src/lib/url-safety.ts'), 'utf8')
     expect(orchestrator).toContain('FLOWPILOT_LOCAL_AI_BASE_URL')
     expect(orchestrator).toContain('assertLoopbackHttpUrl')

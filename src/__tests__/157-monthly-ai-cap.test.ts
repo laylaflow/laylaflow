@@ -84,7 +84,7 @@ describe('wiring', () => {
     for (const f of [
       'src/app/api/v1/ai/workflows/explain/route.ts', 'src/app/api/v1/ai/workflows/generate/route.ts', 'src/app/api/v1/ai/executions/debug/route.ts',
       'src/app/api/v1/knowledge-base/route.ts', 'src/app/api/v1/ai/rag/query/route.ts', 'src/app/api/v1/ai/agent/run/route.ts',
-      'src/services/integration-manager.ts', 'src/services/node-executor-registry.ts', 'src/services/execution-engine.ts',
+      'src/services/integration-manager.ts', 'src/services/node-executors/integrations.ts', 'src/services/execution-engine.ts',
     ]) expect(read(f), f).toContain('.message ??')
   })
   it('a for-each AI step checks the monthly cap for the whole list before running anything', () => {

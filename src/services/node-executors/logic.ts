@@ -1,0 +1,208 @@
+import { applyFieldMapping } from '@/lib/field-mapper'
+import { safeEval, SafeEvalError } from '../safe-evaluator'
+import type { NodeExecutor } from './types'
+
+export const conditionExecutor: NodeExecutor = {
+  type: 'condition',
+  async execute({ node, context, signal: _signal }) {
+    const { condition } = node.data as Record<string, unknown>
+    let result = false
+    if (typeof condition === 'string') {
+      try {
+        result = !!safeEval(condition, context)
+      } catch (err) {
+        return {
+          output: {},
+          error: {
+            message: err instanceof SafeEvalError ? err.message : 'Condition evaluation failed',
+            code: 'INVALID_CONDITION',
+            retryable: false,
+          },
+          durationMs: 0,
+        }
+      }
+    } else {
+      result = !!condition
+    }
+    return { output: { branch: result ? 'true' : 'false', result }, durationMs: 0 }
+  },
+}
+
+export const setVariableExecutor: NodeExecutor = {
+  type: 'set_variable',
+  async execute({ node, context }) {
+    const { variableName, value } = node.data as Record<string, unknown>
+    const resolved = value === undefined ? '' : value
+    const result = { ...context, [String(variableName)]: resolved }
+    return { output: { value: resolved, context: result }, durationMs: 0 }
+  },
+}
+
+// ─── Safe Code Executor ───────────────────────────────────
+// Uses a proper tokenizer + recursive-descent parser/evaluator.
+// NO eval(), NO new Function(), NO dynamic code execution.
+// See safe-evaluator.ts for full documentation of supported syntax.
+
+export const codeExecutor: NodeExecutor = {
+  type: 'code',
+  async execute({ node, context }) {
+    const { code, language = 'javascript' } = node.data as Record<string, unknown>
+    const codeStr = String(code)
+
+    if (language !== 'javascript') {
+      return {
+        output: {},
+        error: { message: `Unsupported language: ${language}. Only 'javascript' (safe data-transform DSL) is supported.`, retryable: false },
+        durationMs: 0,
+      }
+    }
+
+    const start = Date.now()
+    try {
+      const result = safeEval(codeStr, context)
+      return { output: { result }, durationMs: Date.now() - start }
+    } catch (err) {
+      return {
+        output: {},
+        error: {
+          message: err instanceof Error ? err.message : 'Code execution error',
+          code: 'CODE_ERROR',
+          retryable: false,
+        },
+        durationMs: Date.now() - start,
+      }
+    }
+  },
+}
+
+export const delayExecutor: NodeExecutor = {
+  type: 'delay',
+  async execute({ node, signal }) {
+    const { seconds = 1 } = node.data as Record<string, unknown>
+    const ms = Math.max(0, Math.min(Number(seconds) * 1000, 300000))
+    const start = Date.now()
+    if (signal?.aborted) throw new Error('Execution cancelled')
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => { cleanup(); resolve() }, ms)
+      const onAbort = () => { clearTimeout(timer); cleanup(); reject(new Error('Execution cancelled')) }
+      const cleanup = () => signal?.removeEventListener('abort', onAbort)
+      signal?.addEventListener('abort', onAbort, { once: true })
+    })
+    return { output: { delayedAt: new Date().toISOString() }, durationMs: Date.now() - start }
+  },
+}
+
+export const transformExecutor: NodeExecutor = {
+  type: 'transform',
+  async execute({ node, context }) {
+    const { variableName, value } = node.data as Record<string, unknown>
+    const resolved = value === undefined ? '' : value
+    return {
+      output: { [String(variableName || 'result')]: resolved, context: { ...context, [String(variableName || 'result')]: resolved } },
+      durationMs: 0,
+    }
+  },
+}
+
+function deepMergeValues(target: Record<string, unknown>, source: Record<string, unknown>): Record<string, unknown> {
+  const result = { ...target }
+  for (const [key, value] of Object.entries(source)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+    const existing = result[key]
+    if (existing && value && typeof existing === 'object' && typeof value === 'object' && !Array.isArray(existing) && !Array.isArray(value)) {
+      result[key] = deepMergeValues(existing as Record<string, unknown>, value as Record<string, unknown>)
+    } else {
+      result[key] = value
+    }
+  }
+  return result
+}
+
+export const mergeExecutor: NodeExecutor = {
+  type: 'merge',
+  async execute({ node, incoming = [] }) {
+    const inputs = incoming.filter(item => item.output && typeof item.output === 'object')
+    if (inputs.length === 0) return { output: {}, error: { message: 'Merge requires at least one successful upstream output', code: 'MERGE_INPUTS_EMPTY', retryable: false }, durationMs: 0 }
+    const mode = String(node.data.mode || 'append')
+    const values = inputs.map(item => item.output)
+    if (mode === 'merge') {
+      const merged = values.reduce((result, value) => deepMergeValues(result, value), {} as Record<string, unknown>)
+      return { output: { merged, sources: inputs.map(item => item.nodeId) }, durationMs: 0 }
+    }
+    if (mode === 'zip') {
+      const arrays = values.map(value => Array.isArray(value.items) ? value.items : Array.isArray(value.result) ? value.result : Array.isArray(value.merged) ? value.merged : [])
+      const length = Math.max(0, ...arrays.map(items => items.length))
+      const zipped = Array.from({ length }, (_, index) => Object.fromEntries(arrays.map((items, sourceIndex) => [`source${sourceIndex + 1}`, items[index]] as const).filter(([, value]) => value !== undefined)))
+      return { output: { merged: zipped, sources: inputs.map(item => item.nodeId) }, durationMs: 0 }
+    }
+    const appended = values.flatMap(value => Array.isArray(value.items) ? value.items : [value])
+    return { output: { merged: appended, sources: inputs.map(item => item.nodeId) }, durationMs: 0 }
+  },
+}
+
+export const routerExecutor: NodeExecutor = {
+  type: 'router',
+  async execute({ node, context }) {
+    const expression = String(node.data.expression || node.data.condition || 'true')
+    try {
+      const route = String(safeEval(expression, context) || node.data.defaultRoute || 'primary')
+      const configuredRoutes = String(node.data.routes || 'primary,secondary').split(',').map(value => value.trim()).filter(Boolean)
+      if (!configuredRoutes.includes(route)) return { output: {}, error: { message: `Router selected unconfigured route: ${route}`, code: 'ROUTER_ROUTE_INVALID', retryable: false }, durationMs: 0 }
+      return { output: { branch: route, route }, durationMs: 0 }
+    } catch (error) {
+      return { output: {}, error: { message: error instanceof Error ? error.message : 'Router evaluation failed', code: 'ROUTER_ERROR', retryable: false }, durationMs: 0 }
+    }
+  },
+}
+
+export const iteratorExecutor: NodeExecutor = {
+  type: 'iterator',
+  async execute({ node, context }) {
+    const raw = node.data.items
+    let value: unknown
+    try { value = typeof raw === 'string' && raw ? safeEval(raw, context) : raw } catch (error) { return { output:{}, error:{message:error instanceof Error?error.message:'Invalid iterator expression',code:'ITERATOR_EXPRESSION',retryable:false},durationMs:0 } }
+    const items = Array.isArray(value) ? value : []
+    return { output: { items, count: items.length, first: items[0] ?? null }, durationMs: 0 }
+  },
+}
+
+export const aggregatorExecutor: NodeExecutor = {
+  type: 'aggregator',
+  async execute({ node, context }) {
+    const source = String(node.data.source || '')
+    let raw: unknown
+    try { raw = source ? safeEval(source, context) : context } catch (error) { return { output:{}, error:{message:error instanceof Error?error.message:'Invalid aggregator expression',code:'AGGREGATOR_EXPRESSION',retryable:false},durationMs:0 } }
+    const items = Array.isArray(raw) ? raw : []
+    const groupBy = String(node.data.groupBy || '')
+    const groups: Record<string, unknown[]> = {}
+    if (groupBy) for (const item of items) { const key = String((item as Record<string, unknown>)?.[groupBy] ?? 'undefined'); (groups[key] ||= []).push(item) }
+    return { output: { items, count: items.length, groups }, durationMs: 0 }
+  },
+}
+
+export const formulaExecutor: NodeExecutor = {
+  type: 'formula',
+  async execute({ node, context }) {
+    const expression = String(node.data.expression || '')
+    if (!expression) return { output: {}, error: { message: 'Formula expression is required', code: 'FORMULA_REQUIRED', retryable: false }, durationMs: 0 }
+    try { return { output: { result: safeEval(expression, context) }, durationMs: 0 } }
+    catch (error) { return { output: {}, error: { message: error instanceof Error ? error.message : 'Formula failed', code: 'FORMULA_ERROR', retryable: false }, durationMs: 0 } }
+  },
+}
+
+export const mapperExecutor: NodeExecutor = {
+  type: 'mapper',
+  async execute({ node, context }) {
+    const mappingRaw = node.data.mapping
+    let mapping: Record<string, unknown> = {}
+    try { mapping = typeof mappingRaw === 'string' ? JSON.parse(mappingRaw) : (mappingRaw as Record<string, unknown>) || {} } catch { return { output: {}, error: { message: 'Mapping must be valid JSON', code: 'MAPPING_INVALID', retryable: false }, durationMs: 0 } }
+    let input: unknown
+    try { input = node.data.input ? (typeof node.data.input === 'string' ? safeEval(String(node.data.input), context) : node.data.input) : context } catch (error) { return { output:{}, error:{message:error instanceof Error?error.message:'Invalid mapper input',code:'MAPPER_INPUT',retryable:false},durationMs:0 } }
+    try {
+      const result = applyFieldMapping(input, mapping)
+      return { output: { result }, durationMs: 0 }
+    } catch (error) {
+      return { output: {}, error: { message: error instanceof Error ? error.message : 'Field mapping failed', code: 'MAPPING_INVALID', retryable: false }, durationMs: 0 }
+    }
+  },
+}

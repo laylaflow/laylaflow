@@ -1,0 +1,171 @@
+import { assertSafeOutboundUrl, UnsafeUrlError } from '@/lib/url-safety'
+import { safeFetch } from '@/lib/safe-fetch'
+import { stableActionKey } from './shared'
+import type { NodeExecutor } from './types'
+
+export const httpRequestExecutor: NodeExecutor = {
+  type: 'http_request',
+  async execute({ node, signal, executionId }) {
+    const { url, method = 'GET', headers = {}, body, timeout } = node.data as Record<string, unknown>
+    const normalizedMethod = String(method).toUpperCase()
+    if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(normalizedMethod)) {
+      return { output: {}, error: { message: `Unsupported HTTP method: ${normalizedMethod}`, code: 'INVALID_METHOD', retryable: false }, durationMs: 0 }
+    }
+
+    // AUDIT-004-class fix: this is the generic "make an HTTP request to any
+    // URL" node — letting a workflow call arbitrary public endpoints is the
+    // intended feature, not a bug. But without any restriction, it's also
+    // the single most direct SSRF vector in the whole platform: a workflow
+    // author (or a shared/copied workflow template from an untrusted
+    // source) can make the server's own network access probe or attack
+    // internal infrastructure, cloud metadata endpoints, etc. Block just
+    // the private/internal-range and metadata targets here, the same as
+    // everywhere else in the app — this still allows both http:// and
+    // https:// to any public host, so it shouldn't affect legitimate
+    // automations. If this node is specifically meant to reach an
+    // internal/self-hosted endpoint the platform itself runs on (a
+    // different trust model than public APIs), that's a product decision
+    // this fix does not make — flagging rather than assuming.
+    try {
+      assertSafeOutboundUrl(String(url), { allowHttp: true })
+    } catch (err) {
+      if (err instanceof UnsafeUrlError) {
+        return {
+          output: {},
+          error: { message: `Blocked request: ${err.message}`, code: 'UNSAFE_URL', retryable: false },
+          durationMs: 0,
+        }
+      }
+      throw err
+    }
+
+    // Apply the node's own timeout only when one was configured, capped at 5 minutes.
+    // The engine always passes its own signal, so the old `signal ?? timeout` form never
+    // applied this setting. Without a configured value the engine's node timeout governs,
+    // exactly as before.
+    const requestedTimeout = Number(timeout)
+    const configuredTimeoutMs = Number.isFinite(requestedTimeout) && requestedTimeout > 0 ? Math.min(requestedTimeout, 300000) : undefined
+    // The node-execution row ID changes if a node is re-entered after a
+    // recoverable interruption. Derive the provider key from the durable
+    // execution + workflow node identity instead, so retries of this same
+    // logical action reuse the same key. This is best-effort protection only:
+    // the receiving provider must honor Idempotency-Key for deduplication.
+    const idempotencyKey = ['POST', 'PUT', 'PATCH'].includes(normalizedMethod) && executionId
+      ? stableActionKey(executionId, node.id, `http:${normalizedMethod}`)
+      : undefined
+
+    const fetchHeaders: Record<string, string> = {}
+    const forbiddenHeaders = new Set([
+      'connection', 'content-length', 'host', 'keep-alive', 'proxy-authenticate',
+      'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade',
+    ])
+    const secretHeaders = new Set(['authorization', 'x-api-key', 'api-key', 'cookie', 'set-cookie', 'proxy-authorization'])
+    if (typeof headers === 'object' && headers !== null) {
+      const entries = Object.entries(headers)
+      if (entries.some(([key]) => secretHeaders.has(key.toLowerCase()))) {
+        return { output: {}, error: { message: 'Sensitive authentication headers cannot be stored in workflow definitions. Use an authenticated custom connector instead.', code: 'SECRET_HEADER_IN_WORKFLOW', retryable: false }, durationMs: 0 }
+      }
+      if (entries.length > 100) {
+        return { output: {}, error: { message: 'HTTP request contains too many headers', code: 'TOO_MANY_HEADERS', retryable: false }, durationMs: 0 }
+      }
+      let headerBytes = 0
+      for (const [k, v] of entries) {
+        if (forbiddenHeaders.has(k.toLowerCase()) || typeof v !== 'string') continue
+        headerBytes += Buffer.byteLength(k, 'utf8') + Buffer.byteLength(v, 'utf8')
+        if (headerBytes > 32 * 1024) {
+          return { output: {}, error: { message: 'HTTP request headers exceed the 32 KiB limit', code: 'HEADERS_TOO_LARGE', retryable: false }, durationMs: 0 }
+        }
+        fetchHeaders[k] = v
+      }
+    }
+    if (idempotencyKey) fetchHeaders['Idempotency-Key'] = idempotencyKey
+
+    const start = Date.now()
+    let requestBody: string | undefined
+    if (body !== undefined && body !== null) {
+      requestBody = typeof body === 'string' ? body : JSON.stringify(body)
+      const requestBytes = Buffer.byteLength(requestBody, 'utf8')
+      if (requestBytes > 2 * 1024 * 1024) {
+        return {
+          output: {},
+          error: { message: 'HTTP request body exceeds the 2 MiB limit', code: 'REQUEST_TOO_LARGE', retryable: false },
+          durationMs: 0,
+        }
+      }
+    }
+    // safeFetch resolves the host once, validates every answer and connects to that exact IP,
+    // so the destination cannot change between the safety check and the request (DNS rebinding).
+    let response: Response
+    try {
+      response = await safeFetch(String(url), {
+        method: normalizedMethod,
+        headers: fetchHeaders,
+        body: requestBody,
+        signal: signal && configuredTimeoutMs ? AbortSignal.any([signal, AbortSignal.timeout(configuredTimeoutMs)])
+          : signal ?? AbortSignal.timeout(configuredTimeoutMs ?? 30000),
+      }, { allowHttp: true })
+    } catch (err) {
+      if (err instanceof UnsafeUrlError) {
+        return { output: {}, error: { message: `Blocked request: ${err.message}`, code: 'UNSAFE_URL', retryable: false }, durationMs: Date.now() - start }
+      }
+      throw err
+    }
+    if (response.status >= 300 && response.status < 400) {
+      return { output: {}, error: { message: 'HTTP redirects are not followed because request headers may contain credentials', code: 'HTTP_REDIRECT_BLOCKED', retryable: false }, durationMs: Date.now() - start }
+    }
+
+    const maxResponseBytes = 2 * 1024 * 1024
+    const contentLength = response.headers.get('content-length')
+    if (contentLength && Number.isFinite(Number(contentLength)) && Number(contentLength) > maxResponseBytes) {
+      return {
+        output: {},
+        error: { message: 'HTTP response exceeds the 2 MiB limit', code: 'RESPONSE_TOO_LARGE', retryable: false },
+        durationMs: Date.now() - start,
+      }
+    }
+
+    const reader = response.body?.getReader()
+    let text = ''
+    if (reader) {
+      const decoder = new TextDecoder()
+      let bytes = 0
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          bytes += value.byteLength
+          if (bytes > maxResponseBytes) {
+            await reader.cancel()
+            return {
+              output: {},
+              error: { message: 'HTTP response exceeds the 2 MiB limit', code: 'RESPONSE_TOO_LARGE', retryable: false },
+              durationMs: Date.now() - start,
+            }
+          }
+          text += decoder.decode(value, { stream: true })
+        }
+        text += decoder.decode()
+      } finally {
+        reader.releaseLock()
+      }
+    } else {
+      text = await response.text()
+      if (Buffer.byteLength(text, 'utf8') > maxResponseBytes) return { output: {}, error: { message: 'HTTP response exceeds the 2 MiB limit', code: 'RESPONSE_TOO_LARGE', retryable: false }, durationMs: Date.now() - start }
+    }
+
+    let data: unknown = {}
+    try { data = JSON.parse(text) } catch { data = text }
+    const responseHeaders: Record<string, string> = {}
+    const sensitiveResponseHeaders = new Set([
+      'set-cookie', 'set-cookie2', 'authorization', 'proxy-authenticate', 'proxy-authorization', 'www-authenticate',
+    ])
+    for (const [key, value] of response.headers.entries()) {
+      if (sensitiveResponseHeaders.has(key.toLowerCase())) continue
+      responseHeaders[key] = value
+    }
+    return {
+      output: { status: response.status, data, headers: responseHeaders },
+      durationMs: Date.now() - start,
+    }
+  },
+}

@@ -95,7 +95,7 @@ describe('AI governance token budget', () => {
 
 describe('custom connector AI usage accounting', () => {
   test('uses exact bounded totals and rejects unsafe provider request IDs', () => {
-    const executors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+    const executors = fs.readFileSync(path.join(root, 'src/services/node-executors/integrations.ts'), 'utf8')
     expect(executors).toContain('reportedTokenTotal = usageReported')
     expect(executors).toContain('BigInt(inputTokens) + BigInt(outputTokens)')
     expect(executors).toContain('reportedTokenTotal <= BigInt(Number.MAX_SAFE_INTEGER)')
@@ -127,7 +127,7 @@ describe('workflow AI node budget coverage', () => {
 
   test('all workflow AI node types preserve local provider attribution and RAG usage details', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
-    const executors = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+    const executors = fs.readFileSync(path.join(root, 'src/services/node-executors/ai.ts'), 'utf8')
     expect(engine).toContain('localAiTestProvider')
     expect(executors).toContain("provider: localBase ? 'local' : 'openai'")
     expect(executors).toContain('usage: result.totalTokens')

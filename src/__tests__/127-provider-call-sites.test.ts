@@ -23,7 +23,8 @@ describe('where requests to a model provider can originate', () => {
       'src/services/ai-orchestrator.ts',          // chat/messages: completeText, runReActLoop, runRAGPipeline
       'src/services/connectors/openai-extra.ts',  // embeddings through the integration path
       'src/services/integration-manager.ts',      // managed AI operations (and key-check model listing, no tokens)
-      'src/services/node-executor-registry.ts',   // OpenAI and AI workflow nodes, custom connector AI classification
+      'src/services/node-executors/ai.ts',           // OpenAI, AI agent and RAG workflow nodes
+      'src/services/node-executors/integrations.ts', // custom connector node + custom connector AI classification
       'src/services/rag-service.ts',              // embeddings
     ])
   })
@@ -37,7 +38,7 @@ describe('where requests to a model provider can originate', () => {
       'src/app/api/v1/docs/chat/route.ts',
     ])
     expect(callers(/\brunReActLoop\b/, [...infrastructure, /^src\/services\/ai-orchestrator\.ts$/])).toEqual(['src/services/agent-delegation.ts', 'src/services/agent-service.ts'])
-    expect(callers(/\brunRAGPipeline\b/, [...infrastructure, /^src\/services\/ai-orchestrator\.ts$/])).toEqual(['src/app/api/v1/ai/rag/query/route.ts', 'src/services/node-executor-registry.ts'])
+    expect(callers(/\brunRAGPipeline\b/, [...infrastructure, /^src\/services\/ai-orchestrator\.ts$/])).toEqual(['src/app/api/v1/ai/rag/query/route.ts', 'src/services/node-executors/ai.ts'])
   })
   test('who calls the embedding entry points', () => {
     expect(callers(/\b(embedText|embedTextWithUsage)\b/, [...infrastructure, /^src\/services\/rag-service\.ts$/])).toEqual(['src/services/ai-orchestrator.ts', 'src/services/knowledge-base-ingestion.ts'])
@@ -56,7 +57,8 @@ describe('every caller applies the model policy and the budget', () => {
     ['src/app/api/v1/ai/workflows/generate/route.ts', [GATE, RESERVE, FINALIZE]],
     ['src/app/api/v1/ai/rag/query/route.ts', [GATE, EMBED_GATE, RESERVE, FINALIZE]],
     ['src/app/api/v1/knowledge-base/route.ts', [EMBED_GATE, RESERVE, FINALIZE]],
-    ['src/services/node-executor-registry.ts', [GATE, EMBED_GATE, RESERVE, FINALIZE]],
+    ['src/services/node-executors/ai.ts', [EMBED_GATE]],
+    ['src/services/node-executors/integrations.ts', [GATE, EMBED_GATE, RESERVE, FINALIZE]],
     ['src/services/integration-manager.ts', [GATE, EMBED_GATE, RESERVE, FINALIZE]],
     ['src/services/execution-engine.ts', [GATE, RESERVE, FINALIZE]],
     // Agent runs: gated and reserved by the route, re-gated before every later model request, children reserve their own.

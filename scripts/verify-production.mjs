@@ -104,7 +104,10 @@ const caddySourceV8 = fs.readFileSync(path.join(root, 'Caddyfile'), 'utf8')
 if (!caddySourceV8.includes('max_size 2MB')) throw new Error('Production Caddyfile must enforce a request-body limit')
 const validatorSource = read('src/services/execution-validator.ts')
 if (!validatorSource.includes('const serialized = JSON.stringify(ctx)')) throw new Error('Execution validator must enforce a global serialized payload limit')
-const nodeExecutorSource = read('src/services/node-executor-registry.ts')
+// Node executor sources: the registry composition root plus its category modules
+// under src/services/node-executors/ (executor implementations moved there, same behavior).
+const nodeExecutorSource = [read('src/services/node-executor-registry.ts'),
+  ...fs.readdirSync(path.join(root, 'src/services/node-executors')).filter(f => f.endsWith('.ts')).map(f => read(`src/services/node-executors/${f}`))].join('\n')
 if (!nodeExecutorSource.includes("code: 'INVALID_CONDITION'")) throw new Error('Conditions must fail closed on evaluator errors')
 if (!nodeExecutorSource.includes("'set-cookie'")) throw new Error('HTTP node must filter sensitive response headers')
 if (!nodeExecutorSource.includes("'proxy-authorization'")) throw new Error('HTTP node must filter authentication response headers')
@@ -251,9 +254,11 @@ for (const required of ['safeToRetry', 'retryable !== true', 'Math.min(3', 'EXEC
   if (!safeRetrySource.includes(required)) throw new Error(`Safe node retry policy is missing: ${required}`)
 }
 const engineRetrySource = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
-for (const required of ['executeNodeWithSafeRetries', "['GET', 'HEAD', 'OPTIONS']", 'retry_count: result.retryCount']) {
+const nodeRunnerRetrySource = fs.readFileSync(path.join(root, 'src/services/execution-node-runner.ts'), 'utf8')
+for (const required of ['executeNodeWithSafeRetries', 'retry_count: result.retryCount']) {
   if (!engineRetrySource.includes(required)) throw new Error(`Workflow safe retry integration is missing: ${required}`)
 }
+if (!nodeRunnerRetrySource.includes("['GET', 'HEAD', 'OPTIONS']")) throw new Error('Workflow safe retry integration is missing: [\'GET\', \'HEAD\', \'OPTIONS\']')
 if (!fs.existsSync(path.join(root, 'scripts/test-execution-lease-concurrency.sh'))) throw new Error('Concurrent execution lease regression test is missing')
 const engineRecoverySource = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
 if (!engineRecoverySource.includes("rpc('begin_node_execution'")) throw new Error('Workflow node starts are not fenced by an atomic worker lease check')
@@ -272,7 +277,7 @@ if (!streamSource.includes("{ error: 'Stream error' }")) throw new Error('SSE st
 const redactionSource = fs.readFileSync(path.join(root, 'src/lib/redaction.ts'), 'utf8')
 if (!redactionSource.includes('sanitizeErrorMessage')) throw new Error('Error message sanitization utility is missing')
 const executionDetail = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/route.ts'), 'utf8')
-if (!executionDetail.includes('error: redactSensitive(resource.error)')) throw new Error('Execution detail error payload must be redacted')
+if (!executionDetail.includes("error: redactSensitive(decodeSensitiveField('executions', 'error', resource.error))")) throw new Error('Execution detail error payload must be redacted')
 const apiHandler = fs.readFileSync(path.join(root, 'src/lib/api-handler.ts'), 'utf8')
 if (apiHandler.includes('logger.error({ err, method, url: req.url }')) throw new Error('API error logs must not include raw request URLs/query strings')
 
@@ -292,7 +297,7 @@ const aiOrchestratorSourceV10 = fs.readFileSync(path.join(root, 'src/services/ai
 if (!aiOrchestratorSourceV10.includes('input_schema')) throw new Error('Anthropic tool schema mapping is missing')
 if (!aiOrchestratorSourceV10.includes('tool_result')) throw new Error('Anthropic tool result mapping is missing')
 if (!aiOrchestratorSourceV10.includes("messages.push({ role: 'assistant', content: response.content, tool_calls: response.toolCalls })")) throw new Error('Agent tool transcript is not emitted atomically')
-const httpNodeSourceV10 = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+const httpNodeSourceV10 = read('src/services/node-executors/http.ts')
 if (!httpNodeSourceV10.includes("'content-length'") || !httpNodeSourceV10.includes("'transfer-encoding'")) throw new Error('HTTP hop-by-hop header filtering is missing')
 const knowledgeRouteSourceV10 = fs.readFileSync(path.join(root, 'src/app/api/v1/knowledge-base/route.ts'), 'utf8')
 if (!knowledgeRouteSourceV10.includes("Insufficient organization permissions")) throw new Error('Knowledge-base mutation authorization is missing')
@@ -444,7 +449,7 @@ const workflowTemplateFinal = read('src/services/workflow-template.ts')
 for (const required of ['lookupPath', 'NEVER_INTERPOLATE_KEYS', 'BLOCKED_PATH_SEGMENT']) if (!workflowTemplateFinal.includes(required)) throw new Error(`Safe workflow template resolution is missing: ${required}`)
 const executionTemplateFinal = read('src/services/execution-engine.ts')
 if (!executionTemplateFinal.includes('resolveWorkflowTemplates(node.data, context)')) throw new Error('Workflow node inputs are not template-resolved at execution time')
-const ragExecutorFinal = read('src/services/node-executor-registry.ts')
+const ragExecutorFinal = read('src/services/node-executors/ai.ts')
 if (!ragExecutorFinal.includes("type: 'rag_query'") || !ragExecutorFinal.includes('runRAGPipeline({')) throw new Error('RAG node must call the real retrieval pipeline')
 if (!ragExecutorFinal.includes("vault?.__integrationId !== 'openai'")) throw new Error('AI nodes must enforce provider-specific credential isolation')
 if (!fs.existsSync(path.join(root, 'src/__tests__/30-workflow-template.test.ts'))) throw new Error('Workflow template regression tests are missing')
@@ -452,7 +457,7 @@ console.log('Workflow execution and AI credential invariants passed.')
 
 const connectorHttpClient = read('src/services/connectors/http-client.ts')
 if (!connectorHttpClient.includes("redirect: 'manual'")) throw new Error('Provider connector HTTP client must block authenticated redirects')
-const nodeExecutorRedirects = read('src/services/node-executor-registry.ts')
+const nodeExecutorRedirects = read('src/services/node-executors/integrations.ts')
 if (!nodeExecutorRedirects.includes("fetchWithoutRedirects('https://slack.com/api/chat.postMessage'")) throw new Error('Slack workflow actions must use the redirect-safe provider HTTP client')
 for (const entry of fs.readdirSync(path.join(root, 'src/services/connectors'), { withFileTypes: true })) {
   if (!entry.isFile() || !entry.name.endsWith('.ts') || entry.name === 'http-client.ts') continue
@@ -467,8 +472,11 @@ const customConnectorUpdateFinal = read('src/app/api/v1/custom-connectors/[id]/r
 if (!customConnectorUpdateFinal.includes('readBoundedRequestJson') || !customConnectorUpdateFinal.includes('validated.map(result')) throw new Error('Custom connector updates must be size-bounded and persist validated operation definitions')
 console.log('Custom connector CRUD validation invariants passed.')
 
-const httpRequestSecurity = read('src/services/node-executor-registry.ts')
-if (!httpRequestSecurity.includes('SECRET_HEADER_IN_WORKFLOW') || !httpRequestSecurity.includes("redirect: 'manual'")) throw new Error('Generic HTTP requests must reject plaintext auth headers and block redirects')
+const httpRequestSecurity = read('src/services/node-executors/http.ts')
+if (!httpRequestSecurity.includes('SECRET_HEADER_IN_WORKFLOW')) throw new Error('Generic HTTP requests must reject plaintext auth headers and block redirects')
+// The generic HTTP node blocks redirects via safeFetch; provider fetches in the AI and
+// integration executors additionally set redirect: 'manual'.
+if (!nodeExecutorSource.includes("redirect: 'manual'")) throw new Error('Generic HTTP requests must reject plaintext auth headers and block redirects')
 const dagConfigSecurity = read('src/services/dag-validator.ts')
 if (!dagConfigSecurity.includes('allowIncompleteConfig') || !dagConfigSecurity.includes('sensitive headers')) throw new Error('Workflow validation must distinguish draft warnings from activation errors and reject plaintext secrets')
 console.log('Workflow configuration safety invariants passed.')
@@ -842,7 +850,7 @@ if (integrationManagerAi.indexOf('reserveAiRunBudget(') > integrationManagerAi.i
 for (const relative of ['src/app/api/v1/integrations/[key]/execute/route.ts', 'src/services/agent-tool-broker.ts', 'src/app/api/v1/ai/agent/proposals/[id]/execute/route.ts']) {
   if (!read(relative).includes('orgId:')) throw new Error(`AI connector execution must pass organization budget context: ${relative}`)
 }
-const customConnectorAiMetering = read('src/services/node-executor-registry.ts')
+const customConnectorAiMetering = read('src/services/node-executors/integrations.ts')
 for (const required of ['executeCustomConnectorAiAware', 'AI_BUDGET_CONTEXT_REQUIRED', 'AI_DAILY_BUDGET_EXCEEDED', 'AI_USAGE_FINALIZATION_FAILED']) {
   if (!customConnectorAiMetering.includes(required)) throw new Error(`Custom connector AI metering is missing ${required}`)
 }
@@ -963,17 +971,19 @@ console.log('Unsafe workflow retry side-effect protection invariants passed.')
 
 
 const executionEngineSourceV39 = read('src/services/execution-engine.ts')
-const nodeRegistrySourceV39 = read('src/services/node-executor-registry.ts')
+const httpExecutorSourceV39 = read('src/services/node-executors/http.ts')
+const sharedExecutorSourceV39 = read('src/services/node-executors/shared.ts')
+const integrationsExecutorSourceV39 = read('src/services/node-executors/integrations.ts')
 const skippedCheckpointMigrationV39 = read('supabase/migrations/0048_fenced_skipped_node_checkpoints.sql')
 if (!executionEngineSourceV39.includes("rpc('checkpoint_node_skipped'")) throw new Error('Skipped-node checkpoints must be persisted through the lease-fenced RPC')
 if (!executionEngineSourceV39.includes('if (skippedInsertError) throw skippedInsertError')) throw new Error('Skipped-node persistence errors must stop DAG completion')
 if (!skippedCheckpointMigrationV39.includes("execution_row.status <> 'running'")) throw new Error('Skipped-node checkpoint RPC must require a running execution')
 if (!skippedCheckpointMigrationV39.includes('execution_row.worker_lease_id is distinct from p_worker_id')) throw new Error('Skipped-node checkpoint RPC must fence stale workers')
-if (!nodeRegistrySourceV39.includes('stableActionKey(executionId, node.id, `http:${normalizedMethod}`)')) throw new Error('HTTP write idempotency must be stable across node-execution row IDs')
-if (!nodeRegistrySourceV39.includes('flowpilot-action:v1:${provider}:${executionId}:${nodeId}')) throw new Error('Provider action identity helper is missing')
-if (!nodeRegistrySourceV39.includes("stableActionUuid(executionId, node.id, 'slack.chat.postMessage')")) throw new Error('Slack client_msg_id idempotency is missing')
-if (!nodeRegistrySourceV39.includes("stableActionKey(executionId, node.id, 'gmail.messages.send')")) throw new Error('Gmail stable reconciliation identity is missing')
-if (!nodeRegistrySourceV39.includes("code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false")) throw new Error('Ambiguous provider write outcomes must not auto-retry')
+if (!httpExecutorSourceV39.includes('stableActionKey(executionId, node.id, `http:${normalizedMethod}`)')) throw new Error('HTTP write idempotency must be stable across node-execution row IDs')
+if (!sharedExecutorSourceV39.includes('flowpilot-action:v1:${provider}:${executionId}:${nodeId}')) throw new Error('Provider action identity helper is missing')
+if (!integrationsExecutorSourceV39.includes("stableActionUuid(executionId, node.id, 'slack.chat.postMessage')")) throw new Error('Slack client_msg_id idempotency is missing')
+if (!integrationsExecutorSourceV39.includes("stableActionKey(executionId, node.id, 'gmail.messages.send')")) throw new Error('Gmail stable reconciliation identity is missing')
+if (!integrationsExecutorSourceV39.includes("code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false")) throw new Error('Ambiguous provider write outcomes must not auto-retry')
 if (!(read('src/app/api/v1/executions/[id]/retry/route.ts') + read('src/services/execution-retry-policy.ts')).includes("error.code === 'PROVIDER_OUTCOME_UNKNOWN'")) throw new Error('Full-workflow retry must be blocked after an ambiguous provider outcome')
 if (!fs.existsSync(path.join(root, 'supabase/tests/0048_fenced_skipped_node_checkpoints.sql'))) throw new Error('PostgreSQL regression test for skipped-node lease fencing is missing')
 console.log('Fenced skipped-node checkpoints and stable provider action identity invariants passed.')
@@ -1058,7 +1068,7 @@ console.log(`Shared node-definition/editor contract passed (${nodesV49.length} n
 
 // Nested field mapping is executed by a shared safe mapper, not shallow key lookup.
 const fieldMapperV50 = read('src/lib/field-mapper.ts')
-const mapperExecutorV50 = read('src/services/node-executor-registry.ts')
+const mapperExecutorV50 = read('src/services/node-executors/logic.ts')
 const mapperUiV50 = read('src/components/canvas/property-panel.tsx')
 const mapperTestsV50 = read('src/__tests__/58-field-mapper.test.ts')
 if (!mapperExecutorV50.includes('applyFieldMapping(input, mapping)')) throw new Error('Mapper executor does not use the shared nested field-mapping implementation')

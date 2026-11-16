@@ -646,7 +646,7 @@ test('long-context negotiated profiles require explicit long-context input and o
 
 test('integration and workflow connector settlement preserve provider pricing scope metadata', () => {
   const integrations = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
-  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executors/integrations.ts'), 'utf8')
   const execution = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
   // The call is multi-line now and adds trusted pricing scope fields, but still spreads the record and passes usage.
   expect(integrations).toMatch(/extractAiUsageDetails\(\{\s*\.\.\.record,[\s\S]*?\n\s*usage,\s*\}\)/)
@@ -781,14 +781,14 @@ test('provider pricing scope disagreement and malformed aliases fail closed', ()
 
 
 test('workflow provider executors normalize cache and pricing scope before budget settlement', () => {
-  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executors/ai.ts'), 'utf8')
   expect(nodes).toContain('extractAiUsageDetails({ ...data, provider, usage: u })')
   expect(nodes).toContain('cacheWrite5mInputTokens: pricing.cacheWrite5mInputTokens')
   expect(nodes).toContain('pricingRateType: pricing.pricingRateType')
 })
 
 test('Anthropic workflow settlement counts cache reads and writes without dropping cache price dimensions', () => {
-  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executors/ai.ts'), 'utf8')
   expect(nodes).toContain('const anthropicTotal = BigInt(inputTokens) + BigInt(outputTokens)')
   expect(nodes).toContain('BigInt(pricing.cacheReadInputTokens ?? 0)')
   expect(nodes).toContain('BigInt(pricing.cacheWrite5mInputTokens ?? 0)')
@@ -800,7 +800,7 @@ test('tenant AI credentials accept encrypted trusted billing scope while BYOK re
   const credentialUi = fs.readFileSync(path.join(root, 'src/components/integrations/credentials-page.tsx'), 'utf8')
   const agentRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/agent/run/route.ts'), 'utf8')
   const integration = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
-  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+  const nodes = fs.readFileSync(path.join(root, 'src/services/node-executors/integrations.ts'), 'utf8')
   expect(credentialRoute).toContain('trustedPricingRegion')
   expect(credentialRoute).toContain('Trusted AI pricing scope is supported only')
   expect(credentialUi).toContain('Trusted billing scope (optional)')

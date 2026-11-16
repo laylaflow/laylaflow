@@ -66,6 +66,75 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
   files: ["**/*.{ts,tsx}"],
   rules: { "no-undef": "off" },
 }, {
+  // Layering guardrails (enforced architecture, not aspiration): these rules
+  // codify the boundaries that already hold across the codebase.
+  //
+  //   app (routes/pages)          composition root — may import everything below
+  //   services                    domain logic — must stay framework-free:
+  //                               never import app routes or UI components
+  //   lib                         shared primitives — may not reach into
+  //                               services (except the frozen legacy set
+  //                               below) or UI components
+  //   components / hooks          UI layer — never import app routes
+  //
+  // To add a deliberate exception, prefer refactoring the import direction;
+  // if a legacy file genuinely must stay, extend the exact allowlist below
+  // with a dated comment in the PR description.
+  files: ["src/services/**/*.ts", "src/lib/**/*.ts"],
+  rules: {
+    "no-restricted-imports": ["error", {
+      patterns: [
+        {
+          group: ["@/app/**", "@/components/**"],
+          message: "services/lib must not depend on app routes or UI components: invert the dependency (move shared logic into lib/services and have app import it).",
+        },
+        {
+          group: ["@/app/**", "@/app/*"],
+          message: "services/lib must not import route handlers; extract shared logic into services or lib and import from there.",
+        },
+      ],
+    }],
+  },
+}, {
+  // UI and worker layers must never import route handlers.
+  files: ["src/components/**/*.{ts,tsx}", "src/hooks/**/*.ts"],
+  rules: {
+    "no-restricted-imports": ["error", {
+      patterns: [
+        {
+          group: ["@/app/**", "@/app/*"],
+          message: "components/hooks must not import app routes; call APIs via fetch or move shared logic into lib/services.",
+        },
+      ],
+    }],
+  },
+}, {
+  // lib must not import services — with a frozen legacy allowlist. These four
+  // files predate the boundary; they may keep their existing imports but must
+  // not gain new ones. Do NOT extend this list without an explicit decision.
+  files: ["src/lib/**/*.ts"],
+  rules: {
+    "no-restricted-imports": ["error", {
+      patterns: [
+        {
+          group: ["@/services/**", "@/services/*"],
+          message: "lib must not depend on services: move the needed primitive into lib, or move the consuming code into services/app.",
+        },
+      ],
+    }],
+  },
+}, {
+  // Frozen legacy exceptions to the lib -> services boundary (see above).
+  files: [
+    "src/lib/api-handler.ts",
+    "src/lib/workflow-doctor.ts",
+    "src/lib/canvas-cost.ts",
+    "src/lib/agent-tool-policy-form.ts",
+  ],
+  rules: {
+    "no-restricted-imports": "off",
+  },
+}, {
   files: ["**/*.cjs"],
   languageOptions: { sourceType: "commonjs", globals: nodeGlobals },
   rules: { "@typescript-eslint/no-require-imports": "off" },

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { supabaseAdmin } from '@/lib/db'
 import { gateAiModel, gateEmbeddingModel } from '@/services/ai-model-gate'
 import { AiModelPolicyInputSchema, normalizeAiModelPolicy } from '@/services/ai-model-policy'
@@ -112,7 +112,7 @@ describe('every embedding path consults the embedding gate before reserving budg
     ['src/app/api/v1/ai/rag/query/route.ts', 'await reserveAiRunBudget('],
     ['src/app/api/v1/knowledge-base/route.ts', 'await reserveAiRunBudget('],
     ['src/services/integration-manager.ts', 'await reserveAiRunBudget('],
-    ['src/services/node-executor-registry.ts', 'await reserveAiRunBudget('],
+    ['src/services/node-executors/integrations.ts', 'await reserveAiRunBudget('],
   ]
   for (const [file, marker] of sites) {
     test(file, () => {
@@ -124,9 +124,11 @@ describe('every embedding path consults the embedding gate before reserving budg
     })
   }
   test('the workflow RAG node and the custom connector both gate embeddings, and the integration gate covers the embedding kind', () => {
-    const registry = readFileSync('src/services/node-executor-registry.ts', 'utf8')
-    expect(registry.match(/await gateEmbeddingModel\(/g)?.length).toBe(2)
-    const rag = registry.slice(registry.indexOf('const ragQueryExecutor'), registry.indexOf('const aiAgentExecutor'))
+    const executorDir = 'src/services/node-executors'
+    const executorSource = ['src/services/node-executor-registry.ts', ...readdirSync(executorDir).filter(f => f.endsWith('.ts')).map(f => `${executorDir}/${f}`)].map(f => readFileSync(f, 'utf8')).join('\n')
+    expect(executorSource.match(/await gateEmbeddingModel\(/g)?.length).toBe(2)
+    const ai = readFileSync('src/services/node-executors/ai.ts', 'utf8')
+    const rag = ai.slice(ai.indexOf('const ragQueryExecutor'), ai.indexOf('const aiAgentExecutor'))
     expect(rag.indexOf('gateEmbeddingModel(')).toBeLessThan(rag.indexOf('runRAGPipeline('))
     expect(readFileSync('src/services/integration-manager.ts', 'utf8')).toContain(": await gateEmbeddingModel(")
   })

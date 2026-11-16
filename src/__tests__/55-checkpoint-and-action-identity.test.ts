@@ -5,7 +5,14 @@ import crypto from 'node:crypto'
 
 const root = process.cwd()
 const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
-const registry = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+const httpExecutor = fs.readFileSync(path.join(root, 'src/services/node-executors/http.ts'), 'utf8')
+const sharedExecutors = fs.readFileSync(path.join(root, 'src/services/node-executors/shared.ts'), 'utf8')
+const integrationsExecutor = fs.readFileSync(path.join(root, 'src/services/node-executors/integrations.ts'), 'utf8')
+// Every executor source file (registry composition root + category modules), so negative
+// guards keep covering the whole executor surface after the split into node-executors/.
+const executorSource = ['src/services/node-executor-registry.ts',
+  ...fs.readdirSync(path.join(root, 'src/services/node-executors')).filter(f => f.endsWith('.ts')).map(f => `src/services/node-executors/${f}`),
+].map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n')
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0048_fenced_skipped_node_checkpoints.sql'), 'utf8')
 const retryRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/retry/route.ts'), 'utf8')
   + fs.readFileSync(path.join(root, 'src/services/execution-retry-policy.ts'), 'utf8')
@@ -26,9 +33,9 @@ describe('durable checkpoint and provider action identity contracts', () => {
   })
 
   test('HTTP write idempotency key is stable across new node-execution row IDs', () => {
-    expect(registry).toContain('stableActionKey(executionId, node.id, `http:${normalizedMethod}`)')
-    expect(registry).toContain('flowpilot-action:v1:${provider}:${executionId}:${nodeId}')
-    expect(registry).not.toContain('executionId || \'unknown\'}:${nodeExecutionId || node.id}:${normalizedMethod}')
+    expect(httpExecutor).toContain('stableActionKey(executionId, node.id, `http:${normalizedMethod}`)')
+    expect(sharedExecutors).toContain('flowpilot-action:v1:${provider}:${executionId}:${nodeId}')
+    expect(executorSource).not.toContain('executionId || \'unknown\'}:${nodeExecutionId || node.id}:${normalizedMethod}')
     const key = (executionId: string, nodeId: string, method: string) => crypto.createHash('sha256').update(`flowpilot-action:v1:http:${method}:${executionId}:${nodeId}`).digest('hex').slice(0, 48)
     expect(key('exec-stable', 'send-order', 'POST')).toBe(key('exec-stable', 'send-order', 'POST'))
     expect(key('exec-stable', 'send-order', 'POST')).not.toBe(key('exec-stable', 'send-order-2', 'POST'))
@@ -38,20 +45,20 @@ describe('durable checkpoint and provider action identity contracts', () => {
 
 describe('integration write idempotency and ambiguous provider outcomes', () => {
   test('Slack uses a stable client_msg_id supported by chat.postMessage', () => {
-    expect(registry).toContain("stableActionUuid(executionId, node.id, 'slack.chat.postMessage')")
-    expect(registry).toContain('body.client_msg_id = clientMsgId')
+    expect(integrationsExecutor).toContain("stableActionUuid(executionId, node.id, 'slack.chat.postMessage')")
+    expect(integrationsExecutor).toContain('body.client_msg_id = clientMsgId')
   })
 
   test('Gmail includes stable reconciliation Message-ID but does not claim provider deduplication', () => {
-    expect(registry).toContain("stableActionKey(executionId, node.id, 'gmail.messages.send')")
-    expect(registry).toContain('Message-ID: <flowpilot.${actionKey}@flowpilot.invalid>')
-    expect(registry).toContain('Gmail does not guarantee this header deduplicates sends')
+    expect(integrationsExecutor).toContain("stableActionKey(executionId, node.id, 'gmail.messages.send')")
+    expect(integrationsExecutor).toContain('Message-ID: <flowpilot.${actionKey}@flowpilot.invalid>')
+    expect(integrationsExecutor).toContain('Gmail does not guarantee this header deduplicates sends')
   })
 
   test('ambiguous Slack, Gmail and custom-connector write outcomes fail closed instead of auto-retrying', () => {
-    expect(registry.match(/code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false/g)?.length).toBeGreaterThanOrEqual(3)
-    expect(registry).toContain('Custom connector did not return a definitive response')
-    expect(registry).toContain("headers['Idempotency-Key'] = connectorActionKey")
+    expect(integrationsExecutor.match(/code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false/g)?.length).toBeGreaterThanOrEqual(3)
+    expect(integrationsExecutor).toContain('Custom connector did not return a definitive response')
+    expect(integrationsExecutor).toContain("headers['Idempotency-Key'] = connectorActionKey")
     expect(retryRoute).toContain("error.code === 'PROVIDER_OUTCOME_UNKNOWN'")
   })
 })

@@ -119,7 +119,7 @@ test('all governed AI entry points persist cache lifetime counters and exact tot
   }
   const rag = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
   expect(rag).toContain('cacheWrite30mInputTokens: number; cacheWrite12hInputTokens: number')
-  const node = fs.readFileSync(path.join(root, 'src/services/node-executor-registry.ts'), 'utf8')
+  const node = fs.readFileSync(path.join(root, 'src/services/node-executors/integrations.ts'), 'utf8')
   expect(node).toContain("BigInt(spec.format === 'anthropic' ? cacheRead : 0)")
   expect(node).not.toContain('BigInt(cacheWrite30m) + BigInt(cacheWrite12h)')
   expect(node).toContain('cacheWrite30mInputTokens: cacheWrite30m')
