@@ -64,7 +64,7 @@ describe('Feature flags — cache TTL', () => {
 
 describe('Feature flags — POST filtering', () => {
   it('only known flag names are accepted', () => {
-    const knownFlagNames = new Set(Object.values(FEATURE_FLAGS))
+    const knownFlagNames = new Set<string>(Object.values(FEATURE_FLAGS))
     const requestFlags: Record<string, unknown> = {
       // Known flags
       [FEATURE_FLAGS.aiNextNodeSuggestions]: true,
@@ -88,7 +88,7 @@ describe('Feature flags — POST filtering', () => {
   })
 
   it('non-boolean values are rejected even for known flags', () => {
-    const knownFlagNames = new Set(Object.values(FEATURE_FLAGS))
+    const knownFlagNames = new Set<string>(Object.values(FEATURE_FLAGS))
     const requestFlags: Record<string, unknown> = {
       [FEATURE_FLAGS.aiNextNodeSuggestions]: 'true', // string, not boolean
       [FEATURE_FLAGS.executionEnabled]: 1, // number, not boolean
@@ -105,7 +105,7 @@ describe('Feature flags — POST filtering', () => {
   })
 
   it('an empty flags object produces no overrides', () => {
-    const knownFlagNames = new Set(Object.values(FEATURE_FLAGS))
+    const knownFlagNames = new Set<string>(Object.values(FEATURE_FLAGS))
     const requestFlags: Record<string, unknown> = {}
 
     const overrides: Record<string, boolean> = {}

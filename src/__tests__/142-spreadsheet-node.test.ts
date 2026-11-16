@@ -67,7 +67,7 @@ describe('normalizeAppendRows', () => {
 type Call = { credentialId: string; operation: string; input: Record<string, unknown>; scope?: Record<string, unknown> }
 function fake(result: { data?: unknown; error?: string; code?: string; retryable?: boolean }): { deps: SpreadsheetDeps; calls: Call[] } {
   const calls: Call[] = []
-  return { calls, deps: { run: async (credentialId, operation, input, _signal, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result } } }
+  return { calls, deps: { run: async (credentialId, operation, input, _signal, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result as { data: unknown; error?: string; code?: string; retryable?: boolean } } } }
 }
 const run = (executor: ReturnType<typeof createSpreadsheetExecutor>, data: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   executor.execute({ node: { id: 's', type: 'spreadsheet', data }, context: {}, orgId: 'org1', projectId: 'p1', ...extra })

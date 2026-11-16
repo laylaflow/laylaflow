@@ -11,7 +11,7 @@ import type { LLMConfig } from '@/services/ai-orchestrator'
 const originalFetch = globalThis.fetch
 
 function createAlwaysToolCallMock(toolName: string): typeof fetch {
-  return async () => new Response(JSON.stringify({
+  return (async () => new Response(JSON.stringify({
     choices: [{
       message: {
         content: 'I need to use the tool again',
@@ -23,7 +23,7 @@ function createAlwaysToolCallMock(toolName: string): typeof fetch {
       },
     }],
     usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
-  }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch
 }
 
 const mockConfig: LLMConfig = {
@@ -65,7 +65,7 @@ describe('Agent Iteration Limit', () => {
   })
 
   it('succeeds when LLM returns text without tool calls', async () => {
-    globalThis.fetch = async () => new Response(JSON.stringify({
+    globalThis.fetch = (async () => new Response(JSON.stringify({
       choices: [{
         message: {
           content: 'Here is the final answer',
@@ -73,7 +73,7 @@ describe('Agent Iteration Limit', () => {
         },
       }],
       usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch
 
     const result = await runReActLoop({
       config: mockConfig,

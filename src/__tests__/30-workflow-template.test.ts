@@ -14,8 +14,8 @@ describe('workflow template resolution', () => {
       count: '{{previous.result.count}}',
     }, context)
     expect(result.to).toBe('person@example.com')
-    expect(result.nested).toEqual({ id: 42 })
-    expect(result.count).toBe(3)
+    expect(result.nested as unknown).toEqual({ id: 42 })
+    expect(result.count as unknown).toBe(3)
   })
 
   it('serializes object values correctly inside larger strings', () => {

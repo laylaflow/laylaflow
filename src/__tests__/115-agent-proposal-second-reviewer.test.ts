@@ -93,7 +93,7 @@ describe('second reviewer for agent action proposals', () => {
     claimResult = { error: 'different_executor_required' }
     let providerCalls = 0
     const realFetch = globalThis.fetch
-    globalThis.fetch = (async () => { providerCalls++; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { providerCalls++; return new Response('{}') }) as unknown as typeof fetch
     const res = await EXECUTE(new NextRequest(`https://app.test/api/v1/ai/agent/proposals/${ID}/execute`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ payloadSha256: HASH }) }), { params: Promise.resolve({ id: ID }) })
     globalThis.fetch = realFetch
     expect(res.status).toBe(403)

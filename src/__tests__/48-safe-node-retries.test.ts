@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { runWithSafeRetries } from '../services/safe-node-retry'
+import { runWithSafeRetries, type RetryableNodeResult } from '../services/safe-node-retry'
 import { findUnsafeWorkflowRetryNode } from '../services/execution-retry-policy'
 
 describe('safe full-workflow retry policy', () => {
@@ -99,7 +99,7 @@ describe('safe workflow node retry policy', () => {
       maxRetries: 3,
       signal: controller.signal,
       wait: async () => { controller.abort() },
-      run: async () => {
+      run: async (): Promise<RetryableNodeResult> => {
         calls += 1
         return { output: {}, error: { message: 'temporary error', retryable: true }, durationMs: 1 }
       },

@@ -105,7 +105,7 @@ describe('WORKFLOW_TEMPLATES — static catalog', () => {
           // For now, only fail if the template uses slack_message or
           // gmail_send (write side-effects) without an approval in front.
           if (node.type === 'slack_message' || node.type === 'gmail_send') {
-            expect(hasApprovalBefore).toBe(true)
+            expect(hasApprovalBefore as boolean).toBe(true)
           }
         }
       }

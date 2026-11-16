@@ -2,6 +2,29 @@ import { createHandlers, ok, badRequest, serverError, requireOrgRole } from '@/l
 import { supabaseAdmin } from '@/lib/db'
 import { AI_PRICING_CATALOG_VERSION } from '@/services/ai-pricing'
 
+/** Row shape of the get_ai_budget_recent_usage RPC (migrations/0045_ai_budget_money_text_rpc.sql). */
+interface AiBudgetRecentUsageRow {
+  run_id: string
+  status: string
+  reserved_tokens: number
+  actual_tokens: number | null
+  created_at: string
+  finalized_at: string | null
+  operation: string
+  provider: string | null
+  model: string | null
+  input_tokens: number | null
+  output_tokens: number | null
+  cache_read_input_tokens: number | null
+  cache_write_5m_input_tokens: number | null
+  cache_write_1h_input_tokens: number | null
+  embedding_tokens: number | null
+  embedding_model: string | null
+  estimated_cost_microusd: string | null
+  pricing_catalog_version: string | null
+  cost_status: string
+}
+
 export const { GET, PUT } = createHandlers({
   async GET(_req, ctx) {
     const denied = requireOrgRole(ctx, ['owner', 'admin'])
@@ -20,7 +43,7 @@ export const { GET, PUT } = createHandlers({
       p_since: utcDayStart.toISOString(),
     })
     if (historyError) return serverError('Could not load recent AI usage history')
-    const recentUsage = (recentRows || []).map(item => ({
+    const recentUsage = (recentRows || []).map((item: AiBudgetRecentUsageRow) => ({
       status: item.status,
       operation: item.operation || 'ai_operation',
       provider: item.provider ?? null,

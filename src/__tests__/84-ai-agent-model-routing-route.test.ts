@@ -153,11 +153,11 @@ describe('agent run with an organization policy', () => {
     expect(reservation(runId)).toMatchObject({ status: 'failed', actual_tokens: 0 })
     expect(reservation(`${runId}:fb1`)).toMatchObject({ status: 'completed', cost_status: 'priced' })
     // Provider request ids belong only to the attempt that served the request.
-    expect(reservation(runId).provider_request_ids).toBeUndefined()
-    expect(reservation(`${runId}:fb1`).provider_request_ids).toEqual([`chatcmpl_${HAIKU}`, `req_${HAIKU}`])
+    expect(reservation(runId)!.provider_request_ids).toBeUndefined()
+    expect(reservation(`${runId}:fb1`)!.provider_request_ids).toEqual([`chatcmpl_${HAIKU}`, `req_${HAIKU}`])
     // Attribution records the model each attempt actually used.
-    expect(reservation(runId).model).toBe(SONNET)
-    expect(reservation(`${runId}:fb1`).model).toBe(HAIKU)
+    expect(reservation(runId)!.model).toBe(SONNET)
+    expect(reservation(`${runId}:fb1`)!.model).toBe(HAIKU)
 
     expect(tables.agent_runs[0]).toMatchObject({ status: 'completed', model: HAIKU, error_code: null })
     expect(tables.agent_runs[0].routing).toEqual([

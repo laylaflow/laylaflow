@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
-import { createFakeDb, startSessionAuth, type Tables } from './session-route-fixture'
+import { createFakeDb, startSessionAuth, type FakeDbOptions, type Row, type Tables } from './session-route-fixture'
 import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
 
 mockProviderDns()
@@ -32,7 +32,7 @@ const used = (orgId: string) => tables.ai_budget_reservations
   .reduce((sum, row) => sum + (row.status === 'reserved' ? Number(row.reserved_tokens) : Number(row.actual_tokens ?? 0)), 0)
 
 const fake = createFakeDb(tables, {
-  rpc: async (name, args) => {
+  rpc: (async (name: string, args: Row) => {
     if (name === 'reserve_ai_run_budget_with_attribution') {
       // Yield first so overlapping requests interleave, then check-and-record with no await in between.
       await new Promise(resolve => setTimeout(resolve, Math.random() * 4))
@@ -52,7 +52,7 @@ const fake = createFakeDb(tables, {
       return { data: true, error: null }
     }
     return undefined
-  },
+  }) as unknown as NonNullable<FakeDbOptions['rpc']>,
 })
 
 const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc, fetch: globalThis.fetch }

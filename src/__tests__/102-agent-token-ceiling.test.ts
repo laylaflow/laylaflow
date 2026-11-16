@@ -78,7 +78,7 @@ describe('token ceiling (history replay)', () => {
       turn++
       const message = turn < 3 ? { content: 'checking', tool_calls: [{ id: `c${turn}`, type: 'function', function: { name: 'big', arguments: '{}' } }] } : { content: 'done' }
       return new Response(JSON.stringify({ id: `r${turn}`, choices: [{ message, finish_reason: turn < 3 ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 300, completion_tokens: 30, total_tokens: 330 } }), { status: 200, headers: { 'content-type': 'application/json' } })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
     const result = await runReActLoop({ config: CONFIG, systemPrompt: 'be brief', userMessage: 'go', maxIterations: 6, tools: [bigTool(500)], tokenCeiling: 3 * (100 + CONFIG.maxTokens) + 256 })
     expect(result.finalAnswer).toBe('done')
   })

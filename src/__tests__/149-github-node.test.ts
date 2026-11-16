@@ -46,7 +46,7 @@ describe('buildDiffText', () => {
 type Call = { credentialId: string; operation: string; input: Record<string, unknown>; scope?: Record<string, unknown> }
 function fake(result: { data?: unknown; error?: string; code?: string; retryable?: boolean }): { deps: GithubDeps; calls: Call[] } {
   const calls: Call[] = []
-  return { calls, deps: { run: async (credentialId, operation, input, _s, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result } } }
+  return { calls, deps: { run: async (credentialId, operation, input, _s, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result as { data: unknown; error?: string; code?: string; retryable?: boolean } } } }
 }
 const run = (deps: GithubDeps, data: Record<string, unknown>) => createGithubExecutor(deps).execute({ node: { id: 'g', type: 'github', data }, context: {}, orgId: 'org1', projectId: 'p1' })
 const base = { credentialId: 'c1', repository: 'acme/website', pullNumber: '7' }
@@ -126,7 +126,7 @@ describe('github connector operations', () => {
     stub((u, init) => { seen = { url: u, body: JSON.parse(String(init?.body)) }; return json({ id: 9, html_url: 'https://github.com/acme/website/pull/7#issuecomment-9' }, 201) })
     const out = await githubConnector.operations.create_pr_comment.execute(ctx, { owner: 'acme', repo: 'website', number: 7, body: 'hello' })
     expect(out.data).toEqual({ commentId: 9, url: 'https://github.com/acme/website/pull/7#issuecomment-9' })
-    expect(seen).toEqual({ url: 'https://api.github.com/repos/acme/website/issues/7/comments', body: { body: 'hello' } })
+    expect(seen as { url: string; body: unknown } | null).toEqual({ url: 'https://api.github.com/repos/acme/website/issues/7/comments', body: { body: 'hello' } })
   })
   it('never calls GitHub for a bad owner, repo, number or empty comment', async () => {
     const urls = stub(() => json({}))

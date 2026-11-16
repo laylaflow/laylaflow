@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http'
 import { checkServerIdentity } from 'node:tls'
 import { assertSafeOutboundUrl, isIpLiteralHost, resolvePublicAddresses } from '@/lib/url-safety'
 
@@ -88,7 +89,7 @@ async function nodePinnedFetch(
         ...(init.signal ? { signal: init.signal } : {}),
         ...(tlsOptions ?? {}),
       },
-      res => {
+      (res: IncomingMessage) => {
         const responseHeaders = new Headers()
         const rawHeaders = Object.entries(res.headers) as Array<[string, string | string[] | undefined]>
         for (const [key, value] of rawHeaders) {

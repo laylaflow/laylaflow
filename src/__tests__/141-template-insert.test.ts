@@ -62,7 +62,7 @@ describe('what a template still needs', () => {
 
 describe('inserting a template', () => {
   test('an empty canvas has no content', () => {
-    expect(canvasHasContent({ nodes: [], edges: [], variables: [] })).toBe(false)
+    expect(canvasHasContent({ nodes: [], edges: [], variables: [] } as Pick<WorkflowDefinition, 'nodes' | 'annotations'>)).toBe(false)
     expect(canvasContents(existing())).toEqual({ steps: 2, notes: 1 })
     expect(canvasHasContent(existing())).toBe(true)
   })

@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect } from 'bun:test'
+import type { CircuitState } from '@/services/circuit-breaker'
 
 /** Mirror of the mapping in circuit-breaker-overlay.tsx. */
 const NODE_TYPE_TO_INTEGRATION: Record<string, string> = {
@@ -64,7 +65,7 @@ describe('Circuit breaker overlay — state semantics', () => {
   })
 
   it('OPEN = red badge (all requests failing fast)', () => {
-    const state = 'OPEN'
+    const state = 'OPEN' as CircuitState
     const shouldShowBadge = state !== 'CLOSED'
     const color = state === 'OPEN' ? '#dc2626' : '#f59e0b'
     expect(shouldShowBadge).toBe(true)
@@ -72,7 +73,7 @@ describe('Circuit breaker overlay — state semantics', () => {
   })
 
   it('HALF_OPEN = amber badge (probing for recovery)', () => {
-    const state = 'HALF_OPEN'
+    const state = 'HALF_OPEN' as CircuitState
     const shouldShowBadge = state !== 'CLOSED'
     const color = state === 'OPEN' ? '#dc2626' : '#f59e0b'
     expect(shouldShowBadge).toBe(true)

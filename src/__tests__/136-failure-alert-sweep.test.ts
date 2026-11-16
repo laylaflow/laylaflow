@@ -155,7 +155,7 @@ describe('Failure alert sweep — Slack credential handling', () => {
   })
 
   it('falls back to accessToken when botToken is missing', () => {
-    const decrypted = { accessToken: 'xoxp-user' }
+    const decrypted: { botToken?: string; accessToken: string } = { accessToken: 'xoxp-user' }
     const token = (decrypted.botToken ?? decrypted.accessToken ?? '') as string
     expect(token).toBe('xoxp-user')
   })

@@ -34,7 +34,7 @@ describe('computeWalkOverAction', () => {
     expect(action.workflowId).toBe('wf-1')
     expect(action.toast.message).toContain('Opened your workflow canvas')
     // The actual description starts with "Anyone else" (capital A).
-    expect(action.toast.description.toLowerCase()).toContain('anyone else who opens this workflow')
+    expect(action.toast.description!.toLowerCase()).toContain('anyone else who opens this workflow')
   })
 
   it('uses the ownerName in the "no assignment" toast description', () => {

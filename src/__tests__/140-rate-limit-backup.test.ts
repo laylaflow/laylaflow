@@ -237,7 +237,7 @@ describe('Backup sweep — S3 SigV4 writer', () => {
       new Response('<Error><Code>AccessDenied</Code></Error>', {
         status: 403,
         statusText: 'Forbidden',
-      })) as typeof fetch
+      })) as unknown as typeof fetch
 
     await expect(backupToS3('2026-01-01-org-1.json', '{}')).rejects.toThrow(
       /S3 backup failed \(403 Forbidden\): <Error><Code>AccessDenied/,
@@ -248,7 +248,7 @@ describe('Backup sweep — S3 SigV4 writer', () => {
     configureEnv()
     globalThis.fetch = (async () => {
       throw new Error('connect ECONNREFUSED')
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     await expect(backupToS3('2026-01-01-org-1.json', '{}')).rejects.toThrow('connect ECONNREFUSED')
   })

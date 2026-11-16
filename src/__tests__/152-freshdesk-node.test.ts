@@ -24,7 +24,7 @@ describe('domain parser', () => {
 type Call = { credentialId: string; operation: string; input: Record<string, unknown>; scope?: Record<string, unknown> }
 function fake(result: { data?: unknown; error?: string; code?: string; retryable?: boolean }): { deps: FreshdeskDeps; calls: Call[] } {
   const calls: Call[] = []
-  return { calls, deps: { run: async (credentialId, operation, input, _s, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result } } }
+  return { calls, deps: { run: async (credentialId, operation, input, _s, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result as { data: unknown; error?: string; code?: string; retryable?: boolean } } } }
 }
 const run = (deps: FreshdeskDeps, data: Record<string, unknown>) => createFreshdeskExecutor(deps).execute({ node: { id: 'f', type: 'freshdesk_ticket', data }, context: {}, orgId: 'org1', projectId: 'p1' })
 const base = { credentialId: 'c1', domain: 'acme', ticketId: '1234' }

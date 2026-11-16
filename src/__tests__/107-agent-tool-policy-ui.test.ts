@@ -16,7 +16,7 @@ describe('agent tool policy form helpers', () => {
   })
   test('the known integrations are exactly the ones that have agent tools on the server', () => {
     const server = [...new Set([...Object.keys(SAFE_AGENT_READ_OPERATIONS), ...Object.keys(SAFE_AGENT_PROPOSAL_OPERATIONS)])].sort()
-    expect([...KNOWN_AGENT_INTEGRATIONS].sort()).toEqual(server)
+    expect([...KNOWN_AGENT_INTEGRATIONS].sort() as string[]).toEqual(server)
   })
   test('restricting with nothing picked is an error, never an empty allow-list', () => {
     expect(payloadFromForm(form({ restrict: true }))).toHaveProperty('error')
@@ -50,7 +50,7 @@ describe('agent tool policy form helpers', () => {
   })
   test('plain-language summary', () => {
     expect(describePolicy(DEFAULT_TOOL_POLICY)).toContain('No extra restrictions')
-    expect(describePolicy({ allowedIntegrations: ['github'], mcpEnabled: false, proposalsEnabled: true, maxToolCalls: 5, maxIterations: null })).toBe('1 integration allowed · MCP off · proposals on · 5 tool calls per run · no iteration limit')
+    expect(describePolicy({ allowedIntegrations: ['github'], mcpEnabled: false, proposalsEnabled: true, maxToolCalls: 5, maxIterations: null, allowedResources: null })).toBe('1 integration allowed · MCP off · proposals on · 5 tool calls per run · no iteration limit')
     expect(describePolicy({ ...DEFAULT_TOOL_POLICY, allowedIntegrations: [] })).toContain('no integrations')
   })
 })

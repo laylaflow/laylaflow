@@ -133,7 +133,7 @@ describe('agent MCP tools: every call is re-checked', () => {
     expect(noAudit.log.some((l) => l.startsWith('call:'))).toBe(false)
 
     const [t2] = await setup({ callResult: { isError: true, text: INJECTION, truncated: false } }).build(params)
-    const err = await t2.execute({}).catch((e) => e)
+    const err = (await t2.execute({}).catch((e) => e)) as Error
     expect(err.message).toBe('The MCP tool reported an error')
 
     const [t3] = await setup({ callResult: { isError: false, text: 'x'.repeat(40 * 1024), truncated: false } }).build(params)

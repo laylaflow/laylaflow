@@ -60,7 +60,7 @@ describe('pinNodeOutput', () => {
   })
 
   it('does not mutate the original data', () => {
-    const original = { label: 'Test' }
+    const original: Record<string, unknown> = { label: 'Test' }
     const result = pinNodeOutput(original, { data: 'pinned' })
     expect(original[PINNED_OUTPUT_KEY as string]).toBeUndefined()
     expect(result.data[PINNED_OUTPUT_KEY]).toEqual({ data: 'pinned' })

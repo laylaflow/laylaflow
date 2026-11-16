@@ -51,8 +51,9 @@ describe('durable queue resume behavior', () => {
   it('re-publishes a completed in-memory job after its durable execution returns to pending', async () => {
     const oldRedisUrl = process.env.REDIS_URL
     const oldNodeEnv = process.env.NODE_ENV
+    const env = process.env as { NODE_ENV?: string }
     delete process.env.REDIS_URL
-    process.env.NODE_ENV = 'test'
+    env.NODE_ENV = 'test'
     await closeQueueManager()
 
     const queueName = `approval-resume-${crypto.randomUUID()}`
@@ -78,8 +79,8 @@ describe('durable queue resume behavior', () => {
       await closeQueueManager()
       if (oldRedisUrl === undefined) delete process.env.REDIS_URL
       else process.env.REDIS_URL = oldRedisUrl
-      if (oldNodeEnv === undefined) delete process.env.NODE_ENV
-      else process.env.NODE_ENV = oldNodeEnv
+      if (oldNodeEnv === undefined) delete env.NODE_ENV
+      else env.NODE_ENV = oldNodeEnv
     }
   })
 })
