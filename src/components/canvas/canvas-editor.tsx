@@ -59,6 +59,7 @@ import { CircuitBreakerOverlay } from './circuit-breaker-overlay'
 import { RecentChangesButton } from './recent-changes-button'
 import { NodeCommentsOverlay } from './node-comments-overlay'
 import { ImportLauncher } from './import-launcher'
+import { DataPinningOverlay } from './data-pinning-overlay'
 import { NODE_CATEGORIES } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -1087,6 +1088,7 @@ function CanvasArea() {
       <RecentChangesButton />
       <NodeCommentsOverlay />
       <ImportLauncher />
+      <DataPinningOverlay />
       <InlineNodeEditor />
       <ReactFlow
         nodes={nodes}
