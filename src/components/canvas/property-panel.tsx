@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/select'
 import { Trash2, Settings2, Puzzle } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall } from '@/lib/sub-nodes'
 import { NodeTestPanel } from './node-test-panel'
 import { FOR_EACH_ALLOWED_TYPES, forEachLimits } from '@/services/for-each'
 
@@ -318,6 +319,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
   // A step with a Chat Model plugged in takes its model from that sub-node (src/lib/sub-nodes.ts), so the step hides its own.
   const modelFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'model'))
   const isChatModel = nodeType === 'chat_model'
+  const memoryFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'memory'))
 
   return (
     <>
@@ -339,6 +341,11 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
             <SelectContent><SelectItem value="openai">OpenAI</SelectItem><SelectItem value="anthropic">Anthropic</SelectItem><SelectItem value="gemini">Google Gemini</SelectItem></SelectContent>
           </Select>
         </FieldWrapper>
+      )}
+      {memoryFromSubNode && (
+        <p className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-2 text-[11px] text-sky-900" data-testid="memory-from-sub-node">
+          This step recalls approved notes through the Memory plugged in below it. Select it to choose which notes.
+        </p>
       )}
       {modelFromSubNode && (
         <p className="rounded-md border border-violet-200 bg-violet-50 px-2.5 py-2 text-[11px] text-violet-800" data-testid="model-from-sub-node">
@@ -462,6 +469,38 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
           />
         </FieldWrapper>
       )}
+    </>
+  )
+}
+
+/** Settings of a Memory sub-node. It only reads notes your organization already keeps (Settings, Agent memory). */
+function MemoryFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const settings = normalizeMemoryRecall(data)
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input value={(data.label as string) || ''} onChange={e => updateNodeData(nodeId, { label: e.target.value })} className="h-8 text-xs" placeholder="Memory" />
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Which notes</Label>
+        <Select value={settings.scopes} onValueChange={value => updateNodeData(nodeId, { scopes: value })}>
+          <SelectTrigger size="sm" className="text-xs w-full" data-testid="memory-scopes"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="both">Organization and this project</SelectItem>
+            <SelectItem value="org">Organization notes only</SelectItem>
+            <SelectItem value="project">This project's notes only</SelectItem>
+          </SelectContent>
+        </Select>
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Most notes to recall: {settings.limit}</Label>
+        <Slider value={[settings.limit]} min={1} max={MEMORY_RECALL_MAX_LIMIT} step={1} onValueChange={([value]) => updateNodeData(nodeId, { limit: value })} />
+      </FieldWrapper>
+      <p className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-2 text-[11px] text-sky-900" data-testid="memory-note">
+        Recalls the approved notes that best match this step's message and gives them to the model as background facts. Read-only: a workflow never writes notes, and private notes are never used. Needs agent memory switched on for your organization (Settings, Agent memory).
+      </p>
     </>
   )
 }
@@ -1143,6 +1182,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
     action: ActionFields,
     condition: ConditionFields,
     ai: AIAgentFields,
+    memory: MemoryFields,
     transform: TransformFields,
     code: CodeFields,
     loop: LoopFields,

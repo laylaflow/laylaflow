@@ -28,7 +28,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './flow-edge'
 import { ADD_NEXT_EVENT, ADD_SUBNODE_EVENT, type AddNextDetail, type AddSubNodeDetail } from './custom-nodes'
-import { isPortHandle } from '@/lib/sub-nodes'
+import { isPortHandle, portsFor } from '@/lib/sub-nodes'
 import { findFreeNodePosition, preserveFlowNodeState, propertyPanelNodeId, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, pasteWarnings, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
@@ -605,17 +605,22 @@ function CanvasArea() {
       const { nodeId, handle } = (event as CustomEvent<AddSubNodeDetail>).detail
       const definition = useAppStore.getState().workflowDefinition
       const parent = definition.nodes.find(node => node.id === nodeId)
-      const config = getNodeTypeConfig('chat_model')
-      if (!parent || !config || handle !== 'model') return
-      const inherited = Object.fromEntries((['provider', 'model', 'credentialId', 'temperature', 'maxTokens'] as const).filter(key => parent.data[key] !== undefined && parent.data[key] !== '').map(key => [key, parent.data[key]]))
+      const ports = portsFor(parent?.type ?? '')
+      const port = ports.find(item => item.handle === handle)
+      const config = port ? getNodeTypeConfig(port.accepts) : undefined
+      if (!parent || !port || !config) return
+      // A Chat Model starts with the values the step already had; a Memory starts with its safe defaults.
+      const inherited = port.accepts === 'chat_model' ? Object.fromEntries((['provider', 'model', 'credentialId', 'temperature', 'maxTokens'] as const).filter(key => parent.data[key] !== undefined && parent.data[key] !== '').map(key => [key, parent.data[key]])) : {}
+      // Sit under the port's own spot so two sub-nodes on one step do not overlap.
+      const slot = ports.indexOf(port)
       const sub: WorkflowNode = {
-        id: `node-${crypto.randomUUID()}`, type: 'chat_model',
-        position: findFreeNodePosition(definition.nodes, { x: parent.position.x + 40, y: parent.position.y + 150 }),
+        id: `node-${crypto.randomUUID()}`, type: port.accepts,
+        position: findFreeNodePosition(definition.nodes, { x: parent.position.x + (slot === 0 ? -10 : 130), y: parent.position.y + 150 }),
         data: { ...structuredClone(config.defaultData), ...inherited },
       }
       const connection: Connection = { source: sub.id, target: nodeId, sourceHandle: 'attach', targetHandle: handle }
       const reason = validateCanvasConnection(connection, { ...definition, nodes: [...definition.nodes, sub] })
-      if (reason) { toast.error('Chat Model not added', { description: reason }); return }
+      if (reason) { toast.error(`${port.label} not added`, { description: reason }); return }
       addNode(sub)
       addEdge({ id: `e-${crypto.randomUUID()}`, source: sub.id, target: nodeId, sourceHandle: 'attach', targetHandle: handle })
       setSelectedNode(sub.id)

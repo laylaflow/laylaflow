@@ -2,6 +2,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import { estimateAiCostMicrousd, type AiPricingProfile } from './ai-pricing'
 import { normalizeAiModelId } from './ai-models'
+import { MEMORY_RECALL_BUDGET_CHARS } from '@/lib/sub-nodes'
 import { getAiMonthlyUsage, aiMonthlyMessage } from '@/lib/plan-limits'
 
 export interface AiBudgetReservationResult {
@@ -26,6 +27,8 @@ export function estimateWorkflowAiNodeBudget(nodeType: string, nodeData: Record<
       ? { query: nodeData.query ?? nodeData.userMessage ?? nodeData.prompt ?? '', systemPrompt: nodeData.systemPrompt ?? '', context }
       : { systemPrompt: nodeData.systemPrompt ?? '', prompt: nodeData.prompt ?? nodeData.userMessage ?? '', context }
     inputChars = JSON.stringify(input).length
+    // A plugged-in Memory adds the recalled notes (and a fixed note) to the prompt; reserve room for them.
+    if (nodeData.memoryRecall && normalizedType === 'ai_agent') inputChars += MEMORY_RECALL_BUDGET_CHARS
   } catch {
     inputChars = 327_680 * 3
   }

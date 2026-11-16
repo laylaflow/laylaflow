@@ -21,6 +21,7 @@ import { calendarExecutor } from './calendar-node'
 import { zendeskExecutor } from './zendesk-node'
 import { freshdeskExecutor } from './freshdesk-node'
 import { helpscoutExecutor } from './helpscout-node'
+import { recallForWorkflowStep } from './workflow-memory'
 export interface NodeExecutor {
   type: string
   execute(input: NodeExecutorInput): Promise<NodeExecutorOutput>
@@ -731,10 +732,10 @@ const ragQueryExecutor: NodeExecutor = {
 
 const aiAgentExecutor: NodeExecutor = {
   type: 'ai_agent',
-  async execute({ node, context, credentialVault, signal }) {
+  async execute({ node, context, credentialVault, signal, orgId, projectId }) {
     const {
       model: modelValue,
-      systemPrompt = '',
+      systemPrompt: ownSystemPrompt = '',
       userMessage,
       prompt,
       maxTokens = 2048,
@@ -784,13 +785,24 @@ const aiAgentExecutor: NodeExecutor = {
 
     // Build messages
     const messages: Array<Record<string, unknown>> = []
-    if (systemPrompt) {
-      messages.push({ role: 'system', content: String(systemPrompt) })
-    }
+    let systemPrompt: unknown = ownSystemPrompt
     // Use explicit userMessage or infer from context
-    const msgContent = userMessage || prompt ||
+    let msgContent = userMessage || prompt ||
       (context.triggerData as Record<string, unknown> | undefined)?.body ||
       JSON.stringify(context, null, 2)
+    // A Memory sub-node (folded into `memoryRecall` before the run) recalls approved notes. The notes go into the user
+    // turn as JSON data and only a fixed note about them goes into the system prompt, as the agent route does.
+    let recalledMemoryIds: string[] = []
+    if (node.data.memoryRecall) {
+      const recall = await recallForWorkflowStep({ orgId, projectId, query: String(msgContent), settings: node.data.memoryRecall })
+      if (!recall.ok) return { output: {}, error: { message: recall.message, code: recall.code, retryable: recall.code === 'MEMORY_UNAVAILABLE' }, durationMs: Date.now() - start }
+      if (recall.entries.length > 0) {
+        recalledMemoryIds = recall.entries.map(entry => entry.id)
+        systemPrompt = [String(ownSystemPrompt), recall.systemNote].filter(Boolean).join('\n\n')
+        msgContent = `${String(msgContent)}\n\n${JSON.stringify(recall.context)}`
+      }
+    }
+    if (systemPrompt) messages.unshift({ role: 'system', content: String(systemPrompt) })
     messages.push({ role: 'user', content: String(msgContent) })
 
     try {
@@ -981,6 +993,7 @@ const aiAgentExecutor: NodeExecutor = {
           provider,
           usage: { ...usage, providerRequestIds: requestIds, allowServerPricingScopeFallback, trustedPricingRegion: (credentialVault as Record<string, unknown> | undefined)?.trustedPricingRegion, trustedPricingTier: (credentialVault as Record<string, unknown> | undefined)?.trustedPricingTier, trustedPricingRateType: (credentialVault as Record<string, unknown> | undefined)?.trustedPricingRateType },
           ...(toolCalls ? { toolCalls } : {}),
+          ...(recalledMemoryIds.length > 0 ? { memoryIds: recalledMemoryIds } : {}),
         },
         durationMs: Date.now() - start,
       }

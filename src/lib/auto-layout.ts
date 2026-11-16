@@ -17,7 +17,7 @@
  * Pure and deterministic. Never changes node data, edges or variables.
  */
 
-import { isSubNodeType, readAttachments } from './sub-nodes'
+import { isSubNodeType, portsFor, readAttachments } from './sub-nodes'
 import type { WorkflowAnnotation, WorkflowDefinition } from '@/lib/types'
 import { annotationsOf, DEFAULT_NODE_SIZE, frameAround, membersOfFrame } from '@/lib/annotations'
 
@@ -42,14 +42,13 @@ export function autoLayoutWorkflow(definition: WorkflowDefinition, sizes: NodeSi
   const steps = layoutSteps({ ...definition, nodes: definition.nodes.filter(node => !subIds.has(node.id)), edges: definition.edges.filter(edge => !subIds.has(edge.source) && !subIds.has(edge.target)) }, sizes)
   const placed = new Map(steps.nodes.map(node => [node.id, node.position]))
   const attachments = readAttachments(definition).valid
-  const count = new Map<string, number>()
   const hung = subs.map(node => {
-    const parent = attachments.find(item => item.sub.id === node.id)?.parent
-    const at = parent ? placed.get(parent.id) : undefined
-    if (!parent || !at) return node
-    const index = count.get(parent.id) ?? 0
-    count.set(parent.id, index + 1)
-    return { ...node, position: { x: at.x + 40 + index * 130, y: at.y + (sizes[parent.id]?.height || DEFAULT_NODE_SIZE.height) + 90 } }
+    const attachment = attachments.find(item => item.sub.id === node.id)
+    const at = attachment ? placed.get(attachment.parent.id) : undefined
+    if (!attachment || !at) return node
+    // Each port has its own spot under the step, so a Chat Model and a Memory never overlap.
+    const slot = Math.max(0, portsFor(attachment.parent.type).indexOf(attachment.port))
+    return { ...node, position: { x: at.x - 10 + slot * 140, y: at.y + (sizes[attachment.parent.id]?.height || DEFAULT_NODE_SIZE.height) + 90 } }
   })
   return { ...steps, nodes: [...steps.nodes, ...hung] }
 }

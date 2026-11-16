@@ -11,8 +11,8 @@ import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from './types'
  * the values typed into the step itself.
  */
 
-export type SubNodeType = 'chat_model'
-export const SUB_NODE_TYPES: readonly SubNodeType[] = ['chat_model']
+export type SubNodeType = 'chat_model' | 'memory'
+export const SUB_NODE_TYPES: readonly SubNodeType[] = ['chat_model', 'memory']
 export const SUB_NODE_SOURCE_HANDLE = 'attach'
 
 export interface AttachmentPort {
@@ -26,11 +26,31 @@ export interface AttachmentPort {
 
 /** Which steps have ports, and what plugs into each. */
 export const ATTACHMENT_PORTS: Record<string, AttachmentPort[]> = {
-  ai_agent: [{ handle: 'model', accepts: 'chat_model', max: 1, label: 'Chat Model' }],
+  ai_agent: [
+    { handle: 'model', accepts: 'chat_model', max: 1, label: 'Chat Model' },
+    { handle: 'memory', accepts: 'memory', max: 1, label: 'Memory' },
+  ],
 }
 
 /** Values a Chat Model sub-node may set on its step. Anything else in the sub-node is ignored. */
 const CHAT_MODEL_FIELDS = ['provider', 'model', 'credentialId', 'temperature', 'maxTokens'] as const
+
+/** Which notes a Memory sub-node may recall. Never private notes: a workflow run is not one person's chat. */
+export type MemoryRecallScopes = 'org' | 'project' | 'both'
+export interface MemoryRecallSettings { scopes: MemoryRecallScopes; limit: number }
+export const MEMORY_RECALL_DEFAULT_LIMIT = 5
+export const MEMORY_RECALL_MAX_LIMIT = 8
+/** Extra prompt characters a recall can add (the notes plus the fixed note), counted in the AI budget estimate. */
+export const MEMORY_RECALL_BUDGET_CHARS = 5_000
+
+/** Turns whatever a Memory sub-node holds into safe recall settings. Unknown values fall back to the safe defaults. */
+export function normalizeMemoryRecall(value: unknown): MemoryRecallSettings {
+  const data = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>
+  const scopes: MemoryRecallScopes = data.scopes === 'org' || data.scopes === 'project' ? data.scopes : 'both'
+  const raw = Number(data.limit)
+  const limit = Number.isFinite(raw) ? Math.max(1, Math.min(MEMORY_RECALL_MAX_LIMIT, Math.trunc(raw))) : MEMORY_RECALL_DEFAULT_LIMIT
+  return { scopes, limit }
+}
 
 export const isSubNodeType = (type: string): type is SubNodeType => (SUB_NODE_TYPES as readonly string[]).includes(type)
 export const portsFor = (nodeType: string): AttachmentPort[] => ATTACHMENT_PORTS[nodeType] ?? []
@@ -72,7 +92,7 @@ export function readAttachments(definition: Pick<WorkflowDefinition, 'nodes' | '
   return { valid, issues }
 }
 
-function typeName(type: string) { return type === 'chat_model' ? 'Chat Model' : type }
+function typeName(type: string) { return type === 'chat_model' ? 'Chat Model' : type === 'memory' ? 'Memory' : type }
 function label(node: WorkflowNode) { return `${typeName(node.type)} '${String(node.data.label || node.id)}'` }
 
 /** Why a proposed connection would be refused, or null. Used while the person drags a connection. */
@@ -107,6 +127,19 @@ export function applyChatModelFields(stepData: Record<string, unknown>, subData:
   return { ...stepData, ...patch }
 }
 
+/** What a Memory sub-node sets on its step: recall settings under `memoryRecall`. */
+export function applyMemoryFields(stepData: Record<string, unknown>, subData: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (!subData) return stepData
+  return { ...stepData, memoryRecall: normalizeMemoryRecall(subData) }
+}
+
+/** Applies whatever sub-node plugged in to a step's own data. */
+export function applySubNodeFields(stepData: Record<string, unknown>, sub: WorkflowNode): Record<string, unknown> {
+  if (sub.type === 'chat_model') return applyChatModelFields(stepData, sub.data)
+  if (sub.type === 'memory') return applyMemoryFields(stepData, sub.data)
+  return stepData
+}
+
 /** The given ids plus every sub-node plugged into one of them, so copying a step keeps its model with it. */
 export function withAttachedSubNodes(definition: Pick<WorkflowDefinition, 'nodes' | 'edges'>, ids: Iterable<string>): string[] {
   const wanted = new Set(ids)
@@ -114,18 +147,31 @@ export function withAttachedSubNodes(definition: Pick<WorkflowDefinition, 'nodes
   return [...wanted]
 }
 
+/** A step never keeps recall settings of its own: they come only from a plugged-in Memory node. */
+function withoutRecall(data: Record<string, unknown>): Record<string, unknown> {
+  if (!('memoryRecall' in data)) return data
+  const { memoryRecall: _ignored, ...rest } = data
+  void _ignored
+  return rest
+}
+
 /**
  * The definition the engine and the validators see: sub-nodes and their plug-in connections removed, and the values
  * each sub-node sets copied onto the step it is plugged into. Pure: returns a new definition and leaves the input alone.
  */
 export function foldAttachments<T extends Pick<WorkflowDefinition, 'nodes' | 'edges'>>(definition: T): T {
-  if (!definition.nodes.some(node => isSubNodeType(node.type))) return definition
+  if (!definition.nodes.some(node => isSubNodeType(node.type))) {
+    // No sub-nodes: only strip recall settings someone wrote straight onto a step.
+    if (!definition.nodes.some(node => 'memoryRecall' in node.data)) return definition
+    return { ...definition, nodes: definition.nodes.map(node => ('memoryRecall' in node.data ? { ...node, data: withoutRecall(node.data) } : node)) }
+  }
   const { valid } = readAttachments(definition)
-  const plugged = new Map(valid.map(item => [item.parent.id, item.sub]))
+  const plugged = new Map<string, WorkflowNode[]>()
+  for (const item of valid) plugged.set(item.parent.id, [...(plugged.get(item.parent.id) ?? []), item.sub])
   const subIds = new Set(definition.nodes.filter(node => isSubNodeType(node.type)).map(node => node.id))
   return {
     ...definition,
-    nodes: definition.nodes.filter(node => !subIds.has(node.id)).map(node => (plugged.has(node.id) ? { ...node, data: applyChatModelFields(node.data, plugged.get(node.id)!.data) } : node)),
+    nodes: definition.nodes.filter(node => !subIds.has(node.id)).map(node => ({ ...node, data: (plugged.get(node.id) ?? []).reduce((data, sub) => applySubNodeFields(data, sub), withoutRecall(node.data)) })),
     edges: definition.edges.filter(edge => !subIds.has(edge.source) && !subIds.has(edge.target)),
   }
 }

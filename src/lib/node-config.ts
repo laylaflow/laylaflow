@@ -160,6 +160,10 @@ const SUB_NODE_TYPE_CONFIGS: NodeTypeConfig[] = [
     type: 'chat_model', editor: 'ai', label: 'Chat Model', description: 'The model an AI step uses. Plug it into the Chat Model port under the step.', icon: 'Brain', color: '#8b5cf6',
     defaultData: { label: 'Chat Model', provider: 'openai', model: 'gpt-4o-mini', credentialId: '', temperature: 0.2, maxTokens: 2048 }, inputs: [], outputs: [],
   },
+  {
+    type: 'memory', editor: 'memory', label: 'Memory', description: 'Notes your organization has approved, recalled for an AI step. Read-only. Plug it into the Memory port under the step.', icon: 'Database', color: '#0ea5e9',
+    defaultData: { label: 'Memory', scopes: 'both', limit: 5 }, inputs: [], outputs: [],
+  },
 ]
 
 export function getNodeTypeConfig(type: string): NodeTypeConfig | undefined {
@@ -199,6 +203,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   ai_agent: 'executor',
   // A sub-node is never run on its own: it is folded into the step it plugs into (src/lib/sub-nodes.ts).
   chat_model: 'orchestrated',
+  memory: 'orchestrated',
   openai_completion: 'executor',
   rag_query: 'executor',
   condition: 'executor',
