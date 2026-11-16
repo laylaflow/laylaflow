@@ -162,6 +162,29 @@ Workato, Tray, ActivePieces, Retool) has:
   welcome modal, 40 workflow templates (20 premium), desk health/
   activity/mini-map, and more.
 
+### Phase 5 — Ecosystem expansion: COMPLETE
+
+Phase 5 (ecosystem expansion) is complete. All 6 work packages —
+connector marketplace, developer SDK, extension security, package
+integrity, publisher lifecycle, and supply-chain operations — are
+implemented and committed to `main`. See
+[`docs/PHASE_5_ECOSYSTEM.md`](docs/PHASE_5_ECOSYSTEM.md) for the
+full completion report.
+
+Key additions:
+- **Connector marketplace** — submit, review, publish, browse, install
+  lifecycle for org-owned custom connectors. 5 new API routes +
+  migration 0086.
+- **TypeScript SDK** — zero-dependency typed client with 8 resource
+  namespaces (workflows, executions, credentials, billing, feature
+  flags, marketplace, health, profile). Configurable timeout.
+- **Extension security** — manifest validation blocking SSRF (internal
+  URLs), secret exfiltration (suspicious field names), invalid auth
+  types, and non-HTTPS base URLs. Semantic versioning enforcement.
+- **21 built-in connectors** (airtable, freshdesk, github, gmail,
+  google-calendar, google-sheets, helpscout, hubspot, notion, openai,
+  s3, salesforce, sendgrid, slack, stripe, twilio, zendesk, + more).
+
 ### Known issues
 
 - `src/app/layout.tsx` loads Geist and Geist Mono through `next/font/google`, so `bun run build` needs network access to Google Fonts. Self-hosting the fonts with `next/font/local` would make builds hermetic.
