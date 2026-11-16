@@ -10,6 +10,7 @@ import { calendarExecutor } from './calendar-node'
 import { zendeskExecutor } from './zendesk-node'
 import { freshdeskExecutor } from './freshdesk-node'
 import { helpscoutExecutor } from './helpscout-node'
+import { dataStoreExecutor } from './data-store-node'
 
 import { webhookTriggerExecutor, manualTriggerExecutor } from './node-executors/triggers'
 import { conditionExecutor, setVariableExecutor, codeExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor } from './node-executors/logic'
@@ -66,6 +67,7 @@ const builtInExecutors: NodeExecutor[] = [
   zendeskExecutor,
   freshdeskExecutor,
   helpscoutExecutor,
+  dataStoreExecutor,
 ]
 
 for (const executor of builtInExecutors) {

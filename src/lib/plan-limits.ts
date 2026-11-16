@@ -23,6 +23,8 @@ export interface PlanLimit {
   maxActiveWorkflows: number | null
   /** Maximum organization members. */
   maxMembers: number | null
+  /** Maximum persistent data stores per organization. null = unlimited. */
+  maxDataStores: number | null
   /** Whether the Workflow Doctor AI review is available. */
   hasDoctorAi: boolean
   /** Whether AI-driven next-node suggestions are available. */
@@ -37,6 +39,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimit> = {
     maxAiTokensPerMonth: 50_000,
     maxActiveWorkflows: 3,
     maxMembers: 5,
+    maxDataStores: 2,
     hasDoctorAi: false,
     hasAiNextNode: false,
     hasPremiumTemplates: false,
@@ -46,6 +49,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimit> = {
     maxAiTokensPerMonth: 2_000_000,
     maxActiveWorkflows: 50,
     maxMembers: 25,
+    maxDataStores: 20,
     hasDoctorAi: true,
     hasAiNextNode: true,
     hasPremiumTemplates: true,
@@ -55,6 +59,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimit> = {
     maxAiTokensPerMonth: null, // unlimited
     maxActiveWorkflows: null, // unlimited
     maxMembers: null, // unlimited
+    maxDataStores: null, // unlimited
     hasDoctorAi: true,
     hasAiNextNode: true,
     hasPremiumTemplates: true,
@@ -240,6 +245,23 @@ export async function checkActiveWorkflowLimit(orgId: string): Promise<ActiveWor
     return { allowed: false, plan, active: count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} active workflows. Turn one off, or upgrade to turn on more.` }
   }
   return { allowed: true, plan, active: count, max }
+}
+
+export interface DataStoreCheck { allowed: boolean; plan: PlanTier; count: number; max: number | null; reason?: string }
+
+export async function checkDataStoreLimit(orgId: string): Promise<DataStoreCheck> {
+  const { plan } = await getEffectivePlan(orgId)
+  const max = PLAN_LIMITS[plan].maxDataStores
+  if (max === null) return { allowed: true, plan, count: 0, max }
+  const { count, error } = await supabaseAdmin
+    .from(TABLES.data_stores)
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', orgId)
+  if (error || count === null) return { allowed: true, plan, count: 0, max }
+  if (count >= max) {
+    return { allowed: false, plan, count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} data stores. Delete one, or upgrade to create more.` }
+  }
+  return { allowed: true, plan, count, max }
 }
 
 export interface AiMonthlyUsage { plan: PlanTier; max: number | null; used: number; remaining: number | null }

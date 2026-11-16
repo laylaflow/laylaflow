@@ -61,7 +61,10 @@ describe('resume wiring', () => {
     expect(order.every(index => index > -1)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(route).toContain('resumeFrom: id')
-    expect(engine).toContain("rpc('resume_execution_from_checkpoints'")
+    expect(engine).toContain("rpc(rpcName,")
+    expect(engine).toContain("'resume_execution_from_checkpoints'")
+    expect(engine).toContain("'resume_execution_from_node_checkpoints'")
+    expect(engine).toContain('resumeNodeFilter')
     expect(engine).toContain('resumeFrom')
   })
   it('the migration copies checkpoints and the run in one function and is service-role only', () => {

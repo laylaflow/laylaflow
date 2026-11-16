@@ -6,6 +6,7 @@ import { startAgentRunSweep, stopAgentRunSweep } from '@/services/agent-run-swee
 import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review-digest'
 import { startExecutionRetentionSweep, stopExecutionRetentionSweep } from '@/services/execution-retention-sweep'
 import { startFailureAlertSweep, stopFailureAlertSweep } from '@/services/failure-alert-sweep'
+import { startErrorWorkflowSweep, stopErrorWorkflowSweep } from '@/services/error-workflow-sweep'
 import { startWebhookHealthSweep, stopWebhookHealthSweep } from '@/services/webhook-health-sweep'
 import { startBackupSweep, stopBackupSweep } from '@/services/backup-sweep'
 import { closeQueueManager } from '@/services/queue-manager'
@@ -19,6 +20,7 @@ startAgentRunSweep()
 startReviewDigestSweep()
 startExecutionRetentionSweep()
 startFailureAlertSweep()
+startErrorWorkflowSweep()
 startWebhookHealthSweep()
 startBackupSweep()
 
@@ -34,6 +36,7 @@ const shutdown = (): Promise<void> => {
       stopReviewDigestSweep()
       stopExecutionRetentionSweep()
       stopFailureAlertSweep()
+      stopErrorWorkflowSweep()
       stopWebhookHealthSweep()
       stopBackupSweep()
 

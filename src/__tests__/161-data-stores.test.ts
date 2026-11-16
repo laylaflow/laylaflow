@@ -1,0 +1,260 @@
+/**
+ * Data stores — validators (pure) and the Data Store node executor against
+ * an in-memory Supabase stand-in: get/set/list/delete/increment flows,
+ * tenant scoping, missing stores, full stores, and non-numeric increments.
+ */
+
+import { afterAll, afterEach, describe, expect, it } from 'bun:test'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import {
+  validateStoreName,
+  validateRowKey,
+  validateRowValue,
+  DATA_STORE_MAX_VALUE_BYTES,
+  DATA_STORE_MAX_ROWS,
+} from '@/services/data-stores'
+import { dataStoreExecutor } from '@/services/data-store-node'
+
+type Row = Record<string, any>
+const originalFrom = (supabaseAdmin as any).from
+
+afterEach(() => { ;(supabaseAdmin as any).from = originalFrom })
+afterAll(() => { ;(supabaseAdmin as any).from = originalFrom })
+
+describe('validators', () => {
+  it('accepts readable names and trims them', () => {
+    expect(validateStoreName('  processed-order-ids ')).toEqual({ ok: true, name: 'processed-order-ids' })
+    expect(validateStoreName('Öffnungszeiten 2')).toEqual({ ok: true, name: 'Öffnungszeiten 2' })
+  })
+
+  it('rejects malformed names', () => {
+    expect(validateStoreName('').ok).toBe(false)
+    expect(validateStoreName(null)).toMatchObject({ ok: false })
+    expect(validateStoreName('a'.repeat(121)).ok).toBe(false)
+    expect(validateStoreName('bad;name').ok).toBe(false)
+    expect(validateStoreName(';leading').ok).toBe(false)
+  })
+
+  it('bounds row keys', () => {
+    expect(validateRowKey('cursor:1').ok).toBe(true)
+    expect(validateRowKey('').ok).toBe(false)
+    expect(validateRowKey('k'.repeat(201)).ok).toBe(false)
+  })
+
+  it('bounds row values by JSON size', () => {
+    expect(validateRowValue({ a: 1 }).ok).toBe(true)
+    expect(validateRowValue(null).ok).toBe(true)
+    const oversized = 'x'.repeat(DATA_STORE_MAX_VALUE_BYTES)
+    expect(validateRowValue({ oversized }).ok).toBe(false)
+  })
+})
+
+// In-memory stand-in covering resolveStore / listStoreRows / upsertStoreRow /
+// deleteStoreRows query shapes (eq, like, order, limit, upsert, delete).
+function makeDb(tables: Record<string, Row[]>) {
+  const db = (table: string) => {
+    const filters: Array<(r: Row) => boolean> = []
+    let likeFilter: { field: string; pattern: string } | null = null
+    let patch: Row | null = null
+    let selected: string[] | null = null
+    let limitN: number | null = null
+    let countMode = false
+    let head = false
+    let deleteMode = false
+    const matched = () => {
+      let hit = (tables[table] ?? []).filter(r => filters.every(f => f(r)))
+      if (likeFilter) {
+        const prefix = likeFilter.pattern.replace(/%$/, '')
+        hit = hit.filter(r => String(r[likeFilter!.field]).startsWith(prefix))
+      }
+      if (limitN !== null) hit = hit.slice(0, limitN)
+      return hit
+    }
+    const run = () => {
+      const hit = matched()
+      if (deleteMode) {
+        // delete().select('id'): remove the matching rows, return what went.
+        for (const r of hit) {
+          const index = tables[table].indexOf(r)
+          if (index >= 0) tables[table].splice(index, 1)
+        }
+        return { data: hit.map(r => ({ id: r.id })), error: null }
+      }
+      if (patch) {
+        if (hit.length > 0) {
+          for (const r of hit) Object.assign(r, patch)
+          return { data: selected ? hit.map(r => Object.fromEntries(selected!.map(c => [c, r[c]]))) : hit, error: null }
+        }
+        const created: Row = { id: `dsr-${Math.random().toString(36).slice(2)}`, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...patch }
+        ;(tables[table] ??= []).push(created)
+        return { data: selected ? Object.fromEntries(selected.map(c => [c, created[c]])) : created, error: null }
+      }
+      if (head && countMode) return { data: null, error: null, count: hit.length }
+      return { data: selected ? hit.map(r => Object.fromEntries(selected!.map(c => [c, r[c]]))) : hit, error: null, ...(countMode ? { count: hit.length } : {}) }
+    }
+    const b: any = {
+      select(_c?: string, o?: { count?: string; head?: boolean }) {
+        if (_c && _c !== '*' && _c !== 'id') selected = _c.split(',').map(c => c.trim())
+        else if (_c === 'id') selected = ['id']
+        if (o?.count) countMode = true
+        if (o?.head) head = true
+        return b
+      },
+      eq(f: string, v: unknown) { filters.push(r => String(r[f]) === String(v)); return b },
+      in(f: string, v: unknown[]) { filters.push(r => v.includes(r[f])); return b },
+      like(f: string, pattern: string) { likeFilter = { field: f, pattern }; return b },
+      order(_f?: string, _o?: unknown) { return b },
+      limit(n?: number) { limitN = typeof n === 'number' ? n : null; return b },
+      update(p: Row) { patch = p; return b },
+      insert(row: Row) { return b.upsert(row) },
+      upsert(row: Row) { patch = row; return b },
+      delete() { deleteMode = true; return b },
+      maybeSingle() { const r = run(); const data = Array.isArray(r.data) ? (r.data[0] ?? null) : r.data; return Promise.resolve({ ...r, data }) },
+      single() { return b.maybeSingle() },
+      then(res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) { return Promise.resolve(run()).then(res, rej) },
+    }
+    return b
+  }
+  db.tables = tables
+  return db
+}
+
+function installDb(tables: Record<string, Row[]>) {
+  const mock = makeDb(tables)
+  ;(supabaseAdmin as any).from = mock
+  return mock
+}
+
+function runNode(nodeData: Record<string, unknown>, orgId = 'o1') {
+  return dataStoreExecutor.execute({
+    node: { id: 'node-1', type: 'data_store', data: nodeData },
+    context: {},
+    orgId,
+    projectId: 'p1',
+    executionId: 'exec-1',
+  })
+}
+
+describe('dataStoreExecutor', () => {
+  it('fails closed without organization context', async () => {
+    const result = await dataStoreExecutor.execute({ node: { id: 'n', type: 'data_store', data: { operation: 'get', storeName: 's', key: 'k' } }, context: {} })
+    expect(result.error?.code).toBe('ORG_CONTEXT_REQUIRED')
+  })
+
+  it('requires a chosen operation', async () => {
+    const result = await runNode({ storeName: 's' })
+    expect(result.error?.code).toBe('OPERATION_REQUIRED')
+  })
+
+  it('fails when the store does not exist in this org', async () => {
+    installDb({ [TABLES.data_stores]: [], [TABLES.data_store_rows]: [] })
+    const result = await runNode({ operation: 'get', storeName: 'ghost', key: 'k' })
+    expect(result.error?.code).toBe('STORE_NOT_FOUND')
+  })
+
+  it('never resolves another org\'s store by name', async () => {
+    installDb({ [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o2', name: 'shared-name' }], [TABLES.data_store_rows]: [] })
+    const result = await runNode({ operation: 'get', storeName: 'shared-name', key: 'k' })
+    expect(result.error?.code).toBe('STORE_NOT_FOUND')
+  })
+
+  it('gets a value by key', async () => {
+    installDb({
+      [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'states' }],
+      [TABLES.data_store_rows]: [{ id: 'dsr-1', store_id: 'ds-1', key: 'cursor', value: { lastId: 41 } }],
+    })
+    const result = await runNode({ operation: 'get', storeName: 'states', key: 'cursor' })
+    expect(result.error).toBeUndefined()
+    expect(result.output.found).toBe(true)
+    expect(result.output.value).toEqual({ lastId: 41 })
+  })
+
+  it('reports a missing key as found:false, not an error', async () => {
+    installDb({ [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'states' }], [TABLES.data_store_rows]: [] })
+    const result = await runNode({ operation: 'get', storeName: 'states', key: 'nope' })
+    expect(result.error).toBeUndefined()
+    expect(result.output.found).toBe(false)
+    expect(result.output.value).toBeNull()
+  })
+
+  it('sets a value by key', async () => {
+    installDb({ [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'states' }], [TABLES.data_store_rows]: [] })
+    const result = await runNode({ operation: 'set', storeName: 'states', key: 'cursor', value: { lastId: 42 } })
+    expect(result.error).toBeUndefined()
+    expect(result.output.value).toEqual({ lastId: 42 })
+  })
+
+  it('lists rows with a prefix and count', async () => {
+    installDb({
+      [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'states' }],
+      [TABLES.data_store_rows]: [
+        { id: 'r1', store_id: 'ds-1', key: 'cursor:a', value: 1 },
+        { id: 'r2', store_id: 'ds-1', key: 'cursor:b', value: 2 },
+        { id: 'r3', store_id: 'ds-1', key: 'other', value: 3 },
+      ],
+    })
+    const result = await runNode({ operation: 'list', storeName: 'states', prefix: 'cursor:', limit: 10 })
+    expect(result.output.count).toBe(2)
+    const records = result.output.records as Array<Row>
+    expect(records.map(r => r.key).sort()).toEqual(['cursor:a', 'cursor:b'])
+  })
+
+  it('deletes a key', async () => {
+    const mock = installDb({
+      [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'states' }],
+      [TABLES.data_store_rows]: [{ id: 'r1', store_id: 'ds-1', key: 'cursor', value: 1 }],
+    })
+    const result = await runNode({ operation: 'delete', storeName: 'states', key: 'cursor' })
+    expect(result.output.deleted).toBeGreaterThan(0)
+    expect(mock.tables[TABLES.data_store_rows]).toHaveLength(0)
+  })
+
+  it('increments a numeric row', async () => {
+    installDb({
+      [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'counters' }],
+      [TABLES.data_store_rows]: [{ id: 'r1', store_id: 'ds-1', key: 'runs', value: 7 }],
+    })
+    const result = await runNode({ operation: 'increment', storeName: 'counters', key: 'runs', amount: 3 })
+    expect(result.output.previous).toBe(7)
+    expect(result.output.value).toBe(10)
+  })
+
+  it('starts incrementing from zero for a missing key', async () => {
+    installDb({ [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'counters' }], [TABLES.data_store_rows]: [] })
+    const result = await runNode({ operation: 'increment', storeName: 'counters', key: 'runs' })
+    expect(result.output.previous).toBe(0)
+    expect(result.output.value).toBe(1)
+  })
+
+  it('refuses to increment a non-numeric row', async () => {
+    installDb({
+      [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'counters' }],
+      [TABLES.data_store_rows]: [{ id: 'r1', store_id: 'ds-1', key: 'label', value: 'not-a-number' }],
+    })
+    const result = await runNode({ operation: 'increment', storeName: 'counters', key: 'label' })
+    expect(result.error?.code).toBe('NOT_A_NUMBER')
+  })
+
+  it('rejects an oversized value write', async () => {
+    installDb({ [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'states' }], [TABLES.data_store_rows]: [] })
+    const result = await runNode({ operation: 'set', storeName: 'states', key: 'blob', value: { blob: 'x'.repeat(DATA_STORE_MAX_VALUE_BYTES) } })
+    expect(result.error?.code).toBe('VALUE_INVALID')
+  })
+
+  it('rejects a keyless write', async () => {
+    installDb({ [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'states' }], [TABLES.data_store_rows]: [] })
+    const result = await runNode({ operation: 'set', storeName: 'states', key: '   ', value: 1 })
+    expect(result.error?.code).toBe('KEY_REQUIRED')
+  })
+})
+
+describe('upsertStoreRow budget', () => {
+  it('fails closed when the store is at the row cap', async () => {
+    const rows = Array.from({ length: DATA_STORE_MAX_ROWS }, (_, i) => ({ id: `r${i}`, store_id: 'ds-1', key: `k${i}`, value: 0 }))
+    installDb({ [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'big' }], [TABLES.data_store_rows]: rows })
+    const { upsertStoreRow } = await import('@/services/data-stores')
+    const result = await upsertStoreRow('ds-1', 'brand-new-key', '0')
+    expect(result.ok).toBe(false)
+    expect(result.error?.code).toBe('STORE_FULL')
+  })
+})

@@ -109,6 +109,7 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   wait: 'Wait',
   merge: 'Merge',
   sub_workflow: 'Sub Workflow',
+  data_store: 'Data Store',
   transform: 'Transform',
   http_request: 'HTTP Request',
   code: 'Code',
@@ -213,11 +214,16 @@ function TimelineItem({
   nodeExec,
   index,
   isLast,
+  onRunFromStep,
+  runFromStepPending,
 }: {
   key?: React.Key
   nodeExec: import('@/lib/types').NodeExecution
   index: number
   isLast: boolean
+  /** Present only on failed/timeout runs: rerun the workflow from this step, keeping its upstream results. */
+  onRunFromStep?: (nodeId: string) => void
+  runFromStepPending?: string | null
 }) {
   const [expanded, setExpanded] = useState(false)
   const dotColor = NODE_STATUS_DOT[nodeExec.status]
@@ -275,6 +281,26 @@ function TimelineItem({
                 </Badge>
               </div>
               <div className="flex items-center gap-2 text-xs text-slate-500">
+                {onRunFromStep && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 font-medium text-teal-700 transition-colors hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={runFromStepPending !== undefined && runFromStepPending !== null}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onRunFromStep(nodeExec.nodeId)
+                    }}
+                    aria-label={`Run the workflow again from step ${nodeExec.nodeId}, keeping the results of the steps before it`}
+                    title="Run from this step — steps before it keep their recorded results"
+                  >
+                    {runFromStepPending === nodeExec.nodeId ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Play className="h-3 w-3" />
+                    )}
+                    Run from here
+                  </button>
+                )}
                 {nodeExec.durationMs !== null && (
                   <span className="font-mono">
                     {formatDuration(nodeExec.durationMs)}
@@ -371,6 +397,7 @@ export default function ExecutionDetailPage() {
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isReplaying, setIsReplaying] = useState(false)
   const [isResuming, setIsResuming] = useState(false)
+  const [stepReplayNodeId, setStepReplayNodeId] = useState<string | null>(null)
   const [replayError, setReplayError] = useState('')
 
   const refreshExecution = async () => {
@@ -538,6 +565,34 @@ export default function ExecutionDetailPage() {
       setReplayError(error instanceof Error ? error.message : 'Unable to resume this execution')
     } finally {
       setIsResuming(false)
+    }
+  }
+
+  /** Run again from a chosen step; its upstream keeps the recorded results. */
+  const handleReplayFromStep = async (nodeId: string) => {
+    const confirmed = window.confirm(
+      `This starts a new run from "${nodeId}". Steps before it keep their recorded results (they are not run again), while this step and everything after it run again using the workflow as saved now. Confirm that repeating the later steps' external actions is safe.`,
+    )
+    if (!confirmed) return
+    setStepReplayNodeId(nodeId)
+    setReplayError('')
+    try {
+      const response = await api.post<{ executionId: string; fromNodeId: string }>(
+        `/api/v1/executions/${encodeURIComponent(execution.id)}/replay-step`,
+        { fromNodeId: nodeId, confirmSideEffects: true },
+      )
+      if (!response.success) {
+        throw new Error(response.error || 'Unable to replay from this step')
+      }
+      const replayedId = response.data?.executionId
+      if (!replayedId) throw new Error('Replay request returned no execution ID')
+      await fetchExecutions()
+      selectExecution(replayedId)
+      await Promise.all([fetchExecutionById(replayedId), fetchNodeExecutions(replayedId)])
+    } catch (error) {
+      setReplayError(error instanceof Error ? error.message : 'Unable to replay from this step')
+    } finally {
+      setStepReplayNodeId(null)
     }
   }
 
@@ -938,6 +993,8 @@ export default function ExecutionDetailPage() {
                   nodeExec={ne}
                   index={i}
                   isLast={i === filteredNodeExecs.length - 1}
+                  onRunFromStep={execution && ['failed', 'timeout'].includes(execution.status) ? handleReplayFromStep : undefined}
+                  runFromStepPending={stepReplayNodeId}
                 />
               ))}
             </div>

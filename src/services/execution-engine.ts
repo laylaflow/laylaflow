@@ -19,6 +19,8 @@ import { mergeWorkflowNodeOutput } from './workflow-context'
 import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, itemContext, readForEachSetting, runForEachStep, withoutForEach } from './for-each'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
+import { computeUpstreamNodeIds, definitionHasNode } from './upstream-closure'
+import { findUnknownOutcomeStep, carriedStepIds, findChangedCarriedSteps } from './execution-resume'
 import { executionGate } from '@/lib/workflow-run-gate'
 import { executionCredentialCache, executionAbortControllers, clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
 import { DEFAULT_TIMEOUT_MS, executeNodeWithSafeRetries } from './execution-node-runner'
@@ -29,6 +31,10 @@ export { executeNode, executeNodeWithSafeRetries } from './execution-node-runner
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isWorkflowDefinition(value: unknown): value is WorkflowDefinition {
+  return isRecord(value) && Array.isArray(value.nodes) && Array.isArray(value.edges)
 }
 
 function canonicalJson(value: unknown): string {
@@ -133,6 +139,8 @@ export async function startExecution(params: {
   replayOf?: string
   /** Continue a failed run: start a new run that carries its successful and skipped steps (needs retryRequestKey). */
   resumeFrom?: string
+  /** With resumeFrom: carry only these nodes' checkpoints (a "run from step" replay). Absent = carry every successful/skipped step. */
+  resumeNodeFilter?: string[]
   retryRequestKey?: string
   scheduleRunKey?: string
   triggerIdempotencyKey?: string
@@ -205,15 +213,24 @@ export async function startExecution(params: {
 
   // A resume copies the failed run's checkpoints in the same transaction as the insert, so a
   // recovery scan can never see the new run without them and start it from scratch.
+  // With resumeNodeFilter the checkpoints are restricted to the caller-computed
+  // upstream set of a chosen step ("run from this step" replay): the chosen step
+  // and everything after it re-execute, everything feeding it keeps its result.
   if (params.resumeFrom) {
     if (!params.retryRequestKey) throw new Error('Resuming an execution requires a retry request key')
-    const { data: resumedId, error: resumeError } = await supabaseAdmin.rpc('resume_execution_from_checkpoints', {
+    const filter = params.resumeNodeFilter
+    if (filter !== undefined && (!Array.isArray(filter) || filter.length < 1 || filter.length > 2000 || filter.some((n) => typeof n !== 'string' || n.length < 1 || n.length > 200))) {
+      throw new Error('Invalid resume node filter')
+    }
+    const rpcName = filter ? 'resume_execution_from_node_checkpoints' : 'resume_execution_from_checkpoints'
+    const { data: resumedId, error: resumeError } = await supabaseAdmin.rpc(rpcName, {
       p_source_id: params.resumeFrom,
       p_new_id: id,
       p_workflow_definition: workflowDefinition,
       p_workflow_version: workflowVersion,
       p_created_by: params.userId,
       p_retry_request_key: params.retryRequestKey,
+      ...(filter ? { p_include_node_ids: filter } : {}),
     })
     if (resumeError) throw new Error(`Failed to resume execution: ${resumeError.message}`)
     // The same key returns the run created first; it was already queued.
@@ -354,6 +371,124 @@ export async function replayExecution(
     workflowVersion: typeof exec.workflow_version === 'number' ? exec.workflow_version : undefined,
     timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
     replayOf: executionId,
+  })
+}
+
+/**
+ * Replay a failed/timeout run from a chosen step as a NEW execution.
+ *
+ * Keeps the recorded result of every step that feeds the chosen step
+ * (nothing upstream re-runs, so no repeated side effects there) and
+ * re-executes the chosen step and everything after it. The workflow as
+ * saved NOW is used, so a fix to the chosen step takes effect — but only
+ * when every carried step is unchanged in that definition; a carried step
+ * that changed would have its stale result reused, which is rejected.
+ *
+ * Idempotent per (source, chosen step): the same combination returns the
+ * run created first.
+ */
+export async function replayExecutionFromStep(
+  executionId: string,
+  userId: string,
+  fromNodeId: string,
+  options: { confirmSideEffects: boolean },
+): Promise<string> {
+  // Replay from a step is a new execution with new side effects from the
+  // chosen step onward. Same explicit-confirmation contract as full replay.
+  if (options?.confirmSideEffects !== true) {
+    throw new Error('Explicit confirmation is required before replaying external side effects')
+  }
+  if (typeof fromNodeId !== 'string' || fromNodeId.length < 1 || fromNodeId.length > 200) {
+    throw new Error('A valid step id is required')
+  }
+
+  const { data: origExec, error: originalExecutionLookupError } = await safeSingle(
+    supabaseAdmin
+      .from(TABLES.executions)
+      .select('id, workflow_id, project_id, trigger_data, workflow_definition, workflow_version, timeout_ms, status')
+      .eq('id', executionId),
+  )
+  if (originalExecutionLookupError) {
+    logger.error({ executionId, error: originalExecutionLookupError }, 'Step replay source lookup failed')
+    throw new Error('Execution replay source is temporarily unavailable')
+  }
+  if (!origExec) throw new Error('Execution not found')
+
+  const exec = origExec as Record<string, unknown>
+  if (exec.status !== 'failed' && exec.status !== 'timeout') {
+    throw new Error('Only failed or timed-out executions can be replayed from a step')
+  }
+
+  const snapshot = exec.workflow_definition as WorkflowDefinition | null
+  if (!snapshot || !Array.isArray(snapshot.nodes) || !Array.isArray(snapshot.edges)) {
+    throw new Error('The run has no valid workflow snapshot and cannot be replayed from a step')
+  }
+  if (!definitionHasNode(snapshot, fromNodeId)) {
+    throw new Error('The chosen step is not part of this run\'s workflow snapshot')
+  }
+
+  // The workflow as saved now drives the new run, so fixes apply. Its
+  // definition must be structurally valid before anything else happens.
+  const { data: workflow, error: workflowLookupError } = await safeSingle(
+    supabaseAdmin
+      .from(TABLES.workflows)
+      .select('definition, version')
+      .eq('id', String(exec.workflow_id))
+      .eq('project_id', String(exec.project_id))
+      .maybeSingle(),
+  )
+  if (workflowLookupError) {
+    logger.error({ executionId, error: workflowLookupError }, 'Step replay workflow lookup failed')
+    throw new Error('Workflow lookup is temporarily unavailable')
+  }
+  if (!workflow || !isWorkflowDefinition(workflow.definition)) {
+    throw new Error('The workflow no longer exists and the run cannot be replayed from a step')
+  }
+  const currentDefinition = workflow.definition as WorkflowDefinition
+
+  // Carry only the chosen step's upstream. The prior run's step rows decide
+  // safety: an unknown-outcome step anywhere in the run blocks the replay
+  // (its side effect may or may not have happened), and a carried step that
+  // changed in the current definition would have a stale result reused.
+  const upstreamIds = computeUpstreamNodeIds(snapshot, fromNodeId)
+  const { data: stepRows, error: stepRowsError } = await supabaseAdmin
+    .from(TABLES.node_executions)
+    .select('node_id, node_type, status, error')
+    .eq('execution_id', executionId)
+  if (stepRowsError) {
+    logger.error({ executionId, error: stepRowsError }, 'Step replay prior-steps lookup failed')
+    throw new Error('Execution replay source is temporarily unavailable')
+  }
+  const steps = (stepRows || []).map((row: Record<string, unknown>) => ({
+    ...row,
+    error: decodeSensitiveField('node_executions', 'error', row.error),
+  }))
+  if (findUnknownOutcomeStep(steps)) {
+    throw new Error('A step in this run may already have acted on an outside service and its outcome is unknown. Check the result with the provider first.')
+  }
+  const checkpointedCarried = carriedStepIds(steps).filter((nodeId) => upstreamIds.includes(nodeId))
+  if (checkpointedCarried.length < 1) {
+    throw new Error('The chosen step has no completed upstream steps to carry; use replay from the start instead')
+  }
+  const changed = findChangedCarriedSteps(snapshot, currentDefinition, checkpointedCarried)
+  if (changed.length) {
+    throw new Error(`These carried steps have since changed in the workflow: ${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ` and ${changed.length - 5} more` : ''}. Run from the start instead.`)
+  }
+
+  const replayTriggerData = decodeSensitiveField('executions', 'trigger_data', exec.trigger_data)
+  return startExecution({
+    workflowId: String(exec.workflow_id),
+    projectId: String(exec.project_id),
+    userId,
+    triggeredBy: 'replay',
+    triggerData: (replayTriggerData && typeof replayTriggerData === 'object' ? replayTriggerData as Record<string, unknown> : {}),
+    workflowDefinition: currentDefinition,
+    workflowVersion: typeof workflow.version === 'number' ? workflow.version : undefined,
+    timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
+    replayOf: executionId,
+    resumeFrom: executionId,
+    resumeNodeFilter: checkpointedCarried,
+    retryRequestKey: `replay-step:${executionId}:${fromNodeId}`,
   })
 }
 

@@ -62,6 +62,7 @@ import { NodeCommentsOverlay } from './node-comments-overlay'
 import { ImportLauncher } from './import-launcher'
 import { DataPinningOverlay } from './data-pinning-overlay'
 import { SimpleWorkflowWizard } from './simple-workflow-wizard'
+import { FailureSettingsDialog } from './failure-settings-dialog'
 import { NODE_CATEGORIES, getNodeTypeConfig } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -84,6 +85,7 @@ import {
   Play,
   Share2,
   History,
+  Settings2,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightOpen,
@@ -333,6 +335,7 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
   const [draftReview, setDraftReview] = useState<DraftReview | null>(null)
   const pendingDraft = useRef<WorkflowDefinition | null>(null)
   const [restoreVersion, setRestoreVersion] = useState<number | null>(null)
+  const [failureSettingsOpen, setFailureSettingsOpen] = useState(false)
 
   const handleExplain = async () => {
     if (!selectedProjectId || !selectedWorkflowId) return
@@ -507,6 +510,17 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
           />
         )}
 
+        <Button
+          variant="outline"
+          size="sm"
+          className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
+          onClick={() => setFailureSettingsOpen(true)}
+          disabled={!selectedWorkflowId}
+          title="Failure handling — what runs when this workflow fails"
+        >
+          <Settings2 className="w-3.5 h-3.5" />
+        </Button>
+
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -531,6 +545,12 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
       </div>
 
       <ExplainDialog result={explainResult} onClose={() => setExplainResult(null)} />
+      <FailureSettingsDialog
+        open={failureSettingsOpen}
+        onClose={() => setFailureSettingsOpen(false)}
+        workflowId={selectedWorkflowId}
+        workflowName={workflowName}
+      />
       <GeneratePromptDialog open={promptOpen} busy={isGenerating} onClose={() => setPromptOpen(false)} onSubmit={description => { void submitGenerate(description) }} />
       <ReplaceDraftDialog
         review={draftReview}

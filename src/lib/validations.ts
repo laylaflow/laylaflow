@@ -96,11 +96,26 @@ export const CreateWorkflowSchema = z.object({
   description: DescriptionSchema,
 })
 
+/**
+ * Per-workflow failure handling, stored under `workflows.settings.onFailure`.
+ *  - errorWorkflowId: a fallback workflow in the same organization that runs
+ *    once per failed/timeout execution of this workflow.
+ *  - notifySlack: false opts this workflow out of the org-level Slack
+ *    failure alert (e.g. when the error workflow already reacts).
+ */
+export const WorkflowFailureSettingsSchema = z.object({
+  onFailure: z.object({
+    errorWorkflowId: z.string().max(200).regex(/^[A-Za-z0-9_-]+$/, 'Invalid workflow reference').nullable().optional(),
+    notifySlack: z.boolean().optional(),
+  }).optional(),
+})
+
 export const UpdateWorkflowSchema = z.object({
   name: NameSchema.optional(),
   description: z.string().max(5000).optional(),
   definition: WorkflowDefinitionSchema.optional(),
   isActive: z.boolean().optional(),
+  settings: WorkflowFailureSettingsSchema.optional(),
 })
 
 export const ExecuteWorkflowSchema = z.object({

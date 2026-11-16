@@ -23,6 +23,8 @@ export const TABLES = {
   mcp_oauth_connections: 'mcp_oauth_connections',
   mcp_oauth_sessions: 'mcp_oauth_sessions',
   review_notification_state: 'review_notification_state',
+  data_stores: 'data_stores',
+  data_store_rows: 'data_store_rows',
   ai_model_policies: 'ai_model_policies',
   agent_memories: 'agent_memories',
   ai_agent_settings: 'ai_agent_settings',

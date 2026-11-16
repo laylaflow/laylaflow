@@ -764,6 +764,57 @@ function DelayFields({ nodeId, data }: { nodeId: string; data: Record<string, un
 
 
 /** Google Sheets read/append step. Row values stay an array so each cell is filled in separately. */
+function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const set = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
+  const update = set
+  const operation = String(data.operation || 'get')
+  const [stores, setStores] = useState<Array<{ id: string; name: string; rowCount: number }>>([])
+  // Loading starts true: the effect below runs immediately after mount.
+  const [storesLoading, setStoresLoading] = useState(true)
+  useEffect(() => {
+    let active = true
+    api.get<{ dataStores?: Array<{ id: string; name: string; rowCount: number }> }>('/api/v1/data-stores?limit=100&sortBy=name&sort=asc')
+      .then(response => { if (active && response.success && response.data) setStores(response.data.dataStores || []) })
+      .catch(() => { if (active) setStores([]) })
+      .finally(() => { if (active) setStoresLoading(false) })
+    return () => { active = false }
+  }, [])
+  return <>
+    <FieldWrapper><Label className="text-xs text-slate-500">Operation</Label>
+      <Select value={operation} onValueChange={value=>update({operation:value})}>
+        <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="get">Get a value by key</SelectItem>
+          <SelectItem value="set">Set a value by key (writes)</SelectItem>
+          <SelectItem value="increment">Increment a number by key (writes)</SelectItem>
+          <SelectItem value="delete">Delete a key (writes)</SelectItem>
+          <SelectItem value="list">List rows (optionally by prefix)</SelectItem>
+        </SelectContent>
+      </Select>
+    </FieldWrapper>
+    <FieldWrapper><Label className="text-xs text-slate-500">Data store</Label>
+      <Select value={String(data.storeName || 'none')} onValueChange={value=>update({storeName:value==='none'?'':value})}>
+        <SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select store"/></SelectTrigger>
+        <SelectContent className="max-h-56">
+          <SelectItem value="none">Select store</SelectItem>
+          {stores.map(store=><SelectItem key={store.id} value={store.name}>{store.name} · {store.rowCount} rows</SelectItem>)}
+        </SelectContent>
+      </Select>
+      {storesLoading&&<p className="text-[10px] text-slate-400">Loading stores…</p>}
+      {!storesLoading&&stores.length===0&&<p className="text-[10px] text-slate-400">No data stores yet. Create one under Data Stores (owner, admin or member).</p>}
+    </FieldWrapper>
+    {operation!=='list' && <FieldWrapper><Label className="text-xs text-slate-500">Key</Label><Input value={String(data.key||'')} onChange={e=>set({key:e.target.value})} className="h-8 text-xs font-mono" placeholder="cursor:{{ trigger.query.user }}" data-testid="data-store-key"/></FieldWrapper>}
+    {operation==='set' && <FieldWrapper><Label className="text-xs text-slate-500">Value (JSON)</Label><Textarea value={typeof data.value==='string'?data.value:JSON.stringify(data.value??null,null,2)} onChange={e=>{try{update({value:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[90px]" placeholder='{"lastId": "{{ trigger.body.id }}"}'/></FieldWrapper>}
+    {operation==='increment' && <FieldWrapper><Label className="text-xs text-slate-500">Amount</Label><Input type="number" value={Number(data.amount??1)} onChange={e=>set({amount:Number(e.target.value)||0})} className="h-8 text-xs"/></FieldWrapper>}
+    {operation==='list' && <>
+      <FieldWrapper><Label className="text-xs text-slate-500">Key prefix (optional)</Label><Input value={String(data.prefix||'')} onChange={e=>set({prefix:e.target.value})} className="h-8 text-xs font-mono" placeholder="cursor:"/></FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Limit</Label><Input type="number" min={1} max={500} value={Number(data.limit||100)} onChange={e=>set({limit:Number(e.target.value)||100})} className="h-8 text-xs"/></FieldWrapper>
+    </>}
+    {['set','increment','delete'].includes(operation) && <p className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">This operation changes stored data. Put a Human Approval step before it when the change matters.</p>}
+  </>
+}
+
 function SpreadsheetFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const operation = data.operation === 'append_row' ? 'append_row' : 'read_rows'
@@ -1110,6 +1161,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
       <FieldWrapper><Label className="text-xs text-slate-500">Input JSON</Label><Textarea value={typeof data.input==='string'?data.input:JSON.stringify(data.input||{},null,2)} onChange={e=>{try{update({input:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/></FieldWrapper>
     </>}
     {data.__nodeType==='spreadsheet' && <SpreadsheetFields key={nodeId} nodeId={nodeId} data={data} />}
+    {data.__nodeType==='data_store' && <DataStoreFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='zendesk_ticket' && <ZendeskFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='freshdesk_ticket' && <FreshdeskFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='helpscout_conversation' && <HelpScoutFields key={nodeId} nodeId={nodeId} data={data} />}

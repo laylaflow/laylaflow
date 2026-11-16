@@ -4,7 +4,7 @@ import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
-  LayoutDashboard, Workflow, Building2, PlayCircle, Puzzle, KeyRound, BookOpen, 
+  LayoutDashboard, Workflow, Building2, PlayCircle, Puzzle, Database, KeyRound, BookOpen, 
   Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -53,6 +53,7 @@ const TOOLS_NAV: NavItem[] = [
   { page: 'integrations', label: 'Integrations', icon: Puzzle },
   { page: 'credentials', label: 'Credentials', icon: KeyRound },
   { page: 'knowledge-base', label: 'Knowledge Base', icon: BookOpen },
+  { page: 'data-stores', label: 'Data Stores', icon: Database },
 ]
 
 const SETTINGS_NAV: NavItem[] = [

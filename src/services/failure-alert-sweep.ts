@@ -27,6 +27,7 @@
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { decryptCredentialAsync } from './credential-vault'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
+import { parseFailureSettings } from './error-workflow-sweep'
 import logger from '@/lib/logger'
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000 // every 5 minutes
@@ -78,14 +79,18 @@ export async function sweepFailedExecutions(): Promise<number> {
     const context = (decodeSensitiveField('executions', 'context', exec.context) ?? {}) as Record<string, unknown>
     if (context.failure_alert_sent === true) continue
 
-    // Look up the workflow name.
+    // Look up the workflow name and failure settings. A workflow can opt out
+    // of the org-level Slack alert per workflow (notifySlack: false) — for
+    // example when an error workflow already reacts to its failures.
     const { data: workflow } = await supabaseAdmin
       .from(TABLES.workflows)
-      .select('name')
+      .select('name, settings')
       .eq('id', exec.workflow_id)
       .maybeSingle()
 
     const workflowName = workflow?.name ?? exec.workflow_id
+    const { notifySlackDisabled } = parseFailureSettings(workflow?.settings)
+    if (notifySlackDisabled) continue
 
     // Look up the org_id via the project.
     const { data: project } = await supabaseAdmin

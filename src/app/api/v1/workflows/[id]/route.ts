@@ -7,6 +7,31 @@ import { validateWorkflowDAG } from '@/services/dag-validator'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
 
+/**
+ * Persist the failure-handling settings after a successful metadata/revision
+ * update. `nextSettings` is the already-validated settings object (null =
+ * nothing to change). The update is scoped by project_id as defense in
+ * depth, matching the DELETE handler's pattern: verifyOrgAccess already
+ * proved the row belongs to the caller's org via its project, so a racing
+ * re-key can only ever update nothing, never another org's row.
+ */
+async function persistWorkflowSettings(
+  workflowId: string,
+  projectId: string,
+  nextSettings: Record<string, unknown> | null,
+): Promise<ReturnType<typeof serverError> | null> {
+  if (!nextSettings) return null
+  const { error } = await supabaseAdmin
+    .from(TABLES.workflows)
+    .update({ settings: nextSettings, updated_at: new Date().toISOString() })
+    .eq('id', workflowId)
+    .eq('project_id', projectId)
+  if (error) {
+    return serverError('Failed to save the failure settings')
+  }
+  return null
+}
+
 const handlers = createHandlers({
   async GET(req, ctx, params) {
     const log = requestLogger(req, ctx)
@@ -50,7 +75,7 @@ const handlers = createHandlers({
 
     let nextIsValid = Boolean(resource.is_valid)
     let nextValidationErrors = (resource.validation_errors as unknown[]) || []
-    if (result.data.name === undefined && result.data.description === undefined && result.data.definition === undefined && result.data.isActive === undefined) {
+    if (result.data.name === undefined && result.data.description === undefined && result.data.definition === undefined && result.data.isActive === undefined && result.data.settings === undefined) {
       return badRequest('No workflow fields to update')
     }
 
@@ -69,6 +94,41 @@ const handlers = createHandlers({
         const planCheck = await checkActiveWorkflowLimit(ctx.orgId)
         if (!planCheck.allowed) return NextResponse.json({ success: false, error: planCheck.reason ?? 'Plan limit reached' }, { status: 402 })
       }
+    }
+
+    // Failure settings: the referenced error workflow must exist inside this
+    // organization and cannot be the workflow itself — a self-reference would
+    // react to its own failure by failing the same way, forever.
+    let nextSettings: Record<string, unknown> | null = null
+    if (result.data.settings !== undefined) {
+      const onFailure = result.data.settings.onFailure
+      const errorWorkflowId = onFailure?.errorWorkflowId
+      if (errorWorkflowId) {
+        if (errorWorkflowId === id) return badRequest('A workflow cannot be its own error workflow')
+        const { data: errorWorkflow, error: errorWorkflowError } = await supabaseAdmin
+          .from(TABLES.workflows)
+          .select('id, project_id')
+          .eq('id', errorWorkflowId)
+          .maybeSingle()
+        if (errorWorkflowError) return serverError('Failed to check the error workflow')
+        if (!errorWorkflow) return badRequest('The configured error workflow does not exist')
+        const { data: errorProject, error: errorProjectError } = await supabaseAdmin
+          .from(TABLES.projects)
+          .select('org_id')
+          .eq('id', String(errorWorkflow.project_id))
+          .maybeSingle()
+        if (errorProjectError || !errorProject?.org_id) return serverError('Failed to check the error workflow')
+        const { data: ownProject, error: ownProjectError } = await supabaseAdmin
+          .from(TABLES.projects)
+          .select('org_id')
+          .eq('id', String(resource.project_id))
+          .maybeSingle()
+        if (ownProjectError || !ownProject?.org_id) return serverError('Failed to check the workflow\'s organization')
+        if (String(errorProject.org_id) !== String(ownProject.org_id)) {
+          return badRequest('The error workflow must belong to the same organization')
+        }
+      }
+      nextSettings = { onFailure: onFailure ?? {} }
     }
 
     if (parsedDefinition?.success) {
@@ -90,6 +150,9 @@ const handlers = createHandlers({
         return serverError('Failed to update workflow')
       }
 
+      const settingsError = await persistWorkflowSettings(id, String(resource.project_id), nextSettings)
+      if (settingsError) return settingsError
+
       log.info({ id }, 'Workflow revision updated atomically')
       return ok(data)
     }
@@ -105,6 +168,9 @@ const handlers = createHandlers({
       log.error({ error, id }, 'Failed to update workflow metadata atomically')
       return serverError('Failed to update workflow')
     }
+
+    const settingsError = await persistWorkflowSettings(id, String(resource.project_id), nextSettings)
+    if (settingsError) return settingsError
 
     log.info({ id }, 'Workflow metadata updated atomically')
     return ok(data)

@@ -523,6 +523,7 @@ const SpreadsheetNode = memo((props: NodeProps) => <BaseCustomNode {...props} ty
 const ZendeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="zendesk_ticket" />)
 const FreshdeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="freshdesk_ticket" />)
 const HelpScoutConversationNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="helpscout_conversation" />)
+const DataStoreNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="data_store" />)
 const CalendarEventNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="calendar_event" />)
 const GithubNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="github" />)
 const McpToolNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mcp_tool" />)
@@ -572,4 +573,5 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   zendesk_ticket: ZendeskTicketNode,
   freshdesk_ticket: FreshdeskTicketNode,
   helpscout_conversation: HelpScoutConversationNode,
+  data_store: DataStoreNode,
 }
