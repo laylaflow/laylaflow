@@ -20,7 +20,12 @@ import { runWithSafeRetries } from './safe-node-retry'
 import { mergeWorkflowNodeOutput } from './workflow-context'
 import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, itemContext, readForEachSetting, runForEachStep, withoutForEach } from './for-each'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
+import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import { executionGate } from '@/lib/workflow-run-gate'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
 
 // Credential cache per execution to avoid re-decrypting the same credential
 const executionCredentialCache = new Map<string, Map<string, Record<string, unknown>>>()
@@ -237,8 +242,14 @@ export async function startExecution(params: {
     ...(params.retryRequestKey ? { retry_request_key: params.retryRequestKey } : {}),
     ...(params.scheduleRunKey ? { schedule_run_key: params.scheduleRunKey } : {}),
     ...(triggerIdempotencyKey ? { trigger_idempotency_key: triggerIdempotencyKey, trigger_request_hash: triggerRequestHash } : {}),
+    // Sub-workflow linkage lives in dedicated plaintext columns so child-tree
+    // enumeration/dedup can query it with .eq() even after trigger_data is
+    // sealed at rest (migration 0101). The envelope still carries the same
+    // values for app-level readers.
+    ...(isRecord(safeTriggerData) && safeTriggerData.parentExecutionId != null ? { parent_execution_id: String(safeTriggerData.parentExecutionId) } : {}),
+    ...(isRecord(safeTriggerData) && safeTriggerData.parentNodeId != null ? { parent_node_id: String(safeTriggerData.parentNodeId) } : {}),
     triggered_by: params.triggeredBy,
-    trigger_data: safeTriggerData,
+    trigger_data: encodeSensitiveField('executions', 'trigger_data', safeTriggerData),
     status: 'pending',
     created_by: params.userId,
   })
@@ -342,12 +353,13 @@ export async function replayExecution(
   if (!origExec) throw new Error('Execution not found')
 
   const exec = origExec as Record<string, unknown>
+  const replayTriggerData = decodeSensitiveField('executions', 'trigger_data', exec.trigger_data)
   return startExecution({
     workflowId: exec.workflow_id as string,
     projectId: exec.project_id as string,
     userId,
     triggeredBy: 'replay',
-    triggerData: (exec.trigger_data as Record<string, unknown>) || {},
+    triggerData: (replayTriggerData && typeof replayTriggerData === 'object' ? replayTriggerData as Record<string, unknown> : {}),
     workflowDefinition: (exec.workflow_definition as WorkflowDefinition | null) || undefined,
     workflowVersion: typeof exec.workflow_version === 'number' ? exec.workflow_version : undefined,
     timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
@@ -398,11 +410,15 @@ export async function cancelExecution(executionId: string): Promise<void> {
     requestExecutionAbort(currentId)
     clearExecutionCredentialCache(currentId)
 
+    // Children are enumerated via the plaintext parent_execution_id column
+    // (migration 0101). The former JSONB containment filter —
+    // .contains('trigger_data', { parentExecutionId: currentId }) — cannot
+    // match once trigger_data is sealed at rest.
     const { data: children, error: childLookupError } = await supabaseAdmin
       .from(TABLES.executions)
       .select('id')
       .eq('project_id', projectId)
-      .contains('trigger_data', { parentExecutionId: currentId })
+      .eq('parent_execution_id', currentId)
       .in('status', ['pending', 'running', 'interrupted', 'waiting', 'cancelled'])
     if (childLookupError) {
       logger.error({ executionId: currentId, error: childLookupError }, 'Cancelled parent but could not enumerate nested child executions')
@@ -578,11 +594,15 @@ async function executeSubWorkflow(
     // A parent worker can die while waiting for its durable child. On safe
     // parent recovery, reattach to that child instead of creating a second
     // child execution and repeating the nested workflow's external actions.
+    // The lookup uses the plaintext parent columns (migration 0101): the former
+    // .contains('trigger_data', { parentExecutionId, parentNodeId: node.id })
+    // containment filter cannot match once trigger_data is sealed at rest.
     const { data: existingChild, error: existingChildError } = await supabaseAdmin
       .from(TABLES.executions)
       .select('id')
       .eq('project_id', parentProjectId)
-      .contains('trigger_data', { parentExecutionId, parentNodeId: node.id })
+      .eq('parent_execution_id', parentExecutionId)
+      .eq('parent_node_id', node.id)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle()
@@ -631,13 +651,16 @@ async function executeSubWorkflow(
       continue
     }
     const status = String(child?.status || '')
+    // The child row's context/error are sealed at rest; decode before use.
+    const childContextValue = child ? decodeSensitiveField('executions', 'context', child.context) : undefined
+    const childErrorValue = child ? decodeSensitiveField('executions', 'error', child.error) : undefined
     if (status === 'completed') {
-      const childContext = child?.context && typeof child.context === 'object' ? child.context as Record<string, unknown> : {}
+      const childContext = childContextValue && typeof childContextValue === 'object' ? childContextValue as Record<string, unknown> : {}
       return { output: { childExecutionId: childId, status, context: childContext }, durationMs: Date.now() - start }
     }
     if (['failed','timeout','cancelled'].includes(status)) {
-      const childErrorData = child?.error && typeof child.error === 'object' ? child.error as Record<string, unknown> : {}
-      const childContext = child?.context && typeof child.context === 'object' ? child.context as Record<string, unknown> : {}
+      const childErrorData = childErrorValue && typeof childErrorValue === 'object' ? childErrorValue as Record<string, unknown> : {}
+      const childContext = childContextValue && typeof childContextValue === 'object' ? childContextValue as Record<string, unknown> : {}
       const failureMessage = typeof childErrorData.message === 'string'
         ? childErrorData.message.slice(0, 2000)
         : `Sub Workflow ${status}`
@@ -691,14 +714,24 @@ export async function runWorkflowExecution(
   // they plug into, so the model policy, budget and credential rules below apply to them unchanged.
   const definition = foldAttachments(storedDefinition)
 
+  // Field-aware write boundary: seal executions.context/error at rest for every
+  // caller. Null/undefined keep their semantics (encode passes them through);
+  // the caller's object is never mutated.
   const updateExecution = (changes: Record<string, unknown>) => {
-    let query = supabaseAdmin.from(TABLES.executions).update(changes).eq('id', executionId)
+    const encoded: Record<string, unknown> = { ...changes }
+    if ('context' in encoded && encoded.context != null) encoded.context = encodeSensitiveField('executions', 'context', encoded.context)
+    if ('error' in encoded && encoded.error != null) encoded.error = encodeSensitiveField('executions', 'error', encoded.error)
+    let query = supabaseAdmin.from(TABLES.executions).update(encoded).eq('id', executionId)
     if (workerLeaseId) query = query.eq('worker_lease_id', workerLeaseId)
     return query
   }
 
   const updateNodeExecution = (nodeExecutionId: string, changes: Record<string, unknown>) => {
-    let query = supabaseAdmin.from(TABLES.node_executions).update(changes).eq('id', nodeExecutionId)
+    const encoded: Record<string, unknown> = { ...changes }
+    if ('input' in encoded && encoded.input != null) encoded.input = encodeSensitiveField('node_executions', 'input', encoded.input)
+    if ('output' in encoded && encoded.output != null) encoded.output = encodeSensitiveField('node_executions', 'output', encoded.output)
+    if ('error' in encoded && encoded.error != null) encoded.error = encodeSensitiveField('node_executions', 'error', encoded.error)
+    let query = supabaseAdmin.from(TABLES.node_executions).update(encoded).eq('id', nodeExecutionId)
     if (workerLeaseId) query = query.eq('worker_lease_id', workerLeaseId)
     return query
   }
@@ -778,9 +811,13 @@ export async function runWorkflowExecution(
   if (typeof inheritedSubworkflowDepth !== 'number' || !Number.isSafeInteger(inheritedSubworkflowDepth) || inheritedSubworkflowDepth < 0 || inheritedSubworkflowDepth > 3) {
     throw new Error('Invalid persisted sub-workflow nesting depth')
   }
+  // The persisted context is sealed at rest; decode before the object check so
+  // an envelope string is not mistaken for an absent context (which is what the
+  // previous direct `persistedExecution?.context` access would see).
+  const persistedContextValue = persistedExecution ? decodeSensitiveField('executions', 'context', persistedExecution.context) : undefined
   let context: Record<string, unknown> =
-    persistedExecution?.context && typeof persistedExecution.context === 'object'
-      ? persistedExecution.context as Record<string, unknown>
+    persistedContextValue && typeof persistedContextValue === 'object'
+      ? persistedContextValue as Record<string, unknown>
       : { triggerData, __flowpilot_subflow_depth: inheritedSubworkflowDepth }
   const persistedDepth = context.__flowpilot_subflow_depth
   if (persistedDepth === undefined) {
@@ -800,9 +837,10 @@ export async function runWorkflowExecution(
   const persistedByNode = new Map<string, { status: string; output: Record<string, unknown> }>()
   for (const row of persistedNodes || []) {
     if (typeof row.node_id !== 'string') continue
+    const replayedOutput = decodeSensitiveField('node_executions', 'output', row.output)
     persistedByNode.set(row.node_id, {
       status: String(row.status),
-      output: (row.output && typeof row.output === 'object') ? row.output as Record<string, unknown> : {},
+      output: (replayedOutput && typeof replayedOutput === 'object') ? replayedOutput as Record<string, unknown> : {},
     })
   }
   for (const [nodeId, state] of persistedByNode) {
@@ -848,7 +886,7 @@ export async function runWorkflowExecution(
 
   let hasError = false
 
-  const propagateResolution = async (nodeId: string, active: boolean, skipReason?: Record<string, unknown>): Promise<void> => {
+  const propagateResolution = async (nodeId: string, active: boolean, rawSkipReason?: Record<string, unknown>): Promise<void> => {
     if (completedOrSkipped.has(nodeId)) return
     if (active) activePredecessors.set(nodeId, (activePredecessors.get(nodeId) || 0) + 1)
     const remaining = (remainingPredecessors.get(nodeId) || 0) - 1
@@ -860,6 +898,9 @@ export async function runWorkflowExecution(
     }
     const skippedExecId = `ne-${crypto.randomUUID()}`
     const skippedNodeType = nodes.find(n => n.id === nodeId)?.type || 'unknown'
+    // p_skip_reason persists into node_executions.error, so it is sealed at rest
+    // like every other sensitive column (plaintext passes through without a key).
+    const skipReason = encodeSensitiveField('node_executions', 'error', rawSkipReason || { code: 'UPSTREAM_NODE_SKIPPED', message: 'An upstream branch was not selected.' })
     if (workerLeaseId) {
       // A skip is a durable checkpoint too. Fence it in the database so a
       // worker that lost its lease cannot write a stale skip and complete the DAG.
@@ -869,7 +910,7 @@ export async function runWorkflowExecution(
         p_node_id: nodeId,
         p_node_type: skippedNodeType,
         p_worker_id: workerLeaseId,
-        p_skip_reason: skipReason || { code: 'UPSTREAM_NODE_SKIPPED', message: 'An upstream branch was not selected.' },
+        p_skip_reason: skipReason,
       })
       if (skippedCheckpointError) throw skippedCheckpointError
       if (skippedCheckpoint !== true) throw new Error('Execution lease lost while persisting skipped-node checkpoint')
@@ -877,8 +918,10 @@ export async function runWorkflowExecution(
       const { error: skippedInsertError } = await supabaseAdmin.from(TABLES.node_executions).insert({
         id: skippedExecId, execution_id: executionId, node_id: nodeId,
         node_type: skippedNodeType,
-        status: 'skipped', input: {}, output: {},
-        error: skipReason || { code: 'UPSTREAM_NODE_SKIPPED', message: 'An upstream branch was not selected.' },
+        status: 'skipped',
+        input: encodeSensitiveField('node_executions', 'input', {}),
+        output: encodeSensitiveField('node_executions', 'output', {}),
+        error: skipReason,
         started_at: new Date().toISOString(), finished_at: new Date().toISOString(), duration_ms: 0,
         retry_count: 0, max_retries: 0,
       })
@@ -949,7 +992,7 @@ export async function runWorkflowExecution(
         p_execution_id: executionId,
         p_node_execution_id: nodeExecId,
         p_node_id: nodeId,
-        p_node_input: resolvedNode.data,
+        p_node_input: encodeSensitiveField('node_executions', 'input', resolvedNode.data),
         p_approval_id: approvalId,
         p_org_id: executionOrgId,
         p_requested_by: executionCreatedById,
@@ -978,7 +1021,7 @@ export async function runWorkflowExecution(
         p_node_execution_id: nodeExecId,
         p_node_id: nodeId,
         p_node_type: node.type,
-        p_node_input: resolvedNode.data,
+        p_node_input: encodeSensitiveField('node_executions', 'input', resolvedNode.data),
         p_worker_id: workerLeaseId,
       })
       if (nodeStartError) throw nodeStartError
@@ -994,8 +1037,8 @@ export async function runWorkflowExecution(
         node_id: nodeId,
         node_type: node.type,
         status: 'running',
-        input: resolvedNode.data,
-        output: {},
+        input: encodeSensitiveField('node_executions', 'input', resolvedNode.data),
+        output: encodeSensitiveField('node_executions', 'output', {}),
         started_at: new Date().toISOString(),
         retry_count: 0,
         max_retries: 3,
@@ -1170,9 +1213,9 @@ export async function runWorkflowExecution(
       hasError = true
       const { data: failureCheckpoint, error: failureCheckpointError } = await supabaseAdmin.rpc('fail_node_and_execution', {
         p_execution_id: executionId, p_node_execution_id: nodeExecId, p_worker_id: workerLeaseId || null,
-        p_node_error: { ...result.error, message: sanitizeErrorMessage(result.error.message) },
-        p_output: {}, p_duration_ms: result.durationMs,
-        p_execution_error: { message: sanitizeErrorMessage(result.error.message), code: result.error.code || 'NODE_EXECUTION_FAILED', retryable: result.error.retryable ?? false },
+        p_node_error: encodeSensitiveField('node_executions', 'error', { ...result.error, message: sanitizeErrorMessage(result.error.message) }),
+        p_output: encodeSensitiveField('node_executions', 'output', {}), p_duration_ms: result.durationMs,
+        p_execution_error: encodeSensitiveField('executions', 'error', { message: sanitizeErrorMessage(result.error.message), code: result.error.code || 'NODE_EXECUTION_FAILED', retryable: result.error.retryable ?? false }),
       })
       if (failureCheckpointError) throw failureCheckpointError
       if (failureCheckpoint !== true && workerLeaseId) throw new Error('Execution lease lost while persisting node failure')
@@ -1221,7 +1264,9 @@ export async function runWorkflowExecution(
 
     const { data: successCheckpoint, error: successCheckpointError } = await supabaseAdmin.rpc('checkpoint_node_success', {
       p_execution_id: executionId, p_node_execution_id: nodeExecId, p_worker_id: workerLeaseId || null,
-      p_output: result.output, p_context: context, p_duration_ms: result.durationMs,
+      p_output: encodeSensitiveField('node_executions', 'output', result.output),
+      p_context: encodeSensitiveField('executions', 'context', context),
+      p_duration_ms: result.durationMs,
     })
     if (successCheckpointError) throw successCheckpointError
     if (successCheckpoint !== true && workerLeaseId) { clearExecutionCredentialCache(executionId); return }

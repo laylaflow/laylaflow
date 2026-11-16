@@ -3,6 +3,7 @@ import { getOrgProjectIds, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { redactSensitive } from '@/lib/redaction'
 import { McpToolError, type McpToolDefinition } from './mcp-protocol'
+import { decodeSensitiveField } from './data-encryption'
 import { runWorkflowTool } from './mcp-run-tool'
 import { cancelExecutionTool, getRunRequestTool, retryExecutionTool } from './mcp-run-control-tools'
 
@@ -88,12 +89,12 @@ export const getExecutionTool: McpToolDefinition = {
         status: resource.status,
         triggered_by: resource.triggered_by,
         current_node_id: resource.current_node_id,
-        error: redactSensitive(resource.error),
+        error: redactSensitive(decodeSensitiveField('executions', 'error', resource.error)),
         created_at: resource.created_at,
         started_at: resource.started_at,
         finished_at: resource.finished_at,
         duration_ms: resource.duration_ms,
-        ...(args.includeContext ? { context: redactSensitive(resource.context) } : {}),
+        ...(args.includeContext ? { context: redactSensitive(decodeSensitiveField('executions', 'context', resource.context)) } : {}),
       },
     }
   },

@@ -4,6 +4,7 @@ import { startExecution } from '@/services/execution-engine'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { redactSensitive } from '@/lib/redaction'
 import { readBoundedRequestJson } from '@/services/http-utils'
+import { decodeSensitiveField } from '@/services/data-encryption'
 
 const operators = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than'])
 function readPath(value: unknown, path: string): unknown {
@@ -72,7 +73,7 @@ const handlers = createHandlers({
       if (execution.status === 'completed') {
         const { data: nodes, error: nodeError } = await supabaseAdmin.from('node_executions').select('node_id,status,output').eq('execution_id', test.execution_id).order('started_at', { ascending: true })
         if (nodeError) throw nodeError
-        const byNode = new Map((nodes || []).map(node => [String(node.node_id), node]))
+        const byNode = new Map((nodes || []).map(node => [String(node.node_id), { ...node, output: decodeSensitiveField('node_executions', 'output', node.output) }]))
         results = (test.assertions as Array<Record<string, unknown>>).map(assertion => {
           const node = byNode.get(String(assertion.nodeId))
           const actual = node && node.status === 'success' ? readPath(node.output, String(assertion.path)) : undefined

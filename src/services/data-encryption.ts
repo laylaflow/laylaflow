@@ -23,6 +23,13 @@
  *   // store `encrypted` in the DB column
  *   // ...
  *   const decrypted = decryptJson(encrypted)
+ *
+ * Column-at-rest wiring: encodeSensitiveField/decodeSensitiveField wire the
+ * SENSITIVE_COLUMNS registry into real data paths (execution engine, node
+ * checkpoints, audit log). They activate on DATA_ENCRYPTION_KEY ONLY
+ * (independent of the credential vault key); unset key = plaintext writes and
+ * plaintext pass-through reads, so enabling the key later migrates gradually
+ * row by row. See the "Column-at-rest field codec" section below.
  */
 
 import crypto from 'node:crypto'
@@ -101,16 +108,114 @@ function openEnvelope(key: Buffer, ivHex: string, authTagHex: string, encryptedH
  * at decrypt time (see DEFAULT_AAD).
  */
 export function encryptJson(data: unknown, context?: string): string {
-  const keyHex = currentKeyHex()
+  return sealEnvelope(currentKeyHex(), data, context ?? DEFAULT_AAD)
+}
+
+/**
+ * Shared envelope builder: AES-256-GCM over the JSON encoding of `data`,
+ * sealed with the key whose hex string is `keyHex` (explicit, so callers can
+ * seal with a key that is NOT the ambient env key — e.g. the column-at-rest
+ * codec below pins DATA_ENCRYPTION_KEY independently of the credential vault).
+ */
+function sealEnvelope(keyHex: string, data: unknown, aad: string): string {
   const key = Buffer.from(keyHex, 'hex')
   const iv = crypto.randomBytes(IV_LENGTH)
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv)
-  cipher.setAAD(Buffer.from(context ?? DEFAULT_AAD, 'utf8'))
+  cipher.setAAD(Buffer.from(aad, 'utf8'))
   const json = JSON.stringify(data)
   let encrypted = cipher.update(json, 'utf8', 'hex')
   encrypted += cipher.final('hex')
   const authTag = cipher.getAuthTag()
   return `${ENVELOPE_VERSION}:${keyIdForKeyHex(keyHex)}:${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted}`
+}
+
+/* ------------------------------------------------------------------ */
+/* Column-at-rest field codec                                          */
+/*                                                                     */
+/* Wires the SENSITIVE_COLUMNS registry to real data paths:            */
+/*   encodeSensitiveField(...) at every write site,                    */
+/*   decodeSensitiveField(...) at every read site.                     */
+/*                                                                     */
+/* Activation policy (explicit degradation, observable via             */
+/* getEncryptionStatus): column encryption uses ONLY DATA_ENCRYPTION_KEY. */
+/* When unset, writes stay plaintext and reads pass plaintext through  */
+/* (the two states are mixed-row safe: readers accept both). When set,  */
+/* all wired columns are sealed. The key is deliberately independent of */
+/* CREDENTIAL_ENCRYPTION_KEY (the credential vault key) so enabling or  */
+/* rotating one does not affect the other.                              */
+/*                                                                     */
+/* AES-GCM AAD binds every ciphertext to `flowpilot:v1:<table>:<column>` */
+/* so a ciphertext cannot be transplanted to another column or table    */
+/* without failing GCM verification. Row-level binding is a future      */
+/* refinement (audit_logs rows get DB-generated ids, unavailable at     */
+/* write time).                                                        */
+/* ------------------------------------------------------------------ */
+
+const FIELD_AAD_PREFIX = 'flowpilot:v1'
+
+/** AAD context that cryptographically binds a ciphertext to its table and column. */
+function fieldAad(table: string, column: string): string {
+  return `${FIELD_AAD_PREFIX}:${table}:${column}`
+}
+
+/**
+ * Whether column-at-rest encryption is ACTIVE for wired columns.
+ * True only when DATA_ENCRYPTION_KEY is a valid 32-byte hex key. Never
+ * consults CREDENTIAL_ENCRYPTION_KEY: the credential vault key must not
+ * silently turn on column encryption.
+ */
+export function isColumnEncryptionEnabled(): boolean {
+  const keyHex = process.env.DATA_ENCRYPTION_KEY
+  return typeof keyHex === 'string' && keyHex.length === 64 && /^[0-9a-fA-F]{64}$/.test(keyHex)
+}
+
+/**
+ * Encode a sensitive column value for persistence (write sites).
+ *
+ * - No key configured: returns the value unchanged (plaintext mode).
+ * - null/undefined: returned unchanged (JSONB null semantics are preserved).
+ * - Otherwise: JSON-seals the value into the versioned envelope with the
+ *   current DATA_ENCRYPTION_KEY and `flowpilot:v1:<table>:<column>` AAD.
+ */
+export function encodeSensitiveField(table: string, column: string, value: unknown): unknown {
+  if (value === null || value === undefined) return value
+  const keyHex = process.env.DATA_ENCRYPTION_KEY
+  if (!keyHex || keyHex.length !== 64 || !/^[0-9a-fA-F]{64}$/.test(keyHex)) return value
+  return sealEnvelope(keyHex, value, fieldAad(table, column))
+}
+
+/**
+ * Decode a sensitive column value after retrieval (read sites).
+ *
+ * - Anything that is not an envelope (plaintext rows written before the key
+ *   was set) passes through unchanged, so encrypted and legacy plaintext rows
+ *   can coexist during migration.
+ * - An envelope MUST decrypt: the key ring is DATA_ENCRYPTION_KEY plus
+ *   CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS (decrypt-only). A missing key or an
+ *   unknown keyId throws (fail closed) rather than returning the ciphertext.
+ * - GCM verification enforces the `flowpilot:v1:<table>:<column>` AAD, so an
+ *   envelope moved to another column/table fails loudly.
+ */
+export function decodeSensitiveField(table: string, column: string, value: unknown): unknown {
+  if (!isEncrypted(value)) return value
+  const envelope = value as string
+  const parts = envelope.split(':')
+  const aad = fieldAad(table, column)
+  if (parts.length === 5 && parts[0] === ENVELOPE_VERSION) {
+    const keyHex = process.env.DATA_ENCRYPTION_KEY
+    if (!keyHex || keyHex.length !== 64 || !/^[0-9a-fA-F]{64}$/.test(keyHex)) {
+      throw new Error(`Cannot decrypt ${table}.${column}: DATA_ENCRYPTION_KEY is not configured but the stored value is encrypted`)
+    }
+    const key = keyForKeyId(parts[1])
+    if (!key) {
+      throw new Error(`Cannot decrypt ${table}.${column}: unknown encryption key id ${parts[1]} — add the previous key to CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS`)
+    }
+    return JSON.parse(openEnvelope(key, parts[2], parts[3], parts[4], aad))
+  }
+  // Legacy `iv:authTag:ciphertext` envelopes were never written by the field
+  // codec (it always seals with the keyId form), so a legacy-shaped string in
+  // a sensitive column is not decryptable with the field AAD — surface it.
+  throw new Error(`Cannot decrypt ${table}.${column}: unexpected legacy envelope in a sensitive column`)
 }
 
 /**
@@ -180,37 +285,61 @@ export interface SensitiveColumn {
   column: string
   /** Why this column is sensitive. */
   reason: string
-  /** Whether the column is currently encrypted (false = plaintext). */
+  /**
+   * Whether the encryption code path is wired into this column's write and
+   * read sites (executions/node_executions/audit_logs: the field codec;
+   * credentials.data: the credential vault). Wiring is a code fact, not a
+   * runtime state.
+   */
+  wired: boolean
+  /**
+   * Whether the column is encrypted by a configured, independent mechanism
+   * regardless of DATA_ENCRYPTION_KEY (only the credential vault qualifies).
+   */
   currentlyEncrypted: boolean
 }
 
 export const SENSITIVE_COLUMNS: SensitiveColumn[] = [
-  { table: 'executions', column: 'trigger_data', reason: 'May contain user-submitted webhook payloads with PII', currentlyEncrypted: false },
-  { table: 'executions', column: 'context', reason: 'Workflow runtime context may contain intermediate data with PII', currentlyEncrypted: false },
-  { table: 'executions', column: 'error', reason: 'Error details may contain stack traces with sensitive data', currentlyEncrypted: false },
-  { table: 'node_executions', column: 'input', reason: 'Node input may contain API responses with user data', currentlyEncrypted: false },
-  { table: 'node_executions', column: 'output', reason: 'Node output may contain API responses with user data', currentlyEncrypted: false },
-  { table: 'node_executions', column: 'error', reason: 'Node error details may contain sensitive data', currentlyEncrypted: false },
-  { table: 'audit_logs', column: 'metadata', reason: 'Audit metadata may contain user identifiers and action details', currentlyEncrypted: false },
-  { table: 'credentials', column: 'data', reason: 'Credential data (OAuth tokens, API keys) — already encrypted via credential-vault', currentlyEncrypted: true },
+  { table: 'executions', column: 'trigger_data', reason: 'May contain user-submitted webhook payloads with PII', wired: true, currentlyEncrypted: false },
+  { table: 'executions', column: 'context', reason: 'Workflow runtime context may contain intermediate data with PII', wired: true, currentlyEncrypted: false },
+  { table: 'executions', column: 'error', reason: 'Error details may contain stack traces with sensitive data', wired: true, currentlyEncrypted: false },
+  { table: 'node_executions', column: 'input', reason: 'Node input may contain API responses with user data', wired: true, currentlyEncrypted: false },
+  { table: 'node_executions', column: 'output', reason: 'Node output may contain API responses with user data', wired: true, currentlyEncrypted: false },
+  { table: 'node_executions', column: 'error', reason: 'Node error details may contain sensitive data', wired: true, currentlyEncrypted: false },
+  { table: 'audit_logs', column: 'metadata', reason: 'Audit metadata may contain user identifiers and action details', wired: true, currentlyEncrypted: false },
+  { table: 'credentials', column: 'data', reason: 'Credential data (OAuth tokens, API keys) — encrypted via credential-vault with CREDENTIAL_ENCRYPTION_KEY', wired: true, currentlyEncrypted: true },
 ]
 
 /**
  * Get the encryption status of all sensitive columns. Used by the
  * /api/v1/encryption/status endpoint.
+ *
+ * Truth model per column:
+ *   wired   — code paths encode/decode this column (static fact)
+ *   active  — writes are sealed right now: wired AND either the column's own
+ *             mechanism is live (credentials.data via the vault key) or
+ *             column encryption is enabled (DATA_ENCRYPTION_KEY configured)
+ *   columnEncryptionEnabled — the top-level DATA_ENCRYPTION_KEY state, so
+ *             operators can tell "wired but dormant" from "active"
  */
 export function getEncryptionStatus(): {
   totalSensitiveColumns: number
   encryptedColumns: number
   plaintextColumns: number
-  columns: SensitiveColumn[]
+  columnEncryptionEnabled: boolean
+  columns: Array<SensitiveColumn & { active: boolean }>
 } {
-  const encrypted = SENSITIVE_COLUMNS.filter(c => c.currentlyEncrypted).length
-  const plaintext = SENSITIVE_COLUMNS.filter(c => !c.currentlyEncrypted).length
+  const columnEncryptionEnabled = isColumnEncryptionEnabled()
+  const withActivity = SENSITIVE_COLUMNS.map(c => ({
+    ...c,
+    active: c.currentlyEncrypted || (c.wired && columnEncryptionEnabled),
+  }))
+  const encrypted = withActivity.filter(c => c.active).length
   return {
     totalSensitiveColumns: SENSITIVE_COLUMNS.length,
     encryptedColumns: encrypted,
-    plaintextColumns: plaintext,
-    columns: SENSITIVE_COLUMNS,
+    plaintextColumns: withActivity.filter(c => !c.active).length,
+    columnEncryptionEnabled,
+    columns: withActivity,
   }
 }

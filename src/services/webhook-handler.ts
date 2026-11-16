@@ -9,6 +9,7 @@ import { validateTriggerData } from './execution-validator'
 import { decryptCredentialAsync, encryptCredential } from './credential-vault'
 import { verifyFlowPilotHmac, verifyFlowPilotTimestampedHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature } from './webhook-signatures'
 import { resolveWebhookEventType } from './webhook-event-type'
+import { encodeSensitiveField } from './data-encryption'
 
 interface WebhookResult {
   success: boolean
@@ -240,7 +241,7 @@ export async function handleIncomingWebhook(
       if (deliveryReserved && idempotencyKey) {
         const { data: attached, error: attachError } = await supabaseAdmin.rpc('attach_webhook_delivery', { p_webhook_id: String(webhook.id), p_idempotency_key: idempotencyKey, p_execution_id: executionId })
         if (attachError || attached !== true) {
-          await supabaseAdmin.from(TABLES.executions).update({ status: 'failed', error: { message: 'Webhook delivery attachment failed', code: 'WEBHOOK_IDEMPOTENCY_ATTACH_FAILED' }, finished_at: new Date().toISOString() }).eq('id', executionId).eq('status', 'pending')
+          await supabaseAdmin.from(TABLES.executions).update({ status: 'failed', error: encodeSensitiveField('executions', 'error', { message: 'Webhook delivery attachment failed', code: 'WEBHOOK_IDEMPOTENCY_ATTACH_FAILED' }), finished_at: new Date().toISOString() }).eq('id', executionId).eq('status', 'pending')
           const { error: releaseError } = await supabaseAdmin.rpc('release_webhook_delivery', { p_webhook_id: String(webhook.id), p_idempotency_key: idempotencyKey, p_execution_id: executionId })
           if (releaseError) logger.error({ releaseError, webhookId: webhook.id }, 'Failed to release unattached webhook reservation')
           throw new Error('Failed to attach webhook delivery')

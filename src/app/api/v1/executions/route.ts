@@ -1,6 +1,7 @@
 import { createHandlers, ok, parsePagination, paginatedResponse, getOrgProjectIds } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { redactSensitive } from '@/lib/redaction'
+import { decodeSensitiveField } from '@/services/data-encryption'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
@@ -23,7 +24,11 @@ const handlers = createHandlers({
     if (status) query = query.eq('status', status)
 
     const { data, count } = await query
-    const safeRows = (data || []).map((row) => ({ ...row, trigger_data: redactSensitive(row.trigger_data), error: redactSensitive(row.error) }))
+    const safeRows = (data || []).map((row) => ({
+      ...row,
+      trigger_data: redactSensitive(decodeSensitiveField('executions', 'trigger_data', row.trigger_data)),
+      error: redactSensitive(decodeSensitiveField('executions', 'error', row.error)),
+    }))
     return ok(paginatedResponse(safeRows, page, pageSize, count ?? 0))
   },
 })

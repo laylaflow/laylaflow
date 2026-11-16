@@ -3,6 +3,7 @@ import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess,
 import { startExecution } from '@/services/execution-engine'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { carriedStepIds, findChangedCarriedSteps, findUnknownOutcomeStep } from '@/services/execution-resume'
+import { decodeSensitiveField } from '@/services/data-encryption'
 import logger from '@/lib/logger'
 import type { WorkflowDefinition } from '@/lib/types'
 
@@ -27,7 +28,11 @@ const handlers = createHandlers({
       .select('node_id, node_type, status, error')
       .eq('execution_id', id)
     if (rowsError) return serverError('Failed to read the failed run')
-    const steps = rows || []
+    // Node error objects are sealed at rest; decode before the outcome checks.
+    const steps = (rows || []).map((row: Record<string, unknown>) => ({
+      ...row,
+      error: decodeSensitiveField('node_executions', 'error', row.error),
+    }))
 
     if (findUnknownOutcomeStep(steps)) {
       return NextResponse.json({
@@ -68,7 +73,7 @@ const handlers = createHandlers({
         projectId: execution.project_id as string,
         userId: ctx.userId,
         triggeredBy: 'retry',
-        triggerData: (execution.trigger_data as Record<string, unknown>) || {},
+        triggerData: (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) as Record<string, unknown>) || {},
         workflowDefinition: workflow.definition,
         workflowVersion: typeof workflow.version === 'number' ? workflow.version : undefined,
         timeoutMs: typeof execution.timeout_ms === 'number' ? execution.timeout_ms : undefined,

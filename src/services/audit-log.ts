@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/db'
 import logger from '@/lib/logger'
 import { writeChainedAuditLog } from '@/services/audit-log-chaining'
+import { encodeSensitiveField } from './data-encryption'
 
 /**
  * Audit logging entry point used by all call sites.
@@ -74,7 +75,7 @@ export async function writeAuditLog(params: {
     action: params.action,
     resource_type: params.resourceType,
     resource_id: params.resourceId || null,
-    metadata: params.metadata || {},
+    metadata: encodeSensitiveField('audit_logs', 'metadata', params.metadata || {}),
     ip_address: params.ipAddress || null,
     user_agent: params.userAgent || null,
   })

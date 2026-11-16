@@ -19,8 +19,12 @@ beforeEach(() => {
 
 // The rotation tests below swap keys and populate the decrypt-only key ring;
 // always clear it afterwards so other tests see a single-key environment.
+// DATA_ENCRYPTION_KEY must be cleared too: bun runs all test files in one
+// process, and a leaked key would silently turn on column-at-rest encryption
+// for every test file executed after this one.
 afterEach(() => {
   delete process.env.CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS
+  delete process.env.DATA_ENCRYPTION_KEY
 })
 
 const keyIdOf = (keyHex: string) => crypto.createHash('sha256').update(keyHex).digest('hex').slice(0, 8)
@@ -224,20 +228,37 @@ describe('SENSITIVE_COLUMNS classification', () => {
     expect(credCol?.currentlyEncrypted).toBe(true)
   })
 
-  it('executions.trigger_data is NOT yet encrypted', () => {
+  it('executions.trigger_data is NOT yet encrypted by its own mechanism, but is wired', () => {
     const triggerCol = SENSITIVE_COLUMNS.find(c => c.table === 'executions' && c.column === 'trigger_data')
     expect(triggerCol).toBeDefined()
     expect(triggerCol?.currentlyEncrypted).toBe(false)
+    // The field codec now covers the write/read sites; activation is gated on
+    // DATA_ENCRYPTION_KEY (see getEncryptionStatus tests).
+    expect(triggerCol?.wired).toBe(true)
   })
 })
 
 describe('getEncryptionStatus', () => {
   it('returns the right summary counts', () => {
-    const status = getEncryptionStatus()
-    expect(status.totalSensitiveColumns).toBe(SENSITIVE_COLUMNS.length)
-    expect(status.encryptedColumns + status.plaintextColumns).toBe(status.totalSensitiveColumns)
-    expect(status.encryptedColumns).toBeGreaterThanOrEqual(1) // credentials.data
-    expect(status.plaintextColumns).toBeGreaterThanOrEqual(6) // executions + node_executions + audit_logs
+    // Dormant state: no DATA_ENCRYPTION_KEY — only the credential-vault column
+    // is active; every codec-wired column reports wired but inactive.
+    delete process.env.DATA_ENCRYPTION_KEY
+    const dormant = getEncryptionStatus()
+    expect(dormant.totalSensitiveColumns).toBe(SENSITIVE_COLUMNS.length)
+    expect(dormant.columnEncryptionEnabled).toBe(false)
+    expect(dormant.encryptedColumns + dormant.plaintextColumns).toBe(dormant.totalSensitiveColumns)
+    expect(dormant.encryptedColumns).toBeGreaterThanOrEqual(1) // credentials.data
+    expect(dormant.plaintextColumns).toBeGreaterThanOrEqual(6) // executions + node_executions + audit_logs
+    expect(dormant.columns.find(c => c.table === 'credentials')?.active).toBe(true)
+    expect(dormant.columns.find(c => c.table === 'executions')?.active).toBe(false)
+
+    // Active state: a valid DATA_ENCRYPTION_KEY activates every wired column.
+    process.env.DATA_ENCRYPTION_KEY = 'a'.repeat(64)
+    const active = getEncryptionStatus()
+    expect(active.columnEncryptionEnabled).toBe(true)
+    expect(active.encryptedColumns).toBe(active.totalSensitiveColumns)
+    expect(active.plaintextColumns).toBe(0)
+    expect(active.columns.every(c => c.active)).toBe(true)
   })
 
   it('includes the full column list', () => {

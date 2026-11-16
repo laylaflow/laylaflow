@@ -26,6 +26,7 @@
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { decryptCredentialAsync } from './credential-vault'
+import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import logger from '@/lib/logger'
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000 // every 5 minutes
@@ -73,8 +74,8 @@ export async function sweepFailedExecutions(): Promise<number> {
 
   let alertCount = 0
   for (const exec of failedExecs) {
-    // Check if we already sent an alert for this execution.
-    const context = (exec.context ?? {}) as Record<string, unknown>
+    // The persisted context/error are sealed at rest; decode before use.
+    const context = (decodeSensitiveField('executions', 'context', exec.context) ?? {}) as Record<string, unknown>
     if (context.failure_alert_sent === true) continue
 
     // Look up the workflow name.
@@ -100,7 +101,8 @@ export async function sweepFailedExecutions(): Promise<number> {
     if (!slackCredential) continue // no Slack configured — skip silently
 
     // Build and send the alert.
-    const errorMessage = (exec.error as Record<string, unknown>)?.message ?? 'Unknown error'
+    const decodedError = decodeSensitiveField('executions', 'error', exec.error)
+    const errorMessage = (decodedError as Record<string, unknown> | null | undefined)?.message ?? 'Unknown error'
     const alertText = formatAlertMessage({
       workflowName,
       executionId: exec.id,
@@ -116,7 +118,7 @@ export async function sweepFailedExecutions(): Promise<number> {
     await supabaseAdmin
       .from(TABLES.executions)
       .update({
-        context: { ...context, failure_alert_sent: true, failure_alert_sent_at: new Date().toISOString() },
+        context: encodeSensitiveField('executions', 'context', { ...context, failure_alert_sent: true, failure_alert_sent_at: new Date().toISOString() }),
       })
       .eq('id', exec.id)
 

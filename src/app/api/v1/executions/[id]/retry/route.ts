@@ -3,6 +3,7 @@ import { startExecution } from '@/services/execution-engine'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { NextResponse } from 'next/server'
 import { findUnsafeWorkflowRetryNode } from '@/services/execution-retry-policy'
+import { decodeSensitiveField } from '@/services/data-encryption'
 
 const handlers = createHandlers({
   async POST(req, ctx, params) {
@@ -18,11 +19,17 @@ const handlers = createHandlers({
     // does not resume from a checkpoint. Fail closed when the old run contains
     // a completed side-effect node or an ambiguous provider outcome, otherwise
     // a retry click could repeat a sent email/payment/HTTP mutation.
-    const { data: priorNodes, error: priorNodesError } = await supabaseAdmin
+    const { data: priorNodesRaw, error: priorNodesError } = await supabaseAdmin
       .from(TABLES.node_executions)
       .select('node_type, status, input, error')
       .eq('execution_id', id)
     if (priorNodesError) throw priorNodesError
+    // Node input/error are sealed at rest; decode before the retry-safety check.
+    const priorNodes = (priorNodesRaw || []).map((node: Record<string, unknown>) => ({
+      ...node,
+      input: decodeSensitiveField('node_executions', 'input', node.input),
+      error: decodeSensitiveField('node_executions', 'error', node.error),
+    }))
     const unsafeCompletedNode = findUnsafeWorkflowRetryNode(priorNodes || [])
     if (unsafeCompletedNode) {
       return NextResponse.json({
@@ -49,7 +56,7 @@ const handlers = createHandlers({
       projectId: execution.project_id as string,
       userId: ctx.userId,
       triggeredBy: 'retry',
-      triggerData: (execution.trigger_data as Record<string, unknown>) || {},
+      triggerData: (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) as Record<string, unknown>) || {},
       workflowDefinition,
       workflowVersion: typeof execution.workflow_version === 'number' ? execution.workflow_version : undefined,
       timeoutMs: typeof execution.timeout_ms === 'number' ? execution.timeout_ms : undefined,

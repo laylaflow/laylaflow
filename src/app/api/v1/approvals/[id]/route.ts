@@ -4,6 +4,7 @@ import { requeue } from '@/services/queue-manager'
 import { validateInput, ResolveApprovalSchema } from '@/lib/validations'
 import logger from '@/lib/logger'
 import { decideReviewerRule, otherReviewerExists } from '@/services/mcp-reviewers'
+import { decodeSensitiveField } from '@/services/data-encryption'
 
 const RUN_STARTER_MESSAGE = 'You started this run, so another owner or admin must approve it. You can still reject it.'
 
@@ -72,14 +73,16 @@ export const { PATCH } = createHandlers({
 
     const executionId = String(execution.id)
     try {
+      // The RPC returns the raw executions row; its trigger_data is sealed at rest.
+      const resumedTriggerData = decodeSensitiveField('executions', 'trigger_data', execution.trigger_data)
       await requeue('executions', executionId, {
         executionId,
         workflowId: String(execution.workflow_id),
         projectId: String(execution.project_id),
         userId: execution.created_by ? String(execution.created_by) : undefined,
         triggeredBy: 'approval_resume',
-        triggerData: (execution.trigger_data && typeof execution.trigger_data === 'object')
-          ? execution.trigger_data as Record<string, unknown>
+        triggerData: (resumedTriggerData && typeof resumedTriggerData === 'object')
+          ? resumedTriggerData as Record<string, unknown>
           : {},
         timeoutMs: 300000,
       })

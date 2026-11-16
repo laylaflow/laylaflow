@@ -18,6 +18,7 @@
 
 import { createHash } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/db'
+import { encodeSensitiveField } from './data-encryption'
 
 /**
  * Write an audit log entry with hash chaining. Finds the previous
@@ -81,7 +82,7 @@ export async function writeChainedAuditLog(params: {
     action: params.action,
     resource_type: params.resourceType,
     resource_id: params.resourceId || null,
-    metadata: params.metadata || {},
+    metadata: encodeSensitiveField('audit_logs', 'metadata', params.metadata || {}),
     ip_address: params.ipAddress || null,
     user_agent: params.userAgent || null,
     entry_hash: entryHash,

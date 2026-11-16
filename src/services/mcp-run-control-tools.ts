@@ -6,6 +6,7 @@ import { writeAuditLog } from '@/services/audit-log'
 import { cancelExecution } from '@/services/execution-engine'
 import { findUnsafeWorkflowRetryNode } from '@/services/execution-retry-policy'
 import { McpToolError, type McpToolContext, type McpToolDefinition } from './mcp-protocol'
+import { decodeSensitiveField } from './data-encryption'
 import { supabaseRunGateStore, type RunGateStore } from './mcp-run-requests'
 import { runWorkflowTool } from './mcp-run-tool'
 
@@ -52,13 +53,19 @@ export const defaultRunControlDeps: RunControlDeps = {
     const key = (data as Record<string, unknown>).trigger_idempotency_key
     if (typeof key !== 'string' || !key.startsWith(`mcp:${tokenId}:`)) return null
     const row = data as Record<string, unknown>
-    const triggerData = row.trigger_data && typeof row.trigger_data === 'object' && !Array.isArray(row.trigger_data) ? row.trigger_data as Record<string, unknown> : {}
+    const decodedTriggerData = decodeSensitiveField('executions', 'trigger_data', row.trigger_data)
+    const triggerData = decodedTriggerData && typeof decodedTriggerData === 'object' && !Array.isArray(decodedTriggerData) ? decodedTriggerData as Record<string, unknown> : {}
     return { id: String(row.id), workflowId: String(row.workflow_id), status: String(row.status), triggerData }
   },
   async hasUnsafeRetryNode(executionId) {
     const { data, error } = await supabaseAdmin.from(TABLES.node_executions).select('node_type, status, input, error').eq('execution_id', executionId)
     if (error) throw new Error('Could not read the previous run')
-    return Boolean(findUnsafeWorkflowRetryNode(data || []))
+    const decoded = (data || []).map((row: Record<string, unknown>) => ({
+      ...row,
+      input: decodeSensitiveField('node_executions', 'input', row.input),
+      error: decodeSensitiveField('node_executions', 'error', row.error),
+    }))
+    return Boolean(findUnsafeWorkflowRetryNode(decoded))
   },
   cancel: cancelExecution,
   async audit(entry) {

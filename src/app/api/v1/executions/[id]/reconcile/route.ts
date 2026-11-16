@@ -1,5 +1,6 @@
 import { createHandlers, ok, notFound, badRequest, serverError, requireOrgRole, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { decodeSensitiveField } from '@/services/data-encryption'
 import logger from '@/lib/logger'
 
 const AMBIGUOUS_CODES = new Set(['PROVIDER_OUTCOME_UNKNOWN', 'EXECUTION_OUTCOME_UNKNOWN', 'WORKER_CRASH_DURING_NODE'])
@@ -19,7 +20,12 @@ const handlers = createHandlers({
       .in('status', ['error', 'timeout'])
     if (nodeError) throw nodeError
 
-    const ambiguous = (nodes || []).filter((node: Record<string, unknown>) => {
+    // Node error objects are sealed at rest; decode before the ambiguity checks.
+    const decodedNodes = (nodes || []).map((node: Record<string, unknown>) => ({
+      ...node,
+      error: decodeSensitiveField('node_executions', 'error', node.error),
+    }))
+    const ambiguous = decodedNodes.filter((node: Record<string, unknown>) => {
       const error = node.error && typeof node.error === 'object' ? node.error as Record<string, unknown> : {}
       return AMBIGUOUS_CODES.has(String(error.code || ''))
     })

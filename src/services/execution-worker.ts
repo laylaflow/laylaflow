@@ -10,6 +10,7 @@ import { startExecution } from './execution-engine'
 import { nextCronOccurrence } from './cron'
 import { executionQueueFor, SUBWORKFLOW_QUEUE_NAMES } from './execution-queue-routing'
 import { reconcilePendingAiBudgetSettlements } from './ai-budget'
+import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 
 const QUEUE_NAME = 'executions'
 const DEFAULT_CONCURRENCY = Math.min(50, Math.max(1, Number.parseInt(process.env.EXECUTION_WORKER_CONCURRENCY || '5', 10) || 5))
@@ -47,7 +48,7 @@ async function markExecutionFailed(executionId: string, message: string, workerI
     .from(TABLES.executions)
     .update({
       status: 'failed',
-      error: { message: safeMessage, code: 'WORKER_ERROR' },
+      error: encodeSensitiveField('executions', 'error', { message: safeMessage, code: 'WORKER_ERROR' }),
       finished_at: new Date().toISOString(),
       // A terminal failure must not retain a live-looking lease. When the
       // caller owns a running lease, this is cleared atomically with failure.
@@ -195,10 +196,13 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
   }, HEARTBEAT_INTERVAL_MS)
 
   try {
+    // The DB-sourced trigger_data is sealed at rest; the queue payload is
+    // plaintext transport data, so only the persisted value is decoded.
+    const persistedTriggerData = decodeSensitiveField('executions', 'trigger_data', execution.trigger_data)
     await runWorkflowExecution(
       executionId,
       parsed.data as import('@/lib/types').WorkflowDefinition,
-      (execution.trigger_data || job.data.triggerData) as Record<string, unknown>,
+      (persistedTriggerData || job.data.triggerData) as Record<string, unknown>,
       typeof job.data.timeoutMs === 'number' ? job.data.timeoutMs : undefined,
       String(execution.project_id),
       WORKER_ID,
@@ -341,7 +345,7 @@ async function recoverPendingExecutions(): Promise<void> {
   for (const execution of data || []) {
     const executionId = String(execution.id)
     const triggeredBy = String(execution.triggered_by || 'manual')
-    const triggerData = (execution.trigger_data || {}) as Record<string, unknown>
+    const triggerData = (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) || {}) as Record<string, unknown>
     const jobData = {
       executionId,
       workflowId: String(execution.workflow_id),
@@ -393,7 +397,7 @@ async function recoverPendingExecutions(): Promise<void> {
       : Date.parse(String(execution.started_at || staleCutoff))
     const recoveryJobId = `recovery-${executionId}-${Math.max(0, staleMarker)}`
     const triggeredBy = String(execution.triggered_by || 'manual')
-    const triggerData = (execution.trigger_data || {}) as Record<string, unknown>
+    const triggerData = (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) || {}) as Record<string, unknown>
     const jobData = {
       executionId,
       workflowId: String(execution.workflow_id),

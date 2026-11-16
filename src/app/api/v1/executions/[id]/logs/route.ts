@@ -2,6 +2,7 @@ import { createHandlers, ok, badRequest, notFound, verifyOrgAccess } from '@/lib
 import { supabaseAdmin, TABLES } from '@/lib/db'
 
 import { redactSensitive } from '@/lib/redaction'
+import { decodeSensitiveField } from '@/services/data-encryption'
 
 const handlers = createHandlers({
   async GET(_req, ctx, params) {
@@ -36,7 +37,16 @@ const handlers = createHandlers({
     const { data, count, error } = await query
     if (error) throw error
     return ok({
-      data: (data || []).map((row) => ({ ...row, input: redactSensitive(row.input), output: redactSensitive(row.output), error: redactSensitive(row.error) })),
+      data: (data || []).map((raw) => {
+        // Sensitive node columns are sealed at rest; decode before redaction.
+        const row = {
+          ...raw,
+          input: decodeSensitiveField('node_executions', 'input', raw.input),
+          output: decodeSensitiveField('node_executions', 'output', raw.output),
+          error: decodeSensitiveField('node_executions', 'error', raw.error),
+        }
+        return { ...row, input: redactSensitive(row.input), output: redactSensitive(row.output), error: redactSensitive(row.error) }
+      }),
       pagination: { limit: rawLimit, offset: rawOffset, total: count ?? 0, hasMore: rawOffset + (data || []).length < (count ?? 0) },
     })
   },
