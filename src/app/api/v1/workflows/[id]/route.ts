@@ -1,3 +1,5 @@
+import { NextResponse } from 'next/server'
+import { checkActiveWorkflowLimit } from '@/lib/plan-limits'
 import { createHandlers, serverError, ok, notFound, badRequest, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, UpdateWorkflowSchema, WorkflowDefinitionSchema } from '@/lib/validations'
@@ -58,6 +60,10 @@ const handlers = createHandlers({
     }
     if (result.data.isActive !== undefined) {
       if (result.data.isActive && !nextIsValid) return badRequest('Cannot activate an invalid workflow')
+      if (result.data.isActive && !resource.is_active) {
+        const planCheck = await checkActiveWorkflowLimit(ctx.orgId)
+        if (!planCheck.allowed) return NextResponse.json({ success: false, error: planCheck.reason ?? 'Plan limit reached' }, { status: 402 })
+      }
     }
 
     if (parsedDefinition?.success) {

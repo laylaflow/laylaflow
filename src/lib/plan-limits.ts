@@ -213,3 +213,31 @@ export async function checkPlanLimit(orgId: string): Promise<PlanLimitCheckResul
     executionsThisMonth,
   }
 }
+
+/** The same run check, for a trigger that only knows the project (a webhook). Null when the project cannot be found. */
+export async function checkPlanLimitForProject(projectId: string): Promise<PlanLimitCheckResult | null> {
+  const { data, error } = await supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', projectId).maybeSingle()
+  const orgId = !error && data ? (data as { org_id?: unknown }).org_id : null
+  return typeof orgId === 'string' && orgId ? checkPlanLimit(orgId) : null
+}
+
+export interface ActiveWorkflowCheck { allowed: boolean; reason?: string; plan: PlanTier; active: number; max: number | null }
+
+/** Can the organization turn on one more workflow under its plan? Call it only when a workflow is being switched on. */
+export async function checkActiveWorkflowLimit(orgId: string): Promise<ActiveWorkflowCheck> {
+  const { plan } = await getEffectivePlan(orgId)
+  const max = PLAN_LIMITS[plan].maxActiveWorkflows
+  if (max === null) return { allowed: true, plan, active: 0, max }
+  const { data: projects, error: projectError } = await supabaseAdmin.from(TABLES.projects).select('id').eq('org_id', orgId)
+  if (projectError || !projects?.length) return { allowed: true, plan, active: 0, max }
+  const { count, error } = await supabaseAdmin
+    .from(TABLES.workflows)
+    .select('id', { count: 'exact', head: true })
+    .in('project_id', projects.map(p => String((p as { id: unknown }).id)))
+    .eq('is_active', true)
+  if (error || count === null) return { allowed: true, plan, active: 0, max }
+  if (count >= max) {
+    return { allowed: false, plan, active: count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} active workflows. Turn one off, or upgrade to turn on more.` }
+  }
+  return { allowed: true, plan, active: count, max }
+}

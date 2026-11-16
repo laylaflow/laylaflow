@@ -1148,3 +1148,13 @@ Decisions taken by the owner on the billing questions, first part (`155-effectiv
 - The plan is worked out in one place (`resolveEffectivePlan` in `src/lib/plan-limits.ts`) and used by the run limit, the usage endpoint and the premium template gate. When a paid period has ended the stored `plan` is written back to Free, so the Upgrade page and the template lock icons match. There is no scheduled job: this happens the first time something asks (a run, the usage page, opening a template), so a lapsed organization can look Pro in the interface until then, but the server never serves it a premium template or Pro limits.
 - Only owners and admins can start a payment. A plain member gets: "Only an owner or admin can change the plan. Ask one of them to upgrade."
 - Parts 2 and 3 (webhook and schedule runs, active workflows, monthly AI tokens) follow in separate slices.
+
+## Billing decisions, part 2: active workflows and trigger runs
+
+(`156-trigger-limits.test.ts`)
+- **Active workflows.** Turning a workflow on (the only place a workflow is switched on is the workflow update route) is refused with HTTP 402 and "Your Free plan allows 3 active workflows. Turn one off, or upgrade to turn on more." when the organization is already at its plan's cap (Free 3, Pro 50, Enterprise none). Turning one off, or saving an already-active workflow, is never blocked. Uses the effective plan from part 1.
+- **Webhook runs.** A webhook delivery over the monthly run cap is answered with 402 before its delivery is reserved, so nothing is left half-done. If the check itself fails, the webhook is accepted: billing trouble never drops a customer's events. Senders that retry on errors will retry; that is expected.
+- **Scheduled runs.** A schedule over the monthly cap skips that occurrence (it is not retried) and moves on to the next one. A failed check runs the schedule.
+- **API tokens.** Runs started through the execute route by an API token were skipped by the cap; they are now checked like signed-in users, so a token cannot be used to go past the cap.
+- Not blocked by the cap: sub-workflow child runs (they do count toward it), retries and resumes of an existing run, and runs started by MCP tools.
+- Part 3 (monthly AI tokens) follows.

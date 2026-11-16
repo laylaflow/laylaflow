@@ -1,3 +1,4 @@
+import { checkPlanLimit } from '@/lib/plan-limits'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { WorkflowDefinitionSchema } from '@/lib/validations'
 import { validateWorkflowDAG } from './dag-validator'
@@ -267,6 +268,23 @@ async function runDueSchedules(): Promise<void> {
           schedule_claim_token: null, updated_at: new Date().toISOString(),
         }).eq('id', scheduleId).eq('org_id', orgId).eq('schedule_claim_token', claimToken)
         if (skippedScheduleUpdateError) throw skippedScheduleUpdateError
+        continue
+      }
+      // Plan run limit: over the monthly cap, this occurrence is skipped (not retried) and the schedule moves on.
+      let overLimit: string | null = null
+      try {
+        const planCheck = await checkPlanLimit(orgId)
+        if (!planCheck.allowed) overLimit = planCheck.reason ?? 'Plan run limit reached'
+      } catch (planError) {
+        logger.error({ planError, scheduleId }, 'Plan limit check failed; running the schedule')
+      }
+      if (overLimit) {
+        logger.warn({ scheduleId, workflowId: schedule.workflow_id }, 'Scheduled run skipped: plan run limit reached')
+        const { error: limitScheduleUpdateError } = await supabaseAdmin.from(TABLES.workflow_schedules).update({
+          next_run_at: next.toISOString(), schedule_claimed_at: null, schedule_claimed_for: null,
+          schedule_claim_token: null, updated_at: new Date().toISOString(),
+        }).eq('id', scheduleId).eq('org_id', orgId).eq('schedule_claim_token', claimToken)
+        if (limitScheduleUpdateError) throw limitScheduleUpdateError
         continue
       }
       const scheduleRunKey = `schedule:${scheduleId}:${new Date(scheduledFor).toISOString()}`

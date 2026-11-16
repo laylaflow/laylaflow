@@ -1,3 +1,4 @@
+import { checkPlanLimitForProject } from '@/lib/plan-limits'
 import crypto from 'crypto'
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -163,6 +164,18 @@ export async function handleIncomingWebhook(
     }
     if (!workflow.is_valid) {
       return { success: false, message: 'Webhook workflow is invalid', statusCode: 409 }
+    }
+
+    // Plan run limit. Checked before the delivery is reserved, so a refused delivery leaves nothing behind.
+    // A failed check never drops a webhook: billing trouble must not lose the customer's events.
+    try {
+      const planCheck = await checkPlanLimitForProject(projectId)
+      if (planCheck && !planCheck.allowed) {
+        logger.warn({ webhookId: webhook.id, plan: planCheck.plan }, 'Webhook run refused: plan run limit reached')
+        return { success: false, message: planCheck.reason ?? 'Plan run limit reached', statusCode: 402 }
+      }
+    } catch (planError) {
+      logger.error({ planError, webhookId: webhook.id }, 'Plan limit check failed; accepting the webhook')
     }
 
     // Deduplicate deliveries when the sender supplies a stable delivery key.

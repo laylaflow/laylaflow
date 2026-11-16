@@ -54,16 +54,11 @@ const handlers = createHandlers({
     })
     if (gateFailure) return NextResponse.json({ success: false, error: gateFailure.message }, { status: gateFailure.status })
 
-    // Plan-limits check (Commit 30). Strictly additive — runs BEFORE
-    // startExecution, so the existing engine code is never modified.
-    // Skip for API tokens that are flagged as system-level (webhook
-    // triggers shouldn't be blocked by billing in the middle of the
-    // night); only manual runs from the UI are checked here.
-    if (!ctx.apiTokenId) {
-      const planCheck = await checkPlanLimit(ctx.orgId)
-      if (!planCheck.allowed) {
-        return NextResponse.json({ success: false, error: planCheck.reason ?? 'Plan limit reached' }, { status: 402 })
-      }
+    // Plan-limits check. Runs for every caller, API tokens included, so a token cannot be used to
+    // go past the monthly cap. Webhook and schedule runs are checked where they start.
+    const planCheck = await checkPlanLimit(ctx.orgId)
+    if (!planCheck.allowed) {
+      return NextResponse.json({ success: false, error: planCheck.reason ?? 'Plan limit reached' }, { status: 402 })
     }
 
     let executionId: string
