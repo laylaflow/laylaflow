@@ -343,8 +343,8 @@ class SafeEvaluator {
     while (true) {
       if (this.matchOp('==='))       { left = left === this.comparison() }
       else if (this.matchOp('!=='))  { left = left !== this.comparison() }
-      else if (this.matchOp('=='))   { left = left == this.comparison() }   // eslint-disable-line eqeqeq
-      else if (this.matchOp('!='))   { left = left != this.comparison() }   // eslint-disable-line eqeqeq
+      else if (this.matchOp('=='))   { left = left == this.comparison() }
+      else if (this.matchOp('!='))   { left = left != this.comparison() }
       else break
     }
     return left
@@ -481,7 +481,10 @@ class SafeEvaluator {
         if (Array.isArray(current) && typeof index === 'number') {
           current = current[index]
         } else if (typeof index === 'string' && current != null && typeof current === 'object') {
-          current = (current as Record<string, unknown>)[index]
+          // Computed string access must obey the same property allowlist as
+          // dot access — otherwise obj['__proto__'] (including unicode-escaped
+          // spellings, which the tokenizer decodes) escapes the sandbox.
+          current = this.getSafeProperty(current, index)
         } else if (typeof current === 'string' && typeof index === 'number') {
           current = current[index] ?? undefined
         } else {

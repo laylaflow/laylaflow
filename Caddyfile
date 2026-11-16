@@ -1,6 +1,30 @@
+# FlowPilot edge proxy.
+#
+# TLS TERMINATION REQUIRED: this listener serves plain HTTP on :81 and must sit
+# behind a TLS-terminating layer (e.g. a Caddy site with a `tls` directive on a
+# domain, or another TLS-terminating reverse proxy). Replace this listener with
+# a domain site block using `tls` once certificates are provisioned. Until TLS
+# terminates at Caddy itself, Strict-Transport-Security stays commented out in
+# the header block below — enabling HSTS over plain HTTP is harmful.
 :81 {
     request_body {
         max_size 2MB
+    }
+
+    header {
+        # Static security headers. Content-Security-Policy is applied by the
+        # app itself (src/proxy.ts) so the policy can react to the runtime
+        # environment; do not duplicate it here.
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Cross-Origin-Opener-Policy same-origin
+        Cross-Origin-Resource-Policy same-origin
+        # Enable once this listener terminates TLS directly (switch :81 to a
+        # domain site block with a `tls` directive). Sending HSTS over plain
+        # http would tell browsers to refuse future connections.
+        # Strict-Transport-Security "max-age=31536000; includeSubDomains"
     }
 
     handle {

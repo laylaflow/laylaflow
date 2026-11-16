@@ -28,3 +28,27 @@ describe('?? uses the right side only for null or undefined', () => {
     expect(() => safeEval(`1 ? 2`, {})).toThrow(SafeEvalError)
   })
 })
+
+describe("computed ['prop'] access obeys the same property allowlist as dot access", () => {
+  test('normal computed reads still work, matching dot access', () => {
+    expect(safeEval(`input['name']`, { name: 'flowpilot' })).toBe('flowpilot')
+    expect(safeEval(`$['name']`, { name: 'flowpilot' })).toBe('flowpilot')
+    expect(safeEval(`input.items[1]`, { items: ['a', 'b'] })).toBe('b')
+    expect(safeEval(`input['items']['length']`, { items: ['a', 'b'] })).toBe(2)
+  })
+
+  test('__proto__ is refused, including unicode-escaped spellings', () => {
+    expect(() => safeEval(`input['__proto__']`, {})).toThrow(SafeEvalError)
+    // The tokenizer decodes \uXXXX escapes, so this spelled-out form must be
+    // rejected too — it used to return Object.prototype.
+    expect(() => safeEval(`input['\\u005f\\u005fproto__']`, {})).toThrow(SafeEvalError)
+    // Fully escaped spelling: decodes to exactly "__proto__".
+    expect(() => safeEval(`input['\\u005f\\u005fproto\\u005f\\u005f']`, {})).toThrow(SafeEvalError)
+  })
+
+  test('constructor and prototype are refused', () => {
+    expect(() => safeEval(`input['constructor']`, {})).toThrow(SafeEvalError)
+    expect(() => safeEval(`input['prototype']`, {})).toThrow(SafeEvalError)
+    expect(() => safeEval(`input['\\u0063onstructor']`, {})).toThrow(SafeEvalError)
+  })
+})
