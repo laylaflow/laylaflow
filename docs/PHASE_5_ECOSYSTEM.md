@@ -42,7 +42,7 @@ FlowPilot already had a strong ecosystem foundation:
 ### 5.2 Marketplace lifecycle — ✅ Complete
 
 New files:
-- `supabase/migrations/0086_connector_marketplace.sql`: adds marketplace
+- `supabase/migrations/0097_connector_marketplace.sql`: adds marketplace
   columns to `custom_connectors` (marketplace_status, publisher_name,
   publisher_email, marketplace_description, marketplace_category,
   marketplace_icon_url, submitted_at, reviewed_at, reviewed_by,
@@ -128,7 +128,7 @@ submitted to the marketplace) and bound to the installer's org
 
 | Migration | Description |
 |---|---|
-| `0086_connector_marketplace.sql` | Marketplace columns on `custom_connectors` + `marketplace_listings` table |
+| `0097_connector_marketplace.sql` | Marketplace columns on `custom_connectors` + `marketplace_listings` table |
 
 ## New API routes added during Phase 5
 

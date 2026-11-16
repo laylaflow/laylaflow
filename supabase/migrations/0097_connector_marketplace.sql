@@ -1,4 +1,4 @@
--- 0086_connector_marketplace.sql
+-- 0097_connector_marketplace.sql
 -- Connector marketplace — extends custom_connectors with marketplace
 -- lifecycle: submission, review, approval, publish, disable, revoke.
 --

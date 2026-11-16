@@ -174,7 +174,7 @@ full completion report.
 Key additions:
 - **Connector marketplace** — submit, review, publish, browse, install
   lifecycle for org-owned custom connectors. 5 new API routes +
-  migration 0086.
+  migration 0097.
 - **TypeScript SDK** — zero-dependency typed client with 8 resource
   namespaces (workflows, executions, credentials, billing, feature
   flags, marketplace, health, profile). Configurable timeout.

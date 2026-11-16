@@ -1125,7 +1125,7 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 
 ## Migration numbers fixed
 
-- Three migrations added in separate commits reused numbers already taken (0083, 0084, 0085), which would break a database deploy and failed the "no two migrations share a number" test. They were renumbered to 0094 (billing_paystack), 0095 (gdpr_erasure_log) and 0096 (audit_log_chaining). The SQL is unchanged. If any database already applied them under the old numbers, record them there under the new numbers instead of running them again.
+- Three migrations added in separate commits reused numbers already taken (0083, 0084, 0085), which would break a database deploy and failed the "no two migrations share a number" test. They were renumbered to 0094 (billing_paystack), 0095 (gdpr_erasure_log) and 0096 (audit_log_chaining), and later `0086_connector_marketplace` (which clashed with `0086_agent_proposal_second_reviewer`) to 0097. The SQL is unchanged. If any database already applied them under the old numbers, record them there under the new numbers instead of running them again. New migrations should take the next free number after a fresh `git pull`.
 
 ## Billing review: two fixes, and open questions
 
