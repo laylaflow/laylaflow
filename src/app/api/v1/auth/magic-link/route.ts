@@ -3,7 +3,8 @@ import { sendMagicLink } from '@/services/sso-service'
 import { validateInput } from '@/lib/validations'
 import { z } from 'zod'
 import { checkRateLimit } from '@/services/rate-limiter'
-import { rateLimited } from '@/lib/api-handler'
+import { rateLimited, serviceUnavailable } from '@/lib/api-handler'
+import { getClientIp } from '@/lib/client-ip'
 import logger from '@/lib/logger'
 
 /**
@@ -29,16 +30,22 @@ const MAGIC_LINK_LIMIT = 5
 const MAGIC_LINK_WINDOW_MS = 60_000
 
 export async function POST(req: NextRequest) {
-  // Rate limit.
+  // Rate limit per caller IP, resolved hop-count-aware from the forwarding
+  // headers. The leftmost X-Forwarded-For entry is client-controlled, so
+  // trusting it let a single attacker rotate fake headers to bypass the
+  // email-bombing budget. Fail closed (same pattern as /api/auth): the limit
+  // exists to stop mail abuse, so an unavailable limiter must not open the
+  // gates.
+  const ip = getClientIp(req.headers)
+  let rate
   try {
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
-    const rate = await checkRateLimit(`magic-link:${ip}`, MAGIC_LINK_LIMIT, MAGIC_LINK_WINDOW_MS)
-    if (!rate.allowed) {
-      return rateLimited(Math.ceil((rate.resetAt - Date.now()) / 1000))
-    }
-  } catch {
-    // Rate limiter unavailable — allow the request but log.
-    logger.warn('Magic-link rate limiter unavailable')
+    rate = await checkRateLimit(`magic-link:${ip}`, MAGIC_LINK_LIMIT, MAGIC_LINK_WINDOW_MS)
+  } catch (err) {
+    logger.error({ err, ip }, 'Magic-link rate limiter unavailable')
+    return serviceUnavailable('Authentication service temporarily unavailable')
+  }
+  if (!rate.allowed) {
+    return rateLimited(Math.ceil((rate.resetAt - Date.now()) / 1000))
   }
 
   let body: unknown

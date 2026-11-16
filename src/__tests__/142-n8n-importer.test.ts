@@ -7,8 +7,7 @@
  */
 
 import { describe, it, expect } from 'bun:test'
-import { importN8nWorkflow, type N8nWorkflow } from '@/lib/n8n-importer'
-import type { WorkflowDefinition } from '@/lib/types'
+import { importN8nWorkflow, MAX_IMPORT_NODES, MAX_IMPORT_NODE_DATA_BYTES, type N8nWorkflow } from '@/lib/n8n-importer'
 
 function n8nWebhook(): N8nWorkflow {
   return {
@@ -193,5 +192,36 @@ describe('importN8nWorkflow', () => {
     for (const edge of result.definition.edges) {
       expect(edge.id).toMatch(/^e-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
     }
+  })
+
+  it('caps match the workflow definition schema limits', () => {
+    // WorkflowDefinitionSchema caps nodes at 500 and total definition JSON at
+    // 2 MiB — the importer must never admit more than the schema accepts.
+    expect(MAX_IMPORT_NODES).toBe(500)
+    expect(MAX_IMPORT_NODE_DATA_BYTES).toBe(2 * 1024 * 1024)
+  })
+
+  it('rejects workflows beyond the 500-node import cap', () => {
+    const n8n: N8nWorkflow = {
+      name: 'Too big',
+      nodes: Array.from({ length: MAX_IMPORT_NODES + 1 }, (_, i) => ({
+        id: `n${i}`, name: `Node ${i}`, type: 'n8n-nodes-base.httpRequest', position: [0, 0] as [number, number],
+        parameters: { url: 'https://example.com' },
+      })),
+      connections: {},
+    }
+    expect(() => importN8nWorkflow(n8n)).toThrow('node import limit')
+  })
+
+  it('rejects node data beyond the 2 MB import cap', () => {
+    const n8n: N8nWorkflow = {
+      name: 'Heavy',
+      nodes: [
+        { id: 'w', name: 'Webhook', type: 'n8n-nodes-base.webhook', position: [0, 0], parameters: {} },
+        { id: 'big', name: 'Big', type: 'n8n-nodes-base.set', position: [200, 0], parameters: { values: { blob: 'x'.repeat(MAX_IMPORT_NODE_DATA_BYTES) } } },
+      ],
+      connections: {},
+    }
+    expect(() => importN8nWorkflow(n8n)).toThrow('import limit')
   })
 })

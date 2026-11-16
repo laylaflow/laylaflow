@@ -15,6 +15,14 @@ import { requestLogger } from '@/lib/logger'
  * in the request body are silently ignored (not stored).
  */
 
+// Allowlist pattern copied from organizations/members/route.ts: only the
+// service's own known-safe messages reach the client; any other error
+// (unexpected DB failure, driver detail) becomes a generic refusal.
+const SAFE_FLAG_ERROR_MESSAGES = new Set([
+  'Could not read org settings',
+  'Could not update feature flags',
+])
+
 const handlers = createHandlers({
   async GET(req, ctx) {
     const log = requestLogger(req, ctx)
@@ -55,8 +63,9 @@ const handlers = createHandlers({
       const flags = await getFeatureFlags(ctx.orgId)
       return ok({ flags })
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not update feature flags'
-      return badRequest(message)
+      log.error({ error, orgId: ctx.orgId }, 'Failed to update feature flags')
+      const message = error instanceof Error ? error.message : ''
+      return badRequest(SAFE_FLAG_ERROR_MESSAGES.has(message) ? message : 'Could not update feature flags')
     }
   },
 })

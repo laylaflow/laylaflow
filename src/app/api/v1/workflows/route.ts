@@ -1,9 +1,10 @@
 import crypto from 'node:crypto'
-import { createHandlers, serverError, ok, created, badRequest, forbidden, parseValidatedPagination, paginatedResponse, getOrgProjectIds, safeSingle, AuthContext, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, serverError, ok, created, badRequest, forbidden, parseValidatedPagination, paginatedResponse, getOrgProjectIds, requireOrgRole } from '@/lib/api-handler'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, CreateWorkflowSchema, WorkflowDefinitionSchema } from '@/lib/validations'
-import logger, { requestLogger } from '@/lib/logger'
+import { readBoundedRequestJson } from '@/services/http-utils'
+import { requestLogger } from '@/lib/logger'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
@@ -53,9 +54,12 @@ const handlers = createHandlers({
 
     let body: Record<string, unknown>
     try {
-      body = await req.json()
+      // Schema validation runs later, but req.json() buffers an unbounded body
+      // first. Enforce a streaming byte limit so oversized payloads cannot
+      // exhaust API memory (see knowledge-base/route.ts for the rationale).
+      body = await readBoundedRequestJson(req, 4 * 1024 * 1024)
     } catch {
-      return badRequest('Invalid JSON body')
+      return badRequest('Invalid or oversized JSON body')
     }
 
     const result = validateInput(CreateWorkflowSchema, body)

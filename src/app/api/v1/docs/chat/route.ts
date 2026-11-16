@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getDocsAsContext, searchDocs } from '@/lib/docs-knowledge-base'
 import { buildServerAiConfig, completeText } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
-import { rateLimited } from '@/lib/api-handler'
+import { rateLimited, serviceUnavailable } from '@/lib/api-handler'
 import { readBoundedRequestJson } from '@/services/http-utils'
+import { getClientIp } from '@/lib/client-ip'
 import logger from '@/lib/logger'
 
 /**
@@ -21,7 +22,8 @@ import logger from '@/lib/logger'
  * Returns:
  *   { answer: "...", sources: ["n8n-import", "getting-started"] }
  *
- * Rate-limited: 10 questions per minute per user.
+ * Rate-limited: 10 questions per minute per caller IP (the route is
+ * deliberately unauthenticated, so there is no user to key the limit on).
  */
 
 const SYSTEM_PROMPT = `You are FlowPilot's AI documentation assistant. You answer questions about FlowPilot's features, API, and troubleshooting based on the documentation below.
@@ -35,16 +37,24 @@ Here is FlowPilot's documentation:
 `
 
 const MAX_QUESTION_CHARS = 500
+const DOCS_CHAT_LIMIT = 10
+const DOCS_CHAT_WINDOW_MS = 60_000
 
 export async function POST(req: NextRequest) {
-  // Rate limit.
+  // Rate limit per caller IP. A single global bucket ('docs-chat') let one
+  // visitor exhaust everyone's questions, so the key now includes the IP
+  // resolved hop-count-aware from the forwarding headers. Fail closed: this
+  // endpoint spends AI budget without an authenticated org to bill, so an
+  // unavailable limiter must not open the gates (same pattern as /api/auth).
+  const ip = getClientIp(req.headers)
   try {
-    const rate = await checkRateLimit('docs-chat', 10, 60_000)
+    const rate = await checkRateLimit(`docs-chat:${ip}`, DOCS_CHAT_LIMIT, DOCS_CHAT_WINDOW_MS)
     if (!rate.allowed) {
       return rateLimited(Math.ceil((rate.resetAt - Date.now()) / 1000))
     }
-  } catch {
-    // Rate limiter unavailable — allow but log.
+  } catch (err) {
+    logger.error({ err, ip }, 'Docs chat rate limiter unavailable')
+    return serviceUnavailable('Docs assistant is temporarily unavailable')
   }
 
   // Parse body.

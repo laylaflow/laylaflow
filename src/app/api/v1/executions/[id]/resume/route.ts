@@ -3,6 +3,7 @@ import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess,
 import { startExecution } from '@/services/execution-engine'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { carriedStepIds, findChangedCarriedSteps, findUnknownOutcomeStep } from '@/services/execution-resume'
+import logger from '@/lib/logger'
 import type { WorkflowDefinition } from '@/lib/types'
 
 function isDefinition(value: unknown): value is WorkflowDefinition {
@@ -77,8 +78,14 @@ const handlers = createHandlers({
       })
       return ok({ executionId: newId, carriedSteps: carriedStepIds(steps).length })
     } catch (error) {
+      // Engine validation errors quote internal definition details; log them
+      // server-side and give the client a fixed message (info-leak allowlist
+      // pattern, see organizations/members/route.ts).
       const message = error instanceof Error ? error.message : ''
-      if (message.startsWith('Workflow validation failed') || message.includes('not valid') || message.startsWith('Invalid')) return badRequest(message)
+      if (message.startsWith('Workflow validation failed') || message.includes('not valid') || message.startsWith('Invalid')) {
+        logger.error({ err: error, executionId: id }, 'Execution resume rejected by workflow validation')
+        return badRequest('Workflow validation failed')
+      }
       return serverError('Failed to resume the execution')
     }
   },

@@ -29,6 +29,13 @@ test('membership role/removal transitions are transactional RPCs', () => {
   expect(service).toContain("rpc('remove_organization_member'")
 })
 
+test('invite email lookup escapes LIKE wildcards so `%`/`_` in an email match literally', () => {
+  const service = read('src/lib/supabase-service.ts')
+  expect(service).toContain(".ilike('email', escapeLike(normalizedEmail))")
+  expect(service).toMatch(/function escapeLike\(value: string\)/)
+  expect(service).toMatch(/replace\(\/\[\\\\%_\]\//)
+})
+
 test('managed AI routes do not accept arbitrary base URLs', () => {
   const agent = read('src/app/api/v1/ai/agent/run/route.ts')
   const rag = read('src/app/api/v1/ai/rag/query/route.ts')

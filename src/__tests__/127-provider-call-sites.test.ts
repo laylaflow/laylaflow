@@ -19,6 +19,7 @@ const filesWith = (pattern: RegExp) => files.filter(file => pattern.test(text.ge
 describe('where requests to a model provider can originate', () => {
   test('only these files name a model provider\'s API host', () => {
     expect(filesWith(/api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com/).filter(file => !file.startsWith('src/lib/'))).toEqual([
+      'src/proxy.ts',                             // CSP connect-src allowlist only — the proxy never sends a provider request
       'src/services/ai-orchestrator.ts',          // chat/messages: completeText, runReActLoop, runRAGPipeline
       'src/services/connectors/openai-extra.ts',  // embeddings through the integration path
       'src/services/integration-manager.ts',      // managed AI operations (and key-check model listing, no tokens)
@@ -33,6 +34,7 @@ describe('where requests to a model provider can originate', () => {
   test('who calls the chat completion entry points', () => {
     expect(callers(/\bcompleteText\b/, [...infrastructure, /^src\/services\/ai-orchestrator\.ts$/])).toEqual([
       'src/app/api/v1/ai/executions/debug/route.ts', 'src/app/api/v1/ai/workflows/explain/route.ts', 'src/app/api/v1/ai/workflows/generate/route.ts',
+      'src/app/api/v1/docs/chat/route.ts',
     ])
     expect(callers(/\brunReActLoop\b/, [...infrastructure, /^src\/services\/ai-orchestrator\.ts$/])).toEqual(['src/services/agent-delegation.ts', 'src/services/agent-service.ts'])
     expect(callers(/\brunRAGPipeline\b/, [...infrastructure, /^src\/services\/ai-orchestrator\.ts$/])).toEqual(['src/app/api/v1/ai/rag/query/route.ts', 'src/services/node-executor-registry.ts'])
@@ -81,5 +83,17 @@ describe('what is deliberately outside the budget', () => {
     const script = readFileSync('scripts/capture-quality-fixture.ts', 'utf8')
     expect(script).toContain('--confirm')
     expect(filesWith(/from ['"][^'"]*capture-quality-fixture/)).toEqual([])
+  })
+  test('the docs chat route is a hard-capped platform docs bot, not an org-billed AI run', () => {
+    // Public docs bot with no org context: per-IP 10/min rate limit, a
+    // 500-character question cap, a 300 maxTokens ceiling and a static doc
+    // fallback when no key is configured — so it deliberately has no budget
+    // reservation and no model-policy gate.
+    const route = readFileSync('src/app/api/v1/docs/chat/route.ts', 'utf8')
+    expect(route).toContain('getClientIp(req.headers)')
+    expect(route).toContain('checkRateLimit(`docs-chat:${ip}`')
+    expect(route).toContain('maxTokens: 300')
+    expect(route).not.toContain('reserveAiRunBudget')
+    expect(route).not.toContain('gateAiModel')
   })
 })

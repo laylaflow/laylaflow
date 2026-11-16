@@ -63,25 +63,35 @@ export async function signInWithOAuthProvider(
 }
 
 /**
- * Verify a magic link token (OTP). Called after the user clicks
- * the link in their email — Supabase sets the session automatically
- * via the URL hash, but this function verifies the session is valid.
+ * Verify a magic link / OAuth session. The route passes the caller's
+ * Bearer access token and we ask the Supabase Auth server to validate it
+ * directly via `auth.getUser(jwt)` (supported by @supabase/supabase-js v2).
+ *
+ * The previous implementation called `supabase.auth.getSession()`, which can
+ * never succeed on the server: the shared client is created with
+ * persistSession:false, so there is no session store to read a session from.
+ *
+ * Failures always return the same generic message — auth-server error text
+ * is not forwarded to the client.
  */
-export async function verifyMagicLinkSession(): Promise<{
+export async function verifyMagicLinkSession(accessToken?: string): Promise<{
   success: boolean
   userId?: string
   email?: string
   error?: string
 }> {
-  const { data, error } = await supabase.auth.getSession()
-  if (error || !data.session) {
-    return { success: false, error: error?.message ?? 'No active session' }
+  const token = accessToken?.trim()
+  if (!token) {
+    return { success: false, error: 'No active session' }
   }
-  const user = data.session.user
+  const { data, error } = await supabase.auth.getUser(token)
+  if (error || !data.user) {
+    return { success: false, error: 'No active session' }
+  }
   return {
     success: true,
-    userId: user.id,
-    email: user.email ?? undefined,
+    userId: data.user.id,
+    email: data.user.email ?? undefined,
   }
 }
 

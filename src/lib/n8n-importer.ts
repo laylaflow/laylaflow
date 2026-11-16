@@ -22,6 +22,14 @@
 
 import type { WorkflowDefinition, WorkflowNode, WorkflowEdge, NodeType } from '@/lib/types'
 
+// Hard caps for untrusted n8n imports. MAX_IMPORT_NODES aligns with the
+// workflow node cap in WorkflowDefinitionSchema (src/lib/validations.ts);
+// the node-data byte cap mirrors that schema's 2 MiB definition limit. The
+// import route also enforces these before calling the importer — they are
+// repeated here so every caller is protected, not just the route.
+export const MAX_IMPORT_NODES = 500
+export const MAX_IMPORT_NODE_DATA_BYTES = 2 * 1024 * 1024
+
 /** n8n workflow JSON shape (simplified). */
 export interface N8nWorkflow {
   name?: string
@@ -183,6 +191,15 @@ export function importN8nWorkflow(n8n: N8nWorkflow): N8nImportResult {
 
   // Map nodes.
   const n8nNodes = n8n.nodes ?? []
+
+  // Reject imports beyond the platform caps before doing any conversion work.
+  if (n8nNodes.length > MAX_IMPORT_NODES) {
+    throw new Error(`n8n workflow exceeds the ${MAX_IMPORT_NODES}-node import limit (${n8nNodes.length} nodes)`)
+  }
+  if (Buffer.byteLength(JSON.stringify(n8nNodes), 'utf8') > MAX_IMPORT_NODE_DATA_BYTES) {
+    throw new Error('n8n workflow node data exceeds the 2 MB import limit')
+  }
+
   const nodes: WorkflowNode[] = []
   // n8n uses node NAME as the connection key; we build a name→id map.
   const nameToFlowId = new Map<string, string>()

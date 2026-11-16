@@ -6,6 +6,7 @@ import { itemContext, readForEachSetting, withoutForEach } from '@/services/for-
 import { checkRateLimit } from '@/services/rate-limiter'
 import { redactSensitive, sanitizeErrorMessage } from '@/lib/redaction'
 import { parseNodeTestRequest, testBlockReason, withoutPinned } from '@/lib/node-test'
+import { readBoundedRequestJson } from '@/services/http-utils'
 
 const TEST_TIMEOUT_MS = 15_000
 
@@ -16,14 +17,18 @@ const TEST_TIMEOUT_MS = 15_000
  */
 const handlers = createHandlers({
   async POST(req, ctx, params) {
-    const limit = await checkRateLimit(`node-test:${ctx.userId}`, 30, 60_000).catch(() => null)
-    if (!limit) return serviceUnavailable('Node test rate limiter unavailable')
-    if (!limit.allowed) return rateLimited(Math.ceil((limit.resetAt - Date.now()) / 1000))
+    try {
+      const limit = await checkRateLimit(`node-test:${ctx.userId}`, 30, 60_000)
+      if (!limit.allowed) return rateLimited(Math.ceil((limit.resetAt - Date.now()) / 1000))
+    } catch {
+      // Fail closed — a node test can reach a paid model provider.
+      return serviceUnavailable('Node test rate limiter unavailable')
+    }
     const workflow = await verifyOrgAccess('workflows', params.id, ctx.orgId)
     if (!workflow) return notFound('Workflow not found')
 
     let body: unknown
-    try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
+    try { body = await readBoundedRequestJson(req, 4 * 1024 * 1024) } catch { return badRequest('Invalid or oversized JSON body') }
     const parsed = parseNodeTestRequest(body)
     if (!parsed.ok) return badRequest(parsed.reason)
     const { node, outputs, triggerData } = parsed.value

@@ -4,7 +4,8 @@ import { createHandlers, serverError, ok, notFound, badRequest, verifyOrgAccess,
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, UpdateWorkflowSchema, WorkflowDefinitionSchema } from '@/lib/validations'
 import { validateWorkflowDAG } from '@/services/dag-validator'
-import logger, { requestLogger } from '@/lib/logger'
+import { readBoundedRequestJson } from '@/services/http-utils'
+import { requestLogger } from '@/lib/logger'
 
 const handlers = createHandlers({
   async GET(req, ctx, params) {
@@ -32,9 +33,13 @@ const handlers = createHandlers({
 
     let body: Record<string, unknown>
     try {
-      body = await req.json()
+      // Workflow definitions can legitimately be large, but req.json()
+      // buffers an unbounded body first. Enforce a streaming byte limit so
+      // oversized payloads cannot exhaust API memory (see
+      // knowledge-base/route.ts for the rationale).
+      body = await readBoundedRequestJson(req, 4 * 1024 * 1024)
     } catch {
-      return badRequest('Invalid JSON body')
+      return badRequest('Invalid or oversized JSON body')
     }
 
     const result = validateInput(UpdateWorkflowSchema, body)
@@ -115,7 +120,16 @@ const handlers = createHandlers({
       return notFound('Workflow not found')
     }
 
-    const { error } = await supabaseAdmin.from(TABLES.workflows).delete().eq('id', id)
+    const { error } = await supabaseAdmin
+      .from(TABLES.workflows)
+      .delete()
+      .eq('id', id)
+      // Defense in depth: verifyOrgAccess already proved the row belongs to
+      // the caller's org via its project, so scope the delete to that same
+      // project_id rather than trusting the id alone (a racing re-key, a
+      // mis-scoped id, or a query-builder mistake then deletes nothing
+      // instead of another org's workflow).
+      .eq('project_id', String(resource.project_id))
     if (error) {
       log.error({ error, id }, 'Failed to delete workflow')
       return serverError('Failed to delete workflow')

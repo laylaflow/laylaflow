@@ -1,4 +1,4 @@
-import { createHandlers, badRequest, ok } from '@/lib/api-handler'
+import { createHandlers, badRequest, ok, requireOrgRole } from '@/lib/api-handler'
 import { installConnector } from '@/services/marketplace-service'
 
 /**
@@ -13,6 +13,11 @@ import { installConnector } from '@/services/marketplace-service'
 
 const handlers = createHandlers({
   async POST(req, ctx) {
+    // Installing a connector writes into the org's custom_connectors table;
+    // only owners and admins may do that (same gate as custom-connectors POST).
+    const denied = requireOrgRole(ctx, ['owner', 'admin'])
+    if (denied) return denied
+
     let body: Record<string, unknown>
     try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
 

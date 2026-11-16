@@ -5,10 +5,8 @@ type HealthCheck = { status: 'ok' | 'degraded' | 'down'; latencyMs?: number; err
 type HealthPayload = {
   status: 'healthy' | 'degraded' | 'unhealthy'
   timestamp: string
-  uptime: number
   totalLatencyMs: number
   checks: Record<string, HealthCheck>
-  version: string
 }
 
 let cached: { payload: HealthPayload; expiresAt: number; httpStatus: number } | null = null
@@ -75,13 +73,16 @@ async function collectHealth(): Promise<{ payload: HealthPayload; httpStatus: nu
   const anyDown = Object.values(checks).some((check) => check.status === 'down')
   const status = anyDown ? 'unhealthy' : allOk ? 'healthy' : 'degraded'
   const httpStatus = anyDown ? 503 : 200
+  // This endpoint is unauthenticated (monitoring scripts and uptime probes
+  // hit it), so the payload deliberately excludes runtime version and process
+  // uptime — both are fingerprinting material for an attacker watching the
+  // deployment. Consumers (scripts/lib/health-monitor.mjs,
+  // scripts/test-runtime-local.mjs) read only `status` and `checks`.
   const payload: HealthPayload = {
     status,
     timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
     totalLatencyMs: Date.now() - startTime,
     checks,
-    version: process.env.npm_package_version || '1.0.0',
   }
 
   return { payload, httpStatus }

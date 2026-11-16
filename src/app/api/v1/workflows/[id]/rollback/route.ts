@@ -1,6 +1,7 @@
 import { createHandlers, serverError, ok, notFound, badRequest, verifyOrgAccess, safeSingle, requireOrgRole } from '@/lib/api-handler'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { readBoundedRequestJson } from '@/services/http-utils'
 
 const handlers = createHandlers({
   async POST(req, ctx, params) {
@@ -11,9 +12,12 @@ const handlers = createHandlers({
 
     let body: Record<string, unknown> = {}
     try {
-      body = await req.json()
+      // A rollback body only carries a version number, but req.json()
+      // buffers an unbounded body first; keep the byte limit consistent
+      // with the other workflow definition routes (see knowledge-base/route.ts).
+      body = await readBoundedRequestJson(req, 4 * 1024 * 1024)
     } catch {
-      return badRequest('Invalid JSON body')
+      return badRequest('Invalid or oversized JSON body')
     }
 
     const targetVersion = Number(body.version)

@@ -8,6 +8,7 @@
  */
 
 import { describe, it, expect } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { SUPPORTED_OAUTH_PROVIDERS } from '@/services/sso-service'
 
 describe('SUPPORTED_OAUTH_PROVIDERS', () => {
@@ -67,5 +68,24 @@ describe('SSO rate limiting', () => {
     expect(rateLimitKey).toContain('magic-link:')
     expect(rateLimitKey).toContain('192.168.1.1')
     expect(rateLimitKey).not.toContain('@')
+  })
+})
+
+describe('Session verification (auth/verify)', () => {
+  it('validates the caller-supplied JWT against the Auth server, not the (nonexistent) server session store', () => {
+    // The server client is created with persistSession:false, so
+    // auth.getSession() on the server can never return a session. The
+    // verification path must pass the Bearer token to auth.getUser(jwt).
+    const service = readFileSync('src/services/sso-service.ts', 'utf8')
+    expect(service).toContain('auth.getUser(token)')
+    expect(service).not.toMatch(/await supabase\.auth\.getSession/)
+  })
+
+  it('the verify route rate-limits per IP and fails closed like the sibling auth routes', () => {
+    const route = readFileSync('src/app/api/v1/auth/verify/route.ts', 'utf8')
+    expect(route).toContain('getClientIp(req.headers)')
+    expect(route).toContain('checkRateLimit(`auth-verify:${getClientIp(req.headers)}`')
+    expect(route).toContain("serviceUnavailable('Authentication service temporarily unavailable')")
+    expect(route).toContain("startsWith('Bearer ')")
   })
 })

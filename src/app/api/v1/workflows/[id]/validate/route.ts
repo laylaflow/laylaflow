@@ -2,6 +2,7 @@ import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess,
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { WorkflowDefinitionSchema } from '@/lib/validations'
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { readBoundedRequestJson } from '@/services/http-utils'
 
 const handlers = createHandlers({
   async POST(req, ctx, params) {
@@ -11,10 +12,11 @@ const handlers = createHandlers({
 
     let body: Record<string, unknown> = {}
     try {
-      body = await req.json()
-    } catch (error) {
-      if (error instanceof SyntaxError) return badRequest('Invalid JSON body')
-      return badRequest('Invalid request body')
+      // Definitions can be large; enforce a streaming byte limit before
+      // buffering (see knowledge-base/route.ts for the rationale).
+      body = await readBoundedRequestJson(req, 4 * 1024 * 1024)
+    } catch {
+      return badRequest('Invalid or oversized JSON body')
     }
 
     const definition = body.definition ?? workflow.definition

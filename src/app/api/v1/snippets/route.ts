@@ -26,9 +26,13 @@ const handlers = createHandlers({
 
   async POST(req, ctx) {
     const denial = requireOrgRole(ctx, ['owner', 'admin', 'member']); if (denial) return denial
-    const limit = await checkRateLimit(`snippet-create:${ctx.userId}`, 20, 60_000).catch(() => null)
-    if (!limit) return serviceUnavailable('Snippet rate limiter unavailable')
-    if (!limit.allowed) return rateLimited(Math.ceil((limit.resetAt - Date.now()) / 1000))
+    try {
+      const limit = await checkRateLimit(`snippet-create:${ctx.userId}`, 20, 60_000)
+      if (!limit.allowed) return rateLimited(Math.ceil((limit.resetAt - Date.now()) / 1000))
+    } catch {
+      // Fail closed — snippet creation validates node data against AI nodes.
+      return serviceUnavailable('Snippet rate limiter unavailable')
+    }
 
     let body: unknown
     try { body = await req.json() } catch { return badRequest('Invalid JSON body') }

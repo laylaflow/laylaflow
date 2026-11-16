@@ -1,6 +1,18 @@
 import { supabase, supabaseAdmin, TABLES } from './db'
 import type { OrgMember } from './types'
 
+/**
+ * Escape LIKE pattern metacharacters for .ilike() lookups. Postgres treats
+ * `%`, `_` and `\` as wildcards/escapes inside an ILIKE pattern, so a raw
+ * user-supplied value (e.g. an email containing `_` or `%`) broadens the
+ * match beyond the intended row. PostgREST's default LIKE escape character
+ * is the backslash, so prefixing each metacharacter with `\` pins the
+ * lookup to an exact case-insensitive match.
+ */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`)
+}
+
 // ─── Auth ────────────────────────────────────────────────
 
 export async function signInWithEmail(email: string, password: string) {
@@ -100,7 +112,7 @@ export async function inviteMember(orgId: string, email: string, role: string, a
   const { data: existingProfile, error: profileLookupError } = await supabaseAdmin
     .from(TABLES.profiles)
     .select('id, org_id')
-    .ilike('email', normalizedEmail)
+    .ilike('email', escapeLike(normalizedEmail))
     .maybeSingle()
   if (profileLookupError) throw profileLookupError
 

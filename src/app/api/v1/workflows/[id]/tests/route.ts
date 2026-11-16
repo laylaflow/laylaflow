@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/db'
 import { startExecution } from '@/services/execution-engine'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { redactSensitive } from '@/lib/redaction'
+import { readBoundedRequestJson } from '@/services/http-utils'
 
 const operators = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than'])
 function readPath(value: unknown, path: string): unknown {
@@ -23,13 +24,17 @@ function evaluate(actual: unknown, operator: string, expected: unknown): boolean
 
 const handlers = createHandlers({
   async POST(req, ctx, params) {
-    const limit = await checkRateLimit(`workflow-test:${ctx.userId}`, 10, 60_000).catch(() => null)
-    if (!limit) return serviceUnavailable('Test runner rate limiter unavailable')
-    if (!limit.allowed) return rateLimited(Math.ceil((limit.resetAt - Date.now()) / 1000))
+    try {
+      const limit = await checkRateLimit(`workflow-test:${ctx.userId}`, 10, 60_000)
+      if (!limit.allowed) return rateLimited(Math.ceil((limit.resetAt - Date.now()) / 1000))
+    } catch {
+      // Fail closed — a test run starts a real execution that spends AI budget.
+      return serviceUnavailable('Test runner rate limiter unavailable')
+    }
     const workflow = await verifyOrgAccess('workflows', params.id, ctx.orgId)
     if (!workflow) return notFound('Workflow not found')
     let body: unknown
-    try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
+    try { body = await readBoundedRequestJson(req, 4 * 1024 * 1024) } catch { return badRequest('Invalid or oversized JSON body') }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('Expected a JSON object')
     const input = (body as Record<string, unknown>).input
     const assertions = (body as Record<string, unknown>).assertions
