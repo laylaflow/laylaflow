@@ -13,7 +13,7 @@ describe('agent UI browser suite', () => {
   test('there is a runner, a package script, and the five specs', () => {
     expect(existsSync('scripts/test-browser-agent-ui.mjs')).toBe(true)
     expect(JSON.parse(read('package.json')).scripts['test:browser:agent-ui']).toBe('node scripts/test-browser-agent-ui.mjs')
-    expect(specs.sort()).toEqual(['approvals.cjs', 'memory.cjs', 'refusal.cjs', 'tool-policy.cjs', 'trail.cjs'])
+    expect(specs.sort()).toEqual(['approvals.cjs', 'canvas-subnodes.cjs', 'memory.cjs', 'refusal.cjs', 'tool-policy.cjs', 'trail.cjs'])
   })
   test('every spec reports through the shared helper, so a crash or timeout is a failure and never a silent pass', () => {
     const lib = read(`${specDir}/lib.cjs`)

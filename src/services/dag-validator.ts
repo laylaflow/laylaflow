@@ -1,6 +1,8 @@
 import { FOR_EACH_ALLOWED_TYPES, readForEachSetting } from './for-each'
 import type { WorkflowDefinition } from '@/lib/types'
 import { getNodeRuntimeSupport, getNodeTypeConfig } from '@/lib/node-config'
+import { foldAttachments, readAttachments } from '@/lib/sub-nodes'
+import { WORKFLOW_AI_PROVIDERS } from './ai-models'
 
 interface DAGValidationResult {
   isValid: boolean
@@ -51,13 +53,22 @@ function validateNoCycles(
 }
 
 export function validateWorkflowDAG(definition: WorkflowDefinition, options: { allowIncompleteConfig?: boolean } = {}): DAGValidationResult {
-  const { nodes, edges } = definition
   const errors: string[] = []
   const warnings: string[] = []
   const addConfigIssue = (message: string) => {
     if (options.allowIncompleteConfig) warnings.push(message)
     else errors.push(message)
   }
+
+  // Sub-nodes (for example a Chat Model plugged into an AI step) are checked here, then folded into their step so
+  // every rule below sees ordinary steps. A mistaken plug-in is an error even while a draft is incomplete.
+  const attachments = readAttachments(definition)
+  errors.push(...attachments.issues)
+  for (const { sub } of attachments.valid) {
+    const provider = sub.data.provider
+    if (provider !== undefined && provider !== null && provider !== '' && !(WORKFLOW_AI_PROVIDERS as readonly string[]).includes(String(provider))) addConfigIssue(`Chat Model '${String(sub.data.label || sub.id)}' uses an unsupported provider '${String(provider)}'.`)
+  }
+  const { nodes, edges } = foldAttachments(definition)
 
   if (nodes.length === 0) {
     errors.push('Workflow must have at least one node')

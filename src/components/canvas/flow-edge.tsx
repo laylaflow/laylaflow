@@ -152,4 +152,13 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   )
 }
 
-export const flowEdgeTypes = { flow: FlowEdge }
+/**
+ * A plug-in connection between a sub-node and the step it belongs to: dashed, with no insert button, because it is
+ * not part of the step flow and nothing can be inserted into it.
+ */
+export function AttachEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected }: EdgeProps) {
+  const [path] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.3 })
+  return <BaseEdge id={id} path={path} interactionWidth={20} style={{ stroke: selected ? '#10b981' : '#a78bfa', strokeWidth: selected ? 2 : 1.5, strokeDasharray: '5 4', strokeLinecap: 'round' }} data-testid="attach-edge" />
+}
+
+export const flowEdgeTypes = { flow: FlowEdge, attach: AttachEdge }

@@ -1,5 +1,6 @@
 import type { NodeTypeConfig, WorkflowDefinition } from './types'
 import { getNodeTypeConfig } from './node-config'
+import { isSubNodeType, validateAttachmentConnection } from './sub-nodes'
 
 export interface CanvasConnectionCandidate {
   source: string | null
@@ -60,6 +61,13 @@ export function validateCanvasConnection(
   const targetNode = definition.nodes.find(node => node.id === target)
   if (!sourceNode || !targetNode) return 'The connection references a node that no longer exists.'
   if (TRIGGER_TYPES.has(targetNode.type)) return 'Trigger nodes cannot have incoming connections.'
+  const attachmentIssue = validateAttachmentConnection(candidate, definition)
+  if (attachmentIssue) return attachmentIssue
+  if (isSubNodeType(sourceNode.type)) {
+    // A plug-in is not part of the step flow, so it can neither repeat an existing connection nor form a cycle.
+    const repeated = definition.edges.some(edge => edge.source === source && edge.target === target && edge.targetHandle === targetHandle)
+    return repeated ? 'That sub-node is already plugged in there.' : null
+  }
 
   if (sourceNode.type === 'condition' && sourceHandle !== 'true' && sourceHandle !== 'false') {
     return 'Choose the true or false output on the condition node.'

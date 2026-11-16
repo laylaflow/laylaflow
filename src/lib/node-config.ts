@@ -151,12 +151,23 @@ export const NODE_CATEGORIES: NodeCategory[] = [
   },
 ]
 
+/**
+ * Sub-nodes plug into a step instead of being dropped into its flow, so they are not in the node library
+ * (NODE_CATEGORIES). They are added with the "+" under a step's port. See src/lib/sub-nodes.ts.
+ */
+const SUB_NODE_TYPE_CONFIGS: NodeTypeConfig[] = [
+  {
+    type: 'chat_model', editor: 'ai', label: 'Chat Model', description: 'The model an AI step uses. Plug it into the Chat Model port under the step.', icon: 'Brain', color: '#8b5cf6',
+    defaultData: { label: 'Chat Model', provider: 'openai', model: 'gpt-4o-mini', credentialId: '', temperature: 0.2, maxTokens: 2048 }, inputs: [], outputs: [],
+  },
+]
+
 export function getNodeTypeConfig(type: string): NodeTypeConfig | undefined {
   for (const category of NODE_CATEGORIES) {
     const found = category.nodeTypes.find(node => node.type === type)
     if (found) return found
   }
-  return undefined
+  return SUB_NODE_TYPE_CONFIGS.find(node => node.type === type)
 }
 
 
@@ -186,6 +197,8 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   custom_connector: 'executor',
   mcp_tool: 'executor',
   ai_agent: 'executor',
+  // A sub-node is never run on its own: it is folded into the step it plugs into (src/lib/sub-nodes.ts).
+  chat_model: 'orchestrated',
   openai_completion: 'executor',
   rag_query: 'executor',
   condition: 'executor',

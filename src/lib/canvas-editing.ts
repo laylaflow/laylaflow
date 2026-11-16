@@ -1,3 +1,4 @@
+import { withAttachedSubNodes } from './sub-nodes'
 import { referencedNodeIds, remapNodeReferences } from '@/lib/node-references'
 import type { WorkflowDefinition, WorkflowNode, WorkflowEdge } from './types'
 
@@ -39,7 +40,7 @@ export function cloneCanvasSelection(
   selectedIds: string[],
   offset = { x: 40, y: 40 },
 ): { nodes: WorkflowNode[]; edges: WorkflowEdge[] } {
-  const selected = new Set(selectedIds)
+  const selected = new Set(withAttachedSubNodes(definition, selectedIds))
   const originals = definition.nodes.filter(node => selected.has(node.id)).slice(0, MAX_CANVAS_CLIPBOARD_NODES)
   const idMap = new Map(originals.map(node => [node.id, `node-${crypto.randomUUID()}`]))
   const nodes = originals.map(node => ({
@@ -72,7 +73,7 @@ export interface CanvasClipboard {
 
 /** Copy a bounded selection while retaining only edges whose endpoints are copied. */
 export function createCanvasClipboard(definition: WorkflowDefinition, selectedIds: string[], sourceWorkflowId?: string): CanvasClipboard {
-  const selected = new Set(selectedIds)
+  const selected = new Set(withAttachedSubNodes(definition, selectedIds))
   const nodes = definition.nodes.filter(node => selected.has(node.id)).slice(0, MAX_CANVAS_CLIPBOARD_NODES)
   const copiedIds = new Set(nodes.map(node => node.id))
   const others = new Map(definition.nodes.filter(node => !copiedIds.has(node.id)).map(node => [node.id, String(node.data?.label ?? node.type)]))

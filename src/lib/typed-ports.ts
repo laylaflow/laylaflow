@@ -19,6 +19,7 @@
  * the orthogonal concern of *type* compatibility, not structural validity.
  */
 
+import { isSubNodeType } from './sub-nodes'
 import type { WorkflowDefinition, WorkflowNode } from '@/lib/types'
 
 /** A primitive or domain type. Domain types are application-shaped records. */
@@ -303,6 +304,8 @@ export function computeEdgeTypeVerdicts(definition: WorkflowDefinition): EdgeTyp
   for (const edge of definition.edges) {
     const sourceNode = byId.get(edge.source)
     const targetNode = byId.get(edge.target)
+    // A plug-in connection (a Chat Model into its step) carries no data, so it has no type to check.
+    if (sourceNode && isSubNodeType(sourceNode.type)) continue
     if (!sourceNode || !targetNode) {
       verdicts.push({
         edgeId: edge.id,

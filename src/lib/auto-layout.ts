@@ -17,6 +17,7 @@
  * Pure and deterministic. Never changes node data, edges or variables.
  */
 
+import { isSubNodeType, readAttachments } from './sub-nodes'
 import type { WorkflowAnnotation, WorkflowDefinition } from '@/lib/types'
 import { annotationsOf, DEFAULT_NODE_SIZE, frameAround, membersOfFrame } from '@/lib/annotations'
 
@@ -30,7 +31,30 @@ const SWEEPS = 4
 
 export type NodeSizes = Record<string, { width?: number; height?: number }>
 
+/**
+ * Lays out the steps and their connections, then hangs each sub-node (a Chat Model) just below the step it plugs into,
+ * so the plug-in connections never take part in the left-to-right flow.
+ */
 export function autoLayoutWorkflow(definition: WorkflowDefinition, sizes: NodeSizes = {}): WorkflowDefinition {
+  const subs = definition.nodes.filter(node => isSubNodeType(node.type))
+  if (subs.length === 0) return layoutSteps(definition, sizes)
+  const subIds = new Set(subs.map(node => node.id))
+  const steps = layoutSteps({ ...definition, nodes: definition.nodes.filter(node => !subIds.has(node.id)), edges: definition.edges.filter(edge => !subIds.has(edge.source) && !subIds.has(edge.target)) }, sizes)
+  const placed = new Map(steps.nodes.map(node => [node.id, node.position]))
+  const attachments = readAttachments(definition).valid
+  const count = new Map<string, number>()
+  const hung = subs.map(node => {
+    const parent = attachments.find(item => item.sub.id === node.id)?.parent
+    const at = parent ? placed.get(parent.id) : undefined
+    if (!parent || !at) return node
+    const index = count.get(parent.id) ?? 0
+    count.set(parent.id, index + 1)
+    return { ...node, position: { x: at.x + 40 + index * 130, y: at.y + (sizes[parent.id]?.height || DEFAULT_NODE_SIZE.height) + 90 } }
+  })
+  return { ...steps, nodes: [...steps.nodes, ...hung] }
+}
+
+function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes): WorkflowDefinition {
   const ids = definition.nodes.map(node => node.id)
   const known = new Set(ids)
   const indegree = new Map(ids.map(id => [id, 0]))

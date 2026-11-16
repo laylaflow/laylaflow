@@ -1,4 +1,5 @@
 import { getAiMonthlyUsage, aiMonthlyMessage } from '@/lib/plan-limits'
+import { foldAttachments } from '@/lib/sub-nodes'
 import { gateAiModel } from './ai-model-gate'
 import crypto from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -677,7 +678,7 @@ async function executeSubWorkflow(
 // Full workflow execution (topological)
 export async function runWorkflowExecution(
   executionId: string,
-  definition: WorkflowDefinition,
+  storedDefinition: WorkflowDefinition,
   triggerData: Record<string, unknown>,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   projectId?: string,
@@ -686,6 +687,9 @@ export async function runWorkflowExecution(
   const start = Date.now()
   const effectiveTimeoutMs = Math.max(1000, Math.min(Number(timeoutMs) || DEFAULT_TIMEOUT_MS, 900000))
   if (!projectId) throw new Error('Execution requires a projectId')
+  // Sub-nodes (a Chat Model plugged into an AI step) are never run as steps: their values are folded into the step
+  // they plug into, so the model policy, budget and credential rules below apply to them unchanged.
+  const definition = foldAttachments(storedDefinition)
 
   const updateExecution = (changes: Record<string, unknown>) => {
     let query = supabaseAdmin.from(TABLES.executions).update(changes).eq('id', executionId)

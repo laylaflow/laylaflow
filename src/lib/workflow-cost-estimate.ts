@@ -17,6 +17,7 @@
  * src/lib/canvas-cost.ts — no duplication of the catalog or the math.
  */
 
+import { foldAttachments } from './sub-nodes'
 import type { WorkflowDefinition } from '@/lib/types'
 import { estimateAiNodeCost, aiNodeCostFromData, formatUsd, type AiNodeCostResult } from '@/lib/canvas-cost'
 
@@ -56,7 +57,9 @@ const AI_NODE_TYPES = new Set(['ai_agent', 'openai_completion', 'rag_query'])
  * unpriced or incomplete, so the widget shows "—" instead of
  * inventing a number.
  */
-export function computeWorkflowCostEstimate(definition: WorkflowDefinition): WorkflowCostBreakdown {
+export function computeWorkflowCostEstimate(stored: WorkflowDefinition): WorkflowCostBreakdown {
+  // The model a step really uses may come from a Chat Model plugged into it.
+  const definition = foldAttachments(stored)
   const nodes: WorkflowCostBreakdown['nodes'] = []
   let totalUsd = 0
   let hasUnpriced = false

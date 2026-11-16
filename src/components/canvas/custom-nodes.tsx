@@ -5,6 +5,9 @@ import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/re
 import { type NodeType } from '@/lib/types'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isTriggerNodeType } from '@/lib/canvas-graph'
+import { applyChatModelFields, portsFor, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
+import { useAppStore } from '@/lib/store'
+import { useMemo } from 'react'
 import {
   Zap,
   ArrowRight,
@@ -239,6 +242,70 @@ function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleI
   )
 }
 
+/** Event the editor listens for: add a sub-node (for example a Chat Model) and plug it into this port. */
+export const ADD_SUBNODE_EVENT = 'flowpilot:add-subnode'
+export interface AddSubNodeDetail { nodeId: string; handle: string }
+
+/**
+ * One plug-in port under a step: a diamond, its name, and a "+" while nothing is plugged in. A name ending in * means
+ * the port is empty (the step then uses the model typed into the step itself).
+ */
+function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentPort; left: string }) {
+  const connections = useNodeConnections({ id: nodeId, handleType: 'target', handleId: port.handle })
+  const plugged = connections.length > 0
+  return (
+    <>
+      <Handle
+        type="target"
+        position={Position.Bottom}
+        id={port.handle}
+        style={{ left }}
+        data-testid={`port-${port.handle}`}
+        className="flowpilot-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50 !cursor-crosshair transition-all"
+      />
+      <div className="pointer-events-none absolute text-[9px] font-medium text-slate-500" style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
+        {port.label}{plugged ? '' : ' *'}
+      </div>
+      {!plugged && (
+        <div className="nodrag nopan absolute z-10 -translate-x-1/2" style={{ left, top: 'calc(100% + 24px)' }}>
+          <button
+            type="button"
+            aria-label={`Add a ${port.label}`}
+            title={`Add a ${port.label}`}
+            data-testid="add-subnode"
+            onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId, handle: port.handle } })) }}
+            className="flex h-5 w-5 items-center justify-center rounded-full border border-violet-300 bg-white text-violet-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+          >
+            <Plus className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
+function SubNodePorts({ nodeId, type }: { nodeId: string; type: string }) {
+  const ports = portsFor(type)
+  return <>{ports.map((port, index) => <SubNodePort key={port.handle} nodeId={nodeId} port={port} left={`${((index + 1) / (ports.length + 1)) * 100}%`} />)}</>
+}
+
+/** A sub-node: a small round node that hangs below the step it plugs into. */
+const ChatModelNode = memo(({ data, selected }: NodeProps) => {
+  const provider = String(data.provider || 'openai')
+  const model = String(data.model || '')
+  return (
+    <div className="relative flex w-[110px] flex-col items-center" data-testid="chat-model-node">
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="flowpilot-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white !cursor-crosshair" />
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+        <Brain className="h-6 w-6 text-violet-500" />
+      </div>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Chat Model')}</span>
+      <span className="max-w-full truncate text-[9px] text-slate-400">{provider}{model ? ` · ${model}` : ''}</span>
+    </div>
+  )
+})
+ChatModelNode.displayName = 'ChatModelNode'
+
 function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
   const config = getNodeTypeConfig(type)
   const color = config?.color || '#6b7280'
@@ -254,6 +321,13 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   // No other workflow editor (n8n, Make, Zapier, Workato, Tray, ActivePieces,
   // Retool) shows AI cost on the editor surface — they all surface it post-run.
   const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query'
+  // The cost chip must price the model the step really uses, which is the plugged-in Chat Model when there is one.
+  const pluggedModelData = useAppStore(state => {
+    if (type !== 'ai_agent') return undefined
+    const edge = state.workflowDefinition.edges.find(candidate => candidate.target === id && candidate.targetHandle === 'model')
+    return edge ? state.workflowDefinition.nodes.find(node => node.id === edge.source && node.type === 'chat_model')?.data : undefined
+  })
+  const effectiveData = useMemo(() => applyChatModelFields(data as Record<string, unknown>, pluggedModelData), [data, pluggedModelData])
 
   return (
     <div
@@ -307,7 +381,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
           )}
           {isAiNode && (
-            <AiCostBadge nodeType={type} data={data as Record<string, unknown>} />
+            <AiCostBadge nodeType={type} data={effectiveData} />
           )}
         </div>
 
@@ -318,6 +392,9 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           </div>
         )}
       </div>
+
+      {/* Plug-in ports (sub-nodes) hang below the step. */}
+      <SubNodePorts nodeId={id} type={type} />
 
       {/* Output handles */}
       {!isCondition && !isRouter && <Handle
@@ -470,6 +547,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   human_approval: HumanApprovalNode,
   custom_connector: CustomConnectorNode,
   mcp_tool: McpToolNode,
+  chat_model: ChatModelNode,
   spreadsheet: SpreadsheetNode,
   github: GithubNode,
   calendar_event: CalendarEventNode,

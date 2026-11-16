@@ -70,6 +70,7 @@ export type NodeType =
   | 'human_approval'
   | 'custom_connector'
   | 'mcp_tool'
+  | 'chat_model'
 
 export interface WorkflowEdge {
   id: string

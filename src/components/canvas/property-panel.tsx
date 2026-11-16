@@ -315,6 +315,9 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
   const nodeType = String(data.__nodeType || '')
   const isRag = nodeType === 'rag_query' || data.knowledgeBaseId !== undefined
   const isAgent = nodeType === 'ai_agent' || (data.systemPrompt !== undefined && !isRag)
+  // A step with a Chat Model plugged in takes its model from that sub-node (src/lib/sub-nodes.ts), so the step hides its own.
+  const modelFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'model'))
+  const isChatModel = nodeType === 'chat_model'
 
   return (
     <>
@@ -328,7 +331,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
         />
       </FieldWrapper>
 
-      {nodeType === 'ai_agent' && (
+      {(nodeType === 'ai_agent' || nodeType === 'chat_model') && !modelFromSubNode && (
         <FieldWrapper>
           <Label className="text-xs text-slate-500">Provider</Label>
           <Select value={provider} onValueChange={value => update({ provider: value, model: value === 'anthropic' ? 'claude-sonnet-5-5' : value === 'gemini' ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini', credentialId: '' })}>
@@ -337,7 +340,12 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
           </Select>
         </FieldWrapper>
       )}
-      <FieldWrapper>
+      {modelFromSubNode && (
+        <p className="rounded-md border border-violet-200 bg-violet-50 px-2.5 py-2 text-[11px] text-violet-800" data-testid="model-from-sub-node">
+          The model, credential, temperature and length come from the Chat Model plugged in below this step. Select it to change them, or remove it to use values here again.
+        </p>
+      )}
+      {!modelFromSubNode && <FieldWrapper>
         <Label className="text-xs text-slate-500">Model</Label>
         <Select value={model} onValueChange={value => update({ model: value })}>
           <SelectTrigger size="sm" className="text-xs w-full"><SelectValue /></SelectTrigger>
@@ -359,8 +367,8 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
             </>}
           </SelectContent>
         </Select>
-      </FieldWrapper>
-      {nodeType === 'ai_agent' && <CredentialSelect nodeId={nodeId} data={data} label={`${provider === 'anthropic' ? 'Anthropic' : provider === 'gemini' ? 'Gemini' : 'OpenAI'} API credential`} integrationIds={[provider]} authTypes={['api_key']} serverDefault />}
+      </FieldWrapper>}
+      {(nodeType === 'ai_agent' || nodeType === 'chat_model') && !modelFromSubNode && <CredentialSelect nodeId={nodeId} data={data} label={`${provider === 'anthropic' ? 'Anthropic' : provider === 'gemini' ? 'Gemini' : 'OpenAI'} API credential`} integrationIds={[provider]} authTypes={['api_key']} serverDefault />}
       {nodeType === 'rag_query' && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
       {nodeType === 'openai_completion' && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
 
@@ -388,7 +396,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
         </FieldWrapper>
       )}
 
-      {!isRag && !isAgent && (
+      {!isRag && !isAgent && !isChatModel && (
         <FieldWrapper>
           <Label className="text-xs text-slate-500">Prompt</Label>
           <Textarea
@@ -425,7 +433,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
         </>
       )}
 
-      <FieldWrapper>
+      {!modelFromSubNode && <FieldWrapper>
         <Label className="text-xs text-slate-500">Temperature: {temperature.toFixed(1)}</Label>
         <Slider
           value={[temperature]}
@@ -439,9 +447,9 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
           <span>0 (Precise)</span>
           <span>2 (Creative)</span>
         </div>
-      </FieldWrapper>
+      </FieldWrapper>}
 
-      {maxTokens !== undefined && (
+      {!modelFromSubNode && maxTokens !== undefined && (
         <FieldWrapper>
           <Label className="text-xs text-slate-500">Max Tokens</Label>
           <Input
