@@ -56,6 +56,7 @@ import { OnboardingTourOverlay } from './onboarding-tour-overlay'
 import { DoctorLauncher } from './doctor-launcher'
 import { WelcomeModal } from './welcome-modal'
 import { CircuitBreakerOverlay } from './circuit-breaker-overlay'
+import { RecentChangesButton } from './recent-changes-button'
 import { NODE_CATEGORIES } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -1081,6 +1082,7 @@ function CanvasArea() {
       <DoctorLauncher />
       <WelcomeModal />
       <CircuitBreakerOverlay />
+      <RecentChangesButton />
       <InlineNodeEditor />
       <ReactFlow
         nodes={nodes}
