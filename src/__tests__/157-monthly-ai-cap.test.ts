@@ -74,7 +74,7 @@ describe('monthly AI token cap', () => {
 describe('wiring', () => {
   const read = (p: string) => fs.readFileSync(p, 'utf8')
   it('the database function the code calls is in a migration, with the same accounting as the daily budget', () => {
-    const sql = read('supabase/migrations/0098_ai_month_usage.sql')
+    const sql = read('supabase/migrations/0099_ai_month_usage.sql')
     expect(sql).toContain('function public.get_ai_month_usage(p_org_id text, p_since timestamptz)')
     expect(sql).toContain("case when r.status = 'completed' then coalesce(r.actual_tokens, 0) else r.reserved_tokens end")
     expect(sql).toContain('grant execute on function public.get_ai_month_usage(text, timestamptz) to service_role')

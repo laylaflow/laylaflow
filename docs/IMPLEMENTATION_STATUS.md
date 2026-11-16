@@ -1161,11 +1161,11 @@ Decisions taken by the owner on the billing questions, first part (`155-effectiv
 
 ## Billing decisions, part 3: monthly AI tokens
 
-(`157-monthly-ai-cap.test.ts`, migration `0098_ai_month_usage.sql`)
+(`157-monthly-ai-cap.test.ts`, migration `0099_ai_month_usage.sql`)
 - Every AI request first checks the plan's monthly AI token cap (Free 50,000, Pro 2,000,000, Enterprise none), using the effective plan from part 1. Usage is what the organization has used or reserved since the 1st (same accounting as the daily budget). A request that would go past the cap is refused before the daily budget is touched, with: "Your Free plan includes 50,000 AI tokens a month and 49,000 are used or reserved. Upgrade for more, or wait until the 1st of next month." Error code `AI_PLAN_LIMIT_REACHED`.
 - It covers workflow AI steps, agents, AI integrations, RAG, knowledge base, workflow explain, generate and debug. A "Run once per item" AI step checks the whole list against the month's remaining tokens before running anything, so it never stops half-way because of the plan.
 - The existing daily budget is unchanged and still applies on top.
-- **Apply migration 0098 first.** If the usage function is missing or the lookup fails, AI keeps working, the monthly cap is not enforced, and an error is logged ("the monthly cap is not being enforced"). This is deliberate: billing trouble must not stop customers' AI, and the daily budget still limits spend.
+- **Apply migration 0099 first.** If the usage function is missing or the lookup fails, AI keeps working, the monthly cap is not enforced, and an error is logged ("the monthly cap is not being enforced"). This is deliberate: billing trouble must not stop customers' AI, and the daily budget still limits spend.
 - The 50,000 Free figure is small (a few dozen AI runs). It is the value already in the limits table, not a new decision. Change `PLAN_LIMITS` in `src/lib/plan-limits.ts` if it should be higher.
 - The estimate is used, like the daily budget: a request is refused if used plus its reserved estimate would pass the cap, even if the real usage would have been smaller.
 - Not done: the billing page does not yet show AI tokens used this month.
@@ -1177,3 +1177,5 @@ Decisions taken by the owner on the billing questions, first part (`155-effectiv
 - The Billing page shows an "AI tokens this month" bar under the executions bar: used out of the cap, amber above 80%. When all of it is used it says: "You have used all of this month's AI tokens. AI steps will not run until the 1st of next month, or until you upgrade." If usage cannot be read it says "Not available right now" and shows no bar. The AI cap in the limits grid is now written with commas.
 - **The Billing page was not reachable before:** nothing in the app opened it, so the Paystack Upgrade buttons could not be used. It is now a real view (`billing`). Settings, under General, has a "Plans and billing" button, and the Upgrade page has the same button. No sidebar entry, by choice.
 - The Upgrade page still says "Online checkout is not open yet" when `NEXT_PUBLIC_UPGRADE_URL` is not set. That text predates Paystack and now sits next to a working "Plans and billing" button; reword it when Paystack is switched on.
+
+Note: the monthly AI usage migration was first numbered 0098, then renumbered to `0099_ai_month_usage.sql` when another commit took 0098 (`0098_node_comments`). It had not been applied anywhere. The migrations to apply, in order, include 0094 to 0097 (renumbered earlier), 0098 (node comments) and 0099.
