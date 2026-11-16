@@ -1236,7 +1236,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
     const reservation = await reserveAiRunBudget(orgId, runId, spec.requestedTokens, {
       operation: 'custom_connector_ai', provider: spec.provider, model: spec.model,
     })
-    if (!reservation.allowed) return { output: {}, error: { message: 'Organization daily AI token budget exceeded', code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
+    if (!reservation.allowed) return { output: {}, error: { message: reservation.message ?? 'Organization daily AI token budget exceeded', code: reservation.reason === 'monthly_plan' ? 'AI_PLAN_LIMIT_REACHED' : 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
   } catch {
     return { output: {}, error: { message: 'AI usage budget is unavailable; provider request was blocked', code: 'AI_BUDGET_UNAVAILABLE', retryable: false }, durationMs: 0 }
   }

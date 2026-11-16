@@ -226,7 +226,7 @@ export async function executeIntegrationOperation(
         model: aiOperation.model,
       })
       if (!reservation.allowed) {
-        return { data: null, error: `Daily AI token budget reached (${reservation.used_tokens} of ${reservation.daily_limit} tokens reserved or used)`, code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }
+        return { data: null, error: reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens} of ${reservation.daily_limit} tokens reserved or used)`, code: reservation.reason === 'monthly_plan' ? 'AI_PLAN_LIMIT_REACHED' : 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }
       }
     } catch (error) {
       logger.error({ orgId: expectedScope!.orgId, operation: `${manifest.key}.${operation}`, error }, 'AI integration budget reservation failed')

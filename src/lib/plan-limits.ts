@@ -241,3 +241,38 @@ export async function checkActiveWorkflowLimit(orgId: string): Promise<ActiveWor
   }
   return { allowed: true, plan, active: count, max }
 }
+
+export interface AiMonthlyUsage { plan: PlanTier; max: number | null; used: number; remaining: number | null }
+
+function startOfThisMonth(): string {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
+}
+
+/**
+ * AI tokens this organization has used or reserved this month, against its plan's monthly cap. When the usage
+ * function is not available (the migration has not been applied) this reports no cap, so AI keeps working and
+ * the daily budget still protects spend; the problem is logged.
+ */
+export async function getAiMonthlyUsage(orgId: string): Promise<AiMonthlyUsage> {
+  try {
+    const { plan } = await getEffectivePlan(orgId)
+    const max = PLAN_LIMITS[plan].maxAiTokensPerMonth
+    if (max === null) return { plan, max, used: 0, remaining: null }
+    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: startOfThisMonth() })
+    const used = Number(data)
+    if (error || !Number.isFinite(used)) {
+      logger.error({ orgId, error }, 'Monthly AI usage could not be read; the monthly cap is not being enforced')
+      return { plan, max: null, used: 0, remaining: null }
+    }
+    return { plan, max, used, remaining: Math.max(0, max - used) }
+  } catch (error) {
+    logger.error({ orgId, error }, 'Monthly AI usage check failed; the monthly cap is not being enforced')
+    return { plan: 'free', max: null, used: 0, remaining: null }
+  }
+}
+
+export function aiMonthlyMessage(usage: AiMonthlyUsage): string {
+  const name = usage.plan === 'free' ? 'Free' : usage.plan === 'pro' ? 'Pro' : 'Enterprise'
+  return `Your ${name} plan includes ${(usage.max ?? 0).toLocaleString('en-US')} AI tokens a month and ${usage.used.toLocaleString('en-US')} are used or reserved. Upgrade for more, or wait until the 1st of next month.`
+}

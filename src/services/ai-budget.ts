@@ -2,12 +2,16 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import { estimateAiCostMicrousd, type AiPricingProfile } from './ai-pricing'
 import { normalizeAiModelId } from './ai-models'
+import { getAiMonthlyUsage, aiMonthlyMessage } from '@/lib/plan-limits'
 
 export interface AiBudgetReservationResult {
   allowed: boolean
   daily_limit: number
   used_tokens: number
   remaining_tokens: number
+  /** Set when the plan's monthly AI cap, not the daily budget, refused the request. Plain words for the person. */
+  reason?: 'monthly_plan'
+  message?: string
 }
 
 /** Estimate a conservative reservation for AI nodes running inside a workflow. */
@@ -63,6 +67,11 @@ function safeAttribution(value: string | undefined, maxLength: number): string |
 }
 
 export async function reserveAiRunBudget(orgId: string, runId: string, requestedTokens: number, attribution: AiBudgetAttribution = { operation: 'ai_operation' }): Promise<AiBudgetReservationResult> {
+  // The plan's monthly cap comes first. It is checked against the estimate, like the daily budget.
+  const monthly = await getAiMonthlyUsage(orgId)
+  if (monthly.max !== null && monthly.used + requestedTokens > monthly.max) {
+    return { allowed: false, daily_limit: monthly.max, used_tokens: monthly.used, remaining_tokens: monthly.remaining ?? 0, reason: 'monthly_plan', message: aiMonthlyMessage(monthly) }
+  }
   const operation = safeAttribution(attribution.operation, 80) || 'ai_operation'
   const provider = safeAttribution(attribution.provider, 80)
   const normalizedModel = attribution.provider ? normalizeAiModelId(attribution.provider, attribution.model) : attribution.model

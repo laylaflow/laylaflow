@@ -1,3 +1,4 @@
+import { getAiMonthlyUsage, aiMonthlyMessage } from '@/lib/plan-limits'
 import { gateAiModel } from './ai-model-gate'
 import crypto from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -1038,7 +1039,7 @@ export async function runWorkflowExecution(
           const gate = await gateAiModel({ orgId: executionOrgId, provider, model, estimatedInputTokens: 0, maxOutputTokens: tokens })
           if (!gate.ok) return { output: {}, error: { message: gate.message, code: gate.code, retryable: false }, durationMs: 0 }
           const reservation = await reserveAiRunBudget(executionOrgId, reservationId, tokens, { operation: `workflow_node:${type}`, provider, model })
-          if (!reservation.allowed) return { output: {}, error: { message: `Organization daily AI token budget exceeded (${reservation.used_tokens}/${reservation.daily_limit} tokens used or reserved).`, code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
+          if (!reservation.allowed) return { output: {}, error: { message: reservation.message ?? `Organization daily AI token budget exceeded (${reservation.used_tokens}/${reservation.daily_limit} tokens used or reserved).`, code: reservation.reason === 'monthly_plan' ? 'AI_PLAN_LIMIT_REACHED' : 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
         } catch (error) {
           return { output: {}, error: { message: error instanceof Error ? error.message : 'AI usage budget could not be reserved', code: 'AI_BUDGET_UNAVAILABLE', retryable: false }, durationMs: 0 }
         }
@@ -1056,6 +1057,8 @@ export async function runWorkflowExecution(
         try {
           const need = items.reduce<number>((sum, item, index) => { const { itemCtx, data } = itemData(item, index, items.length); return sum + estimateWorkflowAiNodeBudget(node.type, data, itemCtx) }, 0)
           const budget = await peekAiBudgetRemaining(executionOrgId)
+          const monthly = await getAiMonthlyUsage(executionOrgId)
+          if (monthly.remaining !== null && need > monthly.remaining) return { message: `This step would need about ${need} AI tokens for ${items.length} item${items.length === 1 ? '' : 's'}. ${aiMonthlyMessage(monthly)} Nothing was run.`, code: 'AI_PLAN_LIMIT_REACHED', retryable: false }
           if (need > budget.remainingTokens) return { message: `This step would need about ${need} AI tokens for ${items.length} item${items.length === 1 ? '' : 's'}, but only ${budget.remainingTokens} are left in today's budget. Nothing was run. Use a shorter list or try again after the daily limit resets.`, code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }
           return null
         } catch (error) {
@@ -1071,7 +1074,7 @@ export async function runWorkflowExecution(
         } else {
         const reservation = await reserveAiRunBudget(executionOrgId, aiReservationId, aiReservationTokens, { operation: `workflow_node:${aiReservationType}`, provider: aiReservationProvider || 'unknown_provider', model: aiReservationModel })
         if (!reservation.allowed) {
-          result = { output: {}, error: { message: `Organization daily AI token budget exceeded (${reservation.used_tokens}/${reservation.daily_limit} tokens used or reserved).`, code: 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
+          result = { output: {}, error: { message: reservation.message ?? `Organization daily AI token budget exceeded (${reservation.used_tokens}/${reservation.daily_limit} tokens used or reserved).`, code: reservation.reason === 'monthly_plan' ? 'AI_PLAN_LIMIT_REACHED' : 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
         } else {
           aiBudgetReserved = true
           result = node.type === 'sub_workflow'

@@ -285,7 +285,7 @@ const handlers = createHandlers({
     const budgetRunIdFor = (attemptIndex: number) => (attemptIndex === 0 ? runId : `${runId}:fb${attemptIndex}`)
     let lastBudget: AiBudgetReservationResult | null = null
     const budgetMessage = (budget: AiBudgetReservationResult | null) => budget
-      ? `Daily AI token budget reached (${budget.used_tokens.toLocaleString()} of ${budget.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`
+      ? budget.message ?? `Daily AI token budget reached (${budget.used_tokens.toLocaleString()} of ${budget.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`
       : 'Daily AI token budget reached. Ask an organization admin to adjust the limit.'
     // Failed attempts are settled by the routing callbacks below, so the final
     // audit must not settle a reservation again.
@@ -378,7 +378,7 @@ const handlers = createHandlers({
       try {
         await finishAgentRunAudit({
           runId, orgId: ctx.orgId, userId: ctx.userId, status: 'failed',
-          errorCode: budgetRefused ? 'AI_DAILY_BUDGET_EXCEEDED' : err instanceof AiModelPolicyRefusedError ? err.code : (err as { code?: unknown } | null)?.code === 'AGENT_CANCELLED' || (err as { code?: unknown } | null)?.code === 'AGENT_DEADLINE' ? (err as { code: string }).code : err instanceof Error && err.message.includes('maximum') ? 'EXECUTION_LIMIT_REACHED' : routeError ? routeError.attempts[routeError.attempts.length - 1]?.code || 'AGENT_EXECUTION_FAILED' : 'AGENT_EXECUTION_FAILED',
+          errorCode: budgetRefused ? ((lastBudget as AiBudgetReservationResult | null)?.reason === 'monthly_plan' ? 'AI_PLAN_LIMIT_REACHED' : 'AI_DAILY_BUDGET_EXCEEDED') : err instanceof AiModelPolicyRefusedError ? err.code : (err as { code?: unknown } | null)?.code === 'AGENT_CANCELLED' || (err as { code?: unknown } | null)?.code === 'AGENT_DEADLINE' ? (err as { code: string }).code : err instanceof Error && err.message.includes('maximum') ? 'EXECUTION_LIMIT_REACHED' : routeError ? routeError.attempts[routeError.attempts.length - 1]?.code || 'AGENT_EXECUTION_FAILED' : 'AGENT_EXECUTION_FAILED',
           // Failed routed attempts already settled their own reservations. Only an
           // attempt that completed (and then failed to be recorded) is still open.
           budgetReserved: reservationToSettle !== null,

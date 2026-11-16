@@ -83,7 +83,7 @@ const handlers = createHandlers({
       const embeddingGate = await gateEmbeddingModel({ orgId: ctx.orgId, provider: config.provider, model: config.embeddingModel || 'text-embedding-3-small', estimatedTokens: Math.ceil(String(query).length * 1.5) })
       if (!embeddingGate.ok) return NextResponse.json({ success: false, error: embeddingGate.message, code: embeddingGate.code }, { status: embeddingGate.status })
       const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'rag_query', provider: providerValue, model: config.model })
-      if (!reservation.allowed) return forbidden(`Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
+      if (!reservation.allowed) return forbidden(reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       const result = await runRAGPipeline({
         projectId: String(projectId),
         query: String(query),

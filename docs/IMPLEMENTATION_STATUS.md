@@ -1158,3 +1158,14 @@ Decisions taken by the owner on the billing questions, first part (`155-effectiv
 - **API tokens.** Runs started through the execute route by an API token were skipped by the cap; they are now checked like signed-in users, so a token cannot be used to go past the cap.
 - Not blocked by the cap: sub-workflow child runs (they do count toward it), retries and resumes of an existing run, and runs started by MCP tools.
 - Part 3 (monthly AI tokens) follows.
+
+## Billing decisions, part 3: monthly AI tokens
+
+(`157-monthly-ai-cap.test.ts`, migration `0098_ai_month_usage.sql`)
+- Every AI request first checks the plan's monthly AI token cap (Free 50,000, Pro 2,000,000, Enterprise none), using the effective plan from part 1. Usage is what the organization has used or reserved since the 1st (same accounting as the daily budget). A request that would go past the cap is refused before the daily budget is touched, with: "Your Free plan includes 50,000 AI tokens a month and 49,000 are used or reserved. Upgrade for more, or wait until the 1st of next month." Error code `AI_PLAN_LIMIT_REACHED`.
+- It covers workflow AI steps, agents, AI integrations, RAG, knowledge base, workflow explain, generate and debug. A "Run once per item" AI step checks the whole list against the month's remaining tokens before running anything, so it never stops half-way because of the plan.
+- The existing daily budget is unchanged and still applies on top.
+- **Apply migration 0098 first.** If the usage function is missing or the lookup fails, AI keeps working, the monthly cap is not enforced, and an error is logged ("the monthly cap is not being enforced"). This is deliberate: billing trouble must not stop customers' AI, and the daily budget still limits spend.
+- The 50,000 Free figure is small (a few dozen AI runs). It is the value already in the limits table, not a new decision. Change `PLAN_LIMITS` in `src/lib/plan-limits.ts` if it should be higher.
+- The estimate is used, like the daily budget: a request is refused if used plus its reserved estimate would pass the cap, even if the real usage would have been smaller.
+- Not done: the billing page does not yet show AI tokens used this month.
