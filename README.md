@@ -39,7 +39,7 @@ src/
   lib/            Shared helpers: env, db clients, validation, money, redaction, URL safety
   __tests__/      Bun test suite
   worker.ts       Execution worker entry point
-supabase/         Migrations (0001-0054) and SQL integration tests
+supabase/         Migrations (0001-0099) and SQL integration tests
 scripts/          Verification, E2E, OpenAPI generation, monitoring
 docs/             Implementation status, phase notes, audit history
 .github/          CI and production-monitoring workflows

@@ -48,10 +48,14 @@ local-*
 *.log
 dev.log
 dev.out.log
-test
-prompt
+/test
+/prompt
 
 server.log
+
+# local databases
+*.db
+/db/
 # Skills directory
 /skills/
 .flowpilot-monitor-state.json
