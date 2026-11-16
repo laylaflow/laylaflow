@@ -60,6 +60,7 @@ import { RecentChangesButton } from './recent-changes-button'
 import { NodeCommentsOverlay } from './node-comments-overlay'
 import { ImportLauncher } from './import-launcher'
 import { DataPinningOverlay } from './data-pinning-overlay'
+import { SimpleWorkflowWizard } from './simple-workflow-wizard'
 import { NODE_CATEGORIES } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -576,6 +577,8 @@ function CanvasArea() {
     return () => query.removeEventListener('change', update)
   }, [])
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // Simple Workflow Wizard — opens from a "Simple mode" button.
+  const [wizardOpen, setWizardOpen] = useState(false)
   // Set when the palette was opened from a "+" on an output port: the chosen node is then placed after it and connected.
   const addAfterRef = useRef<AddNextDetail | InsertOnEdgeDetail | null>(null)
   const openPalette = useCallback((open: boolean | ((previous: boolean) => boolean)) => {
@@ -1067,6 +1070,8 @@ function CanvasArea() {
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Save the selected steps as a shared snippet, or insert one" onClick={() => setSnippetsOpen(true)}><Library className="mr-1 h-3.5 w-3.5" />Snippets</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Command palette (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}><Search className="mr-1 h-3.5 w-3.5" />Search<kbd className="ml-1 hidden sm:inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1 text-[9px] font-medium text-slate-400">⌘K</kbd></Button>
+        <span className="mx-1 h-4 w-px bg-slate-200" />
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Simple workflow wizard — no canvas needed" onClick={() => setWizardOpen(true)}><Wand2 className="mr-1 h-3.5 w-3.5" />Simple</Button>
       </div>
       <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
@@ -1089,6 +1094,7 @@ function CanvasArea() {
       <NodeCommentsOverlay />
       <ImportLauncher />
       <DataPinningOverlay />
+      <SimpleWorkflowWizard open={wizardOpen} onClose={() => setWizardOpen(false)} />
       <InlineNodeEditor />
       <ReactFlow
         nodes={nodes}
