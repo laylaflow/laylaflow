@@ -1,7 +1,6 @@
 import { gateAiModel, gateEmbeddingModel } from './ai-model-gate'
 import crypto from 'node:crypto'
 import { applyFieldMapping } from '@/lib/field-mapper'
-import type { NodeType } from '@/lib/types'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { safeEval, SafeEvalError } from './safe-evaluator'
 import { assertLoopbackHttpUrl, assertSafeOutboundUrl, UnsafeUrlError } from '@/lib/url-safety'
@@ -267,7 +266,7 @@ const httpRequestExecutor: NodeExecutor = {
 
 const conditionExecutor: NodeExecutor = {
   type: 'condition',
-  async execute({ node, context, signal }) {
+  async execute({ node, context, signal: _signal }) {
     const { condition } = node.data as Record<string, unknown>
     let result = false
     if (typeof condition === 'string') {
@@ -414,7 +413,7 @@ const slackMessageExecutor: NodeExecutor = {
         },
         durationMs: Date.now() - start,
       }
-    } catch (err) {
+    } catch {
       return {
         output: {},
         error: { message: 'Slack did not return a definitive response. The message may have been posted; reconcile the channel before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false },
@@ -465,7 +464,9 @@ const openaiCompletionExecutor: NodeExecutor = {
         ? `${localBase.origin}${localBase.pathname.replace(/\/+$/, '')}/chat/completions`
         : 'https://api.openai.com/v1/chat/completions'
       assertSafeOutboundUrl(endpoint, { allowPrivate: Boolean(localBase), allowHttp: Boolean(localBase) })
-      const response = await fetch(endpoint, {
+      // safeFetch resolves the endpoint host once, validates every DNS answer and connects to
+      // that exact IP (DNS-rebinding closed). The assert above is kept as defense in depth.
+      const response = await safeFetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -479,7 +480,7 @@ const openaiCompletionExecutor: NodeExecutor = {
         }),
         signal: signal ?? AbortSignal.timeout(300000),
         redirect: 'manual',
-      })
+      }, { allowPrivate: Boolean(localBase), allowHttp: Boolean(localBase) })
       if (response.status >= 300 && response.status < 400) throw new Error('OpenAI redirects are not followed for authenticated requests')
       const data = await readBoundedJson(response)
       if (!response.ok) {
@@ -614,7 +615,7 @@ const gmailSendExecutor: NodeExecutor = {
         },
         durationMs: Date.now() - start,
       }
-    } catch (err) {
+    } catch {
       return {
         output: {},
         error: { message: 'Gmail did not return a definitive response. The message may have been sent; reconcile Sent mail using its stable Message-ID before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false },
@@ -674,7 +675,7 @@ const mergeExecutor: NodeExecutor = {
 
 const ragQueryExecutor: NodeExecutor = {
   type: 'rag_query',
-  async execute({ node, credentialVault, context, projectId, signal, orgId }) {
+  async execute({ node, credentialVault, context, projectId, signal: _signal, orgId }) {
     const start = Date.now()
     const query = String(node.data.query || '')
     if (!projectId) return { output: {}, error: { message: 'Knowledge-base queries require a project context', code: 'RAG_PROJECT_REQUIRED', retryable: false }, durationMs: 0 }
@@ -740,8 +741,6 @@ const aiAgentExecutor: NodeExecutor = {
       prompt,
       maxTokens = 2048,
       temperature = 0.7,
-      tools,
-      maxIterations = 10,
     } = node.data as Record<string, unknown>
     const start = Date.now()
 
@@ -871,13 +870,13 @@ const aiAgentExecutor: NodeExecutor = {
       // AI workflow actions must use the server-controlled agent tool registry.
 
 
-      const response = await fetch(url, {
+      const response = await safeFetch(url, {
         method: 'POST',
         headers,
         body: JSON.stringify(requestBody),
         signal: signal ?? AbortSignal.timeout(300000),
         redirect: 'manual',
-      })
+      }, { allowPrivate: localTestProvider, allowHttp: localTestProvider })
       if (response.status >= 300 && response.status < 400) throw new Error('AI provider redirects are not followed for authenticated requests')
 
       const data = await readBoundedJson(response)

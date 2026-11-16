@@ -6,6 +6,9 @@ import { buildRunDelegationTool } from '@/services/agent-run-extensions'
 import { InMemoryTaskBoardStore } from '@/services/agent-task-board'
 import { createFakeDb, startSessionAuth, type Row, type Tables } from './session-route-fixture'
 import { createMemoryTableFake } from './memory-db-fake'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // Real agent-run route, real memory retrieval, real budget calls. Only the
 // database (in memory) and the provider endpoint are replaced.
@@ -46,7 +49,7 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).from = (table: string) => (table === 'agent_memories' ? memoryFake.from() : fake.from(table))
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (!String(input).startsWith('https://api.openai.com')) return original.fetch(input, init)
+    if (!isProviderApiPath(input, '/v1/chat/completions')) return original.fetch(input, init)
     providerBodies.push(JSON.parse(String(init?.body)))
     const turn = script[Math.min(providerBodies.length - 1, script.length - 1)] ?? { text: 'ok' }
     return new Response(JSON.stringify(completion(turn, providerBodies.length)), { status: 200, headers: { 'content-type': 'application/json' } })

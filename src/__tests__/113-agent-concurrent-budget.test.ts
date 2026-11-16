@@ -2,6 +2,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
 import { createFakeDb, startSessionAuth, type Tables } from './session-route-fixture'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // Many agent runs at once against one shared daily budget, through the REAL agent-run route:
 // real auth, real routing, real budget and audit calls. The database is in memory, and its
@@ -64,7 +67,7 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).from = fake.from
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (!String(input).startsWith('https://api.openai.com')) return original.fetch(input, init)
+    if (!isProviderApiPath(input, '/v1/chat/completions')) return original.fetch(input, init)
     const request = JSON.parse(String(init?.body)) as { messages: Array<{ role: string; content?: string }> }
     const user = String(request.messages.find(message => message.role === 'user')?.content ?? '')
     const turnsSoFar = request.messages.filter(message => message.role === 'tool').length

@@ -29,7 +29,7 @@ function world(over: Partial<OAuthConnectionRow> = {}, tokens: Record<string, un
     async unlock() { state.unlocks++; state.lockUntil = 0 },
     async markNeedsReconnect(_id, version) { if (state.row.token_version === version) state.row = { ...state.row, status: 'needs_reconnect', encrypted_tokens: null, access_token_expires_at: null }; state.lockUntil = 0 },
   }
-  let refreshImpl: (rt: string) => Promise<any> = async (rt) => ({ accessToken: 'at-new', refreshToken: 'rt-new', expiresAt: clock + 3600_000, scope: null })
+  let refreshImpl: (rt: string) => Promise<any> = async (_rt) => ({ accessToken: 'at-new', refreshToken: 'rt-new', expiresAt: clock + 3600_000, scope: null })
   const deps: OAuthConnectionDeps = {
     store,
     decrypt: async (e) => { if (!e.startsWith('ENC:')) throw new Error('bad'); return JSON.parse(e.slice(4)) },

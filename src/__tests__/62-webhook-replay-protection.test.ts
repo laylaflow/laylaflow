@@ -112,13 +112,16 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(attaches).toBe(2)
   })
 
-  it('still accepts legacy body-only signatures unless WEBHOOK_REQUIRE_TIMESTAMP is set', async () => {
+  it('rejects legacy body-only signatures by default and accepts them only with explicit opt-out', async () => {
     const legacy = crypto.createHmac('sha256', secret).update(body).digest('hex')
     const h = () => new Headers({ 'x-webhook-signature': legacy })
-    expect((await handleIncomingWebhook('replay-hook', body, h())).statusCode).toBe(200)
-    process.env.WEBHOOK_REQUIRE_TIMESTAMP = 'true'
+    // Default: the timestamped contract is required, so a body-only legacy signature is refused.
     const blocked = await handleIncomingWebhook('replay-hook', body, h())
     expect(blocked.statusCode).toBe(401)
     expect(blocked.message).toContain('timestamp')
+    // Explicit opt-out for unmigrated senders: legacy signatures are accepted again.
+    process.env.WEBHOOK_REQUIRE_TIMESTAMP = 'false'
+    const allowed = await handleIncomingWebhook('replay-hook', body, h())
+    expect(allowed.statusCode).toBe(200)
   })
 })

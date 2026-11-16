@@ -32,6 +32,16 @@ async function lookupWebhookEndpoint(path: string) {
   return data as Record<string, unknown> | null
 }
 
+/**
+ * Verify and process an inbound FlowPilot webhook delivery.
+ *
+ * Replay protection: the timestamped HMAC contract (sender includes
+ * `x-webhook-timestamp` and signs `{timestamp}.{body}`) is REQUIRED by default.
+ * Legacy body-only signatures are accepted only when WEBHOOK_REQUIRE_TIMESTAMP
+ * is explicitly set to 'false' (opt-out for unmigrated senders) — the opt-out
+ * is logged as a warning on every such delivery, because a legacy signature has
+ * no expiry and a captured request can be replayed indefinitely.
+ */
 export async function handleIncomingWebhook(
   path: string,
   body: string,
@@ -86,12 +96,16 @@ export async function handleIncomingWebhook(
         isValid = verifyFlowPilotTimestampedHmac(secret, body, signature, timestampHeader)
         timestampedSignature = isValid ? signature.toLowerCase() : null
         if (!isValid) return { success: false, message: 'Invalid or expired signature', statusCode: 401 }
-      } else if (process.env.WEBHOOK_REQUIRE_TIMESTAMP === 'true') {
-        return { success: false, message: 'Missing timestamp header (x-webhook-timestamp)', statusCode: 401 }
-      } else {
-        // Legacy body-only signature. It has no expiry, so a captured request can be
-        // replayed. Set WEBHOOK_REQUIRE_TIMESTAMP=true once senders have migrated.
+      } else if (process.env.WEBHOOK_REQUIRE_TIMESTAMP === 'false') {
+        // Explicit opt-out for senders that have not migrated to the timestamped
+        // contract. A legacy body-only signature has no expiry, so a captured request
+        // can be replayed — warn on every accepted delivery so the opt-out stays visible.
+        logger.warn({ webhookId: webhook.id }, 'Webhook accepted a legacy body-only signature because WEBHOOK_REQUIRE_TIMESTAMP=false; migrate the sender to sign {timestamp}.{body} with the x-webhook-timestamp header')
         isValid = verifyFlowPilotHmac(secret, body, signature)
+      } else {
+        // Default: legacy body-only signatures are rejected. Senders must include
+        // x-webhook-timestamp and sign {timestamp}.{body} (see .env.example).
+        return { success: false, message: 'Missing timestamp header (x-webhook-timestamp)', statusCode: 401 }
       }
     } else if (signatureType === 'github') {
       isValid = verifyGitHubWebhookSignature(secret, body, headers.get('x-hub-signature-256'))

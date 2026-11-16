@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { assertLoopbackHttpUrl, assertSafeOutboundUrl, assertSafeOutboundUrlResolved, isPrivateAddress } from '@/lib/url-safety'
+import { assertLoopbackHttpUrl, assertSafeOutboundUrl, isPrivateAddress } from '@/lib/url-safety'
 
 describe('outbound URL safety', () => {
   it('rejects loopback, private, link-local, and reserved IP ranges', () => {

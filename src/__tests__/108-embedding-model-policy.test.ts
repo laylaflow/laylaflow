@@ -27,7 +27,7 @@ const fake = createFakeDb(tables, {
 })
 const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc, fetch: globalThis.fetch }
 let auth: Awaited<ReturnType<typeof startSessionAuth>>
-let providerCalls = 0
+let _providerCalls = 0
 const prevKey = process.env.OPENAI_API_KEY
 
 beforeAll(async () => {
@@ -37,7 +37,7 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!String(input).startsWith('https://api.openai.com')) return original.fetch(input, init)
-    providerCalls++
+    _providerCalls++
     return new Response(JSON.stringify({ id: 'c1', choices: [{ message: { content: 'It does things.' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }), { status: 200, headers: { 'content-type': 'application/json' } })
   }) as typeof fetch
 })
@@ -52,7 +52,7 @@ beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
   Object.assign(tables, { profiles: [], organization_members: [], ai_model_policies: [], ai_budget_reservations: [], audit_logs: [], projects: [], workflows: [] })
   failTables = new Set()
-  providerCalls = 0
+  _providerCalls = 0
 })
 const setPolicy = (overrides: Row = {}) =>
   tables.ai_model_policies.push({ org_id: 'org-a', allowed_models: null, fallback_enabled: false, fallback_models: [], max_cost_per_request_microusd: null, allowed_embedding_models: null, ...overrides })

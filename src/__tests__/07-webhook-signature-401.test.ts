@@ -49,19 +49,20 @@ function resetFixtures() {
     definition: { nodes: [{ id: 't1', type: 'webhook_trigger', position: { x: 0, y: 0 }, data: { path: '/my-hook' } }], edges: [], variables: [] },
   }]
   rowsByTable[TABLES.executions] = []
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rowsByTable)
   // The handler reserves and attaches deliveries through RPCs; stub them as accepted.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(supabaseAdmin as any).rpc = async (name: string, args: Record<string, string>) =>
     name === 'reserve_webhook_delivery'
       ? { data: { reserved: true, execution_id: args.p_execution_id }, error: null }
       : { data: true, error: null }
 }
 
-function headersWith(signature: string | null): Headers {
+const nowSec = () => Math.floor(Date.now() / 1000)
+
+function headersWith(signature: string | null, timestamp?: string): Headers {
   const h = new Headers()
   if (signature !== null) h.set('x-webhook-signature', signature)
+  if (timestamp !== undefined) h.set('x-webhook-timestamp', timestamp)
   return h
 }
 
@@ -76,40 +77,53 @@ describe('Webhook Signature — real handleIncomingWebhook()', () => {
   })
 
   it('returns 401 when the signature is wrong', async () => {
+    const ts = nowSec()
     const wrongSig = 'a'.repeat(64)
-    const result = await handleIncomingWebhook('/my-hook', body, headersWith(wrongSig))
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith(wrongSig, String(ts)))
     expect(result.success).toBe(false)
     expect(result.statusCode).toBe(401)
     expect(result.message).toContain('Invalid')
   })
 
   it('returns 401 when the signature has the wrong length/format', async () => {
-    const result = await handleIncomingWebhook('/my-hook', body, headersWith('abc123'))
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith('abc123', String(nowSec())))
     expect(result.success).toBe(false)
     expect(result.statusCode).toBe(401)
   })
 
-  it('accepts a genuinely valid signature and enqueues the execution', async () => {
-    const validSig = crypto.createHmac('sha256', secret).update(body).digest('hex')
-    const result = await handleIncomingWebhook('/my-hook', body, headersWith(validSig))
+  it('accepts a genuinely valid timestamped signature and enqueues the execution', async () => {
+    // The timestamped HMAC contract is required by default: sign {timestamp}.{body}.
+    const ts = nowSec()
+    const validSig = crypto.createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith(validSig, String(ts)))
     expect(result.success).toBe(true)
     expect(result.statusCode).toBe(200)
     expect(result.executionId).toBeDefined()
   })
 
   it('rejects a signature computed over a different (tampered) body', async () => {
+    const ts = nowSec()
     const validSig = crypto.createHmac('sha256', secret).update(body).digest('hex')
     const tamperedBody = body.replace('9999', '0')
-    const result = await handleIncomingWebhook('/my-hook', tamperedBody, headersWith(validSig))
+    const result = await handleIncomingWebhook('/my-hook', tamperedBody, headersWith(validSig, String(ts)))
     expect(result.success).toBe(false)
     expect(result.statusCode).toBe(401)
   })
 
   it('rejects a signature generated with a different secret', async () => {
-    const wrongSecretSig = crypto.createHmac('sha256', 'a-completely-different-secret').update(body).digest('hex')
-    const result = await handleIncomingWebhook('/my-hook', body, headersWith(wrongSecretSig))
+    const ts = nowSec()
+    const wrongSecretSig = crypto.createHmac('sha256', 'a-completely-different-secret').update(`${ts}.${body}`).digest('hex')
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith(wrongSecretSig, String(ts)))
     expect(result.success).toBe(false)
     expect(result.statusCode).toBe(401)
+  })
+
+  it('rejects a legacy body-only signature by default (the timestamped contract is required)', async () => {
+    const legacySig = crypto.createHmac('sha256', secret).update(body).digest('hex')
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith(legacySig))
+    expect(result.success).toBe(false)
+    expect(result.statusCode).toBe(401)
+    expect(result.message).toContain('timestamp')
   })
 
   it('returns 404 for a path with no registered webhook', async () => {

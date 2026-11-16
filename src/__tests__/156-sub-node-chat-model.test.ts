@@ -5,6 +5,9 @@ import { foldAttachments, readAttachments, validateAttachmentConnection } from '
 import { validateCanvasConnection } from '@/lib/canvas-graph'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { executeNode } from '@/services/execution-engine'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // A Chat Model sub-node plugs into the bottom of an AI step. It is never run as a step: its values are folded into
 // the step before the engine or the validators look at the workflow.
@@ -117,9 +120,9 @@ describe('the model that actually gets called', () => {
   beforeAll(() => {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
-      if (!url.includes('api.anthropic.com') && !url.includes('api.openai.com')) return original(input, init)
+      if (!isProviderApiPath(url, '/v1/messages') && !isProviderApiPath(url, '/v1/chat/completions')) return original(input, init)
       urls.push(url); bodies.push(JSON.parse(String(init?.body)))
-      return new Response(JSON.stringify(url.includes('anthropic')
+      return new Response(JSON.stringify(url.includes('/v1/messages')
         ? { id: 'msg_1', content: [{ type: 'text', text: 'hello' }], stop_reason: 'end_turn', usage: { input_tokens: 5, output_tokens: 2 } }
         : { id: 'c1', choices: [{ message: { content: 'hello' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 } }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as typeof fetch
@@ -133,14 +136,14 @@ describe('the model that actually gets called', () => {
     urls = []; bodies = []
     const result = await run(base())
     expect(result.error).toBeUndefined()
-    expect(urls[0]).toContain('api.anthropic.com')
+    expect(new URL(urls[0]).pathname).toBe('/v1/messages')
     expect(bodies[0].model).toBe('claude-sonnet-5-5')
   })
   test('without one, the step keeps calling the model typed into the step', async () => {
     urls = []; bodies = []
     const def = base(); def.nodes = def.nodes.filter(n => n.id !== 'cm'); def.edges = def.edges.filter(e => e.id !== 'e2')
     await run(def)
-    expect(urls[0]).toContain('api.openai.com')
+    expect(new URL(urls[0]).pathname).toBe('/v1/chat/completions')
     expect(bodies[0].model).toBe('gpt-4o-mini')
   })
 })

@@ -7,6 +7,9 @@ import { stopReasonFor } from '@/services/agent-run-trace'
 import { AiModelPolicyRefusedError } from '@/services/ai-model-gate'
 import { describeTrace } from '@/lib/agent-run-trace-view'
 import { createFakeDb, startSessionAuth, type Tables } from './session-route-fixture'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // The model policy is read again before every model request after the first, so a change made while a run
 // is working (or a policy that cannot be read) stops it before the next provider call.
@@ -46,7 +49,7 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).from = fake.from
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (!String(input).startsWith('https://api.openai.com')) return original.fetch(input, init)
+    if (!isProviderApiPath(input, '/v1/chat/completions')) return original.fetch(input, init)
     providerCalls++
     const next = script.shift() ?? answerTurn('done')
     const hook = afterCall.shift(); if (hook) hook()

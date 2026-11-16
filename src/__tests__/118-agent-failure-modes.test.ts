@@ -5,6 +5,9 @@ import { supabaseAdmin } from '@/lib/db'
 import { createDelegationTool } from '@/services/agent-delegation'
 import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 import { createFakeDb, startSessionAuth, type Tables } from './session-route-fixture'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // Failure behaviour of the real agent route and loop: provider outages and garbage replies, cancellation,
 // and a sub-agent failing while its sibling succeeds. In every case: a clean error (no provider body, no key),
@@ -45,7 +48,7 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).from = fake.from
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (!String(input).startsWith('https://api.openai.com')) return original.fetch(input, init)
+    if (!isProviderApiPath(input, '/v1/chat/completions')) return original.fetch(input, init)
     providerCalls++
     const next = script.shift() ?? answerTurn('done')
     const hook = afterCall.shift(); if (hook) hook()

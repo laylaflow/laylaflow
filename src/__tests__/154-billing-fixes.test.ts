@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
 import { countExecutionsThisMonth } from '@/lib/plan-limits'
@@ -9,22 +9,42 @@ type Row = Record<string, any>
 const original = (supabaseAdmin as any).from
 afterEach(() => { ;(supabaseAdmin as any).from = original })
 
-// Small stand-in for supabaseAdmin.from(): eq, in, gte, count, update with an optional forced error.
-function makeDb(tables: Record<string, Row[]>, updateError?: { message: string }, updates: Row[] = []) {
+// Small stand-in for supabaseAdmin.from(): eq, in, gte, lt, count, update, insert (with
+// the paystack replay guard's unique-violation behavior) and delete with an optional forced error.
+function makeDb(tables: Record<string, Row[]>, updateError?: { message: string }, updates: Row[] = [], insertError?: { code: string; message: string }) {
   return (table: string) => {
     const filters: Array<(r: Row) => boolean> = []
     let countMode = false, head = false, patch: Row | null = null
+    let mode: 'select' | 'update' | 'insert' | 'delete' = 'select'
+    let insertRow: Row | null = null
     const run = () => {
-      if (patch) { updates.push({ table, patch }); return { data: null, error: updateError ?? null } }
+      if (mode === 'update' && patch) { updates.push({ table, patch }); return { data: null, error: updateError ?? null } }
+      if (mode === 'insert' && insertRow) {
+        if (insertError) return { data: null, error: insertError }
+        const rows = tables[table] ?? (tables[table] = [])
+        if (rows.some(r => r.event_hash !== undefined && r.event_hash === insertRow!.event_hash)) {
+          return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "paystack_webhook_events_event_hash_key"' } }
+        }
+        rows.push({ ...insertRow })
+        return { data: null, error: null }
+      }
+      if (mode === 'delete') {
+        const rows = tables[table] ?? (tables[table] = [])
+        tables[table] = rows.filter(r => !filters.every(f => f(r)))
+        return { data: null, error: null }
+      }
       const hit = (tables[table] ?? []).filter(r => filters.every(f => f(r)))
       return { data: head ? null : hit, error: null, ...(countMode ? { count: hit.length } : {}) }
     }
     const b: any = {
-      select(_c?: string, o?: { count?: string; head?: boolean }) { if (o?.count) countMode = true; if (o?.head) head = true; return b },
+      select(_c?: string, o?: { count?: string; head?: boolean }) { if (o?.count) countMode = true; if (o?.head) head = true; mode = 'select'; return b },
       eq(f: string, v: unknown) { filters.push(r => r[f] === v); return b },
       in(f: string, v: unknown[]) { filters.push(r => v.includes(r[f])); return b },
       gte(f: string, v: string) { filters.push(r => String(r[f]) >= v); return b },
-      update(p: Row) { patch = p; return b },
+      lt(f: string, v: string) { filters.push(r => String(r[f]) < v); return b },
+      update(p: Row) { patch = p; mode = 'update'; return b },
+      insert(row: Row) { insertRow = row; mode = 'insert'; return b },
+      delete() { mode = 'delete'; return b },
       then(res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) { return Promise.resolve(run()).then(res, rej) },
     }
     return b
@@ -71,5 +91,69 @@ describe('paystack webhook saves', () => {
       ;(supabaseAdmin as any).from = makeDb({}, { message: 'db down' })
       expect((await send(event)).status).toBe(500)
     }
+  })
+})
+
+describe('paystack webhook replay guard', () => {
+  const SECRET = 'sk_test_x'
+  let saved: string | undefined
+  beforeEach(() => { saved = process.env.PAYSTACK_SECRET_KEY; process.env.PAYSTACK_SECRET_KEY = SECRET })
+  afterEach(() => { if (saved === undefined) delete process.env.PAYSTACK_SECRET_KEY; else process.env.PAYSTACK_SECRET_KEY = saved })
+  const bodyOf = (event: string) => JSON.stringify({ event, data: { metadata: { org_id: 'orgA', plan: 'pro' }, plan: null } })
+  const send = (event: string) => {
+    const body = bodyOf(event)
+    const sig = createHmac('sha512', SECRET).update(body).digest('hex')
+    return webhook(new NextRequest('http://localhost/api/v1/billing/paystack/webhook', { method: 'POST', body, headers: { 'x-paystack-signature': sig } }))
+  }
+  const bodyHash = (event: string) => createHash('sha256').update(bodyOf(event)).digest('hex')
+
+  it('records the delivery hash and answers 200 without re-processing a replayed delivery', async () => {
+    const updates: Row[] = []
+    const tables: Record<string, Row[]> = {}
+    ;(supabaseAdmin as any).from = makeDb(tables, undefined, updates)
+    const first = await send('charge.success')
+    expect(first.status).toBe(200)
+    expect(updates).toHaveLength(1)
+    expect(tables['paystack_webhook_events']!.map(r => r.event_hash)).toEqual([bodyHash('charge.success')])
+    // Same raw body → same hash (Paystack retry or a replay of a captured request):
+    // answered 200, but the organization update must not run a second time.
+    const replay = await send('charge.success')
+    expect(replay.status).toBe(200)
+    expect(await replay.json()).toMatchObject({ success: true, duplicate: true })
+    expect(updates).toHaveLength(1)
+  })
+
+  it('fails closed with 500 (and does not process) when the event cannot be recorded', async () => {
+    const updates: Row[] = []
+    ;(supabaseAdmin as any).from = makeDb({}, undefined, updates, { code: 'XX000', message: 'connection refused' })
+    const res = await send('charge.success')
+    expect(res.status).toBe(500)
+    expect(updates).toHaveLength(0)
+  })
+
+  it('prunes recorded hashes older than 90 days before recording the new event', async () => {
+    const tables: Record<string, Row[]> = {
+      paystack_webhook_events: [
+        { event_hash: 'stale-hash', received_at: new Date(Date.now() - 91 * 24 * 60 * 60 * 1000).toISOString() },
+        { event_hash: 'recent-hash', received_at: new Date(Date.now() - 10 * 60 * 1000).toISOString() },
+      ],
+    }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    const res = await send('charge.success')
+    expect(res.status).toBe(200)
+    const hashes = tables['paystack_webhook_events']!.map(r => r.event_hash)
+    expect(hashes).not.toContain('stale-hash')
+    expect(hashes).toContain('recent-hash')
+    expect(hashes).toContain(bodyHash('charge.success'))
+  })
+
+  it('a differently signed body is a new event and is processed', async () => {
+    const updates: Row[] = []
+    const tables: Record<string, Row[]> = {}
+    ;(supabaseAdmin as any).from = makeDb(tables, undefined, updates)
+    expect((await send('charge.success')).status).toBe(200)
+    expect((await send('subscription.disable')).status).toBe(200)
+    expect(updates).toHaveLength(2)
+    expect(new Set(tables['paystack_webhook_events']!.map(r => r.event_hash)).size).toBe(2)
   })
 })

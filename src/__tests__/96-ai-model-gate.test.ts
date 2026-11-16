@@ -4,6 +4,9 @@ import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
 import { gateAiModel } from '@/services/ai-model-gate'
 import { createFakeDb, startSessionAuth, type Row, type Tables } from './session-route-fixture'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // The gate is shared by workflow AI nodes, RAG, workflow generate/explain and
 // execution debug. The in-memory database stands in for Supabase; the real
@@ -37,7 +40,7 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).from = fake.from
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (!String(input).startsWith('https://api.openai.com')) return original.fetch(input, init)
+    if (!isProviderApiPath(input, '/v1/chat/completions')) return original.fetch(input, init)
     providerCalls++
     return new Response(JSON.stringify({ id: 'c1', choices: [{ message: { content: 'It does things.' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }), { status: 200, headers: { 'content-type': 'application/json' } })
   }) as typeof fetch

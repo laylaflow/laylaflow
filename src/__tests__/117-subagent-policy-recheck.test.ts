@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs'
 import { createDelegationTool, DELEGATE_TOOL_NAME } from '@/services/agent-delegation'
 import { runReActLoop } from '@/services/ai-orchestrator'
 import { AiModelPolicyRefusedError } from '@/services/ai-model-gate'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // A sub-agent runs on the parent's model. The organization's model policy is re-read before the
 // sub-agent's first model request and before each later one, so a policy change stops the child too.
@@ -70,7 +73,7 @@ describe('with the real loop', () => {
   let providerCalls = 0
   beforeAll(() => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      if (!String(input).startsWith('https://api.openai.com')) return original(input)
+      if (!isProviderApiPath(input, '/v1/chat/completions')) return original(input)
       providerCalls++
       const turn = providerCalls === 1
         ? { id: 'c', choices: [{ message: { content: '', tool_calls: [{ id: 't1', type: 'function', function: { name: 'nope', arguments: '{}' } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }

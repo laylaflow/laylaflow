@@ -14,6 +14,12 @@ import { assertSafeOutboundUrl, isIpLiteralHost, resolvePublicAddresses } from '
  * Redirects are never followed (callers must handle 3xx themselves). The first address is
  * used, IPv4 preferred; there is deliberately no automatic retry on another address, because
  * a retry after a partly sent request could duplicate a write.
+ *
+ * Runtime support: Bun honors TLS overrides through the `tls` property of RequestInit, but
+ * Node's fetch (undici) silently ignores unknown init properties — so on Node a request sent
+ * to `https://<ip>/` would fail certificate validation against the IP. Under Node the request
+ * is therefore sent through node:https with `servername` (SNI) and `checkServerIdentity`
+ * bound to the ORIGINAL hostname, keeping identical validation semantics on both runtimes.
  */
 export interface SafeFetchOptions {
   allowHttp?: boolean
@@ -22,6 +28,85 @@ export interface SafeFetchOptions {
   tls?: Record<string, unknown>
   /** Test hook: replaces the DNS lookup. */
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>
+}
+
+const isBunRuntime = typeof Bun !== 'undefined'
+
+function toBufferBody(body: RequestInit['body']): Buffer | undefined {
+  if (body == null) return undefined
+  if (typeof body === 'string') return Buffer.from(body)
+  if (body instanceof URLSearchParams) return Buffer.from(body.toString())
+  if (body instanceof Uint8Array) return Buffer.from(body)
+  if (body instanceof ArrayBuffer) return Buffer.from(new Uint8Array(body))
+  throw new TypeError('safeFetch supports string, URLSearchParams, Uint8Array or ArrayBuffer request bodies')
+}
+
+/**
+ * Node implementation of the pinned-IP request. Connects to the validated IP while
+ * presenting and validating the ORIGINAL hostname for TLS (SNI + certificate identity).
+ */
+async function nodePinnedFetch(
+  url: URL,
+  init: RequestInit,
+  opts: SafeFetchOptions,
+  hostname: string,
+  address: string,
+  family: 4 | 6,
+): Promise<Response> {
+  const body = toBufferBody(init.body)
+
+  const headers = new Headers(init.headers)
+  if (body && !headers.has('content-length')) headers.set('content-length', String(body.byteLength))
+  const headerObj: Record<string, string> = {}
+  headers.forEach((value, key) => {
+    headerObj[key] = value
+  })
+
+  const tlsOptions: Record<string, unknown> | undefined = url.protocol === 'https:'
+    ? {
+        // Caller extras first (e.g. a pinned CA), then the pinned identity values win —
+        // mirroring the Bun path, which always overwrites these two.
+        ...opts.tls,
+        servername: hostname,
+        checkServerIdentity: (_ignored: string, cert: Parameters<typeof checkServerIdentity>[1]) =>
+          checkServerIdentity(hostname, cert),
+      }
+    : undefined
+
+  const { request } = await import(url.protocol === 'https:' ? 'node:https' : 'node:http')
+  const { Readable } = await import('node:stream')
+
+  return new Promise<Response>((resolve, reject) => {
+    const req = request(
+      {
+        host: address,
+        port: url.port || (url.protocol === 'https:' ? 443 : 80),
+        path: `${url.pathname}${url.search}`,
+        method: init.method ?? 'GET',
+        headers: headerObj,
+        family,
+        ...(init.signal ? { signal: init.signal } : {}),
+        ...(tlsOptions ?? {}),
+      },
+      res => {
+        const responseHeaders = new Headers()
+        const rawHeaders = Object.entries(res.headers) as Array<[string, string | string[] | undefined]>
+        for (const [key, value] of rawHeaders) {
+          if (Array.isArray(value)) value.forEach(entry => responseHeaders.append(key, entry))
+          else if (value != null) responseHeaders.set(key, value)
+        }
+        const bodyStream = Readable.toWeb(res) as unknown as ReadableStream
+        resolve(new Response(bodyStream, { status: res.statusCode ?? 502, headers: responseHeaders }))
+      },
+    )
+    req.on('error', reject)
+    if (init.signal) {
+      if (init.signal.aborted) req.destroy(new Error('The operation was aborted'))
+      else init.signal.addEventListener('abort', () => req.destroy(new Error('The operation was aborted')), { once: true })
+    }
+    if (body) req.write(body)
+    req.end()
+  })
 }
 
 export async function safeFetch(rawUrl: string, init: RequestInit = {}, opts: SafeFetchOptions = {}): Promise<Response> {
@@ -34,6 +119,13 @@ export async function safeFetch(rawUrl: string, init: RequestInit = {}, opts: Sa
 
   const hostname = url.hostname.toLowerCase().replace(/\.$/, '')
   const [{ address, family }] = await resolvePublicAddresses(hostname, { allowPrivate: opts.allowPrivate, lookupFn: opts.lookupFn })
+
+  // Node's fetch cannot pin the TLS identity to the original hostname when connecting to
+  // a raw IP (it ignores the Bun-only `tls` init property), so https goes through node:https.
+  // Plain http has no certificate to validate, so plain fetch to the pinned IP is safe.
+  if (!isBunRuntime && url.protocol === 'https:') {
+    return nodePinnedFetch(url, init, opts, hostname, address, family)
+  }
 
   const pinned = new URL(url.toString())
   pinned.hostname = family === 6 ? `[${address}]` : address

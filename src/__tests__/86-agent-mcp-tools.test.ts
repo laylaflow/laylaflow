@@ -24,7 +24,7 @@ function setup(over: { server?: McpServerRow | null; granted?: string[]; remote?
     async listProposeGrantNames() { return [] },
     async createProposal() { throw new Error('read-only setup must not create proposals') },
     async listTools() { log.push('list'); if (over.listFails) throw new Error('down'); return over.remote ?? [remoteTool('search'), remoteTool('delete_page'), remoteTool('lookup')] },
-    async call(target, tool, args) { log.push(`call:${tool}`); return over.callResult ?? { isError: false, text: 'doc text', truncated: false } },
+    async call(target, tool, _args) { log.push(`call:${tool}`); return over.callResult ?? { isError: false, text: 'doc text', truncated: false } },
     async readSecret() { return 'sekret' },
     async allowRate() { return over.allow ?? true },
     async auditStart(entry) { log.push(`audit-start:${entry.operation}`); if (over.auditFails) throw new Error('audit down'); return 'act-1' },

@@ -1,5 +1,6 @@
 import logger from '@/lib/logger'
-import { supabaseAdmin, TABLES } from '@/lib/db'
+import { supabaseAdmin } from '@/lib/db'
+import { safeFetch } from '@/lib/safe-fetch'
 import { assertLoopbackHttpUrl, assertSafeOutboundUrl } from '@/lib/url-safety'
 import type { LLMConfig } from './ai-orchestrator'
 
@@ -53,13 +54,15 @@ export async function embedTextWithUsage(text: string, config: LLMConfig): Promi
       ? `${assertLoopbackHttpUrl(String(config.baseUrl || '')).toString().replace(/\/+$/, '')}/embeddings`
       : 'https://api.openai.com/v1/embeddings'
     assertSafeOutboundUrl(url, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
-    const response = await fetch(url, {
+    // safeFetch resolves the provider host once, validates every DNS answer and connects to
+    // that exact IP (DNS-rebinding closed). The standalone assert above is kept as defense in depth.
+    const response = await safeFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
       body: JSON.stringify({ input: text, model: config.embeddingModel || 'text-embedding-3-small' }),
       signal: AbortSignal.timeout(30000),
       redirect: 'manual',
-    })
+    }, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
     if (response.status >= 300 && response.status < 400) throw new Error('Embedding provider redirects are not followed for authenticated requests')
     if (!response.ok) throw new Error(`Embedding provider returned HTTP ${response.status}`)
     const data = await readBoundedJson(response)

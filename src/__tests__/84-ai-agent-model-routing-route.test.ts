@@ -4,6 +4,9 @@ import { supabaseAdmin } from '@/lib/db'
 import { runReActLoop } from '@/services/ai-orchestrator'
 import { LlmProviderError, isFallbackEligibleError } from '@/services/llm-provider-error'
 import { createFakeDb, startSessionAuth, type Row, type Tables } from './session-route-fixture'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // Drives the REAL agent-run and model-policy route handlers: real JWT
 // verification, real policy loading, real routing, real budget and audit calls.
@@ -54,7 +57,7 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    const provider = url.startsWith('https://api.anthropic.com') ? 'anthropic' : url.startsWith('https://api.openai.com') ? 'openai' : null
+    const provider = isProviderApiPath(url, '/v1/messages') ? 'anthropic' : isProviderApiPath(url, '/v1/chat/completions') ? 'openai' : null
     if (!provider) return original.fetch(input, init)
     const model = JSON.parse(String(init?.body)).model as string
     providerCalls.push({ provider, model, key: `${provider}:${model}` })
@@ -277,7 +280,7 @@ describe('a tool already ran: the model call that follows must not be re-run els
     let calls = 0
     const previous = globalThis.fetch
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (!String(input).startsWith('https://api.anthropic.com')) return previous(input, init)
+      if (!isProviderApiPath(input, '/v1/messages')) return previous(input, init)
       calls += 1
       return calls === 1
         ? new Response(JSON.stringify({ id: 'm1', content: [{ type: 'tool_use', id: 't1', name: 'lookup', input: {} }], usage: { input_tokens: 5, output_tokens: 5 } }), { status: 200, headers: { 'content-type': 'application/json' } })

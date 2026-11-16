@@ -4,6 +4,9 @@ import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
 import { encryptCredential } from '@/services/credential-vault'
 import { createFakeDb, startSessionAuth, type Row, type Tables } from './session-route-fixture'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // Full-route delegation: the REAL agent-run route, the REAL tool broker (real
 // credential decryption, scope re-checks and audit rows), the REAL delegation
@@ -60,7 +63,7 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    if (url.startsWith('https://api.openai.com')) {
+    if (isProviderApiPath(url, '/v1/chat/completions')) {
       providerBodies.push(JSON.parse(String(init?.body)))
       const turn = script[Math.min(providerBodies.length - 1, script.length - 1)] ?? { text: 'ok' }
       return new Response(JSON.stringify(completion(turn, providerBodies.length)), { status: 200, headers: { 'content-type': 'application/json' } })

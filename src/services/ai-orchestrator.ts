@@ -1,5 +1,5 @@
-import logger from '@/lib/logger'
-import { assertLoopbackHttpUrl, assertSafeOutboundUrl } from '@/lib/url-safety'
+import { safeFetch, type SafeFetchOptions } from '@/lib/safe-fetch'
+import { UnsafeUrlError, assertLoopbackHttpUrl, assertSafeOutboundUrl } from '@/lib/url-safety'
 import { embedTextWithUsage, vectorSearch } from './rag-service'
 import { normalizeAiModelId } from './ai-models'
 import { sanitizeErrorMessage } from '@/lib/redaction'
@@ -160,11 +160,18 @@ export function toToolDefinitions(tools: ToolDef[] = []): ToolDefinition[] {
 
 // ─── LLM Provider ───────────────────────────────────────
 
-/** fetch() for provider calls: a missing response (network failure, timeout) becomes a typed, fallback-eligible error. */
-async function providerFetch(url: string, init: RequestInit): Promise<Response> {
+/**
+ * fetch() for provider calls. Requests go through safeFetch, which resolves the
+ * provider host ONCE, validates every DNS answer, and connects to that exact IP —
+ * closing the DNS-rebinding gap between a standalone URL check and fetch().
+ * A missing response (network failure, timeout) becomes a typed, fallback-eligible
+ * error; a rejected URL is rethrown unchanged so misconfiguration stays visible.
+ */
+async function providerFetch(url: string, init: RequestInit, opts: SafeFetchOptions = {}): Promise<Response> {
   try {
-    return await fetch(url, init)
-  } catch {
+    return await safeFetch(url, init, opts)
+  } catch (error) {
+    if (error instanceof UnsafeUrlError) throw error
     throw new LlmProviderError('LLM provider request failed or timed out', null)
   }
 }
@@ -212,7 +219,7 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
       }),
       signal: AbortSignal.timeout(300000),
       redirect: 'manual',
-    })
+    }, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
     if (response.status >= 300 && response.status < 400) throw new Error('LLM provider redirects are not followed for authenticated requests')
     const data = await readProviderJson(response)
     if (!response.ok) {
@@ -312,7 +319,7 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(300000),
       redirect: 'manual',
-    })
+    }, {})
     if (response.status >= 300 && response.status < 400) throw new Error('LLM provider redirects are not followed for authenticated requests')
     const data = await readProviderJson(response)
     if (!response.ok) {
@@ -678,7 +685,7 @@ export function streamToSSE(generator: AsyncGenerator<string>): Response {
         }
         controller.enqueue(encoder.encode('data: [DONE]\n\n'))
         controller.close()
-      } catch (err) {
+      } catch {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: 'Stream error' })}\n\n`))
         controller.close()
       }

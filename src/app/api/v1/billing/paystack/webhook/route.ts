@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyWebhookSignature, type PaystackWebhookEvent } from '@/services/billing-paystack'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -23,9 +24,22 @@ import logger from '@/lib/logger'
  *
  * The handler updates the org's subscription_status + plan_code +
  * current_period_end columns (added by migration 0083).
+ *
+ * Replay protection (migration 0100): after the signature is verified, the sha256
+ * of the raw body is recorded in public.paystack_webhook_events (service-role only).
+ * A delivery whose hash is already recorded — a Paystack retry or a replay of a
+ * captured, validly signed request — is answered 200 without processing again.
+ * If the event cannot be recorded the request fails 500 (fail closed): an event we
+ * could not record must not be processed, or a replay could not be detected.
  */
 
 const MAX_BODY_BYTES = 256 * 1024
+
+// Created by supabase/migrations/0100_paystack_webhook_replay_guard.sql (service-role
+// only: RLS enabled, no policies, anon/authenticated revoked). Not in TABLES because
+// src/lib/db.ts is shared with the browser client, which must never see this table.
+const PAYSTACK_WEBHOOK_EVENTS_TABLE = 'paystack_webhook_events'
+const REPLAY_GUARD_RETENTION_DAYS = 90
 
 async function readBodyWithLimit(req: Request, maxBytes: number): Promise<string> {
   const contentLength = req.headers.get('content-length')
@@ -66,6 +80,35 @@ export async function POST(req: NextRequest) {
   if (!verifyWebhookSignature(rawBody, signature)) {
     logger.warn({ hasSignature: !!signature }, 'Paystack webhook: invalid signature')
     return NextResponse.json({ success: false, error: 'Invalid signature' }, { status: 401 })
+  }
+
+  // ── Replay guard: record the delivery hash, refuse to process it twice ──
+  // The same raw body (a retry or a replay of a captured, validly signed request)
+  // produces the same hash, so at-most-once processing is guaranteed.
+  const eventHash = createHash('sha256').update(rawBody).digest('hex')
+  // Best-effort retention first: prune entries older than 90 days. A failed cleanup
+  // never blocks the incoming event (errors are ignored; the insert still deduplicates).
+  try {
+    await supabaseAdmin
+      .from(PAYSTACK_WEBHOOK_EVENTS_TABLE)
+      .delete()
+      .lt('received_at', new Date(Date.now() - REPLAY_GUARD_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString())
+  } catch (cleanupError) {
+    logger.warn({ err: cleanupError }, 'Paystack webhook: replay-guard retention cleanup failed')
+  }
+  const { error: dedupeError } = await supabaseAdmin
+    .from(PAYSTACK_WEBHOOK_EVENTS_TABLE)
+    .insert({ event_hash: eventHash })
+  if (dedupeError) {
+    if (dedupeError.code === '23505') {
+      // Unique violation: this exact delivery was already recorded and processed.
+      logger.info({ hash: eventHash.slice(0, 12) }, 'Paystack webhook: duplicate delivery answered without re-processing')
+      return NextResponse.json({ success: true, duplicate: true }, { status: 200 })
+    }
+    // Fail closed: an event we could not record must not be processed, or a replay
+    // of it could not be detected later.
+    logger.error({ err: dedupeError, hash: eventHash.slice(0, 12) }, 'Paystack webhook: replay guard could not record the event')
+    return NextResponse.json({ success: false, error: 'Replay guard unavailable' }, { status: 500 })
   }
 
   let payload: { event: string; data: PaystackWebhookEvent['data'] }

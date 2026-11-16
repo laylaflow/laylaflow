@@ -1,0 +1,44 @@
+import dns from 'node:dns'
+import { mock } from 'bun:test'
+
+/**
+ * Test support for the pinned provider requests.
+ *
+ * Model-provider calls go through safeFetch (DNS-rebinding closed): the request is
+ * made to the pinned IP URL, with the original provider hostname preserved in the
+ * Host header and the TLS server name. Two consequences for tests that intercept
+ * provider calls by mocking globalThis.fetch:
+ *  1. The mocked fetch sees an IP-host URL, so interceptors must match the provider
+ *     request PATH (see `isProviderApiPath`), not the URL host prefix.
+ *  2. safeFetch resolves the provider hostname before calling fetch, so the fixed
+ *     provider hostnames are mapped to a public documentation IP (no real DNS is
+ *     contacted). Every other hostname (Supabase, auth, etc.) resolves normally,
+ *     exactly as it did before, so this mock is safe to leave registered.
+ */
+export const PROVIDER_TEST_IP = '93.184.216.34'
+export const PROVIDER_HOSTS = ['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com']
+
+export function mockProviderDns(): void {
+  mock.module('node:dns/promises', () => ({
+    lookup: (host: string) => {
+      if (PROVIDER_HOSTS.includes(host)) {
+        return Promise.resolve([{ address: PROVIDER_TEST_IP, family: 4 }])
+      }
+      // Delegate everything else to the real resolver via the callback API, because
+      // 'node:dns/promises' itself is replaced by this mock.
+      return new Promise((resolve, reject) =>
+        dns.lookup(host, { all: true, verbatim: true }, (err, addresses) =>
+          err ? reject(err) : resolve(addresses as Array<{ address: string; family: number }>)),
+      )
+    },
+  }))
+}
+
+/** True when the (possibly IP-pinned) request URL targets `path` on a model provider API. */
+export function isProviderApiPath(url: unknown, path: string): boolean {
+  try {
+    return new URL(String(url)).pathname === path
+  } catch {
+    return false
+  }
+}

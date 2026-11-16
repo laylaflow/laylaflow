@@ -1,9 +1,22 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 import { get as getNodeExecutor } from '@/services/node-executor-registry'
 import { estimateAiCostMicrousd } from '@/services/ai-pricing'
 import { defaultAiModelId, normalizeAiModelId } from '@/services/ai-models'
 import { extractAiUsageDetails, reportedWorkflowAiUsageTokens } from '@/services/ai-budget'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
+
+// Provider requests are sent through safeFetch, which resolves the provider host once and
+// connects to the validated IP (DNS-rebinding closed). Map the fixed provider hostnames to a
+// public documentation IP so no real DNS is contacted and the pinned request URL is
+// deterministic (same pattern as 59-url-safety-dns.test.ts).
+mock.module('node:dns/promises', () => ({
+  lookup: async (host: string) => {
+    if (['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com'].includes(host)) {
+      return [{ address: '93.184.216.34', family: 4 }]
+    }
+    throw new Error('ENOTFOUND')
+  },
+}))
 
 const realFetch = globalThis.fetch
 let calls: Array<{ url: string; init: RequestInit }> = []
@@ -74,10 +87,13 @@ describe('ai_agent node with provider gemini', () => {
     const r = await run({ model: 'gemini-3.5-flash-lite', maxTokens: 100, temperature: 0.2 })
     expect(r.error).toBeUndefined()
     expect(calls).toHaveLength(1)
-    expect(calls[0].url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent')
+    // The request is sent to the pinned provider IP; the Google host is preserved in the
+    // path, the Host header (and TLS server name), never as a ?key= query parameter.
+    expect(new URL(calls[0].url).pathname).toBe('/v1beta/models/gemini-3.5-flash-lite:generateContent')
+    expect(new Headers(calls[0].init.headers).get('host')).toBe('generativelanguage.googleapis.com')
     expect(calls[0].url).not.toContain('key=')
-    const headers = calls[0].init.headers as Record<string, string>
-    expect(headers['x-goog-api-key']).toBe('tenant-gemini-key')
+    const headers = new Headers(calls[0].init.headers)
+    expect(headers.get('x-goog-api-key')).toBe('tenant-gemini-key')
     const body = JSON.parse(String(calls[0].init.body))
     expect(body.contents).toEqual([{ role: 'user', parts: [{ text: 'hello' }] }])
     expect(body.systemInstruction).toEqual({ parts: [{ text: 'be brief' }] })
@@ -147,7 +163,7 @@ describe('ai_agent node with provider gemini', () => {
       node: { id: 'n1', type: 'ai_agent', data: { provider: 'gemini', userMessage: 'hi' } }, context: {}, executionId: 'e', projectId: 'p',
     } as never)
     expect(r.error).toBeUndefined()
-    expect((calls[0].init.headers as Record<string, string>)['x-goog-api-key']).toBe('platform-gemini-secret')
+    expect(new Headers(calls[0].init.headers).get('x-goog-api-key')).toBe('platform-gemini-secret')
   })
 
   it('rejects model IDs that could alter the request path', async () => {
@@ -159,9 +175,11 @@ describe('ai_agent node with provider gemini', () => {
   it('does not change OpenAI or Anthropic request shapes', async () => {
     reply.body = { choices: [{ message: { content: 'o' } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }
     await run({ provider: 'openai' }, { api_key: 'k', __integrationId: 'openai', __authType: 'api_key' })
-    expect(calls[0].url).toBe('https://api.openai.com/v1/chat/completions')
+    expect(new URL(calls[0].url).pathname).toBe('/v1/chat/completions')
+    expect(new Headers(calls[0].init.headers).get('host')).toBe('api.openai.com')
     reply.body = { content: [{ text: 'a' }], usage: { input_tokens: 1, output_tokens: 1 } }
     await run({ provider: 'anthropic' }, { api_key: 'k', __integrationId: 'anthropic', __authType: 'api_key' })
-    expect(calls[1].url).toBe('https://api.anthropic.com/v1/messages')
+    expect(new URL(calls[1].url).pathname).toBe('/v1/messages')
+    expect(new Headers(calls[1].init.headers).get('host')).toBe('api.anthropic.com')
   })
 })

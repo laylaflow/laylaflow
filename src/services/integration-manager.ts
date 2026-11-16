@@ -461,7 +461,7 @@ async function executeInline(
   operation: string,
   ctx: ConnectorContext,
   input: Record<string, unknown>,
-  decryptedData: Record<string, unknown>,
+  _decryptedData: Record<string, unknown>,
 ): Promise<{ data: unknown; error?: string; code?: string; retryable?: boolean }> {
   try {
     if (integrationKey === 'slack' && operation === 'send_message') {
@@ -495,7 +495,6 @@ async function executeInline(
       })
       const data = await readBoundedJson(response) as Record<string, unknown>
       if (!response.ok) {
-        const errMsg = (data.error as Record<string, unknown>)?.message || response.statusText
         return { data: null, error: 'OpenAI API request failed', code: 'OPENAI_API_ERROR', retryable: response.status === 429 || response.status >= 500 }
       }
       const choice = (data.choices as unknown[])?.[0] as Record<string, unknown> | undefined
@@ -516,7 +515,6 @@ async function executeInline(
       })
       const data = await readBoundedJson(response) as Record<string, unknown>
       if (!response.ok) {
-        const errMsg = (data.error as Record<string, unknown>)?.message || response.statusText
         return { data: null, error: 'Anthropic API request failed', code: 'ANTHROPIC_API_ERROR', retryable: response.status === 429 || response.status >= 500 }
       }
       const content = data.content as Array<Record<string, unknown>> || []

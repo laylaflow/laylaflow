@@ -8,6 +8,9 @@ import { estimateWorkflowAiNodeBudget } from '@/services/ai-budget'
 import { executeNode } from '@/services/execution-engine'
 import { createFakeDb, type Row, type Tables } from './session-route-fixture'
 import { createMemoryTableFake } from './memory-db-fake'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // A Memory sub-node plugs into an AI step's Memory port. It recalls the organization's approved notes through the same
 // governed store the agent uses, read-only, never private notes, and only when the organization switched memory on.
@@ -82,7 +85,7 @@ describe('recall at run time', () => {
   beforeAll(() => {
     ;(supabaseAdmin as any).from = (table: string) => (table === 'agent_memories' ? memoryFake.from() : fake.from(table))
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (!String(input).includes('api.openai.com')) return originalFetch(input, init)
+      if (!isProviderApiPath(input, '/v1/chat/completions')) return originalFetch(input, init)
       bodies.push(JSON.parse(String(init?.body)))
       return new Response(JSON.stringify({ id: 'c1', choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 } }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as typeof fetch
