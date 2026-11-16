@@ -1,4 +1,4 @@
--- 0083_billing_paystack.sql
+-- 0094_billing_paystack.sql
 -- Paystack billing integration — additive columns on organizations.
 --
 -- This migration is STRICTLY ADDITIVE: it only adds new columns to the

@@ -1,4 +1,4 @@
--- 0084_gdpr_erasure_log.sql
+-- 0095_gdpr_erasure_log.sql
 -- GDPR erasure audit log — records every time user data is erased,
 -- for compliance audit purposes. Strictly additive: new table only.
 

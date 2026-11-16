@@ -962,7 +962,7 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - Gallery: the Premium badge, a lock on locked cards, a "Free to try" label for free accounts, and an Upgrade prompt. If the browser thinks the plan allows a template but the server says no (plan changed), the prompt appears too.
 - New in-app Upgrade page (`upgrade` view): current plan, Free versus Pro and Enterprise, and the 16 templates an upgrade unlocks. Also reachable from Organization settings. The button goes to `NEXT_PUBLIC_UPGRADE_URL` if set. Until billing exists it says upgrades are set up by the team.
 - Test 143: plan rules, server never returns steps for a locked template, catalog matches the definitions, and a guard that fails if any component imports the premium module.
-- Not done yet: there is still no billing flow, so an organization's plan has to be set by hand in Supabase. The premium templates are not yet reworked to be production ready (next).
+- Update: a Paystack billing flow was added later in separate commits (`src/services/billing-paystack.ts`, migration 0094); it has not been reviewed or tried live here. At the time of this slice there was no billing flow, so an organization's plan had to be set by hand in Supabase. The premium templates are not yet reworked to be production ready (next).
 
 ## Premium templates: production-ready rework, group 1 (the 4 free-to-try)
 
@@ -1122,3 +1122,7 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 - The step is given the conversation number from its Help Scout address. Wrong app ID or secret gives a plain "sign-in failed" message.
 - Safety: only reading is retried. Writes are never retried and block an automatic re-run. The Workflow Doctor warns when a write has no Human Approval right before it. Agents were not given these operations.
 - No template uses it yet, so Finish setup does not ask for Help Scout values. Not verified against a live Help Scout account; tests use fakes (`153-helpscout-node.test.ts`).
+
+## Migration numbers fixed
+
+- Three migrations added in separate commits reused numbers already taken (0083, 0084, 0085), which would break a database deploy and failed the "no two migrations share a number" test. They were renumbered to 0094 (billing_paystack), 0095 (gdpr_erasure_log) and 0096 (audit_log_chaining). The SQL is unchanged. If any database already applied them under the old numbers, record them there under the new numbers instead of running them again.

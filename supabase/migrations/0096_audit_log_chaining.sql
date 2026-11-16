@@ -1,4 +1,4 @@
--- 0085_audit_log_chaining.sql
+-- 0096_audit_log_chaining.sql
 -- Audit log hash chaining — adds entry_hash and prev_hash columns to
 -- audit_logs so each entry is cryptographically linked to the previous
 -- one. This makes tamper-evident logging possible for SOC 2 / ISO 27001
