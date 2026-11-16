@@ -1,0 +1,137 @@
+import { createHash } from 'node:crypto'
+import { NextResponse } from 'next/server'
+import { parseStkCallback, queryStkStatus as defaultQueryStkStatus } from '@/services/billing-mpesa'
+import { readRawBodyWithLimit } from '@/services/http-utils'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import logger from '@/lib/logger'
+
+/**
+ * POST /api/v1/billing/mpesa/callback
+ *
+ * Public ingress for Daraja STK push callbacks. Daraja does NOT sign
+ * callback bodies, so trust is established in three independent steps:
+ *
+ *  1. Binding: the CheckoutRequestID must match a row WE issued
+ *     (mpesa_stk_requests, migration 0105). Anything else is dropped.
+ *  2. Server-side verification: the status is re-queried from Daraja's
+ *     status API — the callback body alone never grants a plan.
+ *  3. Replay guard: the sha256 of the raw body is recorded
+ *     (mpesa_callback_events); a duplicate delivery is answered 200
+ *     without reprocessing, and an unrecordable event fails 500 closed.
+ *
+ * The org and plan come from the issued row, never from the callback body.
+ */
+
+const MAX_BODY_BYTES = 256 * 1024
+const MPESA_CALLBACK_EVENTS_TABLE = 'mpesa_callback_events'
+const REPLAY_GUARD_RETENTION_DAYS = 90
+
+// Dependency seam (same spirit as defaultRunWorkflowDeps in mcp-run-tool):
+// the route defaults to the real Daraja status query; tests replace it so no
+// test ever touches DNS. Production behavior is unchanged.
+type StkStatusQuery = typeof defaultQueryStkStatus
+let statusQuery: StkStatusQuery = defaultQueryStkStatus
+
+/** Test seam: replace the Daraja status query for the lifetime of a test. */
+export function setStatusQueryForTest(fn: StkStatusQuery): void {
+  statusQuery = fn
+}
+
+export async function POST(req: Request) {
+  let rawBody: string
+  try {
+    rawBody = await readRawBodyWithLimit(req, MAX_BODY_BYTES)
+  } catch {
+    return NextResponse.json({ success: false, error: 'Payload too large' }, { status: 413 })
+  }
+
+  const parsed = parseStkCallback(rawBody)
+  if (!parsed) {
+    logger.warn('M-Pesa callback: malformed or unexpected body')
+    return NextResponse.json({ success: false, error: 'Invalid callback body' }, { status: 400 })
+  }
+
+  // ── Binding: only a checkout request we issued is processed ──
+  const { data: issued, error: issuedError } = await supabaseAdmin
+    .from('mpesa_stk_requests')
+    .select('id, org_id, plan, status')
+    .eq('checkout_request_id', parsed.checkoutRequestId)
+    .maybeSingle()
+  if (issuedError) {
+    logger.error({ err: issuedError }, 'M-Pesa callback: could not read the STK ledger')
+    return NextResponse.json({ success: false, error: 'Ledger unavailable' }, { status: 500 })
+  }
+  if (!issued || typeof issued.org_id !== 'string') {
+    logger.warn({ checkoutRequestId: parsed.checkoutRequestId.slice(0, 12) }, 'M-Pesa callback: unknown checkout request')
+    return NextResponse.json({ success: false, error: 'Unknown checkout request' }, { status: 400 })
+  }
+
+  // ── Replay guard ──
+  const eventHash = createHash('sha256').update(rawBody).digest('hex')
+  try {
+    await supabaseAdmin
+      .from(MPESA_CALLBACK_EVENTS_TABLE)
+      .delete()
+      .lt('received_at', new Date(Date.now() - REPLAY_GUARD_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString())
+  } catch (cleanupError) {
+    logger.warn({ err: cleanupError }, 'M-Pesa callback: replay-guard retention cleanup failed')
+  }
+  const { error: dedupeError } = await supabaseAdmin
+    .from(MPESA_CALLBACK_EVENTS_TABLE)
+    .insert({ event_hash: eventHash })
+  if (dedupeError) {
+    if (dedupeError.code === '23505') {
+      logger.info({ hash: eventHash.slice(0, 12) }, 'M-Pesa callback: duplicate delivery answered without re-processing')
+      return NextResponse.json({ success: true, duplicate: true }, { status: 200 })
+    }
+    logger.error({ err: dedupeError, hash: eventHash.slice(0, 12) }, 'M-Pesa callback: replay guard could not record the event')
+    return NextResponse.json({ success: false, error: 'Replay guard unavailable' }, { status: 500 })
+  }
+
+  // ── Server-side verification: the callback body alone never grants ──
+  let paid = false
+  try {
+    const status = await statusQuery(parsed.checkoutRequestId)
+    paid = status.ResultCode === '0'
+  } catch (verifyError) {
+    logger.error({ err: verifyError }, 'M-Pesa callback: status verification failed')
+    return NextResponse.json({ success: false, error: 'Verification unavailable' }, { status: 500 })
+  }
+
+  if (!paid) {
+    await supabaseAdmin
+      .from('mpesa_stk_requests')
+      .update({ status: parsed.resultCode === 0 ? 'failed' : `failed:${parsed.resultCode}`, updated_at: new Date().toISOString() })
+      .eq('id', String(issued.id))
+    logger.info({ checkoutRequestId: parsed.checkoutRequestId.slice(0, 12) }, 'M-Pesa callback: not paid per Daraja status query')
+    return NextResponse.json({ success: true })
+  }
+
+  try {
+    const { error: orgError } = await supabaseAdmin
+      .from(TABLES.organizations)
+      .update({
+        plan: String(issued.plan),
+        subscription_status: 'active',
+        current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      })
+      .eq('id', String(issued.org_id))
+    if (orgError) throw orgError
+
+    const { error: ledgerError } = await supabaseAdmin
+      .from('mpesa_stk_requests')
+      .update({
+        status: 'succeeded',
+        merchant_request_id: parsed.merchantRequestId || undefined,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', String(issued.id))
+      .eq('status', 'pending')
+    if (ledgerError) throw ledgerError
+  } catch (error) {
+    logger.error({ err: error }, 'M-Pesa callback: handler error')
+    return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
+  }
+
+  return NextResponse.json({ success: true })
+}

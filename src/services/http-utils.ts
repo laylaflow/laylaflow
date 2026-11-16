@@ -93,3 +93,39 @@ export async function readBoundedRequestJson<T = Record<string, unknown>>(
   }
   return parsed as T
 }
+
+/**
+ * Read a request body RAW (no JSON parsing) with a hard byte cap. Payment
+ * webhooks need the exact bytes the provider signed — re-serializing JSON
+ * would change them — so signature verification consumes this string.
+ * Mirrors the size contract of readBoundedRequestJson (content-length
+ * pre-check, streaming read with an enforced cap).
+ */
+export async function readRawBodyWithLimit(request: Request, maxBytes: number): Promise<string> {
+  const contentLength = Number(request.headers.get('content-length') || '0')
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw new Error('Request body exceeds configured size limit')
+  }
+  if (!request.body) return ''
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel('Request body exceeds configured size limit').catch(() => undefined)
+        throw new Error('Request body exceeds configured size limit')
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+}
