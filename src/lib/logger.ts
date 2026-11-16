@@ -46,7 +46,7 @@ const logger = pino({
   timestamp: pino.stdTimeFunctions.isoTime,
   serializers: { err: pino.stdSerializers.err, error: pino.stdSerializers.err },
   hooks: {
-    logMethod(inputArgs, method, level) {
+    logMethod(inputArgs, method, _level) {
       if (inputArgs.length >= 1 && typeof inputArgs[0] === 'object' && inputArgs[0] !== null) {
         inputArgs[0] = maskSensitive(inputArgs[0])
       }

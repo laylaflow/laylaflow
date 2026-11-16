@@ -1,9 +1,9 @@
-import { createHandlers, ok, badRequest, getOrgProjectIds, AuthContext, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, getOrgProjectIds, requireOrgRole } from '@/lib/api-handler'
 import { getOAuthProvider, buildAuthorizationUrl } from '@/services/connectors/oauth-providers'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import crypto from 'crypto'
 import type { NextResponse } from 'next/server'
-import { oauthStateCookieOptions, OAUTH_STATE_COOKIE } from '@/lib/oauth-state-cookie'
+import { oauthStateCookieOptions } from '@/lib/oauth-state-cookie'
 
 /**
  * GET /api/v1/oauth/authorize?integration=slack&project_id=xxx

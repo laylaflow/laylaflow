@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 export default function ConversationsPage() {
   const projects = useAppStore(s => s.projects)
   const credentials = useAppStore(s => s.credentials)
-  const [contacts,setContacts]=useState<Contact[]>([]); const [conversations,setConversations]=useState<Conversation[]>([]); const [selected,setSelected]=useState<Conversation|null>(null); const [messages,setMessages]=useState<ConversationMessage[]>([]); const [text,setText]=useState(''); const [name,setName]=useState(''); const [loading,setLoading]=useState(true)
+  const [contacts,setContacts]=useState<Contact[]>([]); const [_conversations,setConversations]=useState<Conversation[]>([]); const [selected,setSelected]=useState<Conversation|null>(null); const [messages,setMessages]=useState<ConversationMessage[]>([]); const [text,setText]=useState(''); const [name,setName]=useState(''); const [loading,setLoading]=useState(true)
   const [channel,setChannel]=useState<'internal'|'sms'|'email'>('internal'); const [projectId,setProjectId]=useState(''); const [credentialId,setCredentialId]=useState('')
   const load=async()=>{setLoading(true); try {const [c,cv]=await Promise.all([api.get<any>('/api/v1/contacts'),api.get<any>('/api/v1/conversations')]); if(c.success)setContacts(c.data||[]); if(cv.success)setConversations(cv.data||[])} finally{setLoading(false)}}
   const loadMessages=async(id:string)=>{const r=await api.get<ConversationMessage[]>(`/api/v1/conversations/${id}/messages`); if(r.success)setMessages(r.data||[])}

@@ -1,15 +1,15 @@
 import crypto from 'node:crypto'
-import { createHandlers, serverError, ok, badRequest, created, forbidden, parseValidatedPagination, paginatedResponse, getOrgProjectIds, safeSingle, AuthContext } from '@/lib/api-handler'
+import { createHandlers, serverError, ok, badRequest, created, forbidden, parseValidatedPagination, paginatedResponse, getOrgProjectIds } from '@/lib/api-handler'
+import { safeSingle } from '@/lib/safe-single'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { encryptCredential } from '@/services/credential-vault'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
 import { validateInput, CreateCredentialSchema } from '@/lib/validations'
-import logger, { requestLogger } from '@/lib/logger'
+import { requestLogger } from '@/lib/logger'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
     const log = requestLogger(req, ctx)
-    const url = new URL(req.url)
     const paginationResult = parseValidatedPagination(req, ['created_at', 'last_tested_at', 'name'])
     if ('error' in paginationResult) return badRequest(paginationResult.error)
     const pagination = paginationResult.data

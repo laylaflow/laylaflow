@@ -1,4 +1,4 @@
-import { createHandlers, ok, badRequest, forbidden, serverError, AuthContext, rateLimited, serviceUnavailable, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, forbidden, serverError, rateLimited, serviceUnavailable, requireOrgRole } from '@/lib/api-handler'
 import { NextResponse } from 'next/server'
 import crypto from 'node:crypto'
 import logger from '@/lib/logger'

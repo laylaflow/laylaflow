@@ -1,4 +1,4 @@
-import { createHandlers, ok, notFound, badRequest, verifyOrgAccess, AuthContext } from '@/lib/api-handler'
+import { createHandlers, ok, notFound, badRequest, verifyOrgAccess } from '@/lib/api-handler'
 import { startExecution } from '@/services/execution-engine'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { NextResponse } from 'next/server'

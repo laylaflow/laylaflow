@@ -1,7 +1,7 @@
 import { createHandlers, ok, badRequest } from '@/lib/api-handler'
 import { updateUserProfile } from '@/lib/supabase-service'
 import { validateInput, UpdateProfileSchema } from '@/lib/validations'
-import logger, { requestLogger } from '@/lib/logger'
+import { requestLogger } from '@/lib/logger'
 
 /**
  * GET /api/v1/profile  — fetch current user's profile

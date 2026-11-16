@@ -14,7 +14,7 @@
  */
 
 import { useState } from 'react'
-import { Mail, Loader2, ArrowRight } from 'lucide-react'
+import { Mail, Loader2 } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'

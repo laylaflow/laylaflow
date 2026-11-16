@@ -436,7 +436,7 @@ if (!scheduleUpdateContract.includes('Schedules can only be enabled for active, 
 const scheduleUiContract = read('src/components/automation/automation-hub-page.tsx')
 if (!scheduleUiContract.includes('Create a workflow schedule') || !scheduleUiContract.includes('normalizeSchedule') || !scheduleUiContract.includes('Create schedule')) throw new Error('Automation Hub must provide real schedule creation and normalize the API schedule contract')
 const migrationDocFinal = read('PRODUCTION.md')
-if (!migrationDocFinal.includes('migrations 0001 through 0037')) throw new Error('Production migration documentation is stale')
+if (!migrationDocFinal.includes('migrations 0001 through 0099')) throw new Error('Production migration documentation is stale')
 if (!fs.existsSync(path.join(root, 'supabase/migrations/0029_conversation_delivery.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0030_idempotent_execution_retries.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0031_idempotent_schedule_claims.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0032_transactional_human_approvals.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0033_provider_webhook_triggers.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0034_durable_agent_run_audit.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0035_agent_action_proposals.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0036_agent_action_execution_once.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0037_agent_action_execution_ledger.sql'))) throw new Error('Latest production migrations are missing')
 console.log('AI, request-boundary, and integration safety invariants passed.')
 
@@ -702,14 +702,14 @@ const pendingSettlementMigration = read('supabase/migrations/0076_ai_budget_pend
 for (const required of ['pending_status', 'pending_actual_tokens', 'pending_usage', 'record_ai_run_pending_settlement', 'grant execute on function public.record_ai_run_pending_settlement']) if (!pendingSettlementMigration.includes(required)) throw new Error(`AI pending settlement migration is missing ${required}`)
 if (!pendingSettlementMigration.includes('pending AI usage contains a non-allowlisted field') || !pendingSettlementMigration.includes('pending AI usage snapshot exceeds 32 KiB')) throw new Error('Pending AI settlement metadata must be allowlisted and bounded')
 if (!pendingSettlementMigration.includes("reconciliation_checked_at timestamptz not null default 'epoch'::timestamptz")) throw new Error('AI budget reconciliation must persist fair scan-attempt timestamps')
+const aiBudgetFinalizerSource = read('src/services/ai-budget.ts')
 if (!aiBudgetFinalizerSource.includes(".lt('reconciliation_checked_at', olderThan)") || !aiBudgetFinalizerSource.includes("update({ reconciliation_checked_at: new Date().toISOString() })") || !aiBudgetFinalizerSource.includes(".order('reconciliation_checked_at', { ascending: true })")) throw new Error('AI budget reconciliation must advance through pending rows fairly')
 if (!pendingSettlementMigration.includes("reconciliation_checked_at timestamptz not null default 'epoch'::timestamptz")) throw new Error('AI budget reconciliation requires fair durable attempt timestamps')
 if (!aiBudgetFinalizerSource.includes(".order('reconciliation_checked_at', { ascending: true })") || !aiBudgetFinalizerSource.includes("update({ reconciliation_checked_at: new Date().toISOString() })")) throw new Error('AI budget reconciliation must advance through pending rows fairly')
 if (!pendingSettlementMigration.includes("coalesce(p_usage->>'usageReported','false') = 'true'") || !pendingSettlementMigration.includes('select reserved_tokens into v_pending_tokens')) throw new Error('Pending settlement must retain the full reservation when provider usage is failed or unavailable')
-const aiBudgetFinalizerSource = read('src/services/ai-budget.ts')
 if (aiBudgetFinalizerSource.indexOf("rpc('record_ai_run_pending_settlement'") < 0 || aiBudgetFinalizerSource.indexOf("rpc('record_ai_run_pending_settlement'") > aiBudgetFinalizerSource.indexOf(".select('provider,model,reserved_tokens,created_at')")) throw new Error('AI usage evidence must persist before reservation attribution is read')
 if (!aiBudgetFinalizerSource.includes('usage.usageReported !== true') || !aiBudgetFinalizerSource.includes('usageReported: usage.usageReported === true')) throw new Error('AI budget finalization must retain the reservation when provider usage is missing')
-if (!aiBudgetFinalizerSource.includes('const usageIsComplete = usage.usageReported === true') || !aiBudgetFinalizerSource.includes('inputTokens = usageIsComplete ? readNonNegativeInteger(usage.inputTokens) : null') || !aiBudgetFinalizerSource.includes('embeddingTokens = usageIsComplete ? readNonNegativeInteger(usage.embeddingTokens) : null')) throw new Error('Incomplete AI usage must not produce partial billable token dimensions') throw new Error('Incomplete AI usage must not produce partial billable token dimensions')
+if (!aiBudgetFinalizerSource.includes('const usageIsComplete = usage.usageReported === true') || !aiBudgetFinalizerSource.includes('inputTokens = usageIsComplete ? readNonNegativeInteger(usage.inputTokens) : null') || !aiBudgetFinalizerSource.includes('embeddingTokens = usageIsComplete ? readNonNegativeInteger(usage.embeddingTokens) : null')) throw new Error('Incomplete AI usage must not produce partial billable token dimensions')
 if (!fs.existsSync(path.join(root, 'supabase/tests/0076_ai_budget_pending_settlement.sql'))) throw new Error('AI pending settlement SQL regression is missing')
 const executionTimeoutMigration = read('supabase/migrations/0077_execution_timeout_snapshot.sql')
 if (!executionTimeoutMigration.includes('timeout_ms integer not null default 300000') || !executionTimeoutMigration.includes('check (timeout_ms between 1000 and 300000)')) throw new Error('Execution timeout must be persisted with strict bounds')
@@ -725,7 +725,7 @@ if (!executionDetailsRoute.includes('timeout_ms: resource.timeout_ms')) throw ne
 const retryPolicySource = read('src/services/execution-retry-policy.ts')
 for (const required of ['EXECUTION_OUTCOME_UNKNOWN', 'PROVIDER_OUTCOME_UNKNOWN', 'WORKER_CRASH_DURING_NODE', 'http_request', 'GET', 'HEAD', 'OPTIONS']) if (!retryPolicySource.includes(required)) throw new Error(`Unsafe full-workflow retry policy is missing ${required}`)
 const phase1RuntimeSource = read('scripts/e2e-smoke.mjs')
-if (!phase1RuntimeSource.includes('E2E Failed Pure Node Retry') || !phase1RuntimeSource.includes('E2E Unsafe AI Retry Guard') || !phase1RuntimeSource.includes('RETRY_MAY_DUPLICATE_SIDE_EFFECT') || !phase1RuntimeSource.includes('replay_of') || !phase1RuntimeSource.includes('callsBeforeInspection')) throw new Error('Phase 1 runtime E2E is missing failed-node retry or read-only inspection assertions')
+if (!phase1RuntimeSource.includes('E2E Failed Pure Node Retry') || !phase1RuntimeSource.includes('E2E Unsafe AI Retry Guard') || !phase1RuntimeSource.includes('RETRY_MAY_DUPLICATE_SIDE_EFFECT') || !phase1RuntimeSource.includes('replay_of') || !phase1RuntimeSource.includes('aiCheckpointsBeforeInspection')) throw new Error('Phase 1 runtime E2E is missing failed-node retry or read-only inspection assertions')
 const executeSchema = read('src/lib/validations.ts')
 const executeRoute = read('src/app/api/v1/workflows/[id]/execute/route.ts')
 const aiTimeoutE2ESource = read('scripts/e2e-smoke.mjs')
@@ -768,7 +768,7 @@ for (const [routePath, providerCall] of [
   if (!source.includes('reserveAiRunBudget(') || !source.includes('finalizeAiRunBudget(')) throw new Error(`AI route lacks budget reservation/finalization: ${routePath}`)
   if (source.indexOf('reserveAiRunBudget(') > source.indexOf(providerCall)) throw new Error(`AI budget must be reserved before provider call: ${routePath}`)
 }
-if (!aiAgentRunRoute.includes('estimatedInputTokens + maxTokensValue * maxIterationsValue')) throw new Error('Agent budget must include an input-token estimate as well as output allowance')
+if (!aiAgentRunRoute.includes('maxIterationsValue * (estimatedInputTokens + maxTokensValue)')) throw new Error('Agent budget must include an input-token estimate as well as output allowance')
 console.log('Cross-route AI usage budget coverage invariants passed.')
 
 
@@ -790,7 +790,7 @@ for (const required of ['add column if not exists operation text', 'add column i
   if (!aiAttributionMigrationV22.includes(required)) throw new Error(`AI usage attribution migration missing: ${required}`)
 }
 const aiBudgetServiceV22 = read('src/services/ai-budget.ts')
-for (const required of ['safeAttribution(attribution.operation, 80)', 'AI usage attribution is unavailable; the run was blocked', ".eq('org_id', orgId).eq('run_id', runId)"]) {
+for (const required of ['safeAttribution(attribution.operation, 80)', 'AI usage budget is unavailable; the run was blocked', ".eq('org_id', orgId).eq('run_id', runId)"]) {
   if (!aiBudgetServiceV22.includes(required)) throw new Error(`AI usage attribution safety invariant missing: ${required}`)
 }
 const aiGovernanceRouteV22 = read('src/app/api/v1/ai/governance/route.ts')
@@ -811,7 +811,7 @@ for (const required of ['AI_PRICING_CATALOG_VERSION', 'AI_PRICING_CATALOG_REVIEW
   if (!aiPricing.includes(required)) throw new Error(`Versioned AI pricing catalog is missing ${required}`)
 }
 const aiCostService = read('src/services/ai-budget.ts')
-for (const required of ["rpc('finalize_ai_run_cost_v2'", 'estimateAiCostMicrousd', 'inputTokens', 'embeddingTokens', 'costStatus']) {
+for (const required of ["rpc('finalize_ai_run_cost_v3'", 'estimateAiCostMicrousd', 'inputTokens', 'embeddingTokens', 'costStatus']) {
   if (!aiCostService.includes(required)) throw new Error(`AI cost finalization is missing ${required}`)
 }
 if (!aiGovernanceRoute.includes('estimated_cost_microusd') || !aiGovernanceRoute.includes('unpricedRuns')) throw new Error('AI governance API must expose priced costs and unpriced run counts')
@@ -825,7 +825,7 @@ const cachePricingSource = read('src/services/ai-pricing.ts')
 const cacheBudgetSource = read('src/services/ai-budget.ts')
 const cacheMigrationSource = read('supabase/migrations/0042_ai_cache_cost_accounting.sql')
 if (!cachePricingSource.includes('cacheReadInputTokens') || !cachePricingSource.includes('cacheWrite5mInputTokens')) throw new Error('cache-aware cost pricing missing')
-if (!cacheBudgetSource.includes('p_cache_read_input_tokens') || !cacheBudgetSource.includes("rpc('finalize_ai_run_cost_v2'")) throw new Error('cache usage is not persisted by the finalizer')
+if (!cacheBudgetSource.includes('p_cache_read_input_tokens') || !cacheBudgetSource.includes("rpc('finalize_ai_run_cost_v3'")) throw new Error('cache usage is not persisted by the finalizer')
 if (!cacheMigrationSource.includes('cache_write_1h_input_tokens') || !cacheMigrationSource.includes('finalize_ai_run_cost_v2')) throw new Error('cache accounting migration incomplete')
 console.log('Provider cache token pricing and persistence invariants passed.')
 
@@ -1051,7 +1051,7 @@ if (!propertyPanelV49.includes('fieldsByEditor[config.editor]')) throw new Error
 if (propertyPanelV49.includes('fieldsByType[selectedNode.type]')) throw new Error('Legacy per-node property editor mapping remains')
 const catalogV49 = nodeConfigV49.split('/**\n * Runtime support')[0]
 const nodesV49 = [...catalogV49.matchAll(/type: '([^']+)'[^\n]*editor: '([^']+)'/g)]
-if (nodesV49.length !== 27) throw new Error(`Expected editor metadata for all 27 catalog nodes, found ${nodesV49.length}`)
+if (nodesV49.length !== 35) throw new Error(`Expected editor metadata for all 35 catalog nodes, found ${nodesV49.length}`)
 if (!nodeContractTestV49.includes('requires every catalogued node to declare a property editor')) throw new Error('Missing canonical property editor contract regression test')
 console.log(`Shared node-definition/editor contract passed (${nodesV49.length} nodes)`)
 

@@ -5,6 +5,9 @@ import { supabaseAdmin } from '@/lib/db'
 import { runReActLoop, type ToolDef } from '@/services/ai-orchestrator'
 import { createTraceRecorder, safeArgKeys, stopReasonFor, TRACE_MAX_STEPS } from '@/services/agent-run-trace'
 import { createFakeDb, startSessionAuth, type Tables } from './session-route-fixture'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // The decision trail must describe what the agent did without ever holding what it was told, asked or answered.
 
@@ -43,7 +46,7 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).from = fake.from
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (!String(input).startsWith('https://api.openai.com')) return original.fetch(input, init)
+    if (!isProviderApiPath(input, '/v1/chat/completions')) return original.fetch(input, init)
     const next = script.shift() ?? answerTurn('done')
     return new Response(JSON.stringify(next), { status: 200, headers: { 'content-type': 'application/json' } })
   }) as typeof fetch

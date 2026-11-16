@@ -222,7 +222,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         return false
       }
 
-      const { session, user: authUser } = json.data
+      const { session, user: _authUser } = json.data
       setTokens(session.access_token)
 
       // Fetch user profile, org, members

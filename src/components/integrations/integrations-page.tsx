@@ -2,7 +2,6 @@
 
 import { useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { toast } from 'sonner'
 import {
   MessageSquare,
   Users,
@@ -16,7 +15,6 @@ import {
   Phone,
   Search,
   X,
-  Check,
   Zap,
   ArrowRight,
   type LucideIcon,

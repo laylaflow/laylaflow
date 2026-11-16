@@ -36,7 +36,6 @@ export interface AuthContext {
  * Wrapper around Supabase `.single()` that returns `null` instead of
  * throwing/crashing when zero rows match (Postgres error PGRST116).
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SingleQuery = any
 
 export async function safeSingle<T = Record<string, unknown>>(

@@ -86,13 +86,13 @@ let auth: Awaited<ReturnType<typeof startSessionAuth>>
 const original = { from: (supabaseAdmin as any).from }
 type H = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>
 let ROUTE: { GET: H; PUT: H }
-let SETTINGS: { GET: H; PUT: H }
+let _SETTINGS: { GET: H; PUT: H }
 
 beforeAll(async () => {
   auth = await startSessionAuth()
   ;(supabaseAdmin as any).from = fake.from
   ROUTE = (await import('@/app/api/v1/ai/agent-tool-policy/route')) as unknown as typeof ROUTE
-  SETTINGS = (await import('@/app/api/v1/ai/agent-settings/route')) as unknown as typeof SETTINGS
+  _SETTINGS = (await import('@/app/api/v1/ai/agent-settings/route')) as unknown as typeof _SETTINGS
 })
 afterAll(() => { auth.stop(); (supabaseAdmin as any).from = original.from })
 

@@ -126,7 +126,7 @@ export const { POST } = createHandlers({
       const data = await readBoundedData(response)
       if (!response.ok) return gatewayFailure(`Connector request failed (${response.status})`)
       return ok({ status: response.status, data })
-    } catch (error) {
+    } catch {
       if (controller.signal.aborted) return gatewayFailure('Connector request timed out')
       return serverError('Connector execution failed')
     } finally {

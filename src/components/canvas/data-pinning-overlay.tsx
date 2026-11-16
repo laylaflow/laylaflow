@@ -14,14 +14,11 @@
 
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/lib/store'
-import { summarizePins, hasPinnedOutput, formatPinnedAt } from '@/lib/data-pinning'
-import { Pin, PinOff } from 'lucide-react'
-import { toast } from 'sonner'
+import { summarizePins, formatPinnedAt } from '@/lib/data-pinning'
+import { Pin } from 'lucide-react'
 
 export function DataPinningOverlay() {
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
-  const selectedNodeId = useAppStore(s => s.selectedNodeId)
-  const updateNodeData = useAppStore(s => s.updateNodeData)
   const [, setTick] = useState(0)
 
   // Re-render on pan/zoom so badges stay positioned.

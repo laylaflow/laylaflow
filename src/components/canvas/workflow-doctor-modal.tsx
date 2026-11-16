@@ -18,7 +18,7 @@
  * (Commit add4d4e) or surfaces a toast for the model-switch fix.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/lib/store'
 import {
   runDoctorChecks,

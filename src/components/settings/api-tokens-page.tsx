@@ -48,7 +48,8 @@ export default function ApiTokensPage() {
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
 
   const load = useCallback(async (manual = false) => {
-    manual ? setRefreshing(true) : setLoading(true)
+    if (manual) setRefreshing(true)
+    else setLoading(true)
     try {
       const response = await api.get<ApiTokenRecord[]>('/api/v1/api-tokens')
       if (!response.success) throw new Error(response.error)

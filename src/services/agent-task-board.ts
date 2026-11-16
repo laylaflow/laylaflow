@@ -65,7 +65,6 @@ const REFUSALS: Record<string, string> = {
 
 function clean(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null
-  // eslint-disable-next-line no-control-regex
   const text = sanitizeErrorMessage(value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' '), max).trim()
   return text.length > 0 ? text : null
 }

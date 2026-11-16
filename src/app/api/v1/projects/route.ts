@@ -1,13 +1,13 @@
 import crypto from 'node:crypto'
-import { createHandlers, serverError, ok, badRequest, created, parseValidatedPagination, paginatedResponse, safeSingle, AuthContext, forbidden } from '@/lib/api-handler'
+import { createHandlers, serverError, ok, badRequest, created, parseValidatedPagination, paginatedResponse, forbidden } from '@/lib/api-handler'
+import { safeSingle } from '@/lib/safe-single'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, CreateProjectSchema } from '@/lib/validations'
-import logger, { requestLogger } from '@/lib/logger'
+import { requestLogger } from '@/lib/logger'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
     const log = requestLogger(req, ctx)
-    const url = new URL(req.url)
     const paginationResult = parseValidatedPagination(req, ['created_at', 'updated_at', 'name'])
     if ('error' in paginationResult) return badRequest(paginationResult.error)
     const pagination = paginationResult.data

@@ -3,6 +3,9 @@ import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
 import { runRAGPipeline } from '@/services/ai-orchestrator'
 import { createFakeDb, startSessionAuth, type Row, type Tables } from './session-route-fixture'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // Red-team checks for retrieval prompt injection and cross-tenant access.
 // Real pipeline, real routes, real JWT/membership checks. Only the database
@@ -38,7 +41,7 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    if (!url.startsWith('https://api.openai.com')) return original.fetch(input, init)
+    if (!isProviderApiPath(url, '/v1/chat/completions') && !isProviderApiPath(url, '/v1/embeddings')) return original.fetch(input, init)
     const body = JSON.parse(String(init?.body))
     providerCalls.push({ url, body })
     if (url.endsWith('/embeddings')) return new Response(JSON.stringify({ data: [{ embedding: Array(1536).fill(0.01) }], usage: { total_tokens: 5 } }), { status: 200, headers: { 'content-type': 'application/json' } })

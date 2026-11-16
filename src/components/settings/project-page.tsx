@@ -10,8 +10,6 @@ import {
   Workflow,
   Activity,
   Play,
-  CheckCircle2,
-  XCircle,
   Clock,
   Pencil,
 } from 'lucide-react'

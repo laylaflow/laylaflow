@@ -1,6 +1,6 @@
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { safeSingle } from '@/lib/safe-single'
-import { encryptCredential, decryptCredentialAsync } from './credential-vault'
+import { encryptCredential } from './credential-vault'
 
 interface Environment {
   id: string
@@ -9,14 +9,6 @@ interface Environment {
   key: string
   value: string
   is_secret: boolean
-}
-
-/**
- * Detect if a value looks like it's already encrypted (iv:authTag:ciphertext format)
- */
-function isEncrypted(value: string): boolean {
-  const parts = value.split(':')
-  return parts.length === 3 && parts[0].length === 24 && parts[1].length === 32
 }
 
 export async function getEnvironments(projectId: string): Promise<Environment[]> {

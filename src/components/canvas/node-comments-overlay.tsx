@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
-import { MessageSquare, X, Send, Check, RotateCcw } from 'lucide-react'
+import { MessageSquare, X, Send, Check } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 
 interface Comment {
@@ -54,9 +54,17 @@ export function NodeCommentsOverlay() {
   }, [selectedWorkflowId])
 
   useEffect(() => {
-    fetchComments()
+    // Defer the initial fetch to a macrotask: calling fetchComments()
+    // synchronously inside the effect body would run setState during
+    // the commit phase (react-compiler set-state-in-effect rule).
+    // A 0ms timeout keeps the same behavior — comments load right
+    // after mount — without a cascading synchronous render.
+    const initial = setTimeout(fetchComments, 0)
     const timer = setInterval(fetchComments, POLL_INTERVAL_MS)
-    return () => clearInterval(timer)
+    return () => {
+      clearTimeout(initial)
+      clearInterval(timer)
+    }
   }, [fetchComments])
 
   // Count open comments per node.

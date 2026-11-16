@@ -11,7 +11,7 @@ import { browseMarketplace } from '@/services/marketplace-service'
  */
 
 const handlers = createHandlers({
-  async GET(req, ctx) {
+  async GET(req, _ctx) {
     const url = new URL(req.url)
     const category = url.searchParams.get('category') ?? undefined
     const search = url.searchParams.get('search') ?? undefined

@@ -9,8 +9,8 @@
 import { createHandlers, ok, badRequest, notFound, forbidden, serviceUnavailable, parsePagination, paginatedResponse, safeSingle } from '@/lib/api-handler'
 import { getOrgMembersPage, inviteMember, updateUserRole, removeMember } from '@/lib/supabase-service'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { validateInput, InviteMemberSchema, UpdateMemberRoleSchema, PaginationSchema } from '@/lib/validations'
-import logger, { requestLogger } from '@/lib/logger'
+import { validateInput, InviteMemberSchema, UpdateMemberRoleSchema } from '@/lib/validations'
+import { requestLogger } from '@/lib/logger'
 
 function publicMembershipError(error: unknown, fallback: string): string {
   const message = error instanceof Error ? error.message : ''

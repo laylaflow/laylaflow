@@ -1,7 +1,7 @@
 import { createHandlers, ok, notFound, badRequest, forbidden, serverError, safeSingle, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, UpdateOrgSchema } from '@/lib/validations'
-import logger, { requestLogger } from '@/lib/logger'
+import { requestLogger } from '@/lib/logger'
 
 const handlers = createHandlers({
   async GET(req, ctx, params) {

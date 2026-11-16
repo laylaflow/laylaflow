@@ -269,7 +269,6 @@ export default function ExecutionHistoryPage() {
                 <TableBody>
                   <AnimatePresence mode="popLayout">
                     {filteredExecutions.map((exec, i) => {
-                      const cfg = STATUS_CONFIG[exec.status]
                       return (
                         <motion.tr
                           key={exec.id}

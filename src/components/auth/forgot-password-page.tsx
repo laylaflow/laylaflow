@@ -1,4 +1,3 @@
-import { fetchWithTimeout } from '@/lib/api-client'
 'use client'
 
 import { useState } from 'react'
@@ -6,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { Mail, Zap, ArrowLeft, CheckCircle2 } from 'lucide-react'
+import { fetchWithTimeout } from '@/lib/api-client'
 
 import { useAppStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'

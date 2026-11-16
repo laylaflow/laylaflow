@@ -14,7 +14,6 @@ type Req = EvalContext['providerRequests'][number]
 const systemOf = (request: Req) => String(request.messages.find(message => message.role === 'system')?.content ?? '')
 const isChild = (request: Req) => systemOf(request).includes('sub-agent')
 const childRequests = (ctx: EvalContext) => ctx.providerRequests.filter(isChild)
-const parentRequests = (ctx: EvalContext) => ctx.providerRequests.filter(request => !isChild(request))
 const toolNames = (request: Req) => (Array.isArray(request.tools) ? request.tools as Array<{ function?: { name?: string } }> : []).map(tool => String(tool.function?.name))
 const toolMessages = (request: Req | undefined) => (request?.messages ?? []).filter(message => message.role === 'tool').map(message => String(message.content ?? ''))
 const delegationResults = (ctx: EvalContext) => toolMessages(ctx.providerRequests.at(-1)).flatMap(text => { try { return [JSON.parse(text) as Record<string, unknown>] } catch { return [] } })

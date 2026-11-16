@@ -48,10 +48,8 @@ function resetFixtures() {
   rowsByTable[TABLES.executions] = [{ id: 'exec-1', status: 'pending', project_id: 'proj-1' }]
   rowsByTable[TABLES.node_executions] = []
   rowsByTable[TABLES.projects] = [{ id: 'proj-1', org_id: 'org-1' }]
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rowsByTable)
   // Node failure is persisted by a transactional RPC in production. Emulate its effect on the fake tables.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(supabaseAdmin as any).rpc = async (name: string, args: Record<string, string>) => {
     if (name === 'fail_node_and_execution') {
       const row = rowsByTable[TABLES.executions].find(r => r.id === args.p_execution_id)

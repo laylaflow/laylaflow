@@ -1,4 +1,4 @@
-import { createHandlers, ok, parsePagination, paginatedResponse, getOrgProjectIds, AuthContext } from '@/lib/api-handler'
+import { createHandlers, ok, parsePagination, paginatedResponse, getOrgProjectIds } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { redactSensitive } from '@/lib/redaction'
 

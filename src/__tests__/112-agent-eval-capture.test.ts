@@ -6,6 +6,9 @@ import { captureQualityFixture, type CaptureSpec } from '@/services/agent-eval-c
 import { formatQualityReport, parseQualityFixture, qualityThresholdMisses, runQualitySuite } from '@/services/agent-eval-quality'
 import { BAD_QUALITY_FIXTURES } from '@/services/agent-eval-quality-fixtures'
 import { loadRecordedFixtures } from '@/services/agent-eval-recorded'
+import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // The capture pipeline is tested against a STUB provider. No real model is called here.
 
@@ -95,7 +98,7 @@ describe('captureQualityFixture', () => {
   test('the canned tools run, not real ones, and the key only goes to the provider call', async () => {
     const { impl, sent } = stub([{ text: toolTurn }, { text: answerTurn('Order ORD-1042 has shipped.') }])
     await captureQualityFixture({ spec: SPEC, config: CONFIG, fetchImpl: impl })
-    expect(sent.every(call => call.url.startsWith('https://api.openai.com'))).toBe(true)
+    expect(sent.every(call => isProviderApiPath(call.url, '/v1/chat/completions'))).toBe(true)
   })
 })
 

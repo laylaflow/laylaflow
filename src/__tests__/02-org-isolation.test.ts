@@ -52,8 +52,6 @@ function resetFixtures() {
       workflows: { project_id: 'proj-OTHER', projects: { org_id: 'org-OTHER' } },
     },
   ]
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rowsByTable)
 }
 

@@ -1,4 +1,4 @@
-import { createHandlers, ok, badRequest, serverError, forbidden, serviceUnavailable, safeSingle, AuthContext, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, serverError, forbidden, serviceUnavailable, safeSingle, requireOrgRole } from '@/lib/api-handler'
 import { executeIntegrationOperation } from '@/services/integration-manager'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, ExecuteIntegrationSchema } from '@/lib/validations'

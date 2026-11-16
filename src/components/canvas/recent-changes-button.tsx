@@ -17,7 +17,6 @@
 import { useState, useMemo } from 'react'
 import { useAppStore } from '@/lib/store'
 import { computeWorkflowDiff, type WorkflowDiff } from '@/lib/workflow-diff'
-import type { WorkflowDefinition } from '@/lib/types'
 import { GitCompare, X, Plus, Minus, Pencil, Move3d } from 'lucide-react'
 
 export function RecentChangesButton() {

@@ -69,7 +69,6 @@ describe('Credential access control (real verifyOrgAccess — same guard the GET
         projects: { org_id: 'org-123' },
       },
     ]
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rowsByTable)
   })
 

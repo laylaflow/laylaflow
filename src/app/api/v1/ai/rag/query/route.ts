@@ -1,6 +1,6 @@
 import { gateAiModel, gateEmbeddingModel } from '@/services/ai-model-gate'
 import { NextResponse } from 'next/server'
-import { createHandlers, ok, badRequest, forbidden, serverError, getOrgProjectIds, AuthContext, rateLimited, serviceUnavailable } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, forbidden, serverError, getOrgProjectIds, rateLimited, serviceUnavailable } from '@/lib/api-handler'
 import { buildServerAiConfig, runRAGPipeline } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'

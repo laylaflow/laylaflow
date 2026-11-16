@@ -7,7 +7,7 @@
  *   import { FlowPilotClient } from '@flowpilot/sdk'
  *   const client = new FlowPilotClient({ apiKey: 'fp_xxx', baseUrl: 'https://api.flowpilot.io' })
  *   const workflows = await client.workflows.list()
- *   const exec = await client.workflows.execute('wf-1', { triggerType: 'manual' })
+ *   const exec = await client.workflows.execute('wf-your-workflow-id', { triggerType: 'manual' })
  *
  * The SDK mirrors the existing /api/v1 routes. It uses fetch
  * (available in Node 18+ and modern browsers). No external deps.

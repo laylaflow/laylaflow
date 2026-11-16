@@ -1,4 +1,4 @@
-import { createHandlers, ok, badRequest, notFound, verifyOrgAccess, AuthContext } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, notFound, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 
 import { redactSensitive } from '@/lib/redaction'

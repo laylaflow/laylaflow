@@ -144,7 +144,6 @@ function CircuitBreakerBadge({
   if (!position) return null
 
   const isOpen = state === 'OPEN'
-  const isHalfOpen = state === 'HALF_OPEN'
 
   return (
     <div

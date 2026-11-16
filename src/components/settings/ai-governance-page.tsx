@@ -44,7 +44,8 @@ export default function AiGovernancePage() {
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
 
   const load = useCallback(async (manual = false) => {
-    manual ? setRefreshing(true) : setLoading(true)
+    if (manual) setRefreshing(true)
+    else setLoading(true)
     try {
       const response = await api.get<GovernanceData>('/api/v1/ai/governance')
       if (!response.success || !response.data) throw new Error(response.success ? 'Missing governance data' : response.error)

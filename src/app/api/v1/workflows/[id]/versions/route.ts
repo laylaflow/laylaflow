@@ -1,4 +1,4 @@
-import { createHandlers, ok, notFound, parsePagination, paginatedResponse, verifyOrgAccess, AuthContext } from '@/lib/api-handler'
+import { createHandlers, ok, notFound, parsePagination, paginatedResponse, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 
 const handlers = createHandlers({

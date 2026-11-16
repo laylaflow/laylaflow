@@ -1,8 +1,8 @@
-import { createHandlers, ok, badRequest, forbidden, serverError, getOrgProjectIds, verifyOrgAccess, AuthContext, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, forbidden, serverError, getOrgProjectIds, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
 import { getEnvironments, upsertEnvironment, deleteEnvironment } from '@/services/environment-service'
-import { supabaseAdmin, TABLES } from '@/lib/db'
+import { TABLES } from '@/lib/db'
 import { validateInput, CreateEnvironmentSchema } from '@/lib/validations'
-import logger, { requestLogger } from '@/lib/logger'
+import { requestLogger } from '@/lib/logger'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {

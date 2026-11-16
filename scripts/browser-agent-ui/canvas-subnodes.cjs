@@ -17,7 +17,6 @@ main('canvas-subnodes', async r => {
   const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage()
   const errors = []; page.on('pageerror', e => errors.push(e.message))
   // The first-run product tour covers the canvas; mark it as seen like a returning user.
-  // eslint-disable-next-line no-undef -- runs inside the browser page
   await page.addInitScript(() => { try { window.localStorage.setItem('flowpilot.onboarding-tour-seen-v1', '1') } catch { /* private mode */ } })
   await install(page, makeState({ role: 'owner' }))
   await page.route('**/api/v1/circuit-breakers**', route => route.fulfill(ok({ breakers: {} })))

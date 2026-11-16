@@ -16,7 +16,7 @@
  */
 
 import { create } from 'zustand'
-import type { WorkflowDefinition, WorkflowEdge } from '@/lib/types'
+import type { WorkflowDefinition } from '@/lib/types'
 
 /**
  * How many times the engine retries this node before failing the run. The

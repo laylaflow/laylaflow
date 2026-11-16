@@ -1,5 +1,5 @@
-import { createHandlers, ok, notFound, verifyOrgAccess, AuthContext } from '@/lib/api-handler'
-import { supabaseAdmin, TABLES } from '@/lib/db'
+import { createHandlers, ok, notFound, verifyOrgAccess } from '@/lib/api-handler'
+import { TABLES } from '@/lib/db'
 import { redactSensitive } from '@/lib/redaction'
 
 const handlers = createHandlers({

@@ -31,8 +31,6 @@ function resetFixtures() {
     id: 'wf-ABC', project_id: 'proj-XYZ', is_active: true, is_valid: true, version: 1,
     definition: { nodes: [{ id: 't1', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }], edges: [], variables: [] },
   }]
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rowsByTable)
 }
 

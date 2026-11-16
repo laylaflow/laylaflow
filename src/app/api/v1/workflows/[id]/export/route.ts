@@ -1,7 +1,7 @@
-import { createHandlers, notFound, serverError } from '@/lib/api-handler'
+import { createHandlers, notFound } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { NextResponse } from 'next/server'
-import logger, { requestLogger } from '@/lib/logger'
+import { requestLogger } from '@/lib/logger'
 
 /**
  * GET /api/v1/workflows/[id]/export

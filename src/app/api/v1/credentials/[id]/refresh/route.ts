@@ -93,7 +93,7 @@ const handlers = createHandlers({
       } finally {
         await supabaseAdmin.rpc('release_credential_refresh_lock', { p_credential_id: id, p_owner_id: ownerId })
       }
-    } catch (err) {
+    } catch {
       return serverError('Failed to refresh token')
     }
   },

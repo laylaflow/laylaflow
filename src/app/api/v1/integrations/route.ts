@@ -1,4 +1,4 @@
-import { createHandlers, ok, AuthContext } from '@/lib/api-handler'
+import { createHandlers, ok } from '@/lib/api-handler'
 import { list as listIntegrations } from '@/services/connector-sdk'
 
 const handlers = createHandlers({

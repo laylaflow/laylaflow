@@ -14,7 +14,6 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 
 type CredentialOption = { id: string; project_id: string; integration_id: string; name: string; is_valid: boolean }
-type CredentialListResponse = { data?: CredentialOption[] }
 type AgentAction = { toolName: string; observation: string }
 type AgentRunHistoryAction = { id: string; tool_name: string; integration_id: string; operation: string; status: 'running' | 'succeeded' | 'failed'; duration_ms: number | null; error_code: string | null; created_at: string }
 type AgentRunHistory = { id: string; provider: string; model: string; status: 'running' | 'completed' | 'failed'; project_name: string | null; tool_count: number; enabled_tool_count: number; prompt_tokens: number; completion_tokens: number; total_tokens: number; error_code: string | null; trace?: unknown; started_at: string; finished_at: string | null; created_at: string; actions: AgentRunHistoryAction[] }

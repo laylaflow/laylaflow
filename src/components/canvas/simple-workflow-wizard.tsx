@@ -21,12 +21,11 @@
  * existing applyWorkflowDraft store action.
  */
 
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { useAppStore } from '@/lib/store'
-import { NODE_CATEGORIES, getNodeTypeConfig } from '@/lib/node-config'
 import { resolveCanvasDropConfig } from '@/lib/canvas-graph'
 import type { WorkflowNode, WorkflowEdge, WorkflowDefinition } from '@/lib/types'
-import { ChevronRight, ChevronLeft, Wand2, X, Zap, ArrowRight, Mail, MessageSquare, Globe, Brain, Clock, Play, Check } from 'lucide-react'
+import { ChevronLeft, Wand2, X, Zap, ArrowRight, Mail, MessageSquare, Globe, Brain, Play, Check } from 'lucide-react'
 import { toast } from 'sonner'
 
 const TRIGGER_OPTIONS = [

@@ -4,9 +4,6 @@
  *
  * Service-layer counterpart to the same helper in api-handler.ts.
  */
-import { supabaseAdmin } from './db'
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SingleQuery = any
 
 export async function safeSingle<T = Record<string, unknown>>(
