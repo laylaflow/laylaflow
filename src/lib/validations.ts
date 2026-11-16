@@ -43,7 +43,7 @@ export const WorkflowNodeSchema: z.ZodTypeAny = z.lazy(() => z.object({
   id: z.string().min(1).max(100),
   type: z.enum([
     'trigger', 'action', 'condition', 'loop', 'ai_agent',
-    'wait', 'merge', 'sub_workflow', 'transform', 'set_variable', 'http_request', 'code', 'delay',
+    'wait', 'merge', 'sub_workflow', 'transform', 'set_variable', 'http_request', 'code', 'javascript', 'delay',
     'webhook_trigger', 'manual_trigger', 'slack_message', 'openai_completion', 'rag_query',
     'gmail_send', 'router', 'iterator', 'aggregator', 'formula', 'mapper', 'human_approval', 'custom_connector', 'mcp_tool', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'chat_model', 'memory',
   ]),

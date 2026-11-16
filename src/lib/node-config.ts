@@ -148,6 +148,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Safe Expression', language: 'javascript', code: 'triggerData' }, inputs: ['input', 'code'], outputs: ['result'],
       },
       {
+        type: 'javascript', editor: 'code', label: 'JavaScript (Sandbox)', description: 'Run real JavaScript in an isolated WASM VM — no network, filesystem or host access', icon: 'Braces', color: '#ec4899',
+        defaultData: { label: 'JavaScript', code: 'return input' }, inputs: ['input', 'code'], outputs: ['result'],
+      },
+      {
         type: 'delay', editor: 'delay', label: 'Delay', description: 'Delay execution by a bounded number of seconds', icon: 'Hourglass', color: '#ec4899',
         defaultData: { label: 'Delay', seconds: 5 }, inputs: ['seconds'], outputs: ['delayedOutput'],
       },
@@ -224,6 +228,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   formula: 'executor',
   mapper: 'executor',
   code: 'executor',
+  javascript: 'executor',
   delay: 'executor',
   data_store: 'executor',
 }

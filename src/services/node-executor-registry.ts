@@ -13,7 +13,7 @@ import { helpscoutExecutor } from './helpscout-node'
 import { dataStoreExecutor } from './data-store-node'
 
 import { webhookTriggerExecutor, manualTriggerExecutor } from './node-executors/triggers'
-import { conditionExecutor, setVariableExecutor, codeExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor } from './node-executors/logic'
+import { conditionExecutor, setVariableExecutor, codeExecutor, javascriptExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor } from './node-executors/logic'
 import { httpRequestExecutor } from './node-executors/http'
 import { openaiCompletionExecutor, aiAgentExecutor, ragQueryExecutor } from './node-executors/ai'
 import { slackMessageExecutor, gmailSendExecutor, customConnectorExecutor } from './node-executors/integrations'
@@ -46,6 +46,7 @@ const builtInExecutors: NodeExecutor[] = [
   conditionExecutor,
   setVariableExecutor,
   codeExecutor,
+  javascriptExecutor,
   delayExecutor,
   slackMessageExecutor,
   openaiCompletionExecutor,

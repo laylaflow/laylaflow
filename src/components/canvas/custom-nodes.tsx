@@ -100,6 +100,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'ai_agent': return 'Brain'
     case 'transform': return 'Wand2'
     case 'code': return 'Code'
+    case 'javascript': return 'Braces'
     case 'loop': return 'Repeat'
     case 'wait': return 'Timer'
     case 'merge': return 'Merge'
@@ -493,6 +494,11 @@ const CodeNode = memo((props: NodeProps) => (
 ))
 CodeNode.displayName = 'CodeNode'
 
+const JavaScriptNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="javascript" />
+))
+JavaScriptNode.displayName = 'JavaScriptNode'
+
 const LoopNode = memo((props: NodeProps) => (
   <BaseCustomNode {...props} type="loop" />
 ))
@@ -545,6 +551,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   transform: TransformNode,
   set_variable: SetVariableNode,
   code: CodeNode,
+  javascript: JavaScriptNode,
   loop: LoopNode,
   wait: WaitNode,
   merge: MergeNode,

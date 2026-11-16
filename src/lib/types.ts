@@ -50,6 +50,7 @@ export type NodeType =
   | 'http_request'
   | 'set_variable'
   | 'code'
+  | 'javascript'
   | 'delay'
   | 'webhook_trigger'
   | 'manual_trigger'

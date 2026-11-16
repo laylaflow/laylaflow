@@ -1061,7 +1061,15 @@ if (!propertyPanelV49.includes('fieldsByEditor[config.editor]')) throw new Error
 if (propertyPanelV49.includes('fieldsByType[selectedNode.type]')) throw new Error('Legacy per-node property editor mapping remains')
 const catalogV49 = nodeConfigV49.split('/**\n * Runtime support')[0]
 const nodesV49 = [...catalogV49.matchAll(/type: '([^']+)'[^\n]*editor: '([^']+)'/g)]
-if (nodesV49.length !== 35) throw new Error(`Expected editor metadata for all 35 catalog nodes, found ${nodesV49.length}`)
+// The catalog grows with the platform; anchor the count to the runtime-support
+// contract section instead of a literal that silently goes stale when a node
+// type is added.
+const supportSectionV49 = nodeConfigV49.split('const NODE_RUNTIME_SUPPORT:')[1]?.split('export function getNodeRuntimeSupport')[0] || ''
+const supportTypesV49 = [...supportSectionV49.matchAll(/^\s{2}([a-zA-Z0-9_]+): '(?:executor|adapter|orchestrated|unsupported)'/gm)].map(match => match[1])
+const catalogTypesV49 = new Set(nodesV49.map(match => match[1]))
+if (nodesV49.length !== supportTypesV49.length) throw new Error(`Editor metadata covers ${nodesV49.length} of ${supportTypesV49.length} runtime-contract nodes`)
+for (const type of supportTypesV49) if (!catalogTypesV49.has(type)) throw new Error(`Node '${type}' has runtime support but no editor metadata`)
+for (const match of nodesV49) if (!match[2]) throw new Error(`Node '${match[1]}' is missing its editor`)
 if (!nodeContractTestV49.includes('requires every catalogued node to declare a property editor')) throw new Error('Missing canonical property editor contract regression test')
 console.log(`Shared node-definition/editor contract passed (${nodesV49.length} nodes)`)
 
@@ -1161,3 +1169,37 @@ for (const marker of [
 }
 if (!invoiceIntegrityTestsV56.includes('makes imported invoice facts append-only and rejects conflicting idempotency keys')) throw new Error('Missing provider invoice conflict/immutability regression test')
 console.log('Provider invoice idempotency-conflict and immutable-source invariants passed')
+
+// Sandboxed JavaScript node (v58): real JS runs only inside the QuickJS WASM VM
+// with a wall-clock interrupt, memory/stack caps and JSON-only boundaries — and
+// the safe evaluator stays in place for the restricted `code` node.
+const jsSandboxV58 = read('src/services/js-sandbox.ts')
+const jsSandboxLogicV58 = read('src/services/node-executors/logic.ts')
+const jsSandboxRegistryV58 = read('src/services/node-executor-registry.ts')
+const jsSandboxTestsV58 = read('src/__tests__/162-js-sandbox.test.ts')
+for (const marker of [
+  'setInterruptHandler',
+  'setMemoryLimit',
+  'setMaxStackSize',
+  '@jitl/quickjs-singlefile-cjs-release-sync',
+  'JSON.parse(',
+  'JSON.stringify(__ret)',
+]) {
+  if (!jsSandboxV58.includes(marker)) throw new Error(`JavaScript sandbox is missing ${marker}`)
+}
+if (!jsSandboxV58.includes('kind: \'timeout\'') || !jsSandboxV58.includes('kind: \'memory\'') || !jsSandboxV58.includes('kind: \'policy\'')) throw new Error('JavaScript sandbox does not classify timeout/memory/policy failures')
+if (!jsSandboxLogicV58.includes('runJsSandbox({ code: codeStr, input: context })')) throw new Error('JavaScript executor does not route through the sandbox service')
+if (!jsSandboxLogicV58.includes("code: `JS_${result.kind.toUpperCase()}`")) throw new Error('JavaScript executor does not map sandbox failure kinds to error codes')
+if (!jsSandboxRegistryV58.includes('javascriptExecutor')) throw new Error('JavaScript executor is not registered in the composition root')
+if (!jsSandboxTestsV58.includes('has no host globals: fetch, require, process, timers do not exist')) throw new Error('Missing host-isolation regression test for the JavaScript sandbox')
+if (!jsSandboxTestsV58.includes('interrupts catastrophic regex backtracking')) throw new Error('Missing regex-DoS deadline regression test for the JavaScript sandbox')
+if (!read('package.json').includes('@jitl/quickjs-singlefile-cjs-release-sync')) throw new Error('QuickJS single-file sandbox variant missing from dependencies')
+// Standalone output must ship the CJS entries the sandbox requires at runtime
+// (the tracer only follows the ESM export condition), and Turbopack must not
+// re-parse the embedded-base64 CJS glue as a chunk.
+const sandboxPkgV58 = read('package.json')
+const sandboxNextConfigV58 = read('next.config.ts')
+if (!sandboxPkgV58.includes('build:sandbox-standalone')) throw new Error('Missing standalone copy step for QuickJS CJS runtime entries')
+if (!sandboxNextConfigV58.includes('serverExternalPackages')) throw new Error('QuickJS packages are not marked server-external; Turbopack would choke on the embedded-base64 CJS glue')
+if (!sandboxNextConfigV58.includes('quickjs-emscripten-core') || !sandboxNextConfigV58.includes('@jitl/quickjs-singlefile-cjs-release-sync')) throw new Error('serverExternalPackages does not cover both QuickJS packages')
+console.log('Sandboxed JavaScript node invariants passed')

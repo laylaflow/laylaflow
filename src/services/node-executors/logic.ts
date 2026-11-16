@@ -1,5 +1,6 @@
 import { applyFieldMapping } from '@/lib/field-mapper'
 import { safeEval, SafeEvalError } from '../safe-evaluator'
+import { runJsSandbox } from '../js-sandbox'
 import type { NodeExecutor } from './types'
 
 export const conditionExecutor: NodeExecutor = {
@@ -71,6 +72,44 @@ export const codeExecutor: NodeExecutor = {
         },
         durationMs: Date.now() - start,
       }
+    }
+  },
+}
+
+// ─── Sandboxed JavaScript Executor ─────────────────────────────────────────
+// Real JavaScript executed inside the QuickJS WASM VM (src/services/js-sandbox.ts).
+// Input is the execution context (same contract as the restricted `code`
+// evaluator): users read `input.triggerData`, prior step variables, etc.
+// The returned value lands in `output.result`; captured console lines land in
+// `output.logs` for the run timeline. The abort signal is honoured before the
+// run starts; inside the VM the wall-clock deadline (default 3s, hard cap 10s)
+// bounds worst-case latency, so cancellation latency is bounded by design.
+
+export const javascriptExecutor: NodeExecutor = {
+  type: 'javascript',
+  async execute({ node, context, signal }) {
+    const { code } = node.data as Record<string, unknown>
+    const codeStr = typeof code === 'string' ? code : String(code ?? '')
+
+    if (signal?.aborted) {
+      return {
+        output: {},
+        error: { message: 'Execution cancelled', code: 'CANCELLED', retryable: false },
+        durationMs: 0,
+      }
+    }
+
+    const result = await runJsSandbox({ code: codeStr, input: context })
+    if (!result.ok) {
+      return {
+        output: {},
+        error: { message: result.message, code: `JS_${result.kind.toUpperCase()}`, retryable: false },
+        durationMs: result.durationMs,
+      }
+    }
+    return {
+      output: { result: result.result, logs: result.logs },
+      durationMs: result.durationMs,
     }
   },
 }

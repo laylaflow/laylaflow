@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   reactStrictMode: true,
   poweredByHeader: false,
+  // The QuickJS WASM sandbox ships CJS glue with embedded base64 that Turbopack
+  // cannot re-parse as ESM chunks; require it at runtime from node_modules
+  // (single-file variant, so no extra .wasm asset needs tracing).
+  serverExternalPackages: ['quickjs-emscripten-core', '@jitl/quickjs-singlefile-cjs-release-sync'],
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }]
   },

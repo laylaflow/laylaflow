@@ -568,6 +568,7 @@ function CodeFields({ nodeId, data }: { nodeId: string; data: Record<string, unk
     (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
     [nodeId, updateNodeData]
   )
+  const isSandboxJs = String(data.__nodeType || 'code') === 'javascript'
 
   return (
     <>
@@ -582,22 +583,30 @@ function CodeFields({ nodeId, data }: { nodeId: string; data: Record<string, unk
       </FieldWrapper>
       <FieldWrapper>
         <Label className="text-xs text-slate-500">Expression mode</Label>
-        <Select value={(data.language as string) || 'javascript'} onValueChange={v => update({ language: v })}>
+        <Select value={isSandboxJs ? 'sandbox' : 'restricted'} disabled>
           <SelectTrigger size="sm" className="text-xs w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="javascript">Restricted expression</SelectItem>
+            {isSandboxJs
+              ? <SelectItem value="sandbox">Real JavaScript (sandboxed VM)</SelectItem>
+              : <SelectItem value="restricted">Restricted expression</SelectItem>}
           </SelectContent>
         </Select>
       </FieldWrapper>
+      {isSandboxJs && (
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          Runs real JavaScript in an isolated QuickJS VM: no network, filesystem, timers or host access.
+          Bounded CPU deadline and memory cap; the returned value must be JSON-serializable.
+        </p>
+      )}
       <FieldWrapper>
-        <Label className="text-xs text-slate-500">Restricted Expression (not JavaScript)</Label>
+        <Label className="text-xs text-slate-500">{isSandboxJs ? 'JavaScript (sandboxed)' : 'Restricted Expression (not JavaScript)'}</Label>
         <Textarea
           value={(data.code as string) || ''}
           onChange={e => update({ code: e.target.value })}
           className="text-xs font-mono min-h-[160px] leading-relaxed"
-          placeholder="triggerData.body.email"
+          placeholder={isSandboxJs ? 'const names = (input.items || []).map(x => x.name)\nreturn { count: names.length, names }' : 'triggerData.body.email'}
         />
       </FieldWrapper>
     </>
