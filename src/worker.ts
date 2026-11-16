@@ -7,6 +7,7 @@ import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review
 import { startExecutionRetentionSweep, stopExecutionRetentionSweep } from '@/services/execution-retention-sweep'
 import { startFailureAlertSweep, stopFailureAlertSweep } from '@/services/failure-alert-sweep'
 import { startWebhookHealthSweep, stopWebhookHealthSweep } from '@/services/webhook-health-sweep'
+import { startBackupSweep, stopBackupSweep } from '@/services/backup-sweep'
 import { closeQueueManager } from '@/services/queue-manager'
 import logger from '@/lib/logger'
 
@@ -19,6 +20,7 @@ startReviewDigestSweep()
 startExecutionRetentionSweep()
 startFailureAlertSweep()
 startWebhookHealthSweep()
+startBackupSweep()
 
 let shutdownPromise: Promise<void> | null = null
 
@@ -33,6 +35,7 @@ const shutdown = (): Promise<void> => {
       stopExecutionRetentionSweep()
       stopFailureAlertSweep()
       stopWebhookHealthSweep()
+      stopBackupSweep()
 
       // Force-exit timeout: if closeQueueManager hangs, the worker
       // would never exit and the pod would be killed by the
