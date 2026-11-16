@@ -37,6 +37,7 @@ const ProjectPage = dynamic(() => import('@/components/settings/project-page'), 
 const KnowledgeBasePage = dynamic(() => import('@/components/settings/knowledge-base-page'), { ssr: false })
 const AutomationHubPage = dynamic(() => import('@/components/automation/automation-hub-page'), { ssr: false })
 const DataStoresPage = dynamic(() => import('@/components/data-stores/data-stores-page'), { ssr: false })
+const GitSyncPage = dynamic(() => import('@/components/settings/git-sync-page'), { ssr: false })
 const ConversationsPage = dynamic(() => import('@/components/conversations/conversations-page'), { ssr: false })
 
 const AUTH_PAGES: AppPage[] = ['login', 'register', 'forgot-password']
@@ -73,6 +74,7 @@ function PageRenderer() {
     case 'knowledge-base': return <KnowledgeBasePage />
     case 'automation-hub': return <AutomationHubPage />
     case 'data-stores': return <DataStoresPage />
+    case 'git-sync': return <GitSyncPage />
     case 'conversations': return <ConversationsPage />
     default: return <DashboardPage />
   }

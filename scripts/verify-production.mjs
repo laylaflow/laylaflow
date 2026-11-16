@@ -1203,3 +1203,39 @@ if (!sandboxPkgV58.includes('build:sandbox-standalone')) throw new Error('Missin
 if (!sandboxNextConfigV58.includes('serverExternalPackages')) throw new Error('QuickJS packages are not marked server-external; Turbopack would choke on the embedded-base64 CJS glue')
 if (!sandboxNextConfigV58.includes('quickjs-emscripten-core') || !sandboxNextConfigV58.includes('@jitl/quickjs-singlefile-cjs-release-sync')) throw new Error('serverExternalPackages does not cover both QuickJS packages')
 console.log('Sandboxed JavaScript node invariants passed')
+
+// Git Sync (v59): environment promotion through GitHub — connection stored
+// org-scoped with an encrypted-credential reference, atomic multi-file commits
+// through the Git Data API, strictly validated imports and append-only runs.
+const gitSyncServiceV59 = read('src/services/git-sync.ts')
+const gitSyncMigrationV59 = read('supabase/migrations/0104_git_sync.sql')
+const gitSyncTestsV59 = read('src/__tests__/163-git-sync.test.ts')
+for (const marker of [
+  'GITHUB_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/',
+  'safeFetch',
+  'decryptCredentialAsync',
+  'base_tree: baseTree',
+  'force: false',
+  "sha: null",
+  'GIT_SYNC_MAX_FILES_PER_IMPORT',
+  'WorkflowDefinitionSchema.safeParse',
+  'validateWorkflowDAG',
+  'create_workflow_with_version',
+]) {
+  if (!gitSyncServiceV59.includes(marker)) throw new Error(`Git Sync service is missing ${marker}`)
+}
+for (const marker of [
+  'create table if not exists git_sync_connections',
+  'create table if not exists git_sync_runs',
+  'unique (org_id)',
+  'direction in (\'export\', \'import\')',
+  'git sync runs are append-only',
+  'before truncate on public.git_sync_runs',
+]) {
+  if (!gitSyncMigrationV59.includes(marker)) throw new Error(`Git Sync migration is missing ${marker}`)
+}
+if (!gitSyncTestsV59.includes('never applies workflows that failed strict validation')) throw new Error('Missing Git Sync strict-validation regression test')
+if (!gitSyncTestsV59.includes('refuses credentials that belong to another organization')) throw new Error('Missing Git Sync credential org-scoping regression test')
+if (!read('src/app/api/v1/git-sync/export/route.ts').includes("requireOrgRole(ctx, ['owner', 'admin'])")) throw new Error('Git Sync export route lacks the owner/admin gate')
+if (!read('src/app/api/v1/git-sync/import/route.ts').includes('dryRun')) throw new Error('Git Sync import route lost its dry-run contract')
+console.log('Git Sync environment-promotion invariants passed')

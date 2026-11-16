@@ -23,6 +23,7 @@ export type AppPage =
   | 'knowledge-base'
   | 'automation-hub'
   | 'data-stores'
+  | 'git-sync'
   | 'conversations'
   | 'org-settings'
   | 'upgrade'
