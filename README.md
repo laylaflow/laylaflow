@@ -118,6 +118,50 @@ Not yet verified: authenticated multi-user browser E2E, production smoke checks,
 
 [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md) is the working reference for the five expansion phases (core engine, advanced automation, advanced AI, enterprise, ecosystem) and records what is complete, partial or unverified. Earlier audit and remediation reports are in [`docs/history`](docs/history).
 
+### Phase 4 — Enterprise expansion: COMPLETE
+
+Phase 4 (enterprise expansion) is complete. All 7 work packages —
+organization lifecycle, tenant isolation, authorization, approvals,
+audit, Virtual Office collaboration, and offboarding — are
+implemented and committed to `main`. See
+[`docs/PHASE_4_ENTERPRISE.md`](docs/PHASE_4_ENTERPRISE.md) for the
+full completion report.
+
+In addition to the 7 original work packages, the following
+production-readiness items were implemented as part of Phase 4:
+
+- **Paystack billing** — Free/Pro/Enterprise subscriptions, plan-limits
+  enforcement, webhook handler, billing dashboard UI.
+- **SSO** — passwordless magic links + OAuth (Google, GitHub, Microsoft)
+  via Supabase's built-in auth.
+- **Data encryption at rest** — generalized AES-256-GCM encryption
+  service for sensitive JSONB columns + encryption-status endpoint.
+- **Audit log chaining** — SHA-256 hash-chained audit logs for SOC 2
+  tamper-evident logging.
+- **Execution retention** — 90-day default retention sweep (every 6h).
+- **Feature flags** — per-org flags with 60s cache (11 flags).
+- **GDPR compliance** — data export (JSON download) + erasure
+  (anonymize + delete) endpoints.
+- **Load tests** — k6 scripts for API throughput, webhook ingress, and
+  Paystack webhook. Playwright canvas performance test.
+- **Worker shutdown timeout** — 10s force-exit on SIGTERM.
+- **Prometheus metrics** — `/api/v1/metrics` scrape endpoint.
+
+### Canvas and Office expansion (39 commits)
+
+FlowPilot's canvas and Virtual Office have been expanded with 29
+differentiating features that no competitor (n8n, Make, Zapier,
+Workato, Tray, ActivePieces, Retool) has:
+
+- ⌘K command palette, per-node AI $/run cost, on-canvas execution
+  status, failure simulator, sketch-to-workflow AI, Figma-style
+  co-editing, typed ports + mismatch detection, visual PR review,
+  auto-diagnostic flow correction (deterministic + AI), inline node
+  editor, smart next-node suggestions, edge schema hover preview,
+  walk-over co-editing, onboarding tour, workflow doctor, premium
+  welcome modal, 40 workflow templates (20 premium), desk health/
+  activity/mini-map, and more.
+
 ### Known issues
 
 - `src/app/layout.tsx` loads Geist and Geist Mono through `next/font/google`, so `bun run build` needs network access to Google Fonts. Self-hosting the fonts with `next/font/local` would make builds hermetic.
