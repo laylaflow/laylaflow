@@ -105,3 +105,19 @@ describe('the Billing page is reachable', () => {
     for (const part of ['aiTokensThisMonth', 'data-testid="ai-usage"', 'data-testid="ai-usage-full"', 'Not available right now']) expect(page).toContain(part)
   })
 })
+
+describe('coming back from Paystack', () => {
+  const read = (p: string) => fs.readFileSync(p, 'utf8')
+  it('the return address exists in this app, and opens the Billing page', () => {
+    const initiate = read('src/app/api/v1/billing/paystack/initiate/route.ts')
+    expect(initiate).toContain('/?billing=return&ref=')
+    expect(initiate).not.toContain('/settings/billing')
+    const shell = read('src/components/layout/app-shell.tsx')
+    expect(shell).toContain("get('billing') === 'return'")
+    expect(shell).toContain('<BillingReturn />')
+  })
+  it('the page says it is confirming, then thanks, and gives up politely after 10 looks', () => {
+    const page = read('src/components/settings/billing-page.tsx')
+    for (const part of ['data-testid="billing-return"', 'We are confirming your payment', 'Your plan is now active', 'checks >= 10']) expect(page).toContain(part)
+  })
+})

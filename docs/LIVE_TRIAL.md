@@ -11,9 +11,12 @@ Everything so far was verified with fakes and mocks. This checklist is the first
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | Slack connection. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub connection (or add a personal access token credential instead). |
 | An AI key | Either connect an OpenAI, Anthropic or Gemini key as a connection in the app, or set `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` (platform fallbacks only work if `ALLOW_PLATFORM_ENV_CREDENTIALS` allows it). |
-| `NEXT_PUBLIC_UPGRADE_URL` (optional) | Where the Upgrade page button points. |
+| `NEXT_PUBLIC_UPGRADE_URL` (optional) | Where the Upgrade page button points. Not needed once Paystack is on; the "Plans and billing" button handles payment. |
+| `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_PRO_PLAN_CODE`, `PAYSTACK_ENTERPRISE_PLAN_CODE` | Billing. Use your Paystack **test** keys and test plans first. The plans are charged in USD, so USD must be enabled on your Paystack account. |
 
 Register in Google Cloud: an OAuth client (type Web), with the redirect URI above, and enable the Google Sheets API, the Google Drive API and the Gmail API and the Google Calendar API. Scopes the app asks for: spreadsheets, drive.readonly (Sheets); gmail.send, gmail.readonly, userinfo.email (Gmail); calendar.events, userinfo.email (Calendar). While the Google app is in "Testing", add your test account as a test user.
+Register in Paystack (Settings, API Keys and Webhooks): set the webhook URL to `<NEXT_PUBLIC_APP_URL>/api/v1/billing/paystack/webhook`. Create a Pro plan and an Enterprise plan in USD and put their codes in the settings above. Also apply the database migrations 0094 to 0099 (0099 is the monthly AI usage function) before this section.
+
 Register in Slack: an app with the same redirect URI and bot scopes chat:write, chat:write.public, channels:read, channels:history, users:read.
 
 ## 2. Prepare a test sheet
@@ -40,7 +43,9 @@ Mark each pass or fail and note what the screen or error said.
 10. **Google Calendar step.** Connect Google Calendar, open Interview scheduling, run Finish setup, and send the webhook a test reply with an email you control. Check the times shown in the approval, approve, and confirm the event appears on your calendar with a Meet link and the invitation arrives. Then edit the start to `tomorrow 3pm` in the step and expect a plain message before anything is created.
 11. **Zendesk step.** Create a Zendesk API token, add a Zendesk connection (agent email plus token), open Smart ticket triage, run Finish setup (connection and subdomain), and send the webhook a test body that includes a real `ticket_id`. After you approve, an internal note appears on that ticket (not visible to the customer). Try a wrong ticket number and expect a plain "not found" message.
 12. **Freshdesk and Help Scout steps.** Add a Freshdesk connection (API key) or a Help Scout connection (app ID and secret). In a test workflow, add the step with Read, then a private note (after an approval), and confirm the note shows on the ticket or conversation and the customer got nothing. Then add a tag and confirm the existing tags are kept. Try a wrong ticket number and a wrong secret and expect plain messages.
-13. **Failure cases.** Run a sheet step with a connection that has no access to that sheet (expect a plain error, not a crash), and with a wrong tab name.
+13. **Billing.** With Paystack test keys: (a) as a plain member, open Plans and billing and press Upgrade: expect the "Only an owner or admin" message. (b) As an owner, press Upgrade to Pro and pay with a Paystack test card. You should land back on the Billing page with "We are confirming your payment", then "Your plan is now active" within about 30 seconds, and the premium templates unlock. (c) In Paystack, cancel the subscription: the plan stays Pro until the paid period ends. (d) In Supabase set that organization's `current_period_end` to yesterday, open Templates or Billing: it drops to Free and a premium template is locked again. (e) Set an organization's plan to `pro` by hand with no subscription: it keeps Pro limits.
+14. **Plan limits.** On a Free organization: turn on 3 workflows, then try a 4th (expect the plain "allows 3 active workflows" message). Run a workflow 100 times in a month (or lower the cap temporarily) and confirm a webhook gets a 402, a manual run is refused, and a scheduled run is skipped. Use an AI step until the monthly AI tokens are used and confirm the plain message, and that the Billing page bar shows it.
+15. **Failure cases.** Run a sheet step with a connection that has no access to that sheet (expect a plain error, not a crash), and with a wrong tab name.
 
 ## 4. What to send back
 

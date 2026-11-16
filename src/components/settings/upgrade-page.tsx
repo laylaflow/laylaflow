@@ -83,7 +83,7 @@ export default function UpgradePage() {
           </Button>
         ) : (
           <p className="text-sm text-slate-500" data-testid="upgrade-pending">
-            Online checkout is not open yet. Upgrades are set up by the FlowPilot team for now.
+            Use Plans and billing to upgrade online. If it does not work yet, contact the FlowPilot team to upgrade.
           </p>
         )}
         <Button variant="outline" onClick={() => navigate('billing')} data-testid="open-billing">Plans and billing</Button>

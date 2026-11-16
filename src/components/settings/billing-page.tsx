@@ -51,6 +51,17 @@ export default function BillingPage() {
 
   useEffect(() => { void refresh() }, [refresh])
 
+  // Back from Paystack: the plan changes when Paystack tells us the payment went through, which can take a
+  // few seconds. Look again every 3 seconds, up to 10 times, until the plan is no longer Free.
+  const [returned] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('billing') === 'return')
+  const [checks, setChecks] = useState(0)
+  const upgraded = billing !== null && billing.plan !== 'free'
+  useEffect(() => {
+    if (!returned || upgraded || checks >= 10) return
+    const timer = setTimeout(() => { void refresh().then(() => setChecks(c => c + 1)) }, 3000)
+    return () => clearTimeout(timer)
+  }, [returned, upgraded, checks, refresh])
+
   const handleUpgrade = async (plan: 'pro' | 'enterprise') => {
     setUpgrading(plan)
     try {
@@ -140,6 +151,16 @@ export default function BillingPage() {
             />
           </div>
         </div>
+
+        {returned && (
+          <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600" data-testid="billing-return">
+            {upgraded
+              ? 'Thank you. Your plan is now active.'
+              : checks >= 10
+                ? 'We have not received your payment confirmation yet. It can take a few minutes. Refresh this page later, and contact support if your plan does not change.'
+                : 'Thank you. We are confirming your payment. Your plan updates in a moment.'}
+          </p>
+        )}
 
         {/* AI tokens bar */}
         <div className="mt-4" data-testid="ai-usage">

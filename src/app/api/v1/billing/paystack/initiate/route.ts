@@ -59,7 +59,7 @@ const handlers = createHandlers({
     }
 
     const reference = `fp_${ctx.orgId}_${plan}_${Date.now()}`
-    const callbackUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ''}/settings/billing?ref=${reference}`
+    const callbackUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ''}/?billing=return&ref=${encodeURIComponent(reference)}`
 
     try {
       const result = await initializeTransaction({

@@ -86,6 +86,16 @@ function McpOAuthReturn() {
   return null
 }
 
+/** Back from Paystack after paying: open the Billing page, which confirms the new plan. */
+function BillingReturn() {
+  const isAuthenticated = useAppStore(st => st.isAuthenticated)
+  const navigate = useAppStore(st => st.navigate)
+  useEffect(() => {
+    if (isAuthenticated && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('billing') === 'return') navigate('billing')
+  }, [isAuthenticated, navigate])
+  return null
+}
+
 function SessionInitializer() {
   const isInitialized = useAppStore(s => s.isInitialized)
   const restoreSession = useAppStore(s => s.restoreSession)
@@ -195,6 +205,7 @@ export default function AppShell() {
   return (
     <div className="min-h-screen bg-slate-50 flex">
       <McpOAuthReturn />
+      <BillingReturn />
       <Sidebar />
       <div className={cn(
         'flex-1 flex flex-col min-h-screen transition-all duration-300',
