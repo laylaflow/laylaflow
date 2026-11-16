@@ -25,6 +25,7 @@ export type AppPage =
   | 'conversations'
   | 'org-settings'
   | 'upgrade'
+  | 'billing'
   | 'profile'
 
 // ===== Workflow Types =====

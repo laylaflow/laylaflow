@@ -31,6 +31,7 @@ const IntegrationsPage = dynamic(() => import('@/components/integrations/integra
 const CredentialsPage = dynamic(() => import('@/components/integrations/credentials-page'), { ssr: false })
 const OrgSettingsPage = dynamic(() => import('@/components/settings/org-settings-page'), { ssr: false })
 const UpgradePage = dynamic(() => import('@/components/settings/upgrade-page'), { ssr: false })
+const BillingPage = dynamic(() => import('@/components/settings/billing-page'), { ssr: false })
 const ProfilePage = dynamic(() => import('@/components/settings/profile-page'), { ssr: false })
 const ProjectPage = dynamic(() => import('@/components/settings/project-page'), { ssr: false })
 const KnowledgeBasePage = dynamic(() => import('@/components/settings/knowledge-base-page'), { ssr: false })
@@ -65,6 +66,7 @@ function PageRenderer() {
     case 'credentials': return <CredentialsPage />
     case 'org-settings': return <OrgSettingsPage />
     case 'upgrade': return <UpgradePage />
+    case 'billing': return <BillingPage />
     case 'profile': return <ProfilePage />
     case 'project': return <ProjectPage />
     case 'knowledge-base': return <KnowledgeBasePage />

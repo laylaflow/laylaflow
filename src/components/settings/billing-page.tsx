@@ -23,6 +23,8 @@ interface BillingUsage {
   planCode: string | null
   usage: {
     executionsThisMonth: number
+    /** Null when usage could not be read. */
+    aiTokensThisMonth: number | null
     maxExecutionsPerMonth: number | null
     maxAiTokensPerMonth: number | null
     maxActiveWorkflows: number | null
@@ -83,6 +85,10 @@ export default function BillingPage() {
     ? Math.min(100, (billing.usage.executionsThisMonth / billing.usage.maxExecutionsPerMonth) * 100)
     : 0
 
+  const aiUsed = billing.usage.aiTokensThisMonth
+  const aiMax = billing.usage.maxAiTokensPerMonth
+  const aiPercent = aiUsed !== null && aiMax !== null && aiMax > 0 ? Math.min(100, (aiUsed / aiMax) * 100) : 0
+
   return (
     <div className="mx-auto max-w-3xl p-6">
       {/* Header */}
@@ -135,6 +141,30 @@ export default function BillingPage() {
           </div>
         </div>
 
+        {/* AI tokens bar */}
+        <div className="mt-4" data-testid="ai-usage">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+            <span>AI tokens this month</span>
+            <span data-testid="ai-usage-figures">
+              {aiUsed === null ? 'Not available right now' : aiUsed.toLocaleString('en-US')}
+              {aiUsed !== null && aiMax !== null && <span className="text-slate-400"> / {aiMax.toLocaleString('en-US')}</span>}
+            </span>
+          </div>
+          {aiMax !== null && aiUsed !== null && (
+            <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${aiPercent > 80 ? 'bg-amber-500' : 'bg-violet-500'}`}
+                style={{ width: `${aiPercent}%` }}
+              />
+            </div>
+          )}
+          {aiMax !== null && aiUsed !== null && aiPercent >= 100 && (
+            <p className="mt-1 text-[11px] text-amber-700" data-testid="ai-usage-full">
+              You have used all of this month&apos;s AI tokens. AI steps will not run until the 1st of next month, or until you upgrade.
+            </p>
+          )}
+        </div>
+
         {/* Limits grid */}
         <div className="mt-4 grid grid-cols-2 gap-2 text-[11px] text-slate-600">
           <LimitRow label="Active workflows" value={billing.usage.maxActiveWorkflows} />
@@ -174,7 +204,7 @@ function LimitRow({ label, value }: { label: string; value: number | string | nu
     <div className="flex items-center justify-between rounded-md bg-slate-50 px-2 py-1">
       <span className="text-slate-500">{label}</span>
       <span className="font-medium text-slate-700">
-        {value === null ? '∞' : value}
+        {value === null ? '∞' : typeof value === 'number' ? value.toLocaleString('en-US') : value}
       </span>
     </div>
   )

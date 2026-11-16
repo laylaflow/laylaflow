@@ -1,5 +1,5 @@
 import { createHandlers, ok } from '@/lib/api-handler'
-import { getEffectivePlan, countExecutionsThisMonth, PLAN_LIMITS } from '@/lib/plan-limits'
+import { getEffectivePlan, countExecutionsThisMonth, getAiTokensThisMonth, PLAN_LIMITS } from '@/lib/plan-limits'
 
 /**
  * GET /api/v1/billing/usage
@@ -14,6 +14,7 @@ const handlers = createHandlers({
   async GET(_req, ctx) {
     const { plan, state: billingState } = await getEffectivePlan(ctx.orgId)
     const executionsThisMonth = await countExecutionsThisMonth(ctx.orgId)
+    const aiTokensThisMonth = await getAiTokensThisMonth(ctx.orgId)
     const limit = PLAN_LIMITS[plan]
 
     return ok({
@@ -23,6 +24,7 @@ const handlers = createHandlers({
       planCode: billingState.planCode,
       usage: {
         executionsThisMonth,
+        aiTokensThisMonth,
         maxExecutionsPerMonth: limit.maxExecutionsPerMonth,
         maxAiTokensPerMonth: limit.maxAiTokensPerMonth,
         maxActiveWorkflows: limit.maxActiveWorkflows,

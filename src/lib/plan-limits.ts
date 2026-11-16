@@ -249,6 +249,17 @@ function startOfThisMonth(): string {
   return new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
 }
 
+/** AI tokens used or reserved this month, whatever the plan. Null when it cannot be read. */
+export async function getAiTokensThisMonth(orgId: string): Promise<number | null> {
+  try {
+    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: startOfThisMonth() })
+    const used = Number(data)
+    return !error && Number.isFinite(used) ? used : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * AI tokens this organization has used or reserved this month, against its plan's monthly cap. When the usage
  * function is not available (the migration has not been applied) this reports no cap, so AI keeps working and

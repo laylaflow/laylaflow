@@ -404,9 +404,12 @@ export default function OrgSettingsPage() {
                       </Badge>
                     ))}
                   </div>
-                  {org?.plan !== 'pro' && org?.plan !== 'enterprise' && (
-                    <Button variant="outline" size="sm" onClick={() => navigate('upgrade')}>See upgrade options</Button>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {org?.plan !== 'pro' && org?.plan !== 'enterprise' && (
+                      <Button variant="outline" size="sm" onClick={() => navigate('upgrade')}>See upgrade options</Button>
+                    )}
+                    <Button variant="outline" size="sm" onClick={() => navigate('billing')} data-testid="open-billing">Plans and billing</Button>
+                  </div>
                 </div>
 
                 <div className="flex justify-end pt-2">

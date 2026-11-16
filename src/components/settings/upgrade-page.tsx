@@ -86,6 +86,7 @@ export default function UpgradePage() {
             Online checkout is not open yet. Upgrades are set up by the FlowPilot team for now.
           </p>
         )}
+        <Button variant="outline" onClick={() => navigate('billing')} data-testid="open-billing">Plans and billing</Button>
         <Button variant="ghost" onClick={() => navigate('org-settings')}>Organization settings</Button>
       </div>
     </motion.div>

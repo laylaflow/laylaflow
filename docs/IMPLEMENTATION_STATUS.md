@@ -1169,3 +1169,11 @@ Decisions taken by the owner on the billing questions, first part (`155-effectiv
 - The 50,000 Free figure is small (a few dozen AI runs). It is the value already in the limits table, not a new decision. Change `PLAN_LIMITS` in `src/lib/plan-limits.ts` if it should be higher.
 - The estimate is used, like the daily budget: a request is refused if used plus its reserved estimate would pass the cap, even if the real usage would have been smaller.
 - Not done: the billing page does not yet show AI tokens used this month.
+
+## Billing page: AI usage and a way to open it
+
+(`158-billing-ai-usage.test.ts`; browser-checked with the free, used-up, unreadable and no-cap cases)
+- The usage endpoint (`/api/v1/billing/usage`) now returns `aiTokensThisMonth` next to the cap. It is read for every plan (including Enterprise, which has no cap), and is `null` when it cannot be read.
+- The Billing page shows an "AI tokens this month" bar under the executions bar: used out of the cap, amber above 80%. When all of it is used it says: "You have used all of this month's AI tokens. AI steps will not run until the 1st of next month, or until you upgrade." If usage cannot be read it says "Not available right now" and shows no bar. The AI cap in the limits grid is now written with commas.
+- **The Billing page was not reachable before:** nothing in the app opened it, so the Paystack Upgrade buttons could not be used. It is now a real view (`billing`). Settings, under General, has a "Plans and billing" button, and the Upgrade page has the same button. No sidebar entry, by choice.
+- The Upgrade page still says "Online checkout is not open yet" when `NEXT_PUBLIC_UPGRADE_URL` is not set. That text predates Paystack and now sits next to a working "Plans and billing" button; reword it when Paystack is switched on.
