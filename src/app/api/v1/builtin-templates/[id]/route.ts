@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { createHandlers, ok, notFound, serverError, safeSingle } from '@/lib/api-handler'
-import { supabaseAdmin, TABLES } from '@/lib/db'
+import { createHandlers, ok, notFound, serverError } from '@/lib/api-handler'
+import { getEffectivePlan } from '@/lib/plan-limits'
 import { resolveBuiltinTemplate } from '@/services/builtin-templates'
 
 /**
@@ -10,11 +10,9 @@ import { resolveBuiltinTemplate } from '@/services/builtin-templates'
  */
 export const { GET } = createHandlers({
   async GET(_req, ctx, params) {
-    const { data, error } = await safeSingle<{ plan: string }>(
-      supabaseAdmin.from(TABLES.organizations).select('plan').eq('id', ctx.orgId),
-    )
-    if (error) return serverError('Could not check your plan')
-    const result = resolveBuiltinTemplate(params.id, data?.plan)
+    let plan: string
+    try { plan = (await getEffectivePlan(ctx.orgId)).plan } catch { return serverError('Could not check your plan') }
+    const result = resolveBuiltinTemplate(params.id, plan)
     if (result.kind === 'not_found') return notFound('Template not found')
     if (result.kind === 'upgrade_required') {
       return NextResponse.json(

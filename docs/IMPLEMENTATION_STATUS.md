@@ -1139,3 +1139,12 @@ Found but not changed (need a decision):
 - Only the monthly execution cap is enforced. AI tokens, active workflows and members are in the limits table but not checked. Runs started by API token (webhooks, schedules) skip the check.
 - Prices are charged in USD. A Paystack account must have USD enabled; many Nigerian accounts are NGN only.
 - Any member can start a payment for the organization (no owner or admin check on the initiate route).
+
+## Billing decisions, part 1: effective plan and who can pay
+
+Decisions taken by the owner on the billing questions, first part (`155-effective-plan.test.ts`):
+- A plan set by hand (no subscription record) is honored: Pro stays Pro for run limits too.
+- A cancelled or past-due subscription keeps its plan until `current_period_end`, then drops to Free. Expired, or an unknown status, is Free at once.
+- The plan is worked out in one place (`resolveEffectivePlan` in `src/lib/plan-limits.ts`) and used by the run limit, the usage endpoint and the premium template gate. When a paid period has ended the stored `plan` is written back to Free, so the Upgrade page and the template lock icons match. There is no scheduled job: this happens the first time something asks (a run, the usage page, opening a template), so a lapsed organization can look Pro in the interface until then, but the server never serves it a premium template or Pro limits.
+- Only owners and admins can start a payment. A plain member gets: "Only an owner or admin can change the plan. Ask one of them to upgrade."
+- Parts 2 and 3 (webhook and schedule runs, active workflows, monthly AI tokens) follow in separate slices.

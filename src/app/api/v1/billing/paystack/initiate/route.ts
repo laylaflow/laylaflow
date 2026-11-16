@@ -1,4 +1,4 @@
-import { createHandlers, badRequest, serverError, ok } from '@/lib/api-handler'
+import { createHandlers, badRequest, serverError, ok, forbidden } from '@/lib/api-handler'
 import { initializeTransaction } from '@/services/billing-paystack'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { NextResponse } from 'next/server'
@@ -31,6 +31,7 @@ const PLAN_AMOUNTS: Record<string, { amount: number; planCode: string }> = {
 
 const handlers = createHandlers({
   async POST(req, ctx) {
+    if (ctx.role !== 'owner' && ctx.role !== 'admin') return forbidden('Only an owner or admin can change the plan. Ask one of them to upgrade.')
     let body: unknown = {}
     try { body = await req.json() } catch { body = {} }
     const plan = typeof (body as Record<string, unknown>).plan === 'string'

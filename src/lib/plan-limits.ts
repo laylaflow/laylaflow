@@ -10,6 +10,7 @@
  */
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import logger from '@/lib/logger'
 
 export type PlanTier = 'free' | 'pro' | 'enterprise'
 
@@ -113,6 +114,42 @@ export async function getOrgBillingState(orgId: string): Promise<OrgBillingState
 }
 
 /**
+ * The plan an organization actually gets right now.
+ *  - No subscription record (never paid through Paystack, or the plan was set by hand): the stored plan is honored.
+ *  - Active: the stored plan.
+ *  - Cancelled or past due: the stored plan until the paid period ends, then Free.
+ *  - Expired, or a status we do not know: Free.
+ */
+export function resolveEffectivePlan(state: Pick<OrgBillingState, 'plan' | 'subscriptionStatus' | 'currentPeriodEnd'>, now: Date = new Date()): PlanTier {
+  const status = state.subscriptionStatus
+  if (status === null || status === undefined || status === 'active') return state.plan
+  if (status === 'cancelled' || status === 'past_due') {
+    const end = state.currentPeriodEnd ? Date.parse(state.currentPeriodEnd) : NaN
+    return Number.isFinite(end) && end > now.getTime() ? state.plan : 'free'
+  }
+  return 'free'
+}
+
+/** Statuses where a lapsed plan is written back to Free, so every screen that reads `plan` agrees. */
+const LAPSED_STATUSES = ['cancelled', 'past_due', 'expired']
+
+/**
+ * The organization's billing state and the plan it effectively has. When the paid period of a cancelled,
+ * past-due or expired organization has ended, its stored plan is set to Free, so the template gate and the
+ * Upgrade page (which read the stored plan) match the run limits. There is no scheduled job for this: it
+ * happens the first time anything asks.
+ */
+export async function getEffectivePlan(orgId: string): Promise<{ plan: PlanTier; state: OrgBillingState }> {
+  const state = await getOrgBillingState(orgId)
+  const plan = resolveEffectivePlan(state)
+  if (plan === 'free' && state.plan !== 'free' && state.subscriptionStatus && LAPSED_STATUSES.includes(state.subscriptionStatus)) {
+    const { error } = await supabaseAdmin.from(TABLES.organizations).update({ plan: 'free' }).eq('id', orgId)
+    if (error) logger.warn({ orgId, error }, 'Could not write the lapsed plan back to Free')
+  }
+  return { plan, state }
+}
+
+/**
  * Count the org's executions in the current calendar month. Used by
  * both the plan-limits check (to enforce the cap) and the billing
  * dashboard UI (to show usage).
@@ -149,13 +186,7 @@ export async function countExecutionsThisMonth(orgId: string): Promise<number> {
  * startExecution, so the existing engine code is never modified.
  */
 export async function checkPlanLimit(orgId: string): Promise<PlanLimitCheckResult> {
-  const billingState = await getOrgBillingState(orgId)
-
-  // If the subscription is past_due or expired, downgrade to free limits.
-  const effectivePlan: PlanTier =
-    billingState.subscriptionStatus === 'active'
-      ? billingState.plan
-      : 'free'
+  const { plan: effectivePlan } = await getEffectivePlan(orgId)
   const effectiveLimit = PLAN_LIMITS[effectivePlan]
 
   // Count this month's executions.
