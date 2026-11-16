@@ -27,7 +27,8 @@ import { ExplainDialog, GeneratePromptDialog, ReplaceDraftDialog, RestoreVersion
 import { useIsMobile } from '@/hooks/use-mobile'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './flow-edge'
-import { ADD_NEXT_EVENT, type AddNextDetail } from './custom-nodes'
+import { ADD_NEXT_EVENT, ADD_SUBNODE_EVENT, type AddNextDetail, type AddSubNodeDetail } from './custom-nodes'
+import { isPortHandle } from '@/lib/sub-nodes'
 import { findFreeNodePosition, preserveFlowNodeState, propertyPanelNodeId, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, pasteWarnings, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
@@ -61,7 +62,7 @@ import { NodeCommentsOverlay } from './node-comments-overlay'
 import { ImportLauncher } from './import-launcher'
 import { DataPinningOverlay } from './data-pinning-overlay'
 import { SimpleWorkflowWizard } from './simple-workflow-wizard'
-import { NODE_CATEGORIES } from '@/lib/node-config'
+import { NODE_CATEGORIES, getNodeTypeConfig } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -126,7 +127,7 @@ function toFlowEdge(edge: WorkflowEdge): Edge {
     sourceHandle: edge.sourceHandle,
     targetHandle: edge.targetHandle,
     label: edge.label,
-    type: 'flow',
+    type: isPortHandle(edge.targetHandle) ? 'attach' : 'flow',
   }
 }
 
@@ -598,9 +599,32 @@ function CanvasArea() {
       addAfterRef.current = (event as CustomEvent<InsertOnEdgeDetail>).detail
       setPaletteOpen(true)
     }
+    // "+" under a step's port: add a sub-node, copy the step's current model into it, and plug it in. Nothing runs
+    // differently until the person edits the sub-node, because it starts with the values the step already had.
+    const onAddSubNode = (event: Event) => {
+      const { nodeId, handle } = (event as CustomEvent<AddSubNodeDetail>).detail
+      const definition = useAppStore.getState().workflowDefinition
+      const parent = definition.nodes.find(node => node.id === nodeId)
+      const config = getNodeTypeConfig('chat_model')
+      if (!parent || !config || handle !== 'model') return
+      const inherited = Object.fromEntries((['provider', 'model', 'credentialId', 'temperature', 'maxTokens'] as const).filter(key => parent.data[key] !== undefined && parent.data[key] !== '').map(key => [key, parent.data[key]]))
+      const sub: WorkflowNode = {
+        id: `node-${crypto.randomUUID()}`, type: 'chat_model',
+        position: findFreeNodePosition(definition.nodes, { x: parent.position.x + 40, y: parent.position.y + 150 }),
+        data: { ...structuredClone(config.defaultData), ...inherited },
+      }
+      const connection: Connection = { source: sub.id, target: nodeId, sourceHandle: 'attach', targetHandle: handle }
+      const reason = validateCanvasConnection(connection, { ...definition, nodes: [...definition.nodes, sub] })
+      if (reason) { toast.error('Chat Model not added', { description: reason }); return }
+      addNode(sub)
+      addEdge({ id: `e-${crypto.randomUUID()}`, source: sub.id, target: nodeId, sourceHandle: 'attach', targetHandle: handle })
+      setSelectedNode(sub.id)
+    }
     window.addEventListener(ADD_NEXT_EVENT, onAddNext)
     window.addEventListener(INSERT_ON_EDGE_EVENT, onInsert)
+    window.addEventListener(ADD_SUBNODE_EVENT, onAddSubNode)
     return () => {
+      window.removeEventListener(ADD_SUBNODE_EVENT, onAddSubNode)
       window.removeEventListener(ADD_NEXT_EVENT, onAddNext)
       window.removeEventListener(INSERT_ON_EDGE_EVENT, onInsert)
     }
@@ -1071,7 +1095,7 @@ function CanvasArea() {
         <span className="mx-1 h-4 w-px bg-slate-200" />
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Command palette (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}><Search className="mr-1 h-3.5 w-3.5" />Search<kbd className="ml-1 hidden sm:inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1 text-[9px] font-medium text-slate-400">⌘K</kbd></Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Simple workflow wizard — no canvas needed" onClick={() => setWizardOpen(true)}><Wand2 className="mr-1 h-3.5 w-3.5" />Simple</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Simple workflow wizard — no canvas needed" onClick={() => setWizardOpen(true)}><WandSparkles className="mr-1 h-3.5 w-3.5" />Simple</Button>
       </div>
       <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />

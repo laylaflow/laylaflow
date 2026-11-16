@@ -73,6 +73,7 @@ export function AiChatMode() {
       })
 
       if (res.success && res.data) {
+        const generated = res.data
         const warnings = res.data.configurationWarnings ?? []
         const review = res.data.reviewRequired ?? []
         let summary = `I've created a workflow with ${res.data.definition.nodes.length} nodes and ${res.data.definition.edges.length} connections.`
@@ -87,7 +88,7 @@ export function AiChatMode() {
         setMessages(prev => [...prev, {
           role: 'assistant',
           content: summary,
-          workflow: res.data.definition,
+          workflow: generated.definition,
         }])
       } else {
         setMessages(prev => [...prev, {
