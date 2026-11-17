@@ -1,0 +1,122 @@
+import crypto from 'crypto'
+import logger from '@/lib/logger'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { checkPlanLimitForProject } from '@/lib/plan-limits'
+import { safeSingle } from '@/lib/safe-single'
+import { readFormConfig, validateFormConfig, validateFormSubmission, type FormConfig } from '@/lib/form-trigger'
+import type { WorkflowDefinition } from '@/lib/types'
+import { checkRateLimit } from './rate-limiter'
+import { startExecution } from './execution-engine'
+import { enqueue } from './queue-manager'
+
+export interface FormResult {
+  ok: boolean
+  status: number
+  message?: string
+  errors?: Record<string, string>
+  form?: PublicForm
+}
+
+/** What a visitor is allowed to see: never the workflow, project or webhook ids. */
+export interface PublicForm {
+  title: string
+  description: string
+  fields: FormConfig['fields']
+}
+
+interface LoadedForm {
+  config: FormConfig
+  workflowId: string
+  projectId: string
+  definition: WorkflowDefinition
+  version: number
+  webhookId: string
+}
+
+const NOT_FOUND: FormResult = { ok: false, status: 404, message: 'This form is not available' }
+
+/** Find the live form for a webhook path, or null. A form is live when its workflow is active and valid and the form is switched on. */
+async function loadForm(path: string): Promise<LoadedForm | FormResult> {
+  const { data: webhook } = await safeSingle(
+    supabaseAdmin.from(TABLES.webhooks).select('id, project_id, workflow_id').eq('path', path).eq('is_active', true),
+  )
+  if (!webhook) return NOT_FOUND
+  const { data: workflow } = await supabaseAdmin
+    .from(TABLES.workflows)
+    .select('id, project_id, is_active, is_valid, definition, version')
+    .eq('id', String(webhook.workflow_id))
+    .eq('project_id', String(webhook.project_id))
+    .single()
+  if (!workflow || !workflow.is_active || !workflow.is_valid) return NOT_FOUND
+
+  const definition = workflow.definition as WorkflowDefinition
+  const node = (definition?.nodes ?? []).find(n => n.type === 'webhook_trigger' && (n.data as Record<string, unknown>)?.path === path && readFormConfig(n.data as Record<string, unknown>)?.enabled)
+  const config = node ? readFormConfig(node.data as Record<string, unknown>) : null
+  if (!config || validateFormConfig(config).length > 0) return NOT_FOUND
+  return {
+    config, definition,
+    workflowId: String(workflow.id), projectId: String(workflow.project_id),
+    version: Number(workflow.version || 1), webhookId: String(webhook.id),
+  }
+}
+
+export async function getPublicForm(path: string): Promise<FormResult> {
+  const loaded = await loadForm(path)
+  if (!('config' in loaded)) return loaded
+  const { title, description, fields } = loaded.config
+  return { ok: true, status: 200, form: { title, description, fields } }
+}
+
+/**
+ * Accept one submission. Order matters: cheap refusals first (bot field, rate limits), then the
+ * form is loaded and the values checked, and only then is a run started. Rate limits fail closed:
+ * a public endpoint that cannot count must not accept.
+ */
+export async function submitForm(path: string, ip: string, body: unknown): Promise<FormResult> {
+  try {
+    const perIp = await checkRateLimit(`form:ip:${ip}`, 10, 60_000)
+    const perForm = await checkRateLimit(`form:path:${path}`, 120, 60_000)
+    if (!perIp.allowed || !perForm.allowed) return { ok: false, status: 429, message: 'Too many submissions. Please try again in a minute.' }
+  } catch (err) {
+    logger.error({ err }, 'Form rate limiter unavailable')
+    return { ok: false, status: 503, message: 'The form is temporarily unavailable' }
+  }
+
+  const input = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+  // Honeypot: real visitors never see this field. Answer as if it worked so bots learn nothing.
+  const loadedForBot = typeof input.website === 'string' && input.website.trim() !== ''
+
+  const loaded = await loadForm(path)
+  if (!('config' in loaded)) return loaded
+  if (loadedForBot) return { ok: true, status: 200, message: loaded.config.successMessage }
+
+  const checked = validateFormSubmission(loaded.config, input.values)
+  if (!checked.ok) return { ok: false, status: 422, message: 'Please fix the highlighted fields', errors: checked.errors }
+
+  try {
+    const plan = await checkPlanLimitForProject(loaded.projectId)
+    if (plan && !plan.allowed) return { ok: false, status: 503, message: 'This form is not accepting responses right now' }
+  } catch (err) {
+    logger.error({ err, webhookId: loaded.webhookId }, 'Plan limit check failed; accepting the form submission')
+  }
+
+  try {
+    const executionId = `exec-${crypto.randomUUID()}`
+    await startExecution({
+      executionId, workflowId: loaded.workflowId, projectId: loaded.projectId, triggeredBy: 'form',
+      triggerData: checked.values, workflowDefinition: loaded.definition, workflowVersion: loaded.version, background: false,
+    })
+    try {
+      await enqueue('executions', {
+        executionId, workflowId: loaded.workflowId, projectId: loaded.projectId, triggeredBy: 'form',
+        triggerData: checked.values, timeoutMs: 300000,
+      }, { jobId: executionId })
+    } catch (queueError) {
+      logger.warn({ queueError, executionId }, 'Form execution persisted; queue recovery will publish it')
+    }
+    return { ok: true, status: 200, message: loaded.config.successMessage }
+  } catch (err) {
+    logger.error({ err, webhookId: loaded.webhookId }, 'Form submission failed to start a run')
+    return { ok: false, status: 500, message: 'Something went wrong. Please try again.' }
+  }
+}
