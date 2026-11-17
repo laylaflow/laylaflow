@@ -780,3 +780,6 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - **Changed files:** `src/services/ai-budget.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`.
 - **Commits:** `580cb035e32d6cdf97f60eb22aabed225381fe2d` (service), `51a9f8e5b4b7ed787db623bcfa4139355007eab0` (regression tests).
 - **Verification:** both changes were fetched back from `main` and the expected implementation/test anchors were confirmed. Tests were authored but not executed in this session (no local Bun runtime). No provider invoice was imported and no hosted Supabase or remote migration was used.
+
+
+- **Follow-up recovery coverage:** added a legacy workflow-checkpoint reconciliation case proving contradictory snake_case/camelCase prompt-token counters retain the full reservation and persist no partial token split or estimated cost. Commit: `57cbce8eccde0c98fa5c0dd2325ed5b96c69c98b`. Test authored, not executed.
