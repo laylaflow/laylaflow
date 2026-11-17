@@ -762,3 +762,11 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Added fail-fast checks for duplicate and missing SQL test files; retained the dedicated `flowpilot-ai-local` project guard.
 - Commit: `ac4cf7c7c7a9d7c070d51c02177274f51e90ce2a`.
 - Verification boundary: 26 unique SQL paths confirmed by reading the committed source; runtime execution remains pending because local Bun/Docker/Supabase/PostgreSQL is unavailable in this session. This is runner hardening, not a passing database suite.
+
+
+### 2026-11-17 — Phase 1 provider invoice CSV parser hardening
+
+- [x] Reject malformed quote placement in provider cost exports instead of silently accepting malformed financial rows.
+- [x] Preserve valid quoted commas and escaped quotes; add regression coverage for OpenAI CSV and AWS Bedrock CUR using the shared parser.
+- Commits: parser `2ef0c62cf250f0d519847181f521614422c1340f`, tests `ad8cd9cf1de752d4ac14ec5f60efe5b78b043751`, completion report `33bf8a9a209b8f464c33be15803900c711a24e5b`.
+- Verification boundary: committed source and tests were fetched from `main`; Bun execution remains pending. This does not close provider invoice reconciliation or Phase 1's runtime acceptance gate.
