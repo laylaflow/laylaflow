@@ -125,7 +125,13 @@ export const httpRequestExecutor: NodeExecutor = {
       throw err
     }
     if (response.status >= 300 && response.status < 400) {
-      return { output: {}, error: { message: 'HTTP redirects are not followed because request headers may contain credentials', code: 'HTTP_REDIRECT_BLOCKED', retryable: false }, durationMs: Date.now() - start }
+      return {
+        output: isWrite ? { status: response.status } : {},
+        error: isWrite
+          ? { message: 'HTTP write returned a redirect without a definitive action result; the external outcome may be unknown. Reconcile the target system before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+          : { message: 'HTTP redirects are not followed because request headers may contain credentials', code: 'HTTP_REDIRECT_BLOCKED', retryable: false },
+        durationMs: Date.now() - start,
+      }
     }
 
     // A 5xx response to a write is not proof that the provider rejected
@@ -149,8 +155,10 @@ export const httpRequestExecutor: NodeExecutor = {
     const contentLength = response.headers.get('content-length')
     if (contentLength && Number.isFinite(Number(contentLength)) && Number(contentLength) > maxResponseBytes) {
       return {
-        output: {},
-        error: { message: 'HTTP response exceeds the 2 MiB limit', code: 'RESPONSE_TOO_LARGE', retryable: false },
+        output: isWrite ? { status: response.status } : {},
+        error: isWrite
+          ? { message: 'HTTP write response exceeds the 2 MiB limit and cannot be fully inspected; the external outcome may be unknown. Reconcile the target system before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+          : { message: 'HTTP response exceeds the 2 MiB limit', code: 'RESPONSE_TOO_LARGE', retryable: false },
         durationMs: Date.now() - start,
       }
     }
@@ -168,8 +176,10 @@ export const httpRequestExecutor: NodeExecutor = {
           if (bytes > maxResponseBytes) {
             await reader.cancel()
             return {
-              output: {},
-              error: { message: 'HTTP response exceeds the 2 MiB limit', code: 'RESPONSE_TOO_LARGE', retryable: false },
+              output: isWrite ? { status: response.status } : {},
+              error: isWrite
+                ? { message: 'HTTP write response exceeds the 2 MiB limit and cannot be fully inspected; the external outcome may be unknown. Reconcile the target system before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+                : { message: 'HTTP response exceeds the 2 MiB limit', code: 'RESPONSE_TOO_LARGE', retryable: false },
               durationMs: Date.now() - start,
             }
           }
@@ -209,7 +219,13 @@ export const httpRequestExecutor: NodeExecutor = {
         }
         throw err
       }
-      if (Buffer.byteLength(text, 'utf8') > maxResponseBytes) return { output: {}, error: { message: 'HTTP response exceeds the 2 MiB limit', code: 'RESPONSE_TOO_LARGE', retryable: false }, durationMs: Date.now() - start }
+      if (Buffer.byteLength(text, 'utf8') > maxResponseBytes) return {
+        output: isWrite ? { status: response.status } : {},
+        error: isWrite
+          ? { message: 'HTTP write response exceeds the 2 MiB limit and cannot be fully inspected; the external outcome may be unknown. Reconcile the target system before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+          : { message: 'HTTP response exceeds the 2 MiB limit', code: 'RESPONSE_TOO_LARGE', retryable: false },
+        durationMs: Date.now() - start,
+      }
     }
 
     let data: unknown = {}
