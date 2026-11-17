@@ -111,8 +111,11 @@ try {
     'supabase/tests/0074_review_email_digests.sql',
     'supabase/tests/0078_mcp_run_approval_gate.sql',
     'supabase/tests/0079_review_digest_counts_run_requests.sql',
-    'supabase/tests/0079_review_digest_counts_run_requests.sql',
   ]
+  const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
+  if (duplicateSqlTests.length > 0) {
+    throw new Error('Disposable database SQL test list contains duplicate entries: ' + [...new Set(duplicateSqlTests)].join(', '))
+  }
 
   const databaseUrl = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
   for (const file of sqlTests) {
