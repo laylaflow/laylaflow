@@ -172,3 +172,13 @@ The Gemini custom-connector adapter now accounts for thinking tokens and cached-
 - **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`.
 - **Commits:** parser `2ef0c62cf250f0d519847181f521614422c1340f`; regression tests `ad8cd9cf1de752d4ac14ec5f60efe5b78b043751`.
 - **Verification:** fetched both committed files from `main` and confirmed the parser guards and regression cases are present. Bun test execution was not available in this session; tests are added but not reported as passing. No provider invoice data was imported and no hosted Supabase was accessed.
+
+
+## 2026-11-17 — Provider usage alias conflict protection
+
+- **Defect fixed:** provider usage objects can expose the same token counter through multiple SDK/API aliases (for example, `prompt_tokens` and `promptTokens`). The shared AI budget code previously selected the first parseable alias, silently accepting contradictory or malformed secondary values as reliable usage. This could understate token usage and produce a misleading cost estimate.
+- **Implementation:** validate all supplied aliases for total, input, output and embedding counters. Conflicting or malformed aliases now make workflow fallback conservative (retain the full reservation) and make extracted usage incomplete, preventing token-derived cost pricing. Valid single-alias and matching-alias usage remains supported.
+- **Regression coverage:** added cases for contradictory prompt-token aliases and a malformed secondary input-token alias; both must mark usage unreported and avoid returning a trusted input/output split.
+- **Changed files:** `src/services/ai-budget.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`.
+- **Commits:** `580cb035e32d6cdf97f60eb22aabed225381fe2d` (service), `51a9f8e5b4b7ed787db623bcfa4139355007eab0` (regression tests).
+- **Verification:** both changes were fetched back from `main` and the expected implementation/test anchors were confirmed. Tests were authored but not executed in this session (no local Bun runtime). No provider invoice was imported and no hosted Supabase or remote migration was used.
