@@ -745,3 +745,12 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Kept explicit fallback behavior only for omitted optional timestamps and added regressions for invalid and omitted boundaries.
 - **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `docs/PHASE_1_PRODUCTION_FOUNDATION.md`, `docs/AI_INVOICE_RECONCILIATION.md`, `docs/REMAINING_WORK_ALL_PHASES.md`.
 - **Verification:** authored, not executed; no CI or hosted Supabase was used.
+
+
+### 2026-11-17 — Phase 1 disposable SQL runner integrity
+
+- [x] Removed the duplicate `0079_review_digest_counts_run_requests.sql` invocation from `scripts/test-disposable-db.mjs`.
+- [x] Added a fail-fast duplicate-path guard so future repeated SQL test entries cannot silently run twice or inflate the reported test count.
+- Changed files: `scripts/test-disposable-db.mjs`, `docs/PHASE_1_COMPLETION_REPORT.md`.
+- Commits: `98c85a5cca9a476baabb1ab517720ce3e599c6f9` (runner), `5832ca2bd13580e11f78d016a71ac6ab6fbc78ab` (completion report).
+- Verification: GitHub contents were fetched before the edits and writes were committed to `main`. Runtime execution was not possible in this session because the repository checkout and Bun/Docker/Supabase/PostgreSQL runtime are not mounted here. The database suite remains unverified; no hosted Supabase or remote migration was used.
