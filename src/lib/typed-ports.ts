@@ -69,6 +69,10 @@ const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortSpec[] }
     sources: [{ handle: '*', types: ['event'] }],
     targets: [],
   },
+  schedule_trigger: {
+    sources: [{ handle: '*', types: ['event'] }],
+    targets: [],
+  },
   trigger: {
     sources: [{ handle: '*', types: ['event'] }],
     targets: [],

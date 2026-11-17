@@ -9,7 +9,7 @@ export interface CanvasConnectionCandidate {
   targetHandle?: string | null
 }
 
-const TRIGGER_TYPES = new Set(['trigger', 'webhook_trigger', 'manual_trigger'])
+const TRIGGER_TYPES = new Set(['trigger', 'webhook_trigger', 'manual_trigger', 'schedule_trigger'])
 
 /** Triggers start a workflow, so nothing can connect into them. */
 export function isTriggerNodeType(type: string): boolean {

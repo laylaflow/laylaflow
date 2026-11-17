@@ -130,10 +130,12 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
   switch (nodeType) {
     case 'trigger':
     case 'webhook_trigger':
-    case 'manual_trigger': {
+    case 'manual_trigger':
+    case 'schedule_trigger': {
       const method = (data.method as string) || ''
       const path = (data.path as string) || ''
       const cron = (data.cron as string) || ''
+      if (nodeType === 'schedule_trigger') return cron ? `Cron: ${cron}` : 'No cron set'
       if (path) return `${method} ${path}`
       if (cron) return `Cron: ${cron}`
       return nodeType === 'manual_trigger' ? 'Manual start' : 'Webhook endpoint'
@@ -557,6 +559,7 @@ const McpToolNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="
 const SubWorkflowNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="sub_workflow" />)
 const WebhookTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="webhook_trigger" />)
 const ManualTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="manual_trigger" />)
+const ScheduleTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="schedule_trigger" />)
 const HttpRequestNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="http_request" />)
 const GmailSendNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="gmail_send" />)
 const SlackMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="slack_message" />)
@@ -581,6 +584,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   sub_workflow: SubWorkflowNode,
   webhook_trigger: WebhookTriggerNode,
   manual_trigger: ManualTriggerNode,
+  schedule_trigger: ScheduleTriggerNode,
   slack_message: SlackMessageNode,
   openai_completion: OpenAICompletionNode,
   rag_query: RagQueryNode,

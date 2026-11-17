@@ -24,6 +24,7 @@ import {
 import { Trash2, Settings2, Puzzle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall, TOOL_INTEGRATIONS } from '@/lib/sub-nodes'
+import { validateCron } from '@/services/cron'
 import { NodeTestPanel } from './node-test-panel'
 import { FOR_EACH_ALLOWED_TYPES, forEachLimits } from '@/services/for-each'
 
@@ -40,6 +41,10 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
   const effectiveNodeType = nodeType || (typeof data.__nodeType === 'string' ? data.__nodeType as NodeType : 'trigger')
   const label = String(data.label || '')
   const path = String(data.path || '')
+  const cron = String(data.cron || '')
+  const timezone = String(data.timezone || 'UTC')
+  const scheduleEnabled = data.enabled !== false
+  const cronValid = cron === '' || validateCron(cron)
   const pathError = effectiveNodeType === 'webhook_trigger' ? validateWebhookNodePath(path) : null
   const update = useCallback(
     (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
@@ -80,6 +85,51 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
         <div className="rounded-md border border-slate-200 bg-slate-50 p-2 text-[10px] leading-relaxed text-slate-600">
           Starts when a user runs the workflow or an authorized execution API request is accepted. Schedules are configured separately in the Schedules area.
         </div>
+      )}
+
+      {effectiveNodeType === 'schedule_trigger' && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Cron expression</Label>
+            <Input
+              value={cron}
+              onChange={e => update({ cron: e.target.value })}
+              className="h-8 text-xs font-mono"
+              placeholder="0 9 * * *"
+              aria-invalid={cron !== '' && !cronValid}
+            />
+            {cron !== '' && !cronValid ? (
+              <p role="alert" className="text-[10px] text-rose-600">Cron must have 5 fields: minute hour day month weekday.</p>
+            ) : (
+              <p className="text-[10px] text-slate-500">Provisioned when the workflow is validated and activated.</p>
+            )}
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Timezone</Label>
+            <Input
+              value={timezone}
+              onChange={e => update({ timezone: e.target.value })}
+              className="h-8 text-xs font-mono"
+              placeholder="UTC"
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Schedule</Label>
+            <Select
+              value={scheduleEnabled ? 'enabled' : 'disabled'}
+              onValueChange={value => update({ enabled: value === 'enabled' })}
+            >
+              <SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Enabled" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="enabled">Enabled</SelectItem>
+                <SelectItem value="disabled">Disabled</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldWrapper>
+          <div className="rounded-md border border-slate-200 bg-slate-50 p-2 text-[10px] leading-relaxed text-slate-600">
+            Runs on this schedule once the workflow is validated and activated. The schedule is synced from this node during workflow validation.
+          </div>
+        </>
       )}
     </>
   )
@@ -1311,7 +1361,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
       {/* Form fields */}
       <ScrollArea className="flex-1 px-4">
         <div className="py-3 space-y-4">
-          {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' ? { nodeType: selectedNode.type } : {})} />}
+          {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
           <NodeTestPanel key={selectedNode.id} node={selectedNode} />
         </div>

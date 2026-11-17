@@ -55,6 +55,7 @@ export type NodeType =
   | 'delay'
   | 'webhook_trigger'
   | 'manual_trigger'
+  | 'schedule_trigger'
   | 'slack_message'
   | 'openai_completion'
   | 'rag_query'

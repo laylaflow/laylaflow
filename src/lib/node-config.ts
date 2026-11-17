@@ -19,6 +19,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Manual Trigger' }, inputs: [], outputs: ['trigger'],
       },
       {
+        type: 'schedule_trigger', editor: 'trigger', label: 'Schedule Trigger', description: 'Start a workflow on a cron schedule', icon: 'Clock', color: '#10b981',
+        defaultData: { label: 'Schedule Trigger', cron: '0 9 * * *', timezone: 'UTC', enabled: true }, inputs: [], outputs: ['trigger'],
+      },
+      {
         type: 'trigger', editor: 'trigger', label: 'Legacy Trigger', description: 'Legacy saved workflow trigger', icon: 'Play', color: '#10b981', hidden: true,
         defaultData: { label: 'Trigger' }, inputs: [], outputs: ['trigger'],
       },
@@ -199,6 +203,7 @@ export type NodeRuntimeSupport = 'executor' | 'adapter' | 'orchestrated' | 'unsu
 const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   webhook_trigger: 'executor',
   manual_trigger: 'executor',
+  schedule_trigger: 'executor',
   trigger: 'adapter',
   action: 'adapter',
   http_request: 'executor',

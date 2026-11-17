@@ -12,7 +12,7 @@ import { freshdeskExecutor } from './freshdesk-node'
 import { helpscoutExecutor } from './helpscout-node'
 import { dataStoreExecutor } from './data-store-node'
 
-import { webhookTriggerExecutor, manualTriggerExecutor } from './node-executors/triggers'
+import { webhookTriggerExecutor, manualTriggerExecutor, scheduleTriggerExecutor } from './node-executors/triggers'
 import { conditionExecutor, setVariableExecutor, codeExecutor, javascriptExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor } from './node-executors/logic'
 import { httpRequestExecutor } from './node-executors/http'
 import { openaiCompletionExecutor, aiAgentExecutor, ragQueryExecutor } from './node-executors/ai'
@@ -42,6 +42,7 @@ export function list(): NodeExecutor[] {
 const builtInExecutors: NodeExecutor[] = [
   webhookTriggerExecutor,
   manualTriggerExecutor,
+  scheduleTriggerExecutor,
   httpRequestExecutor,
   conditionExecutor,
   setVariableExecutor,
