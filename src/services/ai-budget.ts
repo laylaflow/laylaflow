@@ -236,10 +236,10 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
   const inputTokens = readNonNegativeInteger(...inputTokenValues)
   const outputTokens = readNonNegativeInteger(...outputTokenValues)
   const tokenAliasesValid =
-    suppliedCountersValid(...totalTokenValues) &&
-    suppliedCountersValid(...inputTokenValues) &&
-    suppliedCountersValid(...outputTokenValues) &&
-    suppliedCountersValid(usage.embeddingTokens, usage.embedding_tokens)
+    suppliedCounterValuesValid(...totalTokenValues) &&
+    suppliedCounterValuesValid(...inputTokenValues) &&
+    suppliedCounterValuesValid(...outputTokenValues) &&
+    suppliedCounterValuesValid(usage.embeddingTokens, usage.embedding_tokens)
   const totalMatchesSplit = totalTokens === null || inputTokens === null || outputTokens === null ||
     BigInt(totalTokens) === BigInt(inputTokens) + BigInt(outputTokens)
   const tokenMetadataValid = tokenAliasesValid && totalMatchesSplit

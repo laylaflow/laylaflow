@@ -138,5 +138,5 @@ test('malformed supplied cache counters cannot be silently treated as zero usage
   expect(budget).toContain('suppliedCounterValuesValid(...cacheReadValues)')
   expect(budget).toContain('suppliedCounterValuesValid(...cacheWrite30mValues)')
   expect(budget).toContain('suppliedCounterValuesValid(...cacheWrite12hValues)')
-  expect(budget).toContain('usageReported: usage.usageReported === false || !cacheMetadataValid || !pricingDimensionsValid ? false : usage.usageReported')
+  expect(budget).toContain('usageReported: usage.usageReported === false || !cacheMetadataValid || !tokenMetadataValid || !pricingDimensionsValid ? false : usage.usageReported as boolean | undefined,')
 })

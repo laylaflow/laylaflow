@@ -124,6 +124,7 @@ export const httpRequestExecutor: NodeExecutor = {
       }
       throw err
     }
+    const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(normalizedMethod)
     if (response.status >= 300 && response.status < 400) {
       return {
         output: isWrite ? { status: response.status } : {},
@@ -138,7 +139,6 @@ export const httpRequestExecutor: NodeExecutor = {
     // the side effect: the remote system may have committed it before failing
     // while constructing or transmitting the response. Do not checkpoint this
     // as success or allow an automatic retry to duplicate the action.
-    const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(normalizedMethod)
     if (isWrite && response.status >= 500) {
       return {
         output: { status: response.status },
