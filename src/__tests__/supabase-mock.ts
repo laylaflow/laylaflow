@@ -15,6 +15,10 @@
  * (including dotted paths like 'projects.org_id' for join filters),
  * `.single()`, and `.update()`. It does NOT attempt to be a general
  * PostgREST emulator.
+ *
+ * Pure addition (queue-diagnostics slice): minimal `.not(field, op, value)`
+ * support for the `is` (null) and `neq` operators, because the read-only
+ * queue diagnostics service filters `dead_letter_reason is not null`.
  */
 
 function getPath(obj: Record<string, unknown>, path: string): unknown {
@@ -73,9 +77,29 @@ export function createFakeSupabaseFrom(rowsByTable: Record<string, FakeRow[]>) {
         eqFilters.push([`__in__${field}`, values])
         return builder
       },
+      not(field: string, op: string, value: unknown) {
+        eqFilters.push([`__not__${op}__${field}`, value])
+        return builder
+      },
       matchRows(): FakeRow[] {
         return rows.filter(row =>
           eqFilters.every(([field, value]) => {
+            if (field.startsWith('__not__')) {
+              // Shape: `__not__<op>__<field>`. Only `is` (null) and `neq` are
+              // emulated; any other operator fails closed (matches nothing)
+              // so an unsupported filter cannot silently pass tests.
+              const rest = field.slice('__not__'.length)
+              const sep = rest.indexOf('__')
+              const op = rest.slice(0, sep)
+              const realField = rest.slice(sep + 2)
+              const actual = getPath(row, realField)
+              if (op === 'is') {
+                const isNull = actual === null || actual === undefined
+                return isNull !== (value === null)
+              }
+              if (op === 'neq') return actual !== value
+              return false
+            }
             if (field.startsWith('__in__')) {
               const realField = field.replace('__in__', '')
               return (value as unknown[]).includes(getPath(row, realField))
