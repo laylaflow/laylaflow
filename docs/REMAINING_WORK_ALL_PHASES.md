@@ -833,3 +833,5 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Changed files: `src/services/node-executors/http.ts`, `src/__tests__/55-checkpoint-and-action-identity.test.ts`, `scripts/verify-production.mjs`.
 - Commits: `d812d0da45dd2f25ddea40ba644846f9f88b4e16`, `54696bac74f43293ab6582af7f7a4b860ab70b8e`, `ac6166a255b3913d0682cbf8f5d9c0e1f31ce094`.
 - Verification: implementation/test/verifier source committed; no Bun, typecheck, or runtime tests executed. Phase 1 remains open. No hosted Supabase or remote migration used.
+
+- Follow-up hardening: the 5xx write classification was moved to immediately after redirect handling, before response-body consumption. A truncated/failed 5xx response body therefore cannot prevent the ambiguous outcome from being recorded. Commit: `9c3a2d087dc84762a061a057f513429245d35d33`.
