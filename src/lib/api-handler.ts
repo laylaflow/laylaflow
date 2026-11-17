@@ -149,6 +149,20 @@ async function extractAuthContext(req: NextRequest): Promise<AuthContext> {
   return verifyToken(token)
 }
 
+/**
+ * The signed-in person behind a request, or null. For routes that are open to everyone but give
+ * more to someone who is signed in. API tokens are not accepted here, because they are scoped to
+ * specific routes by createHandlers and this helper does not check scopes.
+ */
+export async function tryGetSessionContext(req: NextRequest): Promise<AuthContext | null> {
+  try {
+    const ctx = await extractAuthContext(req)
+    return ctx.apiTokenId ? null : ctx
+  } catch {
+    return null
+  }
+}
+
 // ─── Org Access ──────────────────────────────────────────
 
 export async function getOrgProjectIds(orgId: string): Promise<string[]> {

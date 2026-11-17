@@ -1217,3 +1217,11 @@ AI chat mode existed but nothing opened it, and its "Run now" button applied the
 ## Audit fix: rate-limit warning in Workflow Doctor (2026-11-17)
 
 `src/services/rate-limit-awareness.ts` was built and tested but never called, and it looked for Iterator and Loop steps. Iterator only reshapes a list (later steps still run once) and Loop has no runtime, so it would have warned about the wrong thing. It now looks at steps set to "Run once per item", which run their items one after another with no pause, and warns when the step's "Most items" is above the service's burst limit (Slack 20: the default of 50 triggers it; Gmail, HTTP and OpenAI never do). The Doctor shows it as a warning in a new "limits" group that points at the step. A refused write is not retried, so a long Slack list could stop partway through; that is what the warning is about. Tests 124 and 140. The limits are conservative published defaults, not live values.
+
+## Audit fix: docs assistant no longer spends the platform's AI key for anyone (2026-11-17)
+
+`POST /api/v1/docs/chat` was open to anyone and called OpenAI with the platform's own key, with no budget, and was limited only per address. Now:
+- Anyone gets the best matching help article (no AI, no cost, 10 a minute per address).
+- A signed-in person gets an AI answer, after their organization's model policy, with the answer reserved against and settled in the organization's AI budget (daily and monthly plan cap), limited to 10 a minute per person. API tokens are treated as anonymous.
+- When the budget is used up or the policy refuses the model, the person gets the help article and a short notice, shown in the chat.
+New helper `tryGetSessionContext` in api-handler.ts. Test 127 (the guard that pins which routes reach a provider) now describes this rule; new test 163.

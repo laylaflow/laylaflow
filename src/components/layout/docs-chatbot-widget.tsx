@@ -20,6 +20,7 @@ interface ChatResponse {
   answer: string
   sources: string[]
   aiPowered: boolean
+  notice?: string
 }
 
 const SUGGESTED_QUESTIONS = [
@@ -54,8 +55,9 @@ export function DocsChatbotWidget() {
     try {
       const res = await api.post<ChatResponse>('/api/v1/docs/chat', { question: q })
       if (res.success && res.data) {
-        setHistory(prev => [...prev, { q, a: res.data!.answer }])
-        setAnswer(res.data.answer)
+        const shown = res.data.notice ? `${res.data.answer}\n\n(${res.data.notice})` : res.data.answer
+        setHistory(prev => [...prev, { q, a: shown }])
+        setAnswer(shown)
         setSources(res.data.sources)
       } else {
         setHistory(prev => [...prev, { q, a: 'I could not answer that. Please try rephrasing.' }])

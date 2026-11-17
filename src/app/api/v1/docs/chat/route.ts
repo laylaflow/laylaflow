@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getDocsAsContext, searchDocs } from '@/lib/docs-knowledge-base'
 import { buildServerAiConfig, completeText } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
-import { rateLimited, serviceUnavailable } from '@/lib/api-handler'
+import { rateLimited, serviceUnavailable, tryGetSessionContext } from '@/lib/api-handler'
+import { gateAiModel } from '@/services/ai-model-gate'
+import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { getClientIp } from '@/lib/client-ip'
 import logger from '@/lib/logger'
@@ -22,8 +24,12 @@ import logger from '@/lib/logger'
  * Returns:
  *   { answer: "...", sources: ["n8n-import", "getting-started"] }
  *
- * Rate-limited: 10 questions per minute per caller IP (the route is
- * deliberately unauthenticated, so there is no user to key the limit on).
+ * Who gets what:
+ *   - Anyone: the best matching help article from the built-in docs. No AI, no cost.
+ *   - Signed in: an AI answer. It counts against the person's organization's AI budget
+ *     (daily and monthly plan cap) and its model policy, like every other AI feature,
+ *     and is limited to 10 questions a minute per person.
+ * Anonymous requests are limited to 10 a minute per address, which only protects the search.
  */
 
 const SYSTEM_PROMPT = `You are FlowPilot's AI documentation assistant. You answer questions about FlowPilot's features, API, and troubleshooting based on the documentation below.
@@ -41,20 +47,27 @@ const DOCS_CHAT_LIMIT = 10
 const DOCS_CHAT_WINDOW_MS = 60_000
 
 export async function POST(req: NextRequest) {
-  // Rate limit per caller IP. A single global bucket ('docs-chat') let one
-  // visitor exhaust everyone's questions, so the key now includes the IP
-  // resolved hop-count-aware from the forwarding headers. Fail closed: this
-  // endpoint spends AI budget without an authenticated org to bill, so an
-  // unavailable limiter must not open the gates (same pattern as /api/auth).
-  const ip = getClientIp(req.headers)
-  try {
-    const rate = await checkRateLimit(`docs-chat:${ip}`, DOCS_CHAT_LIMIT, DOCS_CHAT_WINDOW_MS)
-    if (!rate.allowed) {
-      return rateLimited(Math.ceil((rate.resetAt - Date.now()) / 1000))
+  const session = await tryGetSessionContext(req)
+
+  // Signed-in people are limited per person and fail closed, because their questions spend AI
+  // budget. Everyone else is limited per address; the static search costs nothing, so a limiter
+  // outage does not block it.
+  if (session) {
+    try {
+      const rate = await checkRateLimit(`docs-chat:user:${session.userId}`, DOCS_CHAT_LIMIT, DOCS_CHAT_WINDOW_MS)
+      if (!rate.allowed) return rateLimited(Math.ceil((rate.resetAt - Date.now()) / 1000))
+    } catch (err) {
+      logger.error({ err }, 'Docs chat rate limiter unavailable')
+      return serviceUnavailable('Docs assistant is temporarily unavailable')
     }
-  } catch (err) {
-    logger.error({ err, ip }, 'Docs chat rate limiter unavailable')
-    return serviceUnavailable('Docs assistant is temporarily unavailable')
+  } else {
+    const ip = getClientIp(req.headers)
+    try {
+      const rate = await checkRateLimit(`docs-chat:${ip}`, DOCS_CHAT_LIMIT, DOCS_CHAT_WINDOW_MS)
+      if (!rate.allowed) return rateLimited(Math.ceil((rate.resetAt - Date.now()) / 1000))
+    } catch (err) {
+      logger.warn({ err, ip }, 'Docs chat rate limiter unavailable; serving the static answer only')
+    }
   }
 
   // Parse body.
@@ -79,54 +92,51 @@ export async function POST(req: NextRequest) {
   // Find relevant docs for the sources list.
   const sources = searchDocs(question, 5).map(d => d.id)
 
-  // Check if AI is configured.
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) {
-    // Fallback: return the most relevant doc entry as the answer.
+  const staticAnswer = (notice?: string) => {
     const topDoc = searchDocs(question, 1)[0]
-    if (topDoc) {
-      return NextResponse.json({
-        success: true,
-        answer: topDoc.content,
-        sources: [topDoc.id],
-        aiPowered: false,
-      })
-    }
     return NextResponse.json({
       success: true,
-      answer: 'I could not find documentation for that question. Try asking about getting started, the canvas, nodes, billing, or troubleshooting.',
-      sources: [],
+      answer: topDoc?.content ?? 'I could not find documentation for that question. Try asking about getting started, the canvas, nodes, billing, or troubleshooting.',
+      sources: topDoc ? [topDoc.id] : [],
       aiPowered: false,
+      ...(notice ? { notice } : {}),
     })
   }
 
-  // Call the AI with the docs as context.
+  // The AI answer is for signed-in people with an AI key configured on this deployment.
+  const apiKey = process.env.OPENAI_API_KEY
+  if (!session || !apiKey) return staticAnswer()
+
+  // Call the AI with the docs as context, inside the organization's budget and model policy.
+  const config = buildServerAiConfig(apiKey, 'gpt-4o-mini', { temperature: 0.2, maxTokens: 300 })
+  const systemPrompt = SYSTEM_PROMPT + getDocsAsContext()
+  const budgetRunId = `docs-chat:${crypto.randomUUID()}`
+  const reservedTokens = Math.ceil((systemPrompt.length + question.length) / 3) + 300
+  let finalized = false
   try {
-    const config = buildServerAiConfig(apiKey, 'gpt-4o-mini', { temperature: 0.2, maxTokens: 300 })
-    const docsContext = getDocsAsContext()
-    const completion = await completeText({
-      config,
-      systemPrompt: SYSTEM_PROMPT + docsContext,
-      userMessage: question,
+    const gate = await gateAiModel({ orgId: session.orgId, provider: config.provider, model: config.model, estimatedInputTokens: 0, maxOutputTokens: reservedTokens })
+    if (!gate.ok) return staticAnswer(gate.message)
+    const reservation = await reserveAiRunBudget(session.orgId, budgetRunId, reservedTokens, { operation: 'docs_chat', provider: config.provider, model: config.model })
+    if (!reservation.allowed) return staticAnswer(reservation.message ?? 'Your organization has reached its AI token budget, so this is the matching help article instead of an AI answer.')
+
+    const completion = await completeText({ config, systemPrompt, userMessage: question })
+    const usage = completion.usage
+    await finalizeAiRunBudget(session.orgId, budgetRunId, usage.totalTokens, 'completed', {
+      inputTokens: usage.promptTokens, outputTokens: usage.completionTokens,
+      cacheReadInputTokens: usage.cacheReadInputTokens, cacheWrite5mInputTokens: usage.cacheWrite5mInputTokens, cacheWrite1hInputTokens: usage.cacheWrite1hInputTokens,
+      cacheWrite30mInputTokens: usage.cacheWrite30mInputTokens, cacheWrite12hInputTokens: usage.cacheWrite12hInputTokens,
+      usageReported: usage.usageReported, providerRequestIds: usage.providerRequestIds,
+      pricingRegion: usage.pricingRegion, pricingTier: usage.pricingTier, pricingRateType: usage.pricingRateType,
     })
+    finalized = true
 
     logger.info({ question: question.slice(0, 100), sources }, 'Docs chat: answered')
-
-    return NextResponse.json({
-      success: true,
-      answer: completion.content,
-      sources,
-      aiPowered: true,
-    })
+    return NextResponse.json({ success: true, answer: completion.content, sources, aiPowered: true })
   } catch (error) {
     logger.error({ error }, 'Docs chat: AI call failed')
-    // Fallback to static docs.
-    const topDoc = searchDocs(question, 1)[0]
-    return NextResponse.json({
-      success: true,
-      answer: topDoc?.content ?? 'I could not answer that question. Please try again later.',
-      sources: topDoc ? [topDoc.id] : [],
-      aiPowered: false,
-    })
+    if (!finalized) {
+      try { await finalizeAiRunBudget(session.orgId, budgetRunId, reservedTokens, 'failed') } catch { /* keep the reservation if settling is unclear */ }
+    }
+    return staticAnswer()
   }
 }

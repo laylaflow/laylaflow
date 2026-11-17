@@ -86,16 +86,20 @@ describe('what is deliberately outside the budget', () => {
     expect(script).toContain('--confirm')
     expect(filesWith(/from ['"][^'"]*capture-quality-fixture/)).toEqual([])
   })
-  test('the docs chat route is a hard-capped platform docs bot, not an org-billed AI run', () => {
-    // Public docs bot with no org context: per-IP 10/min rate limit, a
-    // 500-character question cap, a 300 maxTokens ceiling and a static doc
-    // fallback when no key is configured — so it deliberately has no budget
-    // reservation and no model-policy gate.
+  test('the docs chat route only reaches the provider for a signed-in person, inside their organization\'s budget and model policy', () => {
+    // Anonymous visitors get the static help search. The AI branch needs a session, is gated by
+    // the org model policy, reserves and settles budget (daily and monthly plan cap) and keeps a
+    // 300 token ceiling and a 500 character question cap.
     const route = readFileSync('src/app/api/v1/docs/chat/route.ts', 'utf8')
-    expect(route).toContain('getClientIp(req.headers)')
-    expect(route).toContain('checkRateLimit(`docs-chat:${ip}`')
+    expect(route).toContain('tryGetSessionContext(req)')
+    expect(route).toContain('if (!session || !apiKey) return staticAnswer()')
+    expect(route).toContain('checkRateLimit(`docs-chat:user:${session.userId}`')
     expect(route).toContain('maxTokens: 300')
-    expect(route).not.toContain('reserveAiRunBudget')
-    expect(route).not.toContain('gateAiModel')
+    expect(route).toContain('gateAiModel(')
+    expect(route).toContain('reserveAiRunBudget(')
+    expect(route).toContain('finalizeAiRunBudget(')
+    // The provider call comes after the gate and the reservation.
+    expect(route.indexOf('gateAiModel(')).toBeLessThan(route.indexOf('reserveAiRunBudget('))
+    expect(route.indexOf('reserveAiRunBudget(')).toBeLessThan(route.indexOf('completeText({'))
   })
 })
