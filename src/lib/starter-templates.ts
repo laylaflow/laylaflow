@@ -1,10 +1,10 @@
 /**
- * The 20 free starter templates. Safe in the browser bundle: these are free
+ * The free starter templates. Safe in the browser bundle: these are free
  * for every plan. Premium templates live in premium-templates.ts, which only
  * the server loads.
  */
 
-import { n, e, labelIn, aiLabel, aiSays, type WorkflowTemplate } from '@/lib/template-helpers'
+import { n, e, labelIn, aiLabel, aiSays, plug, chatModel, memoryNode, toolNode, type WorkflowTemplate } from '@/lib/template-helpers'
 
 export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
@@ -407,6 +407,85 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
         e('e2', 'ai', 'cond'),
         e('e3', 'cond', 'flag', 'true'),
         e('e4', 'cond', 'ok', 'false'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'ai-support-reply-with-memory',
+    name: 'Support reply that uses your saved notes',
+    description: 'A customer question comes in, the AI recalls your approved policy and tone notes (Memory), drafts a reply, and a person approves it before Slack. Shows the Chat Model and Memory plug-ins.',
+    category: 'AI',
+    sampleInput: { customer: 'Ana', question: 'Can I get a refund after 20 days?' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Customer question', method: 'POST', path: 'support-question' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Draft reply', systemPrompt: 'You draft short, friendly support replies. Follow the saved notes about policy and tone when any are provided. If the notes do not cover the question, say a teammate will follow up. Never invent a policy.', userMessage: 'Customer: {{ webhook.trigger.customer }}\nQuestion: {{ webhook.trigger.question }}' }),
+        chatModel('model', 220, 300, 'Chat Model', 'openai', 'gpt-4o-mini', { temperature: 0.3, maxTokens: 400 }),
+        memoryNode('memory', 360, 300, 'Policy and tone notes', 'both', 5),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve reply', message: 'Approve posting this drafted reply to Slack?', expiresInMinutes: 240 }),
+        n('slack', 'slack_message', 750, 100, { label: 'Post draft to Slack', channel: '#support', text: 'Draft reply for {{ webhook.trigger.customer }}:\n{{ ai.response }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'approval'),
+        e('e3', 'approval', 'slack'),
+        plug('p1', 'model', 'ai', 'model'),
+        plug('p2', 'memory', 'ai', 'memory'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'github-pr-reviewer-with-tool',
+    name: 'PR reviewer that reads GitHub itself',
+    description: 'A pull request arrives, the AI reads the repo through a GitHub Tool, writes a review, and may ask to open an issue, which a second person must approve. Shows the Chat Model and Tool plug-ins.',
+    category: 'DevOps',
+    sampleInput: { repo: 'acme/web', number: 42, title: 'Add retry to uploads' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'PR webhook', method: 'POST', path: 'pr-review' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Review pull request', systemPrompt: 'You review pull requests. Use the GitHub tool to read the pull request and the files it touches. Report risks, missing tests and anything unclear in at most five bullets. Only state what you read; if you could not read something, say so. You may ask to open an issue for a real problem; a person will approve it first.', userMessage: 'Repository: {{ webhook.trigger.repo }}\nPull request number: {{ webhook.trigger.number }}\nTitle: {{ webhook.trigger.title }}' }),
+        chatModel('model', 200, 300, 'Chat Model', 'anthropic', 'claude-sonnet-5-5', { temperature: 0.2, maxTokens: 800 }),
+        toolNode('github-tool', 340, 300, 'GitHub', 'github', true),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve review post', message: 'Approve posting this review to Slack?', expiresInMinutes: 240 }),
+        n('slack', 'slack_message', 750, 100, { label: 'Post review to Slack', channel: '#code-review', text: 'Review of {{ webhook.trigger.repo }}#{{ webhook.trigger.number }}:\n{{ ai.response }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'approval'),
+        e('e3', 'approval', 'slack'),
+        plug('p1', 'model', 'ai', 'model'),
+        plug('p2', 'github-tool', 'ai', 'tools'),
+      ],
+      variables: [],
+    },
+  },
+  {
+    id: 'ops-research-assistant-all-plugins',
+    name: 'Ops research assistant (model, memory and tools)',
+    description: 'Ask a question about your business. The AI recalls saved notes, looks in your Google Sheet and Notion for facts, and answers with what it found. A person approves before it posts to Slack. Uses all three plug-ins.',
+    category: 'AI',
+    sampleInput: { question: 'Which customers had overdue invoices last month?' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Ask a question' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Research the answer', systemPrompt: 'You answer operations questions for a small business. Use the saved notes for background and the tools to look up facts. Quote what you found and name where it came from. If the tools return nothing relevant, say you could not find it. Do not guess figures.', userMessage: 'Question: {{ manual.trigger.question }}' }),
+        chatModel('model', 160, 300, 'Chat Model', 'anthropic', 'claude-sonnet-5-5', { temperature: 0.2, maxTokens: 900 }),
+        memoryNode('memory', 300, 300, 'Business notes', 'both', 5),
+        toolNode('sheets-tool', 440, 300, 'Google Sheets', 'google_sheets'),
+        toolNode('notion-tool', 580, 300, 'Notion', 'notion'),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve answer', message: 'Approve posting this answer to Slack?', expiresInMinutes: 240 }),
+        n('slack', 'slack_message', 750, 100, { label: 'Post answer to Slack', channel: '#ops', text: 'Q: {{ manual.trigger.question }}\n{{ ai.response }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'approval'),
+        e('e3', 'approval', 'slack'),
+        plug('p1', 'model', 'ai', 'model'),
+        plug('p2', 'memory', 'ai', 'memory'),
+        plug('p3', 'sheets-tool', 'ai', 'tools'),
+        plug('p4', 'notion-tool', 'ai', 'tools'),
       ],
       variables: [],
     },

@@ -1,5 +1,6 @@
-import type { WorkflowDefinition } from '@/lib/types'
-import { templateSetup } from '@/lib/template-insert'
+import type { WorkflowDefinition, WorkflowEdge } from '@/lib/types'
+import { stepsWithPluggedModel, templateSetup } from '@/lib/template-insert'
+import { readToolIntegration } from '@/lib/sub-nodes'
 import { parseSpreadsheetId } from '@/lib/spreadsheet-id'
 import { parseSubdomain } from '@/lib/zendesk-subdomain'
 
@@ -7,6 +8,8 @@ import { parseSubdomain } from '@/lib/zendesk-subdomain'
 export interface SetupValues {
   /** AI provider ("openai", "anthropic", "gemini") to the credential id to use for AI steps on that provider. */
   aiCredentials?: Record<string, string>
+  /** App ("github", "notion") to the credential id for every Tool plugged into an AI step that is for that app. */
+  toolCredentials?: Record<string, string>
   slackCredentialId?: string
   gmailCredentialId?: string
   sheetsCredentialId?: string
@@ -33,13 +36,18 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
  * The step changes for the values chosen. Only fills what is still empty, except a range the user edited,
  * so a connection already set on a step is never overwritten.
  */
-export function setupPatches(definition: Pick<WorkflowDefinition, 'nodes'>, values: SetupValues): NodePatch[] {
+export function setupPatches(definition: Pick<WorkflowDefinition, 'nodes'> & { edges?: WorkflowEdge[] }, values: SetupValues): NodePatch[] {
   const patches: NodePatch[] = []
   const spreadsheetId = values.spreadsheet ? parseSpreadsheetId(values.spreadsheet) : null
+  const plugged = stepsWithPluggedModel(definition)
   for (const node of definition.nodes) {
     const patch: Record<string, unknown> = {}
     const d = node.data
-    if (node.type === 'ai_agent' && blank(d.credentialId)) {
+    if (node.type === 'tool' && blank(d.credentialId)) {
+      const id = values.toolCredentials?.[readToolIntegration(d)]
+      if (id) patch.credentialId = id
+    }
+    if ((node.type === 'ai_agent' && !plugged.has(node.id) || node.type === 'chat_model') && blank(d.credentialId)) {
       const provider = text(d.provider) || 'openai'
       const id = values.aiCredentials?.[provider]
       if (id) patch.credentialId = id
@@ -84,10 +92,10 @@ export function setupProblems(values: SetupValues): string[] {
 }
 
 /** What is still missing after the patches, using the same rules as the Needs line. */
-export function remainingSetup(definition: Pick<WorkflowDefinition, 'nodes'>, patches: NodePatch[]) {
+export function remainingSetup(definition: Pick<WorkflowDefinition, 'nodes'> & { edges?: WorkflowEdge[] }, patches: NodePatch[]) {
   const patched = structuredClone(definition.nodes).map(node => {
     const found = patches.find(p => p.nodeId === node.id)
     return found ? { ...node, data: { ...node.data, ...found.patch } } : node
   })
-  return templateSetup({ nodes: patched })
+  return templateSetup({ nodes: patched, edges: definition.edges })
 }

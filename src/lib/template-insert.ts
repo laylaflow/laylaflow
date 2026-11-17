@@ -1,19 +1,27 @@
-import type { WorkflowDefinition, WorkflowNode } from '@/lib/types'
+import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/lib/types'
+import { isSubNodeType, readAttachments } from '@/lib/sub-nodes'
 import type { WorkflowTemplate } from '@/lib/template-helpers'
 import { instantiateCanvasClipboard } from '@/lib/canvas-editing'
 import { freeOffset } from '@/lib/snippets'
 
 /** One thing a template needs from the user before it can run, and the steps it applies to. */
 export interface TemplateSetupItem {
-  kind: 'ai_key' | 'slack' | 'gmail' | 'recipient' | 'url' | 'connector' | 'sub_workflow' | 'sheets' | 'spreadsheet' | 'github' | 'calendar' | 'zendesk'
+  kind: 'ai_key' | 'tool' | 'slack' | 'gmail' | 'recipient' | 'url' | 'connector' | 'sub_workflow' | 'sheets' | 'spreadsheet' | 'github' | 'calendar' | 'zendesk'
   label: string
   nodeIds: string[]
 }
 
 const blank = (value: unknown) => typeof value !== 'string' || value.trim() === ''
 
-const RULES: Array<{ kind: TemplateSetupItem['kind']; label: string; applies: (node: WorkflowNode) => boolean }> = [
-  { kind: 'ai_key', label: 'AI provider key', applies: n => n.type === 'ai_agent' && blank(n.data.credentialId) },
+/** Steps whose model is a plugged-in Chat Model, so the step's own key is never used. */
+export function stepsWithPluggedModel(definition: { nodes: WorkflowNode[]; edges?: WorkflowEdge[] }): Set<string> {
+  if (!definition.edges?.length) return new Set()
+  return new Set(readAttachments({ nodes: definition.nodes, edges: definition.edges }).valid.filter(item => item.port.handle === 'model').map(item => item.parent.id))
+}
+
+const RULES: Array<{ kind: TemplateSetupItem['kind']; label: string; applies: (node: WorkflowNode, pluggedModel: Set<string>) => boolean }> = [
+  { kind: 'ai_key', label: 'AI provider key', applies: (n, plugged) => (n.type === 'ai_agent' && !plugged.has(n.id) && blank(n.data.credentialId)) || (n.type === 'chat_model' && blank(n.data.credentialId)) },
+  { kind: 'tool', label: 'App connection for the AI\'s tool', applies: n => n.type === 'tool' && blank(n.data.credentialId) },
   { kind: 'slack', label: 'Slack connection', applies: n => n.type === 'slack_message' && blank(n.data.credentialId) },
   { kind: 'gmail', label: 'Gmail connection', applies: n => n.type === 'gmail_send' && blank(n.data.credentialId) },
   { kind: 'recipient', label: 'Email recipient', applies: n => n.type === 'gmail_send' && blank(n.data.to) },
@@ -28,13 +36,28 @@ const RULES: Array<{ kind: TemplateSetupItem['kind']; label: string; applies: (n
 ]
 
 /** What a freshly inserted template still needs from the user. Values that depend on the account, never guessed. */
-export function templateSetup(definition: Pick<WorkflowDefinition, 'nodes'>): TemplateSetupItem[] {
+export function templateSetup(definition: Pick<WorkflowDefinition, 'nodes'> & { edges?: WorkflowEdge[] }): TemplateSetupItem[] {
   const items: TemplateSetupItem[] = []
+  const plugged = stepsWithPluggedModel(definition)
   for (const rule of RULES) {
-    const nodeIds = definition.nodes.filter(rule.applies).map(n => n.id)
+    const nodeIds = definition.nodes.filter(n => rule.applies(n, plugged)).map(n => n.id)
     if (nodeIds.length) items.push({ kind: rule.kind, label: rule.label, nodeIds })
   }
   return items
+}
+
+/**
+ * How big a template looks in the gallery: steps and the connections between them. Plugged-in Chat Models, Memories
+ * and Tools belong to their step, so they are not counted as steps and do not crowd the step icons.
+ */
+export function catalogShape(definition: Pick<WorkflowDefinition, 'nodes' | 'edges'>) {
+  const steps = definition.nodes.filter(node => !isSubNodeType(node.type))
+  const ids = new Set(steps.map(node => node.id))
+  return {
+    nodeCount: steps.length,
+    edgeCount: definition.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target)).length,
+    nodeTypes: steps.slice(0, 5).map(node => node.type as string),
+  }
 }
 
 /** "Slack connection", "2 request URLs", "Google Sheets connection (3 steps)". */
@@ -43,6 +66,7 @@ export function describeSetupItem(item: TemplateSetupItem): string {
   if (count === 1) return item.label
   if (item.kind === 'url') return `${count} request URLs`
   if (item.kind === 'connector') return `${count} custom connectors`
+  if (item.kind === 'tool') return `${count} app connections for tools`
   return `${item.label} (${count} steps)`
 }
 

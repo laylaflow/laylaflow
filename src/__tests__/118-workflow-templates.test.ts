@@ -14,9 +14,10 @@ import { describe, it, expect } from 'bun:test'
 import { WORKFLOW_TEMPLATES, templateCategories, findTemplate } from '@/lib/workflow-templates'
 import { NODE_CATEGORIES } from '@/lib/node-config'
 import type { NodeType } from '@/lib/types'
+import { SUB_NODE_TYPES } from '@/lib/sub-nodes'
 
 const VALID_TYPES = new Set<string>(
-  NODE_CATEGORIES.flatMap(c => c.nodeTypes.map(nt => nt.type))
+  [...NODE_CATEGORIES.flatMap(c => c.nodeTypes.map(nt => nt.type)), ...SUB_NODE_TYPES] // plug-ins are not in the palette on purpose
 )
 
 describe('WORKFLOW_TEMPLATES — static catalog', () => {

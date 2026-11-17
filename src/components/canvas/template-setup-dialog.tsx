@@ -15,8 +15,10 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { describeSetupItem, templateSetup } from '@/lib/template-insert'
+import { readToolIntegration } from '@/lib/sub-nodes'
 import { remainingSetup, setupPatches, setupProblems, type SetupValues } from '@/lib/template-setup-apply'
 
+const APP_NAMES: Record<string, string> = { airtable: 'Airtable', stripe: 'Stripe', google_sheets: 'Google Sheets', gmail: 'Gmail', notion: 'Notion', github: 'GitHub' }
 const PROVIDER_NAMES: Record<string, string> = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini' }
 
 function CredentialPick({ label, value, options, onChange, testId, emptyHint }: {
@@ -56,7 +58,12 @@ export function TemplateSetupDialog({ open, onClose }: { open: boolean; onClose:
   const options = (integration: string, authType: string) => mine
     .filter(c => c.integrationId.toLowerCase().includes(integration) && String(c.authType).toLowerCase() === authType)
     .map(c => ({ id: c.id, name: c.name, note: c.isValid ? undefined : 'needs attention' }))
-  const providers = [...new Set(definition.nodes.filter(n => n.type === 'ai_agent').map(n => String(n.data.provider || 'openai')))]
+  // A step with a plugged-in Chat Model uses that model's key, so only the models that still need a key are asked about.
+  const needsKey = new Set(items.find(i => i.kind === 'ai_key')?.nodeIds ?? [])
+  const providers = [...new Set(definition.nodes.filter(n => needsKey.has(n.id)).map(n => String(n.data.provider || 'openai')))]
+  const toolApps = [...new Set(definition.nodes.filter(n => n.type === 'tool' && items.some(i => i.kind === 'tool' && i.nodeIds.includes(n.id))).map(n => readToolIntegration(n.data)).filter(Boolean))]
+  const toolsWithoutApp = definition.nodes.some(n => n.type === 'tool' && items.some(i => i.kind === 'tool' && i.nodeIds.includes(n.id)) && !readToolIntegration(n.data))
+  const anyOptions = (integration: string) => mine.filter(c => c.integrationId.toLowerCase().includes(integration)).map(c => ({ id: c.id, name: c.name, note: c.isValid ? undefined : 'needs attention' }))
   const sheetSteps = definition.nodes.filter(n => n.type === 'spreadsheet')
   const httpSteps = definition.nodes.filter(n => n.type === 'http_request' && items.some(i => i.kind === 'url' && i.nodeIds.includes(n.id)))
   const set = (patch: Partial<SetupValues>) => { setProblems([]); setValues(v => ({ ...v, ...patch })) }
@@ -94,6 +101,13 @@ export function TemplateSetupDialog({ open, onClose }: { open: boolean; onClose:
                 onChange={id => set({ aiCredentials: { ...values.aiCredentials, [p]: id } })}
                 emptyHint="No matching key in this project. Add one under Credentials, or leave it to use the server key if one is configured." />
             ))}
+            {toolApps.map(app => (
+              <CredentialPick key={app} label={`${APP_NAMES[app] || app} connection for the AI's tool`} testId={`setup-tool-${app}`}
+                value={values.toolCredentials?.[app] || ''} options={anyOptions(app)}
+                onChange={id => set({ toolCredentials: { ...values.toolCredentials, [app]: id } })}
+                emptyHint={`No ${APP_NAMES[app] || app} connection in this project. Add one under Credentials first.`} />
+            ))}
+            {toolsWithoutApp && <p className="text-[11px] text-slate-400">A Tool with no app chosen is set up in the Tool itself.</p>}
             {kinds.has('slack') && <CredentialPick label="Slack connection" testId="setup-slack" value={values.slackCredentialId || ''} options={options('slack', 'oauth2')} onChange={id => set({ slackCredentialId: id })} emptyHint="No Slack connection in this project. Add one under Credentials first." />}
             {kinds.has('zendesk') && (
               <>

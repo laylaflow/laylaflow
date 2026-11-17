@@ -11,6 +11,7 @@ import { get } from '@/services/node-executor-registry'
 import { resolveWorkflowTemplates } from '@/services/workflow-template'
 import { mergeWorkflowNodeOutput } from '@/services/workflow-context'
 import { referencedNodeIds } from '@/lib/node-references'
+import { foldAttachments, isSubNodeType } from '@/lib/sub-nodes'
 
 /** One run of a template: what its AI steps reply and, optionally, a different input. */
 type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown> }
@@ -53,7 +54,8 @@ function ancestors(t: WorkflowTemplate, id: string): Set<string> {
 
 async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result> {
   const replies = scenario.ai || {}
-  const { nodes, edges } = t.definition
+  // Plugged-in Chat Models, Memories and Tools are never run; a run sees them folded into their step.
+  const { nodes, edges } = foldAttachments(t.definition)
   const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger')!
   let context: Record<string, unknown> = { triggerData: scenario.input || t.sampleInput || {} }
   const active = new Set<string>([trigger.id])
@@ -138,7 +140,7 @@ describe('built-in templates are wired', () => {
           expect(text !== '' && text !== undefined && text !== null, `${id} resolved to nothing`).toBe(true)
         }
       }
-      for (const node of t.definition.nodes) expect(reached.has(node.id), `${node.id} is never reached`).toBe(true)
+      for (const node of t.definition.nodes.filter(x => !isSubNodeType(x.type))) expect(reached.has(node.id), `${node.id} is never reached`).toBe(true)
     })
   }
 

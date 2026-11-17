@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/select'
 import { Trash2, Settings2, Puzzle } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall, TOOL_INTEGRATIONS } from '@/lib/sub-nodes'
+import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall, readToolIntegration, TOOL_INTEGRATIONS } from '@/lib/sub-nodes'
 import { validateCron } from '@/services/cron'
 import { NodeTestPanel } from './node-test-panel'
 import { FOR_EACH_ALLOWED_TYPES, forEachLimits } from '@/services/for-each'
@@ -646,7 +646,7 @@ function ToolFields({ nodeId, data }: { nodeId: string; data: Record<string, unk
         <Label className="text-xs text-slate-500">Label</Label>
         <Input value={(data.label as string) || ''} onChange={e => updateNodeData(nodeId, { label: e.target.value })} className="h-8 text-xs" placeholder="Tool" />
       </FieldWrapper>
-      <CredentialSelect nodeId={nodeId} data={data} label="Connected app" integrationIds={[...TOOL_INTEGRATIONS]} />
+      <CredentialSelect nodeId={nodeId} data={data} label="Connected app" integrationIds={readToolIntegration(data) ? [readToolIntegration(data)] : [...TOOL_INTEGRATIONS]} />
       <FieldWrapper>
         <div className="flex items-start justify-between gap-3">
           <div>

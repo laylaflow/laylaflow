@@ -5,7 +5,7 @@ import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/re
 import { type NodeType } from '@/lib/types'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isTriggerNodeType } from '@/lib/canvas-graph'
-import { foldAttachments, normalizeMemoryRecall, normalizeToolBinding, portsFor, readAttachments, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
+import { foldAttachments, normalizeMemoryRecall, normalizeToolBinding, portsFor, readAttachments, readToolIntegration, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
 import { useAppStore } from '@/lib/store'
 import { useMemo } from 'react'
 import {
@@ -340,7 +340,7 @@ const ToolNode = memo(({ data, selected }: NodeProps) => {
         <Wrench className="h-6 w-6 text-amber-500" />
       </div>
       <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Tool')}</span>
-      <span className="max-w-full truncate text-[9px] text-slate-400" data-testid="tool-node-summary">{!binding ? 'choose a credential' : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
+      <span className="max-w-full truncate text-[9px] text-slate-400" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
     </div>
   )
 })

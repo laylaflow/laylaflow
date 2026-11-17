@@ -1257,3 +1257,4 @@ I checked the files added by the "FlowPilot Expansion", "Z.ai Code" and "Z User"
 - **A failed plan save could lose a paid plan.** The replay guard records a delivery before processing, so after a 500 the provider's retry was answered as a duplicate and never processed. Both webhooks now release the record on failure.
 - **API inventory** was missing 8 routes; regenerated. **Settings** for queue fairness and the health monitor were missing from `.env.example`; added.
 - Looked at and fine: all database functions and tables exist, background sweeps are started by the worker, the schedule trigger is synced on validation, no stub markers. `src/sdk/flowpilot-client.ts` is a standalone client library nothing in the app imports, by design.
+- Built-in templates are now 42: 22 starter and 20 premium. Three starters use the Chat Model, Memory and Tool plug-ins (see docs/CANVAS_SUB_NODES.md).

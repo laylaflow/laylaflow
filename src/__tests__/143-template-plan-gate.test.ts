@@ -6,19 +6,19 @@ import { PREMIUM_TEMPLATES } from '@/lib/premium-templates'
 import { STARTER_TEMPLATES } from '@/lib/starter-templates'
 import { PREMIUM_CATALOG, TEMPLATE_CATALOG } from '@/lib/template-catalog'
 import { FREE_PREMIUM_TEMPLATE_IDS, canUseTemplate, normalizePlan } from '@/lib/template-plans'
-import { describeSetupItem, templateSetup } from '@/lib/template-insert'
+import { catalogShape, describeSetupItem, templateSetup } from '@/lib/template-insert'
 import { resolveBuiltinTemplate } from '@/services/builtin-templates'
 
 const premium = PREMIUM_TEMPLATES
 const locked = premium.filter(t => !FREE_PREMIUM_TEMPLATE_IDS.includes(t.id))
 
 describe('template plan rules', () => {
-  it('splits the catalog into 19 starters and 20 premium, and flags only premium ones', () => {
-    expect(STARTER_TEMPLATES.length).toBe(19)
+  it('splits the catalog into 22 starters and 20 premium, and flags only premium ones', () => {
+    expect(STARTER_TEMPLATES.length).toBe(22)
     expect(premium.length).toBe(20)
     expect(STARTER_TEMPLATES.some(t => t.premium)).toBe(false)
     expect(premium.every(t => t.premium === true)).toBe(true)
-    expect(WORKFLOW_TEMPLATES.length).toBe(39)
+    expect(WORKFLOW_TEMPLATES.length).toBe(42)
   })
   it('four premium templates are free, the rest need Pro or Enterprise', () => {
     expect(FREE_PREMIUM_TEMPLATE_IDS.length).toBe(4)
@@ -66,15 +66,16 @@ describe('server hands out premium steps only after the plan check', () => {
 })
 
 describe('catalog matches the real templates', () => {
-  it('has all 39 and each premium entry matches its definition', () => {
-    expect(TEMPLATE_CATALOG.length).toBe(39)
+  it('has all 42 and each premium entry matches its definition', () => {
+    expect(TEMPLATE_CATALOG.length).toBe(42)
     expect(PREMIUM_CATALOG.map(c => c.id)).toEqual(premium.map(t => t.id))
     for (const t of premium) {
       const c = PREMIUM_CATALOG.find(x => x.id === t.id)!
       expect({ name: c.name, description: c.description, category: c.category }).toEqual({ name: t.name, description: t.description, category: t.category })
-      expect(c.nodeCount).toBe(t.definition.nodes.length)
-      expect(c.edgeCount).toBe(t.definition.edges.length)
-      expect(c.nodeTypes).toEqual(t.definition.nodes.slice(0, 5).map(n => n.type))
+      const shape = catalogShape(t.definition)
+      expect(c.nodeCount).toBe(shape.nodeCount)
+      expect(c.edgeCount).toBe(shape.edgeCount)
+      expect(c.nodeTypes).toEqual(shape.nodeTypes)
       expect(c.needs).toEqual(templateSetup(t.definition).map(describeSetupItem))
     }
   })

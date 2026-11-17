@@ -62,6 +62,15 @@ uses the same tool broker and organization tool policy as the agent, with these 
   unavailable) is retryable.
 - Works with OpenAI and Anthropic models. The save-time check flags other models and any Tool without a credential.
 
+## Templates that use the plug-ins
+
+Three free starter templates show the plug-ins working from the first click: a support reply with Memory (`ai-support-reply-with-memory`), a PR reviewer with a GitHub Tool that may propose an issue (`github-pr-reviewer-with-tool`), and an ops research assistant with a Chat Model, Memory and two Tools (`ops-research-assistant-all-plugins`). Each posts to Slack only after a person approves.
+
+- A template ships no key or connection. A Tool carries an `integration` hint (for example `github`) so Finish setup can ask for the right connection before any credential exists.
+- Finish setup asks for the plugged-in Chat Model's key, not the AI step's own, and one connection per Tool app. Memory needs no setup, but the organization must have agent memory switched on.
+- The gallery counts steps and connections only; plug-ins are not counted as steps.
+- Limit: the templates are tested with a stubbed model, not a real one, so tool choices by a live model are not yet shown.
+
 ## Honest limits
 
 - Tools cover the six integrations that have reviewed read operations, and no MCP tools yet. There is no per-tool picker: a
@@ -80,3 +89,4 @@ typed edges, canvas wiring), `158` (Memory: folding, governance at run time agai
 layout), `159` (Tools: folding, who the tools act as, policy limits, proposals only, call and iteration caps, model re-check,
 budget; 37 checks, 22 deliberate breakages all caught), and the browser spec `scripts/browser-agent-ui/canvas-subnodes.cjs`
 (24 checks on the real canvas page).
+- `160-sub-node-templates.test.ts` covers the three templates, setup, folding, inserting, sharing and the gallery listing; `templates-subnodes.cjs` runs the gallery to Finish setup flow in a browser.

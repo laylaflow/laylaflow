@@ -6,16 +6,14 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { PREMIUM_TEMPLATES } from '../src/lib/premium-templates'
-import { describeSetupItem, templateSetup } from '../src/lib/template-insert'
+import { catalogShape, describeSetupItem, templateSetup } from '../src/lib/template-insert'
 
 const rows = PREMIUM_TEMPLATES.map(t => ({
   id: t.id,
   name: t.name,
   description: t.description,
   category: t.category,
-  nodeCount: t.definition.nodes.length,
-  edgeCount: t.definition.edges.length,
-  nodeTypes: t.definition.nodes.slice(0, 5).map(x => x.type as string),
+  ...catalogShape(t.definition),
   needs: templateSetup(t.definition).map(describeSetupItem),
 }))
 

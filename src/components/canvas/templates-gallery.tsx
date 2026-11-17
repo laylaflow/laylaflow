@@ -32,7 +32,7 @@ import type { WorkflowDefinition } from '@/lib/types'
 import { FREE_PREMIUM_TEMPLATE_IDS, canUseTemplate, normalizePlan } from '@/lib/template-plans'
 import { api, ApiClientError } from '@/lib/api-client'
 import { getNodeTypeConfig } from '@/lib/node-config'
-import { addTemplateToCanvas, canvasContents, canvasHasContent, describeSetupItem, replaceWithTemplate, templateSetup } from '@/lib/template-insert'
+import { addTemplateToCanvas, catalogShape, canvasContents, canvasHasContent, describeSetupItem, replaceWithTemplate, templateSetup } from '@/lib/template-insert'
 import { LayoutGrid, Lock, Save, Trash2, X, Search } from 'lucide-react'
 import { SaveTemplateDialog } from './save-template-dialog'
 import { toast } from 'sonner'
@@ -93,8 +93,7 @@ export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGallery
     ...TEMPLATE_CATALOG,
     ...team.map(t => ({
       id: t.id, name: t.name, description: t.description, category: TEAM, premium: false,
-      nodeCount: t.definition.nodes.length, edgeCount: t.definition.edges.length,
-      nodeTypes: t.definition.nodes.slice(0, 5).map(x => x.type as string),
+      ...catalogShape(t.definition),
       needs: templateSetup(t.definition).map(describeSetupItem),
     })),
   ], [team])

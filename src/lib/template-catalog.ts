@@ -9,7 +9,7 @@
  */
 
 import { STARTER_TEMPLATES } from '@/lib/starter-templates'
-import { describeSetupItem, templateSetup } from '@/lib/template-insert'
+import { catalogShape, describeSetupItem, templateSetup } from '@/lib/template-insert'
 
 export interface TemplateCatalogEntry {
   id: string
@@ -456,8 +456,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
 export const TEMPLATE_CATALOG: TemplateCatalogEntry[] = [
   ...STARTER_TEMPLATES.map(t => ({
     id: t.id, name: t.name, description: t.description, category: t.category, premium: false,
-    nodeCount: t.definition.nodes.length, edgeCount: t.definition.edges.length,
-    nodeTypes: t.definition.nodes.slice(0, 5).map(x => x.type as string),
+    ...catalogShape(t.definition),
     needs: templateSetup(t.definition).map(describeSetupItem),
   })),
   ...PREMIUM_CATALOG.map(t => ({ ...t, premium: true })),

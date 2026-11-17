@@ -63,6 +63,11 @@ export interface ToolBinding { credentialId: string; proposals: boolean }
 /** Integrations that have reviewed read operations for agents (keep in step with SAFE_AGENT_READ_OPERATIONS; a test checks it). */
 export const TOOL_INTEGRATIONS: readonly string[] = ['airtable', 'stripe', 'google_sheets', 'gmail', 'notion', 'github']
 export const TOOL_MAX_PER_STEP = 5
+/** The app a Tool is meant for ("github"), kept on the Tool so a template can say what it needs before any connection exists. Never a secret. */
+export function readToolIntegration(data: unknown): string {
+  const value = data && typeof data === 'object' ? (data as Record<string, unknown>).integration : undefined
+  return typeof value === 'string' && TOOL_INTEGRATIONS.includes(value) ? value : ''
+}
 export const TOOL_DEFAULT_ITERATIONS = 6
 export const TOOL_MAX_ITERATIONS = 10
 /** Prompt characters one lent tool adds (its name, description and parameters), counted in the AI budget estimate. */
