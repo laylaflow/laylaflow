@@ -118,10 +118,17 @@ begin
   -- resume: the engine must reattach to this child rather than create another.
   insert into public.executions(id, workflow_id, project_id, status, started_at, worker_lease_id, worker_heartbeat_at)
   values (v_nested_parent_exec, v_workflow, v_project, 'running', now() - interval '10 minutes', v_worker, now() - interval '5 minutes');
-  insert into public.executions(id, workflow_id, project_id, status, trigger_data, started_at)
+  -- Simulate the post-0101 encrypted-at-rest representation: trigger_data
+  -- is opaque ciphertext, while the dedicated relationship columns remain
+  -- queryable for safe parent reattachment.
+  insert into public.executions(
+    id, workflow_id, project_id, status, trigger_data,
+    parent_execution_id, parent_node_id, started_at
+  )
   values (
     v_nested_child_exec, v_workflow, v_project, 'running',
-    jsonb_build_object('parentExecutionId', v_nested_parent_exec, 'parentNodeId', 'nested-node'),
+    '"sealed:opaque-trigger-data"'::jsonb,
+    v_nested_parent_exec, 'nested-node',
     now() - interval '8 minutes'
   );
   insert into public.node_executions(id, execution_id, node_id, node_type, status, started_at, worker_lease_id)
