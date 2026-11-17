@@ -5,9 +5,10 @@
  *
  * Defines per-connector rate limits (requests per second) for the
  * most common APIs that users hit in loops. The Workflow Doctor
- * uses this to warn: "your workflow has a loop that calls Slack 10
- * times per second, but Slack's rate limit is 1/sec — you'll get
- * 429 errors."
+ * uses this to warn: "this step sends up to 50 Slack messages one
+ * after another, but Slack allows about 1 per second (bursts of 20)
+ * — you may get 429 errors." The repeating step is "Run once per
+ * item" (the forEach setting); Iterator only reshapes a list.
  *
  * The limits are conservative defaults based on published API docs.
  * They are NOT enforced at runtime (the existing circuit breaker +
@@ -45,9 +46,12 @@ export const CONNECTOR_RATE_LIMITS: ConnectorRateLimit[] = [
   { connectorKey: 'http', requestsPerSecond: 100, burstLimit: 1000, source: 'Conservative default for generic HTTP' },
 ]
 
+import { FOR_EACH_ALLOWED_TYPES, readForEachSetting } from './for-each'
+
 /** Map node types to connector keys (same as circuit-breaker-overlay). */
 const NODE_TYPE_TO_CONNECTOR: Record<string, string> = {
   slack_message: 'slack',
+  zendesk_ticket: 'zendesk',
   gmail_send: 'gmail',
   http_request: 'http',
   ai_agent: 'openai',
@@ -67,82 +71,42 @@ export function nodeTypeToConnectorKey(nodeType: string): string | null {
   return NODE_TYPE_TO_CONNECTOR[nodeType] ?? null
 }
 
-/**
- * Analyze a workflow definition for potential rate-limit violations.
- *
- * Looks for `iterator` or `loop` nodes that feed into a side-effect
- * node (slack, gmail, http, etc.) — these are the patterns that
- * generate the most 429 errors. Returns a warning for each
- * connector that might be called in a tight loop.
- *
- * Pure function — used by the Workflow Doctor.
- */
 export interface RateLimitWarning {
   connectorKey: string
   requestsPerSecond: number
+  burstLimit: number
   message: string
-  /** Node IDs in the loop path. */
+  /** The step that repeats. */
   nodeIds: string[]
 }
 
+/**
+ * Looks for steps set to "Run once per item" that call a rate-limited service. Items run one
+ * after another with no pause, so a list longer than the service's burst limit can hit its
+ * limit partway through, and a write step that is refused is not retried. Warns for each such
+ * step when its "Most items" setting is above the burst limit.
+ *
+ * Pure function, used by the Workflow Doctor.
+ */
 export function analyzeRateLimitRisk(
-  definition: { nodes: Array<{ id: string; type: string }>; edges: Array<{ source: string; target: string }> },
+  definition: { nodes: Array<{ id: string; type: string; data?: Record<string, unknown> }> },
 ): RateLimitWarning[] {
   const warnings: RateLimitWarning[] = []
-
-  // Find iterator/loop nodes.
-  const loopNodeIds = definition.nodes
-    .filter(n => n.type === 'iterator' || n.type === 'loop')
-    .map(n => n.id)
-
-  if (loopNodeIds.length === 0) return warnings
-
-  // For each loop node, find its downstream nodes (BFS).
-  for (const loopId of loopNodeIds) {
-    const downstream = bfsDownstream(loopId, definition.nodes, definition.edges)
-    // Check each downstream node for a known rate-limited connector.
-    for (const nodeId of downstream) {
-      const node = definition.nodes.find(n => n.id === nodeId)
-      if (!node) continue
-      const connectorKey = nodeTypeToConnectorKey(node.type)
-      if (!connectorKey) continue
-      const limit = getConnectorRateLimit(connectorKey)
-      if (!limit) continue
-
-      // Check if we already warned about this connector.
-      if (warnings.some(w => w.connectorKey === connectorKey)) continue
-
-      warnings.push({
-        connectorKey,
-        requestsPerSecond: limit.requestsPerSecond,
-        message: `Node "${nodeId}" (${node.type}) is inside a loop and calls ${connectorKey}, which has a rate limit of ${limit.requestsPerSecond} req/s. If the loop iterates faster than that, you'll get 429 errors. Consider adding a delay node.`,
-        nodeIds: [loopId, nodeId],
-      })
-    }
+  for (const node of definition.nodes) {
+    if (!FOR_EACH_ALLOWED_TYPES.has(node.type)) continue
+    const setting = readForEachSetting(node.data, node.type)
+    if (!setting) continue
+    const connectorKey = nodeTypeToConnectorKey(node.type)
+    const limit = connectorKey ? getConnectorRateLimit(connectorKey) : null
+    if (!connectorKey || !limit || setting.max <= limit.burstLimit) continue
+    const name = String(node.data?.label ?? node.type)
+    warnings.push({
+      connectorKey,
+      requestsPerSecond: limit.requestsPerSecond,
+      burstLimit: limit.burstLimit,
+      nodeIds: [node.id],
+      message: `"${name}" runs once per item and can make up to ${setting.max} ${connectorKey} calls one after another. ${connectorKey} allows about ${limit.requestsPerSecond} per second, with bursts of ${limit.burstLimit}, so a long list may get 429 errors partway through. Lower "Most items" to ${limit.burstLimit} or fewer, or split the list.`,
+    })
   }
-
   return warnings
-}
-
-/** BFS from a node through outgoing edges. Returns all downstream node IDs. */
-function bfsDownstream(
-  startId: string,
-  nodes: Array<{ id: string; type: string }>,
-  edges: Array<{ source: string; target: string }>,
-): string[] {
-  const visited = new Set<string>()
-  const queue: string[] = [startId]
-  const result: string[] = []
-  while (queue.length > 0) {
-    const current = queue.shift()!
-    if (visited.has(current)) continue
-    visited.add(current)
-    if (current !== startId) result.push(current)
-    for (const edge of edges) {
-      if (edge.source === current && !visited.has(edge.target)) {
-        queue.push(edge.target)
-      }
-    }
-  }
-  return result
 }

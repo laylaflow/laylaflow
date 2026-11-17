@@ -70,90 +70,44 @@ describe('nodeTypeToConnectorKey', () => {
 })
 
 describe('analyzeRateLimitRisk', () => {
-  function def(nodes: Array<{ id: string; type: string }>, edges: Array<{ source: string; target: string }>) {
-    return { nodes, edges }
-  }
+  type N = { id: string; type: string; data?: Record<string, unknown> }
+  const def = (nodes: N[]) => ({ nodes })
+  const repeat = (id: string, type: string, extra: Record<string, unknown> = {}): N => ({ id, type, data: { label: id, forEach: '{{ read.items }}', ...extra } })
 
-  it('returns no warnings when there are no loops', () => {
-    const d = def(
-      [{ id: 't', type: 'manual_trigger' }, { id: 's', type: 'slack_message' }],
-      [{ source: 't', target: 's' }],
-    )
-    expect(analyzeRateLimitRisk(d)).toEqual([])
+  it('does not warn when no step runs once per item', () => {
+    expect(analyzeRateLimitRisk(def([{ id: 't', type: 'manual_trigger' }, { id: 's', type: 'slack_message', data: {} }]))).toEqual([])
   })
 
-  it('warns when a loop feeds into a rate-limited connector', () => {
-    const d = def(
-      [
-        { id: 't', type: 'manual_trigger' },
-        { id: 'iter', type: 'iterator' },
-        { id: 's', type: 'slack_message' },
-      ],
-      [
-        { source: 't', target: 'iter' },
-        { source: 'iter', target: 's' },
-      ],
-    )
-    const warnings = analyzeRateLimitRisk(d)
-    expect(warnings.length).toBeGreaterThan(0)
+  it('warns when a Slack step may send more messages in a row than Slack allows in a burst', () => {
+    const warnings = analyzeRateLimitRisk(def([repeat('notify', 'slack_message')])) // default 50 items, Slack burst is 20
+    expect(warnings).toHaveLength(1)
     expect(warnings[0].connectorKey).toBe('slack')
+    expect(warnings[0].nodeIds).toEqual(['notify'])
+    expect(warnings[0].message).toContain('up to 50')
     expect(warnings[0].message).toContain('429')
-    expect(warnings[0].nodeIds).toContain('iter')
-    expect(warnings[0].nodeIds).toContain('s')
+    expect(warnings[0].message).toContain('20 or fewer')
   })
 
-  it('warns about multiple connectors in the same loop', () => {
-    const d = def(
-      [
-        { id: 't', type: 'manual_trigger' },
-        { id: 'iter', type: 'iterator' },
-        { id: 's', type: 'slack_message' },
-        { id: 'h', type: 'http_request' },
-      ],
-      [
-        { source: 't', target: 'iter' },
-        { source: 'iter', target: 's' },
-        { source: 'iter', target: 'h' },
-      ],
-    )
-    const warnings = analyzeRateLimitRisk(d)
-    expect(warnings.length).toBeGreaterThanOrEqual(2)
-    const keys = warnings.map(w => w.connectorKey)
-    expect(keys).toContain('slack')
-    expect(keys).toContain('http')
+  it('stays quiet when "Most items" is within the burst limit', () => {
+    expect(analyzeRateLimitRisk(def([repeat('notify', 'slack_message', { forEachMax: 20 })]))).toEqual([])
+    expect(analyzeRateLimitRisk(def([repeat('notify', 'slack_message', { forEachMax: 21 })]))).toHaveLength(1)
   })
 
-  it('does not warn about non-rate-limited nodes in loops', () => {
-    const d = def(
-      [
-        { id: 't', type: 'manual_trigger' },
-        { id: 'iter', type: 'iterator' },
-        { id: 'v', type: 'set_variable' },
-      ],
-      [
-        { source: 't', target: 'iter' },
-        { source: 'iter', target: 'v' },
-      ],
-    )
-    expect(analyzeRateLimitRisk(d)).toEqual([])
+  it('uses the capped number of items, not what was typed', () => {
+    // 100000 is capped to the step type\'s hard maximum (200), which is still above Slack's burst
+    expect(analyzeRateLimitRisk(def([repeat('notify', 'slack_message', { forEachMax: 100000 })]))[0].message).toContain('up to 200')
   })
 
-  it('only warns once per connector (no duplicate warnings)', () => {
-    const d = def(
-      [
-        { id: 't', type: 'manual_trigger' },
-        { id: 'iter', type: 'iterator' },
-        { id: 's1', type: 'slack_message' },
-        { id: 's2', type: 'slack_message' },
-      ],
-      [
-        { source: 't', target: 'iter' },
-        { source: 'iter', target: 's1' },
-        { source: 'iter', target: 's2' },
-      ],
-    )
-    const warnings = analyzeRateLimitRisk(d)
-    expect(warnings.filter(w => w.connectorKey === 'slack')).toHaveLength(1)
+  it('does not warn for services with generous limits or without a known limit', () => {
+    expect(analyzeRateLimitRisk(def([repeat('h', 'http_request'), repeat('g', 'gmail_send'), repeat('c', 'custom_connector'), repeat('v', 'set_variable')]))).toEqual([])
+  })
+
+  it('ignores an Iterator step, which only reshapes a list and does not repeat later steps', () => {
+    expect(analyzeRateLimitRisk(def([{ id: 'iter', type: 'iterator', data: { items: '[]' } }, { id: 's', type: 'slack_message', data: {} }]))).toEqual([])
+  })
+
+  it('warns once per repeating step', () => {
+    expect(analyzeRateLimitRisk(def([repeat('a', 'slack_message'), repeat('b', 'slack_message')]))).toHaveLength(2)
   })
 })
 

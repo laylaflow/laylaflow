@@ -199,3 +199,22 @@ describe('doctor fixes are real, not hints', () => {
     expect(findings.some(f => (f as { fixId?: string }).fixId === 'switch_to_mini_model')).toBe(false)
   })
 })
+
+describe('runDoctorChecks: rate limits for steps that run once per item', () => {
+  const flow = (data: Record<string, unknown>) => def(
+    [node('t', 'manual_trigger'), node('n', 'slack_message', { label: 'Notify', ...data })],
+    [{ id: 'e1', source: 't', target: 'n' }],
+  )
+
+  it('warns about a Slack step that repeats for a long list, and points at that step', () => {
+    const finding = runDoctorChecks(flow({ forEach: '{{ read.items }}' })).find(f => f.category === 'limits')
+    expect(finding?.severity).toBe('warning')
+    expect(finding?.targetId).toBe('n')
+    expect(finding?.description).toContain('429')
+  })
+
+  it('says nothing when the step runs once or the list is short', () => {
+    expect(runDoctorChecks(flow({})).some(f => f.category === 'limits')).toBe(false)
+    expect(runDoctorChecks(flow({ forEach: '{{ read.items }}', forEachMax: 10 })).some(f => f.category === 'limits')).toBe(false)
+  })
+})

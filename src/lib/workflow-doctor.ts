@@ -18,6 +18,7 @@
  * The modal renders the findings; the user accepts/rejects each fix.
  */
 
+import { analyzeRateLimitRisk } from '@/services/rate-limit-awareness'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { computeEdgeTypeVerdicts } from '@/lib/typed-ports'
 import { computeWorkflowCostEstimate } from '@/lib/workflow-cost-estimate'
@@ -35,7 +36,7 @@ export interface DoctorFinding {
   /** Detailed description. */
   description: string
   /** Optional category for grouping. */
-  category: 'structure' | 'types' | 'cost' | 'security' | 'ai'
+  category: 'structure' | 'types' | 'cost' | 'security' | 'ai' | 'limits'
   /** Optional one-click fix id; when set, the modal shows a Fix button.
    *  The fix is applied by the modal via the existing store actions. */
   fixId?: 'auto_fix_mismatch'
@@ -169,6 +170,18 @@ export function runDoctorChecks(definition: WorkflowDefinition): DoctorFinding[]
         })
       }
     }
+  }
+
+  // ── Rate limits: "Run once per item" steps that may outrun a service's limit ──
+  for (const warning of analyzeRateLimitRisk(definition)) {
+    findings.push({
+      id: `rate-limit-${warning.nodeIds[0]}`,
+      severity: 'warning',
+      title: 'May hit a rate limit',
+      description: warning.message,
+      category: 'limits',
+      targetId: warning.nodeIds[0],
+    })
   }
 
   return findings
