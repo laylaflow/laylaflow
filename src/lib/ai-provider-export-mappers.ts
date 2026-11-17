@@ -6,11 +6,55 @@ type Primitive = string | number | boolean | null
 type JsonRecord = Record<string, unknown>
 
 function csvRows(text: string): { rows: string[][]; error: string | null } {
- const rows:string[][]=[];let row:string[]=[];let field='';let quoted=false
- for(let i=0;i<text.length;i++){const ch=text[i];if(quoted){if(ch==='"'&&text[i+1]==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch}else if(ch==='"'&&field===''){quoted=true}else if(ch===','){row.push(field);field=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(field);if(row.some(v=>v.trim()))rows.push(row);row=[];field=''}else field+=ch}
- if(quoted)return {rows:[],error:'OpenAI cost CSV has an unterminated quoted field'}
- if(field.length||row.length){row.push(field);if(row.some(v=>v.trim()))rows.push(row)}
- return {rows,error:null}
+ const rows: string[][] = []
+ let row: string[] = []
+ let field = ''
+ let quoted = false
+ let closedQuote = false
+
+ for (let i = 0; i < text.length; i++) {
+  const ch = text[i]
+  if (quoted) {
+   if (ch === '"' && text[i + 1] === '"') {
+    field += '"'
+    i++
+   } else if (ch === '"') {
+    quoted = false
+    closedQuote = true
+   } else {
+    field += ch
+   }
+   continue
+  }
+
+  if (closedQuote && ch !== ',' && ch !== '\n' && ch !== '\r') {
+   return { rows: [], error: 'CSV contains characters after a closing quote' }
+  }
+  if (ch === '"') {
+   if (field.length !== 0 || closedQuote) return { rows: [], error: 'CSV contains a quote inside an unquoted field' }
+   quoted = true
+  } else if (ch === ',') {
+   row.push(field)
+   field = ''
+   closedQuote = false
+  } else if (ch === '\n' || ch === '\r') {
+   if (ch === '\r' && text[i + 1] === '\n') i++
+   row.push(field)
+   if (row.some(value => value.trim())) rows.push(row)
+   row = []
+   field = ''
+   closedQuote = false
+  } else {
+   field += ch
+  }
+ }
+
+ if (quoted) return { rows: [], error: 'OpenAI cost CSV has an unterminated quoted field' }
+ if (field.length || row.length || closedQuote) {
+  row.push(field)
+  if (row.some(value => value.trim())) rows.push(row)
+ }
+ return { rows, error: null }
 }
 
 export function mapOpenAiCostExportCsv(csv: string, invoiceId: string, periodStart: string, periodEnd: string): ProviderExportMappingResult {
