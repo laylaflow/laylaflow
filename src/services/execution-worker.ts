@@ -63,6 +63,7 @@ async function repairEncryptedSubworkflowParentLinks(projectId: string): Promise
       .order('id', { ascending: true })
       .limit(pageSize)
     if (lastId) query = query.gt('id', lastId)
+    const { data, error } = await query
 
     if (error) throw new Error(`Could not inspect legacy sub-workflow links: ${error.message}`)
     const rows = data || []
