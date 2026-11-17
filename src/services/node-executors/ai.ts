@@ -1,7 +1,9 @@
 import { gateEmbeddingModel } from '../ai-model-gate'
-import { extractAiUsageDetails } from '../ai-budget'
+import { estimateWorkflowAiNodeBudget, extractAiUsageDetails } from '../ai-budget'
 import { defaultAiModelId, normalizeAiModelId, WORKFLOW_AI_PROVIDERS } from '../ai-models'
 import { recallForWorkflowStep } from '../workflow-memory'
+import { runWorkflowToolLoop } from '../workflow-tools'
+import { readToolBindings, TOOL_BUDGET_CHARS_EACH, TOOL_DEFAULT_ITERATIONS } from '@/lib/sub-nodes'
 import { assertLoopbackHttpUrl, assertSafeOutboundUrl, UnsafeUrlError } from '@/lib/url-safety'
 import { safeFetch } from '@/lib/safe-fetch'
 import { runRAGPipeline } from '@/services/ai-orchestrator'
@@ -152,7 +154,7 @@ export const ragQueryExecutor: NodeExecutor = {
 
 export const aiAgentExecutor: NodeExecutor = {
   type: 'ai_agent',
-  async execute({ node, context, credentialVault, signal, orgId, projectId }) {
+  async execute({ node, context, credentialVault, signal, orgId, projectId, executionId }) {
     const {
       model: modelValue,
       systemPrompt: ownSystemPrompt = '',
@@ -218,6 +220,32 @@ export const aiAgentExecutor: NodeExecutor = {
         recalledMemoryIds = recall.entries.map(entry => entry.id)
         systemPrompt = [String(ownSystemPrompt), recall.systemNote].filter(Boolean).join('\n\n')
         msgContent = `${String(msgContent)}\n\n${JSON.stringify(recall.context)}`
+      }
+    }
+    // Tool sub-nodes (folded into `toolBindings` before the run): a governed loop that may read through the lent
+    // credentials and ask for writes only as approval proposals. See src/services/workflow-tools.ts.
+    const toolBindings = readToolBindings(node.data.toolBindings)
+    if (toolBindings.length > 0) {
+      const loop = await runWorkflowToolLoop({
+        orgId, projectId, executionId, bindings: toolBindings,
+        config: { provider: provider as 'openai' | 'anthropic', model, apiKey, temperature: Number(temperature), maxTokens: Number(maxTokens) },
+        systemPrompt: String(systemPrompt || 'You are a helpful assistant.'),
+        userMessage: String(msgContent),
+        maxIterations: node.data.maxIterations === undefined ? TOOL_DEFAULT_ITERATIONS : Math.trunc(Number(node.data.maxIterations)) || TOOL_DEFAULT_ITERATIONS,
+        tokenCeiling: estimateWorkflowAiNodeBudget('ai_agent', node.data, context),
+        estimatedInputTokens: Math.ceil((String(systemPrompt || '').length + String(msgContent).length + toolBindings.length * TOOL_BUDGET_CHARS_EACH) / 3),
+        signal,
+      })
+      const pricing = credentialVault as Record<string, unknown> | undefined
+      if (!loop.ok) return { output: loop.usage ? { usage: { ...loop.usage, allowServerPricingScopeFallback } } : {}, error: { message: loop.message, code: loop.code, retryable: loop.retryable }, durationMs: Date.now() - start }
+      return {
+        output: {
+          response: loop.answer, model: String(model), provider,
+          usage: { ...loop.usage, allowServerPricingScopeFallback, trustedPricingRegion: pricing?.trustedPricingRegion, trustedPricingTier: pricing?.trustedPricingTier, trustedPricingRateType: pricing?.trustedPricingRateType },
+          toolsUsed: loop.actions, proposalsCreated: loop.proposals, agentRunId: loop.runId,
+          ...(recalledMemoryIds.length > 0 ? { memoryIds: recalledMemoryIds } : {}),
+        },
+        durationMs: Date.now() - start,
       }
     }
     if (systemPrompt) messages.unshift({ role: 'system', content: String(systemPrompt) })

@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
 import {
   Select,
   SelectContent,
@@ -22,7 +23,7 @@ import {
 } from '@/components/ui/select'
 import { Trash2, Settings2, Puzzle } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall } from '@/lib/sub-nodes'
+import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall, TOOL_INTEGRATIONS } from '@/lib/sub-nodes'
 import { NodeTestPanel } from './node-test-panel'
 import { FOR_EACH_ALLOWED_TYPES, forEachLimits } from '@/services/for-each'
 
@@ -319,6 +320,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
   // A step with a Chat Model plugged in takes its model from that sub-node (src/lib/sub-nodes.ts), so the step hides its own.
   const modelFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'model'))
   const isChatModel = nodeType === 'chat_model'
+  const toolsFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'tools'))
   const memoryFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'memory'))
 
   return (
@@ -341,6 +343,11 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
             <SelectContent><SelectItem value="openai">OpenAI</SelectItem><SelectItem value="anthropic">Anthropic</SelectItem><SelectItem value="gemini">Google Gemini</SelectItem></SelectContent>
           </Select>
         </FieldWrapper>
+      )}
+      {toolsFromSubNode && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900" data-testid="tools-from-sub-node">
+          This step may read from the apps plugged in below it as Tools, in a short loop. Select a Tool to choose its app. A change can only be requested, never done directly.
+        </p>
       )}
       {memoryFromSubNode && (
         <p className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-2 text-[11px] text-sky-900" data-testid="memory-from-sub-node">
@@ -500,6 +507,32 @@ function MemoryFields({ nodeId, data }: { nodeId: string; data: Record<string, u
       </FieldWrapper>
       <p className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-2 text-[11px] text-sky-900" data-testid="memory-note">
         Recalls the approved notes that best match this step's message and gives them to the model as background facts. Read-only: a workflow never writes notes, and private notes are never used. Needs agent memory switched on for your organization (Settings, Agent memory).
+      </p>
+    </>
+  )
+}
+
+/** Settings of a Tool sub-node: which connected app the AI step may read from, and whether it may ask for changes. */
+function ToolFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input value={(data.label as string) || ''} onChange={e => updateNodeData(nodeId, { label: e.target.value })} className="h-8 text-xs" placeholder="Tool" />
+      </FieldWrapper>
+      <CredentialSelect nodeId={nodeId} data={data} label="Connected app" integrationIds={[...TOOL_INTEGRATIONS]} />
+      <FieldWrapper>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <Label className="text-xs text-slate-500">Allow change requests</Label>
+            <p className="text-[10px] text-slate-400">The AI may ask for an action (add a row, create an issue or page). A second person must approve it.</p>
+          </div>
+          <Switch checked={data.proposals === true} onCheckedChange={checked => updateNodeData(nodeId, { proposals: checked })} data-testid="tool-proposals" />
+        </div>
+      </FieldWrapper>
+      <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900" data-testid="tool-note">
+        The AI can only read through this tool and never changes anything directly. Tools act as the person who last saved this workflow, who must be an owner or admin. Your organization's tool policy (allowed apps, limited resources, call cap) applies, and each run is recorded.
       </p>
     </>
   )
@@ -1244,6 +1277,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
     condition: ConditionFields,
     ai: AIAgentFields,
     memory: MemoryFields,
+    tool: ToolFields,
     transform: TransformFields,
     code: CodeFields,
     loop: LoopFields,

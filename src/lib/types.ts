@@ -76,6 +76,7 @@ export type NodeType =
   | 'mcp_tool'
   | 'chat_model'
   | 'memory'
+  | 'tool'
 
 export interface WorkflowEdge {
   id: string
@@ -284,7 +285,7 @@ export interface NodeTypeConfig {
   inputs?: string[]
   outputs?: string[]
   /** Selects the shared property editor used by this canonical node definition. */
-  editor: 'trigger' | 'action' | 'condition' | 'ai' | 'memory' | 'transform' | 'code' | 'loop' | 'wait' | 'merge' | 'delay' | 'advanced'
+  editor: 'trigger' | 'action' | 'condition' | 'ai' | 'memory' | 'tool' | 'transform' | 'code' | 'loop' | 'wait' | 'merge' | 'delay' | 'advanced'
   /** Hidden from the palette while retained for legacy workflow compatibility. */
   hidden?: boolean
 }

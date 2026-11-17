@@ -11,8 +11,8 @@ import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from './types'
  * the values typed into the step itself.
  */
 
-export type SubNodeType = 'chat_model' | 'memory'
-export const SUB_NODE_TYPES: readonly SubNodeType[] = ['chat_model', 'memory']
+export type SubNodeType = 'chat_model' | 'memory' | 'tool'
+export const SUB_NODE_TYPES: readonly SubNodeType[] = ['chat_model', 'memory', 'tool']
 export const SUB_NODE_SOURCE_HANDLE = 'attach'
 
 export interface AttachmentPort {
@@ -29,6 +29,7 @@ export const ATTACHMENT_PORTS: Record<string, AttachmentPort[]> = {
   ai_agent: [
     { handle: 'model', accepts: 'chat_model', max: 1, label: 'Chat Model' },
     { handle: 'memory', accepts: 'memory', max: 1, label: 'Memory' },
+    { handle: 'tools', accepts: 'tool', max: 5, label: 'Tools' },
   ],
 }
 
@@ -50,6 +51,43 @@ export function normalizeMemoryRecall(value: unknown): MemoryRecallSettings {
   const raw = Number(data.limit)
   const limit = Number.isFinite(raw) ? Math.max(1, Math.min(MEMORY_RECALL_MAX_LIMIT, Math.trunc(raw))) : MEMORY_RECALL_DEFAULT_LIMIT
   return { scopes, limit }
+}
+
+/**
+ * Tool sub-nodes. A Tool is one of the project's saved credentials, lent to the AI step. The step may READ through it,
+ * and, only if the Tool allows it and the organization's tool policy does, ask for a WRITE as an approval proposal that
+ * a second person must approve. It never writes directly. The server (src/services/workflow-tools.ts) decides which
+ * operations exist; this list only tells the canvas which integrations to offer.
+ */
+export interface ToolBinding { credentialId: string; proposals: boolean }
+/** Integrations that have reviewed read operations for agents (keep in step with SAFE_AGENT_READ_OPERATIONS; a test checks it). */
+export const TOOL_INTEGRATIONS: readonly string[] = ['airtable', 'stripe', 'google_sheets', 'gmail', 'notion', 'github']
+export const TOOL_MAX_PER_STEP = 5
+export const TOOL_DEFAULT_ITERATIONS = 6
+export const TOOL_MAX_ITERATIONS = 10
+/** Prompt characters one lent tool adds (its name, description and parameters), counted in the AI budget estimate. */
+export const TOOL_BUDGET_CHARS_EACH = 2_500
+
+export function normalizeToolBinding(value: unknown): ToolBinding | null {
+  const data = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>
+  const credentialId = typeof data.credentialId === 'string' ? data.credentialId.trim() : ''
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(credentialId)) return null
+  return { credentialId, proposals: data.proposals === true }
+}
+
+/** The step's tool bindings, cleaned: valid, no repeats, at most five. Anything else about them is ignored. */
+export function readToolBindings(value: unknown): ToolBinding[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  const out: ToolBinding[] = []
+  for (const item of value) {
+    const binding = normalizeToolBinding(item)
+    if (!binding || seen.has(binding.credentialId)) continue
+    seen.add(binding.credentialId)
+    out.push(binding)
+    if (out.length >= TOOL_MAX_PER_STEP) break
+  }
+  return out
 }
 
 export const isSubNodeType = (type: string): type is SubNodeType => (SUB_NODE_TYPES as readonly string[]).includes(type)
@@ -92,7 +130,7 @@ export function readAttachments(definition: Pick<WorkflowDefinition, 'nodes' | '
   return { valid, issues }
 }
 
-function typeName(type: string) { return type === 'chat_model' ? 'Chat Model' : type === 'memory' ? 'Memory' : type }
+function typeName(type: string) { return type === 'chat_model' ? 'Chat Model' : type === 'memory' ? 'Memory' : type === 'tool' ? 'Tool' : type }
 function label(node: WorkflowNode) { return `${typeName(node.type)} '${String(node.data.label || node.id)}'` }
 
 /** Why a proposed connection would be refused, or null. Used while the person drags a connection. */
@@ -133,10 +171,18 @@ export function applyMemoryFields(stepData: Record<string, unknown>, subData: Re
   return { ...stepData, memoryRecall: normalizeMemoryRecall(subData) }
 }
 
+/** What a Tool sub-node adds to its step: one more entry in `toolBindings`. A Tool with no credential yet adds nothing. */
+export function applyToolFields(stepData: Record<string, unknown>, subData: Record<string, unknown> | undefined): Record<string, unknown> {
+  const binding = normalizeToolBinding(subData)
+  if (!binding) return stepData
+  return { ...stepData, toolBindings: readToolBindings([...(Array.isArray(stepData.toolBindings) ? stepData.toolBindings : []), binding]) }
+}
+
 /** Applies whatever sub-node plugged in to a step's own data. */
 export function applySubNodeFields(stepData: Record<string, unknown>, sub: WorkflowNode): Record<string, unknown> {
   if (sub.type === 'chat_model') return applyChatModelFields(stepData, sub.data)
   if (sub.type === 'memory') return applyMemoryFields(stepData, sub.data)
+  if (sub.type === 'tool') return applyToolFields(stepData, sub.data)
   return stepData
 }
 
@@ -147,11 +193,13 @@ export function withAttachedSubNodes(definition: Pick<WorkflowDefinition, 'nodes
   return [...wanted]
 }
 
-/** A step never keeps recall settings of its own: they come only from a plugged-in Memory node. */
+/** Settings only a plugged-in sub-node may give a step. A step never keeps its own: they are removed before folding. */
+const SUB_NODE_ONLY_FIELDS = ['memoryRecall', 'toolBindings'] as const
+const hasSubNodeOnlyFields = (data: Record<string, unknown>) => SUB_NODE_ONLY_FIELDS.some(field => field in data)
 function withoutRecall(data: Record<string, unknown>): Record<string, unknown> {
-  if (!('memoryRecall' in data)) return data
-  const { memoryRecall: _ignored, ...rest } = data
-  void _ignored
+  if (!hasSubNodeOnlyFields(data)) return data
+  const rest = { ...data }
+  for (const field of SUB_NODE_ONLY_FIELDS) delete rest[field]
   return rest
 }
 
@@ -161,9 +209,9 @@ function withoutRecall(data: Record<string, unknown>): Record<string, unknown> {
  */
 export function foldAttachments<T extends Pick<WorkflowDefinition, 'nodes' | 'edges'>>(definition: T): T {
   if (!definition.nodes.some(node => isSubNodeType(node.type))) {
-    // No sub-nodes: only strip recall settings someone wrote straight onto a step.
-    if (!definition.nodes.some(node => 'memoryRecall' in node.data)) return definition
-    return { ...definition, nodes: definition.nodes.map(node => ('memoryRecall' in node.data ? { ...node, data: withoutRecall(node.data) } : node)) }
+    // No sub-nodes: only strip memory and tool settings someone wrote straight onto a step.
+    if (!definition.nodes.some(node => hasSubNodeOnlyFields(node.data))) return definition
+    return { ...definition, nodes: definition.nodes.map(node => (hasSubNodeOnlyFields(node.data) ? { ...node, data: withoutRecall(node.data) } : node)) }
   }
   const { valid } = readAttachments(definition)
   const plugged = new Map<string, WorkflowNode[]>()

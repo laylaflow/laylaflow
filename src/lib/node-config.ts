@@ -172,6 +172,10 @@ const SUB_NODE_TYPE_CONFIGS: NodeTypeConfig[] = [
     type: 'memory', editor: 'memory', label: 'Memory', description: 'Notes your organization has approved, recalled for an AI step. Read-only. Plug it into the Memory port under the step.', icon: 'Database', color: '#0ea5e9',
     defaultData: { label: 'Memory', scopes: 'both', limit: 5 }, inputs: [], outputs: [],
   },
+  {
+    type: 'tool', editor: 'tool', label: 'Tool', description: 'Lets an AI step read from one of your connected apps. It can only ask for changes, which a second person must approve. Plug it into the Tools port under the step.', icon: 'Wrench', color: '#f59e0b',
+    defaultData: { label: 'Tool', credentialId: '', proposals: false }, inputs: [], outputs: [],
+  },
 ]
 
 export function getNodeTypeConfig(type: string): NodeTypeConfig | undefined {
@@ -212,6 +216,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   // A sub-node is never run on its own: it is folded into the step it plugs into (src/lib/sub-nodes.ts).
   chat_model: 'orchestrated',
   memory: 'orchestrated',
+  tool: 'orchestrated',
   openai_completion: 'executor',
   rag_query: 'executor',
   condition: 'executor',

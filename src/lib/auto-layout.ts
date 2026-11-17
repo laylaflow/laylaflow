@@ -48,7 +48,9 @@ export function autoLayoutWorkflow(definition: WorkflowDefinition, sizes: NodeSi
     if (!attachment || !at) return node
     // Each port has its own spot under the step, so a Chat Model and a Memory never overlap.
     const slot = Math.max(0, portsFor(attachment.parent.type).indexOf(attachment.port))
-    return { ...node, position: { x: at.x - 10 + slot * 140, y: at.y + (sizes[attachment.parent.id]?.height || DEFAULT_NODE_SIZE.height) + 90 } }
+    // Several sub-nodes on one port (Tools) line up to the right of each other.
+    const rank = attachments.filter(item => item.parent.id === attachment.parent.id && item.port.handle === attachment.port.handle).findIndex(item => item.sub.id === node.id)
+    return { ...node, position: { x: at.x - 10 + slot * 140 + rank * 120, y: at.y + (sizes[attachment.parent.id]?.height || DEFAULT_NODE_SIZE.height) + 90 } }
   })
   return { ...steps, nodes: [...steps.nodes, ...hung] }
 }

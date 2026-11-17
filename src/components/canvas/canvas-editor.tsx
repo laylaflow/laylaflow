@@ -649,13 +649,15 @@ function CanvasArea() {
       const port = ports.find(item => item.handle === handle)
       const config = port ? getNodeTypeConfig(port.accepts) : undefined
       if (!parent || !port || !config) return
-      // A Chat Model starts with the values the step already had; a Memory starts with its safe defaults.
+      // A Chat Model starts with the values the step already had; Memory and Tool start with their safe defaults.
+      // A second Tool on the same port sits to the right of the first.
       const inherited = port.accepts === 'chat_model' ? Object.fromEntries((['provider', 'model', 'credentialId', 'temperature', 'maxTokens'] as const).filter(key => parent.data[key] !== undefined && parent.data[key] !== '').map(key => [key, parent.data[key]])) : {}
       // Sit under the port's own spot so two sub-nodes on one step do not overlap.
       const slot = ports.indexOf(port)
+      const alreadyThere = definition.edges.filter(edge => edge.target === nodeId && edge.targetHandle === handle).length
       const sub: WorkflowNode = {
         id: `node-${crypto.randomUUID()}`, type: port.accepts,
-        position: findFreeNodePosition(definition.nodes, { x: parent.position.x + (slot === 0 ? -10 : 130), y: parent.position.y + 150 }),
+        position: findFreeNodePosition(definition.nodes, { x: parent.position.x - 10 + slot * 140 + alreadyThere * 120, y: parent.position.y + 150 }),
         data: { ...structuredClone(config.defaultData), ...inherited },
       }
       const connection: Connection = { source: sub.id, target: nodeId, sourceHandle: 'attach', targetHandle: handle }

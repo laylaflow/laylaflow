@@ -1,7 +1,7 @@
 import { FOR_EACH_ALLOWED_TYPES, readForEachSetting } from './for-each'
 import type { WorkflowDefinition } from '@/lib/types'
 import { getNodeRuntimeSupport, getNodeTypeConfig } from '@/lib/node-config'
-import { foldAttachments, readAttachments } from '@/lib/sub-nodes'
+import { foldAttachments, normalizeToolBinding, readAttachments, readToolBindings } from '@/lib/sub-nodes'
 import { WORKFLOW_AI_PROVIDERS } from './ai-models'
 
 interface DAGValidationResult {
@@ -68,7 +68,16 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     const provider = sub.data.provider
     if (provider !== undefined && provider !== null && provider !== '' && !(WORKFLOW_AI_PROVIDERS as readonly string[]).includes(String(provider))) addConfigIssue(`Chat Model '${String(sub.data.label || sub.id)}' uses an unsupported provider '${String(provider)}'.`)
   }
+  for (const { sub } of attachments.valid) {
+    if (sub.type === 'tool' && !normalizeToolBinding(sub.data)) addConfigIssue(`Tool '${String(sub.data.label || sub.id)}' needs a credential. Choose one of the project's connected apps.`)
+  }
   const { nodes, edges } = foldAttachments(definition)
+  // Tools run in a loop that works with OpenAI and Anthropic models only.
+  for (const node of nodes) {
+    if (node.type === 'ai_agent' && readToolBindings(node.data.toolBindings).length > 0 && !['openai', 'anthropic'].includes(String(node.data.provider || 'openai'))) {
+      addConfigIssue(`AI step '${String(node.data.label || node.id)}' has Tools plugged in, which work with OpenAI and Anthropic models. Choose one of those in its Chat Model.`)
+    }
+  }
 
   if (nodes.length === 0) {
     errors.push('Workflow must have at least one node')

@@ -5,7 +5,7 @@ import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/re
 import { type NodeType } from '@/lib/types'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isTriggerNodeType } from '@/lib/canvas-graph'
-import { applyChatModelFields, normalizeMemoryRecall, portsFor, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
+import { foldAttachments, normalizeMemoryRecall, normalizeToolBinding, portsFor, readAttachments, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
 import { useAppStore } from '@/lib/store'
 import { useMemo } from 'react'
 import {
@@ -13,6 +13,7 @@ import {
   ArrowRight,
   GitBranch,
   Brain,
+  Wrench,
   Wand2,
   Code,
   Repeat,
@@ -60,6 +61,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?:
   Database,
   FileEdit,
   Brain,
+  Wrench,
   Bot,
   Sparkles,
   Search,
@@ -253,7 +255,8 @@ export interface AddSubNodeDetail { nodeId: string; handle: string }
  */
 function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentPort; left: string }) {
   const connections = useNodeConnections({ id: nodeId, handleType: 'target', handleId: port.handle })
-  const plugged = connections.length > 0
+  const plugged = connections.length >= port.max
+  const any = connections.length > 0
   return (
     <>
       <Handle
@@ -265,7 +268,7 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
         className="flowpilot-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50 !cursor-crosshair transition-all"
       />
       <div className="pointer-events-none absolute text-[9px] font-medium text-slate-500" style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
-        {port.label}{plugged ? '' : ' *'}
+        {port.label}{any ? '' : ' *'}
       </div>
       {!plugged && (
         <div className="nodrag nopan absolute z-10 -translate-x-1/2" style={{ left, top: 'calc(100% + 24px)' }}>
@@ -288,7 +291,7 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
 
 function SubNodePorts({ nodeId, type }: { nodeId: string; type: string }) {
   const ports = portsFor(type)
-  return <>{ports.map((port, index) => <SubNodePort key={port.handle} nodeId={nodeId} port={port} left={`${((index + 1) / (ports.length + 1)) * 100}%`} />)}</>
+  return <>{ports.map((port, index) => <SubNodePort key={port.handle} nodeId={nodeId} port={port} left={`${ports.length > 2 ? 14 + index * (72 / (ports.length - 1)) : ((index + 1) / (ports.length + 1)) * 100}%`} />)}</>
 }
 
 /** A sub-node: a small round node that hangs below the step it plugs into. */
@@ -324,6 +327,23 @@ const MemoryNode = memo(({ data, selected }: NodeProps) => {
 })
 MemoryNode.displayName = 'MemoryNode'
 
+const ToolNode = memo(({ data, selected }: NodeProps) => {
+  const binding = normalizeToolBinding(data)
+  const credentials = useAppStore(state => state.credentials)
+  const credential = binding ? credentials.find(item => item.id === binding.credentialId) : undefined
+  return (
+    <div className="relative flex w-[110px] flex-col items-center" data-testid="tool-node">
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="flowpilot-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-amber-400 !bg-white !cursor-crosshair" />
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+        <Wrench className="h-6 w-6 text-amber-500" />
+      </div>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Tool')}</span>
+      <span className="max-w-full truncate text-[9px] text-slate-400" data-testid="tool-node-summary">{!binding ? 'choose a credential' : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
+    </div>
+  )
+})
+ToolNode.displayName = 'ToolNode'
+
 function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
   const config = getNodeTypeConfig(type)
   const color = config?.color || '#6b7280'
@@ -340,12 +360,13 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   // Retool) shows AI cost on the editor surface — they all surface it post-run.
   const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query'
   // The cost chip must price the model the step really uses, which is the plugged-in Chat Model when there is one.
-  const pluggedModelData = useAppStore(state => {
-    if (type !== 'ai_agent') return undefined
-    const edge = state.workflowDefinition.edges.find(candidate => candidate.target === id && candidate.targetHandle === 'model')
-    return edge ? state.workflowDefinition.nodes.find(node => node.id === edge.source && node.type === 'chat_model')?.data : undefined
-  })
-  const effectiveData = useMemo(() => applyChatModelFields(data as Record<string, unknown>, pluggedModelData), [data, pluggedModelData])
+  const definitionForCost = useAppStore(state => (type === 'ai_agent' ? state.workflowDefinition : undefined))
+  const effectiveData = useMemo(() => {
+    if (!definitionForCost) return data as Record<string, unknown>
+    // Fold only this step's plugged-in sub-nodes, the same way a run does, so the chip prices what will really run.
+    const folded = foldAttachments({ nodes: definitionForCost.nodes.filter(node => node.id === id || readAttachments(definitionForCost).valid.some(item => item.sub.id === node.id && item.parent.id === id)), edges: definitionForCost.edges })
+    return (folded.nodes.find(node => node.id === id)?.data ?? data) as Record<string, unknown>
+  }, [definitionForCost, data, id])
 
   return (
     <div
@@ -574,6 +595,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   mcp_tool: McpToolNode,
   chat_model: ChatModelNode,
   memory: MemoryNode,
+  tool: ToolNode,
   spreadsheet: SpreadsheetNode,
   github: GithubNode,
   calendar_event: CalendarEventNode,

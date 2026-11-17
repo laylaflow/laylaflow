@@ -1,14 +1,15 @@
-# Canvas sub-nodes (Chat Model and Memory)
+# Canvas sub-nodes (Chat Model, Memory and Tools)
 
-An AI step has two plug-in ports under it. A sub-node is a small round node you plug into a port, joined by a dashed
+An AI step has three plug-in ports under it. A sub-node is a small round node you plug into a port, joined by a dashed
 connector. This is how the canvas shows what the AI step is using, instead of hiding it in a settings panel.
 
 | Port | Plugs in | What it sets on the step |
 | --- | --- | --- |
 | Chat Model | `chat_model` | provider, model, credential, temperature, max tokens |
 | Memory | `memory` | recall settings: which notes (organization, this project, or both) and the most notes to recall (1 to 8) |
+| Tools | `tool` | one lent project credential each (up to 5): the step may read from that app, and may ask for a change if the Tool allows it |
 
-A port takes one sub-node. A sub-node belongs to one step. Both are checked while you drag and again when the workflow is
+Chat Model and Memory take one sub-node each; Tools takes up to five. A sub-node belongs to one step. Both are checked while you drag and again when the workflow is
 saved or run (`src/lib/sub-nodes.ts`).
 
 ## How it runs
@@ -38,10 +39,36 @@ second store. Compared with the agent, a workflow's recall is stricter:
 
 Matching is keyword overlap plus recency, the same as the agent. It is not semantic search.
 
+## Tools: what they can and cannot do
+
+A Tool lends one saved project credential (GitHub, Notion, Google Sheets, Gmail, Airtable or Stripe) to the AI step. The
+step then runs a short loop (6 rounds unless the step says otherwise, never more than 10) instead of one model call. It
+uses the same tool broker and organization tool policy as the agent, with these rules:
+
+- **Reads go through the broker's reviewed read operations only.** Nothing else is offered to the model.
+- **A change is only ever a proposal.** If the Tool's "allow change requests" switch is on and the organization policy allows
+  proposals, the model gets a propose-only tool. A second person must approve the proposal before anything happens, exactly as
+  for agent proposals. The workflow never writes directly.
+- **The tools act as a person: whoever last saved the workflow, and only while they are an active owner or admin.** This is the
+  same bar as lending credentials to an agent. If a member later saves the workflow, or the saver is removed or demoted, the step
+  is refused with a clear reason; it never borrows an earlier admin's access.
+- **Organization tool policy applies:** allowed integrations, per-integration resource limits, the shared call cap, the iteration cap.
+- **The model policy is re-read before every later model request**, and the loop stops at the tokens reserved for the step.
+- **Budget:** the step reserves for every round of the loop up front. The loop never settles the budget itself; the engine
+  settles the step once, using the usage the loop reports (including provider request ids, even for a failed loop).
+- **Recorded:** each run writes a durable run record with a secret-free decision trail, and each tool call writes an audit row.
+  The step's output lists tool names only, never arguments or results.
+- **Failed loops are not retried,** because a retry could repeat a proposal. A failure before anything ran (policy or database
+  unavailable) is retryable.
+- Works with OpenAI and Anthropic models. The save-time check flags other models and any Tool without a credential.
+
 ## Honest limits
 
-- The AI step still makes one model call. A Tool sub-node (read tools through the tool broker, writes as approval
-  proposals) is not built yet.
+- Tools cover the six integrations that have reviewed read operations, and no MCP tools yet. There is no per-tool picker: a
+  Tool lends the credential's reviewed operations.
+- The loop's matching is the model's own choice of tool; there is no real-model evidence yet that it picks well (no OpenAI key, so
+  only a stubbed model has been used).
+- Tools act as the last saver, so a workflow that a member edits stops using tools until an owner or admin saves it again.
 - A Memory never saves anything. Letting a workflow suggest notes for review is possible later, but is not built.
 - Templates do not use sub-nodes yet, and the template setup dialog does not fold them when it lists the providers a template needs.
 - Dragging a connection onto a port is covered by unit tests of the rules; the browser check uses the "+" buttons.
@@ -50,4 +77,6 @@ Matching is keyword overlap plus recency, the same as the agent. It is not seman
 
 `156` (Chat Model: folding, mistakes, validators, the provider actually called), `157` (cost chip, layout, copy and paste,
 typed edges, canvas wiring), `158` (Memory: folding, governance at run time against an in-memory database, budget,
-layout), and the browser spec `scripts/browser-agent-ui/canvas-subnodes.cjs` (14 checks on the real canvas page).
+layout), `159` (Tools: folding, who the tools act as, policy limits, proposals only, call and iteration caps, model re-check,
+budget; 37 checks, 22 deliberate breakages all caught), and the browser spec `scripts/browser-agent-ui/canvas-subnodes.cjs`
+(24 checks on the real canvas page).
