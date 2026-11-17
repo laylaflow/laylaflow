@@ -61,6 +61,7 @@ import { RecentChangesButton } from './recent-changes-button'
 import { NodeCommentsOverlay } from './node-comments-overlay'
 import { ImportLauncher } from './import-launcher'
 import { SimpleWorkflowWizard } from './simple-workflow-wizard'
+import { AiChatMode } from './ai-chat-mode'
 import { FailureSettingsDialog } from './failure-settings-dialog'
 import { NODE_CATEGORIES, getNodeTypeConfig } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -333,6 +334,7 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
   const [promptOpen, setPromptOpen] = useState(false)
   const [draftReview, setDraftReview] = useState<DraftReview | null>(null)
   const pendingDraft = useRef<WorkflowDefinition | null>(null)
+  const [chatOpen, setChatOpen] = useState(false)
   const [restoreVersion, setRestoreVersion] = useState<number | null>(null)
   const [failureSettingsOpen, setFailureSettingsOpen] = useState(false)
 
@@ -467,6 +469,18 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
         <Button
           variant="outline"
           size="sm"
+          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-violet-700 border-violet-200 hover:border-violet-300"
+          title="Describe a workflow in chat and refine it before it reaches the canvas"
+          disabled={!selectedProjectId || !selectedWorkflowId}
+          onClick={() => setChatOpen(true)}
+          data-testid="open-ai-chat"
+        >
+          <Sparkles className="w-3.5 h-3.5" /> AI Chat
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
           className="h-8 text-xs gap-1.5 text-slate-600 border-slate-200 hover:border-slate-300"
           onClick={handleSave}
         >
@@ -549,6 +563,13 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
         onClose={() => setFailureSettingsOpen(false)}
         workflowId={selectedWorkflowId}
         workflowName={workflowName}
+      />
+      <AiChatMode
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        projectId={selectedProjectId}
+        workflowId={selectedWorkflowId}
+        onDraft={(definition, review) => { pendingDraft.current = definition; setDraftReview(review); setChatOpen(false) }}
       />
       <GeneratePromptDialog open={promptOpen} busy={isGenerating} onClose={() => setPromptOpen(false)} onSubmit={description => { void submitGenerate(description) }} />
       <ReplaceDraftDialog

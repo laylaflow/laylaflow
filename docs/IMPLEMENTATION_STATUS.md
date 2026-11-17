@@ -1203,3 +1203,7 @@ The chained audit writer was switched on in an earlier commit. This slice closes
 - Not covered by the hash: the entry's metadata, IP address and user agent. A change to those would not break the chain.
 - Deleting an organization's entries during a data erasure removes the chain with them, which is intended.
 Tests 131 and 161. Migrations not applied to any database yet.
+
+## Audit fix: AI chat is reachable (2026-11-17)
+
+AI chat mode existed but nothing opened it, and its "Run now" button applied the draft to the canvas without saving it and then ran the previously saved workflow, so it could run a different workflow than the one just described. The other author's cleanup also deleted the file, so it was restored and reworked: an "AI Chat" button in the canvas top bar opens a dialog (rendered on the page body so toolbars cannot cover it); each message is sent with the earlier requests so changes refine the draft; "Review on canvas" passes the draft to the same review step as the AI Draft button (steps that change things, settings still missing) and nothing is applied, saved or run from the chat. Checked in a browser with the API mocked, test 162.
