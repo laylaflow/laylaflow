@@ -293,15 +293,14 @@ export async function installConnector(params: {
     return { success: false, error: 'Could not install connector' }
   }
 
-  // Increment the listing's install_count.
-  await supabaseAdmin.rpc('increment_install_count', { listing_id: params.listingId }).then(() => {}, () => {
-    // Fallback if RPC doesn't exist: direct update.
-    supabaseAdmin
-      .from('marketplace_listings')
-      .update({ install_count: (listing.install_count ?? 0) + 1 })
-      .eq('id', params.listingId)
-      .then(() => {}, () => {})
-  })
+  // Increment the listing's install_count. The install already worked, so a failure here is only logged.
+  // (supabase-js returns { error } for a failed call instead of throwing.)
+  try {
+    const { error: countError } = await supabaseAdmin.rpc('increment_install_count', { listing_id: params.listingId })
+    if (countError) logger.warn({ listingId: params.listingId, err: countError.message }, 'Marketplace: could not update install count')
+  } catch (err) {
+    logger.warn({ listingId: params.listingId, err }, 'Marketplace: could not update install count')
+  }
 
   logger.info({ orgId: params.orgId, listingId: params.listingId, connectorId: newConnector.id }, 'Marketplace: connector installed')
 

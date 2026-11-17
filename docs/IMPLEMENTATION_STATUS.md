@@ -1184,3 +1184,7 @@ Note: the monthly AI usage migration was first numbered 0098, then renumbered to
 
 - After paying, Paystack sent people to `<APP_URL>/settings/billing?ref=...`, a page this app does not have (it only serves `/` and `/api`), so they would have landed on a 404 straight after paying. The return address is now `<APP_URL>/?billing=return&ref=...`. The app opens the Billing page for it, which says "We are confirming your payment" and looks again every 3 seconds (up to 10 times) until the plan changes, then "Your plan is now active". After 10 looks it says the confirmation has not arrived yet and to refresh later or contact support. Browser-checked with a plan that switches from Free to Pro on the third look.
 - `docs/LIVE_TRIAL.md` now lists the Paystack settings and webhook address, and has checks 13 (billing) and 14 (plan limits); failure cases are check 15.
+
+## Audit fix: marketplace install count (2026-11-17)
+
+`installConnector` called a database function `increment_install_count` that did not exist, and its fallback never ran because supabase-js returns `{ error }` instead of throwing. Migration 0106 adds the function (one atomic update, service role only) and the caller now checks the returned error and only logs it, since the install itself has already worked. Test 160. Not applied to any database yet.
