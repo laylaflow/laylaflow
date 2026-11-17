@@ -114,6 +114,23 @@ export const httpRequestExecutor: NodeExecutor = {
       return { output: {}, error: { message: 'HTTP redirects are not followed because request headers may contain credentials', code: 'HTTP_REDIRECT_BLOCKED', retryable: false }, durationMs: Date.now() - start }
     }
 
+    // A 5xx response to a write is not proof that the provider rejected
+    // the side effect: the remote system may have committed it before failing
+    // while constructing or transmitting the response. Do not checkpoint this
+    // as success or allow an automatic retry to duplicate the action.
+    const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(normalizedMethod)
+    if (isWrite && response.status >= 500) {
+      return {
+        output: { status: response.status },
+        error: {
+          message: 'HTTP provider returned a server error for a write operation; the external outcome may be unknown. Reconcile the target system before retrying.',
+          code: 'PROVIDER_OUTCOME_UNKNOWN',
+          retryable: false,
+        },
+        durationMs: Date.now() - start,
+      }
+    }
+
     const maxResponseBytes = 2 * 1024 * 1024
     const contentLength = response.headers.get('content-length')
     if (contentLength && Number.isFinite(Number(contentLength)) && Number(contentLength) > maxResponseBytes) {
@@ -155,23 +172,6 @@ export const httpRequestExecutor: NodeExecutor = {
 
     let data: unknown = {}
     try { data = JSON.parse(text) } catch { data = text }
-    // A 5xx response to a write is not proof that the provider rejected
-    // the side effect: the remote system may have committed it before failing
-    // while constructing or transmitting the response. Do not checkpoint this
-    // as success or allow an automatic retry to duplicate the action.
-    const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(normalizedMethod)
-    if (isWrite && response.status >= 500) {
-      return {
-        output: { status: response.status },
-        error: {
-          message: 'HTTP provider returned a server error for a write operation; the external outcome may be unknown. Reconcile the target system before retrying.',
-          code: 'PROVIDER_OUTCOME_UNKNOWN',
-          retryable: false,
-        },
-        durationMs: Date.now() - start,
-      }
-    }
-
     const responseHeaders: Record<string, string> = {}
     const sensitiveResponseHeaders = new Set([
       'set-cookie', 'set-cookie2', 'authorization', 'proxy-authenticate', 'proxy-authorization', 'www-authenticate',
