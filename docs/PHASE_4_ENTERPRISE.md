@@ -144,9 +144,9 @@ identified during the expansion and added to Phase 4.
 
 | Migration | Description |
 |---|---|
-| `0083_billing_paystack.sql` | Paystack billing columns on `organizations` |
-| `0084_gdpr_erasure_log.sql` | GDPR erasure audit log table |
-| `0085_audit_log_chaining.sql` | Hash chaining columns on `audit_logs` |
+| `0094_billing_paystack.sql` | Paystack billing columns on `organizations` |
+| `0095_gdpr_erasure_log.sql` | GDPR erasure audit log table |
+| `0096_audit_log_chaining.sql` | Hash chaining columns on `audit_logs` |
 
 ## New API routes added during Phase 4
 

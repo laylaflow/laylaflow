@@ -1207,3 +1207,9 @@ Tests 131 and 161. Migrations not applied to any database yet.
 ## Audit fix: AI chat is reachable (2026-11-17)
 
 AI chat mode existed but nothing opened it, and its "Run now" button applied the draft to the canvas without saving it and then ran the previously saved workflow, so it could run a different workflow than the one just described. The other author's cleanup also deleted the file, so it was restored and reworked: an "AI Chat" button in the canvas top bar opens a dialog (rendered on the page body so toolbars cannot cover it); each message is sent with the earlier requests so changes refine the draft; "Review on canvas" passes the draft to the same review step as the AI Draft button (steps that change things, settings still missing) and nothing is applied, saved or run from the chat. Checked in a browser with the API mocked, test 162.
+
+## Audit cleanup: documentation, settings and unused code (2026-11-17)
+
+- `.env.example` now lists every setting the code reads that was missing (backup GitHub destination, public address, data encryption key, rate limits, MCP origins, local AI address, Gmail sender, Salesforce address, Flutterwave and M-Pesa billing).
+- `docs/PHASE_4_ENTERPRISE.md` listed three migrations under their old numbers; now 0094, 0095 and 0096.
+- Removed unused code: `src/services/template-engine.ts` and `src/lib/config.ts` (nothing imported them) and `src/lib/workflow-parameters.ts` with its test 146 (named inputs for sub-workflows, never used by the product; decided to remove for now, can be rebuilt as a proper feature).
