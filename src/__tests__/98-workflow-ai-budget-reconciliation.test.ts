@@ -369,6 +369,31 @@ describe('pending workflow AI budget reconciliation', () => {
     })
   })
 
+  test('retains the full reservation when checkpoint total tokens contradict input plus output', async () => {
+    tables.ai_budget_reservations.push(reservation('exec-understated-total:ne-understated-total'))
+    tables.node_executions.push(checkpoint('exec-understated-total', 'ne-understated-total', 'success', {
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      usage: {
+        prompt_tokens: 120,
+        completion_tokens: 80,
+        total_tokens: 5,
+        usageReported: true,
+      },
+    }))
+
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
+    expect(result).toMatchObject({ scanned: 1, reconciled: 1, failed: 0 })
+    expect(tables.ai_budget_reservations[0]).toMatchObject({
+      status: 'completed',
+      actual_tokens: 500,
+      input_tokens: null,
+      output_tokens: null,
+      cost_status: 'usage_incomplete',
+      estimated_cost_microusd: null,
+    })
+  })
+
   test('does not price partial counters when the provider marks usage as unreported', async () => {
     tables.ai_budget_reservations.push(reservation('direct-partial-unreported', { operation: 'ai_operation' }))
     tables.ai_budget_reservations[0].pending_status = 'completed'
