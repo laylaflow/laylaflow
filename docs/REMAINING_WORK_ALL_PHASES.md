@@ -3,7 +3,8 @@
 **Repository:** `jyinka66/flowpilot-automation`  
 **Working branch:** `main` (direct commits only)  
 **Status date:** 2026-11-17  
-**Current main checkpoint:** `ada9b3ee35224312054ccaa01805aac249ce423e`
+**Latest main checkpoint after this documentation reconciliation:** `ed3ec1ca3518d1ab4a5230d0ba103e170145fceb`  
+**Latest inspected product-code checkpoint:** `ada9b3ee35224312054ccaa01805aac249ce423e`
 
 This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested FlowPilot AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
 
@@ -16,6 +17,17 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - Do not mark a phase complete from code presence or static checks alone. Require the relevant UI, backend, persistence, authorization, failure/recovery, automated tests, and runtime/integration evidence.
 - Continue committing implementation and documentation directly to `main`; no branches or pull requests.
 - For every completed implementation job, add a dated Markdown record naming changed files, behavior, tests, results, and remaining limitations.
+
+## Documentation reconciliation — 2026-11-17
+
+- [x] Replaced the stale November 7 top-level phase snapshot with a repository-based checkpoint reflecting main through product-code commit `ada9b3ee35224312054ccaa01805aac249ce423e`.
+- [x] Recorded the later Phase 2 implementation slices, Phase 3 additions/readiness gaps, and Phase 4/5 documentation-versus-status conflict without deleting historical implementation records.
+- [x] Added a preservation inventory covering automation, AI/agents, cost accounting, enterprise/security, ecosystem, collaboration and UI capabilities already present.
+- [x] Clarified that authored/focused tests and documented implementation are not equivalent to a current full CI/runtime pass.
+- [x] Reaffirmed the owner's infrastructure constraint: local/disposable infrastructure only; no hosted FlowPilot Supabase project, remote migration or deployment during Phases 1–5.
+- Changed files: `docs/REMAINING_WORK_ALL_PHASES.md`, `docs/IMPLEMENTATION_STATUS.md`.
+- Commits: `c21ace38d0769711b5c40e395e0c1286bfa699f6` (master register), `ed3ec1ca3518d1ab4a5230d0ba103e170145fceb` (implementation status).
+- Verification: both Markdown files were fetched again from GitHub after the writes and the updated checkpoint/status text was confirmed. No application code, migrations, tests or infrastructure were changed or executed in this documentation-only update.
 
 ## Latest implementation record — 2026-11-07
 
