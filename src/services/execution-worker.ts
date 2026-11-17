@@ -183,11 +183,22 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
   }
 
   // Migration 0101 could not SQL-backfill rows already encrypted before its
-  // deployment. Repair any legacy child links with the application key before
-  // the SQL recovery function checks the dedicated relationship columns.
-  const repairedParentLinks = await repairEncryptedSubworkflowParentLinks(String(execution.project_id))
-  if (repairedParentLinks > 0) {
-    logger.info({ executionId, repairedParentLinks }, 'Repaired encrypted legacy sub-workflow links before lease recovery')
+  // deployment. Only scan legacy child links when this parent has an in-flight
+  // sub-workflow node; ordinary recovery must not enumerate the project tree.
+  const { data: runningSubworkflow, error: subworkflowLookupError } = await supabaseAdmin
+    .from('node_executions')
+    .select('id')
+    .eq('execution_id', executionId)
+    .eq('status', 'running')
+    .eq('node_type', 'sub_workflow')
+    .limit(1)
+    .maybeSingle()
+  if (subworkflowLookupError) throw new Error(`Could not inspect in-flight sub-workflow node: ${subworkflowLookupError.message}`)
+  if (runningSubworkflow) {
+    const repairedParentLinks = await repairEncryptedSubworkflowParentLinks(String(execution.project_id))
+    if (repairedParentLinks > 0) {
+      logger.info({ executionId, repairedParentLinks }, 'Repaired encrypted legacy sub-workflow links before lease recovery')
+    }
   }
 
   // Reconcile the recovered lease transactionally. If a node was in flight,
