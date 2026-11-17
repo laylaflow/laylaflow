@@ -2,8 +2,8 @@
 
 **Repository:** `jyinka66/flowpilot-automation`  
 **Working branch:** `main` (direct commits only)  
-**Status date:** 2026-11-07  
-**Current main before this documentation update:** `ce5dfb774525d6ba0d3c9cf5717a503e72c22d11`
+**Status date:** 2026-11-17  
+**Current main checkpoint:** `ada9b3ee35224312054ccaa01805aac249ce423e`
 
 This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested FlowPilot AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
 
@@ -31,14 +31,45 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 - [x] Follow-up validation hardening: whitespace-only provider billing-dimension keys are rejected by both the CSV parser and database RPC; parser and disposable SQL regression cases added. Commits: `d02e47c`, `f36d6f2`, `035868b`, `67735fa`. Tests are authored but not executed in this continuation.
 
-## Current remaining-work snapshot — all five phases
+## Current remaining-work snapshot — repository reconciled 2026-11-17
 
-- **Phase 1 — In progress (only active phase):** execute and fix local/disposable runtime, authenticated two-user browser, database, AI-budget, worker-recovery, and monitoring tests; complete representative sanitized provider invoice imports and request-level reconciliation; publish acceptance evidence. Phase 1 cannot close until these gates pass.
-- **Phase 2 — Not started, blocked by Phase 1:** advanced orchestration semantics, durable scheduling/DST/overlap policies, queue fairness/backpressure/dead-letter behavior, reusable component contracts, integration lifecycle reliability, and authenticated failure/recovery tests.
-- **Phase 3 — In progress, started out of order at the owner's direction (Phases 1–2 gates still open):** model routing/fallback policy is done for the agent run endpoint only (slice 1). A deterministic agent safety eval suite for the ReAct loop is done (slice 2; enforcement only, not model quality). The bounded delegation engine (3a) and memory (4a, 4b) are now reachable from the agent run route as opt-in flags (slice 5). Memory is persisted with an API (4b). Org-level switches and child-run provenance exist (slice 6). Agents can now suggest memory (slice 9). Still to do: delegation history view, shared task state with tenant and permission boundaries, autonomous execution limits/approvals/recovery, memory persistence and retrieval integration, evaluations and red-team tests. Done since: the model policy now also governs workflow AI nodes, RAG, generate/explain/debug and connector completions (slice 11), and owners/admins have a Model Policy page (slice 12); embeddings stay outside the policy.
-- **Phase 4 — Not started, blocked by Phase 3:** organization lifecycle, tenant-isolation and authorization matrix, API token lifecycle, approval concurrency/replay protections, audit integrity/retention, Virtual Office isolation/reconnect, offboarding, and enterprise controls.
-- **Phase 5 — Not started, blocked by Phase 4:** connector/SDK/template inventory, marketplace lifecycle, publisher verification and package provenance, permissions and sandboxing, compatibility/update/rollback, discovery/install UX, developer documentation, and ecosystem security tests.
-- **Infrastructure constraint across all phases:** use local/disposable infrastructure only. Do not create/connect FlowPilot hosted Supabase, apply remote migrations, or deploy until all five development phases are complete and the user creates the FlowPilot Supabase project.
+| Phase | Current status | Evidence-based interpretation |
+|---|---|---|
+| Phase 1 — Production foundation and core automation engine | **In progress; exit gate open** | Extensive implementation and local test harnesses exist. The full current disposable-database, authenticated runtime/browser, worker-recovery, AI-budget and invoice-reconciliation gates have not been demonstrated passing together on the current release candidate. |
+| Phase 2 — Advanced automation expansion | **Partially implemented; formal phase gate not closed** | The repository contains later implementation slices for error workflows, replay-from-step, data stores and related orchestration capabilities. The phase plan still has unchecked work for scheduling semantics, queue fairness/backpressure/dead-letter behavior, reusable components, integration lifecycle and runtime proof. Do not describe it as untouched. |
+| Phase 3 — Advanced AI expansion | **In progress; owner-directed out of sequence** | The phase document records slices 1–52 as implemented/tested locally, but its 2026-11-15 readiness review lists remaining delegation, approvals, model metadata, memory, red-team, real-provider and real-database evidence gaps. New AI Tool sub-nodes and governed docs assistant work landed on 2026-11-17. |
+| Phase 4 — Enterprise expansion | **Implementation documented complete; verification/status reconciliation required** | `PHASE_4_ENTERPRISE.md` claims all seven work packages plus billing, SSO, encryption, audit and observability additions complete. The older implementation-status table incorrectly says not started. Reconcile every claim against current code, migrations, tests and runtime evidence before treating the phase as accepted. |
+| Phase 5 — Ecosystem expansion | **Implementation documented complete; verification/status reconciliation required** | `PHASE_5_ECOSYSTEM.md` claims marketplace, SDK, publisher security and supply-chain work complete. Later changes include a marketplace install-count migration/function fix. Reconcile package lifecycle, migrations, tests and runtime evidence before acceptance. |
+
+### Current main checkpoint — 2026-11-17
+
+- **Repository:** `jyinka66/flowpilot-automation`
+- **Branch:** `main`
+- **Latest inspected commit:** `ada9b3ee35224312054ccaa01805aac249ce423e` — “Canvas: Tool sub-nodes let an AI step read from connected apps, writes only as proposals” (2026-11-17 12:30 UTC).
+- **Previous recent implementation window:** November 16–17 includes sandboxed QuickJS execution, Git Sync environment promotion, error workflows/replay-from-step/data stores, architecture/security hardening, Flutterwave and M-Pesa billing rails, audit-chain concurrency and verification, AI Chat review flow, docs-assistant budget enforcement, Workflow Doctor rate-limit warnings, and AI connected-app Tool sub-nodes.
+- **Important removals/corrections preserved:** the unused second data-pinning implementation was removed in favor of the existing node-test pinning mechanism; unused workflow-parameter code was removed because it was not wired into product behavior. Do not reintroduce either as a parallel subsystem without a verified product requirement.
+- **Latest commit CI evidence:** no status checks were returned for the inspected latest commit. This is not a pass. The latest clearly documented full quality + disposable-database CI pass in the runbook remains CI run #120 on 2026-11-05; its production smoke and authenticated hosted E2E were skipped. The 2026-11-17 commits include focused tests, but no fresh full-suite/current-commit result has been established by this checkpoint.
+- **Migration state:** later migration files, including 0106 and 0107, are committed but have not been applied to a FlowPilot hosted database. No hosted FlowPilot Supabase project exists yet, by owner instruction.
+- **Infrastructure rule:** use local/disposable Supabase, PostgreSQL, Redis, local providers and generated test credentials only during Phases 1–5. Do not create/connect a hosted FlowPilot Supabase project, deploy, or apply remote migrations before all five development phases are accepted and the owner creates the project.
+
+### Expanded implementation inventory to preserve
+
+This is a mapping of existing work, not a new feature specification and not proof of production readiness.
+
+- **Core automation and execution:** visual workflow canvas; triggers; durable queue/worker; execution leases/checkpoints; replay and step inspection; nested sub-workflows; cancellation/recovery; branch and skipped-step state; error workflows; replay-from-step; data stores; workflow parameters were attempted but the unused implementation was removed; sandboxed JavaScript via QuickJS; Git Sync environment promotion.
+- **AI and agent platform:** AI agents and governed tool broker; approval proposals; model policy and budget controls; RAG/knowledge ingestion; agent memory; delegation; AI Chat draft/review flow; Chat Model, Memory and connected-app Tool sub-nodes; docs assistant with signed-in organization-budget enforcement; Workflow Doctor diagnostics.
+- **AI financial controls:** versioned standard-rate catalog and organization pricing profiles; micro-USD accounting; provider request attribution; provider usage settlement; invoice import/reconciliation paths; OpenAI and Anthropic export mappings; discounts, credits, refunds and adjustments. Estimates remain distinct from invoice-confirmed actual cost; real sanitized provider invoice reconciliation and complete end-to-end agent request-to-invoice proof remain open.
+- **Enterprise and security:** organization roles and tenant-scoped APIs; approval governance; API tokens; audit log chaining and verification endpoint; retention/export/erasure; encryption; SSO; CSP/security headers; SSRF and webhook replay protections; backups; Prometheus/health monitoring; plan and AI usage limits; Paystack, Flutterwave and M-Pesa billing.
+- **Developer and ecosystem:** built-in/custom connectors; connector SDK; MCP server support; marketplace lifecycle; extension manifest/security checks; TypeScript SDK; OpenAPI; workflow templates/snippets; Git Sync.
+- **Collaboration and interface:** Virtual Office/realtime collaboration; canvas editing and history; AI workflow generation and chat; execution history/diagnostics; billing and settings surfaces.
+
+### How to read historical checklist entries
+
+- Keep the dated implementation records below as the historical change log. Do not delete or rewrite them merely because the top-level status changed.
+- A checked implementation item means the code/test artifact was added or a specific earlier check passed; it does not automatically mean it passed on the current main commit.
+- A test marked authored, wired, source-checked, mocked, or pending is not runtime verification.
+- Where a phase document claims “complete” but the master/status documents disagree or the exit evidence is absent, use **implementation documented; acceptance pending** until reconciled.
+- Update this snapshot whenever new work lands, including commit SHA, changed files, exact test commands/results, migration application state, and remaining gaps.
 
 ## Phase 1 — Production foundation and core automation engine
 
