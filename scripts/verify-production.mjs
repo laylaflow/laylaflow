@@ -956,6 +956,26 @@ if (!encryptedParentRecoveryTest.includes('sealed:opaque-trigger-data') || !encr
 }
 console.log('Encrypted sub-workflow parent recovery invariants passed.')
 
+// Migration 0101 cannot SQL-decrypt rows that were already encrypted. The
+// worker must repair those legacy child links with the application key before
+// calling the encrypted-data-safe reconciliation function.
+const workerSourceForEncryptedLinks = read('src/services/execution-worker.ts')
+const encryptedLinkRecoveryTest = read('src/__tests__/71-worker-uncertain-lease-recovery.test.ts')
+for (const required of [
+  'repairEncryptedSubworkflowParentLinks',
+  "decodeSensitiveField('executions', 'trigger_data'",
+  "eq('node_type', 'sub_workflow')",
+  "rpc('reconcile_stale_execution'",
+  'parentExecutionId',
+  'parentNodeId',
+]) {
+  if (!workerSourceForEncryptedLinks.includes(required)) throw new Error(`Encrypted legacy child-link repair is missing: ${required}`)
+}
+if (!encryptedLinkRecoveryTest.includes('encrypted legacy child links are repaired before parent lease reconciliation')) {
+  throw new Error('Encrypted legacy child-link recovery regression test is missing')
+}
+console.log('Encrypted legacy child-link repair invariants passed.')
+
 // API-trigger idempotency must be backed by a database uniqueness constraint,
 // request-digest binding, and a conflict response for key reuse with new input.
 const triggerIdempotencySource = read('src/services/execution-engine.ts')
