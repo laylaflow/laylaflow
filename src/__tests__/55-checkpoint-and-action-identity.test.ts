@@ -32,6 +32,14 @@ describe('durable checkpoint and provider action identity contracts', () => {
     expect(markComplete).toBeGreaterThan(checkpoint)
   })
 
+  test('HTTP write 5xx responses are classified as ambiguous provider outcomes', () => {
+    expect(httpExecutor).toContain("const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(normalizedMethod)")
+    expect(httpExecutor).toContain('if (isWrite && response.status >= 500)')
+    expect(httpExecutor).toContain("code: 'PROVIDER_OUTCOME_UNKNOWN'")
+    expect(httpExecutor).toContain('retryable: false')
+    expect(retryRoute).toContain("error.code === 'PROVIDER_OUTCOME_UNKNOWN'")
+  })
+
   test('HTTP write idempotency key is stable across new node-execution row IDs', () => {
     expect(httpExecutor).toContain('stableActionKey(executionId, node.id, `http:${normalizedMethod}`)')
     expect(sharedExecutors).toContain('flowpilot-action:v1:${provider}:${executionId}:${nodeId}')
