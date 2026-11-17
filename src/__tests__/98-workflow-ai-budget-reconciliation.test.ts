@@ -343,6 +343,32 @@ describe('pending workflow AI budget reconciliation', () => {
     })
   })
 
+  test('retains the full reservation when a successful checkpoint contains conflicting provider token aliases', async () => {
+    tables.ai_budget_reservations.push(reservation('exec-conflicting-usage:ne-conflicting-usage'))
+    tables.node_executions.push(checkpoint('exec-conflicting-usage', 'ne-conflicting-usage', 'success', {
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      usage: {
+        prompt_tokens: 12,
+        promptTokens: 13,
+        completion_tokens: 8,
+        total_tokens: 20,
+        usageReported: true,
+      },
+    }))
+
+    const result = await reconcilePendingAiBudgetSettlements({ graceMs: 30_000 })
+    expect(result).toMatchObject({ scanned: 1, reconciled: 1, failed: 0 })
+    expect(tables.ai_budget_reservations[0]).toMatchObject({
+      status: 'completed',
+      actual_tokens: 500,
+      input_tokens: null,
+      output_tokens: null,
+      cost_status: 'usage_incomplete',
+      estimated_cost_microusd: null,
+    })
+  })
+
   test('does not price partial counters when the provider marks usage as unreported', async () => {
     tables.ai_budget_reservations.push(reservation('direct-partial-unreported', { operation: 'ai_operation' }))
     tables.ai_budget_reservations[0].pending_status = 'completed'
