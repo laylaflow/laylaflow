@@ -1,8 +1,45 @@
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const root = process.cwd()
+
+const sqlTests = [
+  'supabase/tests/0053_virtual_office_workspace.sql',
+  'supabase/tests/0043_ai_provider_invoice_reconciliation.sql',
+  'supabase/tests/0063_ai_invoice_match_classification.sql',
+  'supabase/tests/0064_ai_organization_pricing_profiles.sql',
+  'supabase/tests/0075_ai_budget_atomic_attribution.sql',
+  'supabase/tests/0076_ai_budget_pending_settlement.sql',
+  'supabase/tests/0077_execution_timeout_snapshot.sql',
+  'supabase/tests/0087_workflow_snippets.sql',
+  'supabase/tests/0088_resume_execution_from_checkpoints.sql',
+  'supabase/tests/0091_erase_removed_member_memories.sql',
+  'supabase/tests/0046_stale_execution_recovery.sql',
+  'supabase/tests/0056_api_token_mcp_workflow_allowlist.sql',
+  'supabase/tests/0062_ai_model_policy.sql',
+  'supabase/tests/0059_mcp_servers.sql',
+  'supabase/tests/0060_mcp_server_tool_grants.sql',
+  'supabase/tests/0061_mcp_tool_call_requests.sql',
+  'supabase/tests/0067_mcp_agent_proposals.sql',
+  'supabase/tests/0068_mcp_reviewer_rule.sql',
+  'supabase/tests/0069_agent_memories.sql',
+  'supabase/tests/0070_agent_settings_and_delegation_runs.sql',
+  'supabase/tests/0071_mcp_oauth.sql',
+  'supabase/tests/0072_purge_expired_agent_memories.sql',
+  'supabase/tests/0073_human_approval_reviewer_rule.sql',
+  'supabase/tests/0074_review_email_digests.sql',
+  'supabase/tests/0078_mcp_run_approval_gate.sql',
+  'supabase/tests/0079_review_digest_counts_run_requests.sql',
+]
+const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
+if (duplicateSqlTests.length > 0) {
+  throw new Error('Disposable database SQL test list contains duplicate entries: ' + [...new Set(duplicateSqlTests)].join(', '))
+}
+const missingSqlTests = sqlTests.filter((file) => !existsSync(resolve(root, file)))
+if (missingSqlTests.length > 0) {
+  throw new Error('Disposable database SQL test files are missing: ' + missingSqlTests.join(', '))
+}
 const config = readFileSync(resolve(root, 'supabase/config.toml'), 'utf8')
 if (!/^project_id\s*=\s*"flowpilot-ai-local"\s*$/m.test(config)) {
   throw new Error('Refusing to run: this script is restricted to the flowpilot-ai-local Supabase project.')
@@ -84,38 +121,7 @@ try {
 
   await run('supabase', ['db', 'reset', '--local'])
 
-  const sqlTests = [
-    'supabase/tests/0053_virtual_office_workspace.sql',
-    'supabase/tests/0043_ai_provider_invoice_reconciliation.sql',
-    'supabase/tests/0063_ai_invoice_match_classification.sql',
-    'supabase/tests/0064_ai_organization_pricing_profiles.sql',
-    'supabase/tests/0075_ai_budget_atomic_attribution.sql',
-    'supabase/tests/0076_ai_budget_pending_settlement.sql',
-    'supabase/tests/0077_execution_timeout_snapshot.sql',
-    'supabase/tests/0087_workflow_snippets.sql',
-    'supabase/tests/0088_resume_execution_from_checkpoints.sql',
-    'supabase/tests/0091_erase_removed_member_memories.sql',
-    'supabase/tests/0046_stale_execution_recovery.sql',
-    'supabase/tests/0056_api_token_mcp_workflow_allowlist.sql',
-    'supabase/tests/0062_ai_model_policy.sql',
-    'supabase/tests/0059_mcp_servers.sql',
-    'supabase/tests/0060_mcp_server_tool_grants.sql',
-    'supabase/tests/0061_mcp_tool_call_requests.sql',
-    'supabase/tests/0067_mcp_agent_proposals.sql',
-    'supabase/tests/0068_mcp_reviewer_rule.sql',
-    'supabase/tests/0069_agent_memories.sql',
-    'supabase/tests/0070_agent_settings_and_delegation_runs.sql',
-    'supabase/tests/0071_mcp_oauth.sql',
-    'supabase/tests/0072_purge_expired_agent_memories.sql',
-    'supabase/tests/0073_human_approval_reviewer_rule.sql',
-    'supabase/tests/0074_review_email_digests.sql',
-    'supabase/tests/0078_mcp_run_approval_gate.sql',
-    'supabase/tests/0079_review_digest_counts_run_requests.sql',
-  ]
-  const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
-  if (duplicateSqlTests.length > 0) {
-    throw new Error('Disposable database SQL test list contains duplicate entries: ' + [...new Set(duplicateSqlTests)].join(', '))
-  }
+
 
   const databaseUrl = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
   for (const file of sqlTests) {
