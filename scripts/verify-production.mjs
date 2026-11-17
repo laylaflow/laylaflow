@@ -943,6 +943,19 @@ for (const required of ['public.claim_execution(v_safe_exec, v_safe_recovery_wor
 }
 console.log('Stale execution reclaimed-lease cleanup and crash-recovery lifecycle invariants passed.')
 
+// Parent recovery must query the dedicated relationship columns introduced by
+// migration 0101; trigger_data may contain only an encrypted envelope.
+const encryptedParentRecovery = read('supabase/migrations/0108_encrypted_subworkflow_parent_recovery.sql')
+const encryptedParentRecoveryTest = read('supabase/tests/0046_stale_execution_recovery.sql')
+for (const required of ['child.parent_execution_id = p_execution_id', 'child.parent_node_id = n.node_id']) {
+  if (!encryptedParentRecovery.includes(required)) throw new Error(`Encrypted sub-workflow parent recovery is missing: ${required}`)
+}
+if (encryptedParentRecovery.includes('child.trigger_data @>')) throw new Error('Sub-workflow recovery must not query encrypted trigger_data')
+if (!encryptedParentRecoveryTest.includes('sealed:opaque-trigger-data') || !encryptedParentRecoveryTest.includes('parent_execution_id, parent_node_id')) {
+  throw new Error('Sub-workflow recovery SQL test must exercise encrypted trigger_data with dedicated parent-link columns')
+}
+console.log('Encrypted sub-workflow parent recovery invariants passed.')
+
 // API-trigger idempotency must be backed by a database uniqueness constraint,
 // request-digest binding, and a conflict response for key reuse with new input.
 const triggerIdempotencySource = read('src/services/execution-engine.ts')
