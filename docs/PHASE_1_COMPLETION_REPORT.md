@@ -226,3 +226,12 @@ The Gemini custom-connector adapter now accounts for thinking tokens and cached-
 - Added regression coverage in `src/__tests__/137-resume-execution.test.ts` for both a coincidental current-node ID match and a fully orphaned ID.
 - Commits: `d016b2f5ad03b8315353b3836860b0b19894a3da` (implementation), `937b50c675df1e5bde5afa50e14597d935086201` (tests).
 - Verification: source and test changes committed to `main`; Bun tests, full typecheck, PostgreSQL, and runtime recovery tests were not executable in this session. No hosted Supabase, remote migration, or deployment was used.
+
+
+## 2026-11-17 — Generic HTTP write 5xx outcomes fail closed
+
+- Found that `http_request` returned every non-redirect HTTP response as a successful node result, including 5xx responses for POST/PUT/PATCH/DELETE. That could checkpoint an ambiguous external write as success and bypass the existing retry/reconciliation protections.
+- Updated `src/services/node-executors/http.ts` to return `PROVIDER_OUTCOME_UNKNOWN` with `retryable: false` for write-method 5xx responses. The node is no longer represented as successful; operators must reconcile the target system before retrying. Read-only requests and non-5xx response handling are unchanged.
+- Added a regression contract in `src/__tests__/55-checkpoint-and-action-identity.test.ts` and a production-verifier invariant in `scripts/verify-production.mjs`.
+- Commits: `d812d0da45dd2f25ddea40ba644846f9f88b4e16` (executor), `54696bac74f43293ab6582af7f7a4b860ab70b8e` (test), `ac6166a255b3913d0682cbf8f5d9c0e1f31ce094` (verifier).
+- Verification: changes committed to `main`; tests and verifier were not executed in this session. No hosted Supabase, remote migration, or deployment was used.
