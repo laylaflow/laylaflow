@@ -143,3 +143,12 @@ The Gemini custom-connector adapter now accounts for thinking tokens and cached-
 - **Regression coverage:** `src/__tests__/97-ai-model-gate-integrations.test.ts` injects a usage-ledger failure after a successful provider response and asserts output preservation, one provider call, non-retryable status and a still-reserved budget row.
 - **Changed files:** `src/services/integration-manager.ts`, `src/__tests__/97-ai-model-gate-integrations.test.ts`.
 - **Verification:** tests authored, not executed. No CI, hosted Supabase, live provider or remote migration was used.
+
+
+## 2026-11-17 — Disposable database test-list integrity
+
+- **Defect fixed:** the disposable PostgreSQL runner listed `supabase/tests/0079_review_digest_counts_run_requests.sql` twice, so the same SQL test was executed twice in one database run and inflated the reported test-file count.
+- **Implementation:** removed the duplicate entry and added a fail-fast uniqueness check over the SQL test list. Future duplicate entries now stop the run with the offending paths rather than silently repeating a test.
+- **Changed file:** `scripts/test-disposable-db.mjs`.
+- **Commit:** `98c85a5cca9a476baabb1ab517720ce3e599c6f9`.
+- **Verification:** source change committed. The project runtime is not mounted in this session, so Bun/Docker/Supabase/PostgreSQL tests were not run. This is a test-runner correction, not evidence that the disposable database suite passed. Hosted Supabase and remote migrations were not used.
