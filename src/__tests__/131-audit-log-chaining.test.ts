@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { supabaseAdmin } from '@/lib/db'
 import { computeEntryHash, writeChainedAuditLog, verifyAuditChain } from '@/services/audit-log-chaining'
 import { writeAuditLog, __resetAuditChainStateForTests } from '@/services/audit-log'
@@ -132,12 +133,15 @@ interface FakeAuditDb {
   chainedReadAttempts: number
   chainedInsertAttempts: number
   plainInsertAttempts: number
+  rangeCalls: number
 }
 
 type FakeMode =
   | 'chained' // chain columns exist: chained reads + inserts succeed
   | 'old-db' // migration 0096 not applied: chain-column reads/inserts error
   | 'transient' // first chained insert fails with a non-structural error
+  | 'race' // another writer takes the chain tip just before our first chained insert
+  | 'read-error' // reads fail (verifyAuditChain must not call this a valid chain)
 
 const originalFrom = (supabaseAdmin as unknown as { from: unknown }).from
 
@@ -149,7 +153,7 @@ const originalFrom = (supabaseAdmin as unknown as { from: unknown }).from
  *  - inserts:         insert(row) awaited directly
  */
 function installFakeAuditDb(mode: FakeMode): FakeAuditDb {
-  const state: FakeAuditDb = { rows: [], chainedReadAttempts: 0, chainedInsertAttempts: 0, plainInsertAttempts: 0 }
+  const state: FakeAuditDb = { rows: [], chainedReadAttempts: 0, chainedInsertAttempts: 0, plainInsertAttempts: 0, rangeCalls: 0 }
   let transientFired = false
 
   const fakeFrom = (table: string) => {
@@ -169,6 +173,13 @@ function installFakeAuditDb(mode: FakeMode): FakeAuditDb {
     }
     builder.order = () => builder
     builder.limit = () => builder
+    // Paged verify read: filtered rows in chain order, sliced.
+    builder.range = (from: number, to: number) => {
+      state.rangeCalls++
+      if (mode === 'read-error') return Promise.resolve({ data: null, error: { message: 'connection reset' } })
+      const ordered = matches().sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)))
+      return Promise.resolve({ data: ordered.slice(from, to + 1), error: null })
+    }
 
     builder.maybeSingle = async () => {
       // maybeSingle on audit_logs is only used by the prev-entry chain read.
@@ -191,6 +202,15 @@ function installFakeAuditDb(mode: FakeMode): FakeAuditDb {
       if (isChained && mode === 'transient' && !transientFired) {
         transientFired = true
         return Promise.resolve({ data: null, error: { message: 'Network connection lost' } })
+      }
+      if (isChained && mode === 'race' && !transientFired) {
+        // Another writer follows the same previous entry first.
+        transientFired = true
+        const rival = { ...row, user_id: 'rival', action: 'rival.write', entry_hash: 'f'.repeat(64), created_at: new Date(Date.parse(String(row.created_at)) + 1).toISOString() }
+        state.rows.push(rival)
+      }
+      if (isChained && state.rows.some(r => r.org_id === row.org_id && r.entry_hash && r.prev_hash === row.prev_hash)) {
+        return Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "idx_audit_logs_chain_unique_prev"' } })
       }
       state.rows.push({ ...row })
       return Promise.resolve({ data: [row], error: null })
@@ -364,5 +384,64 @@ describe('wired writeAuditLog — fallback semantics (never drop the event)', ()
     expect(db.chainedInsertAttempts).toBe(2)
     expect(db.rows).toHaveLength(2)
     expect(db.rows[1].prev_hash).toBe('GENESIS')
+  })
+})
+
+describe('chain integrity under concurrency, volume and read errors', () => {
+  beforeEach(() => __resetAuditChainStateForTests())
+
+  it('a writer that loses the race re-reads the new tip and chains after it', async () => {
+    const db = installFakeAuditDb('race')
+    await writeChainedAuditLog({ orgId: 'org-r', userId: 'u1', action: 'a.first', resourceType: 'x' })
+    const rows = db.rows.filter(r => r.org_id === 'org-r')
+    expect(rows).toHaveLength(2) // the rival and ours, no fork
+    expect(rows[1].prev_hash).toBe('f'.repeat(64))
+    expect(db.chainedInsertAttempts).toBe(2)
+    expect(String(rows[1].created_at) > String(rows[0].created_at)).toBe(true)
+    expect(db.plainInsertAttempts).toBe(0)
+  })
+
+  it('every entry is strictly later than the one before it, even inside the same millisecond', async () => {
+    const db = installFakeAuditDb('chained')
+    const future = new Date(Date.now() + 60_000).toISOString()
+    db.rows.push({ org_id: 'org-t', entry_hash: 'b'.repeat(64), prev_hash: 'GENESIS', created_at: future })
+    await writeChainedAuditLog({ orgId: 'org-t', action: 'a', resourceType: 'x' })
+    expect(Date.parse(String(db.rows[1].created_at))).toBe(Date.parse(future) + 1)
+  })
+
+  function buildChain(db: FakeAuditDb, orgId: string, count: number) {
+    let prev = 'GENESIS'
+    for (let i = 0; i < count; i++) {
+      const createdAt = new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString()
+      const hash = computeEntryHash({ prevHash: prev, orgId, userId: '', action: 'a', resourceType: 'x', resourceId: `r${i}`, createdAt })
+      db.rows.push({ id: `audit-${String(i).padStart(5, '0')}`, org_id: orgId, user_id: null, action: 'a', resource_type: 'x', resource_id: `r${i}`, created_at: createdAt, prev_hash: prev, entry_hash: hash })
+      prev = hash
+    }
+  }
+
+  it('checks every entry past the first 1,000 and finds a change made late in the log', async () => {
+    const db = installFakeAuditDb('chained')
+    buildChain(db, 'org-v', 2500)
+    const ok = await verifyAuditChain('org-v')
+    expect(ok.valid).toBe(true)
+    expect(ok.totalEntries).toBe(2500)
+    expect(db.rangeCalls).toBe(3)
+
+    db.rows[1700].action = 'tampered'
+    const broken = await verifyAuditChain('org-v')
+    expect(broken.valid).toBe(false)
+    expect(broken.brokenAtId).toBe('audit-01700')
+  })
+
+  it('does not report an unreadable log as a valid chain', async () => {
+    installFakeAuditDb('read-error')
+    await expect(verifyAuditChain('org-v')).rejects.toThrow('Could not read the audit log')
+  })
+
+  it('migration 0107 enforces one successor per previous hash', () => {
+    const sql = readFileSync('supabase/migrations/0107_audit_chain_unique_tip.sql', 'utf8')
+    expect(sql).toContain('create unique index if not exists idx_audit_logs_chain_unique_prev')
+    expect(sql).toContain('(org_id, prev_hash)')
+    expect(sql).toContain('where entry_hash is not null')
   })
 })

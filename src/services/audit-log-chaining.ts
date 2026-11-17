@@ -20,6 +20,8 @@ import { createHash } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/db'
 import { encodeSensitiveField } from './data-encryption'
 
+const MAX_CHAIN_ATTEMPTS = 8
+
 /**
  * Write an audit log entry with hash chaining. Finds the previous
  * entry for this org (the most recent one with an entry_hash),
@@ -38,60 +40,66 @@ export async function writeChainedAuditLog(params: {
   ipAddress?: string
   userAgent?: string
 }): Promise<string> {
-  // Find the previous entry for this org (most recent with an entry_hash).
-  const { data: prevEntry, error: prevError } = await supabaseAdmin
-    .from('audit_logs')
-    .select('entry_hash, created_at')
-    .eq('org_id', params.orgId)
-    .not('entry_hash', 'is', null)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+  // Two writers can read the same previous entry at the same moment. The unique index on
+  // (org_id, prev_hash) (migration 0107) lets only one of them win; the other gets a unique
+  // violation, re-reads the new tip and tries again, so the chain never forks.
+  for (let attempt = 1; ; attempt++) {
+    // Find the previous entry for this org (most recent with an entry_hash).
+    const { data: prevEntry, error: prevError } = await supabaseAdmin
+      .from('audit_logs')
+      .select('entry_hash, created_at')
+      .eq('org_id', params.orgId)
+      .not('entry_hash', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
 
-  // Surface read failures (e.g. migration 0096 not applied and the
-  // entry_hash column missing): silently defaulting to GENESIS would
-  // insert a row claiming a chain position it cannot have. Callers
-  // (writeAuditLog) fall back to the plain insert on this error.
-  if (prevError) throw prevError
+    // Surface read failures (e.g. migration 0096 not applied and the
+    // entry_hash column missing): silently defaulting to GENESIS would
+    // insert a row claiming a chain position it cannot have. Callers
+    // (writeAuditLog) fall back to the plain insert on this error.
+    if (prevError) throw prevError
 
-  const prevHash = prevEntry?.entry_hash ?? 'GENESIS'
-  const now = new Date().toISOString()
+    const prevHash = prevEntry?.entry_hash ?? 'GENESIS'
+    // Every entry is strictly later than the one before it, so ordering by created_at is the chain order.
+    const prevMs = prevEntry?.created_at ? Date.parse(String(prevEntry.created_at)) : Number.NEGATIVE_INFINITY
+    const now = new Date(Math.max(Date.now(), prevMs + 1)).toISOString()
 
-  // Compute the entry hash: SHA-256(prev_hash + org_id + user_id + action +
-  // resource_type + resource_id + created_at).
-  const hashInput = [
-    prevHash,
-    params.orgId,
-    params.userId ?? '',
-    params.action,
-    params.resourceType,
-    params.resourceId ?? '',
-    now,
-  ].join('|')
+    // Compute the entry hash: SHA-256(prev_hash + org_id + user_id + action +
+    // resource_type + resource_id + created_at).
+    const entryHash = computeEntryHash({
+      prevHash,
+      orgId: params.orgId,
+      userId: params.userId ?? '',
+      action: params.action,
+      resourceType: params.resourceType,
+      resourceId: params.resourceId ?? '',
+      createdAt: now,
+    })
 
-  const entryHash = createHash('sha256').update(hashInput).digest('hex')
+    // Insert the row with both hashes. created_at is set EXPLICITLY to the
+    // exact instant used in the hash: verifyAuditChain recomputes the hash
+    // from the STORED created_at, so relying on the DB default now() would
+    // drift from this client timestamp and break verification for every
+    // entry.
+    const { error } = await supabaseAdmin.from('audit_logs').insert({
+      org_id: params.orgId,
+      user_id: params.userId || null,
+      action: params.action,
+      resource_type: params.resourceType,
+      resource_id: params.resourceId || null,
+      metadata: encodeSensitiveField('audit_logs', 'metadata', params.metadata || {}),
+      ip_address: params.ipAddress || null,
+      user_agent: params.userAgent || null,
+      entry_hash: entryHash,
+      prev_hash: prevHash,
+      created_at: now,
+    })
 
-  // Insert the row with both hashes. created_at is set EXPLICITLY to the
-  // exact instant used in the hash: verifyAuditChain recomputes the hash
-  // from the STORED created_at, so relying on the DB default now() would
-  // drift from this client timestamp and break verification for every
-  // entry.
-  const { error } = await supabaseAdmin.from('audit_logs').insert({
-    org_id: params.orgId,
-    user_id: params.userId || null,
-    action: params.action,
-    resource_type: params.resourceType,
-    resource_id: params.resourceId || null,
-    metadata: encodeSensitiveField('audit_logs', 'metadata', params.metadata || {}),
-    ip_address: params.ipAddress || null,
-    user_agent: params.userAgent || null,
-    entry_hash: entryHash,
-    prev_hash: prevHash,
-    created_at: now,
-  })
-
-  if (error) throw error
-  return entryHash
+    if (!error) return entryHash
+    const lostRace = (error as { code?: string }).code === '23505'
+    if (!lostRace || attempt >= MAX_CHAIN_ATTEMPTS) throw error
+  }
 }
 
 /**
@@ -109,65 +117,53 @@ export async function verifyAuditChain(orgId: string): Promise<{
   totalEntries: number
   chainedEntries: number
 }> {
-  const { data: entries } = await supabaseAdmin
-    .from('audit_logs')
-    .select('id, entry_hash, prev_hash, org_id, user_id, action, resource_type, resource_id, created_at')
-    .eq('org_id', orgId)
-    .not('entry_hash', 'is', null)
-    .order('created_at', { ascending: true })
-
-  if (!entries || entries.length === 0) {
-    return { valid: true, totalEntries: 0, chainedEntries: 0 }
-  }
-
+  // Read in pages (a single query returns at most 1,000 rows) and stop on a database error: an
+  // unreadable log must never be reported as an intact one.
+  const PAGE = 1000
   let prevHash = 'GENESIS'
-  for (const entry of entries) {
-    // Check prev_hash continuity.
-    if (entry.prev_hash !== prevHash) {
-      return {
-        valid: false,
-        brokenAtId: entry.id,
-        brokenAtHash: entry.entry_hash,
-        expectedHash: prevHash,
-        totalEntries: entries.length,
-        chainedEntries: entries.length,
-      }
+  let examined = 0
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabaseAdmin
+      .from('audit_logs')
+      .select('id, entry_hash, prev_hash, org_id, user_id, action, resource_type, resource_id, created_at')
+      .eq('org_id', orgId)
+      .not('entry_hash', 'is', null)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) throw new Error(`Could not read the audit log: ${error.message}`)
+    const entries = data ?? []
+
+    for (const entry of entries) {
+      examined += 1
+      const broken = (expectedHash: string) => ({
+        valid: false as const,
+        brokenAtId: entry.id as string,
+        brokenAtHash: entry.entry_hash as string,
+        expectedHash,
+        totalEntries: examined,
+        chainedEntries: examined,
+      })
+      // Check prev_hash continuity.
+      if (entry.prev_hash !== prevHash) return broken(prevHash)
+
+      // Recompute the hash from the stored created_at so the check is deterministic.
+      const recomputed = computeEntryHash({
+        prevHash: entry.prev_hash,
+        orgId: entry.org_id,
+        userId: entry.user_id ?? '',
+        action: entry.action,
+        resourceType: entry.resource_type,
+        resourceId: entry.resource_id ?? '',
+        createdAt: new Date(entry.created_at).toISOString(),
+      })
+      if (recomputed !== entry.entry_hash) return broken(recomputed)
+      prevHash = entry.entry_hash
     }
-
-    // Recompute the hash.
-    const hashInput = [
-      entry.prev_hash,
-      entry.org_id,
-      entry.user_id ?? '',
-      entry.action,
-      entry.resource_type,
-      entry.resource_id ?? '',
-      // Use the stored created_at (not recomputed) so the hash is
-      // deterministic.
-      new Date(entry.created_at).toISOString(),
-    ].join('|')
-
-    const recomputed = createHash('sha256').update(hashInput).digest('hex')
-
-    if (recomputed !== entry.entry_hash) {
-      return {
-        valid: false,
-        brokenAtId: entry.id,
-        brokenAtHash: entry.entry_hash,
-        expectedHash: recomputed,
-        totalEntries: entries.length,
-        chainedEntries: entries.length,
-      }
-    }
-
-    prevHash = entry.entry_hash
+    if (entries.length < PAGE) break
   }
 
-  return {
-    valid: true,
-    totalEntries: entries.length,
-    chainedEntries: entries.length,
-  }
+  return { valid: true, totalEntries: examined, chainedEntries: examined }
 }
 
 /** Compute the hash for a given set of audit log fields. Pure function

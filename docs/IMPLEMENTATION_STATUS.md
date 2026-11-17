@@ -1192,3 +1192,14 @@ Note: the monthly AI usage migration was first numbered 0098, then renumbered to
 ## Audit fix: one data pinning system (2026-11-17)
 
 There were two. The working one is in the node test panel (`data.pinned`, src/lib/node-test.ts). The newer one (`__pinnedOutput`, src/lib/data-pinning.ts) was never read by the engine and its button had already been removed, leaving only a badge overlay nothing could switch on. The newer code, its overlay and its test (143) are removed. The "Data Pinning" entry in the docs assistant promised that test runs skip live calls and that a "Pin data" button exists on every node, which was not true; it now describes what the test panel does.
+
+## Audit fix: audit log chain is safe under concurrency and can be checked (2026-11-17)
+
+The chained audit writer was switched on in an earlier commit. This slice closes the gaps left in it:
+- Two entries written at the same moment could both follow the same previous entry and fork the chain. Migration 0107 allows one successor per previous hash; the writer retries from the new latest entry when it loses (up to 8 times).
+- Each entry is now strictly later than the one before it, so ordering by time is the chain order.
+- `verifyAuditChain` read at most 1,000 rows and treated a failed read as "no entries, valid". It now reads every page and throws on a database error.
+- New `GET /api/v1/organizations/{id}/audit-chain` (owner or admin, own organization, 5 checks a minute) so the check can be run; before this nothing called it.
+- Not covered by the hash: the entry's metadata, IP address and user agent. A change to those would not break the chain.
+- Deleting an organization's entries during a data erasure removes the chain with them, which is intended.
+Tests 131 and 161. Migrations not applied to any database yet.

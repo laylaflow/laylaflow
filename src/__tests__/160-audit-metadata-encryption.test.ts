@@ -71,6 +71,11 @@ function installFakeAuditDb(mode: FakeMode): CapturedDb {
     }
     builder.order = () => builder
     builder.limit = () => builder
+    // Paged verify read (verifyAuditChain reads in pages of 1,000).
+    builder.range = (from: number, to: number) => {
+      const ordered = matches().sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)))
+      return Promise.resolve({ data: ordered.slice(from, to + 1), error: null })
+    }
 
     builder.maybeSingle = async () => {
       // maybeSingle on audit_logs is only used by the prev-entry chain read.
