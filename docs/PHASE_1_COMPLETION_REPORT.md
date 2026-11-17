@@ -235,3 +235,5 @@ The Gemini custom-connector adapter now accounts for thinking tokens and cached-
 - Added a regression contract in `src/__tests__/55-checkpoint-and-action-identity.test.ts` and a production-verifier invariant in `scripts/verify-production.mjs`.
 - Commits: `d812d0da45dd2f25ddea40ba644846f9f88b4e16` (executor), `54696bac74f43293ab6582af7f7a4b860ab70b8e` (test), `ac6166a255b3913d0682cbf8f5d9c0e1f31ce094` (verifier).
 - Verification: changes committed to `main`; tests and verifier were not executed in this session. No hosted Supabase, remote migration, or deployment was used.
+
+- Follow-up hardening: the 5xx write classification was moved to immediately after redirect handling, before response-body consumption. A truncated/failed 5xx response body therefore cannot prevent the ambiguous outcome from being recorded. Commit: `9c3a2d087dc84762a061a057f513429245d35d33`.
