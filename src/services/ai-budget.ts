@@ -49,15 +49,20 @@ export function reportedWorkflowAiUsageTokens(output: Record<string, unknown>, r
   if (usage && typeof usage === 'object' && !Array.isArray(usage)) {
     const record = usage as Record<string, unknown>
     if (record.usageReported === false) return reservedTokens
-    const total = readNonNegativeInteger(record.total_tokens, record.totalTokens)
+    const totalAliases = [record.total_tokens, record.totalTokens]
+    const inputAliases = [record.prompt_tokens, record.promptTokens, record.input_tokens, record.inputTokens]
+    const outputAliases = [record.completion_tokens, record.completionTokens, record.output_tokens, record.outputTokens]
+    const embeddingAliases = [record.embeddingTokens, record.embedding_tokens]
+    if (![totalAliases, inputAliases, outputAliases, embeddingAliases].every(values => suppliedIntegerAliasesAreConsistent(...values))) return reservedTokens
+    const total = readNonNegativeInteger(...totalAliases)
     const hasEmbeddingModel = typeof record.embeddingModel === 'string' && record.embeddingModel.length > 0
-    const embedding = readNonNegativeInteger(record.embeddingTokens, record.embedding_tokens)
+    const embedding = readNonNegativeInteger(...embeddingAliases)
     // If RAG's embedding provider omitted usage, keep the full reservation. Do
     // not silently undercharge based only on the completion response.
     if (hasEmbeddingModel && embedding === null) return reservedTokens
     if (total !== null) return boundedTotal(BigInt(total) + BigInt(embedding || 0))
-    const input = readNonNegativeInteger(record.prompt_tokens, record.promptTokens, record.input_tokens, record.inputTokens)
-    const outputTokens = readNonNegativeInteger(record.completion_tokens, record.completionTokens, record.output_tokens, record.outputTokens)
+    const input = readNonNegativeInteger(...inputAliases)
+    const outputTokens = readNonNegativeInteger(...outputAliases)
     if (input !== null && outputTokens !== null) {
       return boundedTotal(BigInt(input) + BigInt(outputTokens) + BigInt(embedding || 0))
     }
@@ -150,6 +155,16 @@ function readNonNegativeInteger(...values: unknown[]): number | null {
   return null
 }
 
+/** Provider SDKs sometimes expose the same counter under multiple aliases.
+ * Conflicting or malformed aliases are ambiguous billing evidence, not a
+ * reason to silently trust whichever field happens to be listed first.
+ */
+function suppliedIntegerAliasesAreConsistent(...values: unknown[]): boolean {
+  const supplied = values.filter(value => value !== undefined && value !== null)
+  const parsed = supplied.map(value => readNonNegativeInteger(value))
+  return parsed.every(value => value !== null) && new Set(parsed).size <= 1
+}
+
 /**
  * Resolve pricing dimensions from provider response metadata and trusted
  * server-side deployment configuration. Environment values never come from
@@ -210,6 +225,14 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
   const cacheLifetimeBreakdownComplete = cacheWriteAggregate === null ||
     (cacheWrite5mInputTokens !== null && cacheWrite1hInputTokens !== null &&
       BigInt(cacheWrite5mInputTokens) + BigInt(cacheWrite1hInputTokens) === BigInt(cacheWriteAggregate))
+  const tokenMetadataValid =
+    suppliedCountersValid(
+      usage.promptTokens, usage.prompt_tokens, usage.inputTokens, usage.input_tokens,
+    ) &&
+    suppliedCountersValid(
+      usage.completionTokens, usage.completion_tokens, usage.outputTokens, usage.output_tokens,
+    ) &&
+    suppliedCountersValid(usage.embeddingTokens, usage.embedding_tokens)
   const cacheMetadataValid = suppliedCountersValid && cacheLifetimeBreakdownComplete
   const readPricingDimension = (...values: unknown[]): string | null | undefined => {
     const supplied = values.filter(value => value !== undefined && value !== null && value !== '')
@@ -234,16 +257,16 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
   const pricingRateType = rateType.value
   const pricingDimensionsValid = !region.conflict && !tier.conflict && !rateType.conflict
   return {
-    inputTokens: readNonNegativeInteger(usage.promptTokens, usage.prompt_tokens, usage.inputTokens, usage.input_tokens),
-    outputTokens: readNonNegativeInteger(usage.completionTokens, usage.completion_tokens, usage.outputTokens, usage.output_tokens),
-    embeddingTokens: readNonNegativeInteger(usage.embeddingTokens, usage.embedding_tokens),
+    inputTokens: tokenMetadataValid ? readNonNegativeInteger(usage.promptTokens, usage.prompt_tokens, usage.inputTokens, usage.input_tokens) : null,
+    outputTokens: tokenMetadataValid ? readNonNegativeInteger(usage.completionTokens, usage.completion_tokens, usage.outputTokens, usage.output_tokens) : null,
+    embeddingTokens: tokenMetadataValid ? readNonNegativeInteger(usage.embeddingTokens, usage.embedding_tokens) : null,
     cacheReadInputTokens,
     cacheWrite5mInputTokens,
     cacheWrite1hInputTokens,
     cacheWrite30mInputTokens,
     cacheWrite12hInputTokens,
     embeddingModel: typeof usage.embeddingModel === 'string' ? usage.embeddingModel : undefined,
-    usageReported: usage.usageReported === false || !cacheMetadataValid || !pricingDimensionsValid ? false : usage.usageReported as boolean | undefined,
+    usageReported: usage.usageReported === false || !cacheMetadataValid || !tokenMetadataValid || !pricingDimensionsValid ? false : usage.usageReported as boolean | undefined,
     pricingRegion, pricingTier, pricingRateType,
     providerRequestIds: Array.isArray(usage.providerRequestIds) ? [...new Set(usage.providerRequestIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200 && !/[\u0000-\u001f\u007f]/.test(id)))].slice(0, 100) : [],
   }
