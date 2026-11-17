@@ -1013,6 +1013,8 @@ if (!executionEngineSourceV39.includes('if (skippedInsertError) throw skippedIns
 if (!skippedCheckpointMigrationV39.includes("execution_row.status <> 'running'")) throw new Error('Skipped-node checkpoint RPC must require a running execution')
 if (!skippedCheckpointMigrationV39.includes('execution_row.worker_lease_id is distinct from p_worker_id')) throw new Error('Skipped-node checkpoint RPC must fence stale workers')
 if (!httpExecutorSourceV39.includes('stableActionKey(executionId, node.id, `http:${normalizedMethod}`)')) throw new Error('HTTP write idempotency must be stable across node-execution row IDs')
+if (!httpExecutorSourceV39.includes("if (isWrite && response.status >= 500)")) throw new Error('HTTP write server errors must fail closed as ambiguous provider outcomes')
+if (!httpExecutorSourceV39.includes("code: 'PROVIDER_OUTCOME_UNKNOWN'") || !httpExecutorSourceV39.includes('retryable: false')) throw new Error('Ambiguous HTTP write outcomes must not auto-retry')
 if (!sharedExecutorSourceV39.includes('flowpilot-action:v1:${provider}:${executionId}:${nodeId}')) throw new Error('Provider action identity helper is missing')
 if (!integrationsExecutorSourceV39.includes("stableActionUuid(executionId, node.id, 'slack.chat.postMessage')")) throw new Error('Slack client_msg_id idempotency is missing')
 if (!integrationsExecutorSourceV39.includes("stableActionKey(executionId, node.id, 'gmail.messages.send')")) throw new Error('Gmail stable reconciliation identity is missing')
