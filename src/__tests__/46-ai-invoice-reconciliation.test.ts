@@ -556,6 +556,23 @@ test('conflicting or malformed provider token aliases are treated as incomplete 
   expect(malformed.inputTokens).toBeNull()
 })
 
+test('provider total tokens must equal the reported input and output counters', () => {
+  const consistent = extractAiUsageDetails({usage:{
+    prompt_tokens:12, completion_tokens:8, total_tokens:20, usageReported:true,
+  }})
+  expect(consistent).toMatchObject({usageReported:true,inputTokens:12,outputTokens:8})
+
+  const understated = extractAiUsageDetails({usage:{
+    prompt_tokens:12, completion_tokens:8, total_tokens:5, usageReported:true,
+  }})
+  expect(understated).toMatchObject({usageReported:false,inputTokens:null,outputTokens:null})
+
+  const overstated = extractAiUsageDetails({usage:{
+    prompt_tokens:12, completion_tokens:8, totalTokens:25, usageReported:true,
+  }})
+  expect(overstated).toMatchObject({usageReported:false,inputTokens:null,outputTokens:null})
+})
+
 test('a requested regional or tier-specific rate cannot silently fall back to standard catalog pricing', () => {
   const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
   expect(budget).toContain('Do not silently use standard pricing when a region/tier-specific rate was requested')
