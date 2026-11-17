@@ -51,17 +51,18 @@ function isJobData(value: unknown): value is ExecutionJobData {
  */
 async function repairEncryptedSubworkflowParentLinks(projectId: string): Promise<number> {
   const pageSize = 500
-  let offset = 0
+  let lastId: string | null = null
   let repaired = 0
 
   while (true) {
-    const { data, error } = await supabaseAdmin
+    let query = supabaseAdmin
       .from(TABLES.executions)
       .select('id,trigger_data,parent_execution_id,parent_node_id')
       .eq('project_id', projectId)
       .or('parent_execution_id.is.null,parent_node_id.is.null')
-      .order('created_at', { ascending: true })
-      .range(offset, offset + pageSize - 1)
+      .order('id', { ascending: true })
+      .limit(pageSize)
+    if (lastId) query = query.gt('id', lastId)
 
     if (error) throw new Error(`Could not inspect legacy sub-workflow links: ${error.message}`)
     const rows = data || []
@@ -84,22 +85,23 @@ async function repairEncryptedSubworkflowParentLinks(projectId: string): Promise
       if (row.parent_node_id && row.parent_node_id !== parentNodeId) continue
       if (row.parent_execution_id === parentId && row.parent_node_id === parentNodeId) continue
 
-      const { data: updated, error: updateError } = await supabaseAdmin
+      let updateQuery = supabaseAdmin
         .from(TABLES.executions)
         .update({ parent_execution_id: parentId, parent_node_id: parentNodeId })
         .eq('id', row.id)
         .eq('project_id', projectId)
-        .or(`parent_execution_id.is.null,parent_execution_id.eq.${parentId}`)
-        .or(`parent_node_id.is.null,parent_node_id.eq.${parentNodeId}`)
-        .select('id')
-        .maybeSingle()
+      if (row.parent_execution_id === null) updateQuery = updateQuery.is('parent_execution_id', null)
+      else updateQuery = updateQuery.eq('parent_execution_id', parentId)
+      if (row.parent_node_id === null) updateQuery = updateQuery.is('parent_node_id', null)
+      else updateQuery = updateQuery.eq('parent_node_id', parentNodeId)
+      const { data: updated, error: updateError } = await updateQuery.select('id').maybeSingle()
 
       if (updateError) throw new Error(`Could not repair legacy sub-workflow link: ${updateError.message}`)
       if (updated?.id) repaired += 1
     }
 
     if (rows.length < pageSize) break
-    offset += pageSize
+    lastId = String(rows[rows.length - 1].id)
   }
 
   return repaired
