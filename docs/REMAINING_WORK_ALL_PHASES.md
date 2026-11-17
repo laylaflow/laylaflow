@@ -803,3 +803,5 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - **Changed files:** `supabase/migrations/0108_encrypted_subworkflow_parent_recovery.sql`, `supabase/tests/0046_stale_execution_recovery.sql`.
 - **Commits:** `fc691e317acda417ddfff48d4d60b09a50cd8ecb` (migration), `a2739bf2c9bb59ca32dc979bdefe632e00c117e1` (SQL regression).
 - **Verification:** both files fetched back from `main`; the new function uses the dedicated relationship columns and the SQL test fixture uses opaque trigger_data. The SQL test was not executed here; local disposable PostgreSQL/Supabase runtime is unavailable. No hosted Supabase or remote migration was used.
+
+- **Production verification guard:** `scripts/verify-production.mjs` now requires the encrypted-parent-recovery migration to query `parent_execution_id` / `parent_node_id`, forbids the old ciphertext-incompatible JSONB lookup, and requires the opaque-trigger-data SQL fixture. Commit: `fd0923b1ef99f13d4de96c78515cd9cac38f9944`. Static guard added; script not executed here.
