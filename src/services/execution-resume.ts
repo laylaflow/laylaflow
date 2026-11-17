@@ -67,7 +67,14 @@ export function findChangedCarriedSteps(before: WorkflowDefinition, after: Workf
   for (const id of carried) {
     const was = before.nodes.find(node => node.id === id)
     const now = after.nodes.find(node => node.id === id)
-    if (!was) continue // not part of the run's own snapshot; nothing to compare
+    // Every carried checkpoint must be attributable to a node in the source
+    // snapshot. A missing source node means the checkpoint and snapshot have
+    // diverged; accepting it could reuse output from an unrelated/stale node
+    // that happens to share an ID in the current definition.
+    if (!was) {
+      changed.push(now ? String(now.data?.label ?? now.type) : id)
+      continue
+    }
     if (!now || behaviour(was) !== behaviour(now) || incoming(before, id) !== incoming(after, id)) changed.push(String(was.data?.label ?? was.type))
   }
   return changed
