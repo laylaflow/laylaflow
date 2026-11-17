@@ -217,3 +217,12 @@ The Gemini custom-connector adapter now accounts for thinking tokens and cached-
 - **Changed files:** `src/services/execution-worker.ts`, `src/__tests__/71-worker-uncertain-lease-recovery.test.ts`, `scripts/verify-production.mjs`.
 - **Commits:** `ce2bbc42b253beb92e82eb8759fc38281845b7be` (initial repair), `a695b2897086d5be5237649a9937e0c62ed4f2b2` (race-safe pagination/update), `c094c0b80a66b51fbfece9318cdb89cbe42b1542` (recovery integration), `731f0fc32c3262c7e398a5e9a41317cc716a8fda` (limit scan to waiting parents), `b90731b7242a63496ee5d18f9afb4d017a495603` (query result handling), `8408763972fa85279792bc55f76604e20e91a9e9` (regression test), `6e37ed38d09f872ddea74d22b0c5165f1d261ec7` (production verification guard).
 - **Verification:** changed source, test, and verifier fetched back from `main`; no Bun, TypeScript, PostgreSQL, or runtime test was executed in this session. No hosted Supabase was connected and no remote migration was applied.
+
+
+## 2026-11-17 — Reject orphaned resume checkpoints
+
+- Fixed `src/services/execution-resume.ts`: a carried successful/skipped checkpoint must map to a node in the source execution's saved workflow snapshot. Previously, a missing source node was silently ignored during comparison, allowing an orphaned checkpoint to be carried if its ID matched a node in the current workflow.
+- The guard now rejects missing source nodes and reports the current node label/type when available, otherwise the orphaned ID.
+- Added regression coverage in `src/__tests__/137-resume-execution.test.ts` for both a coincidental current-node ID match and a fully orphaned ID.
+- Commits: `d016b2f5ad03b8315353b3836860b0b19894a3da` (implementation), `937b50c675df1e5bde5afa50e14597d935086201` (tests).
+- Verification: source and test changes committed to `main`; Bun tests, full typecheck, PostgreSQL, and runtime recovery tests were not executable in this session. No hosted Supabase, remote migration, or deployment was used.
