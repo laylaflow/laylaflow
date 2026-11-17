@@ -9,6 +9,7 @@ import crypto from 'node:crypto'
 import { startExecution } from './execution-engine'
 import { nextCronOccurrence } from './cron'
 import { executionQueueFor, SUBWORKFLOW_QUEUE_NAMES } from './execution-queue-routing'
+import { getOrgConcurrencyCeilingForProject, noteQueueDeferral, deadLetterExecution, incrementQueueRepublishCount, maxQueueRepublishAttempts, RECENT_QUEUE_DEFER_WINDOW_MS } from './execution-queue-fairness'
 import { reconcilePendingAiBudgetSettlements } from './ai-budget'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 
@@ -166,10 +167,22 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
     return
   }
 
+  // Per-organization concurrency ceiling (Phase 2 queue fairness): only a
+  // fresh claim of a pending row carries a ceiling; reclaiming a stale lease
+  // must never be blocked by backpressure. A null ceiling (unlimited plan or
+  // a fail-open lookup) omits the parameter entirely, so the RPC behaves
+  // exactly as before. A ceiling rejection returns null like any other
+  // declined claim and leaves the row pending for the recovery cycle.
+  let orgConcurrencyCeiling: number | null = null
+  if (String(execution.status) === 'pending') {
+    orgConcurrencyCeiling = await getOrgConcurrencyCeilingForProject(String(execution.project_id))
+  }
+
   const { data: claimResult, error: claimError } = await supabaseAdmin.rpc('claim_execution', {
     p_execution_id: executionId,
     p_worker_id: WORKER_ID,
     p_stale_after_seconds: 90,
+    ...(orgConcurrencyCeiling !== null ? { p_max_org_running: orgConcurrencyCeiling } : {}),
   })
 
   if (claimError) {
@@ -179,7 +192,14 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
     throw claimError
   }
   if (!claimResult) {
-    logger.info({ executionId, jobId: job.id }, 'Execution was already claimed by another worker')
+    // Declined either because another worker holds a live lease or — for a
+    // still-pending row — because the organization is at its concurrency
+    // ceiling. Record the deferral so the recovery loop treats queue
+    // backpressure as waiting for capacity, not as poison failures.
+    if (String(execution.status) === 'pending') {
+      await noteQueueDeferral(executionId)
+    }
+    logger.info({ executionId, jobId: job.id }, 'Execution claim declined; leaving pending for the recovery cycle')
     return
   }
 
@@ -453,14 +473,21 @@ const PENDING_EXECUTION_RECOVERY_MIN_AGE_MS = 15_000
 const STALE_RUNNING_EXECUTION_LEASE_MS = 120_000
 const PENDING_EXECUTION_RECOVERY_BATCH = 100
 let pendingRecoveryTimer: NodeJS.Timeout | null = null
+let pendingRecoveryInFlight = false
 let aiBudgetReconciliationTimer: NodeJS.Timeout | null = null
 let aiBudgetReconciliationInFlight = false
 
 async function recoverPendingExecutions(): Promise<void> {
+  // Overlapping scans would double-count republish attempts; the bounded
+  // poison handling below relies on one scan at a time (same guard pattern
+  // as the AI budget reconciliation sweep).
+  if (pendingRecoveryInFlight) return
+  pendingRecoveryInFlight = true
+  try {
   const cutoff = new Date(Date.now() - PENDING_EXECUTION_RECOVERY_MIN_AGE_MS).toISOString()
   const { data, error } = await supabaseAdmin
     .from(TABLES.executions)
-    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data, timeout_ms')
+    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data, timeout_ms, queue_republish_count, queue_deferred_at')
     .eq('status', 'pending')
     .lt('created_at', cutoff)
     .order('created_at', { ascending: true })
@@ -472,6 +499,7 @@ async function recoverPendingExecutions(): Promise<void> {
   }
 
   let recovered = 0
+  let deadLettered = 0
   for (const execution of data || []) {
     const executionId = String(execution.id)
     const triggeredBy = String(execution.triggered_by || 'manual')
@@ -486,17 +514,38 @@ async function recoverPendingExecutions(): Promise<void> {
       timeoutMs: Number.isSafeInteger(Number(execution.timeout_ms)) ? Number(execution.timeout_ms) : DEFAULT_EXECUTION_TIMEOUT_MS,
     }
 
+    // Poison-job handling (Phase 2 queue reliability): a pending row that
+    // has cycled through this loop more than the republish limit without
+    // ever being claimed is terminally dead-lettered instead of retried
+    // forever. A recent ceiling deferral is backpressure, not failure:
+    // those cycles are neither counted nor allowed to dead-letter an
+    // execution that is merely waiting for organization capacity.
+    const republishCount = Number(execution.queue_republish_count ?? 0)
+    const deferredAtMs = execution.queue_deferred_at ? Date.parse(String(execution.queue_deferred_at)) : NaN
+    const recentlyDeferred = Number.isFinite(deferredAtMs) && Date.now() - deferredAtMs < RECENT_QUEUE_DEFER_WINDOW_MS
+
     try {
       const existingJob = await getJobStatus(executionId)
       if (existingJob?.status === 'active' || existingJob?.status === 'waiting' || existingJob?.status === 'delayed') continue
+      if (!recentlyDeferred && republishCount >= maxQueueRepublishAttempts()) {
+        if (await deadLetterExecution(executionId)) {
+          deadLettered += 1
+          logger.warn({ executionId, republishCount }, 'Dead-lettered a pending execution that exhausted its queue republish attempts')
+        }
+        continue
+      }
       await requeue(executionQueueFor(triggeredBy, triggerData), executionId, jobData)
       recovered += 1
+      if (!recentlyDeferred) {
+        await incrementQueueRepublishCount(executionId, republishCount)
+      }
     } catch (recoveryError) {
       logger.error({ executionId, error: recoveryError }, 'Failed to requeue pending execution')
     }
   }
 
   if (recovered > 0) logger.info({ recovered }, 'Recovered pending executions')
+  if (deadLettered > 0) logger.warn({ deadLettered }, 'Dead-lettered pending executions after bounded queue republish retries')
 
   // Queue retries alone are not sufficient: BullMQ may have already marked a
   // job failed/completed when the process died after the database claim. Scan
@@ -549,6 +598,9 @@ async function recoverPendingExecutions(): Promise<void> {
   }
 
   if (staleRequeued > 0) logger.warn({ staleRequeued, staleCutoff }, 'Requeued stale running executions for lease-safe recovery')
+  } finally {
+    pendingRecoveryInFlight = false
+  }
 }
 
 async function runAiBudgetReconciliationSweep(): Promise<void> {
