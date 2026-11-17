@@ -534,6 +534,28 @@ test('provider usage can carry validated regional, processing-tier and rate-type
   expect(malformed.usageReported).toBe(false)
 })
 
+test('conflicting or malformed provider token aliases are treated as incomplete billing evidence', () => {
+  const conflicting = extractAiUsageDetails({usage:{
+    prompt_tokens:1000,
+    promptTokens:1200,
+    completion_tokens:100,
+    total_tokens:1100,
+    usageReported:true,
+  }})
+  expect(conflicting.usageReported).toBe(false)
+  expect(conflicting.inputTokens).toBeNull()
+  expect(conflicting.outputTokens).toBeNull()
+
+  const malformed = extractAiUsageDetails({usage:{
+    prompt_tokens:1000,
+    input_tokens:'not-a-number',
+    completion_tokens:100,
+    usageReported:true,
+  }})
+  expect(malformed.usageReported).toBe(false)
+  expect(malformed.inputTokens).toBeNull()
+})
+
 test('a requested regional or tier-specific rate cannot silently fall back to standard catalog pricing', () => {
   const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
   expect(budget).toContain('Do not silently use standard pricing when a region/tier-specific rate was requested')
