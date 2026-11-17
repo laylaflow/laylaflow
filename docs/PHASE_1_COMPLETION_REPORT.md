@@ -185,3 +185,13 @@ The Gemini custom-connector adapter now accounts for thinking tokens and cached-
 
 
 - **Follow-up recovery coverage:** added a legacy workflow-checkpoint reconciliation case proving contradictory snake_case/camelCase prompt-token counters retain the full reservation and persist no partial token split or estimated cost. Commit: `57cbce8eccde0c98fa5c0dd2325ed5b96c69c98b`. Test authored, not executed.
+
+
+## 2026-11-17 — Reject inconsistent provider total-token arithmetic
+
+- **Defect fixed:** provider usage aliases were checked for conflicts within each counter, but the provider's reported `total_tokens` was not checked against the separately reported input plus output counters. A response such as 120 input + 80 output + total 5 could therefore understate the workflow budget charge while still appearing to contain complete usage.
+- **Implementation:** workflow token accounting now retains the full reservation when a supplied total contradicts the supplied input/output pair. Shared usage extraction marks the response incomplete and clears the token split on either an understated or overstated total. When the counters agree, existing accounting behavior is preserved. Embedding usage remains a separate additional counter in workflow reservation accounting.
+- **Regression coverage:** added consistent, understated and overstated total-token cases, plus a legacy workflow checkpoint recovery test proving the full reservation is retained and no partial estimate is recorded for contradictory totals.
+- **Changed files:** `src/services/ai-budget.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `src/__tests__/98-workflow-ai-budget-reconciliation.test.ts`.
+- **Commits:** `d37f426f4703712b67aa842650dc0333e87401f6` (service), `dc2c879fbf1c6cce00d9deeeae68b5fc9af2ed91` (attribution tests), `0fd15e56b87583bbc4e68c7f8c5c88c5ba532eaa` (recovery test).
+- **Verification:** all three source/test files were fetched back from `main` and the new implementation/test anchors confirmed. Tests were authored but not executed in this session. No invoice was imported and no hosted Supabase or remote migration was used.
