@@ -3,7 +3,7 @@
 **Repository:** `jyinka66/flowpilot-automation`  
 **Working branch:** `main` (direct commits only)  
 **Status date:** 2026-11-17  
-**Latest main checkpoint after this documentation reconciliation:** `ed3ec1ca3518d1ab4a5230d0ba103e170145fceb`  
+**Implementation-status update commit:** `ed3ec1ca3518d1ab4a5230d0ba103e170145fceb`  
 **Latest inspected product-code checkpoint:** `ada9b3ee35224312054ccaa01805aac249ce423e`
 
 This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested FlowPilot AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
