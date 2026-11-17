@@ -815,3 +815,12 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - **Changed files:** `src/services/execution-worker.ts`, `src/__tests__/71-worker-uncertain-lease-recovery.test.ts`, `scripts/verify-production.mjs`.
 - **Commits:** `ce2bbc42b253beb92e82eb8759fc38281845b7be` (initial repair), `a695b2897086d5be5237649a9937e0c62ed4f2b2` (race-safe pagination/update), `c094c0b80a66b51fbfece9318cdb89cbe42b1542` (recovery integration), `731f0fc32c3262c7e398a5e9a41317cc716a8fda` (limit scan to waiting parents), `b90731b7242a63496ee5d18f9afb4d017a495603` (query result handling), `8408763972fa85279792bc55f76604e20e91a9e9` (regression test), `6e37ed38d09f872ddea74d22b0c5165f1d261ec7` (production verification guard).
 - **Verification:** changed source, test, and verifier fetched back from `main`; no Bun, TypeScript, PostgreSQL, or runtime test was executed in this session. No hosted Supabase was connected and no remote migration was applied.
+
+
+## 2026-11-17 — Resume checkpoint/source-snapshot consistency
+
+- [x] Fail closed when a successful/skipped checkpoint selected for resume has no corresponding node in the source execution's persisted workflow snapshot. This prevents stale/orphaned checkpoint output from being reused solely because a node ID happens to exist in the current workflow.
+- [x] Added regression cases for an orphaned checkpoint whose ID matches a current node and for an ID absent from both definitions.
+- Changed files: `src/services/execution-resume.ts`, `src/__tests__/137-resume-execution.test.ts`.
+- Commits: `d016b2f5ad03b8315353b3836860b0b19894a3da`, `937b50c675df1e5bde5afa50e14597d935086201`.
+- Verification: GitHub source read-back is pending; tests are authored but not run because this session has no Bun/repository runtime. No hosted Supabase, remote migration, or deployment was used. Phase 1 exit gate remains open.
