@@ -257,14 +257,23 @@ export const CreateCustomConnectorSchema = z.object({
   operations: z.array(CustomConnectorOperationSchema).min(1).max(50),
 })
 
+// Schedule policies (Phase 2 scheduling semantics). Defaults live in the
+// database columns (0109_schedule_policies.sql) and preserve the pre-existing
+// behavior: run_latest = missed occurrences still get their catch-up run,
+// allow = scheduled occurrences may overlap a still-running execution.
+export const ScheduleMissedRunPolicySchema = z.enum(['run_latest', 'skip_next'])
+export const ScheduleOverlapPolicySchema = z.enum(['allow', 'skip_if_running'])
+
 export const CreateScheduleSchema = z.object({
   workflowId: IdSchema,
   cron: z.string().min(5).max(120).refine((value) => value.trim().split(/\s+/).length === 5, 'Cron must contain exactly 5 fields'),
   timezone: z.string().min(1).max(80),
   enabled: z.boolean().default(true),
+  missedRunPolicy: ScheduleMissedRunPolicySchema.optional(),
+  overlapPolicy: ScheduleOverlapPolicySchema.optional(),
 })
 
-export const UpdateScheduleSchema = CreateScheduleSchema.pick({ cron: true, timezone: true, enabled: true })
+export const UpdateScheduleSchema = CreateScheduleSchema.pick({ cron: true, timezone: true, enabled: true, missedRunPolicy: true, overlapPolicy: true })
 
 export const ResolveApprovalSchema = z.object({
   status: z.enum(['approved','rejected']),

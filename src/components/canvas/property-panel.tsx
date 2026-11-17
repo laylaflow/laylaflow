@@ -44,6 +44,8 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
   const cron = String(data.cron || '')
   const timezone = String(data.timezone || 'UTC')
   const scheduleEnabled = data.enabled !== false
+  const missedRunPolicy = String(data.missedRunPolicy || 'run_latest')
+  const overlapPolicy = String(data.overlapPolicy || 'allow')
   const cronValid = cron === '' || validateCron(cron)
   const pathError = effectiveNodeType === 'webhook_trigger' ? validateWebhookNodePath(path) : null
   const update = useCallback(
@@ -123,6 +125,32 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
               <SelectContent>
                 <SelectItem value="enabled">Enabled</SelectItem>
                 <SelectItem value="disabled">Disabled</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Missed runs</Label>
+            <Select
+              value={missedRunPolicy}
+              onValueChange={value => update({ missedRunPolicy: value })}
+            >
+              <SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Run latest" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="run_latest">Run once for the missed occurrence</SelectItem>
+                <SelectItem value="skip_next">Skip and wait for the next occurrence</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Overlap</Label>
+            <Select
+              value={overlapPolicy}
+              onValueChange={value => update({ overlapPolicy: value })}
+            >
+              <SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Allow" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="allow">Allow runs to overlap</SelectItem>
+                <SelectItem value="skip_if_running">Skip while a run is still active</SelectItem>
               </SelectContent>
             </Select>
           </FieldWrapper>

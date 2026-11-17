@@ -6,7 +6,7 @@ import { nextCronOccurrence } from '@/services/cron'
 
 export const { GET, POST } = createHandlers({
   async GET(_req, ctx) {
-    const { data, error } = await supabaseAdmin.from(TABLES.workflow_schedules).select('id,workflow_id,cron,timezone,enabled,next_run_at,last_run_at,created_at,updated_at').eq('org_id', ctx.orgId).order('created_at', { ascending: false })
+    const { data, error } = await supabaseAdmin.from(TABLES.workflow_schedules).select('id,workflow_id,cron,timezone,enabled,missed_run_policy,overlap_policy,next_run_at,last_run_at,created_at,updated_at').eq('org_id', ctx.orgId).order('created_at', { ascending: false })
     if (error) return serverError('Failed to fetch schedules')
     return ok(data || [])
   },
@@ -24,7 +24,14 @@ export const { GET, POST } = createHandlers({
     let nextRunAt: string
     try { nextRunAt = nextCronOccurrence(parsed.data.cron, parsed.data.timezone).toISOString() } catch { return badRequest('Invalid cron expression or timezone') }
     const id = `sch-${crypto.randomUUID()}`
-    const { data, error } = await supabaseAdmin.from(TABLES.workflow_schedules).upsert({ id, org_id: ctx.orgId, workflow_id: parsed.data.workflowId, cron: parsed.data.cron, timezone: parsed.data.timezone, enabled: parsed.data.enabled, next_run_at: nextRunAt, created_by: ctx.userId }, { onConflict: 'workflow_id' }).select('id,workflow_id,cron,timezone,enabled,next_run_at,last_run_at,created_at,updated_at').single()
+    // Schedule policies are optional; omitted values fall back to the database
+    // column defaults (0109_schedule_policies.sql), which preserve the
+    // pre-existing run_latest/allow behavior.
+    const { data, error } = await supabaseAdmin.from(TABLES.workflow_schedules).upsert({
+      id, org_id: ctx.orgId, workflow_id: parsed.data.workflowId, cron: parsed.data.cron, timezone: parsed.data.timezone, enabled: parsed.data.enabled, next_run_at: nextRunAt, created_by: ctx.userId,
+      ...(parsed.data.missedRunPolicy ? { missed_run_policy: parsed.data.missedRunPolicy } : {}),
+      ...(parsed.data.overlapPolicy ? { overlap_policy: parsed.data.overlapPolicy } : {}),
+    }, { onConflict: 'workflow_id' }).select('id,workflow_id,cron,timezone,enabled,missed_run_policy,overlap_policy,next_run_at,last_run_at,created_at,updated_at').single()
     if (error || !data) return serverError('Failed to save schedule')
     return created(data)
   },

@@ -324,6 +324,15 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
 
 
 const SCHEDULE_SCAN_INTERVAL_MS = 30_000
+// Policy grace window (Phase 2 scheduling semantics): an occurrence claimed
+// within this window of its due time is considered on time. Beyond it, a
+// schedule with missed_run_policy='skip_next' advances without running.
+// The default 'run_latest' preserves the pre-existing behavior: the claimed
+// occurrence still gets its single catch-up run.
+const SCHEDULE_MISSED_RUN_GRACE_MS = 120_000
+// Active execution statuses used for overlap_policy='skip_if_running'. Mirrors
+// the engine's own active set (see execution-engine cancel/reconcile queries).
+const SCHEDULE_ACTIVE_EXECUTION_STATUSES = ['pending', 'running', 'interrupted', 'waiting'] as const
 let scheduleTimer: NodeJS.Timeout | null = null
 
 async function runDueSchedules(): Promise<void> {
@@ -359,6 +368,21 @@ async function runDueSchedules(): Promise<void> {
         if (skippedScheduleUpdateError) throw skippedScheduleUpdateError
         continue
       }
+      // Missed-run policy (Phase 2 scheduling semantics): when the claimed
+      // occurrence is older than the grace window, a schedule configured with
+      // missed_run_policy='skip_next' advances without running it. The default
+      // 'run_latest' keeps the catch-up run below.
+      const missedRunPolicy = String((schedule as Record<string, unknown>).missed_run_policy || 'run_latest')
+      const overlapPolicy = String((schedule as Record<string, unknown>).overlap_policy || 'allow')
+      if (missedRunPolicy === 'skip_next' && Date.now() - Date.parse(scheduledFor) > SCHEDULE_MISSED_RUN_GRACE_MS) {
+        logger.info({ scheduleId, scheduledFor, missedRunPolicy }, 'Scheduled occurrence skipped: missed-run policy skip_next and occurrence beyond grace window')
+        const { error: missedRunSkipError } = await supabaseAdmin.from(TABLES.workflow_schedules).update({
+          next_run_at: next.toISOString(), schedule_claimed_at: null, schedule_claimed_for: null,
+          schedule_claim_token: null, updated_at: new Date().toISOString(),
+        }).eq('id', scheduleId).eq('org_id', orgId).eq('schedule_claim_token', claimToken)
+        if (missedRunSkipError) throw missedRunSkipError
+        continue
+      }
       // Plan run limit: over the monthly cap, this occurrence is skipped (not retried) and the schedule moves on.
       let overLimit: string | null = null
       try {
@@ -375,6 +399,27 @@ async function runDueSchedules(): Promise<void> {
         }).eq('id', scheduleId).eq('org_id', orgId).eq('schedule_claim_token', claimToken)
         if (limitScheduleUpdateError) throw limitScheduleUpdateError
         continue
+      }
+      // Overlap policy (Phase 2 scheduling semantics): 'skip_if_running' discards
+      // this occurrence while an active scheduled execution of the same workflow
+      // exists (pending/running/interrupted/waiting — the engine's active set).
+      // The default 'allow' preserves the pre-existing overlapping behavior.
+      if (overlapPolicy === 'skip_if_running') {
+        const { data: activeRuns, error: activeRunsError } = await supabaseAdmin.from(TABLES.executions)
+          .select('id')
+          .eq('workflow_id', String(wf.id))
+          .eq('triggered_by', 'schedule')
+          .in('status', [...SCHEDULE_ACTIVE_EXECUTION_STATUSES])
+        if (activeRunsError) throw activeRunsError
+        if (activeRuns && activeRuns.length > 0) {
+          logger.info({ scheduleId, scheduledFor, overlapPolicy }, 'Scheduled occurrence skipped: overlap policy skip_if_running and an active scheduled execution exists')
+          const { error: overlapSkipError } = await supabaseAdmin.from(TABLES.workflow_schedules).update({
+            next_run_at: next.toISOString(), schedule_claimed_at: null, schedule_claimed_for: null,
+            schedule_claim_token: null, updated_at: new Date().toISOString(),
+          }).eq('id', scheduleId).eq('org_id', orgId).eq('schedule_claim_token', claimToken)
+          if (overlapSkipError) throw overlapSkipError
+          continue
+        }
       }
       const scheduleRunKey = `schedule:${scheduleId}:${new Date(scheduledFor).toISOString()}`
       const executionId = await startExecution({

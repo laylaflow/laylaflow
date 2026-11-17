@@ -43,6 +43,35 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 - [x] Follow-up validation hardening: whitespace-only provider billing-dimension keys are rejected by both the CSV parser and database RPC; parser and disposable SQL regression cases added. Commits: `d02e47c`, `f36d6f2`, `035868b`, `67735fa`. Tests are authored but not executed in this continuation.
 
+## Implementation record — 2026-11-17: schedule trigger node and schedule policies
+
+### Baseline repair (precondition)
+
+- [x] Repaired four regressions found on main while re-establishing the green baseline: the `d1fc83b` rename left four token-alias call sites in `src/services/ai-budget.ts` invoking a boolean (`suppliedCountersValid is not a function` on every provider usage extraction); the source-contract assertion in `44-ai-usage-attribution.test.ts` pinned the pre-`d37f426` `usageReported` expression; four CSV fixtures in `46-ai-invoice-reconciliation.test.ts` used escaped `\n` literals instead of real newlines so malformed-quoting branches never executed; `isWrite` in `src/services/node-executors/http.ts` was declared after its first use (TS2454/TS2448).
+- Commit: `d587fb5`. Verification: `bun test` 2,564 pass / 0 fail, `bun run typecheck` clean, `bun run lint` 0 errors.
+
+### Phase 2 — Schedule trigger node (canvas cron trigger)
+
+- [x] New `schedule_trigger` node type wired end to end on top of the existing scheduling infrastructure (`workflow_schedules` table, `claim_due_schedules` worker loop, `/api/v1/schedules` REST API) — no second scheduler or engine was created.
+- [x] Runtime: `scheduleTriggerExecutor` surfaces `triggerData { scheduleId, scheduledAt }` downstream, mirroring webhook/manual trigger behavior; registered in the executor registry.
+- [x] Persistence bridge: new `src/services/schedule-trigger-sync.ts` provisions/updates the `workflow_schedules` row from node data at validate time on the persisting path only (draft definitions never mutate state); select-then-write keeps schedule ids stable across re-validations; invalid cron/timezone produce warnings that surface alongside DAG warnings without affecting `is_valid`; a missing node is a strict no-op so REST-managed schedules are never disabled.
+- [x] Canvas: palette entry, NodeType union, definition schema enum, `TRIGGER_TYPES`, typed ports, next-node rules, nodeTypes record entry, cron preview (`Cron: ...` / `No cron set`), Clock icon, property-panel fields (cron with live 5-field validation, timezone, enabled toggle).
+- Changed files: `src/lib/types.ts`, `src/lib/validations.ts`, `src/lib/canvas-graph.ts`, `src/lib/node-config.ts`, `src/lib/typed-ports.ts`, `src/lib/next-node-rules.ts`, `src/services/node-executors/triggers.ts`, `src/services/node-executor-registry.ts`, `src/services/schedule-trigger-sync.ts`, `src/app/api/v1/workflows/[id]/validate/route.ts`, `src/components/canvas/property-panel.tsx`, `src/components/canvas/custom-nodes.tsx`, `src/__tests__/165-schedule-trigger-node.test.ts`.
+- Commits: `9ec7806`. Tests: 16 new (executor output, schema/graph/palette recognition, sync create/update/id-stability/invalid-inputs/disabled/REST-schedule-safety). `bun test` 2,580 pass / 0 fail; typecheck clean; lint 0 errors.
+
+### Phase 2 — Schedule policies (missed-run + overlap, DST verification)
+
+- [x] Explicit, configurable missed-run and overlap policies on `workflow_schedules` (migration `0109_schedule_policies.sql`): `missed_run_policy` (`run_latest` default — the pre-existing single catch-up run for a missed occurrence; `skip_next` — occurrences claimed more than the 120s grace window after their due time are discarded and the schedule advances) and `overlap_policy` (`allow` default — pre-existing overlapping behavior; `skip_if_running` — an occurrence is discarded while an active scheduled execution of the same workflow exists, using the engine's active status set pending/running/interrupted/waiting). Both skip paths advance `next_run_at` under the claim token and release the claim.
+- [x] Claim RPC (recreated in `0109`) now returns both policy columns so worker decisions happen under the same claim/claim-token fencing; the `0031` claim logic (`schedule_claimed_for` coalescing, `for update skip locked`, 5-minute claim recovery) is unchanged.
+- [x] Worker (`runDueSchedules`): missed-run skip ordered after the workflow validity guard and before the plan-limit check; overlap skip ordered after the plan-limit check and before `startExecution`; defaults preserve pre-existing behavior exactly.
+- [x] REST API: `CreateScheduleSchema`/`UpdateScheduleSchema` accept optional `missedRunPolicy`/`overlapPolicy` (zod enums; unknown values rejected); POST/PATCH map them to snake_case columns explicitly (no spread) and return the columns; omitted values never overwrite existing rows.
+- [x] Canvas schedule-trigger node supports node-level policies (`missedRunPolicy`/`overlapPolicy` selects in the property panel) synced through the same validation: valid values written, invalid values warn and fall back to the row's existing policy.
+- [x] DST verification of the existing timezone-aware cron parser (pinned as tests, no behavior change): a nonexistent local time on spring-forward day resolves to the next day's occurrence; an ambiguous fall-back local time resolves to its earliest instant; a recurring ambiguous local time fires on both wall-clock occurrences (documented semantics — any change is a deliberate decision).
+- Changed files: `supabase/migrations/0109_schedule_policies.sql`, `src/services/execution-worker.ts`, `src/lib/validations.ts`, `src/app/api/v1/schedules/route.ts`, `src/app/api/v1/schedules/[id]/route.ts`, `src/services/schedule-trigger-sync.ts`, `src/components/canvas/property-panel.tsx`, `src/__tests__/166-schedule-policies.test.ts`.
+- Verification: 20 new tests. `bun test` 2,600 pass / 0 fail; `bun run typecheck` clean; `bun run lint` 0 errors. Migration committed but not applied to any hosted database (none exists by owner instruction; disposable-database SQL regression tests for the 0109 columns remain open work alongside the existing disposable-DB schedule tests).
+- Remaining limitations: overlap detection inspects executions at claim time only (a run started between the check and `startExecution` is still gated by the unique `schedule_run_key` per occurrence, not by the overlap policy); `skip_if_running` discards the occurrence rather than queueing it; fall-back double-fire semantics are pinned, not changed.
+
+
 ## Current remaining-work snapshot — repository reconciled 2026-11-17
 
 | Phase | Current status | Evidence-based interpretation |

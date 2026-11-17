@@ -28,7 +28,15 @@ export interface ExtractedScheduleTriggerNode {
   cron: string
   timezone: string
   enabled: boolean
+  /** Optional Phase 2 policy fields supplied by the node, validated by the sync. */
+  missedRunPolicy?: string
+  overlapPolicy?: string
 }
+
+// Allowed policy values (mirrors migrations/0109_schedule_policies.sql and
+// the zod schemas in src/lib/validations.ts).
+const MISSED_RUN_POLICIES = new Set(['run_latest', 'skip_next'])
+const OVERLAP_POLICIES = new Set(['allow', 'skip_if_running'])
 
 /**
  * Find the first `schedule_trigger` node in a workflow definition and
@@ -50,6 +58,8 @@ export function extractScheduleTriggerNode(definition: unknown): ExtractedSchedu
       cron: typeof data.cron === 'string' ? data.cron.trim() : '',
       timezone: typeof data.timezone === 'string' && data.timezone.trim() ? data.timezone.trim() : 'UTC',
       enabled: data.enabled !== false,
+      ...(typeof data.missedRunPolicy === 'string' && data.missedRunPolicy ? { missedRunPolicy: data.missedRunPolicy.trim() } : {}),
+      ...(typeof data.overlapPolicy === 'string' && data.overlapPolicy ? { overlapPolicy: data.overlapPolicy.trim() } : {}),
     }
   }
   return null
@@ -91,12 +101,26 @@ export async function syncScheduleTriggerForWorkflow(params: {
     }
   }
 
+  // Optional node-level policies: valid values are synced to their snake_case
+  // columns, invalid values produce a warning and fall back to the row's
+  // existing/DB-default policy. Omitted values never overwrite existing rows.
+  const policyFields: Record<string, string> = {}
+  if (node.missedRunPolicy !== undefined) {
+    if (MISSED_RUN_POLICIES.has(node.missedRunPolicy)) policyFields.missed_run_policy = node.missedRunPolicy
+    else warnings.push(`Schedule trigger missedRunPolicy "${node.missedRunPolicy}" is invalid; keeping the schedule's existing missed-run policy.`)
+  }
+  if (node.overlapPolicy !== undefined) {
+    if (OVERLAP_POLICIES.has(node.overlapPolicy)) policyFields.overlap_policy = node.overlapPolicy
+    else warnings.push(`Schedule trigger overlapPolicy "${node.overlapPolicy}" is invalid; keeping the schedule's existing overlap policy.`)
+  }
+
   const payload = {
     cron: node.cron,
     timezone: node.timezone,
     enabled: node.enabled,
     next_run_at: nextRunAt,
     updated_at: new Date().toISOString(),
+    ...policyFields,
   }
 
   const { data: existing } = await supabaseAdmin
@@ -131,6 +155,7 @@ export async function syncScheduleTriggerForWorkflow(params: {
       enabled: node.enabled,
       next_run_at: nextRunAt,
       created_by: params.userId || null,
+      ...policyFields,
     })
   if (error) {
     logger.error({ error, workflowId: params.workflowId }, 'Failed to create schedule from schedule trigger node')

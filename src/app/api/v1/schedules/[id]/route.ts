@@ -23,7 +23,18 @@ export const { PATCH, DELETE } = createHandlers({
       if (workflow.is_active !== true || workflow.is_valid !== true) return badRequest('Schedules can only be enabled for active, valid workflows.')
       try { nextRunAt = nextCronOccurrence(parsed.data.cron, parsed.data.timezone).toISOString() } catch { return badRequest('Invalid cron expression or timezone') }
     }
-    const { data, error } = await supabaseAdmin.from(TABLES.workflow_schedules).update({ ...parsed.data, next_run_at: nextRunAt }).eq('id', params.id).eq('org_id', ctx.orgId).select('id,workflow_id,cron,timezone,enabled,next_run_at,last_run_at,created_at,updated_at').maybeSingle()
+    // Explicit field mapping (not a spread): policy fields arrive in camelCase
+    // and must map to their snake_case columns; omitted policies are left
+    // unchanged on the existing row.
+    const scheduleUpdate: Record<string, unknown> = {
+      cron: parsed.data.cron,
+      timezone: parsed.data.timezone,
+      enabled: parsed.data.enabled,
+      ...(parsed.data.missedRunPolicy ? { missed_run_policy: parsed.data.missedRunPolicy } : {}),
+      ...(parsed.data.overlapPolicy ? { overlap_policy: parsed.data.overlapPolicy } : {}),
+      next_run_at: nextRunAt,
+    }
+    const { data, error } = await supabaseAdmin.from(TABLES.workflow_schedules).update(scheduleUpdate).eq('id', params.id).eq('org_id', ctx.orgId).select('id,workflow_id,cron,timezone,enabled,missed_run_policy,overlap_policy,next_run_at,last_run_at,created_at,updated_at').maybeSingle()
     if (error) return serverError('Failed to update schedule')
     if (!data) return notFound('Schedule not found')
     return ok(data)
