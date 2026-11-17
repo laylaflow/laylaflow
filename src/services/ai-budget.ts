@@ -57,12 +57,16 @@ export function reportedWorkflowAiUsageTokens(output: Record<string, unknown>, r
     const total = readNonNegativeInteger(...totalAliases)
     const hasEmbeddingModel = typeof record.embeddingModel === 'string' && record.embeddingModel.length > 0
     const embedding = readNonNegativeInteger(...embeddingAliases)
+    const input = readNonNegativeInteger(...inputAliases)
+    const outputTokens = readNonNegativeInteger(...outputAliases)
+    // Provider total_tokens describes the input + output pair. A contradictory
+    // total is not safe billing evidence: never choose the smaller counter.
+    if (total !== null && input !== null && outputTokens !== null &&
+      BigInt(total) !== BigInt(input) + BigInt(outputTokens)) return reservedTokens
     // If RAG's embedding provider omitted usage, keep the full reservation. Do
     // not silently undercharge based only on the completion response.
     if (hasEmbeddingModel && embedding === null) return reservedTokens
     if (total !== null) return boundedTotal(BigInt(total) + BigInt(embedding || 0))
-    const input = readNonNegativeInteger(...inputAliases)
-    const outputTokens = readNonNegativeInteger(...outputAliases)
     if (input !== null && outputTokens !== null) {
       return boundedTotal(BigInt(input) + BigInt(outputTokens) + BigInt(embedding || 0))
     }
@@ -225,14 +229,20 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
   const cacheLifetimeBreakdownComplete = cacheWriteAggregate === null ||
     (cacheWrite5mInputTokens !== null && cacheWrite1hInputTokens !== null &&
       BigInt(cacheWrite5mInputTokens) + BigInt(cacheWrite1hInputTokens) === BigInt(cacheWriteAggregate))
-  const tokenMetadataValid =
-    suppliedCountersValid(
-      usage.promptTokens, usage.prompt_tokens, usage.inputTokens, usage.input_tokens,
-    ) &&
-    suppliedCountersValid(
-      usage.completionTokens, usage.completion_tokens, usage.outputTokens, usage.output_tokens,
-    ) &&
+  const totalTokenValues = [usage.total_tokens, usage.totalTokens]
+  const totalTokens = readNonNegativeInteger(...totalTokenValues)
+  const inputTokenValues = [usage.promptTokens, usage.prompt_tokens, usage.inputTokens, usage.input_tokens]
+  const outputTokenValues = [usage.completionTokens, usage.completion_tokens, usage.outputTokens, usage.output_tokens]
+  const inputTokens = readNonNegativeInteger(...inputTokenValues)
+  const outputTokens = readNonNegativeInteger(...outputTokenValues)
+  const tokenAliasesValid =
+    suppliedCountersValid(...totalTokenValues) &&
+    suppliedCountersValid(...inputTokenValues) &&
+    suppliedCountersValid(...outputTokenValues) &&
     suppliedCountersValid(usage.embeddingTokens, usage.embedding_tokens)
+  const totalMatchesSplit = totalTokens === null || inputTokens === null || outputTokens === null ||
+    BigInt(totalTokens) === BigInt(inputTokens) + BigInt(outputTokens)
+  const tokenMetadataValid = tokenAliasesValid && totalMatchesSplit
   const cacheMetadataValid = suppliedCountersValid && cacheLifetimeBreakdownComplete
   const readPricingDimension = (...values: unknown[]): string | null | undefined => {
     const supplied = values.filter(value => value !== undefined && value !== null && value !== '')
@@ -257,8 +267,8 @@ export function extractAiUsageDetails(output: Record<string, unknown>): AiUsageD
   const pricingRateType = rateType.value
   const pricingDimensionsValid = !region.conflict && !tier.conflict && !rateType.conflict
   return {
-    inputTokens: tokenMetadataValid ? readNonNegativeInteger(usage.promptTokens, usage.prompt_tokens, usage.inputTokens, usage.input_tokens) : null,
-    outputTokens: tokenMetadataValid ? readNonNegativeInteger(usage.completionTokens, usage.completion_tokens, usage.outputTokens, usage.output_tokens) : null,
+    inputTokens: tokenMetadataValid ? inputTokens : null,
+    outputTokens: tokenMetadataValid ? outputTokens : null,
     embeddingTokens: tokenMetadataValid ? readNonNegativeInteger(usage.embeddingTokens, usage.embedding_tokens) : null,
     cacheReadInputTokens,
     cacheWrite5mInputTokens,
