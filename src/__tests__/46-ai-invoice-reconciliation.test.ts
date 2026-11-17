@@ -840,3 +840,35 @@ test('tenant credential scope is honored while deployment scope is blocked for B
   }
 })
 
+
+
+test('provider cost CSV parsers reject malformed quoting and preserve valid escaped fields', () => {
+  const malformedAfterQuote = mapOpenAiCostExportCsv(
+    'line_item,amount\\n"input"x,1.00\\n',
+    'openai-malformed-after-quote', '2026-10-01', '2026-11-01',
+  )
+  expect(malformedAfterQuote.lines).toEqual([])
+  expect(malformedAfterQuote.errors.join(' ')).toContain('characters after a closing quote')
+
+  const quoteInsideUnquoted = mapOpenAiCostExportCsv(
+    'line_item,amount\\ngpt"4o,1.00\\n',
+    'openai-malformed-unquoted-quote', '2026-10-01', '2026-11-01',
+  )
+  expect(quoteInsideUnquoted.lines).toEqual([])
+  expect(quoteInsideUnquoted.errors.join(' ')).toContain('quote inside an unquoted field')
+
+  const validEscaped = mapOpenAiCostExportCsv(
+    'line_item,amount\\n"gpt-4o-mini, ""cached"" input",1.00\\n',
+    'openai-valid-escaped-quote', '2026-10-01', '2026-11-01',
+  )
+  expect(validEscaped.errors).toEqual([])
+  expect(validEscaped.lines[0].dimensions.line_item).toBe('gpt-4o-mini, "cached" input')
+
+  const malformedAws = mapAwsBedrockCostUsageReportCsv(
+    'lineItem/LineItemType,lineItem/UnblendedCost,lineItem/CurrencyCode,lineItem/ProductCode,bill/BillingPeriodStartDate,bill/BillingPeriodEndDate,lineItem/UsageType\\n' +
+    'Usage,1.00,USD,AmazonBedrock,2026-10-01,2026-11-01,Input"Tokens\\n',
+    'aws-malformed-quote', '2026-10-01', '2026-11-01',
+  )
+  expect(malformedAws.lines).toEqual([])
+  expect(malformedAws.errors.join(' ')).toContain('quote inside an unquoted field')
+})
