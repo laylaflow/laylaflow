@@ -60,7 +60,6 @@ import { CircuitBreakerOverlay } from './circuit-breaker-overlay'
 import { RecentChangesButton } from './recent-changes-button'
 import { NodeCommentsOverlay } from './node-comments-overlay'
 import { ImportLauncher } from './import-launcher'
-import { DataPinningOverlay } from './data-pinning-overlay'
 import { SimpleWorkflowWizard } from './simple-workflow-wizard'
 import { FailureSettingsDialog } from './failure-settings-dialog'
 import { NODE_CATEGORIES, getNodeTypeConfig } from '@/lib/node-config'
@@ -1142,7 +1141,6 @@ function CanvasArea() {
       <RecentChangesButton />
       <NodeCommentsOverlay />
       <ImportLauncher />
-      <DataPinningOverlay />
       <SimpleWorkflowWizard open={wizardOpen} onClose={() => setWizardOpen(false)} />
       <InlineNodeEditor />
       <ReactFlow

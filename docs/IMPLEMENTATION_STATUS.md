@@ -1188,3 +1188,7 @@ Note: the monthly AI usage migration was first numbered 0098, then renumbered to
 ## Audit fix: marketplace install count (2026-11-17)
 
 `installConnector` called a database function `increment_install_count` that did not exist, and its fallback never ran because supabase-js returns `{ error }` instead of throwing. Migration 0106 adds the function (one atomic update, service role only) and the caller now checks the returned error and only logs it, since the install itself has already worked. Test 160. Not applied to any database yet.
+
+## Audit fix: one data pinning system (2026-11-17)
+
+There were two. The working one is in the node test panel (`data.pinned`, src/lib/node-test.ts). The newer one (`__pinnedOutput`, src/lib/data-pinning.ts) was never read by the engine and its button had already been removed, leaving only a badge overlay nothing could switch on. The newer code, its overlay and its test (143) are removed. The "Data Pinning" entry in the docs assistant promised that test runs skip live calls and that a "Pin data" button exists on every node, which was not true; it now describes what the test panel does.

@@ -104,11 +104,9 @@ Use this to understand your workflow's resilience before running it. No competit
     id: 'data-pinning',
     title: 'Data Pinning',
     category: 'canvas',
-    content: `After running a workflow, click "Pin data" on any node to freeze its output. Subsequent test runs use the pinned data instead of making live API calls — saving rate limits, tokens, and time. A 📌 badge appears on pinned nodes.
+    content: `Pinning keeps a step's output so you can build and test later steps without running the earlier step again. Select a step, open its test panel, run "Test step" and click "Pin this output", or click "Pin output from the viewed run" to keep what that step produced in a real run. A pinned step shows a pinned badge.
 
-Click "Unpin" to resume live calls. Pinned data is stored in the node's data field and travels with the workflow when exported.
-
-FlowPilot is the first platform to have BOTH type checking AND data pinning.`,
+Other steps you test then use the pinned output as their input. Pinning only affects testing: a real workflow run always runs every step for real. Click "Unpin" to remove it. The pinned output is stored on the step and travels with the workflow when it is exported.`,
   },
   {
     id: 'workflow-doctor',
