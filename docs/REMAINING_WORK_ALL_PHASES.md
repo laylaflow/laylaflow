@@ -754,3 +754,11 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Changed files: `scripts/test-disposable-db.mjs`, `docs/PHASE_1_COMPLETION_REPORT.md`.
 - Commits: `98c85a5cca9a476baabb1ab517720ce3e599c6f9` (runner), `5832ca2bd13580e11f78d016a71ac6ab6fbc78ab` (completion report).
 - Verification: GitHub contents were fetched before the edits and writes were committed to `main`. Runtime execution was not possible in this session because the repository checkout and Bun/Docker/Supabase/PostgreSQL runtime are not mounted here. The database suite remains unverified; no hosted Supabase or remote migration was used.
+
+
+### 2026-11-17 — Phase 1 disposable database preflight
+
+- [x] Moved SQL test inventory validation ahead of local Supabase startup and database reset.
+- [x] Added fail-fast checks for duplicate and missing SQL test files; retained the dedicated `flowpilot-ai-local` project guard.
+- Commit: `ac4cf7c7c7a9d7c070d51c02177274f51e90ce2a`.
+- Verification boundary: 26 unique SQL paths confirmed by reading the committed source; runtime execution remains pending because local Bun/Docker/Supabase/PostgreSQL is unavailable in this session. This is runner hardening, not a passing database suite.
