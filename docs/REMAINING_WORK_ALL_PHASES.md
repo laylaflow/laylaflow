@@ -824,3 +824,12 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Changed files: `src/services/execution-resume.ts`, `src/__tests__/137-resume-execution.test.ts`.
 - Commits: `d016b2f5ad03b8315353b3836860b0b19894a3da`, `937b50c675df1e5bde5afa50e14597d935086201`.
 - Verification: GitHub source read-back is pending; tests are authored but not run because this session has no Bun/repository runtime. No hosted Supabase, remote migration, or deployment was used. Phase 1 exit gate remains open.
+
+
+### 2026-11-17 — Generic HTTP write failure classification
+
+- [x] Corrected `http_request`: POST/PUT/PATCH/DELETE responses with HTTP 5xx are now classified as `PROVIDER_OUTCOME_UNKNOWN` and non-retryable rather than successful node outputs. A server error does not prove that the remote side effect was not committed.
+- [x] Added regression contract coverage and a production-verifier guard.
+- Changed files: `src/services/node-executors/http.ts`, `src/__tests__/55-checkpoint-and-action-identity.test.ts`, `scripts/verify-production.mjs`.
+- Commits: `d812d0da45dd2f25ddea40ba644846f9f88b4e16`, `54696bac74f43293ab6582af7f7a4b860ab70b8e`, `ac6166a255b3913d0682cbf8f5d9c0e1f31ce094`.
+- Verification: implementation/test/verifier source committed; no Bun, typecheck, or runtime tests executed. Phase 1 remains open. No hosted Supabase or remote migration used.
