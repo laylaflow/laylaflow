@@ -108,6 +108,20 @@ export const httpRequestExecutor: NodeExecutor = {
       if (err instanceof UnsafeUrlError) {
         return { output: {}, error: { message: `Blocked request: ${err.message}`, code: 'UNSAFE_URL', retryable: false }, durationMs: Date.now() - start }
       }
+      // Once safeFetch has been invoked, a transport failure cannot prove
+      // that a write never reached the remote server. Preserve that uncertainty
+      // instead of letting the node runner turn it into a retryable error.
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(normalizedMethod)) {
+        return {
+          output: {},
+          error: {
+            message: 'HTTP write request failed before a definitive response was received; the external outcome may be unknown. Reconcile the target system before retrying.',
+            code: 'PROVIDER_OUTCOME_UNKNOWN',
+            retryable: false,
+          },
+          durationMs: Date.now() - start,
+        }
+      }
       throw err
     }
     if (response.status >= 300 && response.status < 400) {
@@ -162,11 +176,39 @@ export const httpRequestExecutor: NodeExecutor = {
           text += decoder.decode(value, { stream: true })
         }
         text += decoder.decode()
+      } catch (err) {
+        if (isWrite) {
+          return {
+            output: { status: response.status },
+            error: {
+              message: 'HTTP write response could not be read completely; the external outcome may be unknown. Reconcile the target system before retrying.',
+              code: 'PROVIDER_OUTCOME_UNKNOWN',
+              retryable: false,
+            },
+            durationMs: Date.now() - start,
+          }
+        }
+        throw err
       } finally {
         reader.releaseLock()
       }
     } else {
-      text = await response.text()
+      try {
+        text = await response.text()
+      } catch (err) {
+        if (isWrite) {
+          return {
+            output: { status: response.status },
+            error: {
+              message: 'HTTP write response could not be read completely; the external outcome may be unknown. Reconcile the target system before retrying.',
+              code: 'PROVIDER_OUTCOME_UNKNOWN',
+              retryable: false,
+            },
+            durationMs: Date.now() - start,
+          }
+        }
+        throw err
+      }
       if (Buffer.byteLength(text, 'utf8') > maxResponseBytes) return { output: {}, error: { message: 'HTTP response exceeds the 2 MiB limit', code: 'RESPONSE_TOO_LARGE', retryable: false }, durationMs: Date.now() - start }
     }
 
