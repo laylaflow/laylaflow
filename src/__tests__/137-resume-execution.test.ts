@@ -46,6 +46,13 @@ describe('findChangedCarriedSteps', () => {
     const retyped = def([n('a', 'set_variable', { variableName: 'v' }), n('b', 'gmail_send', { channel: '#x' })], [['a', 'b']])
     expect(findChangedCarriedSteps(before, retyped, ['b'])).toEqual(['Notify'])
   })
+  it('rejects a carried checkpoint that has no node in the source snapshot', () => {
+    const current = def([n('legacy-node', 'gmail_send', { to: 'new@example.com' })], [])
+    // The checkpoint exists in node_executions, but the source workflow snapshot
+    // cannot explain it. Never reuse its output based on a coincidental ID match.
+    expect(findChangedCarriedSteps(def([], []), current, ['legacy-node'])).toEqual(['gmail_send'])
+    expect(findChangedCarriedSteps(def([], []), def([], []), ['orphaned-node'])).toEqual(['orphaned-node'])
+  })
   it('key order in settings does not count as a change', () => {
     const a = def([n('x', 'http_request', { url: 'u', method: 'GET', headers: { a: 1, b: 2 } })], [])
     const b = def([n('x', 'http_request', { headers: { b: 2, a: 1 }, method: 'GET', url: 'u' })], [])
