@@ -42,6 +42,69 @@ function isJobData(value: unknown): value is ExecutionJobData {
     && job.triggerData !== null
 }
 
+/**
+ * Migration 0101 cannot decrypt old trigger_data rows in SQL. Before reconciling
+ * a reclaimed parent lease, repair missing child-link columns from the encrypted
+ * trigger envelope using the application key. A row is repaired only when both
+ * relationship values are present and any existing half-link agrees. Rows that
+ * cannot be decrypted are left untouched; SQL recovery then fails closed.
+ */
+async function repairEncryptedSubworkflowParentLinks(projectId: string): Promise<number> {
+  const pageSize = 500
+  let offset = 0
+  let repaired = 0
+
+  while (true) {
+    const { data, error } = await supabaseAdmin
+      .from(TABLES.executions)
+      .select('id,trigger_data,parent_execution_id,parent_node_id')
+      .eq('project_id', projectId)
+      .or('parent_execution_id.is.null,parent_node_id.is.null')
+      .order('created_at', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+
+    if (error) throw new Error(`Could not inspect legacy sub-workflow links: ${error.message}`)
+    const rows = data || []
+
+    for (const row of rows) {
+      let triggerData: unknown
+      try {
+        triggerData = decodeSensitiveField('executions', 'trigger_data', row.trigger_data)
+      } catch (error) {
+        logger.warn({ childExecutionId: row.id, error: error instanceof Error ? error.message : 'Decryption failed' }, 'Could not repair encrypted legacy sub-workflow link; recovery will fail closed')
+        continue
+      }
+      if (!triggerData || typeof triggerData !== 'object' || Array.isArray(triggerData)) continue
+      const envelope = triggerData as Record<string, unknown>
+      const parentId = typeof envelope.parentExecutionId === 'string' ? envelope.parentExecutionId : ''
+      const parentNodeId = typeof envelope.parentNodeId === 'string' ? envelope.parentNodeId : ''
+      if (!parentId || !parentNodeId || parentId.length > 200 || parentNodeId.length > 200) continue
+
+      if (row.parent_execution_id && row.parent_execution_id !== parentId) continue
+      if (row.parent_node_id && row.parent_node_id !== parentNodeId) continue
+      if (row.parent_execution_id === parentId && row.parent_node_id === parentNodeId) continue
+
+      const { data: updated, error: updateError } = await supabaseAdmin
+        .from(TABLES.executions)
+        .update({ parent_execution_id: parentId, parent_node_id: parentNodeId })
+        .eq('id', row.id)
+        .eq('project_id', projectId)
+        .or(`parent_execution_id.is.null,parent_execution_id.eq.${parentId}`)
+        .or(`parent_node_id.is.null,parent_node_id.eq.${parentNodeId}`)
+        .select('id')
+        .maybeSingle()
+
+      if (updateError) throw new Error(`Could not repair legacy sub-workflow link: ${updateError.message}`)
+      if (updated?.id) repaired += 1
+    }
+
+    if (rows.length < pageSize) break
+    offset += pageSize
+  }
+
+  return repaired
+}
+
 async function markExecutionFailed(executionId: string, message: string, workerId?: string): Promise<void> {
   const safeMessage = message.slice(0, 2000)
   let query = supabaseAdmin
