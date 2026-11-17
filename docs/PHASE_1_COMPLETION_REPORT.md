@@ -162,3 +162,13 @@ The Gemini custom-connector adapter now accounts for thinking tokens and cached-
 - **Changed file:** `scripts/test-disposable-db.mjs`.
 - **Commit:** `ac4cf7c7c7a9d7c070d51c02177274f51e90ce2a`.
 - **Verification:** fetched the committed file and confirmed the duplicate/missing-file guards occur before `supabase start`; the inventory contains 26 unique SQL test paths. No local Bun/Docker/Supabase/PostgreSQL runtime is available in this session, so execution and SQL results remain unverified. No hosted Supabase or remote migration was used.
+
+
+### 2026-11-17 — Strict provider invoice CSV quoting
+
+- **Defect fixed:** the shared provider-export CSV parser accepted quote characters inside unquoted fields and arbitrary trailing characters after a quoted field. This could silently normalize malformed financial export rows into different values.
+- **Implementation:** the parser now rejects quotes in unquoted fields and any non-delimiter characters after a closing quote. Proper quoted commas, escaped double quotes, CRLF, and multiline quoted values remain supported.
+- **Regression coverage added:** malformed quote inside an unquoted OpenAI field; trailing characters after a closing quote; valid quoted comma plus escaped quotes; malformed AWS Bedrock CUR field through the same parser.
+- **Changed files:** `src/lib/ai-provider-export-mappers.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`.
+- **Commits:** parser `2ef0c62cf250f0d519847181f521614422c1340f`; regression tests `ad8cd9cf1de752d4ac14ec5f60efe5b78b043751`.
+- **Verification:** fetched both committed files from `main` and confirmed the parser guards and regression cases are present. Bun test execution was not available in this session; tests are added but not reported as passing. No provider invoice data was imported and no hosted Supabase was accessed.
