@@ -16,11 +16,21 @@ This document is the working implementation reference for the five requested Flo
 
 | Phase | Status | Gate |
 |---|---|---|
-| Phase 1 — Production foundation and core automation engine | **In progress; local runtime gate added, verification pending** | Must pass local/disposable authenticated two-user browser E2E, production-like smoke, nested execution recovery, instrumented AI budget-path verification, real invoice reconciliation, and local monitoring/alert tests. Hosted deployment checks are post-phase. |
-| Phase 2 — Advanced automation expansion | **Not started** | Blocked until Phase 1 exit gate passes. |
-| Phase 3 — Advanced AI expansion | **In progress (owner-directed; earlier gates still open)** | Started out of order at the owner's request on 2026-11-07. Phase 1 and 2 exit gates have not been satisfied. |
-| Phase 4 — Enterprise expansion | **Not started** | Blocked until Phase 3 exit gate passes. |
-| Phase 5 — Ecosystem expansion | **Not started** | Blocked until Phase 4 exit gate passes. |
+| Phase 1 — Production foundation and core automation engine | **In progress; exit gate open** | Current local/disposable authenticated runtime/browser, SQL, nested recovery, instrumented AI budget, provider invoice reconciliation, and monitoring evidence must pass on one release candidate. Hosted checks remain post-phase. |
+| Phase 2 — Advanced automation expansion | **Partially implemented; formal exit gate open** | Later main commits add error workflows, replay-from-step, data stores and related capabilities. Remaining scheduling, queue reliability, reusable-component, integration lifecycle, security and runtime gates remain. |
+| Phase 3 — Advanced AI expansion | **In progress; owner-directed out of sequence** | Phase 3 was started on 2026-11-07 at the owner's direction while Phases 1–2 remained open. Its readiness review identifies specific implementation and real-runtime evidence gaps; 2026-11-17 adds governed connected-app Tool sub-nodes and docs-assistant budget enforcement. |
+| Phase 4 — Enterprise expansion | **Implementation documented complete; acceptance reconciliation pending** | `PHASE_4_ENTERPRISE.md` claims seven work packages plus billing, SSO, encryption, audit and observability. Reconcile its claims with current code, migrations, tests and runtime evidence; do not call production-ready from documentation alone. |
+| Phase 5 — Ecosystem expansion | **Implementation documented complete; acceptance reconciliation pending** | `PHASE_5_ECOSYSTEM.md` claims marketplace, SDK, publisher security and supply-chain work complete. Reconcile current implementation, migration and runtime evidence before acceptance. |
+
+
+## Repository checkpoint — 2026-11-17
+
+- Latest inspected `main` commit: `ada9b3ee35224312054ccaa01805aac249ce423e` (2026-11-17 12:30 UTC), adding governed connected-app Tool sub-nodes to AI workflow steps.
+- Recent expansion also includes sandboxed QuickJS execution, Git Sync, error workflows/replay-from-step/data stores, Flutterwave and M-Pesa billing, audit-chain concurrency/verification, AI Chat review flow, docs-assistant budget enforcement, and Workflow Doctor rate-limit diagnostics.
+- The previous phase table and November 7 remaining-work snapshot are superseded by the updated master register `docs/REMAINING_WORK_ALL_PHASES.md`. Historical implementation records below remain intact.
+- Phase 2 must not be described as untouched: implementation slices exist, but its formal scope and exit evidence remain open. Phase 3 was deliberately started out of order at the owner's direction. Phase 4 and Phase 5 phase documents claim implementation completion, while this status register previously said not started; their current state is now explicitly **implementation documented complete; acceptance reconciliation pending**.
+- Latest commit status query returned no status checks. The last clearly documented full quality and disposable-database pass remains CI run #120 on 2026-11-05; production smoke and authenticated hosted E2E were skipped. Focused tests added in later commits are not evidence of a fresh full-suite pass on current main.
+- FlowPilot has no hosted Supabase project by owner instruction. Continue using local/disposable infrastructure only through all five development phases; no remote project, migration or deployment.
 
 ### Latest Phase 1 work — 2026-11-07
 
