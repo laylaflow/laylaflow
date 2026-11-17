@@ -835,3 +835,12 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Verification: implementation/test/verifier source committed; no Bun, typecheck, or runtime tests executed. Phase 1 remains open. No hosted Supabase or remote migration used.
 
 - Follow-up hardening: the 5xx write classification was moved to immediately after redirect handling, before response-body consumption. A truncated/failed 5xx response body therefore cannot prevent the ambiguous outcome from being recorded. Commit: `9c3a2d087dc84762a061a057f513429245d35d33`.
+
+
+## 2026-11-17 — Preserve unknown outcomes for HTTP write transport failures
+
+- **Follow-up defect found:** after an HTTP write was dispatched, a socket/timeout/connection exception was rethrown and the node runner classified it as a generic retryable error. A failure while reading a successful or error response body could do the same. Neither case proves the remote side effect was not committed, so the failed workflow could be offered an unsafe full-workflow retry.
+- **Implementation:** `src/services/node-executors/http.ts` now maps non-URL-safety transport failures for POST/PUT/PATCH/DELETE to `PROVIDER_OUTCOME_UNKNOWN` with `retryable: false`. It also applies the same fail-closed classification if a write response body cannot be consumed completely, retaining the received HTTP status where available. GET/HEAD/OPTIONS transport failures retain their existing retry behavior; unsafe URL rejections remain definitive and non-retryable.
+- **Regression coverage:** `src/__tests__/55-checkpoint-and-action-identity.test.ts` asserts both transport and response-body ambiguity paths. `scripts/verify-production.mjs` now guards both classifications.
+- **Commits:** `e7cf459d1bf530a8ad6196c1448fe4afb689357c` (executor), `98d85c30446b640d471b3b21191e08e0db0b3b88` (test), `4dee0cf95e2b3407d7d64ef654c1caf61688ca87` (verifier).
+- **Verification:** changes committed to `main`; source read-back and test/verifier presence checks are pending. Bun tests and runtime HTTP fault-injection were not executable in this session. No hosted Supabase, remote migration, or deployment was used.
