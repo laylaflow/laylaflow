@@ -195,3 +195,13 @@ The Gemini custom-connector adapter now accounts for thinking tokens and cached-
 - **Changed files:** `src/services/ai-budget.ts`, `src/__tests__/46-ai-invoice-reconciliation.test.ts`, `src/__tests__/98-workflow-ai-budget-reconciliation.test.ts`.
 - **Commits:** `d37f426f4703712b67aa842650dc0333e87401f6` (service), `dc2c879fbf1c6cce00d9deeeae68b5fc9af2ed91` (attribution tests), `0fd15e56b87583bbc4e68c7f8c5c88c5ba532eaa` (recovery test).
 - **Verification:** all three source/test files were fetched back from `main` and the new implementation/test anchors confirmed. Tests were authored but not executed in this session. No invoice was imported and no hosted Supabase or remote migration was used.
+
+
+## 2026-11-17 — Repair sub-workflow recovery after trigger-data encryption
+
+- **Defect fixed:** migration 0057's stale-parent recovery function identified a persisted child by applying JSONB containment to `executions.trigger_data`. Migration 0101 explicitly moves child-parent lookup to the plaintext/indexed `parent_execution_id` and `parent_node_id` columns because trigger_data may be encrypted. With encrypted trigger_data, a parent worker crash while waiting for its child was misclassified as an unknown provider side effect and failed instead of safely reattaching to the existing child.
+- **Implementation:** new migration `0108_encrypted_subworkflow_parent_recovery.sql` replaces the function lookup with exact project + parent execution + parent node matching on the dedicated relationship columns. Provider/action nodes remain fail-closed with unknown outcomes. Existing function privileges are retained explicitly.
+- **Regression coverage:** updated `supabase/tests/0046_stale_execution_recovery.sql` to represent an encrypted/opaque trigger_data value while storing the relationship in the dedicated columns. The parent recovery assertion now exercises the post-0101 storage contract rather than plaintext-only fixture data.
+- **Changed files:** `supabase/migrations/0108_encrypted_subworkflow_parent_recovery.sql`, `supabase/tests/0046_stale_execution_recovery.sql`.
+- **Commits:** `fc691e317acda417ddfff48d4d60b09a50cd8ecb` (migration), `a2739bf2c9bb59ca32dc979bdefe632e00c117e1` (SQL regression).
+- **Verification:** both files fetched back from `main`; the new function uses the dedicated relationship columns and the SQL test fixture uses opaque trigger_data. The SQL test was not executed here; local disposable PostgreSQL/Supabase runtime is unavailable. No hosted Supabase or remote migration was used.
