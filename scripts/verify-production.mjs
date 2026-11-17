@@ -1016,6 +1016,8 @@ if (!httpExecutorSourceV39.includes('stableActionKey(executionId, node.id, `http
 if (!httpExecutorSourceV39.includes("if (isWrite && response.status >= 500)")) throw new Error('HTTP write server errors must fail closed as ambiguous provider outcomes')
 if (!httpExecutorSourceV39.includes('HTTP write request failed before a definitive response was received')) throw new Error('HTTP write transport failures must remain ambiguous and non-retryable')
 if (!httpExecutorSourceV39.includes('HTTP write response could not be read completely')) throw new Error('HTTP write response-body failures must remain ambiguous and non-retryable')
+if (!httpExecutorSourceV39.includes('HTTP write returned a redirect without a definitive action result')) throw new Error('HTTP write redirects must not permit unsafe full-workflow retries')
+if (!httpExecutorSourceV39.includes('HTTP write response exceeds the 2 MiB limit and cannot be fully inspected')) throw new Error('Oversized HTTP write responses must retain ambiguous provider outcomes')
 if (!httpExecutorSourceV39.includes("code: 'PROVIDER_OUTCOME_UNKNOWN'") || !httpExecutorSourceV39.includes('retryable: false')) throw new Error('Ambiguous HTTP write outcomes must not auto-retry')
 if (!sharedExecutorSourceV39.includes('flowpilot-action:v1:${provider}:${executionId}:${nodeId}')) throw new Error('Provider action identity helper is missing')
 if (!integrationsExecutorSourceV39.includes("stableActionUuid(executionId, node.id, 'slack.chat.postMessage')")) throw new Error('Slack client_msg_id idempotency is missing')
