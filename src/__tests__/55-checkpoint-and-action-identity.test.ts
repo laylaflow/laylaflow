@@ -39,6 +39,8 @@ describe('durable checkpoint and provider action identity contracts', () => {
     expect(httpExecutor).toContain('retryable: false')
     expect(httpExecutor).toContain('HTTP write request failed before a definitive response was received')
     expect(httpExecutor).toContain('HTTP write response could not be read completely')
+    expect(httpExecutor).toContain('HTTP write returned a redirect without a definitive action result')
+    expect(httpExecutor).toContain('HTTP write response exceeds the 2 MiB limit and cannot be fully inspected')
     expect(httpExecutor).toContain("code: 'PROVIDER_OUTCOME_UNKNOWN'")
     expect(retryRoute).toContain("error.code === 'PROVIDER_OUTCOME_UNKNOWN'")
   })
