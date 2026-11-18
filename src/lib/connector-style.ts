@@ -1,0 +1,9 @@
+/** FlowPilot Flight Path connector identity. */
+export const CONNECTOR_FROM = '#4f46e5'
+export const CONNECTOR_TO = '#14b8a6'
+export const CONNECTOR_FAILED = '#e11d48'
+export const CONNECTOR_TRUE = '#0d9488'
+export const CONNECTOR_FALSE = '#e11d48'
+export const CONNECTOR_CORNER_RADIUS = 14
+/** Small paper-plane head, centred at its origin. */
+export const PLANE_PATH = 'M7 0 L-6 -5.5 L-3 0 L-6 5.5 Z'
