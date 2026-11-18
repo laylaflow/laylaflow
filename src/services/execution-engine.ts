@@ -725,6 +725,19 @@ async function executeSubWorkflow(
 
 
 // Full workflow execution (topological)
+/**
+ * Durable delays (Phase 2 work package 2.2): a delay longer than the
+ * in-process threshold pauses the execution transactionally (wait_kind
+ * 'delay' with a resume_at timestamp, lease released) instead of sleeping
+ * with the lease held, so a worker restart neither re-sleeps the whole delay
+ * nor holds capacity while waiting. The wait-resume sweep flips due waits
+ * back to 'pending'; checkpoint replay then skips the completed wait node
+ * with its recorded output. Delays up to the threshold keep sleeping
+ * in-process exactly as before.
+ */
+export const DURABLE_DELAY_THRESHOLD_SECONDS = 60
+export const DURABLE_DELAY_MAX_SECONDS = 86_400
+
 export async function runWorkflowExecution(
   executionId: string,
   storedDefinition: WorkflowDefinition,
@@ -1036,6 +1049,39 @@ export async function runWorkflowExecution(
       }
       clearExecutionCredentialCache(executionId)
       return
+    }
+
+    if (node.type === 'delay') {
+      // A delay above the in-process threshold becomes a durable wait: the
+      // transactional pause RPC validates the lease and current_node_id
+      // before persisting the pause, exactly like the approval pause above.
+      const rawDelaySeconds = Number(resolvedNode.data.seconds)
+      if (Number.isFinite(rawDelaySeconds) && rawDelaySeconds > DURABLE_DELAY_THRESHOLD_SECONDS) {
+        const durableSeconds = Math.min(Math.max(Math.trunc(rawDelaySeconds), DURABLE_DELAY_THRESHOLD_SECONDS), DURABLE_DELAY_MAX_SECONDS)
+        const { data: waitCurrentNode, error: waitCurrentNodeError } = await updateExecution({ current_node_id: nodeId }).select('id').maybeSingle()
+        if (waitCurrentNodeError) throw waitCurrentNodeError
+        if (workerLeaseId && !waitCurrentNode) { clearExecutionCredentialCache(executionId); return }
+        const resumeAt = new Date(Date.now() + durableSeconds * 1000).toISOString()
+        const { data: waitPauseResult, error: waitPauseError } = await supabaseAdmin.rpc('pause_execution_for_wait', {
+          p_execution_id: executionId,
+          p_node_execution_id: nodeExecId,
+          p_node_id: nodeId,
+          p_node_type: node.type,
+          p_node_input: encodeSensitiveField('node_executions', 'input', resolvedNode.data),
+          p_org_id: executionOrgId,
+          p_worker_id: workerLeaseId || null,
+          p_resume_at: resumeAt,
+        })
+        if (waitPauseError) throw waitPauseError
+        if (!waitPauseResult || typeof waitPauseResult !== 'object' || !('wait' in waitPauseResult)) {
+          const waitReason = waitPauseResult && typeof waitPauseResult === 'object' && 'error' in waitPauseResult
+            ? String(waitPauseResult.error)
+            : 'unknown_error'
+          throw new Error(`Could not pause execution for its delay: ${waitReason}`)
+        }
+        clearExecutionCredentialCache(executionId)
+        return
+      }
     }
 
     if (workerLeaseId) {

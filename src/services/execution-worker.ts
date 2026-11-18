@@ -467,12 +467,17 @@ async function runDueSchedules(): Promise<void> {
 }
 
 const PENDING_EXECUTION_RECOVERY_INTERVAL_MS = 60_000
+// Durable delay waits (work package 2.2) become due on minute scales; a 30s
+// sweep granularity bounds resume latency without scanning hot paths.
+const WAIT_RESUME_SCAN_INTERVAL_MS = 30_000
+const WAIT_RESUME_BATCH_LIMIT = 25
 const PENDING_EXECUTION_RECOVERY_MIN_AGE_MS = 15_000
 // Keep this aligned with claim_execution's default lease age. A running record
 // with an expired heartbeat may need to be resumed from durable node checkpoints.
 const STALE_RUNNING_EXECUTION_LEASE_MS = 120_000
 const PENDING_EXECUTION_RECOVERY_BATCH = 100
 let pendingRecoveryTimer: NodeJS.Timeout | null = null
+let waitResumeTimer: NodeJS.Timeout | null = null
 let pendingRecoveryInFlight = false
 let aiBudgetReconciliationTimer: NodeJS.Timeout | null = null
 let aiBudgetReconciliationInFlight = false
@@ -603,6 +608,52 @@ async function recoverPendingExecutions(): Promise<void> {
   }
 }
 
+/**
+ * Durable delay waits (work package 2.2): the sweep claims due waiting
+ * executions (wait_kind 'delay', resume_at <= now) through the transactional
+ * skip-locked RPC — which completes the wait node's checkpoint row with its
+ * recorded output, clears the wait fields and flips the execution to
+ * 'pending' — and republishes each resumed execution through the standard
+ * queue pipeline with a deterministic per-wait job id, so checkpoint replay
+ * skips the slept delay exactly like any other completed step.
+ */
+async function resumeDueDelayWaits(): Promise<void> {
+  const { data: resumed, error } = await supabaseAdmin.rpc('resume_due_delay_waits', { p_limit: WAIT_RESUME_BATCH_LIMIT })
+  if (error) {
+    logger.error({ error }, 'Due delay-wait resume sweep failed')
+    return
+  }
+  let resumedCount = 0
+  for (const execution of Array.isArray(resumed) ? resumed : []) {
+    const executionId = String(execution.id)
+    const triggeredBy = String(execution.triggered_by || 'manual')
+    const triggerData = (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) || {}) as Record<string, unknown>
+    const resumeAtMs = Number.isFinite(Date.parse(String(execution.resume_at))) ? Date.parse(String(execution.resume_at)) : 0
+    // One deterministic job per (execution, wait) so a repeated sweep cannot
+    // double-enqueue the same resumed run and an old completed job for the
+    // same execution never collides.
+    const resumeJobId = `wait-resume-${executionId}-${resumeAtMs}`
+    const jobData = {
+      executionId,
+      workflowId: String(execution.workflow_id),
+      projectId: String(execution.project_id),
+      userId: execution.created_by ? String(execution.created_by) : undefined,
+      triggeredBy,
+      triggerData,
+      timeoutMs: Number.isSafeInteger(Number(execution.timeout_ms)) ? Number(execution.timeout_ms) : DEFAULT_EXECUTION_TIMEOUT_MS,
+    }
+    try {
+      const existingJob = await getJobStatus(resumeJobId)
+      if (existingJob?.status === 'active' || existingJob?.status === 'pending' || existingJob?.status === 'waiting' || existingJob?.status === 'delayed') continue
+      await requeue(executionQueueFor(triggeredBy, triggerData), resumeJobId, jobData)
+      resumedCount += 1
+    } catch (resumeError) {
+      logger.error({ executionId, resumeJobId, error: resumeError }, 'Failed to requeue a resumed delay-wait execution')
+    }
+  }
+  if (resumedCount > 0) logger.info({ resumedCount }, 'Resumed due durable delay waits')
+}
+
 async function runAiBudgetReconciliationSweep(): Promise<void> {
   if (aiBudgetReconciliationInFlight) return
   aiBudgetReconciliationInFlight = true
@@ -636,10 +687,12 @@ export async function startExecutionWorker(): Promise<void> {
       await createWorker(queueName, handleExecutionJob, { concurrency: SUBWORKFLOW_CONCURRENCY })
     }
     await recoverPendingExecutions()
+    await resumeDueDelayWaits()
     await runDueSchedules()
     void runAiBudgetReconciliationSweep()
     scheduleTimer = setInterval(() => { void runDueSchedules() }, SCHEDULE_SCAN_INTERVAL_MS)
     pendingRecoveryTimer = setInterval(() => { void recoverPendingExecutions() }, PENDING_EXECUTION_RECOVERY_INTERVAL_MS)
+    waitResumeTimer = setInterval(() => { void resumeDueDelayWaits() }, WAIT_RESUME_SCAN_INTERVAL_MS)
     aiBudgetReconciliationTimer = setInterval(() => { void runAiBudgetReconciliationSweep() }, AI_BUDGET_RECONCILIATION_INTERVAL_MS)
     logger.info({ queue: QUEUE_NAME, concurrency: DEFAULT_CONCURRENCY, aiBudgetReconciliationIntervalMs: AI_BUDGET_RECONCILIATION_INTERVAL_MS }, 'Execution worker started')
   })()
@@ -657,6 +710,7 @@ export async function startExecutionWorker(): Promise<void> {
 }
 
 export async function stopExecutionWorker(): Promise<void> {
+  if (waitResumeTimer) { clearInterval(waitResumeTimer); waitResumeTimer = null }
   if (aiBudgetReconciliationTimer) { clearInterval(aiBudgetReconciliationTimer); aiBudgetReconciliationTimer = null }
   if (pendingRecoveryTimer) {
     clearInterval(pendingRecoveryTimer)
