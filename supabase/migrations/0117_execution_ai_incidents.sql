@@ -198,6 +198,11 @@ begin
   select * into execution_row from public.executions
     where id=p_execution_id and workflow_id=p_workflow_id and project_id=p_project_id;
   if execution_row.id is null then return jsonb_build_object('error','execution_scope_mismatch'); end if;
+  if jsonb_array_length(coalesce(p_proposal_diff,'[]'::jsonb)) > 0
+    and (execution_row.workflow_version is distinct from p_base_workflow_version
+      or execution_row.workflow_definition is distinct from workflow_row.definition) then
+    return jsonb_build_object('error','execution_workflow_version_mismatch');
+  end if;
   if not exists (select 1 from public.organization_members where org_id=p_org_id and user_id=p_actor_id and status='active') then
     return jsonb_build_object('error','actor_not_member');
   end if;
