@@ -2200,13 +2200,19 @@ try {
     }
     if (recoveredParentStatus !== 'failed') throw new Error(`Restarted worker did not recover the parent/child execution tree: ${recoveredParentStatus}`)
     const restartLogs = await request(`/api/v1/executions/${restartParentExecutionId}/logs?limit=200`)
-    const recoveredChildNode = (restartLogs?.data?.data || []).find(row => row.node_type === 'sub_workflow')
+    // Recovery reattach leaves TWO sub_workflow node rows: the interrupted
+    // attempt (marked SUBWORKFLOW_PARENT_RECOVERY by reconcile_stale_execution,
+    // output {}) and the reattached attempt that fails with the child's
+    // diagnostics. The final attempt (logs are started_at ascending) is the
+    // one carrying the reattach outcome.
+    const restartNodeRows = (restartLogs?.data?.data || []).filter(row => row.node_type === 'sub_workflow')
+    const recoveredChildNode = restartNodeRows[restartNodeRows.length - 1]
     const recoveredChildOutput = recoveredChildNode?.output && typeof recoveredChildNode.output === 'object' ? recoveredChildNode.output : {}
     if (recoveredChildNode?.status !== 'error'
       || recoveredChildOutput.childExecutionId !== restartChildId
       || recoveredChildOutput.status !== 'failed'
       || recoveredChildOutput.error?.code !== 'WORKER_CRASH_DURING_NODE') {
-      throw new Error('Restart recovery did not reattach to the original child and preserve its unknown in-flight outcome')
+      throw new Error(`Restart recovery did not reattach to the original child and preserve its unknown in-flight outcome (attempts: ${restartNodeRows.length}, final node: ${recoveredChildNode ? `status=${recoveredChildNode.status}, output=${JSON.stringify(recoveredChildNode.output).slice(0, 400)}` : 'absent'})`)
     }
     const { count: recoveredChildCount, error: recoveredChildCountError } = await localAdmin.from('executions')
       .select('id', { count: 'exact', head: true })
