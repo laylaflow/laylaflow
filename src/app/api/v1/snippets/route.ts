@@ -3,7 +3,7 @@ import { createHandlers, badRequest, created, ok, rateLimited, requireOrgRole, s
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { WorkflowEdgeSchema, WorkflowNodeSchema } from '@/lib/validations'
-import { MAX_SNIPPET_DESCRIPTION, MAX_SNIPPET_EDGES, MAX_SNIPPET_NAME, MAX_SNIPPET_NODES, sanitizeSnippetNodes } from '@/lib/snippets'
+import { MAX_SNIPPET_DESCRIPTION, MAX_SNIPPET_EDGES, MAX_SNIPPET_NAME, MAX_SNIPPET_NODES, computeSnippetNodeTypes, sanitizeSnippetNodes } from '@/lib/snippets'
 import type { WorkflowNode } from '@/lib/types'
 
 const CreateSnippetSchema = z.object({
@@ -16,7 +16,7 @@ const CreateSnippetSchema = z.object({
 const handlers = createHandlers({
   async GET(_req, ctx) {
     const { data, error } = await supabaseAdmin.from(TABLES.workflow_snippets)
-      .select('id,name,description,node_count,created_by,created_at')
+      .select('id,name,description,node_count,created_by,created_at,content_version,node_types,updated_at')
       .eq('org_id', ctx.orgId)
       .order('created_at', { ascending: false })
       .limit(200)
@@ -46,8 +46,8 @@ const handlers = createHandlers({
     const edges = (parsed.data.edges as Array<{ source: string; target: string }>).filter(edge => ids.has(edge.source) && ids.has(edge.target))
 
     const { data, error } = await supabaseAdmin.from(TABLES.workflow_snippets)
-      .insert({ org_id: ctx.orgId, created_by: ctx.userId, name, description, nodes, edges, node_count: nodes.length })
-      .select('id,name,description,node_count,created_by,created_at')
+      .insert({ org_id: ctx.orgId, created_by: ctx.userId, name, description, nodes, edges, node_count: nodes.length, content_version: 1, node_types: computeSnippetNodeTypes(nodes) })
+      .select('id,name,description,node_count,created_by,created_at,content_version,node_types,updated_at')
       .single()
     if (error) {
       if ((error as { code?: string }).code === '23505') return badRequest('A snippet with that name already exists')

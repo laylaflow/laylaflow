@@ -32,6 +32,7 @@ const sqlTests = [
   'supabase/tests/0078_mcp_run_approval_gate.sql',
   'supabase/tests/0079_review_digest_counts_run_requests.sql',
   'supabase/tests/0101_execution_queue_fairness.sql',
+  'supabase/tests/0102_snippet_versioning.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {

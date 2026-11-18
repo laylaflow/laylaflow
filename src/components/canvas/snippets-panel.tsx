@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { createCanvasClipboard, instantiateCanvasClipboard } from '@/lib/canvas-editing'
-import { countDroppedConnections, freeOffset, MAX_SNIPPET_NODES, type Snippet, type SnippetSummary } from '@/lib/snippets'
+import { countDroppedConnections, findUnknownSnippetNodeTypes, freeOffset, MAX_SNIPPET_NODES, type Snippet, type SnippetSummary } from '@/lib/snippets'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -42,6 +42,12 @@ export function SnippetsPanel({ open, onOpenChange }: { open: boolean; onOpenCha
     const selectedIds = getNodes().filter(node => node.selected).map(node => node.id)
     if (!selectedIds.length) return
     const clip = createCanvasClipboard(definition, selectedIds, useAppStore.getState().selectedWorkflowId ?? undefined)
+    // The API only accepts step types this build knows; say so clearly before it rejects with a validation error.
+    const unknownTypes = findUnknownSnippetNodeTypes(clip.nodes)
+    if (unknownTypes.length) {
+      toast.error('Some selected steps cannot be saved as a snippet', { description: `Step types this FlowPilot build does not know: ${unknownTypes.join(', ')}. Remove or replace those steps and try again.`, duration: 9000 })
+      return
+    }
     setBusy('save')
     try {
       const response = await api.post<SnippetSummary>('/api/v1/snippets', { name, description, nodes: clip.nodes, edges: clip.edges })
@@ -61,6 +67,9 @@ export function SnippetsPanel({ open, onOpenChange }: { open: boolean; onOpenCha
     try {
       const response = await api.get<Snippet>(`/api/v1/snippets/${encodeURIComponent(summary.id)}`)
       if (!response.success || !response.data) throw new Error(!response.success ? response.error : 'Snippet not found')
+      // Compatibility check against the stored payload: a saved snippet can outlive a step type.
+      const unknownTypes = findUnknownSnippetNodeTypes(response.data.nodes)
+      if (unknownTypes.length) toast.warning('Some steps in this snippet are not available', { description: `Step types this FlowPilot build does not know: ${unknownTypes.join(', ')}. Those steps will not run; remove or replace them after inserting.`, duration: 9000 })
       const pane = document.querySelector('.react-flow')?.getBoundingClientRect()
       const centre = screenToFlowPosition(pane ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 } : { x: window.innerWidth / 2, y: window.innerHeight / 2 })
       const current = useAppStore.getState().workflowDefinition
@@ -115,7 +124,7 @@ export function SnippetsPanel({ open, onOpenChange }: { open: boolean; onOpenCha
             <div key={item.id} data-testid="snippet-item" className="flex items-center gap-2 rounded-lg border border-slate-200 p-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-slate-800">{item.name}</p>
-                <p className="truncate text-[10px] text-slate-500">{item.node_count} step{item.node_count === 1 ? '' : 's'}{item.description ? ` · ${item.description}` : ''}</p>
+                <p className="truncate text-[10px] text-slate-500">v{item.content_version ?? 1} · {item.node_count} step{item.node_count === 1 ? '' : 's'}{item.description ? ` · ${item.description}` : ''}</p>
               </div>
               <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busy !== null} onClick={() => insert(item)} data-testid="snippet-insert">{busy === item.id ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Insert'}</Button>
               {confirmDelete === item.id

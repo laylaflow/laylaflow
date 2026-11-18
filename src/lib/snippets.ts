@@ -7,6 +7,7 @@
 
 import type { WorkflowEdge, WorkflowNode } from '@/lib/types'
 import { CANVAS_NODE_FOOTPRINT } from '@/lib/canvas-graph'
+import { getNodeTypeConfig } from '@/lib/node-config'
 import { redactSecrets, redactSensitive } from '@/lib/redaction'
 
 export const MAX_SNIPPET_NODES = 100
@@ -21,6 +22,11 @@ export interface SnippetSummary {
   node_count: number
   created_by: string
   created_at: string
+  /** Revision count of the content: 1 when created, +1 per content replacement. Also the update fencing token. */
+  content_version?: number
+  /** Canonical sorted distinct step types in the sanitized payload, maintained by the API on every content write. */
+  node_types?: string[]
+  updated_at?: string
 }
 
 export interface Snippet extends SnippetSummary {
@@ -48,6 +54,23 @@ export function sanitizeSnippetNodes(nodes: readonly WorkflowNode[]): WorkflowNo
 /** How many saved connections would be dropped, so the user can be told. */
 export function countDroppedConnections(nodes: readonly WorkflowNode[]): number {
   return nodes.filter(node => String(node.data?.credentialId ?? node.data?.credential_id ?? '').trim() !== '').length
+}
+
+/**
+ * The compatibility contract for reusable components: a step type is usable in
+ * a snippet if and only if this build knows it (palette categories, hidden
+ * legacy types and sub-node configurations in one registry). The API accepts
+ * only enum-validated payloads, so this is empty for everything the product
+ * writes; it fires for stored payloads read back after drift, a removed type,
+ * or an older/newer client — the missing/deprecated component case.
+ */
+export function findUnknownSnippetNodeTypes(nodes: readonly WorkflowNode[]): string[] {
+  return computeSnippetNodeTypes(nodes).filter(type => !getNodeTypeConfig(type))
+}
+
+/** Canonical summary stored beside the payload: sorted, distinct, first-class types only. */
+export function computeSnippetNodeTypes(nodes: readonly WorkflowNode[]): string[] {
+  return [...new Set(nodes.map(node => String(node.type ?? '').trim()).filter(Boolean))].sort()
 }
 
 /** Offset that puts the snippet's bounding box centre on a point. */
