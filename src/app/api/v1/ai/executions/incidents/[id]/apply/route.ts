@@ -69,7 +69,7 @@ export const { POST } = createHandlers({
               break
             }
             const requestedTimeout = Number(node.data.timeout)
-            const current = Number.isFinite(requestedTimeout) && requestedTimeout > 0 ? Math.min(requestedTimeout, 300000) : 30000
+            const current = Number.isFinite(requestedTimeout) && requestedTimeout > 0 ? Math.min(requestedTimeout, 300000) : 300000
             if (current !== change.before || Number(change.after) <= current) {
               patchShapeValid = false
               break
