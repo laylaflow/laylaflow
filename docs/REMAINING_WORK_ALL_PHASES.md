@@ -144,6 +144,17 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - Remaining limitations: `retryAfterMs` is informational — no retry scheduler consumes it yet (safe-node-retry and the breaker count retries but do not honor the provider's requested wait; honoring it is follow-up work); per-operation pagination remains per-module; OAuth provider revocation remains an open 2.6 item.
 
 
+## Implementation record — 2026-11-18: data_store steps can be saved (palette/enum mismatch repaired)
+
+### Phase 2 — Reusable workflow components (work package 2.5, follow-up to the snippet slice)
+
+- [x] User-facing bug found by the slice-170 registry invariant: the Data Store step was fully wired (palette entry, canvas renderer `custom-nodes.tsx`, property panel fields, registered executor `data-store-node.ts`, runtime support 'executor') but missing from the `WorkflowNodeSchema` zod enum — building the step on the canvas worked, and saving the workflow (or a snippet containing it) failed validation with a generic enum message every time. The step could never be persisted.
+- [x] Repair: `data_store` added to the enum. Nothing else changed — the executor, service and UI wiring already existed; only the persistence gate was blocking.
+- [x] The component registry contract in test 170 is now bidirectional and pins the repaired state: every enum type must have a node-config entry (the API can never accept a step no canvas can render) AND every configured component type must be accepted by the schema (the palette can never expose a step the API refuses to save), with an explicit `data_store` regression assertion.
+- Changed files: `src/lib/validations.ts` (one enum entry), `src/__tests__/170-snippet-version-contracts.test.ts` (invariant flipped to bidirectional + regression pin).
+- Verification: `bun test` 2,755 pass / 0 fail; `bun run typecheck` clean; `bun run lint` 0 errors (9 pre-existing load-test warnings). Commit `82d7c89`.
+
+
 ## Current remaining-work snapshot — repository reconciled 2026-11-17
 
 | Phase | Current status | Evidence-based interpretation |
