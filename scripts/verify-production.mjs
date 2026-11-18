@@ -539,6 +539,7 @@ console.log('AI Operations incident, repair, and workspace invariants passed.')
 
 console.log('AI explanation and debugging safety invariants passed.')
 const dashboardOnboarding = read('src/components/dashboard/dashboard-page.tsx')
+if (!dashboardOnboarding.includes("navigate('ai-operations')")) throw new Error('AI Operations is missing from dashboard quick actions')
 for (const required of ['Get your first automation running', 'Connect an integration credential', 'Complete a successful execution']) {
   if (!dashboardOnboarding.includes(required)) throw new Error(`Guided onboarding step is missing: ${required}`)
 }
