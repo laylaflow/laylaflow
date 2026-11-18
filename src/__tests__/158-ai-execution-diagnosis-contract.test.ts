@@ -64,6 +64,8 @@ describe('production execution diagnosis contract', () => {
     expect(migration).toContain('prevent_execution_ai_incident_evidence_mutation')
     expect(migration).toContain('proposal_base_mismatch')
     expect(migration).toContain('unsafe_timeout_change')
+    expect(migration).toContain('unsafe_retry_change')
+    expect(migration).toContain("node_value->>'type' is distinct from 'http_request'")
     expect(migration).not.toContain('proposed_definition')
     expect(migration).toContain('revoke all on public.execution_ai_incidents, public.execution_ai_incident_events from public, anon, authenticated')
     expect(apply).toContain('proposal_diff')
