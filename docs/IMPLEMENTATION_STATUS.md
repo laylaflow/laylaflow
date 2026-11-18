@@ -1397,3 +1397,17 @@ Two small canvas styling slices that landed after the audit work, recorded here 
 **Honest current state.** The quota block is still live: run 44313764393 (this repair commit) failed in two seconds with no jobs executed. Only the account owner can lift it, at github.com/settings/billing — wait for the monthly included-minutes reset, or add a payment method and set a spending limit above zero, or make the repository public (standard runners are free for public repositories; tradeoff is code visibility). Post-repair arithmetic: a full three-job run bills roughly 50–90 parallel minutes, so the 2,000-minute free monthly quota fits roughly 25–40 pushes per month, extended further by concurrency cancellation and the docs-only skip. The next non-documentation push after the billing fix is the proof point for the repaired pipeline.
 
 **No CD.** By owner instruction there is no hosted Supabase and no deployment, so continuous delivery cannot exist; `release-readiness` remains a tag/dispatch-only gate that requires deployed E2E secrets and will stay skipped until both a deployment and those secrets exist.
+
+## Licensing: view-only public source license (2026-11-18)
+
+Before the owner may make the repository public (the zero-cost route to working CI), a restrictive source-available license was authored and wired in.
+
+**LICENSE — FlowPilot Public Source License v1.0.** Viewing/inspection-only grant limited to this GitHub repository; explicit prohibitions on copying/downloading/cloning outside GitHub, on running/executing/deploying for any purpose (commercial or not, local or hosted), on modification and derivative works, on competing-product and ML-training use, and on entitlement circumvention; GitHub-interface forks are declared viewing-only; contributors grant the copyright holder full rights to their contributions; automatic termination on breach with a deletion obligation; running FlowPilot requires a separate written license; as-is without warranty with a liability cap.
+
+**Wiring.** `package.json` gains `"license": "UNLICENSED"` (npm's convention for proprietary packages) plus a `licenseNotice` pointer; the README gains a License section summarizing the view-only terms and the licensing contact.
+
+**Pre-publication secret scan.** No real credentials are tracked: every credential-pattern match in `src/`, `scripts/` and `docs/` is a redaction rule, a placeholder fixture, or a test asserting redaction; no key/certificate files are tracked; `.env.example` is the only environment-shaped file. The repository is clean to publish from a secrets standpoint.
+
+**Honest limits.** A public repository is technically cloneable, and GitHub's Terms of Service grant other users the right to view and fork public repositories — the license makes unauthorized running and reuse contractually infringing, but it cannot technically prevent downloads; enforcement is legal, not technical. This is not legal advice; the owner may wish to have counsel review before relying on it commercially.
+
+**CI note.** This commit touches `package.json`, so it triggers a CI run that will fail-fast until the Actions billing block is lifted (an expected red X on the checks tab).

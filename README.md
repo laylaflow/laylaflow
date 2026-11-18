@@ -195,3 +195,11 @@ Key additions:
 ## Security
 
 Authorization uses the live `organization_members` row for the user's organization, not JWT metadata. RLS stays enabled as defense in depth, direct table privileges are revoked for client roles, and sensitive RPCs are service-role only. Credentials are encrypted at rest, outbound requests go through URL-safety checks, and mutating API calls are audit-logged. Report vulnerabilities privately to the maintainers rather than opening a public issue.
+
+## License
+
+FlowPilot is proprietary software. The source in this repository is published under the [FlowPilot Public Source License](LICENSE) for viewing, inspecting and evaluating only.
+
+You may **view** the code here on GitHub. You may **not** download, clone, copy, modify, redistribute or — above all — **run** it, in whole or in part, for any purpose, without a separate written license. Forks made through GitHub's interface exist for viewing only. Contributions are accepted under the license's contribution clause: by opening a pull request you grant the copyright holder full rights to the contribution.
+
+To license FlowPilot for installation or operation (commercial or otherwise), contact the copyright holder: GitHub user [@jyinka66](https://github.com/jyinka66).
