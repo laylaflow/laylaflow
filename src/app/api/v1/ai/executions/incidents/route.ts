@@ -75,6 +75,5 @@ export const { GET } = createHandlers({
       createdAt: String(row.created_at),
       events: eventsByIncident.get(String(row.id)) || [],
     })))
-  }
   },
 })
