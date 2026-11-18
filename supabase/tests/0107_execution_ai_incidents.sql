@@ -3,7 +3,7 @@
 begin;
 select set_config('request.jwt.claim.role', 'service_role', true);
 
-do $
+do $$
 begin
   if not (select relrowsecurity from pg_class where oid='public.execution_ai_incidents'::regclass) then
     raise exception 'FAIL: execution_ai_incidents must have RLS enabled';
@@ -15,7 +15,7 @@ begin
     or has_table_privilege('authenticated','public.execution_ai_incident_events','select') then
     raise exception 'FAIL: browser roles must not read private incident tables';
   end if;
-end $;
+end $$;
 
 do $
 declare
