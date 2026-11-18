@@ -37,6 +37,7 @@ const sqlTests = [
   'supabase/tests/0104_event_triggers.sql',
   'supabase/tests/0105_invitation_lifecycle.sql',
   'supabase/tests/0106_member_suspension.sql',
+  'supabase/tests/0107_execution_ai_incidents.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {
