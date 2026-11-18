@@ -26,7 +26,9 @@ declare
   execution_id text := 'aiops-execution-' || replace(gen_random_uuid()::text,'-','');
   stale_execution_id text := 'aiops-stale-execution-' || replace(gen_random_uuid()::text,'-','');
   expiring_execution_id text := 'aiops-expiring-execution-' || replace(gen_random_uuid()::text,'-','');
+  timeout_execution_id text := 'aiops-timeout-execution-' || replace(gen_random_uuid()::text,'-','');
   definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"POST","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
+  read_only_definition jsonb;
   diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":3,"after":1,"rationale":"Reduce duplicate side-effect risk"}]'::jsonb;
   stale_diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":1,"after":0,"rationale":"Disable automatic retry"}]'::jsonb;
   created jsonb;
@@ -35,6 +37,12 @@ declare
   stale_created jsonb;
   stale_resolved jsonb;
   stale_applied jsonb;
+  timeout_created jsonb;
+  timeout_resolved jsonb;
+  timeout_applied jsonb;
+  timeout_incident_id uuid;
+  timeout_hash text;
+  current_definition jsonb;
   expiring_created jsonb;
   expiring_resolved jsonb;
   expiring_incident_id uuid;
@@ -108,13 +116,39 @@ begin
     raise exception 'FAIL: stale proposal state was not persisted';
   end if;
 
-  -- Approved proposals expire durably and produce an audit event.
+  -- Only read-only HTTP requests may receive a bounded timeout increase.
+  read_only_definition := jsonb_set(
+    jsonb_set((select definition from public.workflows where id=workflow_id),'{nodes,0,data,method}','"GET"'::jsonb),
+    '{nodes,0,data,timeout}','30000'::jsonb
+  );
+  update public.workflows set version=4,definition=read_only_definition where id=workflow_id;
   insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
-    values(expiring_execution_id,workflow_id,project_id,'failed',3,jsonb_set(definition,'{nodes,0,data,maxRetries}','2'::jsonb),owner_id);
+    values(timeout_execution_id,workflow_id,project_id,'failed',4,read_only_definition,owner_id);
+  timeout_created := public.create_execution_ai_incident(
+    test_org,project_id,workflow_id,timeout_execution_id,owner_id,repeat('d',64),
+    '{"summary":"Read-only HTTP request timed out","findings":[]}'::jsonb,
+    '[{"nodeId":"http-1","path":"data.timeout","before":30000,"after":60000,"rationale":"Allow a bounded response window"}]'::jsonb,4
+  );
+  timeout_incident_id := (timeout_created->>'id')::uuid;
+  timeout_hash := timeout_created->>'proposal_sha256';
+  timeout_resolved := public.resolve_execution_ai_incident(timeout_incident_id,test_org,owner_id,'approved',timeout_hash,'Reviewed');
+  if timeout_resolved->>'status' <> 'approved' then raise exception 'FAIL: read-only timeout proposal approval failed: %',timeout_resolved; end if;
+  timeout_applied := public.apply_execution_ai_incident_repair(timeout_incident_id,test_org,owner_id,timeout_hash,'[]'::jsonb);
+  if timeout_applied->>'status' <> 'applied' or (timeout_applied->>'version')::integer <> 5 then
+    raise exception 'FAIL: read-only timeout repair was not applied as workflow version 5: %',timeout_applied;
+  end if;
+  if (select (definition #>> '{nodes,0,data,timeout}')::integer from public.workflows where id=workflow_id) <> 60000 then
+    raise exception 'FAIL: applied timeout repair was not persisted';
+  end if;
+
+  -- Approved proposals expire durably and produce an audit event.
+  select definition into current_definition from public.workflows where id=workflow_id;
+  insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
+    values(expiring_execution_id,workflow_id,project_id,'failed',5,current_definition,owner_id);
   expiring_created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,expiring_execution_id,owner_id,repeat('c',64),
     '{"summary":"Expiry lifecycle test","findings":[]}'::jsonb,
-    '[{"nodeId":"http-1","path":"data.maxRetries","before":2,"after":1,"rationale":"Bound retries"}]'::jsonb,3
+    '[{"nodeId":"http-1","path":"data.maxRetries","before":2,"after":1,"rationale":"Bound retries"}]'::jsonb,5
   );
   expiring_incident_id := (expiring_created->>'id')::uuid;
   expiring_hash := expiring_created->>'proposal_sha256';
