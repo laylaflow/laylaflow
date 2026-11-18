@@ -27,6 +27,11 @@ describe('FlowPilot Flight Path connectors', () => {
     expect(edge).toContain("sourceHandleId === 'false' ? 'False'")
     expect(edge).toContain("data-testid={branchLabel ? 'edge-branch-label' : 'edge-label'}")
     expect(edge).toContain('aria-label={branchLabel ?')
+    expect(edge).toContain('tabIndex={0}')
+    expect(edge).toContain('role="group"')
+    expect(edge).toContain('onFocus={() => setHovered(true)}')
+    expect(edge).toContain("event.key === 'Enter' || event.key === ' '")
+    expect(edge).toContain('{branchLabel || String(label)}');
     expect(edge).toContain('border-teal-200 bg-teal-50 text-teal-800')
     expect(edge).toContain('border-rose-200 bg-rose-50 text-rose-800')
     expect(edge).toContain('CONNECTOR_FAILED')
