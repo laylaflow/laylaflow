@@ -94,9 +94,24 @@ create trigger execution_ai_incidents_immutable_evidence
   for each row execute function public.prevent_execution_ai_incident_evidence_mutation();
 revoke all on function public.prevent_execution_ai_incident_evidence_mutation() from public, anon, authenticated;
 
+create or replace function public.prevent_execution_ai_incident_delete()
+returns trigger language plpgsql set search_path = public as $fn$
+begin
+  if pg_trigger_depth() > 1 then return old; end if;
+  raise exception 'execution AI incidents are retained for audit; delete the organization to erase its incident history';
+end; $fn$;
+drop trigger if exists execution_ai_incidents_retained on public.execution_ai_incidents;
+create trigger execution_ai_incidents_retained
+  before delete on public.execution_ai_incidents
+  for each row execute function public.prevent_execution_ai_incident_delete();
+revoke all on function public.prevent_execution_ai_incident_delete() from public, anon, authenticated;
+
 create or replace function public.prevent_execution_ai_incident_event_mutation()
 returns trigger language plpgsql set search_path = public as $fn$
 begin
+  -- Permit FK cascades when an organization/incident is explicitly erased; direct
+  -- event deletion remains blocked so service-role code cannot rewrite history.
+  if tg_op = 'DELETE' and pg_trigger_depth() > 1 then return old; end if;
   raise exception 'execution AI incident events are append-only';
 end; $fn$;
 drop trigger if exists execution_ai_incident_events_append_only on public.execution_ai_incident_events;
