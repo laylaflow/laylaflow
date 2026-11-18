@@ -4,7 +4,7 @@
 **Working branch:** `main` (direct commits only)  
 **Status date:** 2026-11-18  
 **Implementation-status update commit:** `ed3ec1ca3518d1ab4a5230d0ba103e170145fceb`  
-**Latest inspected product-code checkpoint:** `9297a6c48cc2e03a2385f9051cd00e049d893059` (Flight Path canvas design)
+**Latest inspected product-code checkpoint:** `0090485c0eab88f38c9ca1018918e6b7ca52c750` (Flight Path connector tests and implementation read-back)
 
 This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested FlowPilot AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
 
