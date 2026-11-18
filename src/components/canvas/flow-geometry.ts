@@ -28,3 +28,13 @@ export function nodeCentre(node: Pick<Node, 'position' | 'measured' | 'width' | 
   const height = node.measured?.height ?? node.height ?? 40
   return { x: node.position.x + width / 2, y: node.position.y + height / 2 }
 }
+
+/**
+ * Chooses a smooth-step clearance from the available endpoint gap. Short links
+ * stay compact; longer links get more breathing room so parallel routes and
+ * branch labels are less likely to crowd node ports. Values are flow pixels.
+ */
+export function connectorLaneOffset(sourceX: number, sourceY: number, targetX: number, targetY: number): number {
+  const gap = Math.max(Math.abs(targetX - sourceX), Math.abs(targetY - sourceY))
+  return Math.max(18, Math.min(44, Math.round(gap * 0.22)))
+}
