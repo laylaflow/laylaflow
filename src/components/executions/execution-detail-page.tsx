@@ -386,10 +386,13 @@ export default function ExecutionDetailPage() {
     proposalDiff: Array<{ nodeId: string; path: string; before: unknown; after: unknown; rationale: string }>
     diagnosis: Record<string, unknown>
     reviewNote: string | null
+    selfApproved: boolean
+    reviewedBy: string | null
+    appliedBy: string | null
     reviewedAt: string | null
     appliedVersion: number | null
     createdAt: string
-    events: Array<{ id: string; eventType: string; createdAt: string }>
+    events: Array<{ id: string; actorId: string | null; eventType: string; createdAt: string }>
   }
   const [aiIncidents, setAiIncidents] = useState<AiIncident[]>([])
   const [incidentError, setIncidentError] = useState('')
@@ -987,7 +990,9 @@ export default function ExecutionDetailPage() {
                           <button type="button" className="mt-1 text-xs font-medium text-indigo-700 underline underline-offset-2" onClick={() => { setNodeSearch(change.nodeId); setNodeStatusFilter('all') }}>Focus node in timeline</button>
                         </div>
                       ))}
+                      {incident.reviewedBy && <p className="text-xs text-slate-600">Reviewed by {incident.reviewedBy.slice(0, 8)}{incident.selfApproved ? ' (sole owner self-approval)' : ''} · {incident.reviewedAt ? new Date(incident.reviewedAt).toLocaleString() : 'review time unavailable'}</p>}
                       {incident.reviewNote && <p className="text-xs text-slate-600">Review note: {incident.reviewNote}</p>}
+                      {incident.appliedBy && <p className="text-xs text-slate-600">Applied by {incident.appliedBy.slice(0, 8)}</p>}
                       {incident.appliedVersion && <p className="text-xs font-medium text-emerald-700">Applied as workflow version {incident.appliedVersion}. New runs use this version; this execution remains unchanged.</p>}
                       {canReviewAiIncidents && incident.status === 'pending_review' && (
                         <div className="flex flex-wrap gap-2 pt-1">
@@ -1007,7 +1012,7 @@ export default function ExecutionDetailPage() {
                     <details className="mt-3">
                       <summary className="cursor-pointer text-xs font-medium text-slate-600">Audit events ({incident.events.length})</summary>
                       <ol className="mt-2 space-y-1 text-xs text-slate-500">
-                        {incident.events.map(event => <li key={event.id}>{new Date(event.createdAt).toLocaleString()} · {event.eventType}</li>)}
+                        {incident.events.map(event => <li key={event.id}>{new Date(event.createdAt).toLocaleString()} · {event.eventType}{event.actorId ? ` · ${event.actorId.slice(0, 8)}` : ''}</li>)}
                       </ol>
                     </details>
                   )}
