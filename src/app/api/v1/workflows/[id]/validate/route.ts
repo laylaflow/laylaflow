@@ -4,6 +4,7 @@ import { WorkflowDefinitionSchema } from '@/lib/validations'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { syncScheduleTriggerForWorkflow } from '@/services/schedule-trigger-sync'
+import { syncEventTriggerForWorkflow } from '@/services/event-trigger-sync'
 
 const handlers = createHandlers({
   async POST(req, ctx, params) {
@@ -54,6 +55,18 @@ const handlers = createHandlers({
         userId: ctx.userId,
       })
       warnings = [...warnings, ...scheduleSync.warnings]
+
+      // Event trigger sync (polling): provision/update the
+      // workflow_event_triggers row from an event_trigger node in the
+      // persisted definition. Same contract as the schedule sync: no-op when
+      // the node is absent, warnings instead of failures, is_valid untouched.
+      const eventTriggerSync = await syncEventTriggerForWorkflow({
+        workflowId: id,
+        orgId: ctx.orgId,
+        definition: parsed.data,
+        userId: ctx.userId,
+      })
+      warnings = [...warnings, ...eventTriggerSync.warnings]
     }
 
     return ok({ isValid: result.isValid, errors: result.errors, warnings })

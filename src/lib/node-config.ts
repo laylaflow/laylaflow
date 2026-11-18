@@ -23,6 +23,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Schedule Trigger', cron: '0 9 * * *', timezone: 'UTC', enabled: true }, inputs: [], outputs: ['trigger'],
       },
       {
+        type: 'event_trigger', editor: 'trigger', label: 'Event Trigger', description: 'Start a workflow when an app event happens (polling)', icon: 'Radio', color: '#10b981',
+        defaultData: { label: 'Event Trigger', integration: 'gmail', event: 'new_email', credentialId: '', config: { query: 'is:unread' }, pollIntervalSeconds: 300, enabled: true }, inputs: [], outputs: ['trigger'],
+      },
+      {
         type: 'trigger', editor: 'trigger', label: 'Legacy Trigger', description: 'Legacy saved workflow trigger', icon: 'Play', color: '#10b981', hidden: true,
         defaultData: { label: 'Trigger' }, inputs: [], outputs: ['trigger'],
       },
@@ -204,6 +208,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   webhook_trigger: 'executor',
   manual_trigger: 'executor',
   schedule_trigger: 'executor',
+  event_trigger: 'executor',
   trigger: 'adapter',
   action: 'adapter',
   http_request: 'executor',

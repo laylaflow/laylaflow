@@ -12,6 +12,7 @@ import { executionQueueFor, SUBWORKFLOW_QUEUE_NAMES } from './execution-queue-ro
 import { getOrgConcurrencyCeilingForProject, noteQueueDeferral, deadLetterExecution, incrementQueueRepublishCount, maxQueueRepublishAttempts, RECENT_QUEUE_DEFER_WINDOW_MS } from './execution-queue-fairness'
 import { reconcilePendingAiBudgetSettlements } from './ai-budget'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
+import { runDueEventTriggers } from './event-trigger-poller'
 
 const QUEUE_NAME = 'executions'
 const DEFAULT_CONCURRENCY = Math.min(50, Math.max(1, Number.parseInt(process.env.EXECUTION_WORKER_CONCURRENCY || '5', 10) || 5))
@@ -471,6 +472,9 @@ const PENDING_EXECUTION_RECOVERY_INTERVAL_MS = 60_000
 // sweep granularity bounds resume latency without scanning hot paths.
 const WAIT_RESUME_SCAN_INTERVAL_MS = 30_000
 const WAIT_RESUME_BATCH_LIMIT = 25
+// Event triggers (polling) sweep on the same 30s cadence as schedules; the
+// claim RPC itself bounds the batch. Engine lives in event-trigger-poller.ts.
+const EVENT_TRIGGER_SWEEP_INTERVAL_MS = 30_000
 const PENDING_EXECUTION_RECOVERY_MIN_AGE_MS = 15_000
 // Keep this aligned with claim_execution's default lease age. A running record
 // with an expired heartbeat may need to be resumed from durable node checkpoints.
@@ -478,6 +482,7 @@ const STALE_RUNNING_EXECUTION_LEASE_MS = 120_000
 const PENDING_EXECUTION_RECOVERY_BATCH = 100
 let pendingRecoveryTimer: NodeJS.Timeout | null = null
 let waitResumeTimer: NodeJS.Timeout | null = null
+let eventTriggerTimer: NodeJS.Timeout | null = null
 let pendingRecoveryInFlight = false
 let aiBudgetReconciliationTimer: NodeJS.Timeout | null = null
 let aiBudgetReconciliationInFlight = false
@@ -689,10 +694,12 @@ export async function startExecutionWorker(): Promise<void> {
     await recoverPendingExecutions()
     await resumeDueDelayWaits()
     await runDueSchedules()
+    await runDueEventTriggers()
     void runAiBudgetReconciliationSweep()
     scheduleTimer = setInterval(() => { void runDueSchedules() }, SCHEDULE_SCAN_INTERVAL_MS)
     pendingRecoveryTimer = setInterval(() => { void recoverPendingExecutions() }, PENDING_EXECUTION_RECOVERY_INTERVAL_MS)
     waitResumeTimer = setInterval(() => { void resumeDueDelayWaits() }, WAIT_RESUME_SCAN_INTERVAL_MS)
+    eventTriggerTimer = setInterval(() => { void runDueEventTriggers() }, EVENT_TRIGGER_SWEEP_INTERVAL_MS)
     aiBudgetReconciliationTimer = setInterval(() => { void runAiBudgetReconciliationSweep() }, AI_BUDGET_RECONCILIATION_INTERVAL_MS)
     logger.info({ queue: QUEUE_NAME, concurrency: DEFAULT_CONCURRENCY, aiBudgetReconciliationIntervalMs: AI_BUDGET_RECONCILIATION_INTERVAL_MS }, 'Execution worker started')
   })()
@@ -712,6 +719,7 @@ export async function startExecutionWorker(): Promise<void> {
 export async function stopExecutionWorker(): Promise<void> {
   if (waitResumeTimer) { clearInterval(waitResumeTimer); waitResumeTimer = null }
   if (aiBudgetReconciliationTimer) { clearInterval(aiBudgetReconciliationTimer); aiBudgetReconciliationTimer = null }
+  if (eventTriggerTimer) { clearInterval(eventTriggerTimer); eventTriggerTimer = null }
   if (pendingRecoveryTimer) {
     clearInterval(pendingRecoveryTimer)
     pendingRecoveryTimer = null

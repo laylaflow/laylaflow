@@ -84,6 +84,7 @@ function FormSettings({ data, path, update }: { data: Record<string, unknown>; p
 
 function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Record<string, unknown>; nodeType?: NodeType }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
+  const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const effectiveNodeType = nodeType || (typeof data.__nodeType === 'string' ? data.__nodeType as NodeType : 'trigger')
   const label = String(data.label || '')
   const path = String(data.path || '')
@@ -94,6 +95,15 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
   const overlapPolicy = String(data.overlapPolicy || 'allow')
   const cronValid = cron === '' || validateCron(cron)
   const pathError = effectiveNodeType === 'webhook_trigger' ? validateWebhookNodePath(path) : null
+  const eventIntegrationRaw = String(data.integration || 'gmail')
+  const eventIntegration = EVENT_TRIGGER_INTEGRATION_OPTIONS.some(option => option.id === eventIntegrationRaw) ? eventIntegrationRaw : 'gmail'
+  const eventConfig = (data.config && typeof data.config === 'object' && !Array.isArray(data.config))
+    ? data.config as Record<string, unknown>
+    : {}
+  const updateConfig = useCallback(
+    (patch: Record<string, unknown>) => updateNodeData(nodeId, { config: { ...eventConfig, ...patch } }),
+    [nodeId, updateNodeData, eventConfig],
+  )
   const update = useCallback(
     (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
     [nodeId, updateNodeData]
@@ -206,6 +216,143 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           </div>
         </>
       )}
+      {effectiveNodeType === 'event_trigger' && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Integration</Label>
+            <Select
+              value={eventIntegration}
+              onValueChange={value => {
+                const option = EVENT_TRIGGER_INTEGRATION_OPTIONS.find(item => item.id === value)
+                update({
+                  integration: value,
+                  event: option ? option.event : '',
+                  config: option ? { ...option.defaultConfig } : {},
+                })
+              }}
+            >
+              <SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Choose an app" /></SelectTrigger>
+              <SelectContent>
+                {EVENT_TRIGGER_INTEGRATION_OPTIONS.map(option => (
+                  <SelectItem key={option.id} value={option.id}>{option.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[10px] text-slate-500">Polls for new events every interval. First poll records a baseline and fires nothing.</p>
+          </FieldWrapper>
+          <CredentialSelect
+            nodeId={nodeId}
+            data={data}
+            label="Connection"
+            integrationIds={[eventIntegration]}
+            authTypes={eventIntegration === 'github' ? ['oauth2', 'bearer_token'] : ['oauth2']}
+          />
+          {eventIntegration === 'gmail' && (
+            <FieldWrapper>
+              <Label className="text-xs text-slate-500">Gmail search (optional)</Label>
+              <Input
+                value={String(eventConfig.query ?? '')}
+                onChange={e => updateConfig({ query: e.target.value })}
+                className="h-8 text-xs font-mono"
+                placeholder="is:unread"
+              />
+            </FieldWrapper>
+          )}
+          {eventIntegration === 'google_sheets' && (
+            <>
+              <FieldWrapper>
+                <Label className="text-xs text-slate-500">Spreadsheet ID</Label>
+                <Input
+                  value={String(eventConfig.spreadsheetId ?? '')}
+                  onChange={e => updateConfig({ spreadsheetId: e.target.value })}
+                  className="h-8 text-xs font-mono"
+                  placeholder="1AbC..."
+                  aria-invalid={!String(eventConfig.spreadsheetId ?? '')}
+                />
+              </FieldWrapper>
+              <FieldWrapper>
+                <Label className="text-xs text-slate-500">Range</Label>
+                <Input
+                  value={String(eventConfig.range ?? 'A1:Z1000')}
+                  onChange={e => updateConfig({ range: e.target.value })}
+                  className="h-8 text-xs font-mono"
+                  placeholder="A1:Z1000"
+                />
+              </FieldWrapper>
+              <FieldWrapper>
+                <Label className="text-xs text-slate-500">First row is a header</Label>
+                <Select
+                  value={eventConfig.headerRow === false ? 'no' : 'yes'}
+                  onValueChange={value => updateConfig({ headerRow: value === 'yes' })}
+                >
+                  <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="yes">Yes — skip it</SelectItem>
+                    <SelectItem value="no">No — every row is data</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FieldWrapper>
+            </>
+          )}
+          {eventIntegration === 'github' && (
+            <>
+              <FieldWrapper>
+                <Label className="text-xs text-slate-500">Repository</Label>
+                <Input
+                  value={String(eventConfig.repo ?? '')}
+                  onChange={e => updateConfig({ repo: e.target.value })}
+                  className="h-8 text-xs font-mono"
+                  placeholder="owner/name"
+                  aria-invalid={!String(eventConfig.repo ?? '')}
+                />
+              </FieldWrapper>
+              <FieldWrapper>
+                <Label className="text-xs text-slate-500">Labels (optional)</Label>
+                <Input
+                  value={String(eventConfig.labels ?? '')}
+                  onChange={e => updateConfig({ labels: e.target.value })}
+                  className="h-8 text-xs font-mono"
+                  placeholder="bug, priority:high"
+                />
+              </FieldWrapper>
+            </>
+          )}
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Poll interval (seconds)</Label>
+            <Input
+              type="number"
+              min={60}
+              max={3600}
+              step={30}
+              value={String(data.pollIntervalSeconds ?? 300)}
+              onChange={e => {
+                const next = Number(e.target.value)
+                update({ pollIntervalSeconds: Number.isSafeInteger(next) && next >= 60 && next <= 3600 ? next : 300 })
+              }}
+              className="h-8 text-xs font-mono"
+              placeholder="300"
+            />
+            <p className="text-[10px] text-slate-500">60 – 3600 seconds.</p>
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Trigger</Label>
+            <Select
+              value={data.enabled !== false ? 'enabled' : 'disabled'}
+              onValueChange={value => update({ enabled: value === 'enabled' })}
+            >
+              <SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Enabled" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="enabled">Enabled</SelectItem>
+                <SelectItem value="disabled">Disabled</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldWrapper>
+          <EventTriggerStatus workflowId={selectedWorkflowId} nodeId={nodeId} />
+          <div className="rounded-md border border-slate-200 bg-slate-50 p-2 text-[10px] leading-relaxed text-slate-600">
+            Polls start once the workflow is validated and activated. A failed poll backs off; after 10 failures in a row the trigger disables itself. A rejected credential disables it immediately.
+          </div>
+        </>
+      )}
     </>
   )
 }
@@ -252,6 +399,48 @@ function CredentialSelect({
       </Select>
       {available.length === 0 && <p className="text-[10px] text-slate-400">{serverDefault ? 'No project credential is available; a server-configured key may be used if configured.' : 'No matching credentials in this project. Add one in Credentials first.'}</p>}
     </FieldWrapper>
+  )
+}
+
+// Event trigger integrations (client-side copy — the provider registry stays
+// server-only). The event field is fixed per integration.
+const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
+  { id: 'gmail', label: 'Gmail — new email', event: 'new_email', defaultConfig: { query: 'is:unread' } },
+  { id: 'google_sheets', label: 'Google Sheets — new row', event: 'new_row', defaultConfig: { spreadsheetId: '', range: 'A1:Z1000', headerRow: true } },
+  { id: 'github', label: 'GitHub — new issue', event: 'new_issue', defaultConfig: { repo: '', labels: '' } },
+] as const
+
+/**
+ * Read-only polling status for the selected event_trigger node, from the
+ * org-scoped status API. Renders nothing when the API is unavailable — the
+ * status line must never break the property panel.
+ */
+function EventTriggerStatus({ workflowId, nodeId }: { workflowId: string | null; nodeId: string }) {
+  const [status, setStatus] = useState<{ enabled: boolean; last_polled_at: string | null; last_error: string | null; next_poll_at: string | null } | null>(null)
+  useEffect(() => {
+    if (!workflowId || !nodeId) return
+    let cancelled = false
+    api.get<Array<{ enabled: boolean; last_polled_at: string | null; last_error: string | null; next_poll_at: string | null }>>(
+      `/api/v1/event-triggers?workflowId=${encodeURIComponent(workflowId)}&nodeId=${encodeURIComponent(nodeId)}`,
+    )
+      .then(response => {
+        if (cancelled) return
+        const rows = 'data' in response && Array.isArray(response.data) ? response.data : []
+        setStatus(rows.length > 0 ? rows[0] : null)
+      })
+      .catch(() => {
+        if (!cancelled) setStatus(null)
+      })
+    return () => { cancelled = true }
+  }, [workflowId, nodeId])
+  if (!status) return null
+  return (
+    <div data-testid="event-trigger-status" className="rounded-md border border-slate-200 bg-white p-2 text-[10px] leading-relaxed text-slate-600">
+      <p><span className="font-medium">Status:</span> {status.enabled ? 'Enabled' : 'Disabled'}</p>
+      <p><span className="font-medium">Last polled:</span> {status.last_polled_at ? new Date(status.last_polled_at).toLocaleString() : 'Never'}</p>
+      {status.next_poll_at ? <p><span className="font-medium">Next poll:</span> {new Date(status.next_poll_at).toLocaleString()}</p> : null}
+      {status.last_error ? <p className="text-rose-600"><span className="font-medium">Last error:</span> {status.last_error}</p> : null}
+    </div>
   )
 }
 
@@ -1436,7 +1625,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
       {/* Form fields */}
       <ScrollArea className="flex-1 px-4">
         <div className="py-3 space-y-4">
-          {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' ? { nodeType: selectedNode.type } : {})} />}
+          {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
           <NodeTestPanel key={selectedNode.id} node={selectedNode} />
         </div>

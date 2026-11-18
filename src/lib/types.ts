@@ -56,6 +56,7 @@ export type NodeType =
   | 'webhook_trigger'
   | 'manual_trigger'
   | 'schedule_trigger'
+  | 'event_trigger'
   | 'slack_message'
   | 'openai_completion'
   | 'rag_query'

@@ -35,3 +35,29 @@ export const scheduleTriggerExecutor: NodeExecutor = {
     }
   },
 }
+
+// Event trigger runs (polling) are delivered by the worker's event-trigger
+// sweep (claim_due_event_triggers RPC), which starts executions with
+// triggeredBy='event' and triggerData { eventTriggerId, integration, event,
+// eventId, data }. This executor surfaces that data downstream, mirroring the
+// schedule trigger.
+export const eventTriggerExecutor: NodeExecutor = {
+  type: 'event_trigger',
+  async execute({ context }) {
+    const triggerData = (context.triggerData && typeof context.triggerData === 'object')
+      ? context.triggerData as Record<string, unknown>
+      : {}
+    return {
+      output: {
+        trigger: triggerData,
+        eventTriggered: true,
+        ...(typeof triggerData.eventTriggerId === 'string' ? { eventTriggerId: triggerData.eventTriggerId } : {}),
+        ...(typeof triggerData.integration === 'string' ? { integration: triggerData.integration } : {}),
+        ...(typeof triggerData.event === 'string' ? { event: triggerData.event } : {}),
+        ...(typeof triggerData.eventId === 'string' ? { eventId: triggerData.eventId } : {}),
+        ...((triggerData.data && typeof triggerData.data === 'object') ? { payload: triggerData.data } : {}),
+      },
+      durationMs: 0,
+    }
+  },
+}

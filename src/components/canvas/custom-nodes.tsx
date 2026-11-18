@@ -131,11 +131,18 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     case 'trigger':
     case 'webhook_trigger':
     case 'manual_trigger':
-    case 'schedule_trigger': {
+    case 'schedule_trigger':
+    case 'event_trigger': {
       const method = (data.method as string) || ''
       const path = (data.path as string) || ''
       const cron = (data.cron as string) || ''
       if (nodeType === 'schedule_trigger') return cron ? `Cron: ${cron}` : 'No cron set'
+      if (nodeType === 'event_trigger') {
+        const integration = (data.integration as string) || ''
+        const event = (data.event as string) || ''
+        if (!integration) return 'No integration set'
+        return `${integration} · ${event}`
+      }
       if (path) return `${method} ${path}`
       if (cron) return `Cron: ${cron}`
       return nodeType === 'manual_trigger' ? 'Manual start' : 'Webhook endpoint'
@@ -562,6 +569,7 @@ const SubWorkflowNode = memo((props: NodeProps) => <BaseCustomNode {...props} ty
 const WebhookTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="webhook_trigger" />)
 const ManualTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="manual_trigger" />)
 const ScheduleTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="schedule_trigger" />)
+const EventTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="event_trigger" />)
 const HttpRequestNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="http_request" />)
 const GmailSendNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="gmail_send" />)
 const SlackMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="slack_message" />)
@@ -587,6 +595,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   webhook_trigger: WebhookTriggerNode,
   manual_trigger: ManualTriggerNode,
   schedule_trigger: ScheduleTriggerNode,
+  event_trigger: EventTriggerNode,
   slack_message: SlackMessageNode,
   openai_completion: OpenAICompletionNode,
   rag_query: RagQueryNode,

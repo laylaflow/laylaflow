@@ -58,6 +58,11 @@ const NEXT_NODE_RULES: Record<string, Array<{ type: string; reason: string; prio
     { type: 'condition', reason: 'Skip runs when nothing changed', priority: 2 },
     { type: 'ai_agent', reason: 'Summarize the periodic result', priority: 3 },
   ],
+  event_trigger: [
+    { type: 'condition', reason: 'Filter the incoming event', priority: 1 },
+    { type: 'http_request', reason: 'Call an API with the event data', priority: 2 },
+    { type: 'slack_message', reason: 'Notify the team about the event', priority: 3 },
+  ],
   trigger: [
     { type: 'http_request', reason: 'Call an API', priority: 1 },
     { type: 'set_variable', reason: 'Set up context', priority: 2 },

@@ -59,7 +59,7 @@ interface PortSpec {
  * emits that shape. Targets are kept liberal: many targets accept `any`
  * because FlowPilot nodes commonly consume raw upstream output.
  */
-const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortSpec[] }> = {
+export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortSpec[] }> = {
   // ── Triggers ──────────────────────────────────────────────────────────────
   webhook_trigger: {
     sources: [{ handle: '*', types: ['event'] }],
@@ -70,6 +70,10 @@ const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortSpec[] }
     targets: [],
   },
   schedule_trigger: {
+    sources: [{ handle: '*', types: ['event'] }],
+    targets: [],
+  },
+  event_trigger: {
     sources: [{ handle: '*', types: ['event'] }],
     targets: [],
   },
