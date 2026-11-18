@@ -17,7 +17,7 @@ begin
   end if;
 end $$;
 
-do $
+do $$
 declare
   owner_id uuid := '33333333-3333-3333-3333-333333333711';
   test_org text;
