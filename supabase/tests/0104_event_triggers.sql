@@ -82,6 +82,11 @@ declare
   v_claimed record;
   v_token uuid;
 begin
+  -- claim_due_event_triggers is service-role-only (0113 guard via
+  -- auth.role(), which reads request.jwt.claim.role). Mimic the real caller
+  -- — PostgREST executing as the service_role JWT claim (same pattern as
+  -- 0072_purge_expired_agent_memories.sql).
+  perform set_config('request.jwt.claim.role', 'service_role', true);
   -- Fresh claim: the due row is returned with a claim token; the future and
   -- disabled rows are not.
   select * into v_claimed from public.claim_due_event_triggers(50) where id = 'et-due';

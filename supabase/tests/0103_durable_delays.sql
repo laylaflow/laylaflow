@@ -72,9 +72,11 @@ do $$
 declare
   v_result jsonb;
 begin
-  -- pause_execution_for_wait is service-role-only (0112 guard); run as the
-  -- role the API actually invokes it with, local to this block's transaction.
-  perform set_config('role', 'service_role', true);
+  -- pause_execution_for_wait is service-role-only (0112 guard via auth.role(),
+  -- which reads request.jwt.claim.role). Inside these SECURITY DEFINER
+  -- functions current_user is the function owner, so the test mimics the
+  -- real caller: PostgREST executing as the service_role JWT claim.
+  perform set_config('request.jwt.claim.role', 'service_role', true);
   select public.pause_execution_for_wait(
     'dw-run', 'dw-ne-1', 'step-delay', 'delay', '{"seconds": 300}'::jsonb,
     'dw-org', '11111111-1111-1111-1111-111111111111', now() + interval '5 minutes'
@@ -102,7 +104,7 @@ do $$
 declare
   v_result jsonb;
 begin
-  perform set_config('role', 'service_role', true);
+  perform set_config('request.jwt.claim.role', 'service_role', true);
   select public.pause_execution_for_wait(
     'dw-run', 'dw-ne-2', 'step-delay', 'delay', '{}'::jsonb,
     'dw-org', null, now() + interval '1 minute'
@@ -130,7 +132,7 @@ do $$
 declare
   v_resumed jsonb;
 begin
-  perform set_config('role', 'service_role', true);
+  perform set_config('request.jwt.claim.role', 'service_role', true);
   select public.resume_due_delay_waits(25) into v_resumed;
   if exists (select 1 from jsonb_array_elements(v_resumed) e where e->>'id' = 'dw-run') then
     raise exception 'FAIL: a not-yet-due wait must not be resumed';
