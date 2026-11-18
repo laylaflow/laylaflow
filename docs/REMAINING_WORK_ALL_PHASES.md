@@ -1016,3 +1016,11 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Unified the live drag-connection line with the shared Flight Path colour tokens, corner radius, and adaptive lane-offset helper; active edges and in-progress connections now use the same geometry policy.
 - Extended the Flight Path contract test to assert the attachment-token import and shared drag-line tokens/helper. Source changes: `a0fd9d2d`, `260380bd`; contract test: `a34860d6`.
 - Tests were authored but not executed in this environment. Obstacle-aware routing and global crossing minimization remain outstanding; no workflow schema or execution behavior changed.
+
+
+### Obstruction-aware connector clearance — 2026-11-18
+
+- Connector lane clearance now considers the current canvas node layout, excludes the edge endpoints, projects intervening node centres onto the endpoint corridor, and increases clearance when nearby nodes obstruct that corridor (bounded at 76 flow pixels).
+- Both persisted Flight Path edges and the live drag-connection line use the same obstacle-aware helper, keeping the interaction preview consistent with the saved edge style.
+- Contract assertions cover obstacle projection, bounded clearance, and both canvas integrations. Commits: `0635db91`, `71853aed`, `a3ef0cac`, `476304e4`.
+- This is obstruction-aware clearance selection, not a full orthogonal path solver or global edge-crossing optimizer. Runtime tests/build/browser verification have not yet been run.
