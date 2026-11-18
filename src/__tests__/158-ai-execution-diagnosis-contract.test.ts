@@ -66,6 +66,7 @@ describe('production execution diagnosis contract', () => {
     expect(migration).toContain('prevent_execution_ai_incident_evidence_mutation')
     expect(migration).toContain('proposal_base_mismatch')
     expect(migration).toContain('unsafe_timeout_change')
+    expect(migration).toContain("execution_row.status not in ('failed','timeout')")
     expect(migration).toContain('unsafe_retry_change')
     expect(migration).toContain("'apply_failed'")
     expect(migration).toContain("node_value->>'type' is distinct from 'http_request'")
