@@ -28,7 +28,7 @@ declare
   expiring_execution_id text := 'aiops-expiring-execution-' || replace(gen_random_uuid()::text,'-','');
   timeout_execution_id text := 'aiops-timeout-execution-' || replace(gen_random_uuid()::text,'-','');
   unsafe_timeout_execution_id text := 'aiops-unsafe-timeout-execution-' || replace(gen_random_uuid()::text,'-','');
-  definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"POST","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
+  definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"GET","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
   read_only_definition jsonb;
   diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":3,"after":1,"rationale":"Reduce duplicate side-effect risk"}]'::jsonb;
   stale_diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":1,"after":0,"rationale":"Disable automatic retry"}]'::jsonb;
@@ -97,18 +97,6 @@ begin
   select version into current_version from public.workflows where id=workflow_id;
   if current_version <> 2 then raise exception 'FAIL: idempotent apply created another workflow version'; end if;
 
-  insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
-    values(unsafe_timeout_execution_id,workflow_id,project_id,'failed',2,
-      (select definition from public.workflows where id=workflow_id),owner_id);
-  created := public.create_execution_ai_incident(
-    test_org,project_id,workflow_id,unsafe_timeout_execution_id,owner_id,repeat('e',64),
-    '{"summary":"Write request timeout test","findings":[]}'::jsonb,
-    '[{"nodeId":"http-1","path":"data.timeout","before":30000,"after":60000,"rationale":"Attempt timeout increase"}]'::jsonb,2
-  );
-  if created->>'error' <> 'unsafe_timeout_change' then
-    raise exception 'FAIL: write HTTP requests must not receive timeout repairs: %',created;
-  end if;
-
   -- A proposal cannot overwrite a workflow changed after its base version was captured.
   insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
     values(stale_execution_id,workflow_id,project_id,'failed',2,jsonb_set(definition,'{nodes,0,data,maxRetries}','1'::jsonb),owner_id);
@@ -123,8 +111,20 @@ begin
   if stale_resolved->>'status' <> 'approved' then raise exception 'FAIL: second proposal approval failed: %',stale_resolved; end if;
 
   update public.workflows set version=3,
-    definition=jsonb_set(definition,'{nodes,0,data,maxRetries}','2'::jsonb)
+    definition=jsonb_set(jsonb_set(definition,'{nodes,0,data,maxRetries}','2'::jsonb),'{nodes,0,data,method}','"POST"'::jsonb)
     where id=workflow_id;
+
+  insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
+    values(unsafe_timeout_execution_id,workflow_id,project_id,'failed',3,
+      (select definition from public.workflows where id=workflow_id),owner_id);
+  created := public.create_execution_ai_incident(
+    test_org,project_id,workflow_id,unsafe_timeout_execution_id,owner_id,repeat('e',64),
+    '{"summary":"Write request timeout test","findings":[]}'::jsonb,
+    '[{"nodeId":"http-1","path":"data.timeout","before":30000,"after":60000,"rationale":"Attempt timeout increase"}]'::jsonb,3
+  );
+  if created->>'error' <> 'unsafe_timeout_change' then
+    raise exception 'FAIL: write HTTP requests must not receive timeout repairs: %',created;
+  end if;
   stale_applied := public.apply_execution_ai_incident_repair(stale_incident_id,test_org,owner_id,stale_hash,'[]'::jsonb);
   if stale_applied->>'error' <> 'workflow_changed' then raise exception 'FAIL: stale proposal was not rejected: %',stale_applied; end if;
   if (select status from public.execution_ai_incidents where id=stale_incident_id) <> 'stale' then
