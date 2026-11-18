@@ -2,11 +2,21 @@
 
 **Repository:** `jyinka66/flowpilot-automation`  
 **Working branch:** `main` (direct commits only)  
-**Status date:** 2026-11-17  
+**Status date:** 2026-11-18  
 **Implementation-status update commit:** `ed3ec1ca3518d1ab4a5230d0ba103e170145fceb`  
-**Latest inspected product-code checkpoint:** `ada9b3ee35224312054ccaa01805aac249ce423e`
+**Latest inspected product-code checkpoint:** `9297a6c48cc2e03a2385f9051cd00e049d893059` (Flight Path canvas design)
 
 This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested FlowPilot AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
+
+## Canvas connector design — 2026-11-18
+
+- [x] Replaced the generic Bezier canvas-wire styling with **FlowPilot Flight Path** in the existing React Flow canvas. Rounded orthogonal lanes, indigo departure and teal arrival port identity, directional paper-plane marker, and shared drag-line geometry now use centralized connector tokens in `src/lib/connector-style.ts`.
+- [x] Branch paths distinguish true (`#0d9488`) and false (`#e11d48`) source handles; failure state remains red, skipped paths remain subdued/dashed, active execution retains its moving plane markers, and existing connection payload inspection/insert/remove affordances are retained.
+- [x] Main-flow output ports are indigo capsules; inputs are teal-edged rounded rectangles. AI/tool attachment ports and dashed violet attachment links remain visually distinct from execution flow.
+- [x] The Claude-authored endpoint-moving and empty-canvas “pick next step” interactions from commit `5fba0050` were preserved as compatible interaction features. Its generic connector appearance is superseded by this FlowPilot design; no saved workflow edge schema or engine was changed.
+- [x] Added source-contract tests at `src/__tests__/162-canvas-flight-path-design.test.ts`.
+- Changed files: `src/components/canvas/flow-edge.tsx`, `src/components/canvas/connection-line.tsx`, `src/components/canvas/custom-nodes.tsx`, `src/app/globals.css`, `src/lib/connector-style.ts`, and the connector design test.
+- **Verification:** GitHub read-back/static source checks only. Bun tests, typecheck, lint, and browser visual/E2E checks have not run in this session. Treat as implemented, runtime verification pending.
 
 ## Phase sequencing rule
 
