@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
 import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
+import { connectorLaneOffset } from './flow-geometry'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
 export const INSERT_ON_EDGE_EVENT = 'flowpilot:insert-on-edge'
@@ -44,7 +45,8 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   // Branch identity is visible even when the workflow author has not supplied a custom edge label.
   const branchLabel = sourceHandleId === 'true' ? 'True' : sourceHandleId === 'false' ? 'False' : null
   const to = branchColor || CONNECTOR_TO
-  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: 26 })
+  const laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY)
+  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: laneOffset })
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
   const lineStroke = failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`
