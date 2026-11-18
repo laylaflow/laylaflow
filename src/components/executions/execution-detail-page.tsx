@@ -621,7 +621,7 @@ export default function ExecutionDetailPage() {
 
   const handleApplyAiIncident = async (incident: AiIncident) => {
     if (!incident.proposalSha256 || incidentActionPending) return
-    const confirmed = window.confirm('Apply this approved repair to the current workflow as a new version? Only the reviewed maxRetries reductions will be changed. Existing executions keep their saved workflow snapshot. If the workflow changed since diagnosis, the proposal will be marked stale and nothing will be applied.')
+    const confirmed = window.confirm('Apply this approved repair to the current workflow as a new version? Only the reviewed bounded retry or read-only HTTP timeout settings will be changed. Existing executions keep their saved workflow snapshot. If the workflow changed since diagnosis, the proposal will be marked stale and nothing will be applied.')
     if (!confirmed) return
     setIncidentActionPending(incident.id)
     setIncidentError('')
