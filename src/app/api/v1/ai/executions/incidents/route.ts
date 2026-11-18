@@ -32,11 +32,17 @@ export const { GET } = createHandlers({
       }
     }
 
-    return ok(incidents.map(({ org_id: _orgId, diagnosis, proposal_diff, ...incident }) => ({
-      ...incident,
-      diagnosis: redactSensitive(diagnosis),
-      proposalDiff: redactSensitive(proposal_diff),
-      events: eventsByIncident.get(String(incident.id)) || [],
+    return ok(incidents.map(row => ({
+      id: String(row.id),
+      status: String(row.status),
+      proposalSha256: row.proposal_sha256 ? String(row.proposal_sha256) : null,
+      proposalDiff: redactSensitive(row.proposal_diff),
+      diagnosis: redactSensitive(row.diagnosis),
+      reviewNote: row.review_note ? String(row.review_note) : null,
+      reviewedAt: row.reviewed_at ? String(row.reviewed_at) : null,
+      appliedVersion: typeof row.applied_version === 'number' ? row.applied_version : null,
+      createdAt: String(row.created_at),
+      events: eventsByIncident.get(String(row.id)) || [],
     })))
   },
 })
