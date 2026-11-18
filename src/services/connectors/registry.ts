@@ -17,6 +17,7 @@ import openaiExtraConnector from './openai-extra'
 import slackExtraConnector from './slack-extra'
 import gmailExtraConnector from './gmail-extra'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
+import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
 
 class RetryableConnectorError extends Error {
@@ -100,7 +101,14 @@ export async function executeOperation(
         try {
           const operationContext: ConnectorContext = { ...ctx, signal: controller.signal }
           const result = await breaker.execute(breakerKey, async () => {
-            const response = await entry.execute(operationContext, input)
+            // Provider outcome normalization (Phase 2 work package 2.6, see
+            // connectors/provider-error.ts): fills the stable error-code
+            // taxonomy and retryability into the uniform connector failure
+            // template. Connector-set codes and retryable flags always win;
+            // a retryable outcome below throws RetryableConnectorError and
+            // is what makes sustained rate limits count toward and open the
+            // operation's circuit breaker instead of being hammered forever.
+            const response = normalizeProviderResponse(await entry.execute(operationContext, input))
             if (response.error && response.retryable) {
               throw new RetryableConnectorError(response)
             }
