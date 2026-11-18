@@ -2,7 +2,7 @@ import { gateAiModel } from '@/services/ai-model-gate'
 import { NextResponse } from 'next/server'
 import { createHandlers, badRequest, forbidden, ok, rateLimited, serverError, serviceUnavailable, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { redactSensitive, sanitizeErrorMessage } from '@/lib/redaction'
+import { redactSensitive, redactSecrets, sanitizeErrorMessage } from '@/lib/redaction'
 import { buildServerAiConfig, completeText } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
@@ -22,6 +22,16 @@ function boundedString(value: unknown, maxLength: number): string | null {
   if (typeof value !== 'string') return null
   const normalized = value.trim()
   return normalized.length > 0 && normalized.length <= maxLength ? normalized : null
+}
+
+function scrubModelStrings(value: unknown, depth = 0): unknown {
+  if (depth > 12) return '[MAX_DEPTH]'
+  if (typeof value === 'string') return redactSecrets(value).slice(0, 2000)
+  if (Array.isArray(value)) return value.slice(0, 100).map(item => scrubModelStrings(item, depth + 1))
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, scrubModelStrings(item, depth + 1)]))
+  }
+  return value
 }
 
 function parseDiagnosis(text: string, knownNodeIds: ReadonlySet<string>): Record<string, unknown> | null {
@@ -213,7 +223,7 @@ export const { POST } = createHandlers({
           || !Number.isInteger(nextRetries) || nextRetries < 0 || nextRetries >= currentRetries) continue
         const before = node.data.maxRetries ?? node.data.max_retries ?? 3
         node.data.maxRetries = nextRetries
-        proposalDiff.push({ nodeId, path: 'data.maxRetries', before, after: nextRetries, rationale: String(change.rationale) })
+        proposalDiff.push({ nodeId, path: 'data.maxRetries', before, after: nextRetries, rationale: redactSecrets(String(change.rationale)).slice(0, 800) })
       }
 
       if (proposalDiff.length > 0 && proposedDefinition) {
@@ -224,6 +234,7 @@ export const { POST } = createHandlers({
       }
 
       const evidenceSha256 = crypto.createHash('sha256').update(serialized).digest('hex')
+      const persistedDiagnosis = redactSensitive(scrubModelStrings(diagnosis))
       const { data: incident, error: incidentError } = await supabaseAdmin.rpc('create_execution_ai_incident', {
         p_org_id: ctx.orgId,
         p_project_id: projectId,
@@ -231,7 +242,7 @@ export const { POST } = createHandlers({
         p_execution_id: executionId,
         p_actor_id: ctx.userId,
         p_evidence_sha256: evidenceSha256,
-        p_diagnosis: diagnosis,
+        p_diagnosis: persistedDiagnosis,
         p_proposal_diff: proposalDiff,
         p_base_workflow_version: Number(workflowResult.data.version),
       })
@@ -243,7 +254,7 @@ export const { POST } = createHandlers({
         return NextResponse.json({ success: false, error: 'The workflow changed while the diagnosis was being saved. Run diagnosis again against the latest workflow.', code: 'DIAGNOSIS_WORKFLOW_STALE' }, { status: 409 })
       }
       if (incidentResult.error) return serverError('Diagnosis completed but its incident record failed validation.')
-      return ok({ executionId, diagnosis, incident: incidentResult, applied: false, executionChanged: false })
+      return ok({ executionId, diagnosis: persistedDiagnosis, incident: incidentResult, applied: false, executionChanged: false })
     } catch {
       if (!budgetFinalized) { try { await finalizeAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, 'failed') } catch { /* retain reservation if finalization is ambiguous */ } }
       return serverError('Could not diagnose this execution. Please try again later.')
