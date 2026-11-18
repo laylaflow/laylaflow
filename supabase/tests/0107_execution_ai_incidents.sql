@@ -162,7 +162,7 @@ begin
   end;
 
   if has_function_privilege('anon','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,integer)','execute')
-    or has_function_privilege('authenticated','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,jsonb,integer)','execute')
+    or has_function_privilege('authenticated','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,integer)','execute')
     or has_function_privilege('anon','public.resolve_execution_ai_incident(uuid,text,uuid,text,text,text)','execute')
     or has_function_privilege('authenticated','public.apply_execution_ai_incident_repair(uuid,text,uuid,text,jsonb)','execute')
     or has_function_privilege('anon','public.expire_execution_ai_incidents(text)','execute')
