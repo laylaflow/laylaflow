@@ -156,10 +156,10 @@ declare
   other_reviewers integer;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
-  if p_status not in ('approved','rejected') then return jsonb_build_object('error','invalid_status'); end if;
+  if p_status is null or p_status not in ('approved','rejected') then return jsonb_build_object('error','invalid_status'); end if;
   select role into reviewer_role from public.organization_members
     where org_id=p_org_id and user_id=p_reviewer_id and status='active';
-  if reviewer_role not in ('owner','admin') then return jsonb_build_object('error','reviewer_forbidden'); end if;
+  if reviewer_role is null or reviewer_role not in ('owner','admin') then return jsonb_build_object('error','reviewer_forbidden'); end if;
   select * into incident_row from public.execution_ai_incidents
     where id=p_incident_id and org_id=p_org_id for update;
   if not found then return jsonb_build_object('error','incident_not_found'); end if;
@@ -201,7 +201,7 @@ begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
   select role into actor_role from public.organization_members
     where org_id=p_org_id and user_id=p_actor_id and status='active';
-  if actor_role not in ('owner','admin') then return jsonb_build_object('error','actor_forbidden'); end if;
+  if actor_role is null or actor_role not in ('owner','admin') then return jsonb_build_object('error','actor_forbidden'); end if;
   select * into incident_row from public.execution_ai_incidents
     where id=p_incident_id and org_id=p_org_id for update;
   if not found then return jsonb_build_object('error','incident_not_found'); end if;
