@@ -1848,12 +1848,15 @@ try {
   // delay is even visible. A 12s window measured from the root start call
   // usually closed before the leaves existed; 60s at 500ms cadence observes
   // the same strict assertion — both leaves running at the same instant —
-  // across realistic hop latency.
+  // across realistic hop latency. Status pairs are sampled so a failure
+  // shows exactly what the two chains were doing instead of a bare miss.
+  const leafStatusPairs = []
   for (let attempt = 0; attempt < 120; attempt += 1) {
     const [firstLeaf, secondLeaf] = await Promise.all([
       resolveNestedLeaf(nestedExecutionId),
       resolveNestedLeaf(concurrentNestedExecutionId),
     ])
+    leafStatusPairs.push(`${firstLeaf?.status || 'absent'}/${secondLeaf?.status || 'absent'}`)
     if (firstLeaf?.status === 'running' && secondLeaf?.status === 'running') {
       concurrentLeavesObserved = true
       break
@@ -1861,7 +1864,29 @@ try {
     await new Promise(resolve => setTimeout(resolve, 500))
   }
   if (!concurrentLeavesObserved) {
-    throw new Error('Independent depth-three workflow trees never had both persisted leaf executions running concurrently')
+    const [rootA, rootB] = await Promise.all([
+      request(`/api/v1/executions/${nestedExecutionId}`),
+      request(`/api/v1/executions/${concurrentNestedExecutionId}`),
+    ])
+    const dumpChain = async rootExecutionId => {
+      const parts = []
+      let parentId = rootExecutionId
+      for (let depth = 1; depth <= 3; depth += 1) {
+        const { data: child } = await localAdmin.from('executions')
+          .select('id, status, trigger_data')
+          .eq('project_id', project.id)
+          .contains('trigger_data', { parentExecutionId: parentId })
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        parts.push(`d${depth}=${child ? child.status : 'absent'}`)
+        if (!child) break
+        parentId = String(child.id)
+      }
+      return parts.join(' ')
+    }
+    const [chainA, chainB] = await Promise.all([dumpChain(nestedExecutionId), dumpChain(concurrentNestedExecutionId)])
+    throw new Error(`Independent depth-three workflow trees never had both persisted leaf executions running concurrently (roots: ${rootA?.data?.status ?? 'unknown'}/${rootB?.data?.status ?? 'unknown'}; tree A ${chainA}; tree B ${chainB}; sampled leaf pairs: ${leafStatusPairs.filter((_, i) => i % 8 === 0).join(' ')})`)
   }
   const waitForNestedCompletion = async executionId => {
     let status = null
