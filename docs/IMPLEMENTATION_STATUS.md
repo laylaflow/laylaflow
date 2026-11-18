@@ -1484,3 +1484,8 @@ With the repository public again, run 44334248313 (workflow_dispatch on `d8f453f
 **Round 13 (`8e60eaa`) results and round 14 fix.** quality and database-integration green; the restart-recovery section PASSED — reattach, no duplicate child, fail-closed child all verified against a real worker kill. The suite then failed the depth-four probe: it searched the ROOT execution's logs for `SUBWORKFLOW_DEPTH`, but the rejection is written inside the depth-3 execution's logs where the fourth child would have been created; every outer level wraps its child's failure as `SUBWORKFLOW_FAILED`. The probe now walks the persisted parent chain to the depth-3 execution and asserts the original non-retryable code there. No product change.
 
 - Canvas attachment links now have a shared violet identity, visible source/target markers, a selected-state halo and a wider hit target while remaining visually distinct from execution edges. Commits: `6249cd62`, `3b844c9a`; contract coverage: `8a5dcc8a`. Runtime verification pending.
+
+
+### Canvas connector consistency — 2026-11-18
+
+The latest Flight Path follow-up fixes the missing attachment-colour token import and makes the live drag line consume the same shared palette, corner radius, and adaptive lane-offset helper as persisted workflow edges. Contract coverage now guards these integration points. Commits: `a0fd9d2d`, `260380bd`, `a34860d6`. Runtime test execution remains pending; obstacle-aware routing/crossing minimization are not claimed complete.
