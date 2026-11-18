@@ -51,7 +51,9 @@ export const { POST } = createHandlers({
           const node = candidate.nodes.find(item => item.id === change.nodeId)
           if (!node) { patchShapeValid = false; break }
           if (change.path === 'data.maxRetries') {
-            if (!Number.isInteger(change.after) || Number(change.after) < 0 || Number(change.after) > 3) {
+            const method = String(node.data.method ?? 'GET').toUpperCase()
+            if (node.type !== 'http_request' || !['GET', 'HEAD', 'OPTIONS'].includes(method)
+              || !Number.isInteger(change.after) || Number(change.after) < 0 || Number(change.after) > 3) {
               patchShapeValid = false
               break
             }
