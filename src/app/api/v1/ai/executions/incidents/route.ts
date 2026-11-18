@@ -71,6 +71,7 @@ export const { GET } = createHandlers({
       workflowName: workflowNames.get(String(row.workflow_id)) || 'Workflow',
       executionStatus: executionStatuses.get(String(row.execution_id)) || 'unknown',
       status: String(row.status),
+      baseWorkflowVersion: Number(row.base_workflow_version),
       proposalSha256: row.proposal_sha256 ? String(row.proposal_sha256) : null,
       proposalDiff: redactSensitive(row.proposal_diff),
       diagnosis: redactSensitive(row.diagnosis),
