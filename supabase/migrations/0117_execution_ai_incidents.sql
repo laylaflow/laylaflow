@@ -29,19 +29,20 @@ create table if not exists public.execution_ai_incidents (
   unique (org_id, execution_id, evidence_sha256),
   check (jsonb_typeof(diagnosis) = 'object'),
   check (pg_column_size(diagnosis) <= 131072),
+  check (jsonb_typeof(proposal_diff) = 'array'),
   check (pg_column_size(proposal_diff) <= 65536),
   check (case when jsonb_typeof(proposal_diff) = 'array' then
     ((jsonb_array_length(proposal_diff) = 0 and proposal_sha256 is null)
       or (jsonb_array_length(proposal_diff) between 1 and 5 and proposal_sha256 is not null))
     else false end),
-  check (
+  check (case when jsonb_typeof(proposal_diff) = 'array' then (
     (status = 'diagnosed' and jsonb_array_length(proposal_diff) = 0 and reviewed_at is null and applied_at is null)
     or (status = 'pending_review' and jsonb_array_length(proposal_diff) between 1 and 5 and reviewed_at is null and applied_at is null)
     or (status = 'expired' and jsonb_array_length(proposal_diff) between 1 and 5 and applied_at is null)
     or (status in ('approved','rejected','stale') and jsonb_array_length(proposal_diff) between 1 and 5 and reviewed_at is not null and applied_at is null)
     or (status = 'applied' and jsonb_array_length(proposal_diff) between 1 and 5 and reviewed_at is not null
       and applied_by is not null and applied_version is not null and applied_at is not null)
-  )
+  ) else false end)
 );
 
 create index if not exists idx_execution_ai_incidents_org_created
@@ -280,11 +281,6 @@ begin
       values (p_org_id,incident_row.id,p_actor_id,'stale',jsonb_build_object('current_workflow_version',workflow_row.version));
     return jsonb_build_object('error','workflow_changed');
   end if;
-  if jsonb_typeof(coalesce(p_validation_errors,'[]'::jsonb)) is distinct from 'array'
-    or jsonb_array_length(coalesce(p_validation_errors,'[]'::jsonb)) > 0 then
-    return jsonb_build_object('error','proposed_workflow_invalid');
-  end if;
-
   next_definition := workflow_row.definition;
   for change in select value from jsonb_array_elements(incident_row.proposal_diff) as items(value) loop
     if jsonb_typeof(change) <> 'object' or change->>'path' <> 'data.maxRetries'
@@ -296,13 +292,23 @@ begin
     select item.ordinality into node_position
       from jsonb_array_elements(next_definition->'nodes') with ordinality as item(value, ordinality)
       where item.value->>'id' = change->>'nodeId';
-    if node_position is null then return jsonb_build_object('error','repair_node_missing'); end if;
+    if node_position is null then
+      update public.execution_ai_incidents set status='stale',updated_at=now() where id=incident_row.id;
+      insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type)
+        values (p_org_id,incident_row.id,p_actor_id,'stale');
+      return jsonb_build_object('error','workflow_changed');
+    end if;
     current_value := coalesce(
-      next_definition #> array['nodes',(node_position-1)::text,'data','maxRetries'],
-      next_definition #> array['nodes',(node_position-1)::text,'data','max_retries'],
+      nullif(next_definition #> array['nodes',(node_position-1)::text,'data','maxRetries'],'null'::jsonb),
+      nullif(next_definition #> array['nodes',(node_position-1)::text,'data','max_retries'],'null'::jsonb),
       '3'::jsonb
     );
-    if current_value is distinct from change->'before' then return jsonb_build_object('error','repair_diff_mismatch'); end if;
+    if current_value is distinct from change->'before' then
+      update public.execution_ai_incidents set status='stale',updated_at=now() where id=incident_row.id;
+      insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type)
+        values (p_org_id,incident_row.id,p_actor_id,'stale');
+      return jsonb_build_object('error','workflow_changed');
+    end if;
     begin
       current_retries := (current_value #>> '{}')::numeric;
       after_retries := (change->>'after')::numeric;
@@ -321,6 +327,11 @@ begin
       true
     );
   end loop;
+
+  if jsonb_typeof(coalesce(p_validation_errors,'[]'::jsonb)) is distinct from 'array'
+    or jsonb_array_length(coalesce(p_validation_errors,'[]'::jsonb)) > 0 then
+    return jsonb_build_object('error','proposed_workflow_invalid');
+  end if;
 
   next_version := workflow_row.version + 1;
   insert into public.workflow_versions(workflow_id,version,definition,created_by)
