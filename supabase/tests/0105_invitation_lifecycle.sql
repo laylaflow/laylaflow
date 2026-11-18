@@ -179,6 +179,15 @@ begin
   update public.organization_members set expires_at = now() + interval '10 days'
   where org_id = test_org and email = 'fresh@example.com';
 
+  -- The activation path serves an existing account whose previous
+  -- organization removed it (0010 clears profiles.org_id and deletes the
+  -- membership row on removal). Build that account through the real auth
+  -- bootstrap, then clear the seat so it can join this organization.
+  insert into auth.users(id, email)
+  values ('22222222-2222-2222-2222-222222222202', 'fresh@example.com');
+  delete from public.organization_members where user_id = '22222222-2222-2222-2222-222222222202';
+  update profiles set org_id = null where id = '22222222-2222-2222-2222-222222222202';
+
   select * into saved from public.activate_existing_organization_member(
     test_org, '22222222-2222-2222-2222-222222222202', 'fresh@example.com', 'admin', owner_id);
   if saved.status <> 'active' or saved.user_id is null then
@@ -344,6 +353,7 @@ delete from public.organizations
 delete from public.organization_members where email like '%@example.com' and status = 'invited';
 delete from auth.users where email in (
   'inv-owner@example.com', 'inv-admin@example.com',
-  'signup-live@example.com', 'signup-expired@example.com', 'signup-orphan@example.com');
+  'signup-live@example.com', 'signup-expired@example.com', 'signup-orphan@example.com',
+  'fresh@example.com');
 
 do $$ begin raise notice 'PASS: invitation lifecycle (structure/grants, 14-day stamp, re-invite refresh, expired activation refusal, unexpired activation clears expiry, refresh re-arms clock, refresh refuses non-pending and admin-on-owner, auth trigger binds live and passes expired signups through unbound, unmatched marker stays fail-closed)'; end $$;

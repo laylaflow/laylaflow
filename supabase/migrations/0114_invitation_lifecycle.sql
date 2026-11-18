@@ -116,6 +116,19 @@ begin
   if actor_role not in ('owner','admin') then raise exception 'actor is not authorized'; end if;
   if p_role = 'owner' and actor_role <> 'owner' then raise exception 'only owner may grant owner role'; end if;
 
+  -- The pending invitation's expiry is a property of the invitation, not of
+  -- the invited account, so the refusal must precede any complaint about the
+  -- target user's profile: an unknown or cross-org user activating a stale
+  -- offer still hears "re-invite first", not a confusing account error.
+  select * into pending_member
+  from organization_members
+  where org_id = p_org_id and user_id is null and status = 'invited'
+    and lower(email) = lower(trim(p_email))
+  for update;
+  if found and pending_member.expires_at is not null and pending_member.expires_at < now() then
+    raise exception 'Organization invitation has expired';
+  end if;
+
   select * into profile_row from profiles where id = p_user_id for update;
   if not found then raise exception 'profile not found'; end if;
   if profile_row.org_id is not null and profile_row.org_id <> p_org_id then raise exception 'User already belongs to another organization'; end if;
@@ -136,17 +149,7 @@ begin
     where id = existing_member.id
     returning * into saved;
   else
-    select * into pending_member
-    from organization_members
-    where org_id = p_org_id and user_id is null and status = 'invited'
-      and lower(email) = lower(trim(p_email))
-    for update;
-    if found then
-      -- An expired invitation is a dead offer: an admin may not bind a user
-      -- through it. Re-invite (which re-arms the clock) first.
-      if pending_member.expires_at is not null and pending_member.expires_at < now() then
-        raise exception 'Organization invitation has expired';
-      end if;
+    if pending_member.id is not null then
       update organization_members
         set user_id = p_user_id,
             email = lower(trim(coalesce(p_email, pending_member.email))),

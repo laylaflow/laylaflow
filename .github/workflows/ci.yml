@@ -188,6 +188,9 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            # Local GoTrue signs HS256 with the stack secret and serves no
+            # JWKS; the API falls back to it when the JWKS path is unavailable.
+            echo "SUPABASE_JWT_SECRET=$JWT_SECRET"
             echo "E2E_SUPABASE_URL=$API_URL"
             echo "E2E_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "E2E_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"

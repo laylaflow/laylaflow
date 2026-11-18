@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp } from '@/lib/client-ip'
 import { createHash } from 'node:crypto'
 import { requiredApiTokenScope, tokenHasScope } from '@/lib/api-token-scopes'
-import { createRemoteJWKSet, jwtVerify, type JWTVerifyResult } from 'jose'
+import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyResult } from 'jose'
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES, type TableName } from './db'
 import { checkUserRateLimit } from '@/services/rate-limiter'
@@ -70,12 +70,29 @@ function getJWKS(): ReturnType<typeof createRemoteJWKSet> {
 // ─── Auth ────────────────────────────────────────────────
 
 async function verifyToken(token: string): Promise<AuthContext> {
-  const jwks = getJWKS()
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-  const { payload } = await jwtVerify(token, jwks, {
+  const verifyOptions = {
     issuer: `${supabaseUrl.replace(/\/$/, '')}/auth/v1`,
     audience: 'authenticated',
-  })
+  }
+  let payload: JWTPayload
+  try {
+    payload = (await jwtVerify(token, getJWKS(), verifyOptions)).payload
+  } catch (jwksError) {
+    // Hosted Supabase projects publish an asymmetric JWKS; local disposable
+    // stacks (`supabase start`) sign HS256 with the stack's JWT secret and do
+    // not serve one. Fall back to shared-secret verification only when that
+    // secret was explicitly provided to this process — the secret never
+    // reaches the client, so trust is unchanged for the local stack.
+    const jwtSecret = process.env.SUPABASE_JWT_SECRET
+    if (!jwtSecret) throw jwksError
+    payload = (
+      await jwtVerify(token, new TextEncoder().encode(jwtSecret), {
+        ...verifyOptions,
+        algorithms: ['HS256'],
+      })
+    ).payload
+  }
 
   const userId = payload.sub as string
   if (!userId) throw new Error('Invalid token: missing sub')
