@@ -47,19 +47,38 @@ export const { POST } = createHandlers({
         for (const rawChange of incident.proposal_diff) {
           if (!rawChange || typeof rawChange !== 'object') { patchShapeValid = false; break }
           const change = rawChange as Record<string, unknown>
-          if (typeof change.nodeId !== 'string' || change.path !== 'data.maxRetries'
-            || !Number.isInteger(change.after) || Number(change.after) < 0 || Number(change.after) > 3) {
-            patchShapeValid = false
-            break
-          }
+          if (typeof change.nodeId !== 'string') { patchShapeValid = false; break }
           const node = candidate.nodes.find(item => item.id === change.nodeId)
           if (!node) { patchShapeValid = false; break }
-          const current = node.data.maxRetries ?? node.data.max_retries ?? 3
-          if (current !== change.before || !Number.isInteger(Number(current)) || Number(change.after) >= Number(current)) {
+          if (change.path === 'data.maxRetries') {
+            if (!Number.isInteger(change.after) || Number(change.after) < 0 || Number(change.after) > 3) {
+              patchShapeValid = false
+              break
+            }
+            const current = node.data.maxRetries ?? node.data.max_retries ?? 3
+            if (current !== change.before || !Number.isInteger(Number(current)) || Number(change.after) >= Number(current)) {
+              patchShapeValid = false
+              break
+            }
+            node.data.maxRetries = Number(change.after)
+          } else if (change.path === 'data.timeout') {
+            const method = String(node.data.method ?? 'GET').toUpperCase()
+            if (node.type !== 'http_request' || !['GET', 'HEAD', 'OPTIONS'].includes(method)
+              || !Number.isInteger(change.after) || Number(change.after) < 1000 || Number(change.after) > 300000) {
+              patchShapeValid = false
+              break
+            }
+            const requestedTimeout = Number(node.data.timeout)
+            const current = Number.isFinite(requestedTimeout) && requestedTimeout > 0 ? Math.min(requestedTimeout, 300000) : 30000
+            if (current !== change.before || Number(change.after) <= current) {
+              patchShapeValid = false
+              break
+            }
+            node.data.timeout = Number(change.after)
+          } else {
             patchShapeValid = false
             break
           }
-          node.data.maxRetries = Number(change.after)
         }
         if (!patchShapeValid) {
           validationErrors = [{ code: 'REPAIR_DIFF_MISMATCH' }]
@@ -96,7 +115,7 @@ export const { POST } = createHandlers({
     if (result.error === 'incident_expired') return badRequest('The approved repair proposal has expired')
     if (result.error === 'proposal_hash_mismatch') return badRequest('Proposal integrity check failed')
     if (result.error === 'workflow_changed' || result.error === 'repair_node_missing') return NextResponse.json({ success: false, error: 'The workflow changed after this proposal was created. Diagnose the latest execution and create a fresh proposal.', code: 'REPAIR_PROPOSAL_STALE' }, { status: 409 })
-    if (result.error === 'invalid_proposal_change' || result.error === 'invalid_retry_value' || result.error === 'unsafe_retry_change') return NextResponse.json({ success: false, error: 'The stored repair diff failed its safety checks and was not applied.', code: 'REPAIR_DIFF_INVALID' }, { status: 409 })
+    if (result.error === 'invalid_proposal_change' || result.error === 'invalid_retry_value' || result.error === 'unsafe_retry_change' || result.error === 'unsafe_timeout_change') return NextResponse.json({ success: false, error: 'The stored repair diff failed its safety checks and was not applied.', code: 'REPAIR_DIFF_INVALID' }, { status: 409 })
     if (result.error === 'proposed_workflow_invalid') return NextResponse.json({ success: false, error: 'The proposed workflow failed validation and was not applied.', code: 'REPAIR_DEFINITION_INVALID' }, { status: 409 })
     if (result.error) return badRequest('The approved repair proposal could not be applied')
 
