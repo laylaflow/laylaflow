@@ -46,7 +46,7 @@ A deployment is considered failed if any command exits non-zero.
 
 ## Migration order
 
-Apply every migration in `supabase/migrations/` in filename order. The production schema and hardening are composed of every migration in `supabase/migrations/` (currently 0001 through 0116); apply all of them in order. docs/LAUNCH_CHECKLIST.md lists what to do before going live. Migrations 0008-0036 add refresh locks, actor-bound/server-only RPC permissions, atomic workflow/member state transitions, encrypted webhook-secret support, invitation-aware auth bootstrap, integrity indexes, execution checkpoints/leases, webhook idempotency/recovery, the application-table data-plane lockdown, server-side dashboard execution aggregation, webhook delivery reconciliation, platform expansion, advanced workflow capabilities, conversation delivery, idempotent execution retries, fenced/idempotent scheduled occurrences, transactional human-approval lifecycle handling, provider-aware webhook signatures/event filters, metadata-only durable AI agent run/tool audit records, immutable proposal-only agent action approvals, one-time approved action execution, and metadata-only durable execution event history.
+Apply every migration in `supabase/migrations/` in filename order. The production schema and hardening are composed of every migration in `supabase/migrations/` (currently 0001 through 0117); apply all of them in order. docs/LAUNCH_CHECKLIST.md lists what to do before going live. Migrations 0008-0036 add refresh locks, actor-bound/server-only RPC permissions, atomic workflow/member state transitions, encrypted webhook-secret support, invitation-aware auth bootstrap, integrity indexes, execution checkpoints/leases, webhook idempotency/recovery, the application-table data-plane lockdown, server-side dashboard execution aggregation, webhook delivery reconciliation, platform expansion, advanced workflow capabilities, conversation delivery, idempotent execution retries, fenced/idempotent scheduled occurrences, transactional human-approval lifecycle handling, provider-aware webhook signatures/event filters, metadata-only durable AI agent run/tool audit records, immutable proposal-only agent action approvals, one-time approved action execution, and metadata-only durable execution event history.
 
 ## AI workflow drafts and knowledge-base queries
 
@@ -69,7 +69,16 @@ Authenticated successful mutating API calls are recorded in `audit_logs` with or
 
 - `POST /api/v1/ai/workflows/explain` explains a saved workflow using its organization-scoped definition and reports structural/configuration warnings. It does not modify the workflow.
 - `POST /api/v1/ai/executions/debug` diagnoses an organization-scoped execution using redacted workflow and node-execution evidence. Suggestions are advisory; the endpoint never edits or retries an execution.
+
 - Both endpoints require `OPENAI_API_KEY`, use the configured workflow generation model, apply per-user rate limits, bound request/context sizes, and fail closed when the AI provider is unavailable.
+
+### Migration 0117 — durable AI execution incidents and guarded repairs
+
+Apply `supabase/migrations/0117_execution_ai_incidents.sql` before deploying this version. Each AI diagnosis is persisted against its organization, execution, workflow and redacted evidence digest. Incident evidence and proposed workflow definitions are immutable; status transitions and actor metadata are recorded in a separate append-only event table. Browser roles have no direct table or RPC privileges.
+
+The only executable AI repair currently supported is a narrowly scoped reduction of `maxRetries` on a failed node (never an increase, credential change, URL/payload change, permission change, node-type change, or graph/topology edit). A proposal captures its exact workflow version and base-definition hash. Owners/admins review the diff; the creator cannot self-approve when another active owner/admin exists. Applying an approved proposal creates a new workflow version transactionally. If the workflow has changed since diagnosis, the proposal is marked stale and cannot overwrite the newer revision. Existing executions retain their saved workflow snapshots. AI suggestions that do not produce a valid bounded diff remain advisory only.
+
+The incident inbox is available from the execution detail workspace. The list endpoint omits the proposed full workflow definition and exposes only the redacted diagnosis, bounded diff, review state and metadata-only event history. Apply is a separate explicit action after approval. The database RPC is idempotent for repeated apply requests and fences application on both version and definition hash.
 
 ### Migration 0030 — idempotent execution retries
 
