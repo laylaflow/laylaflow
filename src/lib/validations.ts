@@ -212,6 +212,15 @@ export const MemberStatusActionSchema = z.object({
   action: z.enum(['suspend', 'reactivate']),
 })
 
+export const AuditLogQuerySchema = z.object({
+  userId: z.string().min(1).max(100).optional(),
+  action: z.string().min(1).max(200).optional(),
+  resourceType: z.string().min(1).max(100).optional(),
+  resourceId: z.string().min(1).max(200).optional(),
+  from: z.string().refine((value) => !Number.isNaN(Date.parse(value)), { message: 'from must be a parseable date' }).optional(),
+  to: z.string().refine((value) => !Number.isNaN(Date.parse(value)), { message: 'to must be a parseable date' }).optional(),
+})
+
 // ─── Profile ───────────────────────────────────────────────
 
 export const UpdateProfileSchema = z.object({

@@ -13,10 +13,14 @@ import {
   Shield,
   Send,
   Clock,
+  ScrollText,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { api, ApiClientError } from '@/lib/api-client'
 import type { OrgMember } from '@/lib/types'
+import type { AuditEventRow } from '@/services/audit-log-read'
 import { toast } from 'sonner'
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -119,6 +123,15 @@ export default function OrgSettingsPage() {
   const [inviteLinkShown, setInviteLinkShown] = useState<{ email: string; link: string } | null>(null)
   const [copiedLink, setCopiedLink] = useState(false)
 
+  const [activeTab, setActiveTab] = useState('members')
+  const [auditEvents, setAuditEvents] = useState<AuditEventRow[] | null>(null)
+  const [auditPagination, setAuditPagination] = useState<{ page: number; total: number; totalPages: number } | null>(null)
+  const [auditLoading, setAuditLoading] = useState(false)
+  const [auditPage, setAuditPage] = useState(1)
+  const [auditFilters, setAuditFilters] = useState({ action: '', userId: 'any', resourceType: '', from: '', to: '' })
+
+  const canReadAudit = user?.role === 'owner' || user?.role === 'admin'
+
   const handleInvite = async () => {
     if (!inviteEmail) return
     setIsInviting(true)
@@ -183,6 +196,40 @@ export default function OrgSettingsPage() {
     }
   }
 
+  const loadAudit = async (page: number) => {
+    setAuditLoading(true)
+    try {
+      const params = new URLSearchParams()
+      if (auditFilters.action.trim()) params.set('action', auditFilters.action.trim())
+      if (auditFilters.userId && auditFilters.userId !== 'any') params.set('userId', auditFilters.userId)
+      if (auditFilters.resourceType.trim()) params.set('resourceType', auditFilters.resourceType.trim())
+      if (auditFilters.from) params.set('from', new Date(auditFilters.from).toISOString())
+      if (auditFilters.to) params.set('to', new Date(auditFilters.to).toISOString())
+      params.set('page', String(page))
+      params.set('pageSize', '25')
+      const res = await api.get<{ data: AuditEventRow[]; pagination: { page: number; total: number; totalPages: number } }>(
+        `/api/v1/organizations/${org?.id}/audit?${params.toString()}`,
+      )
+      if (res.success && res.data) {
+        setAuditEvents(res.data.data)
+        setAuditPagination({ page: res.data.pagination.page, total: res.data.pagination.total, totalPages: res.data.pagination.totalPages })
+        setAuditPage(res.data.pagination.page)
+      } else {
+        toast.error('Failed to load the audit log')
+      }
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to load the audit log')
+    } finally {
+      setAuditLoading(false)
+    }
+  }
+
+  const memberName = (userId: string | null): string => {
+    if (!userId) return 'System'
+    const member = members.find((m) => m.userId === userId)
+    return member ? member.displayName : 'Unknown user'
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6 lg:p-8">
       <motion.div
@@ -207,7 +254,10 @@ export default function OrgSettingsPage() {
         </div>
 
         {/* Tabs */}
-        <Tabs defaultValue="members">
+        <Tabs value={activeTab} onValueChange={(value) => {
+          setActiveTab(value)
+          if (value === 'audit' && canReadAudit && auditEvents === null && !auditLoading) void loadAudit(1)
+        }}>
           <TabsList className="w-full justify-start rounded-lg bg-white p-1 shadow-sm border border-slate-200">
             <TabsTrigger
               value="members"
@@ -216,6 +266,15 @@ export default function OrgSettingsPage() {
               <Users className="h-4 w-4" />
               Members
             </TabsTrigger>
+            {canReadAudit && (
+              <TabsTrigger
+                value="audit"
+                className="data-[state=active]:bg-emerald-50 data-[state=active]:text-emerald-700 data-[state=active]:shadow-sm gap-2"
+              >
+                <ScrollText className="h-4 w-4" />
+                Audit
+              </TabsTrigger>
+            )}
             <TabsTrigger
               value="general"
               className="data-[state=active]:bg-emerald-50 data-[state=active]:text-emerald-700 data-[state=active]:shadow-sm gap-2"
@@ -512,6 +571,153 @@ export default function OrgSettingsPage() {
               </Card>
             )}
           </TabsContent>
+
+          {/* Audit Tab */}
+          {canReadAudit && (
+            <TabsContent value="audit" className="mt-6">
+              <Card>
+                <CardHeader className="pb-4">
+                  <CardTitle className="text-lg">Audit Log</CardTitle>
+                  <CardDescription>
+                    Who changed what, when — including sign-ins, member changes and API activity. Newest first.
+                  </CardDescription>
+                </CardHeader>
+                <Separator />
+                <CardContent className="pt-4 space-y-4">
+                  <div className="grid gap-2 md:grid-cols-6" data-testid="audit-filters">
+                    <Input
+                      placeholder="Action (prefix)"
+                      value={auditFilters.action}
+                      onChange={(e) => setAuditFilters({ ...auditFilters, action: e.target.value })}
+                      onKeyDown={(e) => e.key === 'Enter' && loadAudit(1)}
+                      aria-label="Filter by action"
+                    />
+                    <Select value={auditFilters.userId} onValueChange={(value) => setAuditFilters({ ...auditFilters, userId: value })}>
+                      <SelectTrigger aria-label="Filter by member">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="any">Anyone</SelectItem>
+                        {members.filter((m) => m.userId).map((m) => (
+                          <SelectItem key={m.id} value={m.userId!}>{m.displayName}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      placeholder="Resource type"
+                      value={auditFilters.resourceType}
+                      onChange={(e) => setAuditFilters({ ...auditFilters, resourceType: e.target.value })}
+                      onKeyDown={(e) => e.key === 'Enter' && loadAudit(1)}
+                      aria-label="Filter by resource type"
+                    />
+                    <Input
+                      type="date"
+                      value={auditFilters.from}
+                      onChange={(e) => setAuditFilters({ ...auditFilters, from: e.target.value })}
+                      aria-label="From date"
+                    />
+                    <Input
+                      type="date"
+                      value={auditFilters.to}
+                      onChange={(e) => setAuditFilters({ ...auditFilters, to: e.target.value })}
+                      aria-label="To date"
+                    />
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" className="flex-1" onClick={() => loadAudit(1)} disabled={auditLoading} data-testid="audit-apply">
+                        Apply
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setAuditFilters({ action: '', userId: 'any', resourceType: '', from: '', to: '' })
+                          setTimeout(() => loadAudit(1), 0)
+                        }}
+                        disabled={auditLoading}
+                      >
+                        Reset
+                      </Button>
+                    </div>
+                  </div>
+
+                  {auditLoading && auditEvents === null ? (
+                    <div className="flex items-center justify-center py-10 text-sm text-slate-500">
+                      Loading audit log...
+                    </div>
+                  ) : auditEvents !== null && auditEvents.length === 0 ? (
+                    <div className="py-10 text-center text-sm text-slate-500">
+                      No audit events match these filters.
+                    </div>
+                  ) : auditEvents !== null ? (
+                    <>
+                      <div className="max-h-96 overflow-y-auto rounded-lg border border-slate-200">
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                              <TableHead className="pl-4">When</TableHead>
+                              <TableHead>Action</TableHead>
+                              <TableHead className="hidden md:table-cell">Resource</TableHead>
+                              <TableHead>Who</TableHead>
+                              <TableHead className="hidden lg:table-cell">IP</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {auditEvents.map((event) => (
+                              <TableRow key={event.id}>
+                                <TableCell className="pl-4 text-slate-500 text-sm whitespace-nowrap" title={event.createdAt}>
+                                  {relativeTime(event.createdAt)}
+                                </TableCell>
+                                <TableCell className="font-mono text-xs text-slate-800 break-all">
+                                  {event.action}
+                                </TableCell>
+                                <TableCell className="hidden md:table-cell text-sm text-slate-500">
+                                  {event.resourceType}
+                                  {event.resourceId ? ` · ${event.resourceId}` : ''}
+                                </TableCell>
+                                <TableCell className="text-sm text-slate-700">
+                                  {memberName(event.userId)}
+                                </TableCell>
+                                <TableCell className="hidden lg:table-cell text-sm text-slate-400">
+                                  {event.ipAddress ?? '—'}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                      {auditPagination && auditPagination.totalPages > 1 && (
+                        <div className="flex items-center justify-between text-sm text-slate-500">
+                          <span>
+                            Page {auditPagination.page} of {auditPagination.totalPages} · {auditPagination.total} events
+                          </span>
+                          <div className="flex gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={auditLoading || auditPagination.page <= 1}
+                              onClick={() => loadAudit(auditPage - 1)}
+                              aria-label="Previous page"
+                            >
+                              <ChevronLeft className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={auditLoading || auditPagination.page >= auditPagination.totalPages}
+                              onClick={() => loadAudit(auditPage + 1)}
+                              aria-label="Next page"
+                            >
+                              <ChevronRight className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : null}
+                </CardContent>
+              </Card>
+            </TabsContent>
+          )}
 
           {/* General Tab */}
           <TabsContent value="general" className="mt-6">
