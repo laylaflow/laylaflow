@@ -1008,3 +1008,11 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Adaptive Flight Path lane clearance implemented: short endpoint gaps use compact offsets and longer gaps receive up to 44 flow-pixel clearance, bounded to 18–44. This improves route spacing without changing edge records or execution semantics. Commits: `25b93fea` (geometry helper), `64c880ca` (edge integration). This is adaptive spacing, not full obstacle-avoiding/global crossing-minimization routing; that remains a separate outstanding design task. Contract coverage added; runtime execution pending.
 
 - AI/tool attachment connector refinement implemented: attachment edges retain their distinct curved, dashed violet identity, now use a shared attachment token, gain visible endpoint markers, stronger selected-state emphasis and a wider interaction target. Main execution-path geometry remains separate. Commits: `6249cd62`, `3b844c9a`; contract tests: `8a5dcc8a`. Runtime/browser verification remains pending.
+
+
+### Flight Path connector consistency fix — 2026-11-18
+
+- Fixed a missing `CONNECTOR_ATTACHMENT` import in `flow-edge.tsx`, which was referenced by `AttachEdge` and could fail compilation.
+- Unified the live drag-connection line with the shared Flight Path colour tokens, corner radius, and adaptive lane-offset helper; active edges and in-progress connections now use the same geometry policy.
+- Extended the Flight Path contract test to assert the attachment-token import and shared drag-line tokens/helper. Source changes: `a0fd9d2d`, `260380bd`; contract test: `a34860d6`.
+- Tests were authored but not executed in this environment. Obstacle-aware routing and global crossing minimization remain outstanding; no workflow schema or execution behavior changed.
