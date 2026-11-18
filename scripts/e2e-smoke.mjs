@@ -1951,7 +1951,7 @@ try {
   if (failedChildNode?.status !== 'error' || typeof failedChildOutput.childExecutionId !== 'string' ||
       !['failed', 'timeout', 'cancelled'].includes(failedChildOutput.status) ||
       typeof failedChildOutput.error?.message !== 'string') {
-    throw new Error('Parent did not persist the child execution failure and diagnostic details')
+    throw new Error(`Parent did not persist the child execution failure and diagnostic details (node: ${failedChildNode ? `status=${failedChildNode.status}, output=${JSON.stringify(failedChildNode.output).slice(0, 500)}` : 'absent from logs'}, parent status: ${failingStatus})`)
   }
 
   // A failed workflow containing only a failed nested orchestration step
