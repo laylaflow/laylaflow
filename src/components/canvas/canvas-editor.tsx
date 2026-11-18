@@ -14,6 +14,7 @@ import {
   type Edge,
   type EdgeChange,
   type Node,
+  type OnConnectEnd,
   type OnNodeDrag,
   BackgroundVariant,
   SelectionMode,
@@ -29,7 +30,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './flow-edge'
 import { ADD_NEXT_EVENT, ADD_SUBNODE_EVENT, type AddNextDetail, type AddSubNodeDetail } from './custom-nodes'
 import { isPortHandle, portsFor } from '@/lib/sub-nodes'
-import { findFreeNodePosition, preserveFlowNodeState, propertyPanelNodeId, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
+import { findFreeNodePosition, offersNextStepOnDrop, preserveFlowNodeState, propertyPanelNodeId, reconnectedEdge, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, pasteWarnings, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
@@ -914,6 +915,30 @@ function CanvasArea() {
     [addEdge]
   )
 
+  // Let go of a connection on empty canvas: offer the same "pick the next step" menu as the "+" on a port, placed where it was dropped.
+  // Moving the end of an existing connector also ends a connection drag, which must not open the menu.
+  const reconnectingRef = useRef(false)
+  const onConnectEnd = useCallback<OnConnectEnd>((event, state) => {
+    if (reconnectingRef.current) return
+    if (!offersNextStepOnDrop(state) || !state.fromNode || !state.fromHandle?.id) return
+    // Dropped on the body of a step (not on a port): not an empty-canvas drop, so no menu.
+    if ((event.target as Element | null)?.closest?.('.react-flow__node')) return
+    const point = 'changedTouches' in event ? event.changedTouches[0] : event
+    addAfterRef.current = { nodeId: state.fromNode.id, handleId: state.fromHandle.id, at: screenToFlowPosition({ x: point.clientX, y: point.clientY - 20 }) }
+    setPaletteOpen(true)
+  }, [screenToFlowPosition])
+
+  const onReconnectStart = useCallback(() => { reconnectingRef.current = true }, [])
+  // The connection-end event can arrive just after this one, so the flag is cleared on the next turn.
+  const onReconnectEnd = useCallback(() => { setTimeout(() => { reconnectingRef.current = false }, 0) }, [])
+
+  // Drag either end of an existing connection onto another step to move it. A refused move leaves it where it was.
+  const onReconnect = useCallback((oldEdge: Edge, connection: Connection) => {
+    const result = reconnectedEdge(useAppStore.getState().workflowDefinition, oldEdge.id, connection)
+    if ('reason' in result) { toast.error('Connection not moved', { description: result.reason }); return }
+    useAppStore.getState().replaceEdge(oldEdge.id, result.edge)
+  }, [])
+
   // Live check while dragging: lets the connection line and ports show green or red before the drop.
   const isValidConnection = useCallback(
     (connection: Connection | Edge) =>
@@ -1011,6 +1036,8 @@ function CanvasArea() {
                 existing,
                 splitFrom && splitTo
                   ? { x: (splitFrom.position.x + splitTo.position.x) / 2, y: (splitFrom.position.y + splitTo.position.y) / 2 + 110 }
+                  : after?.at
+                    ? after.at
                   : origin
                     ? { x: origin.position.x + 300, y: origin.position.y + (after?.handleId === 'false' ? 110 : 0) }
                     : screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 }),
@@ -1182,6 +1209,11 @@ function CanvasArea() {
         onSelectionChange={onSelectionChange}
         onNodesDelete={onNodesDelete}
         onConnect={onConnect}
+        onConnectEnd={onConnectEnd}
+        onReconnect={onReconnect}
+        onReconnectStart={onReconnectStart}
+        onReconnectEnd={onReconnectEnd}
+        reconnectRadius={14}
         isValidConnection={isValidConnection}
         connectionLineComponent={CanvasConnectionLine}
         connectionRadius={32}

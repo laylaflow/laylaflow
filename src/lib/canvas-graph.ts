@@ -1,4 +1,4 @@
-import type { NodeTypeConfig, WorkflowDefinition } from './types'
+import type { NodeTypeConfig, WorkflowDefinition, WorkflowEdge } from './types'
 import { getNodeTypeConfig } from './node-config'
 import { isSubNodeType, validateAttachmentConnection } from './sub-nodes'
 
@@ -169,4 +169,45 @@ export function findFreeNodePosition(
     if (!overlaps(x, y)) return { x, y }
   }
   return desired
+}
+
+/**
+ * Moving one end of an existing connection to another step. The edge keeps its id and label; the new ends are checked
+ * against every rule for a new connection, with the old edge taken out first so it cannot count as a duplicate of itself.
+ */
+export function reconnectedEdge(
+  definition: WorkflowDefinition,
+  edgeId: string,
+  next: CanvasConnectionCandidate,
+): { edge: WorkflowEdge } | { reason: string } {
+  const old = definition.edges.find(edge => edge.id === edgeId)
+  if (!old) return { reason: 'That connection no longer exists.' }
+  const without: WorkflowDefinition = { ...definition, edges: definition.edges.filter(edge => edge.id !== edgeId) }
+  const reason = validateCanvasConnection(next, without)
+  if (reason) return { reason }
+  return {
+    edge: {
+      ...old,
+      source: next.source as string,
+      target: next.target as string,
+      sourceHandle: next.sourceHandle || undefined,
+      targetHandle: next.targetHandle || undefined,
+    },
+  }
+}
+
+/**
+ * Whether letting go of a dragged connection should open the "pick the next step" menu. Only a connection started from a
+ * step's output port and dropped on empty canvas does; a plug-in port, an input port, or a drop on a step does not.
+ */
+export function offersNextStepOnDrop(state: {
+  isValid?: boolean | null
+  toNode?: { id: string } | null
+  fromNode?: { type?: string } | null
+  fromHandle?: { type?: string | null; id?: string | null } | null
+}): boolean {
+  if (state.isValid || state.toNode) return false
+  if (!state.fromNode || !state.fromHandle || state.fromHandle.type !== 'source') return false
+  if (isSubNodeType(String(state.fromNode.type))) return false
+  return Boolean(state.fromHandle.id)
 }

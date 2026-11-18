@@ -71,6 +71,8 @@ interface AppState {
   removeNode: (nodeId: string) => void
   addEdge: (edge: WorkflowDefinition['edges'][0]) => void
   removeEdge: (edgeId: string) => void
+  /** Swap an edge for a changed copy with the same id (used when a connection end is moved). */
+  replaceEdge: (edgeId: string, edge: WorkflowDefinition['edges'][0]) => void
   setWorkflowDefinition: (def: WorkflowDefinition) => void
   applyWorkflowDraft: (def: WorkflowDefinition) => void
   saveWorkflow: () => Promise<boolean>
@@ -553,6 +555,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     const { workflowDefinition } = get()
     set({
       workflowDefinition: { ...workflowDefinition, edges: workflowDefinition.edges.filter(e => e.id !== edgeId) },
+      isDirty: true,
+    })
+  },
+  replaceEdge: (edgeId, edge) => {
+    const { workflowDefinition } = get()
+    set({
+      workflowDefinition: { ...workflowDefinition, edges: workflowDefinition.edges.map(e => (e.id === edgeId ? edge : e)) },
       isDirty: true,
     })
   },

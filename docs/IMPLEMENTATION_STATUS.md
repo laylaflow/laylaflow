@@ -1270,3 +1270,5 @@ All 111 migrations were applied in order to a real PostgreSQL engine (an in-memo
 - **0111** (snippet versioning): used `add constraint if not exists`, which Postgres does not have. Now drops then adds, so it can be re-run.
 
 The 32 SQL test scripts were then run against the migrated database. Seven failed; five were test fixtures that no longer matched the schema, and two assertions were wrong (0101 and 0103). Fixed in the tests (organization slugs, one active organization per user, a function that returns an empty row rather than no row, a pause test that reused an already-waiting run). Still failing on this stand-in database: 0069 and 0091, which hit membership rules triggered by my minimal auth stand-ins; not confirmed as product bugs.
+
+- Canvas: drag the end of a connector onto another step to move it (refused moves leave it alone), and letting go of a dragged connector on empty canvas opens the "pick next step" menu, placing the step where it was dropped. Test 162 and browser spec canvas-connectors.cjs cover it.

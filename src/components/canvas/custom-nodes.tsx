@@ -216,15 +216,13 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
   }
 }
 
-/** Connection port: a pill large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
-const PORT_BASE = 'flowpilot-port !h-4 !w-2.5 !rounded-full !border-0 hover:!scale-125 !cursor-crosshair transition-all'
-/** Pill-shaped docking tabs: indigo where a connection leaves, teal where it arrives (see connector-style.ts). */
-const PORT_OUT = `${PORT_BASE} !bg-indigo-600`
-const PORT_IN = `${PORT_BASE} !bg-teal-500`
+/** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
+const PORT = 'flowpilot-port !w-3 !h-3 !bg-white !border-2 !border-slate-400 hover:!border-emerald-500 hover:!bg-emerald-50 hover:!scale-150 !cursor-crosshair transition-all'
 
 /** Event the editor listens for: add a node after this output port. */
 export const ADD_NEXT_EVENT = 'flowpilot:add-next'
-export interface AddNextDetail { nodeId: string; handleId: string }
+/** `at` is where a dragged connection was let go, so the new step lands there instead of beside the source. */
+export interface AddNextDetail { nodeId: string; handleId: string; at?: { x: number; y: number } }
 
 /** n8n style "+" on an output port that has nothing connected yet. */
 function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleId: string; top?: string; far?: boolean }) {
@@ -396,7 +394,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         type="target"
         position={Position.Left}
         id="target-1"
-        className={PORT_IN}
+        className={PORT}
       />}
       {isMerge && (
         <Handle
@@ -404,7 +402,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           position={Position.Left}
           id="target-2"
           style={{ top: '75%' }}
-          className={PORT_IN}
+          className={PORT}
         />
       )}
 
@@ -445,20 +443,20 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         type="source"
         position={Position.Right}
         id="source-1"
-        className={PORT_OUT}
+        className={PORT}
       />}
       {!isCondition && !isRouter && <AddNextButton nodeId={id} handleId="source-1" />}
       {isRouter && routerRoutes.map((route, index) => (
         <Fragment key={route}>
-          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_OUT} />
-          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingLeft: '9px' }}>{route}</div>
+          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT} />
+          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
         </Fragment>
       ))}
       {isCondition && (
         <>
           <div
             className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
-            style={{ top: 'calc(32% - 15px)', transform: 'translateX(100%)', paddingLeft: '9px' }}
+            style={{ top: 'calc(50% - 12px)', transform: 'translateX(100%)', paddingRight: '6px' }}
           >
             true
           </div>
@@ -466,21 +464,21 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             type="source"
             position={Position.Right}
             id="true"
-            style={{ top: '32%' }}
-            className={PORT_OUT}
+            style={{ top: '50%' }}
+            className={PORT}
           />
-          <AddNextButton nodeId={id} handleId="true" top="32%" far />
+          <AddNextButton nodeId={id} handleId="true" top="50%" far />
           <Handle
             type="source"
             position={Position.Right}
             id="false"
-            style={{ top: '68%' }}
-            className={PORT_OUT}
+            style={{ top: '75%' }}
+            className={PORT}
           />
-          <AddNextButton nodeId={id} handleId="false" top="68%" far />
+          <AddNextButton nodeId={id} handleId="false" top="75%" far />
           <div
             className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
-            style={{ top: 'calc(68% + 3px)', transform: 'translateX(100%)', paddingLeft: '9px' }}
+            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
           >
             false
           </div>
