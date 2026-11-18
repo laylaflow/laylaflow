@@ -821,13 +821,22 @@ export default function ExecutionDetailPage() {
                   <p className="font-medium text-slate-900">{String(diagnosis.summary || 'No summary provided.')}</p>
                   <p className="text-slate-700"><span className="font-medium">Likely cause: </span>{String(diagnosis.likelyCause || 'Insufficient evidence.')}</p>
                   <p className="text-xs text-slate-500">Confidence: {String(diagnosis.confidence || 'low')} · Advisory only — no workflow changes were applied.</p>
+                  <div className="rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-slate-700">
+                    <span className="font-semibold">Retry assessment: </span>
+                    {diagnosis.safeToRetry === true ? 'The model considers a retry potentially safe.' : 'The model does not recommend retrying based on the supplied evidence.'}
+                    {' '}This is not an execution permission. FlowPilot’s runtime side-effect, reconciliation and retry guards remain authoritative.
+                  </div>
                   {Array.isArray(diagnosis.findings) && diagnosis.findings.length > 0 && (
                     <div>
                       <h3 className="mb-1 font-semibold text-slate-800">Findings</h3>
                       <ul className="list-disc space-y-1 pl-5">
                         {diagnosis.findings.map((item, index) => {
                           const finding = item && typeof item === 'object' ? item as Record<string, unknown> : {}
-                          return <li key={index}><span className="font-medium">{String(finding.title || 'Finding')}:</span> {String(finding.explanation || '')}</li>
+                          const nodeId = typeof finding.nodeId === 'string' ? finding.nodeId : ''
+                          return <li key={index}>
+                            <span className="font-medium">{String(finding.title || 'Finding')}:</span> {String(finding.explanation || '')}
+                            {nodeId && <button type="button" className="ml-2 text-xs font-medium text-violet-700 underline underline-offset-2 hover:text-violet-900" onClick={() => { setNodeSearch(nodeId); setNodeStatusFilter('all') }}>Focus {nodeId} in timeline</button>}
+                          </li>
                         })}
                       </ul>
                     </div>
@@ -839,7 +848,13 @@ export default function ExecutionDetailPage() {
                         {diagnosis.suggestedFixes.map((item, index) => {
                           const fix = item && typeof item === 'object' ? item as Record<string, unknown> : {}
                           const steps = Array.isArray(fix.steps) ? fix.steps.map(String) : []
-                          return <li key={index}><span className="font-medium">{String(fix.title || 'Suggested fix')}</span>{steps.length > 0 && <ol className="list-decimal pl-5">{steps.map((step, stepIndex) => <li key={stepIndex}>{step}</li>)}</ol>}</li>
+                          const nodeId = typeof fix.nodeId === 'string' ? fix.nodeId : ''
+                          return <li key={index}>
+                            <span className="font-medium">{String(fix.title || 'Suggested fix')}</span>
+                            {nodeId && <button type="button" className="ml-2 text-xs font-medium text-violet-700 underline underline-offset-2 hover:text-violet-900" onClick={() => { setNodeSearch(nodeId); setNodeStatusFilter('all') }}>Focus {nodeId} in timeline</button>}
+                            {steps.length > 0 && <ol className="list-decimal pl-5">{steps.map((step, stepIndex) => <li key={stepIndex}>{step}</li>)}</ol>}
+                            <p className="mt-1 text-xs text-slate-500">Human review required. No automatic workflow edits or retries are performed.</p>
+                          </li>
                         })}
                       </ul>
                     </div>
