@@ -9,6 +9,7 @@ export type AppPage =
   | 'virtual-office'
   | 'execution-history'
   | 'execution-detail'
+  | 'ai-operations'
   | 'approval-inbox'
   | 'webhooks'
   | 'agent-playground'
