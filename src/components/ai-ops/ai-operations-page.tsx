@@ -17,6 +17,7 @@ type Incident = {
   workflowName: string
   executionStatus: string
   status: IncidentStatus
+  baseWorkflowVersion: number
   proposalSha256: string | null
   proposalDiff: Array<{ nodeId: string; path: string; before: unknown; after: unknown; rationale: string }>
   diagnosis: { summary?: string; likelyCause?: string; confidence?: string }
@@ -26,7 +27,7 @@ type Incident = {
 }
 
 const FILTERS: Array<{ value: 'all' | IncidentStatus; label: string }> = [
-  { value: 'all', label: 'All incidents' },
+  { value: 'all', label: 'All recent' },
   { value: 'pending_review', label: 'Needs review' },
   { value: 'approved', label: 'Approved' },
   { value: 'applied', label: 'Applied' },
@@ -178,6 +179,7 @@ export default function AiOperationsPage() {
                       <p className="mt-2 text-sm text-slate-700">{incident.diagnosis?.summary || 'No diagnosis summary recorded.'}</p>
                       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                         <span>{relativeDate(incident.createdAt)}</span>
+                        <span>Base workflow v{incident.baseWorkflowVersion}</span>
                         <span>{incident.proposalDiff.length} proposed config change{incident.proposalDiff.length === 1 ? '' : 's'}</span>
                         {incident.appliedVersion && <span className="font-medium text-emerald-700">Applied in workflow v{incident.appliedVersion}</span>}
                       </div>
