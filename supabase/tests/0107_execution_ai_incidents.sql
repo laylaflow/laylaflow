@@ -108,7 +108,7 @@ begin
   begin
     update public.execution_ai_incidents
       set proposed_definition=jsonb_set(proposed_definition,'{nodes,0,data,maxRetries}','2'::jsonb)
-      where id=incident_id;
+      where id=v_incident_id;
     raise exception 'FAIL: immutable repair proposal was mutable';
   exception when others then
     if sqlerrm not like '%execution AI incident evidence and proposal are immutable%' then raise; end if;
