@@ -112,6 +112,19 @@ export async function removeMember(orgId: string, actorUserId: string, userId: s
   if (error) throw new Error(error.message)
 }
 
+export type MemberStatusAction = 'suspend' | 'reactivate'
+
+export async function setMemberStatus(orgId: string, actorUserId: string, userId: string, action: MemberStatusAction) {
+  const { data, error } = await supabaseAdmin.rpc('set_organization_member_status', {
+    p_org_id: orgId,
+    p_actor_user_id: actorUserId,
+    p_user_id: userId,
+    p_status: action === 'suspend' ? 'suspended' : 'active',
+  })
+  if (error) throw new Error(error.message)
+  return data as OrgMember
+}
+
 export async function inviteMember(orgId: string, email: string, role: string, actorUserId: string) {
   const normalizedEmail = email.trim().toLowerCase()
   if (!['owner', 'admin', 'member'].includes(role)) throw new Error('Invalid member role')

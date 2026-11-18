@@ -207,6 +207,11 @@ export const InviteActionSchema = z.object({
   inviteId: z.string().min(1).max(100),
 })
 
+export const MemberStatusActionSchema = z.object({
+  userId: z.string().min(1).max(100),
+  action: z.enum(['suspend', 'reactivate']),
+})
+
 // ─── Profile ───────────────────────────────────────────────
 
 export const UpdateProfileSchema = z.object({
