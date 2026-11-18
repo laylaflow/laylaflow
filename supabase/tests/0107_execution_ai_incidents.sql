@@ -1,0 +1,103 @@
+-- AI execution incident and repair proposal lifecycle (migration 0117).
+-- Runs only after all migrations against the disposable local database.
+begin;
+select set_config('request.jwt.claim.role', 'service_role', true);
+
+do $$
+declare
+  owner_id uuid := '33333333-3333-3333-3333-333333333711';
+  test_org text;
+  project_id text := 'aiops-project-' || replace(gen_random_uuid()::text,'-','');
+  workflow_id text := 'aiops-workflow-' || replace(gen_random_uuid()::text,'-','');
+  execution_id text := 'aiops-execution-' || replace(gen_random_uuid()::text,'-','');
+  stale_execution_id text := 'aiops-stale-execution-' || replace(gen_random_uuid()::text,'-','');
+  definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"POST","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
+  proposal jsonb;
+  stale_proposal jsonb;
+  diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":3,"after":1,"rationale":"Reduce duplicate side-effect risk"}]'::jsonb;
+  stale_diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":1,"after":0,"rationale":"Disable automatic retry"}]'::jsonb;
+  created jsonb;
+  resolved jsonb;
+  applied jsonb;
+  stale_created jsonb;
+  stale_resolved jsonb;
+  stale_applied jsonb;
+  incident_id uuid;
+  stale_incident_id uuid;
+  proposal_hash text;
+  stale_hash text;
+  current_version integer;
+begin
+  insert into auth.users(id,email) values(owner_id,'aiops-owner@example.com');
+  select org_id into test_org from public.profiles where id=owner_id;
+  if test_org is null then raise exception 'FAIL: auth bootstrap did not create the organization'; end if;
+
+  insert into public.projects(id,name,org_id) values(project_id,'AI Ops lifecycle test',test_org);
+  insert into public.workflows(id,name,project_id,definition,version,is_valid,is_active)
+    values(workflow_id,'AI Ops workflow',project_id,definition,1,true,true);
+  insert into public.executions(id,workflow_id,project_id,status,workflow_definition,created_by)
+    values(execution_id,workflow_id,project_id,'failed',definition,owner_id);
+
+  created := public.create_execution_ai_incident(
+    test_org,project_id,workflow_id,execution_id,owner_id,repeat('a',64),
+    '{"summary":"HTTP node repeatedly failed","findings":[]}'::jsonb,
+    jsonb_set(definition,'{nodes,0,data,maxRetries}','1'::jsonb),
+    diff,1
+  );
+  incident_id := (created->>'id')::uuid;
+  proposal_hash := created->>'proposal_sha256';
+  if incident_id is null or created->>'status' <> 'pending_review' or proposal_hash !~ '^[a-f0-9]{64}$' then
+    raise exception 'FAIL: incident creation did not persist a reviewable proposal: %',created;
+  end if;
+
+  resolved := public.resolve_execution_ai_incident(incident_id,test_org,owner_id,'approved',proposal_hash,'Reviewed');
+  if resolved->>'status' <> 'approved' then raise exception 'FAIL: sole owner could not approve: %',resolved; end if;
+  if not (select self_approved from public.execution_ai_incidents where id=incident_id) then
+    raise exception 'FAIL: sole-reviewer self approval was not recorded';
+  end if;
+
+  applied := public.apply_execution_ai_incident_repair(incident_id,test_org,owner_id,proposal_hash,'[]'::jsonb);
+  if applied->>'status' <> 'applied' or (applied->>'version')::integer <> 2 then
+    raise exception 'FAIL: approved repair was not applied as workflow version 2: %',applied;
+  end if;
+  if (select (definition #>> '{nodes,0,data,maxRetries}')::integer from public.workflows where id=workflow_id) <> 1 then
+    raise exception 'FAIL: applied workflow definition does not contain the reviewed retry reduction';
+  end if;
+
+  applied := public.apply_execution_ai_incident_repair(incident_id,test_org,owner_id,proposal_hash,'[]'::jsonb);
+  if applied->>'already_applied' <> 'true' then raise exception 'FAIL: repeated apply was not idempotent: %',applied; end if;
+  select version into current_version from public.workflows where id=workflow_id;
+  if current_version <> 2 then raise exception 'FAIL: idempotent apply created another workflow version'; end if;
+
+  -- A proposal cannot overwrite a workflow changed after its base version was captured.
+  insert into public.executions(id,workflow_id,project_id,status,workflow_definition,created_by)
+    values(stale_execution_id,workflow_id,project_id,'failed',jsonb_set(definition,'{nodes,0,data,maxRetries}','1'::jsonb),owner_id);
+  stale_proposal := jsonb_set(jsonb_set(definition,'{nodes,0,data,maxRetries}','1'::jsonb),'{nodes,0,data,maxRetries}','0'::jsonb);
+  stale_created := public.create_execution_ai_incident(
+    test_org,project_id,workflow_id,stale_execution_id,owner_id,repeat('b',64),
+    '{"summary":"Second diagnosis","findings":[]}'::jsonb,
+    jsonb_set((select definition from public.workflows where id=workflow_id),'{nodes,0,data,maxRetries}','0'::jsonb),
+    stale_diff,2
+  );
+  stale_incident_id := (stale_created->>'id')::uuid;
+  stale_hash := stale_created->>'proposal_sha256';
+  stale_resolved := public.resolve_execution_ai_incident(stale_incident_id,test_org,owner_id,'approved',stale_hash,'Reviewed');
+  if stale_resolved->>'status' <> 'approved' then raise exception 'FAIL: second proposal approval failed: %',stale_resolved; end if;
+
+  update public.workflows set version=3,
+    definition=jsonb_set(definition,'{nodes,0,data,maxRetries}','2'::jsonb)
+    where id=workflow_id;
+  stale_applied := public.apply_execution_ai_incident_repair(stale_incident_id,test_org,owner_id,stale_hash,'[]'::jsonb);
+  if stale_applied->>'error' <> 'workflow_changed' then raise exception 'FAIL: stale proposal was not rejected: %',stale_applied; end if;
+  if (select status from public.execution_ai_incidents where id=stale_incident_id) <> 'stale' then
+    raise exception 'FAIL: stale proposal state was not persisted';
+  end if;
+
+  if has_function_privilege('anon','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,jsonb,integer)','execute')
+    or has_function_privilege('authenticated','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,jsonb,integer)','execute')
+    or has_function_privilege('anon','public.resolve_execution_ai_incident(uuid,text,uuid,text,text,text)','execute')
+    or has_function_privilege('authenticated','public.apply_execution_ai_incident_repair(uuid,text,uuid,text,jsonb)','execute') then
+    raise exception 'FAIL: browser roles must not execute incident lifecycle RPCs';
+  end if;
+end $$;
+rollback;
