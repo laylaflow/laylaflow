@@ -39,7 +39,8 @@ create table if not exists public.execution_ai_incidents (
     else false end),
   check (
     (status = 'diagnosed' and proposed_definition is null and reviewed_at is null and applied_at is null)
-    or (status in ('pending_review','expired') and proposed_definition is not null and reviewed_at is null and applied_at is null)
+    or (status = 'pending_review' and proposed_definition is not null and reviewed_at is null and applied_at is null)
+    or (status = 'expired' and proposed_definition is not null and applied_at is null)
     or (status in ('approved','rejected','stale') and proposed_definition is not null and reviewed_at is not null and applied_at is null)
     or (status = 'applied' and proposed_definition is not null and reviewed_at is not null
       and applied_by is not null and applied_version is not null and applied_at is not null)
@@ -236,7 +237,12 @@ begin
     return jsonb_build_object('id',incident_row.id,'status','applied','version',incident_row.applied_version,'already_applied',true);
   end if;
   if incident_row.status <> 'approved' then return jsonb_build_object('error','incident_not_approved'); end if;
-  if incident_row.expires_at <= now() then return jsonb_build_object('error','incident_expired'); end if;
+  if incident_row.expires_at <= now() then
+    update public.execution_ai_incidents set status='expired',updated_at=now() where id=incident_row.id;
+    insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type)
+      values (p_org_id,incident_row.id,p_actor_id,'expired');
+    return jsonb_build_object('error','incident_expired');
+  end if;
   if incident_row.proposal_sha256 is null or incident_row.proposal_sha256 is distinct from p_expected_proposal_sha256 then
     return jsonb_build_object('error','proposal_hash_mismatch');
   end if;
@@ -275,3 +281,23 @@ revoke all on function public.resolve_execution_ai_incident(uuid,text,uuid,text,
 grant execute on function public.resolve_execution_ai_incident(uuid,text,uuid,text,text,text) to service_role;
 revoke all on function public.apply_execution_ai_incident_repair(uuid,text,uuid,text,jsonb) from public,anon,authenticated;
 grant execute on function public.apply_execution_ai_incident_repair(uuid,text,uuid,text,jsonb) to service_role;
+
+create or replace function public.expire_execution_ai_incidents(p_org_id text)
+returns integer language plpgsql security definer set search_path = public as $
+declare
+  affected integer;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
+  with expired as (
+    update public.execution_ai_incidents
+      set status='expired',updated_at=now()
+      where org_id=p_org_id and status in ('pending_review','approved') and expires_at <= now()
+      returning id
+  )
+  insert into public.execution_ai_incident_events(org_id,incident_id,event_type,metadata)
+    select p_org_id,id,'expired','{}'::jsonb from expired;
+  get diagnostics affected = row_count;
+  return affected;
+end; $;
+revoke all on function public.expire_execution_ai_incidents(text) from public,anon,authenticated;
+grant execute on function public.expire_execution_ai_incidents(text) to service_role;
