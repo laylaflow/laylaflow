@@ -1004,6 +1004,8 @@ export default function ExecutionDetailPage() {
                         <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleApplyAiIncident(incident)}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}Apply approved repair</Button>
                       )}
                       {incident.status === 'stale' && <p className="text-xs text-amber-700">The workflow changed after diagnosis. This proposal cannot be applied; run a fresh diagnosis.</p>}
+                      {incident.status === 'expired' && <p className="text-xs text-amber-700">The seven-day review window expired. Run a fresh diagnosis to create a current proposal.</p>}
+                      {incident.status === 'rejected' && <p className="text-xs text-slate-600">This repair proposal was rejected. No workflow changes were applied.</p>}
                     </div>
                   ) : (
                     <p className="mt-2 text-xs text-slate-500">No safe, bounded workflow diff was generated. Advisory remediation steps remain available above; no workflow mutation is pending.</p>
