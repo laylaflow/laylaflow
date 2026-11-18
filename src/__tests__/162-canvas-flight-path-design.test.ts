@@ -32,6 +32,8 @@ describe('FlowPilot Flight Path connectors', () => {
     expect(edge).toContain('CONNECTOR_FAILED')
     expect(edge).toContain('data-testid="edge-plane"')
     expect(edge).toContain('data-testid="edge-flow-dot"')
+    expect(edge).toContain("const completed = runState === 'done'")
+    expect(edge).toContain('completed ? CONNECTOR_TO')
     expect(edge).toContain('data-testid="edge-payload"')
   })
 
