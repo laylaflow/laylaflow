@@ -53,8 +53,8 @@ begin
   insert into public.projects(id,name,org_id) values(project_id,'AI Ops lifecycle test',test_org);
   insert into public.workflows(id,name,project_id,definition,version,is_valid,is_active)
     values(workflow_id,'AI Ops workflow',project_id,definition,1,true,true);
-  insert into public.executions(id,workflow_id,project_id,status,workflow_definition,created_by)
-    values(execution_id,workflow_id,project_id,'failed',definition,owner_id);
+  insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
+    values(execution_id,workflow_id,project_id,'failed',1,definition,owner_id);
 
   created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,execution_id,owner_id,repeat('a',64),
@@ -87,8 +87,8 @@ begin
   if current_version <> 2 then raise exception 'FAIL: idempotent apply created another workflow version'; end if;
 
   -- A proposal cannot overwrite a workflow changed after its base version was captured.
-  insert into public.executions(id,workflow_id,project_id,status,workflow_definition,created_by)
-    values(stale_execution_id,workflow_id,project_id,'failed',jsonb_set(definition,'{nodes,0,data,maxRetries}','1'::jsonb),owner_id);
+  insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
+    values(stale_execution_id,workflow_id,project_id,'failed',2,jsonb_set(definition,'{nodes,0,data,maxRetries}','1'::jsonb),owner_id);
   stale_created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,stale_execution_id,owner_id,repeat('b',64),
     '{"summary":"Second diagnosis","findings":[]}'::jsonb,
@@ -109,8 +109,8 @@ begin
   end if;
 
   -- Approved proposals expire durably and produce an audit event.
-  insert into public.executions(id,workflow_id,project_id,status,workflow_definition,created_by)
-    values(expiring_execution_id,workflow_id,project_id,'failed',jsonb_set(definition,'{nodes,0,data,maxRetries}','2'::jsonb),owner_id);
+  insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
+    values(expiring_execution_id,workflow_id,project_id,'failed',3,jsonb_set(definition,'{nodes,0,data,maxRetries}','2'::jsonb),owner_id);
   expiring_created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,expiring_execution_id,owner_id,repeat('c',64),
     '{"summary":"Expiry lifecycle test","findings":[]}'::jsonb,
