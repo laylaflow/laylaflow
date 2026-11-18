@@ -102,7 +102,8 @@ declare
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
   if p_evidence_sha256 is null or p_evidence_sha256 !~ '^[a-f0-9]{64}$' then return jsonb_build_object('error','invalid_evidence_hash'); end if;
-  if p_diagnosis is null or pg_column_size(p_diagnosis) > 131072 then return jsonb_build_object('error','diagnosis_too_large'); end if;
+  if p_diagnosis is null or jsonb_typeof(p_diagnosis) <> 'object' or pg_column_size(p_diagnosis) > 131072 then return jsonb_build_object('error','diagnosis_too_large'); end if;
+  if jsonb_typeof(coalesce(p_diagnosis->'findings','[]'::jsonb)) <> 'array' then return jsonb_build_object('error','invalid_diagnosis'); end if;
   if coalesce(pg_column_size(p_proposal_diff),0) > 65536 then return jsonb_build_object('error','proposal_too_large'); end if;
   if p_proposed_definition is not null and pg_column_size(p_proposed_definition) > 2097152 then return jsonb_build_object('error','definition_too_large'); end if;
   select org_id into project_org from public.projects where id=p_project_id;
@@ -117,7 +118,10 @@ begin
   end if;
   base_hash := encode(extensions.digest(convert_to(workflow_row.definition::text,'UTF8'),'sha256'),'hex');
   if p_proposed_definition is not null then
-    if jsonb_typeof(p_proposal_diff) <> 'array' or jsonb_array_length(p_proposal_diff) not between 1 and 5 then
+    if jsonb_typeof(p_proposed_definition) <> 'object' or jsonb_typeof(p_proposal_diff) is distinct from 'array' then
+      return jsonb_build_object('error','invalid_proposal_diff');
+    end if;
+    if jsonb_array_length(p_proposal_diff) not between 1 and 5 then
       return jsonb_build_object('error','invalid_proposal_diff');
     end if;
     proposal_hash := encode(extensions.digest(convert_to(p_proposed_definition::text,'UTF8'),'sha256'),'hex');
