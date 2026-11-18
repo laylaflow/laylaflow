@@ -2224,11 +2224,29 @@ try {
   }
 
   if (overflowStatus !== 'failed') throw new Error(`Nested workflow beyond the supported depth was not rejected: ${overflowStatus}`)
-  const overflowLogs = await request(`/api/v1/executions/${overflowExecutionId}/logs?limit=200`)
-  const overflowNode = (overflowLogs?.data?.data || []).find(row => row.node_type === 'sub_workflow' && row.status === 'error')
-  if (overflowNode?.error?.code !== 'SUBWORKFLOW_DEPTH'
-    || overflowNode.error.retryable !== false) {
-    throw new Error('Depth-four rejection did not persist the non-retryable SUBWORKFLOW_DEPTH diagnostic')
+  // The SUBWORKFLOW_DEPTH rejection is written where the fourth child would
+  // have been created — inside the depth-3 execution's own logs. Each outer
+  // level wraps its child's failure as SUBWORKFLOW_FAILED, so the root's logs
+  // can never carry the original code. Walk the persisted parent chain
+  // (plaintext trigger_data containment in this local stack) down to the
+  // depth-3 execution and assert the diagnostic there.
+  if (!localAdmin) throw new Error('Depth-four diagnostic verification requires the local service-role database client')
+  let overflowLevelId = overflowExecutionId
+  for (let level = 1; level <= 3; level += 1) {
+    const { data: childExec } = await localAdmin.from('executions')
+      .select('id')
+      .eq('project_id', project.id)
+      .contains('trigger_data', { parentExecutionId: overflowLevelId })
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (!childExec?.id) break
+    overflowLevelId = String(childExec.id)
+  }
+  const overflowLogs = await request(`/api/v1/executions/${overflowLevelId}/logs?limit=200`)
+  const overflowNode = (overflowLogs?.data?.data || []).find(row => row.node_type === 'sub_workflow' && row.status === 'error' && row.error?.code === 'SUBWORKFLOW_DEPTH')
+  if (!overflowNode || overflowNode.error.retryable !== false) {
+    throw new Error(`Depth-four rejection did not persist the non-retryable SUBWORKFLOW_DEPTH diagnostic (checked execution ${overflowLevelId} under root ${overflowExecutionId})`)
   }
 
   await verifyLocalAiBudgetRuntime(primary, project.id, workflowId, executionId, createActiveWorkflow)
