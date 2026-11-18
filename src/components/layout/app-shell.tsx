@@ -18,6 +18,7 @@ const DashboardPage = dynamic(() => import('@/components/dashboard/dashboard-pag
 const CanvasEditor = dynamic(() => import('@/components/canvas/canvas-editor'), { ssr: false })
 const VirtualOfficePage = dynamic(() => import('@/components/virtual-office/virtual-office-page'), { ssr: false })
 const ExecutionHistoryPage = dynamic(() => import('@/components/executions/execution-history-page'), { ssr: false })
+const AiOperationsPage = dynamic(() => import('@/components/ai-ops/ai-operations-page'), { ssr: false })
 const ExecutionDetailPage = dynamic(() => import('@/components/executions/execution-detail-page'), { ssr: false })
 const ApprovalInboxPage = dynamic(() => import('@/components/approvals/approval-inbox-page'), { ssr: false })
 const WebhooksPage = dynamic(() => import('@/components/webhooks/webhooks-page'), { ssr: false })
@@ -55,6 +56,7 @@ function PageRenderer() {
     case 'canvas': return <CanvasEditor />
     case 'virtual-office': return <VirtualOfficePage />
     case 'execution-history': return <ExecutionHistoryPage />
+    case 'ai-operations': return <AiOperationsPage />
     case 'execution-detail': return <ExecutionDetailPage />
     case 'approval-inbox': return <ApprovalInboxPage />
     case 'webhooks': return <WebhooksPage />
