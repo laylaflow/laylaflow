@@ -33,6 +33,7 @@ const FILTERS: Array<{ value: 'all' | IncidentStatus; label: string }> = [
   { value: 'stale', label: 'Stale' },
   { value: 'rejected', label: 'Rejected' },
   { value: 'diagnosed', label: 'Advisory only' },
+  { value: 'expired', label: 'Expired' },
 ]
 
 function relativeDate(value: string): string {
