@@ -515,7 +515,7 @@ if (!executionDetailUi.includes("'/api/v1/ai/executions/debug'")) throw new Erro
 const canvasUi = read('src/components/canvas/canvas-editor.tsx')
 if (!canvasUi.includes("'/api/v1/ai/workflows/explain'")) throw new Error('Workflow editor must expose AI explanation')
 const aiIncidentMigration = read('supabase/migrations/0117_execution_ai_incidents.sql')
-for (const required of ['execution_ai_incidents', 'execution_ai_incident_events', 'create_execution_ai_incident', 'resolve_execution_ai_incident', 'apply_execution_ai_incident_repair', 'expire_execution_ai_incidents', 'base_workflow_sha256', 'for update', 'append-only']) {
+for (const required of ['execution_ai_incidents', 'execution_ai_incident_events', 'create_execution_ai_incident', 'resolve_execution_ai_incident', 'apply_execution_ai_incident_repair', 'expire_execution_ai_incidents', 'base_workflow_sha256', 'unsafe_timeout_change', 'data.timeout', 'for update', 'append-only']) {
   if (!aiIncidentMigration.includes(required)) throw new Error(`AI operations incident migration is missing: ${required}`)
 }
 const aiIncidentList = read('src/app/api/v1/ai/executions/incidents/route.ts')
