@@ -216,13 +216,9 @@ export const { POST } = createHandlers({
         proposalDiff.push({ nodeId, path: 'data.maxRetries', before, after: nextRetries, rationale: String(change.rationale) })
       }
 
-      let validatedProposal: import('@/lib/types').WorkflowDefinition | null = null
       if (proposalDiff.length > 0 && proposedDefinition) {
         const parsedDefinition = WorkflowDefinitionSchema.safeParse(proposedDefinition)
-        if (parsedDefinition.success && validateWorkflowDAG(parsedDefinition.data as import('@/lib/types').WorkflowDefinition).isValid) {
-          // Preserve all original definition fields; Zod's default object behavior strips unknown keys.
-          validatedProposal = proposedDefinition
-        } else {
+        if (!parsedDefinition.success || !validateWorkflowDAG(parsedDefinition.data as import('@/lib/types').WorkflowDefinition).isValid) {
           proposalDiff.length = 0
         }
       }
@@ -236,7 +232,6 @@ export const { POST } = createHandlers({
         p_actor_id: ctx.userId,
         p_evidence_sha256: evidenceSha256,
         p_diagnosis: diagnosis,
-        p_proposed_definition: validatedProposal,
         p_proposal_diff: proposalDiff,
         p_base_workflow_version: Number(workflowResult.data.version),
       })
