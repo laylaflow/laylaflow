@@ -2,10 +2,11 @@
 -- All proposal data is immutable; review and application are separate, atomic transitions.
 create table if not exists public.execution_ai_incidents (
   id uuid primary key default gen_random_uuid(),
-  org_id text not null,
-  project_id text not null references public.projects(id) on delete cascade,
-  workflow_id text not null references public.workflows(id) on delete cascade,
-  execution_id text not null references public.executions(id) on delete cascade,
+  org_id text not null references public.organizations(id) on delete cascade,
+  -- Keep historical incidents when a project, workflow, or execution is deleted.
+  project_id text not null,
+  workflow_id text not null,
+  execution_id text not null,
   requested_by uuid not null,
   evidence_sha256 text not null check (evidence_sha256 ~ '^[a-f0-9]{64}$'),
   diagnosis jsonb not null,
@@ -54,7 +55,7 @@ create index if not exists idx_execution_ai_incidents_review
 
 create table if not exists public.execution_ai_incident_events (
   id uuid primary key default gen_random_uuid(),
-  org_id text not null,
+  org_id text not null references public.organizations(id) on delete cascade,
   incident_id uuid not null references public.execution_ai_incidents(id) on delete cascade,
   actor_id uuid,
   event_type text not null check (event_type in ('diagnosed','approved','rejected','applied','stale','expired')),
