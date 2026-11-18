@@ -16,6 +16,7 @@ import {
   Loader2,
   MinusCircle,
   Sparkles,
+  ShieldCheck,
   RefreshCw,
   SkipBack,
   SkipForward,
@@ -377,6 +378,23 @@ export default function ExecutionDetailPage() {
   const [isDiagnosing, setIsDiagnosing] = useState(false)
   const [diagnosis, setDiagnosis] = useState<Record<string, unknown> | null>(null)
   const [diagnosisError, setDiagnosisError] = useState('')
+  type AiIncident = {
+    id: string
+    status: 'diagnosed' | 'pending_review' | 'approved' | 'rejected' | 'applied' | 'stale' | 'expired'
+    proposalSha256: string | null
+    proposalDiff: Array<{ nodeId: string; path: string; before: unknown; after: unknown; rationale: string }>
+    diagnosis: Record<string, unknown>
+    reviewNote: string | null
+    reviewedAt: string | null
+    appliedVersion: number | null
+    createdAt: string
+    events: Array<{ id: string; eventType: string; createdAt: string }>
+  }
+  const [aiIncidents, setAiIncidents] = useState<AiIncident[]>([])
+  const [incidentError, setIncidentError] = useState('')
+  const [incidentActionPending, setIncidentActionPending] = useState<string | null>(null)
+  const currentUser = useAppStore(state => state.user)
+  const canReviewAiIncidents = currentUser?.role === 'owner' || currentUser?.role === 'admin'
   type ReconciliationEvent = { decision: string; provider_reference: string | null; actor_id: string; created_at: string }
   type AmbiguousAction = { nodeExecutionId: string; nodeId: string; nodeType: string; errorCode: string; message: string; reconciliationStatus: string; history: ReconciliationEvent[] }
   const [ambiguousActions, setAmbiguousActions] = useState<AmbiguousAction[]>([])
@@ -460,6 +478,28 @@ export default function ExecutionDetailPage() {
   }, [selectedExecutionId, isLiveExecution, fetchExecutionById, fetchNodeExecutions])
 
   useEffect(() => {
+    if (!selectedExecutionId) {
+      setAiIncidents([])
+      setIncidentError('')
+      return
+    }
+    let cancelled = false
+    void api.get<AiIncident[]>(`/api/v1/ai/executions/incidents?executionId=${encodeURIComponent(selectedExecutionId)}`)
+      .then(response => {
+        if (cancelled) return
+        if (!response.success) throw new Error(response.error || 'Could not load incident history')
+        setAiIncidents(response.data || [])
+        setIncidentError('')
+      })
+      .catch(error => {
+        if (cancelled) return
+        setIncidentError(error instanceof Error ? error.message : 'Could not load incident history')
+        setAiIncidents([])
+      })
+    return () => { cancelled = true }
+  }, [selectedExecutionId])
+
+  useEffect(() => {
     if (!selectedExecutionId || execution?.status !== 'failed') {
       setAmbiguousActions([])
       setReconciliationError('')
@@ -535,13 +575,64 @@ export default function ExecutionDetailPage() {
     setDiagnosisError('')
     setDiagnosis(null)
     try {
-      const response = await api.post<{ executionId: string; diagnosis: Record<string, unknown>; applied: boolean; executionChanged: boolean }>('/api/v1/ai/executions/debug', { executionId: execution.id })
-      if (!response.success || !response.data?.diagnosis) throw new Error('No diagnosis was returned')
+      const response = await api.post<{ executionId: string; diagnosis: Record<string, unknown>; incident: { id: string }; applied: boolean; executionChanged: boolean }>('/api/v1/ai/executions/debug', { executionId: execution.id })
+      if (!response.success || !response.data?.diagnosis || !response.data.incident?.id) throw new Error('Diagnosis or durable incident record was not returned')
       setDiagnosis(response.data.diagnosis)
+      const history = await api.get<AiIncident[]>(`/api/v1/ai/executions/incidents?executionId=${encodeURIComponent(execution.id)}`)
+      if (!history.success) throw new Error(history.error || 'Diagnosis saved, but incident history could not be refreshed')
+      setAiIncidents(history.data || [])
     } catch (error) {
       setDiagnosisError(error instanceof Error ? error.message : 'Unable to diagnose this execution')
     } finally {
       setIsDiagnosing(false)
+    }
+  }
+
+  const refreshAiIncidents = async () => {
+    if (!execution) return
+    const response = await api.get<AiIncident[]>(`/api/v1/ai/executions/incidents?executionId=${encodeURIComponent(execution.id)}`)
+    if (!response.success) throw new Error(response.error || 'Could not refresh incident history')
+    setAiIncidents(response.data || [])
+  }
+
+  const handleAiIncidentReview = async (incident: AiIncident, status: 'approved' | 'rejected') => {
+    if (!incident.proposalSha256 || incidentActionPending) return
+    const note = window.prompt(status === 'approved' ? 'Review note for approval (optional):' : 'Reason for rejecting this repair proposal (optional):') || ''
+    setIncidentActionPending(incident.id)
+    setIncidentError('')
+    try {
+      const response = await api.patch(`/api/v1/ai/executions/incidents/${encodeURIComponent(incident.id)}`, {
+        status,
+        proposalSha256: incident.proposalSha256,
+        note: note.slice(0, 2000),
+      })
+      if (!response.success) throw new Error(response.error || 'Could not record the repair decision')
+      await refreshAiIncidents()
+    } catch (error) {
+      setIncidentError(error instanceof Error ? error.message : 'Could not record the repair decision')
+    } finally {
+      setIncidentActionPending(null)
+    }
+  }
+
+  const handleApplyAiIncident = async (incident: AiIncident) => {
+    if (!incident.proposalSha256 || incidentActionPending) return
+    const confirmed = window.confirm('Apply this approved repair to the current workflow as a new version? Only the reviewed maxRetries reductions will be changed. Existing executions keep their saved workflow snapshot. If the workflow changed since diagnosis, the proposal will be marked stale and nothing will be applied.')
+    if (!confirmed) return
+    setIncidentActionPending(incident.id)
+    setIncidentError('')
+    try {
+      const response = await api.post<{ version: number; status: string }>(`/api/v1/ai/executions/incidents/${encodeURIComponent(incident.id)}/apply`, {
+        proposalSha256: incident.proposalSha256,
+      })
+      if (!response.success) throw new Error(response.error || 'Could not apply the approved repair')
+      await refreshAiIncidents()
+      await fetchExecutionById(execution.id)
+    } catch (error) {
+      setIncidentError(error instanceof Error ? error.message : 'Could not apply the approved repair')
+      await refreshAiIncidents().catch(() => undefined)
+    } finally {
+      setIncidentActionPending(null)
     }
   }
 
@@ -861,6 +952,66 @@ export default function ExecutionDetailPage() {
                   )}
                 </>
               )}
+            </CardContent>
+          </Card>
+        )}
+
+        {(aiIncidents.length > 0 || incidentError) && (
+          <Card className="mb-6 border-indigo-200 bg-indigo-50/40">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base text-indigo-950">
+                <ShieldCheck className="h-4 w-4" /> Incident history and repair approvals
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {incidentError && <p role="alert" className="text-sm text-rose-700">{incidentError}</p>}
+              {aiIncidents.map(incident => (
+                <div key={incident.id} className="rounded-lg border border-indigo-100 bg-white p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">Diagnosis {incident.id.slice(0, 8)}</p>
+                      <p className="text-xs text-slate-500">{new Date(incident.createdAt).toLocaleString()} · Base workflow version {incident.proposalDiff.length ? 'captured for review' : 'unchanged'}</p>
+                    </div>
+                    <Badge variant="outline">{incident.status.replace('_', ' ')}</Badge>
+                  </div>
+                  <p className="mt-2 text-sm text-slate-700">{String(incident.diagnosis?.summary || 'No summary recorded.')}</p>
+                  {incident.proposalDiff.length > 0 ? (
+                    <div className="mt-3 space-y-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Proposed workflow diff — retry limits only</p>
+                      {incident.proposalDiff.map((change, index) => (
+                        <div key={index} className="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm">
+                          <p className="font-mono text-xs text-slate-800">{change.nodeId}.{change.path}</p>
+                          <p className="mt-1 text-slate-700">maxRetries: <span className="font-semibold">{String(change.before)}</span> → <span className="font-semibold">{String(change.after)}</span></p>
+                          <p className="mt-1 text-xs text-slate-600">{change.rationale}</p>
+                          <button type="button" className="mt-1 text-xs font-medium text-indigo-700 underline underline-offset-2" onClick={() => { setNodeSearch(change.nodeId); setNodeStatusFilter('all') }}>Focus node in timeline</button>
+                        </div>
+                      ))}
+                      {incident.reviewNote && <p className="text-xs text-slate-600">Review note: {incident.reviewNote}</p>}
+                      {incident.appliedVersion && <p className="text-xs font-medium text-emerald-700">Applied as workflow version {incident.appliedVersion}. New runs use this version; this execution remains unchanged.</p>}
+                      {canReviewAiIncidents && incident.status === 'pending_review' && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleAiIncidentReview(incident, 'approved')}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />}Approve proposal</Button>
+                          <Button size="sm" variant="outline" disabled={Boolean(incidentActionPending)} onClick={() => void handleAiIncidentReview(incident, 'rejected')}><XCircle className="mr-1.5 h-3.5 w-3.5" />Reject</Button>
+                        </div>
+                      )}
+                      {canReviewAiIncidents && incident.status === 'approved' && (
+                        <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleApplyAiIncident(incident)}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}Apply approved repair</Button>
+                      )}
+                      {incident.status === 'stale' && <p className="text-xs text-amber-700">The workflow changed after diagnosis. This proposal cannot be applied; run a fresh diagnosis.</p>}
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs text-slate-500">No safe, bounded workflow diff was generated. Advisory remediation steps remain available above; no workflow mutation is pending.</p>
+                  )}
+                  {incident.events.length > 0 && (
+                    <details className="mt-3">
+                      <summary className="cursor-pointer text-xs font-medium text-slate-600">Audit events ({incident.events.length})</summary>
+                      <ol className="mt-2 space-y-1 text-xs text-slate-500">
+                        {incident.events.map(event => <li key={event.id}>{new Date(event.createdAt).toLocaleString()} · {event.eventType}</li>)}
+                      </ol>
+                    </details>
+                  )}
+                </div>
+              ))}
             </CardContent>
           </Card>
         )}
