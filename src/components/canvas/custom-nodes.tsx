@@ -403,7 +403,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           position={Position.Left}
           id="target-2"
           style={{ top: '75%' }}
-          className={PORT_OUT}
+          className={PORT_IN}
         />
       )}
 
@@ -449,7 +449,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       {!isCondition && !isRouter && <AddNextButton nodeId={id} handleId="source-1" />}
       {isRouter && routerRoutes.map((route, index) => (
         <Fragment key={route}>
-          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_IN} />
+          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_OUT} />
           <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
         </Fragment>
       ))}
@@ -466,7 +466,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             position={Position.Right}
             id="true"
             style={{ top: '50%' }}
-            className={PORT_IN}
+            className={PORT_OUT}
           />
           <AddNextButton nodeId={id} handleId="true" top="50%" far />
           <Handle
@@ -474,7 +474,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             position={Position.Right}
             id="false"
             style={{ top: '75%' }}
-            className={PORT_IN}
+            className={PORT_OUT}
           />
           <AddNextButton nodeId={id} handleId="false" top="75%" far />
           <div
