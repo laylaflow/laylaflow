@@ -530,6 +530,10 @@ const aiOperationsUi = read('src/components/ai-ops/ai-operations-page.tsx')
 if (!aiOperationsUi.includes("'/api/v1/ai/executions/incidents'") || !aiOperationsUi.includes("navigate('execution-detail')")) throw new Error('AI Operations workspace is not connected to incident history and execution details')
 if (!read('src/components/layout/sidebar.tsx').includes("page: 'ai-operations'")) throw new Error('AI Operations workspace is not reachable from the sidebar')
 if (!read('src/components/layout/app-shell.tsx').includes("case 'ai-operations': return <AiOperationsPage />")) throw new Error('AI Operations workspace is not mounted in the app shell')
+const aiOperationsOpenApi = JSON.parse(read('src/app/api/v1/docs/openapi.generated.json'))
+if (!aiOperationsOpenApi.paths['/api/v1/ai/executions/incidents']?.get
+  || !aiOperationsOpenApi.paths['/api/v1/ai/executions/incidents/{id}']?.patch
+  || !aiOperationsOpenApi.paths['/api/v1/ai/executions/incidents/{id}/apply']?.post) throw new Error('AI Operations endpoints are missing from generated OpenAPI')
 if (!read('supabase/tests/0107_execution_ai_incidents.sql').includes('workflow_changed')) throw new Error('AI Operations SQL lifecycle regression is missing')
 console.log('AI Operations incident, repair, and workspace invariants passed.')
 
