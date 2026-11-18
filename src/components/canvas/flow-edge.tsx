@@ -40,6 +40,8 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const targetType = useStore(state => state.nodeLookup.get(target)?.type)
   const from = CONNECTOR_FROM
   const branchColor = sourceHandleId === 'true' ? CONNECTOR_TRUE : sourceHandleId === 'false' ? CONNECTOR_FALSE : null
+  // Branch identity is visible even when the workflow author has not supplied a custom edge label.
+  const branchLabel = sourceHandleId === 'true' ? 'True' : sourceHandleId === 'false' ? 'False' : null
   const to = branchColor || CONNECTOR_TO
   const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: 26 })
   const gradientId = `flow-edge-${id}`
@@ -111,12 +113,15 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
             })()}
           </div>
         )}
-        {label && !active && (
+        {(label || branchLabel) && !active && (
           <div
-            className="nodrag nopan pointer-events-none absolute rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 shadow-sm"
+            data-testid={branchLabel ? 'edge-branch-label' : 'edge-label'}
+            aria-label={branchLabel ? `${branchLabel} branch` : String(label)}
+            className={`nodrag nopan pointer-events-none absolute rounded-full border px-2 py-0.5 text-[10px] font-semibold shadow-sm ${branchLabel === 'True' ? 'border-teal-200 bg-teal-50 text-teal-800' : branchLabel === 'False' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-white font-medium text-slate-600'}`}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
-            {String(label)}
+            {branchLabel || String(label)}
+            {branchLabel && label ? <span className="ml-1 font-normal opacity-75">{String(label)}</span> : null}
           </div>
         )}
         {active && (
