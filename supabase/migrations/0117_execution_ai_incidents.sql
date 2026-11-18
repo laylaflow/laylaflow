@@ -203,6 +203,10 @@ begin
     if node_position is null then return jsonb_build_object('error','proposal_node_missing'); end if;
     if jsonb_typeof(node_value->'data') is distinct from 'object' then return jsonb_build_object('error','workflow_definition_invalid'); end if;
     if change->>'path' = 'data.maxRetries' then
+      if node_value->>'type' is distinct from 'http_request'
+        or upper(coalesce(node_value #>> '{data,method}','GET')) not in ('GET','HEAD','OPTIONS') then
+        return jsonb_build_object('error','unsafe_retry_change');
+      end if;
       current_value := coalesce(
         nullif(node_value #> '{data,maxRetries}','null'::jsonb),
         nullif(node_value #> '{data,max_retries}','null'::jsonb),
@@ -400,6 +404,10 @@ begin
       return jsonb_build_object('error','invalid_retry_value');
     end;
     if change->>'path' = 'data.maxRetries' then
+      if node_value->>'type' is distinct from 'http_request'
+        or upper(coalesce(node_value #>> '{data,method}','GET')) not in ('GET','HEAD','OPTIONS') then
+        return jsonb_build_object('error','unsafe_retry_change');
+      end if;
       current_value := coalesce(
         nullif(next_definition #> array['nodes',(node_position-1)::text,'data','maxRetries'],'null'::jsonb),
         nullif(next_definition #> array['nodes',(node_position-1)::text,'data','max_retries'],'null'::jsonb),
