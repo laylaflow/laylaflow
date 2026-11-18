@@ -8,6 +8,7 @@
  */
 import { createHandlers, ok, badRequest, notFound, forbidden, serviceUnavailable, parsePagination, paginatedResponse, safeSingle } from '@/lib/api-handler'
 import { getOrgMembersPage, inviteMember, updateUserRole, removeMember } from '@/lib/supabase-service'
+import { writeDomainAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCES } from '@/services/audit-domain-events'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, InviteMemberSchema, UpdateMemberRoleSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
@@ -66,6 +67,7 @@ const handlers = createHandlers({
 
     try {
       const member = await inviteMember(ctx.orgId, email, role, ctx.userId)
+      await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.MEMBER_INVITED, AUDIT_RESOURCES.MEMBER, member.id, { role, email })
       log.info({ email, role }, 'Member invited')
       return ok(member, 201)
     } catch (err) {
@@ -155,6 +157,10 @@ const handlers = createHandlers({
 
     try {
       const updated = await updateUserRole(ctx.orgId, ctx.userId, targetUserId, role)
+      await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.MEMBER_ROLE_CHANGED, AUDIT_RESOURCES.MEMBER, targetUserId, {
+        from: targetMember.role,
+        to: role,
+      })
       log.info({ targetUserId, role }, 'Member role updated')
       return ok(updated)
     } catch (err) {
@@ -205,6 +211,7 @@ const handlers = createHandlers({
 
     try {
       await removeMember(ctx.orgId, ctx.userId, targetUserId)
+      await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.MEMBER_REMOVED, AUDIT_RESOURCES.MEMBER, targetUserId)
       log.info({ targetUserId }, 'Member removed')
       return ok({ removed: true })
     } catch (err) {

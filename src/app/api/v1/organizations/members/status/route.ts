@@ -9,6 +9,7 @@
  */
 import { createHandlers, ok, badRequest, forbidden } from '@/lib/api-handler'
 import { setMemberStatus } from '@/lib/supabase-service'
+import { writeDomainAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCES } from '@/services/audit-domain-events'
 import { validateInput, MemberStatusActionSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
 
@@ -51,6 +52,13 @@ const handlers = createHandlers({
 
     try {
       const updated = await setMemberStatus(ctx.orgId, ctx.userId, result.data.userId, result.data.action)
+      await writeDomainAuditEvent(
+        req,
+        ctx,
+        result.data.action === 'suspend' ? AUDIT_ACTIONS.MEMBER_SUSPENDED : AUDIT_ACTIONS.MEMBER_REACTIVATED,
+        AUDIT_RESOURCES.MEMBER,
+        result.data.userId,
+      )
       log.info({ targetUserId: result.data.userId, action: result.data.action }, 'Member status changed')
       return ok(updated)
     } catch (err) {

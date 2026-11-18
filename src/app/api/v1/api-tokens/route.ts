@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createHandlers, ok, created, badRequest, serverError, requireOrgRole, getOrgProjectIds } from '@/lib/api-handler'
+import { writeDomainAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCES } from '@/services/audit-domain-events'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { API_TOKEN_SCOPES, validateMcpExecuteGrant } from '@/lib/api-token-scopes'
 
@@ -52,6 +53,13 @@ export const { GET, POST } = createHandlers({
       ...(mcpWorkflowIds.length > 0 ? { mcp_allowed_workflow_ids: mcpWorkflowIds, mcp_runs_need_approval: runsNeedApproval } : {}),
     }).select('id,name,token_prefix,scopes,expires_at,created_at,mcp_runs_need_approval').single()
     if (error || !data) return serverError('Could not create service token')
+    // Structured audit event. Deliberately minimal metadata: the raw token
+    // must never appear here (or anywhere but the one-time response below).
+    await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.API_TOKEN_CREATED, AUDIT_RESOURCES.API_TOKEN, data.id, {
+      name,
+      scopes: grantedScopes,
+      expiresAt,
+    })
     return created({ ...data, token, warning: 'Copy this token now. It cannot be displayed again.' })
   },
 })

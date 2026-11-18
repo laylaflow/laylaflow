@@ -7,6 +7,7 @@ import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES, type TableName } from './db'
 import { checkUserRateLimit } from '@/services/rate-limiter'
 import { writeAuditLog } from '@/services/audit-log'
+import { isDomainAuditedRoute } from '@/services/audit-domain-events'
 import { PaginationSchema } from '@/lib/validations'
 
 // ─── Types ───────────────────────────────────────────────
@@ -416,19 +417,24 @@ export function createHandlers(config: RouteConfig) {
       // execution state, or user profile information.
       response.headers.set('Cache-Control', 'no-store, private')
       if (method !== 'GET' && response.status >= 200 && response.status < 300) {
-        try {
-          const routePath = new URL(req.url).pathname
-          await writeAuditLog({
-            orgId: authCtx.orgId,
-            userId: authCtx.userId,
-            action: `${method} ${routePath}`,
-            resourceType: 'api_route',
-            resourceId: params.id,
-            ipAddress: getClientIp(req.headers) === 'unknown' ? undefined : getClientIp(req.headers),
-            userAgent: req.headers.get('user-agent') || undefined,
-          })
-        } catch (auditError) {
-          logger.error({ auditError, userId: authCtx.userId, method, path: new URL(req.url).pathname }, 'Failed to write audit log')
+        const routePath = new URL(req.url).pathname
+        // Domain-audited routes (audit-domain-events.ts) emit their own
+        // structured event row; the generic coarse row is suppressed there so
+        // every mutation keeps exactly one audit row.
+        if (!isDomainAuditedRoute(routePath)) {
+          try {
+            await writeAuditLog({
+              orgId: authCtx.orgId,
+              userId: authCtx.userId,
+              action: `${method} ${routePath}`,
+              resourceType: 'api_route',
+              resourceId: params.id,
+              ipAddress: getClientIp(req.headers) === 'unknown' ? undefined : getClientIp(req.headers),
+              userAgent: req.headers.get('user-agent') || undefined,
+            })
+          } catch (auditError) {
+            logger.error({ auditError, userId: authCtx.userId, method, path: routePath }, 'Failed to write audit log')
+          }
         }
       }
       return response

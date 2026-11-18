@@ -9,6 +9,7 @@
  */
 import { createHandlers, ok, badRequest, forbidden, serviceUnavailable } from '@/lib/api-handler'
 import { resendInvite, revokeInvite } from '@/lib/supabase-service'
+import { writeDomainAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCES } from '@/services/audit-domain-events'
 import { validateInput, InviteActionSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
 import { NextResponse } from 'next/server'
@@ -61,6 +62,7 @@ const handlers = createHandlers({
 
     try {
       const outcome = await resendInvite(ctx.orgId, result.data.inviteId, ctx.userId)
+      await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.INVITE_RESENT, AUDIT_RESOURCES.INVITATION, result.data.inviteId)
       log.info({ inviteId: result.data.inviteId, handDelivered: Boolean(outcome.inviteLink) }, 'Invitation resent')
       return ok(outcome)
     } catch (err) {
@@ -85,6 +87,7 @@ const handlers = createHandlers({
 
     try {
       await revokeInvite(ctx.orgId, inviteId, ctx.userId)
+      await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.INVITE_REVOKED, AUDIT_RESOURCES.INVITATION, inviteId)
       log.info({ inviteId }, 'Invitation revoked')
       return ok({ revoked: true })
     } catch (err) {
