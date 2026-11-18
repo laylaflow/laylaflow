@@ -232,6 +232,11 @@ export const { POST } = createHandlers({
           proposalDiff.length = 0
         }
       }
+      diagnosis.proposedChanges = proposalDiff.map(change => ({
+        nodeId: change.nodeId,
+        maxRetries: change.after,
+        rationale: change.rationale,
+      }))
 
       const evidenceSha256 = crypto.createHash('sha256').update(serialized).digest('hex')
       const persistedDiagnosis = redactSensitive(scrubModelStrings(diagnosis))
