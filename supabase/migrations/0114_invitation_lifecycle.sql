@@ -177,7 +177,9 @@ $$;
 create or replace function public.refresh_organization_invitation(
   p_org_id text,
   p_actor_user_id uuid,
-  p_invite_id uuid
+  -- organization_members.id is database-generated text ("member-<uuid>"),
+  -- and that is exactly what the resend API and the SQL contract pass in.
+  p_invite_id text
 )
 returns organization_members
 language plpgsql
@@ -302,6 +304,6 @@ revoke all on function public.activate_existing_organization_member(text, uuid, 
 grant execute on function public.activate_existing_organization_member(text, uuid, text, text, uuid) to service_role;
 revoke all on function public.create_organization_invitation(text, uuid, text, text) from public, anon, authenticated;
 grant execute on function public.create_organization_invitation(text, uuid, text, text) to service_role;
-revoke all on function public.refresh_organization_invitation(text, uuid, uuid) from public, anon, authenticated;
-grant execute on function public.refresh_organization_invitation(text, uuid, uuid) to service_role;
+revoke all on function public.refresh_organization_invitation(text, uuid, text) from public, anon, authenticated;
+grant execute on function public.refresh_organization_invitation(text, uuid, text) to service_role;
 revoke all on function public.handle_new_user() from public, anon, authenticated;

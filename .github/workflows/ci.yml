@@ -190,7 +190,9 @@ jobs:
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
             # Local GoTrue signs HS256 with the stack secret and serves no
             # JWKS; the API falls back to it when the JWKS path is unavailable.
-            echo "SUPABASE_JWT_SECRET=$JWT_SECRET"
+            # status -o env no longer emits JWT_SECRET, so read the pinned
+            # value from the config the stack was started with.
+            echo "SUPABASE_JWT_SECRET=$(sed -n 's/^jwt_secret = "\(.*\)"$/\1/p' supabase/config.toml)"
             echo "E2E_SUPABASE_URL=$API_URL"
             echo "E2E_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "E2E_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"

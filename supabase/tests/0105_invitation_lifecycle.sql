@@ -37,11 +37,11 @@ begin
   ) then
     raise exception 'FAIL: refresh_organization_invitation must exist';
   end if;
-  if not has_function_privilege('service_role', 'public.refresh_organization_invitation(text,uuid,uuid)', 'execute') then
+  if not has_function_privilege('service_role', 'public.refresh_organization_invitation(text,uuid,text)', 'execute') then
     raise exception 'FAIL: refresh_organization_invitation must be executable by service_role';
   end if;
-  if has_function_privilege('anon', 'public.refresh_organization_invitation(text,uuid,uuid)', 'execute')
-    or has_function_privilege('authenticated', 'public.refresh_organization_invitation(text,uuid,uuid)', 'execute') then
+  if has_function_privilege('anon', 'public.refresh_organization_invitation(text,uuid,text)', 'execute')
+    or has_function_privilege('authenticated', 'public.refresh_organization_invitation(text,uuid,text)', 'execute') then
     raise exception 'FAIL: refresh_organization_invitation must not be executable by anon or authenticated';
   end if;
   if not has_function_privilege('service_role', 'public.create_organization_invitation(text,uuid,text,text)', 'execute') then
