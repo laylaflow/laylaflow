@@ -194,8 +194,18 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
  * not part of the step flow and nothing can be inserted into it.
  */
 export function AttachEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected }: EdgeProps) {
+  // Attachment links are intentionally curved and violet: they describe AI/tool resources,
+  // not the ordered execution path represented by Flight Path connectors.
   const [path] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.3 })
-  return <BaseEdge id={id} path={path} interactionWidth={20} style={{ stroke: selected ? CONNECTOR_TO : '#8b5cf6', strokeWidth: selected ? 2 : 1.5, strokeDasharray: '5 4', strokeLinecap: 'round' }} data-testid="attach-edge" />
+  const color = selected ? CONNECTOR_TO : CONNECTOR_ATTACHMENT
+  return (
+    <g data-testid="attach-edge" data-selected={selected ? 'true' : 'false'}>
+      {selected && <path d={path} fill="none" stroke={color} strokeWidth={6} strokeOpacity={0.14} strokeLinecap="round" />}
+      <BaseEdge id={id} path={path} interactionWidth={22} style={{ stroke: color, strokeWidth: selected ? 2.25 : 1.6, strokeDasharray: '5 4', strokeLinecap: 'round' }} />
+      <circle cx={sourceX} cy={sourceY} r={selected ? 3.5 : 2.75} fill={color} stroke="white" strokeWidth={1.25} />
+      <circle cx={targetX} cy={targetY} r={selected ? 4 : 3.25} fill="white" stroke={color} strokeWidth={1.5} />
+    </g>
+  )
 }
 
 export const flowEdgeTypes = { flow: FlowEdge, attach: AttachEdge }
