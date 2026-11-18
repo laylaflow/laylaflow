@@ -1672,7 +1672,7 @@ try {
   }
   if (branchStatus !== 'completed') throw new Error(`Branch checkpoint workflow did not complete: ${branchStatus}`)
   const branchLogs = await request(`/api/v1/executions/${branchExecutionId}/logs?limit=200`)
-  const branchRows = branchLogs?.data || []
+  const branchRows = branchLogs?.data?.data || []
   const conditionRow = branchRows.find(row => row.node_id === 'condition')
   const selectedRow = branchRows.find(row => row.node_id === 'selected')
   const skippedRow = branchRows.find(row => row.node_id === 'not-selected')
@@ -1703,7 +1703,7 @@ try {
   }
   if (replayStatus !== 'completed') throw new Error(`Confirmed safe-fixture replay did not complete: ${replayStatus}`)
   const replayLogs = await request(`/api/v1/executions/${replayExecutionId}/logs?limit=200`)
-  const replayRows = replayLogs?.data || []
+  const replayRows = replayLogs?.data?.data || []
   const replayCondition = replayRows.find(row => row.node_id === 'condition')
   const replaySelected = replayRows.find(row => row.node_id === 'selected')
   const replaySkipped = replayRows.find(row => row.node_id === 'not-selected')
@@ -1741,7 +1741,7 @@ try {
   }
   if (failedStatus !== 'failed') throw new Error(`Deterministic failed-node fixture did not fail: ${failedStatus}`)
   const failedNodes = await request(`/api/v1/executions/${failedExecutionId}/logs?limit=50`)
-  if (!(failedNodes?.data || []).some(row => row.node_id === 'broken-formula' && row.status === 'error')) {
+  if (!(failedNodes?.data?.data || []).some(row => row.node_id === 'broken-formula' && row.status === 'error')) {
     throw new Error('Failed-node fixture did not persist its error checkpoint')
   }
   const retryResponse = await request(`/api/v1/executions/${failedExecutionId}/retry`, { method: 'POST' })
@@ -1857,7 +1857,7 @@ try {
     }
     if (status !== 'completed') throw new Error(`Nested workflow did not complete at the supported depth of 3 (${executionId}): ${status}`)
     const logs = await request(`/api/v1/executions/${executionId}/logs?limit=200`)
-    const childNode = (logs?.data || []).find(row => row.node_type === 'sub_workflow')
+    const childNode = (logs?.data?.data || []).find(row => row.node_type === 'sub_workflow')
     const childOutput = childNode?.output && typeof childNode.output === 'object' ? childNode.output : {}
     if (!childNode || childNode.status !== 'success' || childOutput.status !== 'completed' || typeof childOutput.childExecutionId !== 'string') {
       throw new Error(`Parent execution did not persist its successful child result and execution reference (${executionId})`)
@@ -1896,7 +1896,7 @@ try {
   }
   if (failingStatus !== 'failed') throw new Error(`Parent did not fail when its child failed: ${failingStatus}`)
   const failureLogs = await request(`/api/v1/executions/${failingExecutionId}/logs?limit=200`)
-  const failedChildNode = (failureLogs?.data || []).find(row => row.node_type === 'sub_workflow')
+  const failedChildNode = (failureLogs?.data?.data || []).find(row => row.node_type === 'sub_workflow')
   const failedChildOutput = failedChildNode?.output && typeof failedChildNode.output === 'object' ? failedChildNode.output : {}
   if (failedChildNode?.status !== 'error' || typeof failedChildOutput.childExecutionId !== 'string' ||
       !['failed', 'timeout', 'cancelled'].includes(failedChildOutput.status) ||
@@ -2037,7 +2037,7 @@ try {
       request(`/api/v1/executions/${directlyCancelledChildId}`),
     ])
     const directCancellationLogs = await request(`/api/v1/executions/${waitingParentExecutionId}/logs?limit=200`)
-    const directCancellationNode = (directCancellationLogs?.data || []).find(row => row.node_type === 'sub_workflow')
+    const directCancellationNode = (directCancellationLogs?.data?.data || []).find(row => row.node_type === 'sub_workflow')
     const directCancellationOutput = directCancellationNode?.output && typeof directCancellationNode.output === 'object'
       ? directCancellationNode.output
       : {}
@@ -2147,7 +2147,7 @@ try {
     }
     if (recoveredParentStatus !== 'failed') throw new Error(`Restarted worker did not recover the parent/child execution tree: ${recoveredParentStatus}`)
     const restartLogs = await request(`/api/v1/executions/${restartParentExecutionId}/logs?limit=200`)
-    const recoveredChildNode = (restartLogs?.data || []).find(row => row.node_type === 'sub_workflow')
+    const recoveredChildNode = (restartLogs?.data?.data || []).find(row => row.node_type === 'sub_workflow')
     const recoveredChildOutput = recoveredChildNode?.output && typeof recoveredChildNode.output === 'object' ? recoveredChildNode.output : {}
     if (recoveredChildNode?.status !== 'error'
       || recoveredChildOutput.childExecutionId !== restartChildId
@@ -2166,7 +2166,7 @@ try {
 
   if (overflowStatus !== 'failed') throw new Error(`Nested workflow beyond the supported depth was not rejected: ${overflowStatus}`)
   const overflowLogs = await request(`/api/v1/executions/${overflowExecutionId}/logs?limit=200`)
-  const overflowNode = (overflowLogs?.data || []).find(row => row.node_type === 'sub_workflow' && row.status === 'error')
+  const overflowNode = (overflowLogs?.data?.data || []).find(row => row.node_type === 'sub_workflow' && row.status === 'error')
   if (overflowNode?.error?.code !== 'SUBWORKFLOW_DEPTH'
     || overflowNode.error.retryable !== false) {
     throw new Error('Depth-four rejection did not persist the non-retryable SUBWORKFLOW_DEPTH diagnostic')
