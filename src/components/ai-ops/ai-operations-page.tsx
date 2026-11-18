@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, AlertTriangle, CheckCircle2, Clock3, RefreshCw, Search, ShieldCheck } from 'lucide-react'
 import { api, ApiClientError } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
@@ -59,26 +59,35 @@ export default function AiOperationsPage() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
+  const requestSequence = useRef(0)
 
   const load = useCallback(async (quiet = false) => {
+    const requestId = ++requestSequence.current
     if (quiet) setRefreshing(true)
     else setLoading(true)
     setError('')
     try {
       const response = await api.get<Incident[]>('/api/v1/ai/executions/incidents')
+      if (requestId !== requestSequence.current) return
       if (!response.success) throw new Error(response.error || 'Could not load AI operations incidents')
       setIncidents(response.data || [])
     } catch (cause) {
+      if (requestId !== requestSequence.current) return
       const message = cause instanceof ApiClientError ? cause.message : cause instanceof Error ? cause.message : 'Could not load AI operations incidents'
       setError(message)
       if (!quiet) setIncidents([])
     } finally {
-      setLoading(false)
-      setRefreshing(false)
+      if (requestId === requestSequence.current) {
+        setLoading(false)
+        setRefreshing(false)
+      }
     }
   }, [])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+    return () => { requestSequence.current += 1 }
+  }, [load])
 
   const counts = useMemo(() => ({
     total: incidents.length,
