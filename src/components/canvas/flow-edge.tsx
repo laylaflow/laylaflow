@@ -45,7 +45,8 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   // Branch identity is visible even when the workflow author has not supplied a custom edge label.
   const branchLabel = sourceHandleId === 'true' ? 'True' : sourceHandleId === 'false' ? 'False' : null
   const to = branchColor || CONNECTOR_TO
-  const laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY)
+  const canvasNodes = useStore(state => state.nodes)
+  const laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target])
   const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: laneOffset })
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
