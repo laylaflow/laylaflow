@@ -50,7 +50,19 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const lineStroke = failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`
 
   return (
-    <g onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} data-testid="flow-edge" data-edge-id={id}>
+    <g
+      tabIndex={0}
+      role="group"
+      aria-label={`Workflow connection from ${source} to ${target}${branchLabel ? `, ${branchLabel} branch` : ''}`}
+      data-testid="flow-edge"
+      data-edge-id={id}
+      data-selected={selected ? 'true' : 'false'}
+      onFocus={() => setHovered(true)}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHovered(false) }}
+      onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setInspecting(value => !value) } }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
       <defs>
         <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1={sourceX} y1={sourceY} x2={targetX} y2={targetY}>
           <stop offset="0%" stopColor={from} />
@@ -132,7 +144,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
           >
-            {label && <span className="px-1.5 text-[10px] font-medium text-slate-600">{String(label)}</span>}
+            {(branchLabel || label) && <span className="px-1.5 text-[10px] font-semibold text-slate-700">{branchLabel || String(label)}{branchLabel && label ? ` · ${String(label)}` : ''}</span>}
             <button
               type="button"
               data-testid="edge-insert"
