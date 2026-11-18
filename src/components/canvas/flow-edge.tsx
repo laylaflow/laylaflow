@@ -41,9 +41,10 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const skipped = runState === 'skipped'
   const sourceType = useStore(state => state.nodeLookup.get(source)?.type)
   const targetType = useStore(state => state.nodeLookup.get(target)?.type)
-  const from = (sourceType && getNodeTypeConfig(sourceType)?.color) || FALLBACK_COLOR
-  const to = (targetType && getNodeTypeConfig(targetType)?.color) || FALLBACK_COLOR
-  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.4 })
+  const from = CONNECTOR_FROM
+  const branchColor = sourceHandle === 'true' ? CONNECTOR_TRUE : sourceHandle === 'false' ? CONNECTOR_FALSE : null
+  const to = branchColor || CONNECTOR_TO
+  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: 26 })
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
   const lineStroke = failed ? CONNECTOR_FAILED : branchColor || `url(#${gradientId})`
@@ -61,15 +62,14 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
       <path d={PLANE_PATH} transform={`translate(${targetX - 9} ${targetY})`} fill={failed ? CONNECTOR_FAILED : to} data-testid="edge-plane" />
       {flowing && (
         <>
-          <circle r={3} fill={to} data-testid="edge-flow-dot"><animateMotion dur="0.9s" repeatCount="indefinite" path={path} /></circle>
-          <circle r={3} fill={from}><animateMotion dur="0.9s" begin="0.3s" repeatCount="indefinite" path={path} /></circle>
-          <circle r={3} fill={to}><animateMotion dur="0.9s" begin="0.6s" repeatCount="indefinite" path={path} /></circle>
+          <path d={PLANE_PATH} fill={to} data-testid="edge-flow-dot"><animateMotion dur="1.1s" repeatCount="indefinite" path={path} rotate="auto" /></path>
+          <path d={PLANE_PATH} fill={from}><animateMotion dur="1.1s" begin="0.37s" repeatCount="indefinite" path={path} rotate="auto" /></path>
+          <path d={PLANE_PATH} fill={to}><animateMotion dur="1.1s" begin="0.74s" repeatCount="indefinite" path={path} rotate="auto" /></path>
         </>
       )}
       {active && !flowing && (
         <>
-          <circle r={2.5} fill={to}><animateMotion dur="1.6s" repeatCount="indefinite" path={path} /></circle>
-          <circle r={2.5} fill={from}><animateMotion dur="1.6s" begin="0.8s" repeatCount="indefinite" path={path} /></circle>
+          <path d={PLANE_PATH} transform="scale(0.7)" fill={to}><animateMotion dur="1.8s" repeatCount="indefinite" path={path} rotate="auto" /></path>
         </>
       )}
       <EdgeLabelRenderer>
