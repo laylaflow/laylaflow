@@ -213,15 +213,15 @@ begin
       if http_method not in ('GET','HEAD','OPTIONS') then return jsonb_build_object('error','unsafe_timeout_change'); end if;
       raw_timeout := node_value #> '{data,timeout}';
       if raw_timeout is null or raw_timeout = 'null'::jsonb then
-        current_timeout := 30000;
+        current_timeout := 300000;
       else
         begin
           current_timeout := (raw_timeout #>> '{}')::numeric;
         exception when others then
           return jsonb_build_object('error','unsafe_timeout_change');
         end;
-        if current_timeout <= 0 then current_timeout := 30000;
-        elsif current_timeout > 300000 then current_timeout := 300000;
+        if current_timeout <= 0 then current_timeout := 300000;
+        elsif current_timeout > 300000 then current_timeout := 3000000;
         end if;
       end if;
       if current_timeout <> before_retries then return jsonb_build_object('error','proposal_base_mismatch'); end if;
@@ -420,15 +420,15 @@ begin
       if http_method not in ('GET','HEAD','OPTIONS') then return jsonb_build_object('error','unsafe_timeout_change'); end if;
       raw_timeout := node_value #> '{data,timeout}';
       if raw_timeout is null or raw_timeout = 'null'::jsonb then
-        current_timeout := 30000;
+        current_timeout := 300000;
       else
         begin
           current_timeout := (raw_timeout #>> '{}')::numeric;
         exception when others then
           return jsonb_build_object('error','unsafe_timeout_change');
         end;
-        if current_timeout <= 0 then current_timeout := 30000;
-        elsif current_timeout > 300000 then current_timeout := 300000;
+        if current_timeout <= 0 then current_timeout := 300000;
+        elsif current_timeout > 300000 then current_timeout := 3000000;
         end if;
       end if;
       if current_timeout <> current_retries then
