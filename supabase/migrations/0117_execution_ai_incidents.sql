@@ -423,7 +423,11 @@ begin
           values (p_org_id,incident_row.id,p_actor_id,'stale');
         return jsonb_build_object('error','workflow_changed');
       end if;
-      current_retries := (current_value #>> '{}')::numeric;
+      begin
+        current_retries := (current_value #>> '{}')::numeric;
+      exception when others then
+        return jsonb_build_object('error','invalid_retry_value');
+      end;
       if current_retries < 0 or current_retries > 3 or current_retries <> trunc(current_retries)
         or after_retries < 0 or after_retries > 3 or after_retries <> trunc(after_retries)
         or after_retries >= current_retries then
