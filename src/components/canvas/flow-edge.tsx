@@ -95,6 +95,25 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: 'all' }}
           ><Braces className="h-3 w-3" /></button>
         )}
+        {inspecting && !payload && (
+          <div
+            data-testid="edge-connection-inspector"
+            className="nodrag nopan nowheel absolute z-30 w-64 max-w-[80vw] rounded-lg border border-slate-200 bg-white p-3 text-[11px] shadow-xl"
+            style={{ transform: `translate(-50%, 0) translate(${labelX}px, ${labelY + 14}px)`, pointerEvents: 'all' }}
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="font-semibold text-slate-800">Connection details</span>
+              <button type="button" aria-label="Close connection details" className="text-slate-400 hover:text-slate-700" onClick={() => setInspecting(false)}><X className="h-3 w-3" /></button>
+            </div>
+            <dl className="grid grid-cols-[64px_1fr] gap-x-2 gap-y-1 text-slate-500">
+              <dt>From</dt><dd className="truncate font-medium text-slate-700">{source} <span className="font-normal text-slate-400">({sourceType || 'step'})</span></dd>
+              <dt>To</dt><dd className="truncate font-medium text-slate-700">{target} <span className="font-normal text-slate-400">({targetType || 'step'})</span></dd>
+              <dt>Route</dt><dd className="font-medium text-slate-700">{branchLabel || (label ? String(label) : 'Default')}</dd>
+              <dt>Execution</dt><dd className="font-medium capitalize text-slate-700">{runState}</dd>
+            </dl>
+          </div>
+        )}
         {inspecting && payload && (
           <div
             data-testid="edge-payload"
