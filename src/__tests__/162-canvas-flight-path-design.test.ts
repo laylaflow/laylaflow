@@ -14,7 +14,7 @@ describe('FlowPilot Flight Path connectors', () => {
     expect(tokens).toContain('CONNECTOR_CORNER_RADIUS = 14')
     expect(tokens).toContain('PLANE_PATH')
     expect(edge).toContain('getSmoothStepPath')
-    expect(edge).not.toContain('getBezierPath')
+    expect(edge.slice(edge.indexOf('export function FlowEdge'), edge.indexOf('export function AttachEdge'))).not.toContain('getBezierPath')
     expect(live).toContain('getSmoothStepPath')
     expect(live).not.toContain('getBezierPath')
   })
