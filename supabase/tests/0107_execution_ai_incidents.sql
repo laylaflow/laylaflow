@@ -148,6 +148,19 @@ begin
     if sqlerrm not like '%execution AI incident events are append-only%' then raise; end if;
   end;
 
+  begin
+    delete from public.execution_ai_incident_events where incident_id=v_incident_id;
+    raise exception 'FAIL: incident event ledger was deletable';
+  exception when others then
+    if sqlerrm not like '%execution AI incident events are append-only%' then raise; end if;
+  end;
+  begin
+    delete from public.execution_ai_incidents where id=v_incident_id;
+    raise exception 'FAIL: retained incident was deletable';
+  exception when others then
+    if sqlerrm not like '%execution AI incidents are retained for audit%' then raise; end if;
+  end;
+
   if has_function_privilege('anon','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,integer)','execute')
     or has_function_privilege('authenticated','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,jsonb,integer)','execute')
     or has_function_privilege('anon','public.resolve_execution_ai_incident(uuid,text,uuid,text,text,text)','execute')
