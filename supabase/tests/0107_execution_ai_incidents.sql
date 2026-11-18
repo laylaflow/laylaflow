@@ -25,6 +25,7 @@ declare
   workflow_id text := 'aiops-workflow-' || replace(gen_random_uuid()::text,'-','');
   execution_id text := 'aiops-execution-' || replace(gen_random_uuid()::text,'-','');
   stale_execution_id text := 'aiops-stale-execution-' || replace(gen_random_uuid()::text,'-','');
+  expiring_execution_id text := 'aiops-expiring-execution-' || replace(gen_random_uuid()::text,'-','');
   definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"POST","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
   diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":3,"after":1,"rationale":"Reduce duplicate side-effect risk"}]'::jsonb;
   stale_diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":1,"after":0,"rationale":"Disable automatic retry"}]'::jsonb;
@@ -34,6 +35,11 @@ declare
   stale_created jsonb;
   stale_resolved jsonb;
   stale_applied jsonb;
+  expiring_created jsonb;
+  expiring_resolved jsonb;
+  expiring_incident_id uuid;
+  expiring_hash text;
+  expired_count integer;
   v_incident_id uuid;
   stale_incident_id uuid;
   proposal_hash text;
@@ -102,6 +108,30 @@ begin
   if stale_applied->>'error' <> 'workflow_changed' then raise exception 'FAIL: stale proposal was not rejected: %',stale_applied; end if;
   if (select status from public.execution_ai_incidents where id=stale_incident_id) <> 'stale' then
     raise exception 'FAIL: stale proposal state was not persisted';
+  end if;
+
+  -- Approved proposals expire durably and produce an audit event.
+  insert into public.executions(id,workflow_id,project_id,status,workflow_definition,created_by)
+    values(expiring_execution_id,workflow_id,project_id,'failed',jsonb_set(definition,'{nodes,0,data,maxRetries}','2'::jsonb),owner_id);
+  expiring_created := public.create_execution_ai_incident(
+    test_org,project_id,workflow_id,expiring_execution_id,owner_id,repeat('c',64),
+    '{"summary":"Expiry lifecycle test","findings":[]}'::jsonb,
+    jsonb_set((select definition from public.workflows where id=workflow_id),'{nodes,0,data,maxRetries}','1'::jsonb),
+    '[{"nodeId":"http-1","path":"data.maxRetries","before":2,"after":1,"rationale":"Bound retries"}]'::jsonb,3
+  );
+  expiring_incident_id := (expiring_created->>'id')::uuid;
+  expiring_hash := expiring_created->>'proposal_sha256';
+  expiring_resolved := public.resolve_execution_ai_incident(expiring_incident_id,test_org,owner_id,'approved',expiring_hash,'Reviewed');
+  if expiring_resolved->>'status' <> 'approved' then raise exception 'FAIL: expiry proposal approval failed: %',expiring_resolved; end if;
+  execute 'alter table public.execution_ai_incidents disable trigger execution_ai_incidents_immutable_evidence';
+  update public.execution_ai_incidents set expires_at=now()-interval '1 minute' where id=expiring_incident_id;
+  execute 'alter table public.execution_ai_incidents enable trigger execution_ai_incidents_immutable_evidence';
+  expired_count := public.expire_execution_ai_incidents(test_org);
+  if expired_count < 1 or (select status from public.execution_ai_incidents where id=expiring_incident_id) <> 'expired' then
+    raise exception 'FAIL: expired proposal was not reconciled';
+  end if;
+  if not exists (select 1 from public.execution_ai_incident_events where incident_id=expiring_incident_id and event_type='expired') then
+    raise exception 'FAIL: expiration event was not appended';
   end if;
 
   -- Evidence and append-only audit events cannot be rewritten after creation.
