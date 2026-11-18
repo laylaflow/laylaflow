@@ -23,6 +23,10 @@ This document is the working implementation reference for the five requested Flo
 | Phase 5 — Ecosystem expansion | **Implementation documented complete; acceptance reconciliation pending** | `PHASE_5_ECOSYSTEM.md` claims marketplace, SDK, publisher security and supply-chain work complete. Reconcile current implementation, migration and runtime evidence before acceptance. |
 
 
+## Repository checkpoint — 2026-11-18
+
+- Latest inspected `main` commit: `9297a6c48cc2e03a2385f9051cd00e049d893059`, implementing FlowPilot Flight Path connector styling in the existing canvas. Custom rounded-lane geometry, port identities, branch colors, directional execution marker and attachment-link differentiation are authored; test and browser runtime verification remain pending.
+
 ## Repository checkpoint — 2026-11-17
 
 - Latest inspected `main` commit: `ada9b3ee35224312054ccaa01805aac249ce423e` (2026-11-17 12:30 UTC), adding governed connected-app Tool sub-nodes to AI workflow steps.
