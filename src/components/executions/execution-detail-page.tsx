@@ -597,14 +597,16 @@ export default function ExecutionDetailPage() {
 
   const handleAiIncidentReview = async (incident: AiIncident, status: 'approved' | 'rejected') => {
     if (!incident.proposalSha256 || incidentActionPending) return
-    const note = window.prompt(status === 'approved' ? 'Review note for approval (optional):' : 'Reason for rejecting this repair proposal (optional):') || ''
+    const noteInput = window.prompt(status === 'approved' ? 'Review note for approval (optional):' : 'Reason for rejecting this repair proposal (optional):')
+    if (noteInput === null) return
+    const note = noteInput.slice(0, 2000)
     setIncidentActionPending(incident.id)
     setIncidentError('')
     try {
       const response = await api.patch(`/api/v1/ai/executions/incidents/${encodeURIComponent(incident.id)}`, {
         status,
         proposalSha256: incident.proposalSha256,
-        note: note.slice(0, 2000),
+        note,
       })
       if (!response.success) throw new Error(response.error || 'Could not record the repair decision')
       await refreshAiIncidents()
