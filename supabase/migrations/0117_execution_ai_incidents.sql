@@ -460,8 +460,10 @@ begin
     end if;
   end loop;
 
-  if jsonb_typeof(coalesce(p_validation_errors,'[]'::jsonb)) is distinct from 'array'
-    or jsonb_array_length(coalesce(p_validation_errors,'[]'::jsonb)) > 0 then
+  if jsonb_typeof(coalesce(p_validation_errors,'[]'::jsonb)) is distinct from 'array' then
+    return jsonb_build_object('error','proposed_workflow_invalid');
+  end if;
+  if jsonb_array_length(coalesce(p_validation_errors,'[]'::jsonb)) > 0 then
     return jsonb_build_object('error','proposed_workflow_invalid');
   end if;
 
