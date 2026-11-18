@@ -32,17 +32,22 @@ export const { GET } = createHandlers({
     const workflowIds = [...new Set(incidents.map(row => String(row.workflow_id)))]
     const projectIds = [...new Set(incidents.map(row => String(row.project_id)))]
     const executionIds = [...new Set(incidents.map(row => String(row.execution_id)))]
-    const [workflowResult, executionResult] = await Promise.all([
-      workflowIds.length
-        ? supabaseAdmin.from(TABLES.workflows).select('id,name,project_id').in('id', workflowIds).in('project_id', projectIds)
-        : Promise.resolve({ data: [], error: null }),
-      executionIds.length
-        ? supabaseAdmin.from(TABLES.executions).select('id,status').in('id', executionIds)
-        : Promise.resolve({ data: [], error: null }),
-    ])
-    if (workflowResult.error || executionResult.error) return serverError('Could not load incident context')
-    const workflowNames = new Map((workflowResult.data || []).map(row => [String(row.id), String(row.name || 'Workflow')]))
-    const executionStatuses = new Map((executionResult.data || []).map(row => [String(row.id), String(row.status || 'unknown')]))
+    let workflowRows: Array<{ id: string; name: string | null }> = []
+    if (workflowIds.length) {
+      const { data: workflows, error: workflowError } = await supabaseAdmin.from(TABLES.workflows)
+        .select('id,name,project_id').in('id', workflowIds).in('project_id', projectIds)
+      if (workflowError) return serverError('Could not load incident workflow context')
+      workflowRows = (workflows || []).map(row => ({ id: String(row.id), name: row.name ? String(row.name) : null }))
+    }
+    let executionRows: Array<{ id: string; status: string }> = []
+    if (executionIds.length) {
+      const { data: executions, error: executionError } = await supabaseAdmin.from(TABLES.executions)
+        .select('id,status').in('id', executionIds)
+      if (executionError) return serverError('Could not load incident execution context')
+      executionRows = (executions || []).map(row => ({ id: String(row.id), status: String(row.status || 'unknown') }))
+    }
+    const workflowNames = new Map(workflowRows.map(row => [row.id, row.name || 'Workflow']))
+    const executionStatuses = new Map(executionRows.map(row => [row.id, row.status]))
 
     let eventsByIncident = new Map<string, Array<Record<string, unknown>>>()
     if (ids.length) {
