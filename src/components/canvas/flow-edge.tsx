@@ -1,24 +1,21 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, useStore, type EdgeProps } from '@xyflow/react'
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, type EdgeProps } from '@xyflow/react'
 import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
-import { getNodeTypeConfig } from '@/lib/node-config'
+import { CONNECTOR_CORNER_RADIUS, CONNECTOR_FAILED, CONNECTOR_FROM, CONNECTOR_TO, PLANE_PATH } from '@/lib/connector-style'
 import { useAppStore } from '@/lib/store'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
 export const INSERT_ON_EDGE_EVENT = 'flowpilot:insert-on-edge'
 export interface InsertOnEdgeDetail { edgeId: string }
 
-const FALLBACK_COLOR = '#64748b'
-
 /**
- * FlowPilot's connection line. A smooth curve that fades from the colour of the
- * node it leaves to the colour of the node it enters, with a soft glow, a small
- * chevron into the target port and, on hover or selection, flowing dots plus
- * "insert a step" and "remove" buttons at its midpoint.
+ * FlowPilot's connection line ("Flight Path"). A right-angled lane with rounded corners that runs from
+ * indigo to teal, with a soft glow and a paper-plane head into the target port. While a step runs, planes glide
+ * along it; on hover or selection it also shows "insert a step" and "remove" buttons at its midpoint.
  */
 export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected }: EdgeProps) {
   const [hovered, setHovered] = useState(false)
@@ -38,14 +35,12 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const flowing = runState === 'flowing'
   const failed = runState === 'failed'
   const skipped = runState === 'skipped'
-  const sourceType = useStore(state => state.nodeLookup.get(source)?.type)
-  const targetType = useStore(state => state.nodeLookup.get(target)?.type)
-  const from = (sourceType && getNodeTypeConfig(sourceType)?.color) || FALLBACK_COLOR
-  const to = (targetType && getNodeTypeConfig(targetType)?.color) || FALLBACK_COLOR
-  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.4 })
+  const from = CONNECTOR_FROM
+  const to = CONNECTOR_TO
+  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: 24 })
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
-  const lineStroke = failed ? '#e11d48' : `url(#${gradientId})`
+  const lineStroke = failed ? CONNECTOR_FAILED : `url(#${gradientId})`
 
   return (
     <g onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} data-testid="flow-edge" data-edge-id={id}>
@@ -57,18 +52,17 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
       </defs>
       {(active || flowing) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : 5} strokeOpacity={flowing ? 0.22 : 0.14} strokeLinecap="round" />}
       <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : 1.5, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
-      <path d={`M ${targetX - 8} ${targetY - 3.5} L ${targetX - 2} ${targetY} L ${targetX - 8} ${targetY + 3.5}`} fill="none" stroke={to} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={PLANE_PATH} transform={`translate(${targetX - 9} ${targetY})`} fill={failed ? CONNECTOR_FAILED : to} data-testid="edge-plane" />
       {flowing && (
         <>
-          <circle r={3} fill={to} data-testid="edge-flow-dot"><animateMotion dur="0.9s" repeatCount="indefinite" path={path} /></circle>
-          <circle r={3} fill={from}><animateMotion dur="0.9s" begin="0.3s" repeatCount="indefinite" path={path} /></circle>
-          <circle r={3} fill={to}><animateMotion dur="0.9s" begin="0.6s" repeatCount="indefinite" path={path} /></circle>
+          <path d={PLANE_PATH} fill={to} data-testid="edge-flow-dot"><animateMotion dur="1.1s" repeatCount="indefinite" path={path} rotate="auto" /></path>
+          <path d={PLANE_PATH} fill={from}><animateMotion dur="1.1s" begin="0.37s" repeatCount="indefinite" path={path} rotate="auto" /></path>
+          <path d={PLANE_PATH} fill={to}><animateMotion dur="1.1s" begin="0.74s" repeatCount="indefinite" path={path} rotate="auto" /></path>
         </>
       )}
       {active && !flowing && (
         <>
-          <circle r={2.5} fill={to}><animateMotion dur="1.6s" repeatCount="indefinite" path={path} /></circle>
-          <circle r={2.5} fill={from}><animateMotion dur="1.6s" begin="0.8s" repeatCount="indefinite" path={path} /></circle>
+          <path d={PLANE_PATH} transform="scale(0.7)" fill={to}><animateMotion dur="1.8s" repeatCount="indefinite" path={path} rotate="auto" /></path>
         </>
       )}
       <EdgeLabelRenderer>
@@ -158,7 +152,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
  */
 export function AttachEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected }: EdgeProps) {
   const [path] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.3 })
-  return <BaseEdge id={id} path={path} interactionWidth={20} style={{ stroke: selected ? '#10b981' : '#a78bfa', strokeWidth: selected ? 2 : 1.5, strokeDasharray: '5 4', strokeLinecap: 'round' }} data-testid="attach-edge" />
+  return <BaseEdge id={id} path={path} interactionWidth={20} style={{ stroke: selected ? CONNECTOR_TO : '#a5b4fc', strokeWidth: selected ? 2 : 1.5, strokeDasharray: '5 4', strokeLinecap: 'round' }} data-testid="attach-edge" />
 }
 
 export const flowEdgeTypes = { flow: FlowEdge, attach: AttachEdge }

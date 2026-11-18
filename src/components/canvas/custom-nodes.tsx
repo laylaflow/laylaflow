@@ -216,8 +216,11 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
   }
 }
 
-/** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
-const PORT = 'flowpilot-port !w-3 !h-3 !bg-white !border-2 !border-slate-400 hover:!border-emerald-500 hover:!bg-emerald-50 hover:!scale-150 !cursor-crosshair transition-all'
+/** Connection port: a pill large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
+const PORT_BASE = 'flowpilot-port !h-4 !w-2.5 !rounded-full !border-0 hover:!scale-125 !cursor-crosshair transition-all'
+/** Pill-shaped docking tabs: indigo where a connection leaves, teal where it arrives (see connector-style.ts). */
+const PORT_OUT = `${PORT_BASE} !bg-indigo-600`
+const PORT_IN = `${PORT_BASE} !bg-teal-500`
 
 /** Event the editor listens for: add a node after this output port. */
 export const ADD_NEXT_EVENT = 'flowpilot:add-next'
@@ -393,7 +396,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         type="target"
         position={Position.Left}
         id="target-1"
-        className={PORT}
+        className={PORT_IN}
       />}
       {isMerge && (
         <Handle
@@ -401,7 +404,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           position={Position.Left}
           id="target-2"
           style={{ top: '75%' }}
-          className={PORT}
+          className={PORT_IN}
         />
       )}
 
@@ -442,20 +445,20 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         type="source"
         position={Position.Right}
         id="source-1"
-        className={PORT}
+        className={PORT_OUT}
       />}
       {!isCondition && !isRouter && <AddNextButton nodeId={id} handleId="source-1" />}
       {isRouter && routerRoutes.map((route, index) => (
         <Fragment key={route}>
-          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT} />
-          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
+          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_OUT} />
+          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingLeft: '9px' }}>{route}</div>
         </Fragment>
       ))}
       {isCondition && (
         <>
           <div
             className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
-            style={{ top: 'calc(50% - 12px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+            style={{ top: 'calc(32% - 15px)', transform: 'translateX(100%)', paddingLeft: '9px' }}
           >
             true
           </div>
@@ -463,21 +466,21 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             type="source"
             position={Position.Right}
             id="true"
-            style={{ top: '50%' }}
-            className={PORT}
+            style={{ top: '32%' }}
+            className={PORT_OUT}
           />
-          <AddNextButton nodeId={id} handleId="true" top="50%" far />
+          <AddNextButton nodeId={id} handleId="true" top="32%" far />
           <Handle
             type="source"
             position={Position.Right}
             id="false"
-            style={{ top: '75%' }}
-            className={PORT}
+            style={{ top: '68%' }}
+            className={PORT_OUT}
           />
-          <AddNextButton nodeId={id} handleId="false" top="75%" far />
+          <AddNextButton nodeId={id} handleId="false" top="68%" far />
           <div
             className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
-            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+            style={{ top: 'calc(68% + 3px)', transform: 'translateX(100%)', paddingLeft: '9px' }}
           >
             false
           </div>

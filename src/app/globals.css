@@ -122,7 +122,7 @@
 }
 
 /* Workflow canvas ports: show whether a connection under the cursor is allowed. */
-.react-flow__handle.flowpilot-port.connectingfrom { border-color: #10b981 !important; background: #d1fae5 !important; }
-.react-flow__handle.flowpilot-port.connectingto.valid { border-color: #10b981 !important; background: #10b981 !important; transform: scale(1.5); }
-.react-flow__handle.flowpilot-port.connectingto:not(.valid) { border-color: #e11d48 !important; background: #ffe4e6 !important; }
-.react-flow.connecting .react-flow__handle.flowpilot-port.connectable.target { border-color: #34d399 !important; }
+.react-flow__handle.flowpilot-port.connectingfrom { background: #818cf8 !important; }
+.react-flow__handle.flowpilot-port.connectingto.valid { background: #0d9488 !important; transform: scale(1.4); }
+.react-flow__handle.flowpilot-port.connectingto:not(.valid) { background: #e11d48 !important; }
+.react-flow.connecting .react-flow__handle.flowpilot-port.connectable.target { background: #2dd4bf !important; }
