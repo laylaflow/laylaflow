@@ -270,7 +270,8 @@ begin
       values (p_org_id,incident_row.id,p_actor_id,'expired');
     return jsonb_build_object('error','incident_expired');
   end if;
-  if incident_row.proposal_sha256 is null or incident_row.proposal_sha256 is distinct from p_expected_proposal_sha256 then
+  if incident_row.proposal_sha256 is null or incident_row.proposal_sha256 is distinct from p_expected_proposal_sha256
+    or encode(extensions.digest(convert_to(incident_row.proposal_diff::text,'UTF8'),'sha256'),'hex') is distinct from incident_row.proposal_sha256 then
     return jsonb_build_object('error','proposal_hash_mismatch');
   end if;
   select * into workflow_row from public.workflows
