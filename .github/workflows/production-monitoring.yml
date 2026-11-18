@@ -1,8 +1,12 @@
 name: Production monitoring
 
+# Scheduled probing is disabled: by owner instruction FlowPilot runs on
+# local/disposable infrastructure only (no hosted deployment exists), and the
+# `*/5 * * * *` cron previously attempted 288 billable runs per day against a
+# deployment that is not allowed to exist, helping exhaust the account's free
+# Actions minutes. Re-add a `schedule:` block ONLY once a deployed environment
+# with APP_HEALTH_URL and ALERT_WEBHOOK_URL secrets actually exists.
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 permissions:

@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    # Documentation-only pushes cannot change code behavior; skip the full
+    # matrix for them (the register still requires local gates per commit).
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   workflow_dispatch:
     inputs:
       run_release_readiness:
@@ -13,10 +18,20 @@ on:
         default: false
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+
+# Rapid successive pushes to main previously queued one full 3-job matrix per
+# push; each superseded run burned billable minutes for results nobody read.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     # The `secrets` context is not available in a step-level `if:`, so the optional
     # smoke-test secrets are exposed as job-level env and checked through `env`.
     env:
@@ -32,6 +47,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - name: Validate operational E2E and monitoring scripts
         run: node --check scripts/e2e-smoke.mjs && node --check scripts/e2e-browser.cjs && node --check scripts/monitor-health.mjs
@@ -142,6 +163,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
       - uses: supabase/setup-cli@v1
         with:
           version: latest
@@ -213,6 +240,7 @@ jobs:
   release-readiness:
     if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_release_readiness) || startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     needs: [quality, database-integration, runtime-integration]
     steps:
       - uses: actions/checkout@v4
