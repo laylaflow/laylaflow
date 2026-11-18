@@ -1466,3 +1466,5 @@ With the repository public again, run 44334248313 (workflow_dispatch on `d8f453f
 - Smart obstacle-aware routing, crossing reduction, insertion affordance refinement, connector inspection expansion, and AI/subflow attachment polish remain outstanding. No saved workflow schema or execution semantics changed.
 
 - Follow-up canvas interaction work: added keyboard-accessible edge focus/inspection and an idle connection-details panel (source/target IDs and node types, branch/default route, execution state). Commits: `e8a60ad9fe3e0c1562095aca4018a5b4eb29033c`, `b5d5f65502472d13e10d500055f98941b6f470fe`. Contract tests added; not executed in this environment.
+
+- Adaptive connector clearance: Flight Path edges now calculate bounded smooth-step lane offsets from endpoint separation (18–44 flow pixels). This is spacing refinement, not yet obstacle-aware routing/crossing minimization. Source commits: `25b93fea`, `64c880ca`; contract coverage updated, runtime test execution pending.
