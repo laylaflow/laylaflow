@@ -199,7 +199,7 @@ begin
   if incident_row.proposal_sha256 is null or incident_row.proposal_sha256 is distinct from p_expected_proposal_sha256 then
     return jsonb_build_object('error','proposal_hash_mismatch');
   end if;
-  if incident_row.requested_by=p_reviewer_id then
+  if p_status='approved' and incident_row.requested_by=p_reviewer_id then
     select count(*) into other_reviewers from public.organization_members
       where org_id=p_org_id and status='active' and role in ('owner','admin') and user_id<>p_reviewer_id;
     if other_reviewers > 0 then return jsonb_build_object('error','different_reviewer_required'); end if;
@@ -249,7 +249,9 @@ begin
       values (p_org_id,incident_row.id,p_actor_id,'stale',jsonb_build_object('current_workflow_version',workflow_row.version));
     return jsonb_build_object('error','workflow_changed');
   end if;
-  if jsonb_typeof(incident_row.proposed_definition) <> 'object' or jsonb_array_length(coalesce(p_validation_errors,'[]'::jsonb)) > 0 then
+  if jsonb_typeof(incident_row.proposed_definition) <> 'object'
+    or jsonb_typeof(coalesce(p_validation_errors,'[]'::jsonb)) is distinct from 'array'
+    or jsonb_array_length(coalesce(p_validation_errors,'[]'::jsonb)) > 0 then
     return jsonb_build_object('error','proposed_workflow_invalid');
   end if;
   next_version := workflow_row.version + 1;
