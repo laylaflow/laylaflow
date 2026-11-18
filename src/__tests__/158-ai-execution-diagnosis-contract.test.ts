@@ -51,6 +51,7 @@ describe('production execution diagnosis contract', () => {
     expect(runner).toContain('DEFAULT_TIMEOUT_MS = 300000')
     expect(httpExecutor).toContain('Math.min(requestedTimeout, 300000)')
     expect(migration).toContain('current_timeout := 300000')
+    expect(migration).not.toContain('current_timeout := 3000000')
     expect(list).toContain('verifyOrgAccess(TABLES.executions, executionId, ctx.orgId)')
     expect(list).toContain('redactSensitive')
     expect(list).not.toContain('proposed_definition')
