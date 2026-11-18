@@ -25,7 +25,7 @@ describe('production execution diagnosis contract', () => {
     expect(ui).toContain('Focus {nodeId} in timeline')
     expect(ui).toContain('Human review required. No automatic workflow edits or retries are performed.')
   })
-  test('diagnoses persist immutable incidents and only construct bounded retry-reduction diffs', () => {
+  test('diagnoses persist immutable incidents and only construct bounded read-only HTTP repair diffs', () => {
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/executions/debug/route.ts'), 'utf8')
     expect(route).toContain('create_execution_ai_incident')
     expect(route).toContain('p_proposal_diff: proposalDiff')
@@ -36,6 +36,7 @@ describe('production execution diagnosis contract', () => {
     expect(route).toContain('WorkflowDefinitionSchema.safeParse')
     expect(route).toContain('validateWorkflowDAG')
     expect(route).toContain('evidenceSha256')
+    expect(route).toContain('value.proposedChanges.length > 5')
     expect(route).toContain('change.timeoutMs')
     expect(route).toContain("['GET', 'HEAD', 'OPTIONS']")
   })
@@ -65,6 +66,7 @@ describe('production execution diagnosis contract', () => {
     expect(migration).toContain('proposal_base_mismatch')
     expect(migration).toContain('unsafe_timeout_change')
     expect(migration).toContain('unsafe_retry_change')
+    expect(migration).toContain("'apply_failed'")
     expect(migration).toContain("node_value->>'type' is distinct from 'http_request'")
     expect(migration).not.toContain('proposed_definition')
     expect(migration).toContain('revoke all on public.execution_ai_incidents, public.execution_ai_incident_events from public, anon, authenticated')
@@ -107,6 +109,7 @@ describe('production execution diagnosis contract', () => {
     expect(runner).toContain('supabase/tests/0107_execution_ai_incidents.sql')
     expect(sql).toContain('workflow_changed')
     expect(sql).toContain('already_applied')
+    expect(sql).toContain('already_resolved')
     expect(sql).toContain('self_approved')
     expect(sql).toContain('read-only timeout repair')
   })
