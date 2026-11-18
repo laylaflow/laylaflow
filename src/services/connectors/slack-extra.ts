@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -53,7 +54,7 @@ const slackExtraConnector: ConnectorDefinition = {
 
         const { limit = 100, types = 'public_channel' } = input
         try {
-          const response = await fetchWithoutRedirects(`https://slack.com/api/conversations.list?limit=${Number(limit)}&types=${String(types)}`, {
+          const response = await fetchWithoutRedirects(`https://slack.com/api/conversations.list?limit=${clampPageSize(limit, { fallback: 100, max: 200 })}&types=${String(types)}`, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}` },
             signal: ctx.signal ?? AbortSignal.timeout(15000),
@@ -65,7 +66,9 @@ const slackExtraConnector: ConnectorDefinition = {
           const channels = (data.channels as Array<Record<string, unknown>> || []).map(c => ({
             id: c.id, name: c.name, isChannel: c.is_channel, members: c.num_members,
           }))
-          return { data: { channels } }
+          const metadata = data.response_metadata && typeof data.response_metadata === 'object' ? data.response_metadata as Record<string, unknown> : {}
+          const nextCursor = typeof metadata.next_cursor === 'string' && metadata.next_cursor !== '' ? metadata.next_cursor : undefined
+          return { data: { channels, hasMore: nextCursor !== undefined, nextCursor } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Slack list channels failed' }
         }

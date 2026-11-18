@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -82,7 +83,7 @@ const notionConnector: ConnectorDefinition = {
         if (filter) body.filter = filter
         if (sorts) body.sorts = sorts
         if (start_cursor) body.start_cursor = start_cursor
-        if (page_size) body.page_size = Number(page_size)
+        if (page_size) body.page_size = clampPageSize(page_size, { fallback: 100, max: 100 })
 
         try {
           const response = await fetchWithoutRedirects(`https://api.notion.com/v1/databases/${database_id}/query`, {

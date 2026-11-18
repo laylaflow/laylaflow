@@ -155,6 +155,16 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - Verification: `bun test` 2,755 pass / 0 fail; `bun run typecheck` clean; `bun run lint` 0 errors (9 pre-existing load-test warnings). Commit `82d7c89`.
 
 
+## Implementation record — 2026-11-18: bounded pagination inputs for connector list operations
+
+### Phase 2 — Integration lifecycle (work package 2.6, pagination hardening)
+
+- [x] Audit finding: list operations passed caller-supplied sizes to providers raw (`String(Number(limit))`) — out-of-range, negative, float or junk values reached the wire, where providers reject them confusingly or silently reinterpret them. All eight size-taking list operations now clamp through one shared pure module (`src/services/connectors/pagination.ts`: `clampPageSize` per-provider bounds with the operation's existing default as junk fallback, `clampPage` integer >= 1, `clampMaxRecords` bounded at 10k) — GitHub per_page (max 100) and page, Notion page_size (max 100), Stripe limit (max 100), HubSpot limit (max 100), Slack conversations.list limit (max 200), Twilio PageSize (max 100, chosen tighter than the documented ceiling on purpose), Gmail maxResults (max 500), Airtable maxRecords (10k cap; S3's list_objects already had an inline clamp and is pinned). No list operation loops provider pages internally — the single-page contract (one page plus the provider's next cursor; the workflow decides whether to follow it) is preserved and now pinned by test.
+- [x] Cursor exposure repaired where the provider's cursor was being dropped: Slack `conversations.list` now returns `hasMore`/`nextCursor` from `response_metadata.next_cursor` (previously discarded, so workflow callers could never paginate past the first page), and HubSpot `list_deals` additionally returns `nextCursor` beside its existing `hasMore`. GitHub is page-number based (caller increments), Notion/Stripe/Gmail/Airtable already surfaced their cursors.
+- Changed files: `src/services/connectors/pagination.ts` (new, pure), adoption in `github.ts`, `notion.ts`, `stripe.ts`, `hubspot.ts`, `slack-extra.ts`, `twilio.ts`, `gmail-extra.ts`, `airtable.ts`, `src/__tests__/172-bounded-pagination.test.ts` (new), one exclusion added in `src/__tests__/171-provider-status-transport.test.ts` (the new helper module is not a connector).
+- Verification: 7 new tests (clamp bounds/junk-fallback/truncation, page clamping, record-cap bounding; per-module clamp contracts with exact expressions; no-internal-loop single-page pin; s3 inline clamp pin; cursor exposure pins). Commit on top of `82d7c89`. `bun test` 2,762 pass / 0 fail; `bun run typecheck` clean; `bun run lint` 0 errors (9 pre-existing load-test warnings).
+- Remaining limitations: Twilio drops its paging object (page-number follow-up is possible); GitHub exposes page numbers only by convention (no Link-header parsing); a workflow-driven auto-pagination "collect up to N" helper was deliberately not built — it would change list semantics; honoring the provider's Retry-After wait in retries remains open.
+
 ## Current remaining-work snapshot — repository reconciled 2026-11-17
 
 | Phase | Current status | Evidence-based interpretation |

@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -125,7 +126,7 @@ const hubspotConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
 
         const { limit = 10, after, properties: props } = input
-        const params = new URLSearchParams({ limit: String(Number(limit)) })
+        const params = new URLSearchParams({ limit: String(clampPageSize(limit, { fallback: 10, max: 100 })) })
         if (after) params.set('after', String(after))
         if (props && Array.isArray(props)) params.set('properties', (props as string[]).join(','))
 
@@ -144,7 +145,7 @@ const hubspotConnector: ConnectorDefinition = {
           }
           const paging = data.paging && typeof data.paging === 'object' ? data.paging as Record<string, unknown> : {}
           const next = paging.next && typeof paging.next === 'object' ? paging.next as Record<string, unknown> : {}
-          return { data: { deals: data.results, hasMore: typeof next.after !== 'undefined' } }
+          return { data: { deals: data.results, hasMore: typeof next.after !== 'undefined', nextCursor: typeof next.after === 'string' ? next.after : undefined } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'HubSpot request failed' }
         }

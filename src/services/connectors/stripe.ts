@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -60,7 +61,7 @@ const stripeConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Stripe API key is required' }
 
         const { limit = 10, email, starting_after } = input
-        const params = new URLSearchParams({ limit: String(Number(limit)) })
+        const params = new URLSearchParams({ limit: String(clampPageSize(limit, { fallback: 10, max: 100 })) })
         if (email) params.set('email', String(email))
         if (starting_after) params.set('starting_after', String(starting_after))
 

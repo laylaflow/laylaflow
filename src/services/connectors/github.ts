@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPage, clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -81,8 +82,8 @@ const githubConnector: ConnectorDefinition = {
           state: String(state),
           sort: String(sort),
           direction: String(direction),
-          page: String(Number(page)),
-          per_page: String(Number(per_page)),
+          page: String(clampPage(page)),
+          per_page: String(clampPageSize(per_page, { fallback: 30, max: 100 })),
         })
 
         try {

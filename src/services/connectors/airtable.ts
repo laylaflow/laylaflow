@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampMaxRecords } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -28,7 +29,7 @@ const airtableConnector: ConnectorDefinition = {
             if (sortObj.direction) params.append('sort[0][direction]', String(sortObj.direction))
           }
         }
-        if (max_records) params.set('maxRecords', String(max_records))
+        if (max_records) params.set('maxRecords', String(clampMaxRecords(max_records)))
         if (offset) params.set('offset', String(offset))
 
         const qs = params.toString()

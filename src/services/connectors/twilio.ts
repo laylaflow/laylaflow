@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -102,7 +103,7 @@ const twilioConnector: ConnectorDefinition = {
         }
 
         const { to, from, limit = 20 } = input
-        const params = new URLSearchParams({ PageSize: String(Number(limit)) })
+        const params = new URLSearchParams({ PageSize: String(clampPageSize(limit, { fallback: 20, max: 100 })) })
         if (to) params.set('To', String(to))
         if (from) params.set('From', String(from))
 

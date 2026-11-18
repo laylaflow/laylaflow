@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 
@@ -134,7 +135,7 @@ const gmailExtraConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Gmail OAuth2 access token is required' }
 
         const { query = '', max_results = 10, label_ids } = input
-        const params = new URLSearchParams({ maxResults: String(Number(max_results)) })
+        const params = new URLSearchParams({ maxResults: String(clampPageSize(max_results, { fallback: 10, max: 500 })) })
         if (query) params.set('q', String(query))
         if (label_ids) {
           const ids = Array.isArray(label_ids) ? label_ids : [label_ids]
