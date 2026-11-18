@@ -1457,3 +1457,10 @@ With the repository public again, run 44334248313 (workflow_dispatch on `d8f453f
 **Round 4 (`43811db`) results and round 5 fix.** quality stayed green; the plan lift worked (the section passed the 402 point). database-integration hit an infrastructure flake — the runner refused to bind Inbucket's host port 54324 ("address already in use") after all 116 migrations applied cleanly; no code was involved. runtime-integration failed the concurrency observation: the assertion is strict (both depth-3 leaves must be `running` at the same instant — correct, because a 12s delay sleeps in-process below the 60s durable threshold and enterprise has no running ceiling), but the observation window was 12s TOTAL from the root start calls, which usually closed before three queue hops had even created the leaves. The window is now 60s at 500ms cadence; the assertion itself is unchanged.
 
 **Round 5 (`229c4d3`) result and round 6 diagnostics.** quality and database-integration stayed green. The 60s window still never saw both leaves running — a 12s wall-clock extension cannot be the explanation, so the miss is structural. The failure path now dumps, at the moment of failure, both roots' statuses, the per-level chain status of each tree (d1/d2/d3 = running/pending/failed/absent), and the sampled leaf-status pairs, so the next round's error message states exactly which level of which tree stalls instead of a bare assertion miss.
+
+
+### Flight Path canvas design continuation — 2026-11-18
+
+- Added keyboard focus and accessible descriptions to workflow edges, with Enter/Space inspection and focus-visible contextual actions. Branch identity is retained in the selected edge toolbar. Source commit: `e8a60ad9fe3e0c1562095aca4018a5b4eb29033c`.
+- Added source-contract assertions for keyboard interaction. Runtime tests and browser accessibility verification have not yet been executed.
+- Smart obstacle-aware routing, crossing reduction, insertion affordance refinement, connector inspection expansion, and AI/subflow attachment polish remain outstanding. No saved workflow schema or execution semantics changed.
