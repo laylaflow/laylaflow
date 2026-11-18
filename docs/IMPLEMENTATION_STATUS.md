@@ -1244,3 +1244,7 @@ The old form code was never connected and built its page from unescaped text. It
 - The page is a React page, so labels and choices can never become markup. A hidden "website" field catches bots (they get a normal success answer and no run). Submissions are limited to 10 a minute per address and 120 a minute per form, and the limiter fails closed. Bodies over 64 KB are refused. The plan run limit applies. The page and API never show workflow or project ids.
 - Saving a workflow with a switched-on form that has no fields, duplicate or reserved names, or a choice field without choices is refused with a plain message. Workflow Doctor adds an info note that the form is public.
 - Not included yet: file uploads, captcha, per-form allowed domains, and a form that does not need an active webhook row. Tested with fakes (test 164) and in a browser for the editor settings; the public page itself was not loaded in a browser because it reads the database on the server.
+
+## Audit fix: Ask FlowPilot AI button is mounted (2026-11-18)
+
+The docs chatbot widget existed since it was added but nothing rendered it, so no one could open it. It is now shown on every signed-in page except the canvas (where a floating button would cover the toolbars). Checked in a browser; test 163 pins the mount.

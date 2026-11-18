@@ -2,6 +2,29 @@
 
 Read-only audit of main at c36b8ec. Nothing was changed in the code. Every finding below was checked against the source, and each says what was checked. "Confirmed" means the evidence is in the code, not guessed.
 
+## Resolution status (2026-11-18)
+
+Every finding above has been dealt with on main. Details for each are in docs/IMPLEMENTATION_STATUS.md.
+
+| # | Finding | Outcome |
+|---|---------|---------|
+| 1 | S3 backup did nothing | Real upload implemented (fixed in parallel by the other author, checked and completed) |
+| 2 | Audit chain not switched on | All writers chained, concurrent writers retry on a unique index (0107), verifier endpoint added |
+| 3 | Connector manifest check unused | Fixed by the other author; the marketplace install path was not re-verified by me |
+| 4 | Form trigger unconnected and unsafe | Rebuilt: public page at /f/{path}, submit route, editor settings, escaping by construction, rate limits, honeypot |
+| 5 | Two pin systems | New one removed, the working `data.pinned` kept |
+| 6 | AI chat unmounted | Mounted next to Simple in the canvas top bar, reviews before applying |
+| 7 | Install count never rose | Atomic database function (0106) |
+| 8 | Lint errors | Cleared; lint is clean |
+| Low | Env vars, stale doc names, unused files | `.env.example` completed, PHASE_4 migration names fixed, unused files removed, rate-limit module wired into Workflow Doctor |
+| Extra | Docs chatbot open to anyone on the platform AI key | Signed-in only, inside the organization's AI budget |
+| Extra | Docs chatbot button never mounted (found in the final scan) | Mounted in the signed-in app shell (not on the canvas) |
+| Removed | Workflow parameters (never used) | Removed for now, by decision |
+
+Final check: typecheck clean, lint clean, all tests pass. A scan for source files nothing imports finds only the stock UI component library parts (src/components/ui).
+
+Still open, and not code work: apply migrations 0094 to 0107 to a database, add the Paystack and other keys, and run the product against real services. Everything so far is tested against fakes only.
+
 ## Fixed (security pass, after the audit)
 
 - SSRF/DNS rebinding on model-provider calls: every provider request (ai-orchestrator `providerFetch`, rag-service embeddings, node-executor-registry OpenAI node + ai_agent node; custom-connector AI-aware path was already safeFetch) is sent through `safeFetch` (src/lib/safe-fetch.ts), which resolves the host once, validates every DNS answer and connects to that IP. Standalone `assertSafeOutboundUrl` checks are kept as defense in depth. Tests: 68-safe-fetch-call-sites, 70-gemini-provider.

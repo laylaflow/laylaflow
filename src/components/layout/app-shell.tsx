@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
 
+const DocsChatbotWidget = dynamic(() => import('./docs-chatbot-widget').then(m => m.DocsChatbotWidget), { ssr: false })
 const LoginPage = dynamic(() => import('@/components/auth/login-page'), { ssr: false })
 const RegisterPage = dynamic(() => import('@/components/auth/register-page'), { ssr: false })
 const ForgotPasswordPage = dynamic(() => import('@/components/auth/forgot-password-page'), { ssr: false })
@@ -230,6 +231,7 @@ export default function AppShell() {
           </AnimatePresence>
         </main>
       </div>
+      <DocsChatbotWidget />
     </div>
   )
 }

@@ -126,3 +126,10 @@ describe('POST /api/v1/docs/chat', () => {
     expect((await ask('x'.repeat(501), undefined, '203.0.113.21')).status).toBe(400)
   })
 })
+
+test('the Ask FlowPilot AI button is mounted for signed-in pages (not on the canvas, where it would cover the toolbars)', async () => {
+  const shell = await Bun.file('src/components/layout/app-shell.tsx').text()
+  expect(shell).toContain("import('./docs-chatbot-widget')")
+  expect(shell.match(/<DocsChatbotWidget \/>/g)?.length).toBe(1)
+  expect(shell.indexOf('<DocsChatbotWidget />')).toBeGreaterThan(shell.indexOf('<Sidebar />'))
+})
