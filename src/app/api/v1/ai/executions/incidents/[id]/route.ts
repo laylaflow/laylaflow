@@ -1,6 +1,7 @@
 import { createHandlers, ok, badRequest, notFound, forbidden, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import logger from '@/lib/logger'
+import { redactSecrets } from '@/lib/redaction'
 import { readBoundedRequestJson } from '@/services/http-utils'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -29,7 +30,7 @@ export const { PATCH } = createHandlers({
       p_reviewer_id: ctx.userId,
       p_status: body.status,
       p_expected_proposal_sha256: body.proposalSha256,
-      p_review_note: typeof body.note === 'string' ? body.note.trim() : null,
+      p_review_note: typeof body.note === 'string' ? redactSecrets(body.note.trim()).slice(0, 2000) : null,
     })
     if (error) {
       logger.error({ error, incidentId: params.id, orgId: ctx.orgId }, 'Could not resolve execution AI incident')
