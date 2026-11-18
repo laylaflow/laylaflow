@@ -1286,7 +1286,13 @@ export async function runWorkflowExecution(
       const { data: failureCheckpoint, error: failureCheckpointError } = await supabaseAdmin.rpc('fail_node_and_execution', {
         p_execution_id: executionId, p_node_execution_id: nodeExecId, p_worker_id: workerLeaseId || null,
         p_node_error: encodeSensitiveField('node_executions', 'error', { ...result.error, message: sanitizeErrorMessage(result.error.message) }),
-        p_output: encodeSensitiveField('node_executions', 'output', {}), p_duration_ms: result.durationMs,
+        // Structured failures carry their diagnostics in result.output (e.g.
+        // a failed sub-workflow persists the child execution reference, the
+        // child's terminal status and its error details). Persist them — the
+        // historical hardcoded {} erased exactly what executeSubWorkflow
+        // deliberately built for the run log and the API consumer.
+        p_output: encodeSensitiveField('node_executions', 'output', result.output && typeof result.output === 'object' && !Array.isArray(result.output) ? result.output : {}),
+        p_duration_ms: result.durationMs,
         p_execution_error: encodeSensitiveField('executions', 'error', { message: sanitizeErrorMessage(result.error.message), code: result.error.code || 'NODE_EXECUTION_FAILED', retryable: result.error.retryable ?? false }),
       })
       if (failureCheckpointError) throw failureCheckpointError
