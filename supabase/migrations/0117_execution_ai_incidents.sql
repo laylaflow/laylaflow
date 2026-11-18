@@ -280,16 +280,20 @@ begin
   select * into incident_row from public.execution_ai_incidents
     where id=p_incident_id and org_id=p_org_id for update;
   if not found then return jsonb_build_object('error','incident_not_found'); end if;
+  if incident_row.proposal_sha256 is null or incident_row.proposal_sha256 is distinct from p_expected_proposal_sha256
+    or encode(extensions.digest(convert_to(incident_row.proposal_diff::text,'UTF8'),'sha256'),'hex') is distinct from incident_row.proposal_sha256 then
+    return jsonb_build_object('error','proposal_hash_mismatch');
+  end if;
+  if incident_row.status=p_status and incident_row.reviewed_by=p_reviewer_id then
+    return jsonb_build_object('id',incident_row.id,'status',incident_row.status,
+      'proposal_sha256',incident_row.proposal_sha256,'reviewed_at',incident_row.reviewed_at,'already_resolved',true);
+  end if;
   if incident_row.status <> 'pending_review' then return jsonb_build_object('error','incident_not_pending','status',incident_row.status); end if;
   if incident_row.expires_at <= now() then
     update public.execution_ai_incidents set status='expired',updated_at=now() where id=incident_row.id;
     insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type)
       values (p_org_id,incident_row.id,p_reviewer_id,'expired');
     return jsonb_build_object('error','incident_expired');
-  end if;
-  if incident_row.proposal_sha256 is null or incident_row.proposal_sha256 is distinct from p_expected_proposal_sha256
-    or encode(extensions.digest(convert_to(incident_row.proposal_diff::text,'UTF8'),'sha256'),'hex') is distinct from incident_row.proposal_sha256 then
-    return jsonb_build_object('error','proposal_hash_mismatch');
   end if;
   if p_status='approved' and incident_row.requested_by=p_reviewer_id then
     select count(*) into other_reviewers from public.organization_members
