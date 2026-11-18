@@ -20,11 +20,21 @@ function loadTypeScript(relativePath, mocks = {}) {
 
 const { AI_PRICING_CATALOG_VERSION, estimateAiCostMicrousd } = loadTypeScript('src/services/ai-pricing.ts')
 const { normalizeAiModelId } = loadTypeScript('src/services/ai-models.ts')
+// src/lib/sub-nodes.ts is dependency-free (type-only imports), so the real
+// module is loaded and the real readToolBindings/constants are exercised.
+const subNodes = loadTypeScript('src/lib/sub-nodes.ts')
 const aiBudget = loadTypeScript('src/services/ai-budget.ts', {
   '@/lib/db': { supabaseAdmin: {} },
   '@/lib/logger': { default: { error() {}, warn() {}, info() {} } },
   './ai-pricing': { AI_PRICING_CATALOG_VERSION, estimateAiCostMicrousd },
   './ai-models': { normalizeAiModelId },
+  '@/lib/sub-nodes': subNodes,
+  // Only the monthly-cap refusal path (not exercised by this script) touches
+  // these; stubs fail loudly if that ever changes instead of lying silently.
+  '@/lib/plan-limits': {
+    getAiMonthlyUsage: async () => { throw new Error('plan-limits is not exercised by test-ai-pricing') },
+    aiMonthlyMessage: () => { throw new Error('plan-limits is not exercised by test-ai-pricing') },
+  },
 })
 const cases = [
   ['OpenAI mini standard rates', estimateAiCostMicrousd({ provider: 'openai', model: 'gpt-4o-mini', inputTokens: 1000, outputTokens: 1000 }), 750, 'priced'],

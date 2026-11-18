@@ -441,7 +441,17 @@ if (!scheduleUpdateContract.includes('Schedules can only be enabled for active, 
 const scheduleUiContract = read('src/components/automation/automation-hub-page.tsx')
 if (!scheduleUiContract.includes('Create a workflow schedule') || !scheduleUiContract.includes('normalizeSchedule') || !scheduleUiContract.includes('Create schedule')) throw new Error('Automation Hub must provide real schedule creation and normalize the API schedule contract')
 const migrationDocFinal = read('PRODUCTION.md')
-if (!migrationDocFinal.includes('migrations 0001 through 0099')) throw new Error('Production migration documentation is stale')
+// The migration range must match reality, not a frozen literal. Commit
+// 0b8b3c8 reworded the doc ("currently 0001 through 0112") while this check
+// still demanded the old literal "migrations 0001 through 0099" — dead CI
+// let both drift. Compare the doc's stated upper bound against the actual
+// highest migration number so the two cannot silently diverge again.
+const migrationFiles = fs.readdirSync(path.join(root, 'supabase/migrations')).filter(name => /^\d{4}_.*\.sql$/.test(name)).sort()
+const latestMigration = (migrationFiles[migrationFiles.length - 1] || '').slice(0, 4)
+const documentedRange = migrationDocFinal.match(/currently 0001 through (\d{4})/)
+if (!documentedRange || documentedRange[1] !== latestMigration) {
+  throw new Error(`Production migration documentation is stale (doc says "${documentedRange ? documentedRange[1] : 'no range'}", latest migration is ${latestMigration || 'unknown'})`)
+}
 if (!fs.existsSync(path.join(root, 'supabase/migrations/0029_conversation_delivery.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0030_idempotent_execution_retries.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0031_idempotent_schedule_claims.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0032_transactional_human_approvals.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0033_provider_webhook_triggers.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0034_durable_agent_run_audit.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0035_agent_action_proposals.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0036_agent_action_execution_once.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0037_agent_action_execution_ledger.sql'))) throw new Error('Latest production migrations are missing')
 console.log('AI, request-boundary, and integration safety invariants passed.')
 

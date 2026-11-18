@@ -1913,18 +1913,18 @@ try {
     body: JSON.stringify({}),
   })
   const [retryStart, duplicateRetryStart] = await Promise.all([retryRequest(), retryRequest()])
-  const retriedExecutionId = retryStart?.data?.executionId
-  if (!retriedExecutionId || duplicateRetryStart?.data?.executionId !== retriedExecutionId) {
+  const nestedRetryExecutionId = retryStart?.data?.executionId
+  if (!nestedRetryExecutionId || duplicateRetryStart?.data?.executionId !== nestedRetryExecutionId) {
     throw new Error('Duplicate safe retry requests did not converge on the same execution')
   }
-  let retriedStatus = null
+  let nestedRetryStatus = null
   for (let i = 0; i < 40; i += 1) {
-    const detail = await request(`/api/v1/executions/${retriedExecutionId}`)
-    retriedStatus = detail?.data?.status
-    if (['completed', 'failed', 'timeout', 'cancelled'].includes(retriedStatus)) break
+    const detail = await request(`/api/v1/executions/${nestedRetryExecutionId}`)
+    nestedRetryStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(nestedRetryStatus)) break
     await new Promise(resolve => setTimeout(resolve, 500))
   }
-  if (retriedStatus !== 'failed') throw new Error(`Retried nested failure scenario ended in an unexpected state: ${retriedStatus}`)
+  if (nestedRetryStatus !== 'failed') throw new Error(`Retried nested failure scenario ended in an unexpected state: ${nestedRetryStatus}`)
 
   if (localAdmin) {
     // Cancelling a parent while it waits on a child must cancel the actual

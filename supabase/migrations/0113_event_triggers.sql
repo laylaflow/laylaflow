@@ -129,8 +129,10 @@ begin
   if not exists (
     select 1 from pg_constraint
     where conrelid = 'public.workflow_event_triggers'::regclass
-      and pg_get_constraintdef(oid) like '%unique%'
-      and pg_get_constraintdef(oid) like '%workflow_id%node_id%'
+      -- pg_get_constraintdef formats keywords in upper case ("UNIQUE (...)"),
+      -- so a case-sensitive like '%unique%' never matches.
+      and lower(pg_get_constraintdef(oid)) like '%unique%'
+      and lower(pg_get_constraintdef(oid)) like '%workflow_id%node_id%'
   ) then
     raise exception 'FAIL: workflow_event_triggers must have unique(workflow_id, node_id)';
   end if;
