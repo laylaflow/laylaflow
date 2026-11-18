@@ -27,11 +27,15 @@ create table if not exists public.execution_ai_incidents (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (org_id, execution_id, evidence_sha256),
+  check (jsonb_typeof(diagnosis) = 'object'),
   check (pg_column_size(diagnosis) <= 131072),
   check (pg_column_size(proposal_diff) <= 65536),
   check (proposed_definition is null or pg_column_size(proposed_definition) <= 2097152),
-  check ((proposed_definition is null and proposal_sha256 is null and jsonb_array_length(proposal_diff) = 0)
-      or (proposed_definition is not null and proposal_sha256 is not null and jsonb_array_length(proposal_diff) between 1 and 5)),
+  check (case when jsonb_typeof(proposal_diff) = 'array' then
+      ((proposed_definition is null and proposal_sha256 is null and jsonb_array_length(proposal_diff) = 0)
+        or (proposed_definition is not null and jsonb_typeof(proposed_definition) = 'object'
+          and proposal_sha256 is not null and jsonb_array_length(proposal_diff) between 1 and 5))
+    else false end),
   check ((status in ('diagnosed','expired') and reviewed_at is null and applied_at is null)
       or status not in ('diagnosed','expired')
       or status = 'expired'),
@@ -129,8 +133,11 @@ begin
     return jsonb_build_object('error','actor_not_member');
   end if;
   base_hash := encode(extensions.digest(convert_to(workflow_row.definition::text,'UTF8'),'sha256'),'hex');
+  if jsonb_typeof(coalesce(p_proposal_diff,'[]'::jsonb)) is distinct from 'array' then
+    return jsonb_build_object('error','invalid_proposal_diff');
+  end if;
   if p_proposed_definition is not null then
-    if jsonb_typeof(p_proposed_definition) <> 'object' or jsonb_typeof(p_proposal_diff) is distinct from 'array' then
+    if jsonb_typeof(p_proposed_definition) <> 'object' then
       return jsonb_build_object('error','invalid_proposal_diff');
     end if;
     if jsonb_array_length(p_proposal_diff) not between 1 and 5 then
