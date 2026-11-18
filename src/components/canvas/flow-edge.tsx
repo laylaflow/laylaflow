@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, type EdgeProps } from '@xyflow/react'
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, useStore, type EdgeProps } from '@xyflow/react'
 import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
@@ -18,7 +18,7 @@ export interface InsertOnEdgeDetail { edgeId: string }
  * chevron into the target port and, on hover or selection, flowing dots plus
  * "insert a step" and "remove" buttons at its midpoint.
  */
-export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, sourceHandle }: EdgeProps) {
+export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, sourceHandleId }: EdgeProps) {
   const [hovered, setHovered] = useState(false)
   const [inspecting, setInspecting] = useState(false)
   const runState = useAppStore(state => {
@@ -39,7 +39,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const sourceType = useStore(state => state.nodeLookup.get(source)?.type)
   const targetType = useStore(state => state.nodeLookup.get(target)?.type)
   const from = CONNECTOR_FROM
-  const branchColor = sourceHandle === 'true' ? CONNECTOR_TRUE : sourceHandle === 'false' ? CONNECTOR_FALSE : null
+  const branchColor = sourceHandleId === 'true' ? CONNECTOR_TRUE : sourceHandleId === 'false' ? CONNECTOR_FALSE : null
   const to = branchColor || CONNECTOR_TO
   const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: 26 })
   const gradientId = `flow-edge-${id}`

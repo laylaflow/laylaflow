@@ -21,8 +21,8 @@ describe('FlowPilot Flight Path connectors', () => {
 
   test('branch paths and runtime states use distinct connector colors', () => {
     const edge = read('src/components/canvas/flow-edge.tsx')
-    expect(edge).toContain("sourceHandle === 'true' ? CONNECTOR_TRUE")
-    expect(edge).toContain("sourceHandle === 'false' ? CONNECTOR_FALSE")
+    expect(edge).toContain("sourceHandleId === 'true' ? CONNECTOR_TRUE")
+    expect(edge).toContain("sourceHandleId === 'false' ? CONNECTOR_FALSE")
     expect(edge).toContain('CONNECTOR_FAILED')
     expect(edge).toContain('data-testid="edge-plane"')
     expect(edge).toContain('data-testid="edge-flow-dot"')
