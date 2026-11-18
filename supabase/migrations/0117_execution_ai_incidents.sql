@@ -139,6 +139,9 @@ declare
   node_value jsonb;
   current_value jsonb;
   node_position bigint;
+  raw_timeout jsonb;
+  current_timeout numeric;
+  http_method text;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
   if p_evidence_sha256 is null or p_evidence_sha256 !~ '^[a-f0-9]{64}$' then return jsonb_build_object('error','invalid_evidence_hash'); end if;
@@ -154,10 +157,7 @@ begin
     if jsonb_typeof(change) is distinct from 'object'
       or jsonb_typeof(change->'nodeId') is distinct from 'string'
       or coalesce(length(change->>'nodeId'),0) not between 1 and 200
-      or change->>'path' is distinct from 'data.maxRetries'
       or jsonb_typeof(change->'after') is distinct from 'number'
-      or jsonb_typeof(change->'before') is null
-      or jsonb_typeof(change->'before') not in ('number','string')
       or jsonb_typeof(change->'rationale') is distinct from 'string'
       or coalesce(length(change->>'rationale'),0) not between 1 and 800 then
       return jsonb_build_object('error','invalid_proposal_change');
@@ -170,10 +170,22 @@ begin
     exception when others then
       return jsonb_build_object('error','invalid_retry_value');
     end;
-    if before_retries < 0 or before_retries > 3 or before_retries <> trunc(before_retries)
-      or after_retries < 0 or after_retries > 3 or after_retries <> trunc(after_retries)
-      or after_retries >= before_retries then
-      return jsonb_build_object('error','unsafe_retry_change');
+    if change->>'path' = 'data.maxRetries' then
+      if jsonb_typeof(change->'before') is null or jsonb_typeof(change->'before') not in ('number','string')
+        or before_retries < 0 or before_retries > 3 or before_retries <> trunc(before_retries)
+        or after_retries < 0 or after_retries > 3 or after_retries <> trunc(after_retries)
+        or after_retries >= before_retries then
+        return jsonb_build_object('error','unsafe_retry_change');
+      end if;
+    elsif change->>'path' = 'data.timeout' then
+      if jsonb_typeof(change->'before') is distinct from 'number'
+        or before_retries < 1000 or before_retries > 300000 or before_retries <> trunc(before_retries)
+        or after_retries < 1000 or after_retries > 300000 or after_retries <> trunc(after_retries)
+        or after_retries <= before_retries then
+        return jsonb_build_object('error','unsafe_timeout_change');
+      end if;
+    else
+      return jsonb_build_object('error','invalid_proposal_change');
     end if;
   end loop;
 
@@ -188,12 +200,32 @@ begin
       where item.value->>'id' = change->>'nodeId';
     if node_position is null then return jsonb_build_object('error','proposal_node_missing'); end if;
     if jsonb_typeof(node_value->'data') is distinct from 'object' then return jsonb_build_object('error','workflow_definition_invalid'); end if;
-    current_value := coalesce(
-      nullif(node_value #> '{data,maxRetries}','null'::jsonb),
-      nullif(node_value #> '{data,max_retries}','null'::jsonb),
-      '3'::jsonb
-    );
-    if current_value is distinct from change->'before' then return jsonb_build_object('error','proposal_base_mismatch'); end if;
+    if change->>'path' = 'data.maxRetries' then
+      current_value := coalesce(
+        nullif(node_value #> '{data,maxRetries}','null'::jsonb),
+        nullif(node_value #> '{data,max_retries}','null'::jsonb),
+        '3'::jsonb
+      );
+      if current_value is distinct from change->'before' then return jsonb_build_object('error','proposal_base_mismatch'); end if;
+    else
+      if node_value->>'type' is distinct from 'http_request' then return jsonb_build_object('error','unsafe_timeout_change'); end if;
+      http_method := upper(coalesce(node_value #>> '{data,method}','GET'));
+      if http_method not in ('GET','HEAD','OPTIONS') then return jsonb_build_object('error','unsafe_timeout_change'); end if;
+      raw_timeout := node_value #> '{data,timeout}';
+      if raw_timeout is null or raw_timeout = 'null'::jsonb then
+        current_timeout := 30000;
+      else
+        begin
+          current_timeout := (raw_timeout #>> '{}')::numeric;
+        exception when others then
+          return jsonb_build_object('error','unsafe_timeout_change');
+        end;
+        if current_timeout <= 0 then current_timeout := 30000;
+        elsif current_timeout > 300000 then current_timeout := 300000;
+        end if;
+      end if;
+      if current_timeout <> before_retries then return jsonb_build_object('error','proposal_base_mismatch'); end if;
+    end if;
   end loop;
   select * into execution_row from public.executions
     where id=p_execution_id and workflow_id=p_workflow_id and project_id=p_project_id;
@@ -289,6 +321,10 @@ declare
   current_value jsonb;
   current_retries numeric;
   after_retries numeric;
+  node_value jsonb;
+  raw_timeout jsonb;
+  current_timeout numeric;
+  http_method text;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
   select role into actor_role from public.organization_members
@@ -326,11 +362,13 @@ begin
     return jsonb_build_object('error','proposed_workflow_invalid');
   end if;
   for change in select value from jsonb_array_elements(incident_row.proposal_diff) as items(value) loop
-    if jsonb_typeof(change) is distinct from 'object' or change->>'path' is distinct from 'data.maxRetries'
+    if jsonb_typeof(change) is distinct from 'object'
       or jsonb_typeof(change->'nodeId') is distinct from 'string'
       or jsonb_typeof(change->'after') is distinct from 'number'
-      or jsonb_typeof(change->'before') is null
-      or jsonb_typeof(change->'before') not in ('number','string') then
+      or jsonb_typeof(change->'before') is null then
+      return jsonb_build_object('error','invalid_proposal_change');
+    end if;
+    if change->>'path' not in ('data.maxRetries','data.timeout') then
       return jsonb_build_object('error','invalid_proposal_change');
     end if;
     select item.ordinality into node_position
@@ -345,34 +383,72 @@ begin
     if jsonb_typeof(next_definition #> array['nodes',(node_position-1)::text,'data']) is distinct from 'object' then
       return jsonb_build_object('error','proposed_workflow_invalid');
     end if;
-    current_value := coalesce(
-      nullif(next_definition #> array['nodes',(node_position-1)::text,'data','maxRetries'],'null'::jsonb),
-      nullif(next_definition #> array['nodes',(node_position-1)::text,'data','max_retries'],'null'::jsonb),
-      '3'::jsonb
-    );
-    if current_value is distinct from change->'before' then
-      update public.execution_ai_incidents set status='stale',updated_at=now() where id=incident_row.id;
-      insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type)
-        values (p_org_id,incident_row.id,p_actor_id,'stale');
-      return jsonb_build_object('error','workflow_changed');
-    end if;
+    node_value := next_definition #> array['nodes',(node_position-1)::text];
     begin
-      current_retries := (current_value #>> '{}')::numeric;
+      current_retries := (change->>'before')::numeric;
       after_retries := (change->>'after')::numeric;
     exception when others then
       return jsonb_build_object('error','invalid_retry_value');
     end;
-    if current_retries < 0 or current_retries > 3 or current_retries <> trunc(current_retries)
-      or after_retries < 0 or after_retries > 3 or after_retries <> trunc(after_retries)
-      or after_retries >= current_retries then
-      return jsonb_build_object('error','unsafe_retry_change');
+    if change->>'path' = 'data.maxRetries' then
+      current_value := coalesce(
+        nullif(next_definition #> array['nodes',(node_position-1)::text,'data','maxRetries'],'null'::jsonb),
+        nullif(next_definition #> array['nodes',(node_position-1)::text,'data','max_retries'],'null'::jsonb),
+        '3'::jsonb
+      );
+      if current_value is distinct from change->'before' then
+        update public.execution_ai_incidents set status='stale',updated_at=now() where id=incident_row.id;
+        insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type)
+          values (p_org_id,incident_row.id,p_actor_id,'stale');
+        return jsonb_build_object('error','workflow_changed');
+      end if;
+      current_retries := (current_value #>> '{}')::numeric;
+      if current_retries < 0 or current_retries > 3 or current_retries <> trunc(current_retries)
+        or after_retries < 0 or after_retries > 3 or after_retries <> trunc(after_retries)
+        or after_retries >= current_retries then
+        return jsonb_build_object('error','unsafe_retry_change');
+      end if;
+      next_definition := jsonb_set(
+        next_definition,
+        array['nodes',(node_position-1)::text,'data','maxRetries'],
+        change->'after',
+        true
+      );
+    else
+      if node_value->>'type' is distinct from 'http_request' then return jsonb_build_object('error','unsafe_timeout_change'); end if;
+      http_method := upper(coalesce(node_value #>> '{data,method}','GET'));
+      if http_method not in ('GET','HEAD','OPTIONS') then return jsonb_build_object('error','unsafe_timeout_change'); end if;
+      raw_timeout := node_value #> '{data,timeout}';
+      if raw_timeout is null or raw_timeout = 'null'::jsonb then
+        current_timeout := 30000;
+      else
+        begin
+          current_timeout := (raw_timeout #>> '{}')::numeric;
+        exception when others then
+          return jsonb_build_object('error','unsafe_timeout_change');
+        end;
+        if current_timeout <= 0 then current_timeout := 30000;
+        elsif current_timeout > 300000 then current_timeout := 300000;
+        end if;
+      end if;
+      if current_timeout <> current_retries then
+        update public.execution_ai_incidents set status='stale',updated_at=now() where id=incident_row.id;
+        insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type)
+          values (p_org_id,incident_row.id,p_actor_id,'stale');
+        return jsonb_build_object('error','workflow_changed');
+      end if;
+      if current_timeout < 1000 or current_timeout > 300000 or current_timeout <> trunc(current_timeout)
+        or after_retries < 1000 or after_retries > 300000 or after_retries <> trunc(after_retries)
+        or after_retries <= current_timeout then
+        return jsonb_build_object('error','unsafe_timeout_change');
+      end if;
+      next_definition := jsonb_set(
+        next_definition,
+        array['nodes',(node_position-1)::text,'data','timeout'],
+        change->'after',
+        true
+      );
     end if;
-    next_definition := jsonb_set(
-      next_definition,
-      array['nodes',(node_position-1)::text,'data','maxRetries'],
-      change->'after',
-      true
-    );
   end loop;
 
   if jsonb_typeof(coalesce(p_validation_errors,'[]'::jsonb)) is distinct from 'array'
