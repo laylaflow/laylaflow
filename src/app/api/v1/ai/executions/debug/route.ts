@@ -239,7 +239,7 @@ export const { POST } = createHandlers({
         return serverError('Diagnosis completed but its incident record could not be persisted. No workflow changes were made.')
       }
       const incidentResult = incident as Record<string, unknown>
-      if (incidentResult.error === 'workflow_version_mismatch') {
+      if (['workflow_version_mismatch','proposal_base_mismatch','proposal_node_missing','workflow_definition_invalid'].includes(String(incidentResult.error))) {
         return NextResponse.json({ success: false, error: 'The workflow changed while the diagnosis was being saved. Run diagnosis again against the latest workflow.', code: 'DIAGNOSIS_WORKFLOW_STALE' }, { status: 409 })
       }
       if (incidentResult.error) return serverError('Diagnosis completed but its incident record failed validation.')
