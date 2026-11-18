@@ -981,11 +981,11 @@ export default function ExecutionDetailPage() {
                   <p className="mt-2 text-sm text-slate-700">{String(incident.diagnosis?.summary || 'No summary recorded.')}</p>
                   {incident.proposalDiff.length > 0 ? (
                     <div className="mt-3 space-y-2">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Proposed workflow diff — retry limits only</p>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Proposed workflow diff — bounded execution settings only</p>
                       {incident.proposalDiff.map((change, index) => (
                         <div key={index} className="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm">
                           <p className="font-mono text-xs text-slate-800">{change.nodeId}.{change.path}</p>
-                          <p className="mt-1 text-slate-700">maxRetries: <span className="font-semibold">{String(change.before)}</span> → <span className="font-semibold">{String(change.after)}</span></p>
+                          <p className="mt-1 text-slate-700">{change.path === 'data.timeout' ? 'timeout (ms)' : 'maxRetries'}: <span className="font-semibold">{String(change.before)}</span> → <span className="font-semibold">{String(change.after)}</span></p>
                           <p className="mt-1 text-xs text-slate-600">{change.rationale}</p>
                           <button type="button" className="mt-1 text-xs font-medium text-indigo-700 underline underline-offset-2" onClick={() => { setNodeSearch(change.nodeId); setNodeStatusFilter('all') }}>Focus node in timeline</button>
                         </div>
