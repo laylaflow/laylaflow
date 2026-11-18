@@ -77,6 +77,18 @@ async function bootstrapLocalUsers() {
   const { data: ownerProfile, error: ownerProfileError } = await admin.from('profiles').select('org_id').eq('id', owner.user.id).single()
   if (ownerProfileError || !ownerProfile?.org_id) throw new Error('Local E2E owner profile has no organization')
   localOrgId = String(ownerProfile.org_id)
+  // Lift the plan BEFORE the first execution runs. The queue's per-org
+  // concurrency ceiling is cached for 60 seconds per worker, so a late lift
+  // leaves Free's ceiling of 3 cached while the nested-tree section needs up
+  // to 8 simultaneous running executions — the two trees deadlock (roots +
+  // first children fill all 3 slots; their pending children can never claim
+  // until a parent finishes, which requires those children). Lifting here
+  // means the first claim caches the unlimited ceiling. Free-plan limits
+  // stay covered by the plan-limits unit tests, not the runtime job.
+  const { error: planLiftError } = await admin.from('organizations')
+    .update({ plan: 'enterprise' })
+    .eq('id', String(ownerProfile.org_id))
+  if (planLiftError) throw new Error(`Could not lift the plan for the runtime suite: ${planLiftError.message}`)
   let invitedUser = null
   for (let page = 1; page <= 10 && !invitedUser; page += 1) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 100 })
@@ -1775,12 +1787,9 @@ try {
     edges: [{ id: 'trigger-child', source: 'trigger', target: 'child' }],
     variables: [],
   })
-  // The nested-tree section keeps four workflows active at the same time
-  // (root, depth 1-3) on top of the ones earlier sections left active, which
-  // exceeds the Free plan's 3-active-workflow entitlement — a real product
-  // limit that works as designed. Lift the plan via service role exactly
-  // here so the runtime behavior under test is the nesting, not billing;
-  // earlier sections intentionally ran under the Free cap.
+  // The org plan is lifted to enterprise at bootstrap (before any execution
+  // runs) so the queue's cached per-org concurrency ceiling never blocks the
+  // nested trees below; see the comment in bootstrapLocalUsers.
   const { error: planUpgradeError } = await localAdmin.from('organizations')
     .update({ plan: 'enterprise' })
     .eq('id', localOrgId)
