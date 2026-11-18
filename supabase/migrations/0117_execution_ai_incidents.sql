@@ -214,6 +214,7 @@ begin
       );
       if current_value is distinct from change->'before' then return jsonb_build_object('error','proposal_base_mismatch'); end if;
     else
+      if jsonb_typeof(change->'before') is distinct from 'number' then return jsonb_build_object('error','unsafe_timeout_change'); end if;
       if node_value->>'type' is distinct from 'http_request' then return jsonb_build_object('error','unsafe_timeout_change'); end if;
       http_method := upper(coalesce(node_value #>> '{data,method}','GET'));
       if http_method not in ('GET','HEAD','OPTIONS') then return jsonb_build_object('error','unsafe_timeout_change'); end if;
@@ -380,7 +381,8 @@ begin
     if jsonb_typeof(change) is distinct from 'object'
       or jsonb_typeof(change->'nodeId') is distinct from 'string'
       or jsonb_typeof(change->'after') is distinct from 'number'
-      or jsonb_typeof(change->'before') is null then
+      or jsonb_typeof(change->'before') is null
+      or jsonb_typeof(change->'before') not in ('number','string') then
       return jsonb_build_object('error','invalid_proposal_change');
     end if;
     if change->>'path' is distinct from 'data.maxRetries' and change->>'path' is distinct from 'data.timeout' then
