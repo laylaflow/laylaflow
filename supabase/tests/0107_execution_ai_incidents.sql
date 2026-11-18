@@ -133,6 +133,14 @@ begin
   if created->>'error' <> 'unsafe_timeout_change' then
     raise exception 'FAIL: write HTTP requests must not receive timeout repairs: %',created;
   end if;
+  created := public.create_execution_ai_incident(
+    test_org,project_id,workflow_id,unsafe_timeout_execution_id,owner_id,repeat('f',64),
+    '{"summary":"Write request retry test","findings":[]}'::jsonb,
+    '[{"nodeId":"http-1","path":"data.maxRetries","before":2,"after":1,"rationale":"Attempt retry reduction"}]'::jsonb,3
+  );
+  if created->>'error' <> 'unsafe_retry_change' then
+    raise exception 'FAIL: write HTTP requests must not receive retry repair proposals: %',created;
+  end if;
   stale_applied := public.apply_execution_ai_incident_repair(stale_incident_id,test_org,owner_id,stale_hash,'[]'::jsonb);
   if stale_applied->>'error' <> 'workflow_changed' then raise exception 'FAIL: stale proposal was not rejected: %',stale_applied; end if;
   if (select status from public.execution_ai_incidents where id=stale_incident_id) <> 'stale' then
