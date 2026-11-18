@@ -283,7 +283,7 @@ revoke all on function public.apply_execution_ai_incident_repair(uuid,text,uuid,
 grant execute on function public.apply_execution_ai_incident_repair(uuid,text,uuid,text,jsonb) to service_role;
 
 create or replace function public.expire_execution_ai_incidents(p_org_id text)
-returns integer language plpgsql security definer set search_path = public as $
+returns integer language plpgsql security definer set search_path = public as $expire$
 declare
   affected integer;
 begin
@@ -298,6 +298,6 @@ begin
     select p_org_id,id,'expired','{}'::jsonb from expired;
   get diagnostics affected = row_count;
   return affected;
-end; $;
+end; $expire$;
 revoke all on function public.expire_execution_ai_incidents(text) from public,anon,authenticated;
 grant execute on function public.expire_execution_ai_incidents(text) to service_role;
