@@ -478,11 +478,9 @@ export default function ExecutionDetailPage() {
   }, [selectedExecutionId, isLiveExecution, fetchExecutionById, fetchNodeExecutions])
 
   useEffect(() => {
-    if (!selectedExecutionId) {
-      setAiIncidents([])
-      setIncidentError('')
-      return
-    }
+    setAiIncidents([])
+    setIncidentError('')
+    if (!selectedExecutionId) return
     let cancelled = false
     void api.get<AiIncident[]>(`/api/v1/ai/executions/incidents?executionId=${encodeURIComponent(selectedExecutionId)}`)
       .then(response => {
