@@ -134,8 +134,11 @@ export const { POST } = createHandlers({
       workflow: {
         name: workflowResult.data.name,
         description: workflowResult.data.description,
+        version: execution.workflow_version,
+        definition: execution.workflow_definition || workflowResult.data.definition,
+      },
+      currentWorkflow: {
         version: workflowResult.data.version,
-        definition: workflowResult.data.definition,
       },
       nodeExecutions: (nodeResult.data || []).map(row => {
         const decodedError = decodeSensitiveField('node_executions', 'error', row.error)
@@ -156,11 +159,17 @@ export const { POST } = createHandlers({
       return badRequest('Execution diagnostic context is invalid')
     }
 
-    const workflowDefinition = workflowResult.data.definition as { nodes?: unknown } | null
+    const executionSnapshot = execution.workflow_definition as import('@/lib/types').WorkflowDefinition | null
+    const workflowDefinition = executionSnapshot || workflowResult.data.definition as import('@/lib/types').WorkflowDefinition
     const knownNodeIds = new Set<string>(
       Array.isArray(workflowDefinition?.nodes)
         ? workflowDefinition.nodes.flatMap(node => isRecord(node) && typeof node.id === 'string' && node.id.length <= 200 ? [node.id] : [])
         : [],
+    )
+    const sameWorkflowRevision = Boolean(
+      executionSnapshot
+      && Number(execution.workflow_version) === Number(workflowResult.data.version)
+      && JSON.stringify(executionSnapshot) === JSON.stringify(workflowResult.data.definition),
     )
 
     const config = buildServerAiConfig(apiKey, process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.1, maxTokens: 1800 })
@@ -194,7 +203,7 @@ export const { POST } = createHandlers({
       const proposedChanges = Array.isArray(diagnosis.proposedChanges) ? diagnosis.proposedChanges as Array<Record<string, unknown>> : []
       for (const change of proposedChanges) {
         const nodeId = String(change.nodeId)
-        if (!failedNodeIds.has(nodeId)) continue
+        if (!sameWorkflowRevision || !failedNodeIds.has(nodeId)) continue
         const node = proposedDefinition.nodes.find(candidate => candidate.id === nodeId)
         if (!node) continue
         const currentRetries = Number(node.data.maxRetries ?? node.data.max_retries ?? 3)
@@ -210,7 +219,8 @@ export const { POST } = createHandlers({
       if (proposalDiff.length > 0) {
         const parsedDefinition = WorkflowDefinitionSchema.safeParse(proposedDefinition)
         if (parsedDefinition.success && validateWorkflowDAG(parsedDefinition.data as import('@/lib/types').WorkflowDefinition).isValid) {
-          validatedProposal = parsedDefinition.data as import('@/lib/types').WorkflowDefinition
+          // Preserve all original definition fields; Zod's default object behavior strips unknown keys.
+          validatedProposal = proposedDefinition
         } else {
           proposalDiff.length = 0
         }
@@ -227,7 +237,7 @@ export const { POST } = createHandlers({
         p_diagnosis: diagnosis,
         p_proposed_definition: validatedProposal,
         p_proposal_diff: proposalDiff,
-        p_base_workflow_version: Number(workflowResult.data.version) || 1,
+        p_base_workflow_version: Number(workflowResult.data.version),
       })
       if (incidentError || !incident || typeof incident !== 'object') {
         return serverError('Diagnosis completed but its incident record could not be persisted. No workflow changes were made.')
