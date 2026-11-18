@@ -704,7 +704,14 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     method: 'POST',
     body: JSON.stringify({ executionId }),
   })
-  if (!diagnosis?.success || !diagnosis?.data?.diagnosis) throw new Error('Instrumented execution diagnosis did not return a structured result')
+  if (!diagnosis?.success || !diagnosis?.data?.diagnosis || !diagnosis?.data?.incident?.id) {
+    throw new Error('Instrumented execution diagnosis did not return a structured result and durable incident id')
+  }
+  const incidentHistory = await request(`/api/v1/ai/executions/incidents?executionId=${encodeURIComponent(executionId)}`, { token: primary.token })
+  if (!incidentHistory?.success || !Array.isArray(incidentHistory?.data)
+    || !incidentHistory.data.some((incident) => incident.id === diagnosis.data.incident.id)) {
+    throw new Error('Execution diagnosis was not persisted in the incident history endpoint')
+  }
   await assertCompletedReservation('execution-debug')
 
   const providerErrorWorkflowId = await createActiveWorkflow(`provider-error Phase 1 diagnostic fixture ${Date.now()}`, {
