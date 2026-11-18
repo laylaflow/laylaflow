@@ -9,7 +9,7 @@ import { getSmoothStepPath, type ConnectionLineComponentProps } from '@xyflow/re
  * where the connection would land.
  */
 export function CanvasConnectionLine({ fromX, fromY, toX, toY, fromPosition, toPosition, connectionStatus }: ConnectionLineComponentProps) {
-  const [path] = getBezierPath({ sourceX: fromX, sourceY: fromY, sourcePosition: fromPosition, targetX: toX, targetY: toY, targetPosition: toPosition })
+  const [path] = getSmoothStepPath({ sourceX: fromX, sourceY: fromY, sourcePosition: fromPosition, targetX: toX, targetY: toY, targetPosition: toPosition, borderRadius: 14, offset: 24 })
   const refused = connectionStatus === 'invalid'
   const color = refused ? '#e11d48' : connectionStatus === 'valid' ? '#14b8a6' : '#4f46e5'
   return (
