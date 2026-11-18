@@ -16,8 +16,8 @@ export function CanvasConnectionLine({ fromX, fromY, toX, toY, fromPosition, toP
     <g data-testid="connection-line" data-status={connectionStatus ?? 'searching'}>
       <path d={path} fill="none" stroke={color} strokeWidth={4} strokeOpacity={0.14} strokeLinecap="round" />
       <path d={path} fill="none" stroke={color} strokeWidth={1.75} strokeLinecap="round" strokeDasharray={refused ? '6 5' : undefined} />
-      <circle cx={fromX} cy={fromY} r={3} fill={color} />
-      <circle cx={toX} cy={toY} r={5} fill="white" stroke={color} strokeWidth={1.75} />
+      <rect x={fromX - 5} y={fromY - 3} width={10} height={6} rx={3} fill={color} />
+      <rect x={toX - 5} y={toY - 6} width={10} height={12} rx={5} fill="white" stroke={color} strokeWidth={1.75} />
     </g>
   )
 }
