@@ -1,6 +1,8 @@
 'use client'
 
 import { getSmoothStepPath, type ConnectionLineComponentProps } from '@xyflow/react'
+import { CONNECTOR_FAILED, CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_CORNER_RADIUS } from '@/lib/connector-style'
+import { connectorLaneOffset } from './flow-geometry'
 
 /**
  * The line that follows the cursor while you drag from a port to another node.
@@ -9,9 +11,10 @@ import { getSmoothStepPath, type ConnectionLineComponentProps } from '@xyflow/re
  * where the connection would land.
  */
 export function CanvasConnectionLine({ fromX, fromY, toX, toY, fromPosition, toPosition, connectionStatus }: ConnectionLineComponentProps) {
-  const [path] = getSmoothStepPath({ sourceX: fromX, sourceY: fromY, sourcePosition: fromPosition, targetX: toX, targetY: toY, targetPosition: toPosition, borderRadius: 14, offset: 24 })
+  const offset = connectorLaneOffset(fromX, fromY, toX, toY)
+  const [path] = getSmoothStepPath({ sourceX: fromX, sourceY: fromY, sourcePosition: fromPosition, targetX: toX, targetY: toY, targetPosition: toPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset })
   const refused = connectionStatus === 'invalid'
-  const color = refused ? '#e11d48' : connectionStatus === 'valid' ? '#14b8a6' : '#4f46e5'
+  const color = refused ? CONNECTOR_FAILED : connectionStatus === 'valid' ? CONNECTOR_TO : CONNECTOR_FROM
   return (
     <g data-testid="connection-line" data-status={connectionStatus ?? 'searching'}>
       <path d={path} fill="none" stroke={color} strokeWidth={4} strokeOpacity={0.14} strokeLinecap="round" />
