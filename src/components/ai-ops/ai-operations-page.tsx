@@ -129,7 +129,7 @@ export default function AiOperationsPage() {
       {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <Card><CardContent className="flex items-center gap-3 p-4"><Activity className="size-5 text-slate-500" /><div><p className="text-2xl font-semibold tabular-nums">{counts.total}</p><p className="text-xs text-slate-500">Incidents recorded</p></div></CardContent></Card>
+        <Card><CardContent className="flex items-center gap-3 p-4"><Activity className="size-5 text-slate-500" /><div><p className="text-2xl font-semibold tabular-nums">{counts.total}</p><p className="text-xs text-slate-500">Recent incidents (max 100)</p></div></CardContent></Card>
         <Card><CardContent className="flex items-center gap-3 p-4"><Clock3 className="size-5 text-amber-600" /><div><p className="text-2xl font-semibold tabular-nums">{counts.pending}</p><p className="text-xs text-slate-500">Awaiting review</p></div></CardContent></Card>
         <Card><CardContent className="flex items-center gap-3 p-4"><ShieldCheck className="size-5 text-indigo-600" /><div><p className="text-2xl font-semibold tabular-nums">{counts.approved}</p><p className="text-xs text-slate-500">Approved repairs</p></div></CardContent></Card>
         <Card><CardContent className="flex items-center gap-3 p-4"><CheckCircle2 className="size-5 text-emerald-600" /><div><p className="text-2xl font-semibold tabular-nums">{counts.applied}</p><p className="text-xs text-slate-500">Repairs applied</p></div></CardContent></Card>
@@ -182,8 +182,8 @@ export default function AiOperationsPage() {
                         {incident.appliedVersion && <span className="font-medium text-emerald-700">Applied in workflow v{incident.appliedVersion}</span>}
                       </div>
                     </div>
-                    <Button size="sm" variant="outline" className="shrink-0" onClick={() => openExecution(incident.executionId)}>
-                      {incident.status === 'pending_review' ? 'Review proposal' : 'Open execution'}
+                    <Button size="sm" variant="outline" className="shrink-0" disabled={incident.executionStatus === 'unknown'} onClick={() => openExecution(incident.executionId)}>
+                      {incident.executionStatus === 'unknown' ? 'Execution deleted' : incident.status === 'pending_review' ? 'Review proposal' : 'Open execution'}
                     </Button>
                   </div>
                 </div>
