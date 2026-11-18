@@ -1,19 +1,16 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useStore, type EdgeProps } from '@xyflow/react'
+import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type EdgeProps } from '@xyflow/react'
 import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
-import { getNodeTypeConfig } from '@/lib/node-config'
 import { useAppStore } from '@/lib/store'
 import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
 export const INSERT_ON_EDGE_EVENT = 'flowpilot:insert-on-edge'
 export interface InsertOnEdgeDetail { edgeId: string }
-
-const FALLBACK_COLOR = CONNECTOR_FROM
 
 /**
  * FlowPilot's connection line. A smooth curve that fades from the colour of the
