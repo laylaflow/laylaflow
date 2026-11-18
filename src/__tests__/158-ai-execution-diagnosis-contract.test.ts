@@ -66,6 +66,19 @@ describe('production execution diagnosis contract', () => {
     expect(ui).toContain('Incident history and repair approvals')
   })
 
+  test('AI Operations dashboard is mounted and consumes the tenant-scoped incident feed', () => {
+    const page = fs.readFileSync(path.join(root, 'src/components/ai-ops/ai-operations-page.tsx'), 'utf8')
+    const sidebar = fs.readFileSync(path.join(root, 'src/components/layout/sidebar.tsx'), 'utf8')
+    const shell = fs.readFileSync(path.join(root, 'src/components/layout/app-shell.tsx'), 'utf8')
+    const types = fs.readFileSync(path.join(root, 'src/lib/types.ts'), 'utf8')
+    expect(page).toContain("api.get<Incident[]>('/api/v1/ai/executions/incidents')")
+    expect(page).toContain("navigate('execution-detail')")
+    expect(page).toContain('Needs review')
+    expect(sidebar).toContain("page: 'ai-operations'")
+    expect(shell).toContain("case 'ai-operations': return <AiOperationsPage />")
+    expect(types).toContain("| 'ai-operations'")
+  })
+
   test('database lifecycle regression is wired into both disposable SQL runners', () => {
     const ci = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')
     const runner = fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8')
