@@ -1489,3 +1489,8 @@ With the repository public again, run 44334248313 (workflow_dispatch on `d8f453f
 ### Canvas connector consistency — 2026-11-18
 
 The latest Flight Path follow-up fixes the missing attachment-colour token import and makes the live drag line consume the same shared palette, corner radius, and adaptive lane-offset helper as persisted workflow edges. Contract coverage now guards these integration points. Commits: `a0fd9d2d`, `260380bd`, `a34860d6`. Runtime test execution remains pending; obstacle-aware routing/crossing minimization are not claimed complete.
+
+
+### Obstruction-aware Flight Path clearance — 2026-11-18
+
+The shared connector helper now detects intervening canvas nodes by projecting their centres onto the connection corridor and increases bounded lane clearance when obstacles are nearby. Both saved edges and the live drag preview consume the helper. Contract coverage added; runtime verification pending. This is not yet full obstacle-avoiding path generation or global crossing minimization. Commits: `0635db91`, `71853aed`, `a3ef0cac`, `476304e4`.
