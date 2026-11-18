@@ -998,3 +998,5 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Direct commits to `main`: `3a57649096d79d8cefc6d6b7575d646df7ee1f33` (branch-label UI) and `1b8a8bdb3d8999cb92bf636b87f38d0f2cc1bee1` (contract coverage).
 - Runtime test execution and browser verification remain pending; source changes are not represented as runtime-verified.
 - Remaining canvas design sequence: smart route/crossing behavior, richer execution-state treatment, keyboard/hover/selection polish, connection insertion affordances, connector inspection, and AI/tool/subflow attachment consistency. Keep saved workflow edge shape and execution semantics unchanged.
+
+- Completed execution paths now receive a persistent teal completion treatment distinct from idle branch colors, while failures retain the failure red and skipped paths remain subdued/dashed. Source change: `9723db0c54aa4a723dfea42186fe9a6befa74484`. Runtime verification remains pending.
