@@ -368,7 +368,7 @@ begin
       or jsonb_typeof(change->'before') is null then
       return jsonb_build_object('error','invalid_proposal_change');
     end if;
-    if change->>'path' not in ('data.maxRetries','data.timeout') then
+    if change->>'path' is distinct from 'data.maxRetries' and change->>'path' is distinct from 'data.timeout' then
       return jsonb_build_object('error','invalid_proposal_change');
     end if;
     select item.ordinality into node_position
