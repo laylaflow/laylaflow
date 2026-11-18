@@ -36,10 +36,13 @@ create table if not exists public.execution_ai_incidents (
         or (proposed_definition is not null and jsonb_typeof(proposed_definition) = 'object'
           and proposal_sha256 is not null and jsonb_array_length(proposal_diff) between 1 and 5))
     else false end),
-  check ((status in ('diagnosed','expired') and reviewed_at is null and applied_at is null)
-      or status not in ('diagnosed','expired')
-      or status = 'expired'),
-  check ((status <> 'applied') or (applied_by is not null and applied_version is not null and applied_at is not null))
+  check (
+    (status = 'diagnosed' and proposed_definition is null and reviewed_at is null and applied_at is null)
+    or (status in ('pending_review','expired') and proposed_definition is not null and reviewed_at is null and applied_at is null)
+    or (status in ('approved','rejected','stale') and proposed_definition is not null and reviewed_at is not null and applied_at is null)
+    or (status = 'applied' and proposed_definition is not null and reviewed_at is not null
+      and applied_by is not null and applied_version is not null and applied_at is not null)
+  )
 );
 
 create index if not exists idx_execution_ai_incidents_org_created
