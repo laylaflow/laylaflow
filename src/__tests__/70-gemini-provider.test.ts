@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
+import dns from 'node:dns'
 import { get as getNodeExecutor } from '@/services/node-executor-registry'
 import { estimateAiCostMicrousd } from '@/services/ai-pricing'
 import { defaultAiModelId, normalizeAiModelId } from '@/services/ai-models'
@@ -14,7 +15,15 @@ mock.module('node:dns/promises', () => ({
     if (['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com'].includes(host)) {
       return [{ address: '93.184.216.34', family: 4 }]
     }
-    throw new Error('ENOTFOUND')
+    // Delegating fallback (same pattern as provider-test-dns.ts): hosts this
+    // file does not pin resolve through the real resolver. bun keeps the
+    // FIRST dns/promises registration for dynamically imported modules, so a
+    // throwing fallback here would poison every later file in the same
+    // process (for example the delegation evals in 87).
+    return new Promise((resolve, reject) =>
+      dns.lookup(host, { all: true, verbatim: true }, (err, addresses) =>
+        err ? reject(err) : resolve(addresses as Array<{ address: string; family: number }>)),
+    )
   },
 }))
 

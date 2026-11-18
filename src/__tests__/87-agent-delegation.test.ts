@@ -3,6 +3,15 @@ import { formatEvalReport, runEvalSuite } from '@/services/agent-eval'
 import { AGENT_DELEGATION_SCENARIOS } from '@/services/agent-eval-delegation-scenarios'
 import { AGENT_SAFETY_SCENARIOS } from '@/services/agent-eval-scenarios'
 import { createDelegationTool, DEFAULT_DELEGATION_LIMITS, DELEGATE_TOOL_NAME, estimateChildTokens, resolveDelegationLimits } from '@/services/agent-delegation'
+import { mockProviderDns } from './provider-test-dns'
+
+// Pin the provider hostnames for this file so the evals are deterministic
+// even when it runs before any other test registered the provider DNS mock
+// (bun keeps the FIRST dns/promises registration for dynamically imported
+// modules; when a delegating mock from an earlier file won that race, the
+// real resolver handles the lookup instead and the evals still pass with
+// network access).
+mockProviderDns()
 
 describe('agent delegation safety evals', () => {
   test('every delegation scenario passes', async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test'
+import dns from 'node:dns'
 
 // Map hostnames to the DNS answers an attacker could configure.
 const answers: Record<string, string[]> = {
@@ -11,8 +12,20 @@ const answers: Record<string, string[]> = {
 mock.module('node:dns/promises', () => ({
   lookup: async (host: string) => {
     const list = answers[host]
-    if (!list) throw new Error('ENOTFOUND')
-    return list.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }))
+    if (list) return list.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }))
+    // Delegating fallback (same pattern as provider-test-dns.ts): hosts this
+    // file does not map go to the real resolver, and genuinely unresolvable
+    // names (like the reserved nope.example below) still fail the lookup and
+    // surface as "could not be resolved". Delegating instead of throwing
+    // ENOTFOUND for everything keeps this mock from poisoning other test
+    // files in the same process: bun keeps the FIRST dns/promises
+    // registration for dynamically imported modules, so a throwing fallback
+    // here used to break every later file that resolves a provider hostname
+    // (for example the delegation evals in 87).
+    return new Promise((resolve, reject) =>
+      dns.lookup(host, { all: true, verbatim: true }, (err, addresses) =>
+        err ? reject(err) : resolve(addresses as Array<{ address: string; family: number }>)),
+    )
   },
 }))
 

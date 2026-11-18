@@ -6,6 +6,7 @@
  */
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
+import dns from 'node:dns'
 import { supabaseAdmin } from '@/lib/db'
 import { encryptCredential } from '@/services/credential-vault'
 import {
@@ -21,7 +22,15 @@ import {
 mock.module('node:dns/promises', () => ({
   lookup: async (host: string) => {
     if (host === 'api.github.com') return [{ address: '93.184.216.34', family: 4 }]
-    throw new Error('ENOTFOUND')
+    // Delegating fallback (same pattern as provider-test-dns.ts): hosts this
+    // file does not pin resolve through the real resolver. bun keeps the
+    // FIRST dns/promises registration for dynamically imported modules, so a
+    // throwing fallback here would poison every later file in the same
+    // process (for example the delegation evals in 87).
+    return new Promise((resolve, reject) =>
+      dns.lookup(host, { all: true, verbatim: true }, (err, addresses) =>
+        err ? reject(err) : resolve(addresses as Array<{ address: string; family: number }>)),
+    )
   },
 }))
 
