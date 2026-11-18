@@ -514,6 +514,25 @@ const executionDetailUi = read('src/components/executions/execution-detail-page.
 if (!executionDetailUi.includes("'/api/v1/ai/executions/debug'")) throw new Error('Execution detail UI must expose AI diagnosis')
 const canvasUi = read('src/components/canvas/canvas-editor.tsx')
 if (!canvasUi.includes("'/api/v1/ai/workflows/explain'")) throw new Error('Workflow editor must expose AI explanation')
+const aiIncidentMigration = read('supabase/migrations/0117_execution_ai_incidents.sql')
+for (const required of ['execution_ai_incidents', 'execution_ai_incident_events', 'create_execution_ai_incident', 'resolve_execution_ai_incident', 'apply_execution_ai_incident_repair', 'base_workflow_sha256', 'for update', 'append-only']) {
+  if (!aiIncidentMigration.includes(required)) throw new Error(`AI operations incident migration is missing: ${required}`)
+}
+const aiIncidentList = read('src/app/api/v1/ai/executions/incidents/route.ts')
+const aiIncidentReview = read('src/app/api/v1/ai/executions/incidents/[id]/route.ts')
+const aiIncidentApply = read('src/app/api/v1/ai/executions/incidents/[id]/apply/route.ts')
+for (const required of ['verifyOrgAccess(TABLES.executions', 'redactSensitive', 'execution_ai_incident_events']) {
+  if (!aiIncidentList.includes(required)) throw new Error(`AI operations incident feed is missing: ${required}`)
+}
+if (!aiIncidentReview.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !aiIncidentReview.includes('p_expected_proposal_sha256')) throw new Error('AI repair review must be owner/admin-only and hash-bound')
+if (!aiIncidentApply.includes('WorkflowDefinitionSchema.safeParse') || !aiIncidentApply.includes('apply_execution_ai_incident_repair')) throw new Error('AI repair application must validate the workflow and use the transactional RPC')
+const aiOperationsUi = read('src/components/ai-ops/ai-operations-page.tsx')
+if (!aiOperationsUi.includes("'/api/v1/ai/executions/incidents'") || !aiOperationsUi.includes("navigate('execution-detail')")) throw new Error('AI Operations workspace is not connected to incident history and execution details')
+if (!read('src/components/layout/sidebar.tsx').includes("page: 'ai-operations'")) throw new Error('AI Operations workspace is not reachable from the sidebar')
+if (!read('src/components/layout/app-shell.tsx').includes("case 'ai-operations': return <AiOperationsPage />")) throw new Error('AI Operations workspace is not mounted in the app shell')
+if (!read('supabase/tests/0107_execution_ai_incidents.sql').includes('workflow_changed')) throw new Error('AI Operations SQL lifecycle regression is missing')
+console.log('AI Operations incident, repair, and workspace invariants passed.')
+
 console.log('AI explanation and debugging safety invariants passed.')
 const dashboardOnboarding = read('src/components/dashboard/dashboard-page.tsx')
 for (const required of ['Get your first automation running', 'Connect an integration credential', 'Complete a successful execution']) {
