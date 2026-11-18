@@ -28,6 +28,8 @@ describe('production execution diagnosis contract', () => {
   test('diagnoses persist immutable incidents and only construct bounded retry-reduction diffs', () => {
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/executions/debug/route.ts'), 'utf8')
     expect(route).toContain('create_execution_ai_incident')
+    expect(route).toContain('p_proposal_diff: proposalDiff')
+    expect(route).not.toContain('p_proposed_definition')
     expect(route).toContain('failedNodeIds.has(nodeId)')
     expect(route).toContain('nextRetries >= currentRetries')
     expect(route).toContain("path: 'data.maxRetries'")
@@ -53,7 +55,11 @@ describe('production execution diagnosis contract', () => {
     expect(migration).toContain('base_workflow_sha256')
     expect(migration).toContain('different_reviewer_required')
     expect(migration).toContain('prevent_execution_ai_incident_evidence_mutation')
+    expect(migration).toContain('proposal_base_mismatch')
+    expect(migration).not.toContain('proposed_definition')
     expect(migration).toContain('revoke all on public.execution_ai_incidents, public.execution_ai_incident_events from public, anon, authenticated')
+    expect(apply).toContain('proposal_diff')
+    expect(apply).toContain('structuredClone(workflow.definition')
   })
 
   test('execution workspace loads durable incident history and supports review then explicit apply', () => {
