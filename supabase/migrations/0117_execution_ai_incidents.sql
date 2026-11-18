@@ -76,7 +76,8 @@ begin
     or new.proposed_definition is distinct from old.proposed_definition
     or new.proposal_sha256 is distinct from old.proposal_sha256
     or new.base_workflow_version is distinct from old.base_workflow_version
-    or new.base_workflow_sha256 is distinct from old.base_workflow_sha256 then
+    or new.base_workflow_sha256 is distinct from old.base_workflow_sha256
+    or new.expires_at is distinct from old.expires_at then
     raise exception 'execution AI incident evidence and proposal are immutable';
   end if;
   return new;
@@ -86,6 +87,17 @@ create trigger execution_ai_incidents_immutable_evidence
   before update on public.execution_ai_incidents
   for each row execute function public.prevent_execution_ai_incident_evidence_mutation();
 revoke all on function public.prevent_execution_ai_incident_evidence_mutation() from public, anon, authenticated;
+
+create or replace function public.prevent_execution_ai_incident_event_mutation()
+returns trigger language plpgsql set search_path = public as $
+begin
+  raise exception 'execution AI incident events are append-only';
+end; $;
+drop trigger if exists execution_ai_incident_events_append_only on public.execution_ai_incident_events;
+create trigger execution_ai_incident_events_append_only
+  before update or delete on public.execution_ai_incident_events
+  for each row execute function public.prevent_execution_ai_incident_event_mutation();
+revoke all on function public.prevent_execution_ai_incident_event_mutation() from public, anon, authenticated;
 
 create or replace function public.create_execution_ai_incident(
   p_org_id text, p_project_id text, p_workflow_id text, p_execution_id text,
@@ -162,7 +174,7 @@ begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
   if p_status is null or p_status not in ('approved','rejected') then return jsonb_build_object('error','invalid_status'); end if;
   select role into reviewer_role from public.organization_members
-    where org_id=p_org_id and user_id=p_reviewer_id and status='active';
+    where org_id=p_org_id and user_id=p_reviewer_id and status='active' for share;
   if reviewer_role is null or reviewer_role not in ('owner','admin') then return jsonb_build_object('error','reviewer_forbidden'); end if;
   select * into incident_row from public.execution_ai_incidents
     where id=p_incident_id and org_id=p_org_id for update;
@@ -204,7 +216,7 @@ declare
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
   select role into actor_role from public.organization_members
-    where org_id=p_org_id and user_id=p_actor_id and status='active';
+    where org_id=p_org_id and user_id=p_actor_id and status='active' for share;
   if actor_role is null or actor_role not in ('owner','admin') then return jsonb_build_object('error','actor_forbidden'); end if;
   select * into incident_row from public.execution_ai_incidents
     where id=p_incident_id and org_id=p_org_id for update;
