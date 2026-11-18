@@ -614,6 +614,7 @@ export default function ExecutionDetailPage() {
       await refreshAiIncidents()
     } catch (error) {
       setIncidentError(error instanceof Error ? error.message : 'Could not record the repair decision')
+      await refreshAiIncidents().catch(() => undefined)
     } finally {
       setIncidentActionPending(null)
     }
