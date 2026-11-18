@@ -227,7 +227,7 @@ begin
           return jsonb_build_object('error','unsafe_timeout_change');
         end;
         if current_timeout <= 0 then current_timeout := 300000;
-        elsif current_timeout > 300000 then current_timeout := 3000000;
+        elsif current_timeout > 300000 then current_timeout := 300000;
         end if;
       end if;
       if current_timeout <> before_retries then return jsonb_build_object('error','proposal_base_mismatch'); end if;
@@ -447,7 +447,7 @@ begin
           return jsonb_build_object('error','unsafe_timeout_change');
         end;
         if current_timeout <= 0 then current_timeout := 300000;
-        elsif current_timeout > 300000 then current_timeout := 3000000;
+        elsif current_timeout > 300000 then current_timeout := 300000;
         end if;
       end if;
       if current_timeout <> current_retries then
