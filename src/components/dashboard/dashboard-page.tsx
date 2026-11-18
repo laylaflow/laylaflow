@@ -21,6 +21,7 @@ import {
   Upload,
   Clock,
   ArrowUpRight,
+  Activity,
 } from 'lucide-react'
 
 import { useAppStore } from '@/lib/store'
@@ -568,6 +569,14 @@ export default function DashboardPage() {
                   >
                     <Puzzle className="w-4 h-4" />
                     Browse Integrations
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="w-full justify-start gap-3 h-11 border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                    onClick={() => navigate('ai-operations')}
+                  >
+                    <Activity className="w-4 h-4" />
+                    AI Operations
                   </Button>
                   <Button
                     variant="outline"
