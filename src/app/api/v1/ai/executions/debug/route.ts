@@ -262,7 +262,7 @@ export const { POST } = createHandlers({
       }))
 
       const evidenceSha256 = crypto.createHash('sha256').update(serialized).digest('hex')
-      const persistedDiagnosis = redactSensitive(scrubModelStrings(diagnosis))
+      const persistedDiagnosis = redactSensitive(scrubModelStrings(diagnosis)) as Record<string, unknown>
       const { data: incident, error: incidentError } = await supabaseAdmin.rpc('create_execution_ai_incident', {
         p_org_id: ctx.orgId,
         p_project_id: projectId,
