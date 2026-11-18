@@ -27,6 +27,7 @@ import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall, TOOL_INTEGRATIONS } fro
 import { validateCron } from '@/services/cron'
 import { NodeTestPanel } from './node-test-panel'
 import { FOR_EACH_ALLOWED_TYPES, forEachLimits } from '@/services/for-each'
+import { FORM_FIELD_TYPES, readFormConfig, validateFormConfig, type FormField, type FormFieldType } from '@/lib/form-trigger'
 
 interface PropertyPanelProps {
   className?: string
@@ -34,6 +35,51 @@ interface PropertyPanelProps {
 
 function FieldWrapper({ children, className }: { children: React.ReactNode; className?: string }) {
   return <div className={cn('space-y-1.5', className)}>{children}</div>
+}
+
+function FormSettings({ data, path, update }: { data: Record<string, unknown>; path: string; update: (patch: Record<string, unknown>) => void }) {
+  const raw = (data.form && typeof data.form === 'object' ? data.form : {}) as Record<string, unknown>
+  const form = readFormConfig(data) ?? { enabled: false, title: '', description: '', successMessage: '', fields: [] as FormField[] }
+  const rawFields = Array.isArray(raw.fields) ? raw.fields as Record<string, unknown>[] : []
+  const setForm = (patch: Record<string, unknown>) => update({ form: { ...raw, ...patch } })
+  const setField = (i: number, patch: Record<string, unknown>) => setForm({ fields: rawFields.map((f, idx) => idx === i ? { ...f, ...patch } : f) })
+  const problems = form.enabled ? validateFormConfig(form) : []
+  return (
+    <div className="space-y-2 rounded-md border border-slate-200 p-2" data-testid="form-settings">
+      <div className="flex items-center justify-between">
+        <Label className="text-xs text-slate-500">Public form</Label>
+        <Switch checked={form.enabled} onCheckedChange={v => setForm({ enabled: v, fields: rawFields })} aria-label="Public form" />
+      </div>
+      {form.enabled && (
+        <>
+          <p className="text-[10px] text-slate-500">Anyone with the link can submit this form and start a run. Link: <code>/f/{path || 'your-path'}</code>. The webhook endpoint must be active in Webhooks.</p>
+          <Input value={String(raw.title || '')} onChange={e => setForm({ title: e.target.value })} className="h-8 text-xs" placeholder="Form title" />
+          <Textarea value={String(raw.description || '')} onChange={e => setForm({ description: e.target.value })} className="text-xs" rows={2} placeholder="Short description (optional)" />
+          <Input value={String(raw.successMessage || '')} onChange={e => setForm({ successMessage: e.target.value })} className="h-8 text-xs" placeholder="Thank-you message (optional)" />
+          {rawFields.map((f, i) => (
+            <div key={i} className="space-y-1 rounded border border-slate-100 p-1.5" data-testid="form-field-row">
+              <div className="flex gap-1">
+                <Input value={String(f.name || '')} onChange={e => setField(i, { name: e.target.value })} className="h-7 text-xs font-mono" placeholder="name" aria-label="Field name" />
+                <Input value={String(f.label || '')} onChange={e => setField(i, { label: e.target.value })} className="h-7 text-xs" placeholder="Label" aria-label="Field label" />
+                <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Remove field" onClick={() => setForm({ fields: rawFields.filter((_, idx) => idx !== i) })}><Trash2 className="h-3 w-3" /></Button>
+              </div>
+              <div className="flex items-center gap-2">
+                <select value={String(f.type || 'text')} onChange={e => setField(i, { type: e.target.value as FormFieldType })} className="h-7 rounded border border-slate-200 bg-transparent px-1 text-xs" aria-label="Field type">
+                  {FORM_FIELD_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
+                <label className="flex items-center gap-1 text-[10px] text-slate-500"><input type="checkbox" checked={f.required === true} onChange={e => setField(i, { required: e.target.checked })} />Required</label>
+              </div>
+              {f.type === 'select' && (
+                <Input value={Array.isArray(f.options) ? (f.options as string[]).join(', ') : String(f.options || '')} onChange={e => setField(i, { options: e.target.value.split(',').map(o => o.trim()).filter(Boolean) })} className="h-7 text-xs" placeholder="Choices, separated by commas" aria-label="Choices" />
+              )}
+            </div>
+          ))}
+          <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => setForm({ fields: [...rawFields, { name: '', label: '', type: 'text', required: false }] })}>Add field</Button>
+          {problems.length > 0 && <ul role="alert" className="list-disc pl-4 text-[10px] text-rose-600">{problems.map(p => <li key={p}>{p}</li>)}</ul>}
+        </>
+      )}
+    </div>
+  )
 }
 
 function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Record<string, unknown>; nodeType?: NodeType }) {
@@ -80,6 +126,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[10px] leading-relaxed text-amber-900">
             Webhook ingress currently accepts POST requests. Configure and activate the signed endpoint in Webhooks after publishing this workflow; adding this node alone does not provision an endpoint or secret.
           </div>
+          <FormSettings data={data} path={path} update={update} />
         </>
       )}
 

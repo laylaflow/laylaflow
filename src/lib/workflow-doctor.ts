@@ -19,6 +19,7 @@
  */
 
 import { analyzeRateLimitRisk } from '@/services/rate-limit-awareness'
+import { readFormConfig } from '@/lib/form-trigger'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { computeEdgeTypeVerdicts } from '@/lib/typed-ports'
 import { computeWorkflowCostEstimate } from '@/lib/workflow-cost-estimate'
@@ -181,6 +182,21 @@ export function runDoctorChecks(definition: WorkflowDefinition): DoctorFinding[]
       description: warning.message,
       category: 'limits',
       targetId: warning.nodeIds[0],
+    })
+  }
+
+  // ── Public form: anyone with the link can start a run ──
+  for (const node of definition.nodes) {
+    if (node.type !== 'webhook_trigger') continue
+    const form = readFormConfig(node.data as Record<string, unknown>)
+    if (!form?.enabled) continue
+    findings.push({
+      id: `public-form-${node.id}`,
+      severity: 'info',
+      title: 'Public form',
+      description: `Anyone with the link /f/${String(node.data?.path ?? '')} can submit this form and start a run. Submissions are rate limited, but treat every value as untrusted input and keep side-effect steps behind an approval.`,
+      category: 'security',
+      targetId: node.id,
     })
   }
 

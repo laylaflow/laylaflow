@@ -137,3 +137,22 @@ describe('public form handler', () => {
     expect(last).toBe(429)
   })
 })
+
+describe('form on the trigger step', () => {
+  const step = (form: unknown) => ({ nodes: [{ id: 't', type: 'webhook_trigger', position: { x: 0, y: 0 }, data: { label: 't', path: 'contact', form } }], edges: [], variables: [] }) as never
+
+  test('saving is refused when an enabled form has no fields', async () => {
+    const { validateWorkflowDAG } = await import('@/services/dag-validator')
+    const bad = validateWorkflowDAG(step({ enabled: true, fields: [] }))
+    expect(JSON.stringify(bad)).toContain('Add at least one field')
+    const ok = validateWorkflowDAG(step({ enabled: true, fields: [{ name: 'a', label: 'A', type: 'text' }] }))
+    expect(JSON.stringify(ok)).not.toContain('form:')
+  })
+
+  test('the Doctor tells the owner the form is public', async () => {
+    const { runDoctorChecks } = await import('@/lib/workflow-doctor')
+    const found = runDoctorChecks(step({ enabled: true, fields: [{ name: 'a', label: 'A', type: 'text' }] })).find(x => x.id === 'public-form-t')
+    expect(found?.severity).toBe('info')
+    expect(runDoctorChecks(step({ enabled: false, fields: [] })).some(x => x.id === 'public-form-t')).toBe(false)
+  })
+})

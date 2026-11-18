@@ -1235,3 +1235,12 @@ AI chat mode existed but nothing opened it, and its "Run now" button applied the
 - A signed-in person gets an AI answer, after their organization's model policy, with the answer reserved against and settled in the organization's AI budget (daily and monthly plan cap), limited to 10 a minute per person. API tokens are treated as anonymous.
 - When the budget is used up or the policy refuses the model, the person gets the help article and a short notice, shown in the chat.
 New helper `tryGetSessionContext` in api-handler.ts. Test 127 (the guard that pins which routes reach a provider) now describes this rule; new test 163.
+
+## Audit fix: public forms for the Webhook Trigger step (2026-11-18)
+
+The old form code was never connected and built its page from unescaped text. It was replaced (commit 38c50bd plus the editor settings):
+- On a Webhook Trigger step, "Public form" turns on a form with a title, description, thank-you text and fields (text, email, number, long text, choice, phone, web address, tick box). The page is at `/f/{webhook path}`; anyone with the link can use it. The webhook endpoint still has to be active in Webhooks, the workflow active and valid.
+- Only the declared fields reach the workflow as `{{ trigger.fieldname }}`; extra values are dropped, choices and formats are enforced, numbers arrive as numbers. The run is recorded as triggered by "form".
+- The page is a React page, so labels and choices can never become markup. A hidden "website" field catches bots (they get a normal success answer and no run). Submissions are limited to 10 a minute per address and 120 a minute per form, and the limiter fails closed. Bodies over 64 KB are refused. The plan run limit applies. The page and API never show workflow or project ids.
+- Saving a workflow with a switched-on form that has no fields, duplicate or reserved names, or a choice field without choices is refused with a plain message. Workflow Doctor adds an info note that the form is public.
+- Not included yet: file uploads, captcha, per-form allowed domains, and a form that does not need an active webhook row. Tested with fakes (test 164) and in a browser for the editor settings; the public page itself was not loaded in a browser because it reads the database on the server.
