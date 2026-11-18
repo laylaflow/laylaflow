@@ -381,6 +381,7 @@ export default function ExecutionDetailPage() {
   type AiIncident = {
     id: string
     status: 'diagnosed' | 'pending_review' | 'approved' | 'rejected' | 'applied' | 'stale' | 'expired'
+    baseWorkflowVersion: number
     proposalSha256: string | null
     proposalDiff: Array<{ nodeId: string; path: string; before: unknown; after: unknown; rationale: string }>
     diagnosis: Record<string, unknown>
@@ -970,7 +971,7 @@ export default function ExecutionDetailPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-slate-900">Diagnosis {incident.id.slice(0, 8)}</p>
-                      <p className="text-xs text-slate-500">{new Date(incident.createdAt).toLocaleString()} · Base workflow version {incident.proposalDiff.length ? 'captured for review' : 'unchanged'}</p>
+                      <p className="text-xs text-slate-500">{new Date(incident.createdAt).toLocaleString()} · Base workflow version {incident.baseWorkflowVersion}</p>
                     </div>
                     <Badge variant="outline">{incident.status.replace('_', ' ')}</Badge>
                   </div>
