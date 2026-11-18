@@ -379,7 +379,18 @@ export function createHandlers(config: RouteConfig) {
     let authCtx: AuthContext
     try {
       authCtx = await extractAuthContext(req)
-    } catch {
+    } catch (authError) {
+      // The reason (never the token) is logged so a 401 from a stale env,
+      // signing-mode mismatch or missing bootstrap row is diagnosable from
+      // server logs instead of surfacing as an opaque "Authentication required".
+      logger.warn(
+        {
+          err: authError instanceof Error ? authError.message : String(authError),
+          path: new URL(req.url).pathname,
+          method: req.method,
+        },
+        'Authentication context extraction failed',
+      )
       return NextResponse.json(
         { success: false, error: 'Authentication required' },
         { status: 401 },

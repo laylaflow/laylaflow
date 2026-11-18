@@ -65,6 +65,12 @@ begin
   if not rejected then raise exception 'oversized content must be rejected'; end if;
 
   -- 5. cascades: deleting a user erases their private memory; deleting a project erases its memory
+  -- organization_members.user_id is an ON DELETE SET NULL FK to auth.users,
+  -- while organization_members_status_user_consistency (0022) forbids an
+  -- active row with a null user. Removing the membership first mirrors the
+  -- real removal flow (remove member, then delete the account) and keeps the
+  -- cascade from tripping that constraint.
+  delete from public.organization_members where user_id = usr;
   delete from auth.users where id = usr;
   select count(*) into n from public.agent_memories where id = 'm_user';
   if n <> 0 then raise exception 'private memory must be erased with the user'; end if;
