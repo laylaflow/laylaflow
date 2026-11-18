@@ -195,7 +195,8 @@ export const { POST } = createHandlers({
       // Construct a deliberately narrow, deterministic repair diff. The model cannot
       // edit credentials, request payloads, endpoints, permissions, node types or edges.
       const originalDefinition = workflowResult.data.definition as import('@/lib/types').WorkflowDefinition
-      const proposedDefinition = structuredClone(originalDefinition)
+      const currentDefinitionValidation = WorkflowDefinitionSchema.safeParse(originalDefinition)
+      const proposedDefinition = currentDefinitionValidation.success ? structuredClone(originalDefinition) : null
       const failedNodeIds = new Set((nodeResult.data || [])
         .filter(row => row.status === 'error' || row.status === 'timeout')
         .map(row => String(row.node_id)))
@@ -203,7 +204,7 @@ export const { POST } = createHandlers({
       const proposedChanges = Array.isArray(diagnosis.proposedChanges) ? diagnosis.proposedChanges as Array<Record<string, unknown>> : []
       for (const change of proposedChanges) {
         const nodeId = String(change.nodeId)
-        if (!sameWorkflowRevision || !failedNodeIds.has(nodeId)) continue
+        if (!sameWorkflowRevision || !proposedDefinition || !failedNodeIds.has(nodeId)) continue
         const node = proposedDefinition.nodes.find(candidate => candidate.id === nodeId)
         if (!node) continue
         const currentRetries = Number(node.data.maxRetries ?? node.data.max_retries ?? 3)
@@ -216,7 +217,7 @@ export const { POST } = createHandlers({
       }
 
       let validatedProposal: import('@/lib/types').WorkflowDefinition | null = null
-      if (proposalDiff.length > 0) {
+      if (proposalDiff.length > 0 && proposedDefinition) {
         const parsedDefinition = WorkflowDefinitionSchema.safeParse(proposedDefinition)
         if (parsedDefinition.success && validateWorkflowDAG(parsedDefinition.data as import('@/lib/types').WorkflowDefinition).isValid) {
           // Preserve all original definition fields; Zod's default object behavior strips unknown keys.
@@ -243,6 +244,9 @@ export const { POST } = createHandlers({
         return serverError('Diagnosis completed but its incident record could not be persisted. No workflow changes were made.')
       }
       const incidentResult = incident as Record<string, unknown>
+      if (incidentResult.error === 'workflow_version_mismatch') {
+        return NextResponse.json({ success: false, error: 'The workflow changed while the diagnosis was being saved. Run diagnosis again against the latest workflow.', code: 'DIAGNOSIS_WORKFLOW_STALE' }, { status: 409 })
+      }
       if (incidentResult.error) return serverError('Diagnosis completed but its incident record failed validation.')
       return ok({ executionId, diagnosis, incident: incidentResult, applied: false, executionChanged: false })
     } catch {
