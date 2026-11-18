@@ -26,7 +26,6 @@ declare
   execution_id text := 'aiops-execution-' || replace(gen_random_uuid()::text,'-','');
   stale_execution_id text := 'aiops-stale-execution-' || replace(gen_random_uuid()::text,'-','');
   definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"POST","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
-  proposal jsonb;
   diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":3,"after":1,"rationale":"Reduce duplicate side-effect risk"}]'::jsonb;
   stale_diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":1,"after":0,"rationale":"Disable automatic retry"}]'::jsonb;
   created jsonb;
@@ -35,7 +34,7 @@ declare
   stale_created jsonb;
   stale_resolved jsonb;
   stale_applied jsonb;
-  incident_id uuid;
+  v_incident_id uuid;
   stale_incident_id uuid;
   proposal_hash text;
   stale_hash text;
@@ -57,19 +56,19 @@ begin
     jsonb_set(definition,'{nodes,0,data,maxRetries}','1'::jsonb),
     diff,1
   );
-  incident_id := (created->>'id')::uuid;
+  v_incident_id := (created->>'id')::uuid;
   proposal_hash := created->>'proposal_sha256';
-  if incident_id is null or created->>'status' <> 'pending_review' or proposal_hash !~ '^[a-f0-9]{64}$' then
+  if v_incident_id is null or created->>'status' <> 'pending_review' or proposal_hash !~ '^[a-f0-9]{64}$' then
     raise exception 'FAIL: incident creation did not persist a reviewable proposal: %',created;
   end if;
 
-  resolved := public.resolve_execution_ai_incident(incident_id,test_org,owner_id,'approved',proposal_hash,'Reviewed');
+  resolved := public.resolve_execution_ai_incident(v_incident_id,test_org,owner_id,'approved',proposal_hash,'Reviewed');
   if resolved->>'status' <> 'approved' then raise exception 'FAIL: sole owner could not approve: %',resolved; end if;
-  if not (select self_approved from public.execution_ai_incidents where id=incident_id) then
+  if not (select self_approved from public.execution_ai_incidents where id=v_incident_id) then
     raise exception 'FAIL: sole-reviewer self approval was not recorded';
   end if;
 
-  applied := public.apply_execution_ai_incident_repair(incident_id,test_org,owner_id,proposal_hash,'[]'::jsonb);
+  applied := public.apply_execution_ai_incident_repair(v_incident_id,test_org,owner_id,proposal_hash,'[]'::jsonb);
   if applied->>'status' <> 'applied' or (applied->>'version')::integer <> 2 then
     raise exception 'FAIL: approved repair was not applied as workflow version 2: %',applied;
   end if;
@@ -116,7 +115,7 @@ begin
   end;
   begin
     update public.execution_ai_incident_events set metadata='{"tampered":true}'::jsonb
-      where incident_id=incident_id limit 1;
+      where incident_id=v_incident_id;
     raise exception 'FAIL: incident event ledger was mutable';
   exception when others then
     if sqlerrm not like '%execution AI incident events are append-only%' then raise; end if;
