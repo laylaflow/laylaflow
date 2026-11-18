@@ -36,6 +36,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const flowing = runState === 'flowing'
   const failed = runState === 'failed'
   const skipped = runState === 'skipped'
+  const completed = runState === 'done'
   const sourceType = useStore(state => state.nodeLookup.get(source)?.type)
   const targetType = useStore(state => state.nodeLookup.get(target)?.type)
   const from = CONNECTOR_FROM
@@ -46,7 +47,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: 26 })
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
-  const lineStroke = failed ? CONNECTOR_FAILED : branchColor || `url(#${gradientId})`
+  const lineStroke = failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`
 
   return (
     <g onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} data-testid="flow-edge" data-edge-id={id}>
@@ -56,9 +57,9 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
           <stop offset="100%" stopColor={to} />
         </linearGradient>
       </defs>
-      {(active || flowing) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : 5} strokeOpacity={flowing ? 0.22 : 0.14} strokeLinecap="round" />}
-      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : 1.5, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
-      <path d={PLANE_PATH} transform={`translate(${targetX - 9} ${targetY})`} fill={failed ? CONNECTOR_FAILED : to} data-testid="edge-plane" />
+      {(active || flowing || completed) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : completed ? 4 : 5} strokeOpacity={flowing ? 0.22 : completed ? 0.12 : 0.14} strokeLinecap="round" />}
+      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : completed ? 2 : 1.5, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
+      <path d={PLANE_PATH} transform={`translate(${targetX - 9} ${targetY})`} fill={failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : to} data-testid="edge-plane" />
       {flowing && (
         <>
           <path d={PLANE_PATH} fill={to} data-testid="edge-flow-dot"><animateMotion dur="1.1s" repeatCount="indefinite" path={path} rotate="auto" /></path>
