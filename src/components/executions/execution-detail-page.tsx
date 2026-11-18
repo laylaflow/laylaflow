@@ -1015,7 +1015,7 @@ export default function ExecutionDetailPage() {
                     <details className="mt-3">
                       <summary className="cursor-pointer text-xs font-medium text-slate-600">Audit events ({incident.events.length})</summary>
                       <ol className="mt-2 space-y-1 text-xs text-slate-500">
-                        {incident.events.map(event => <li key={event.id}>{new Date(event.createdAt).toLocaleString()} · {event.eventType}{event.actorId ? ` · ${event.actorId.slice(0, 8)}` : ''}</li>)}
+                        {incident.events.map(event => <li key={event.id}>{new Date(event.createdAt).toLocaleString()} · {event.eventType.replace(/_/g, ' ')}{event.actorId ? ` · ${event.actorId.slice(0, 8)}` : ''}</li>)}
                       </ol>
                     </details>
                   )}
