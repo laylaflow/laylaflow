@@ -39,7 +39,7 @@ export const { POST } = createHandlers({
 
     // Build a candidate only for validation. The database applies the immutable
     // diff itself under a row lock; no full workflow copy is persisted in incident storage.
-    let validationErrors: Array<Record<string, unknown>> = []
+    let validationErrors: unknown[] = []
     if (Number(workflow.version) === Number(incident.base_workflow_version)) {
       try {
         const candidate = structuredClone(workflow.definition as import('@/lib/types').WorkflowDefinition)
