@@ -51,6 +51,8 @@ create index if not exists idx_execution_ai_incidents_execution
   on public.execution_ai_incidents(org_id, execution_id, created_at desc);
 create index if not exists idx_execution_ai_incidents_review
   on public.execution_ai_incidents(org_id, status, created_at desc);
+create index if not exists idx_execution_ai_incidents_expiry
+  on public.execution_ai_incidents(org_id, status, expires_at);
 
 create table if not exists public.execution_ai_incident_events (
   id uuid primary key default gen_random_uuid(),
@@ -483,11 +485,18 @@ declare
   affected integer;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
-  with expired as (
-    update public.execution_ai_incidents
-      set status='expired',updated_at=now()
+  with candidates as (
+    select id from public.execution_ai_incidents
       where org_id=p_org_id and status in ('pending_review','approved') and expires_at <= now()
-      returning id
+      order by expires_at asc
+      limit 100
+      for update skip locked
+  ), expired as (
+    update public.execution_ai_incidents as incident
+      set status='expired',updated_at=now()
+      from candidates
+      where incident.id=candidates.id
+      returning incident.id
   )
   insert into public.execution_ai_incident_events(org_id,incident_id,event_type,metadata)
     select p_org_id,id,'expired','{}'::jsonb from expired;
