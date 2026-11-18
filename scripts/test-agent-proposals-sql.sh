@@ -14,6 +14,12 @@ DB="${PGDATABASE:-}"
 if [ "$DB" != "agent_proposals_test" ]; then echo "Refusing to run: PGDATABASE must be agent_proposals_test" >&2; exit 2; fi
 command -v psql >/dev/null || { echo "psql is required" >&2; exit 2; }
 SVC="psql -q -t -A -v ON_ERROR_STOP=0"
+# Fixture statements must fail LOUDLY: a silently-failed fixture produces
+# vacuous PASS lines and hides the real bug (this exact failure mode cost a
+# CI round in 2026-11: bootstrap memberships from handle_new_user made the
+# member inserts violate idx_org_members_one_active_user and every
+# second-person check ran against an empty membership table).
+SVC_STRICT="psql -q -t -A -v ON_ERROR_STOP=1"
 export PGOPTIONS="-c request.jwt.claim.role=service_role"
 OUT="$(mktemp -d)"
 if [ -z "$OUT" ] || [ ! -d "$OUT" ]; then echo "Could not create a temporary directory" >&2; exit 2; fi
@@ -32,6 +38,11 @@ alter table public.agent_action_execution_events enable trigger agent_action_exe
 truncate public.credentials, public.projects cascade;
 insert into public.organizations (id, name, slug) values ('A','A','a'),('B','B','b') on conflict do nothing;
 insert into auth.users (id) values ('$U1'),('$U2') on conflict do nothing;
+-- The auth user-insert trigger (handle_new_user, migrations 0010/0114) gives
+-- every new auth user their own organization AND an active owner membership.
+-- idx_org_members_one_active_user allows one active membership per user, so
+-- those bootstrap rows must go before the fixtures insert members into A/B.
+delete from public.organization_members where org_id in ('A','B') or user_id in ('$U1','$U2');
 insert into public.projects (id, name, org_id) values ('pA','pA','A'),('pB','pB','B');
 insert into public.credentials (id, project_id, integration_id, name, encrypted_data, is_valid) values ('credA','pA','github','c','x',true),('credB','pB','github','c','x',true);
 insert into public.agent_runs (id, org_id, user_id, project_id, provider, model) values ('runA','A','$U1','pA','openai','m'),('runB','B','$U1','pB','openai','m');
@@ -140,12 +151,18 @@ check "the ledger cannot be truncated" "$($SVC -c "truncate public.agent_action_
 # Second reviewer (0086): the person whose run proposed an action cannot approve it when another active
 # owner/admin exists; a lone admin may, and it is recorded.
 reset
-$SVC -c "delete from public.organization_members where org_id='A'; insert into public.organization_members (org_id, user_id, email, role, status) values ('A','$U1','u1@x.test','admin','active')" >/dev/null
+$SVC_STRICT -c "insert into public.organization_members (org_id, user_id, email, role, status) values ('A','$U1','u1@x.test','admin','active')" >/dev/null || { echo "FIXTURE FAILED: lone-admin member setup"; exit 1; }
+check "fixture: exactly one active admin in org A" "$($SVC -c "select count(*) from public.organization_members where org_id='A' and status='active' and role in ('owner','admin')")" "1"
 P=$(propose)
 check "a lone admin may approve their own agent's proposal" "$(resolve_as "$P" "$U1" approved)" "approved"
 check "and it is recorded as self-approved" "$($SVC -c "select self_approved from public.agent_action_proposals where id='$P'")" "t"
 reset
-$SVC -c "delete from public.organization_members where org_id='A'; insert into public.organization_members (org_id, user_id, email, role, status) values ('A','$U1','u1@x.test','admin','active'),('A','$U2','u2@x.test','owner','active')" >/dev/null
+# The deployed function bodies are asserted too: an overload or a stale
+# definition would show up here instead of as a mysterious guard silence.
+check "resolve function deployed with the reviewer-rule guard" "$($SVC -c "select position('different_reviewer_required' in pg_get_functiondef('public.resolve_agent_action_proposal(uuid,text,uuid,text,text,text)'::regprocedure)) > 0")" "t"
+check "claim function deployed with the executor-rule guard" "$($SVC -c "select position('different_executor_required' in pg_get_functiondef('public.claim_agent_action_proposal_execution(uuid,text,uuid,text)'::regprocedure)) > 0")" "t"
+$SVC_STRICT -c "insert into public.organization_members (org_id, user_id, email, role, status) values ('A','$U1','u1@x.test','admin','active'),('A','$U2','u2@x.test','owner','active')" >/dev/null || { echo "FIXTURE FAILED: second-person member setup"; exit 1; }
+check "fixture: two active owner/admin members in org A" "$($SVC -c "select count(*) from public.organization_members where org_id='A' and status='active' and role in ('owner','admin')")" "2"
 P=$(propose)
 check "with another active owner/admin the proposer cannot approve" "$(resolve_as "$P" "$U1" approved)" "different_reviewer_required"
 check "the proposal stays pending after the refusal" "$(status "$P")" "pending:not_started"
@@ -164,7 +181,8 @@ reset
 # Second person at the execute step (0090): the proposer cannot run their own approved action while another
 # active owner/admin exists; a lone admin can; a refusal changes nothing and leaves it claimable by someone else.
 reset
-$SVC -c "delete from public.organization_members where org_id='A'; insert into public.organization_members (org_id, user_id, email, role, status) values ('A','$U1','u1@x.test','admin','active'),('A','$U2','u2@x.test','owner','active')" >/dev/null
+$SVC_STRICT -c "insert into public.organization_members (org_id, user_id, email, role, status) values ('A','$U1','u1@x.test','admin','active'),('A','$U2','u2@x.test','owner','active')" >/dev/null || { echo "FIXTURE FAILED: second-executor member setup"; exit 1; }
+check "fixture: two active owner/admin members in org A for the execute block" "$($SVC -c "select count(*) from public.organization_members where org_id='A' and status='active' and role in ('owner','admin')")" "2"
 P=$(propose); resolve "$P" A approved >/dev/null
 check "the proposer cannot execute their own action while another admin/owner exists" "$(claim "$P" A "$U1")" "different_executor_required"
 check "a refusal changes nothing" "$(status "$P")" "approved:not_started"

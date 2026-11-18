@@ -69,6 +69,36 @@ function getJWKS(): ReturnType<typeof createRemoteJWKSet> {
 
 // ─── Auth ────────────────────────────────────────────────
 
+// Last-resort verification for stacks whose tokens cannot be verified
+// locally. Recent local Supabase stacks (CLI 2.x with the API-keys system)
+// issue ES256 access tokens from generated signing keys but expose no JWKS
+// endpoint, so neither asymmetric verification (hosted path) nor the legacy
+// HS256 shared secret can validate them. Asking GoTrue itself — the exact
+// authority that issued the token — whether the token is a live session is
+// standard token introspection: it validates algorithm, expiry and revocation
+// in one step, and the anon key it requires is already public.
+async function verifyViaGoTrue(token: string, primaryError: unknown): Promise<JWTPayload> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!supabaseUrl || !anonKey) throw primaryError
+  let response: Response
+  try {
+    response = await fetch(`${supabaseUrl.replace(/\/$/, '')}/auth/v1/user`, {
+      headers: { Authorization: `Bearer ${token}`, apikey: anonKey },
+      cache: 'no-store',
+    })
+  } catch {
+    throw primaryError
+  }
+  if (!response.ok) throw primaryError
+  const user = (await response.json()) as { id?: string }
+  const sub = user.id
+  if (!sub) throw primaryError
+  // The subject is cryptographically authenticated by GoTrue; issuer and
+  // audience are properties of the issuing stack itself.
+  return { sub, iss: `${supabaseUrl.replace(/\/$/, '')}/auth/v1`, aud: 'authenticated' }
+}
+
 async function verifyToken(token: string): Promise<AuthContext> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
   const verifyOptions = {
@@ -79,19 +109,28 @@ async function verifyToken(token: string): Promise<AuthContext> {
   try {
     payload = (await jwtVerify(token, getJWKS(), verifyOptions)).payload
   } catch (jwksError) {
-    // Hosted Supabase projects publish an asymmetric JWKS; local disposable
-    // stacks (`supabase start`) sign HS256 with the stack's JWT secret and do
-    // not serve one. Fall back to shared-secret verification only when that
-    // secret was explicitly provided to this process — the secret never
-    // reaches the client, so trust is unchanged for the local stack.
+    // Hosted Supabase projects publish an asymmetric JWKS, so the JWKS path
+    // above is the primary and usually only verifier. Local disposable stacks
+    // (`supabase start`) are the fallback case, in two generations: older
+    // stacks sign HS256 with the stack's JWT secret and serve no JWKS; newer
+    // stacks sign ES256 with generated keys and serve no JWKS either. Try the
+    // shared secret only when one was explicitly provided to this process
+    // (the secret never reaches the client), then token introspection.
     const jwtSecret = process.env.SUPABASE_JWT_SECRET
-    if (!jwtSecret) throw jwksError
-    payload = (
-      await jwtVerify(token, new TextEncoder().encode(jwtSecret), {
-        ...verifyOptions,
-        algorithms: ['HS256'],
-      })
-    ).payload
+    if (!jwtSecret) {
+      payload = await verifyViaGoTrue(token, jwksError)
+    } else {
+      try {
+        payload = (
+          await jwtVerify(token, new TextEncoder().encode(jwtSecret), {
+            ...verifyOptions,
+            algorithms: ['HS256'],
+          })
+        ).payload
+      } catch (hs256Error) {
+        payload = await verifyViaGoTrue(token, hs256Error)
+      }
+    }
   }
 
   const userId = payload.sub as string

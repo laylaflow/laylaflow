@@ -188,17 +188,20 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
-            # Local GoTrue signs HS256 with the stack secret and serves no
-            # JWKS; the API falls back to it when the JWKS path is unavailable.
-            # status -o env no longer emits JWT_SECRET, so read the pinned
-            # value from the config the stack was started with.
+            # Legacy HS256 attempt: status -o env no longer emits JWT_SECRET,
+            # so read the pinned value from the config the stack was started
+            # with. Current CLI stacks ignore it for signing (they issue
+            # ES256 tokens from generated signing keys and serve no JWKS
+            # endpoint), which is why the API also falls back to GoTrue token
+            # introspection (/auth/v1/user).
             echo "SUPABASE_JWT_SECRET=$(sed -n 's/^jwt_secret = "\(.*\)"$/\1/p' supabase/config.toml)"
             # Diagnostics: which JWKS paths does this GoTrue expose, and does
-            # the local signup actually return a session? The API falls back
-            # to HS256 only when the JWKS endpoint is unavailable, so a wrong
-            # path or signing mode shows up as opaque 401s in the E2E step.
+            # the introspection endpoint exist at all (401 = present but
+            # needs a Bearer token, 404 = absent)? A wrong path or signing
+            # mode shows up as opaque 401s in the E2E step.
             echo "JWKS_JSON_STATUS=$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/auth/v1/jwks.json")"
             echo "JWKS_PATH_STATUS=$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/auth/v1/jwks")"
+            echo "USER_ENDPOINT_STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $ANON_KEY" "$API_URL/auth/v1/user")"
             echo "E2E_SUPABASE_URL=$API_URL"
             echo "E2E_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "E2E_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
