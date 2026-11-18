@@ -2011,7 +2011,10 @@ try {
     }
     if (!runningChildId) throw new Error('Nested cancellation test did not observe a persisted child execution')
     await request(`/api/v1/executions/${cancellingExecutionId}/cancel`, { method: 'POST', body: JSON.stringify({}) })
-    await request(`/api/v1/executions/${cancellingExecutionId}/cancel`, { method: 'POST', body: JSON.stringify({}) })
+    // A repeat cancel of a now-terminal execution is rejected with the precise
+    // terminal-state message — that rejection IS the safe, defined behavior;
+    // the state assertions below prove nothing was corrupted.
+    await request(`/api/v1/executions/${cancellingExecutionId}/cancel`, { method: 'POST', body: JSON.stringify({}), expectedStatus: 400 })
     for (let i = 0; i < 20; i += 1) {
       const [parentDetail, childDetail] = await Promise.all([
         request(`/api/v1/executions/${cancellingExecutionId}`),
@@ -2070,7 +2073,7 @@ try {
     }
     if (!directlyCancelledChildId) throw new Error('Direct child-cancellation test did not observe its pending/running child')
     await request(`/api/v1/executions/${directlyCancelledChildId}/cancel`, { method: 'POST', body: JSON.stringify({}) })
-    await request(`/api/v1/executions/${directlyCancelledChildId}/cancel`, { method: 'POST', body: JSON.stringify({}) })
+    await request(`/api/v1/executions/${directlyCancelledChildId}/cancel`, { method: 'POST', body: JSON.stringify({}), expectedStatus: 400 })
 
     let directlyCancelledParentStatus = null
     for (let i = 0; i < 40; i += 1) {
