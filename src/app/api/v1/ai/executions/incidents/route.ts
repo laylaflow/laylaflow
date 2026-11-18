@@ -4,25 +4,49 @@ import { redactSensitive } from '@/lib/redaction'
 
 export const { GET } = createHandlers({
   async GET(req, ctx) {
-    const executionId = new URL(req.url).searchParams.get('executionId')?.trim() || ''
-    if (!executionId || executionId.length > 200) return badRequest('executionId is required')
-    const execution = await verifyOrgAccess(TABLES.executions, executionId, ctx.orgId)
-    if (!execution) return forbidden('Execution not found in your organization')
+    const url = new URL(req.url)
+    const executionId = url.searchParams.get('executionId')?.trim() || ''
+    const status = url.searchParams.get('status')?.trim() || ''
+    const allowedStatuses = new Set(['diagnosed','pending_review','approved','rejected','applied','stale','expired'])
+    if (executionId.length > 200) return badRequest('executionId is invalid')
+    if (status && !allowedStatuses.has(status)) return badRequest('Unsupported incident status')
+    if (executionId) {
+      const execution = await verifyOrgAccess(TABLES.executions, executionId, ctx.orgId)
+      if (!execution) return forbidden('Execution not found in your organization')
+    }
 
-    const { data: rows, error } = await supabaseAdmin.from('execution_ai_incidents')
+    let query = supabaseAdmin.from('execution_ai_incidents')
       .select('id,org_id,project_id,workflow_id,execution_id,requested_by,evidence_sha256,diagnosis,proposal_diff,proposal_sha256,base_workflow_version,status,reviewed_by,self_approved,review_note,reviewed_at,applied_by,applied_version,applied_at,expires_at,created_at,updated_at')
-      .eq('org_id', ctx.orgId).eq('execution_id', executionId)
-      .order('created_at', { ascending: false }).limit(20)
+      .eq('org_id', ctx.orgId).order('created_at', { ascending: false }).limit(executionId ? 20 : 100)
+    if (executionId) query = query.eq('execution_id', executionId)
+    else if (ctx.role !== 'owner' && ctx.role !== 'admin') query = query.eq('requested_by', ctx.userId)
+    if (status) query = query.eq('status', status)
+    const { data: rows, error } = await query
     if (error) return serverError('Could not load execution incident history')
 
     const incidents = rows || []
     const ids = incidents.map(row => String(row.id))
+    const workflowIds = [...new Set(incidents.map(row => String(row.workflow_id)))]
+    const projectIds = [...new Set(incidents.map(row => String(row.project_id)))]
+    const executionIds = [...new Set(incidents.map(row => String(row.execution_id)))]
+    const [workflowResult, executionResult] = await Promise.all([
+      workflowIds.length
+        ? supabaseAdmin.from(TABLES.workflows).select('id,name,project_id').in('id', workflowIds).in('project_id', projectIds)
+        : Promise.resolve({ data: [], error: null }),
+      executionIds.length
+        ? supabaseAdmin.from(TABLES.executions).select('id,status').in('id', executionIds)
+        : Promise.resolve({ data: [], error: null }),
+    ])
+    if (workflowResult.error || executionResult.error) return serverError('Could not load incident context')
+    const workflowNames = new Map((workflowResult.data || []).map(row => [String(row.id), String(row.name || 'Workflow')]))
+    const executionStatuses = new Map((executionResult.data || []).map(row => [String(row.id), String(row.status || 'unknown')]))
+
     let eventsByIncident = new Map<string, Array<Record<string, unknown>>>()
     if (ids.length) {
       const { data: events, error: eventsError } = await supabaseAdmin.from('execution_ai_incident_events')
         .select('id,incident_id,actor_id,event_type,metadata,created_at')
         .eq('org_id', ctx.orgId).in('incident_id', ids)
-        .order('created_at', { ascending: true }).limit(200)
+        .order('created_at', { ascending: true }).limit(500)
       if (eventsError) return serverError('Could not load incident audit history')
       for (const event of events || []) {
         const key = String(event.incident_id)
@@ -34,6 +58,10 @@ export const { GET } = createHandlers({
 
     return ok(incidents.map(row => ({
       id: String(row.id),
+      executionId: String(row.execution_id),
+      workflowId: String(row.workflow_id),
+      workflowName: workflowNames.get(String(row.workflow_id)) || 'Workflow',
+      executionStatus: executionStatuses.get(String(row.execution_id)) || 'unknown',
       status: String(row.status),
       proposalSha256: row.proposal_sha256 ? String(row.proposal_sha256) : null,
       proposalDiff: redactSensitive(row.proposal_diff),
@@ -44,5 +72,6 @@ export const { GET } = createHandlers({
       createdAt: String(row.created_at),
       events: eventsByIncident.get(String(row.id)) || [],
     })))
+  }
   },
 })
