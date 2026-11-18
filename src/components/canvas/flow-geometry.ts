@@ -34,7 +34,40 @@ export function nodeCentre(node: Pick<Node, 'position' | 'measured' | 'width' | 
  * stay compact; longer links get more breathing room so parallel routes and
  * branch labels are less likely to crowd node ports. Values are flow pixels.
  */
-export function connectorLaneOffset(sourceX: number, sourceY: number, targetX: number, targetY: number): number {
-  const gap = Math.max(Math.abs(targetX - sourceX), Math.abs(targetY - sourceY))
-  return Math.max(18, Math.min(44, Math.round(gap * 0.22)))
+export function connectorLaneOffset(
+  sourceX: number,
+  sourceY: number,
+  targetX: number,
+  targetY: number,
+  obstacles: readonly Pick<Node, 'id' | 'position' | 'measured' | 'width' | 'height'>[] = [],
+  endpointIds: readonly string[] = [],
+): number {
+  const dx = targetX - sourceX
+  const dy = targetY - sourceY
+  const lengthSquared = dx * dx + dy * dy
+  const gap = Math.max(Math.abs(dx), Math.abs(dy))
+  const base = Math.max(18, Math.min(44, Math.round(gap * 0.22)))
+  if (lengthSquared < 1) return base
+
+  // Count only nodes that sit in the interior corridor between these endpoints.
+  // Projection avoids treating nearby nodes beside the connection as obstacles.
+  const endpointSet = new Set(endpointIds)
+  const length = Math.sqrt(lengthSquared)
+  const clearance = Math.max(42, Math.min(88, length * 0.16))
+  let obstructions = 0
+  for (const node of obstacles) {
+    if (endpointSet.has(node.id)) continue
+    const width = node.measured?.width ?? node.width ?? 180
+    const height = node.measured?.height ?? node.height ?? 60
+    const centreX = node.position.x + width / 2
+    const centreY = node.position.y + height / 2
+    const t = ((centreX - sourceX) * dx + (centreY - sourceY) * dy) / lengthSquared
+    if (t <= 0.12 || t >= 0.88) continue
+    const projectedX = sourceX + t * dx
+    const projectedY = sourceY + t * dy
+    const perpendicular = Math.hypot(centreX - projectedX, centreY - projectedY)
+    const nodeRadius = Math.hypot(width / 2, height / 2)
+    if (perpendicular <= clearance + nodeRadius) obstructions += 1
+  }
+  return Math.min(76, base + Math.min(obstructions, 3) * 12)
 }
