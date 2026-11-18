@@ -201,6 +201,12 @@ export const UpdateMemberRoleSchema = z.object({
   role: z.enum(['admin', 'member', 'owner']),
 })
 
+// Membership row ids are database-generated text ('member-<uuid>'), not bare
+// uuids, so the invitation actions validate length only.
+export const InviteActionSchema = z.object({
+  inviteId: z.string().min(1).max(100),
+})
+
 // ─── Profile ───────────────────────────────────────────────
 
 export const UpdateProfileSchema = z.object({

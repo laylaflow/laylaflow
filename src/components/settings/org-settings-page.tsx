@@ -11,9 +11,12 @@ import {
   Trash2,
   MoreHorizontal,
   Shield,
+  Send,
+  Clock,
 } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { api, ApiClientError } from '@/lib/api-client'
+import type { OrgMember } from '@/lib/types'
 import { toast } from 'sonner'
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -68,6 +71,15 @@ function relativeTime(dateStr: string | null): string {
   return `${Math.floor(days / 30)}mo ago`
 }
 
+function expiryLabel(dateStr: string | null): string {
+  if (!dateStr) return 'No expiry'
+  const diff = new Date(dateStr).getTime() - Date.now()
+  if (diff <= 0) return 'Expired'
+  const days = Math.ceil(diff / 86_400_000)
+  if (days <= 1) return 'Expires today'
+  return `Expires in ${days}d`
+}
+
 const AVATAR_COLORS = [
   'bg-emerald-500',
   'bg-teal-500',
@@ -92,7 +104,9 @@ const roleBadgeClass: Record<string, string> = {
 }
 
 export default function OrgSettingsPage() {
-  const { org, members, navigate } = useAppStore()
+  const { org, user, members, navigate } = useAppStore()
+  const activeMembers = members.filter((m) => m.status !== 'invited')
+  const pendingInvites = members.filter((m) => m.status === 'invited')
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState('member')
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -100,6 +114,10 @@ export default function OrgSettingsPage() {
   const [isInviting, setIsInviting] = useState(false)
   const [orgName, setOrgName] = useState(org?.name ?? '')
   const [isSavingOrg, setIsSavingOrg] = useState(false)
+  const [inviteActionId, setInviteActionId] = useState<string | null>(null)
+  const [revokeTarget, setRevokeTarget] = useState<OrgMember | null>(null)
+  const [inviteLinkShown, setInviteLinkShown] = useState<{ email: string; link: string } | null>(null)
+  const [copiedLink, setCopiedLink] = useState(false)
 
   const handleInvite = async () => {
     if (!inviteEmail) return
@@ -124,6 +142,44 @@ export default function OrgSettingsPage() {
       setCopiedSlug(true)
       toast.success('Slug copied to clipboard')
       setTimeout(() => setCopiedSlug(false), 2000)
+    }
+  }
+
+  const handleResendInvite = async (invite: OrgMember) => {
+    setInviteActionId(invite.id)
+    try {
+      const res = await api.post<{ resent: boolean; inviteLink?: string }>('/api/v1/organizations/members/invites', {
+        inviteId: invite.id,
+      })
+      if (res.success && res.data?.inviteLink) {
+        // The provider refused a second email because an auth user already
+        // exists for this address. The fresh invite link completes the same
+        // signup flow; show it once instead of emailing it.
+        setInviteLinkShown({ email: invite.email, link: res.data.inviteLink })
+        setCopiedLink(false)
+      } else {
+        toast.success(`Invitation re-sent to ${invite.email}`)
+      }
+      await useAppStore.getState().restoreSession()
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to resend invitation')
+    } finally {
+      setInviteActionId(null)
+    }
+  }
+
+  const handleRevokeInvite = async () => {
+    if (!revokeTarget) return
+    setInviteActionId(revokeTarget.id)
+    try {
+      await api.delete(`/api/v1/organizations/members/invites?inviteId=${revokeTarget.id}`)
+      toast.success(`Invitation for ${revokeTarget.email} revoked`)
+      await useAppStore.getState().restoreSession()
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to revoke invitation')
+    } finally {
+      setInviteActionId(null)
+      setRevokeTarget(null)
     }
   }
 
@@ -176,7 +232,7 @@ export default function OrgSettingsPage() {
                 <div>
                   <CardTitle className="text-lg">Team Members</CardTitle>
                   <CardDescription>
-                    {members.length} member{members.length !== 1 ? 's' : ''} in your organization
+                    {activeMembers.length} member{activeMembers.length !== 1 ? 's' : ''} in your organization
                   </CardDescription>
                 </div>
                 <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
@@ -246,7 +302,7 @@ export default function OrgSettingsPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {members.map((member) => (
+                      {activeMembers.map((member) => (
                         <TableRow key={member.id}>
                           <TableCell className="pl-6">
                             <div className="flex items-center gap-3">
@@ -337,6 +393,83 @@ export default function OrgSettingsPage() {
                 </div>
               </CardContent>
             </Card>
+
+            {/* Pending invitations */}
+            {pendingInvites.length > 0 && (
+              <Card className="mt-6">
+                <CardHeader className="pb-4">
+                  <CardTitle className="text-lg">Pending Invitations</CardTitle>
+                  <CardDescription>
+                    {pendingInvites.length} invitation{pendingInvites.length !== 1 ? 's' : ''} awaiting signup. Invitations expire 14 days after they are sent.
+                  </CardDescription>
+                </CardHeader>
+                <Separator />
+                <CardContent className="p-0">
+                  <div className="max-h-64 overflow-y-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="hover:bg-transparent">
+                          <TableHead className="pl-6">Email</TableHead>
+                          <TableHead>Role</TableHead>
+                          <TableHead className="hidden md:table-cell">Status</TableHead>
+                          <TableHead className="w-44"></TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {pendingInvites.map((invite) => (
+                          <TableRow key={invite.id} data-testid="pending-invite-row">
+                            <TableCell className="pl-6">
+                              <div className="flex items-center gap-2">
+                                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+                                  <Clock className="h-4 w-4" />
+                                </div>
+                                <span className="font-medium text-slate-900">{invite.email}</span>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className={roleBadgeClass[invite.role]}>
+                                {invite.role.charAt(0).toUpperCase() + invite.role.slice(1)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="hidden md:table-cell text-sm text-slate-500">
+                              <span className={expiryLabel(invite.expiresAt) === 'Expired' ? 'text-rose-600 font-medium' : undefined}>
+                                {expiryLabel(invite.expiresAt)}
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center justify-end gap-1">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-8 gap-1.5"
+                                  disabled={inviteActionId === invite.id || (invite.role === 'owner' && user?.role !== 'owner')}
+                                  onClick={() => handleResendInvite(invite)}
+                                  data-testid="resend-invite"
+                                >
+                                  <Send className="h-3.5 w-3.5" />
+                                  Resend
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                  disabled={inviteActionId === invite.id || (invite.role === 'owner' && user?.role !== 'owner')}
+                                  onClick={() => setRevokeTarget(invite)}
+                                  data-testid="revoke-invite"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  Revoke
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </TabsContent>
 
           {/* General Tab */}
@@ -436,6 +569,63 @@ export default function OrgSettingsPage() {
           </TabsContent>
 
         </Tabs>
+
+        {/* Revoke confirmation */}
+        <Dialog open={!!revokeTarget} onOpenChange={(open) => !open && setRevokeTarget(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Revoke invitation</DialogTitle>
+              <DialogDescription>
+                The invitation for {revokeTarget?.email} will be withdrawn and can no longer be used to join. You can send a new one any time.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setRevokeTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={handleRevokeInvite}
+                disabled={inviteActionId !== null}
+                data-testid="confirm-revoke"
+              >
+                Revoke Invitation
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Show-once invite link (provider could not email the address again) */}
+        <Dialog open={!!inviteLinkShown} onOpenChange={(open) => !open && setInviteLinkShown(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Invite link for {inviteLinkShown?.email}</DialogTitle>
+              <DialogDescription>
+                The invitation email could not be sent again because this address already has an account. Copy this one-time signup link and share it with them directly — it will not be shown again.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3">
+              <Input readOnly value={inviteLinkShown?.link ?? ''} className="text-xs text-slate-600" />
+            </div>
+            <DialogFooter>
+              <Button
+                className="bg-emerald-600 hover:bg-emerald-700"
+                onClick={() => {
+                  if (inviteLinkShown) {
+                    navigator.clipboard?.writeText(inviteLinkShown.link)
+                    setCopiedLink(true)
+                    toast.success('Invite link copied to clipboard')
+                    setTimeout(() => setCopiedLink(false), 2000)
+                  }
+                }}
+                data-testid="copy-invite-link"
+              >
+                {copiedLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                {copiedLink ? 'Copied' : 'Copy link'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </motion.div>
     </div>
   )

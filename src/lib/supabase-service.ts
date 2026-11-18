@@ -54,7 +54,7 @@ export async function getUserProfile(userId: string) {
 export async function getOrgMembersPage(orgId: string, page: number, pageSize: number) {
   const { data, error, count } = await supabaseAdmin
     .from(TABLES.organization_members)
-    .select('id, org_id, user_id, email, role, status, created_at, updated_at, invited_by, profiles!organization_members_user_id_fkey(id, email, display_name, avatar_url)', { count: 'exact' })
+    .select('id, org_id, user_id, email, role, status, created_at, updated_at, invited_by, expires_at, profiles!organization_members_user_id_fkey(id, email, display_name, avatar_url)', { count: 'exact' })
     .eq('org_id', orgId)
     .order('created_at', { ascending: true })
     .range((page - 1) * pageSize, page * pageSize - 1)
@@ -65,6 +65,7 @@ export async function getOrgMembersPage(orgId: string, page: number, pageSize: n
     email: string | null
     role: string
     status: string
+    expires_at: string | null
     profiles: Array<{ email: string | null; display_name: string | null; avatar_url: string | null }> | { email: string | null; display_name: string | null; avatar_url: string | null } | null
   }
   const rows = (data || []) as unknown as MemberRow[]
@@ -82,6 +83,7 @@ export async function getOrgMembersPage(orgId: string, page: number, pageSize: n
       avatarUrl: profile?.avatar_url || '',
       role: member.role as OrgMember['role'],
       status: (member.status as OrgMember['status']) || 'active',
+      expiresAt: member.expires_at,
       lastSeenAt: null,
     }
   })
@@ -168,6 +170,91 @@ export async function inviteMember(orgId: string, email: string, role: string, a
     .eq('id', data.id)
     .maybeSingle()
   return (current || data) as OrgMember
+}
+
+/** Result of resending a pending invitation. `inviteLink` is present only when
+ * the provider refused a second email because the auth user already exists —
+ * the admin gets the generated invite link to hand over instead (show once). */
+export interface ResendInviteResult {
+  resent: true
+  inviteLink?: string
+}
+
+export async function resendInvite(orgId: string, inviteId: string, actorUserId: string): Promise<ResendInviteResult> {
+  // The database function is the authority for who may touch the invitation;
+  // it also re-arms the 14-day expiry clock (migration 0114).
+  const { data: refreshed, error: refreshError } = await supabaseAdmin.rpc('refresh_organization_invitation', {
+    p_org_id: orgId,
+    p_actor_user_id: actorUserId,
+    p_invite_id: inviteId,
+  })
+  if (refreshError) throw new Error(refreshError.message)
+  const email = String((refreshed as { email?: string } | null)?.email || '')
+  if (!email) throw new Error('Invitation not found')
+
+  const { error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
+    data: { invited_org_id: orgId },
+  })
+  if (!inviteError) return { resent: true }
+
+  // Supabase refuses a second invite to an email whose auth user already
+  // exists (created by an earlier invite). Issue a fresh invite link instead
+  // and hand it back to the admin: completing it runs the same signup flow,
+  // whose auth bootstrap binds the pending invitation. The raw provider error
+  // never reaches the client.
+  const raw = `${inviteError.message || ''} ${inviteError.status ?? ''}`.toLowerCase()
+  const userAlreadyExists = inviteError.status === 422 || raw.includes('already')
+  if (!userAlreadyExists) throw new Error('Invitation email could not be sent')
+
+  const { data: link, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
+    type: 'invite',
+    email,
+    options: { data: { invited_org_id: orgId } },
+  })
+  const actionLink = (link as { properties?: { action_link?: string } } | null)?.properties?.action_link
+  if (linkError || !actionLink) throw new Error('Invitation email could not be sent')
+  return { resent: true, inviteLink: actionLink }
+}
+
+export async function revokeInvite(orgId: string, inviteId: string, actorUserId: string) {
+  // Only a pending, unclaimed invitation row is revocable, and only within
+  // the caller's organization. Owner invitations are a privileged grant, so
+  // only an owner may withdraw one (mirrors the other owner-role rules).
+  const { data: actor, error: actorError } = await supabaseAdmin
+    .from(TABLES.organization_members)
+    .select('role')
+    .eq('org_id', orgId)
+    .eq('user_id', actorUserId)
+    .eq('status', 'active')
+    .maybeSingle()
+  if (actorError) throw new Error('Failed to revoke invitation')
+  if (!actor || !['owner', 'admin'].includes(String(actor.role))) {
+    throw new Error('actor is not authorized')
+  }
+
+  const { data: row, error: loadError } = await supabaseAdmin
+    .from(TABLES.organization_members)
+    .select('id, email, role')
+    .eq('id', inviteId)
+    .eq('org_id', orgId)
+    .eq('status', 'invited')
+    .is('user_id', null)
+    .maybeSingle()
+  if (loadError) throw new Error('Failed to revoke invitation')
+  if (!row) throw new Error('Invitation not found')
+  if ((row.role as string) === 'owner' && (actor.role as string) !== 'owner') {
+    throw new Error('Only the organization owner can revoke an owner invitation')
+  }
+
+  const { error } = await supabaseAdmin
+    .from(TABLES.organization_members)
+    .delete()
+    .eq('id', inviteId)
+    .eq('org_id', orgId)
+    .eq('status', 'invited')
+    .is('user_id', null)
+  if (error) throw new Error('Failed to revoke invitation')
+  return row
 }
 
 export async function updateUserProfile(userId: string, updates: Record<string, unknown>) {

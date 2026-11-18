@@ -250,6 +250,8 @@ export interface OrgMember {
   avatarUrl: string
   role: 'owner' | 'admin' | 'member'
   status: 'active' | 'invited' | 'suspended'
+  /** Pending invitations expire 14 days after issue (null: pre-policy rows). */
+  expiresAt: string | null
   lastSeenAt: string | null
 }
 
