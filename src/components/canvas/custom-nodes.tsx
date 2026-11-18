@@ -217,7 +217,8 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
 }
 
 /** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
-const PORT_OUT = 'flowpilot-port !h-2.5 !w-4 !rounded-full !border-0 !bg-indigo-600 hover:!scale-125 !cursor-crosshair transition-all'\nconst PORT_IN = 'flowpilot-port !h-3.5 !w-2.5 !rounded-[5px] !border-2 !border-teal-500 !bg-white hover:!bg-teal-50 hover:!scale-125 !cursor-crosshair transition-all'
+const PORT_OUT = 'flowpilot-port !h-2.5 !w-4 !rounded-full !border-0 !bg-indigo-600 hover:!scale-125 !cursor-crosshair transition-all'
+const PORT_IN = 'flowpilot-port !h-3.5 !w-2.5 !rounded-[5px] !border-2 !border-teal-500 !bg-white hover:!bg-teal-50 hover:!scale-125 !cursor-crosshair transition-all'
 
 /** Event the editor listens for: add a node after this output port. */
 export const ADD_NEXT_EVENT = 'flowpilot:add-next'
