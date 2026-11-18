@@ -84,6 +84,14 @@ begin
     raise exception 'FAIL: sole-reviewer self approval was not recorded';
   end if;
 
+  applied := public.apply_execution_ai_incident_repair(v_incident_id,test_org,owner_id,proposal_hash,'[{"code":"TEST_INVALID"}]'::jsonb);
+  if applied->>'error' <> 'proposed_workflow_invalid' then
+    raise exception 'FAIL: invalid workflow validation payload was not rejected: %',applied;
+  end if;
+  if not exists (select 1 from public.execution_ai_incident_events where incident_id=v_incident_id and event_type='apply_failed') then
+    raise exception 'FAIL: rejected repair application was not audited';
+  end if;
+
   applied := public.apply_execution_ai_incident_repair(v_incident_id,test_org,owner_id,proposal_hash,'[]'::jsonb);
   if applied->>'status' <> 'applied' or (applied->>'version')::integer <> 2 then
     raise exception 'FAIL: approved repair was not applied as workflow version 2: %',applied;
