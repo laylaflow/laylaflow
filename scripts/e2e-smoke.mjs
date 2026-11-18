@@ -1775,6 +1775,16 @@ try {
     edges: [{ id: 'trigger-child', source: 'trigger', target: 'child' }],
     variables: [],
   })
+  // The nested-tree section keeps four workflows active at the same time
+  // (root, depth 1-3) on top of the ones earlier sections left active, which
+  // exceeds the Free plan's 3-active-workflow entitlement — a real product
+  // limit that works as designed. Lift the plan via service role exactly
+  // here so the runtime behavior under test is the nesting, not billing;
+  // earlier sections intentionally ran under the Free cap.
+  const { error: planUpgradeError } = await localAdmin.from('organizations')
+    .update({ plan: 'enterprise' })
+    .eq('id', localOrgId)
+  if (planUpgradeError) throw new Error(`Could not lift the plan cap for the nested-tree section: ${planUpgradeError.message}`)
   // Keep the leaf active long enough to prove independent depth-three trees
   // are executing concurrently, rather than merely completing eventually.
   const depth3 = await createActiveWorkflow(`E2E Nested Depth 3 ${Date.now()}`, {
