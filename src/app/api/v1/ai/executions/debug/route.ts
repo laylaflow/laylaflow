@@ -280,8 +280,11 @@ export const { POST } = createHandlers({
         return serverError('Diagnosis completed but its incident record could not be persisted. No workflow changes were made.')
       }
       const incidentResult = incident as Record<string, unknown>
-      if (['workflow_version_mismatch','proposal_base_mismatch','proposal_node_missing','workflow_definition_invalid','execution_workflow_version_mismatch','execution_not_failed','unsafe_timeout_change'].includes(String(incidentResult.error))) {
-        return NextResponse.json({ success: false, error: 'The workflow changed while the diagnosis was being saved. Run diagnosis again against the latest workflow.', code: 'DIAGNOSIS_WORKFLOW_STALE' }, { status: 409 })
+      if (['workflow_version_mismatch','proposal_base_mismatch','proposal_node_missing','workflow_definition_invalid','execution_workflow_version_mismatch','execution_not_failed'].includes(String(incidentResult.error))) {
+        return NextResponse.json({ success: false, error: 'The workflow or execution snapshot changed while the diagnosis was being saved. Run diagnosis again against the latest execution.', code: 'DIAGNOSIS_WORKFLOW_STALE' }, { status: 409 })
+      }
+      if (['unsafe_timeout_change','unsafe_retry_change','invalid_proposal_change','duplicate_proposal_node','invalid_retry_value','invalid_proposal_diff','too_many_proposed_changes'].includes(String(incidentResult.error))) {
+        return NextResponse.json({ success: false, error: 'The generated repair proposal failed its safety constraints. Advisory diagnosis is available, but no repair proposal was saved.', code: 'DIAGNOSIS_PROPOSAL_INVALID' }, { status: 409 })
       }
       if (incidentResult.error) return serverError('Diagnosis completed but its incident record failed validation.')
       return ok({ executionId, diagnosis: persistedDiagnosis, incident: incidentResult, applied: false, executionChanged: false })
