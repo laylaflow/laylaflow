@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 import { readBoundedJson } from '@/services/http-utils'
 
 /**
@@ -36,7 +37,7 @@ function failure(response: Response, body: Record<string, unknown>): ConnectorRe
   const embedded = body._embedded && typeof body._embedded === 'object' ? (body._embedded as Record<string, unknown>).errors : undefined
   const first = Array.isArray(embedded) && embedded[0] && typeof embedded[0] === 'object' ? (embedded[0] as Record<string, unknown>).message : undefined
   const message = typeof first === 'string' ? first : typeof body.message === 'string' ? body.message : ''
-  return { data: null, error: message ? `Help Scout: ${message}` : `Help Scout API error ${response.status}`, retryable: response.status === 429 || response.status >= 500 }
+  return { data: null, error: message ? `Help Scout: ${message}` : `Help Scout API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
 }
 
 type Session = { token: string } | { error: ConnectorResponse }
@@ -51,7 +52,7 @@ async function signIn(ctx: ConnectorContext): Promise<Session> {
     })
     const body = await readBody(response)
     if (!response.ok || typeof body.access_token !== 'string') {
-      return { error: { data: null, error: 'Help Scout sign-in failed. Check the app ID and app secret.', retryable: response.status === 429 || response.status >= 500 } }
+      return { error: { data: null, error: 'Help Scout sign-in failed. Check the app ID and app secret.', ...providerStatusFields(response.status) } }
     }
     return { token: body.access_token }
   } catch (err) {

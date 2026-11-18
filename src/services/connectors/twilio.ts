@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -55,7 +56,7 @@ const twilioConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const msg = (data as Record<string, unknown>)?.message as string
-            return { data, error: msg || `Twilio API error ${response.status}`, code: String((data as Record<string, unknown>)?.code || '') }
+            return { data, error: msg || `Twilio API error ${response.status}`, code: String((data as Record<string, unknown>)?.code || ''), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { messageSid: data.sid, status: data.status, dateCreated: data.date_created } }
         } catch (err) {
@@ -84,7 +85,7 @@ const twilioConnector: ConnectorDefinition = {
             },
           )
           const data = await readBoundedJson(response)
-          if (!response.ok) return { data, error: `Twilio API error ${response.status}` }
+          if (!response.ok) return { data, error: `Twilio API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           return { data }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Twilio request failed' }
@@ -115,7 +116,7 @@ const twilioConnector: ConnectorDefinition = {
             },
           )
           const data = await readBoundedJson(response)
-          if (!response.ok) return { data, error: `Twilio API error ${response.status}` }
+          if (!response.ok) return { data, error: `Twilio API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           return { data: { messages: data.messages || [] } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Twilio request failed' }

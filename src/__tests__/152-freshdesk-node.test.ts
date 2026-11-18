@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { createFreshdeskExecutor, type FreshdeskDeps } from '@/services/freshdesk-node'
 import { parseFreshdeskDomain } from '@/lib/zendesk-subdomain'
 import freshdeskConnector from '@/services/connectors/freshdesk'
+import { executeOperation } from '@/services/connectors/registry'
 import { get, list as listNodeExecutors } from '@/services/node-executor-registry'
 import { getNodeRuntimeSupport } from '@/lib/node-config'
 import { validateWorkflowDAG } from '@/services/dag-validator'
@@ -95,11 +96,15 @@ describe('freshdesk connector', () => {
     expect(out.error).toContain('The comment was added')
     expect(out.retryable).toBe(false)
   })
-  it('turns errors into plain messages and marks rate limits retryable', async () => {
+  it('turns errors into plain messages, transports the status, and the registry marks rate limits retryable', async () => {
     stub(() => json({ description: 'Resource not found' }, 404))
-    expect((await getOp(ctx, { domain: 'acme', ticket_id: 7 })).error).toBe('Freshdesk: Resource not found')
+    const notFound = await getOp(ctx, { domain: 'acme', ticket_id: 7 })
+    expect(notFound.error).toBe('Freshdesk: Resource not found')
+    expect(notFound.status).toBe(404)
     stub(() => json({}, 429))
-    expect((await getOp(ctx, { domain: 'acme', ticket_id: 7 })).retryable).toBe(true)
+    const limited = await executeOperation('freshdesk', 'get_ticket', ctx, { domain: 'acme', ticket_id: 7 })
+    expect(limited.retryable).toBe(true)
+    expect(limited.code).toBe('PROVIDER_RATE_LIMITED')
   })
   it('never calls Freshdesk for a bad host, ticket, status, priority, tag or an empty update', async () => {
     const seen = stub(() => json({}))

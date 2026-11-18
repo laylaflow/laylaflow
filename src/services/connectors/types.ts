@@ -23,6 +23,10 @@ export interface ConnectorResponse {
   error?: string
   code?: string
   retryable?: boolean
+  /** Raw provider HTTP status, transported by modules that made a provider call; classified at the registry choke point. */
+  status?: number
+  /** Bounded Retry-After wait in milliseconds when the provider sent the header (already parsed by the module). */
+  retryAfterMs?: number
 }
 
 export interface ConnectorDefinition {

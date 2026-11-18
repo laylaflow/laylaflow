@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -43,7 +44,7 @@ const stripeConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const errMsg = (data as Record<string, unknown>)?.error as Record<string, unknown> | undefined
-            return { data, error: errMsg?.message as string || `Stripe API error ${response.status}`, code: String(errMsg?.type || ''), retryable: response.status === 429 || response.status >= 500 }
+            return { data, error: errMsg?.message as string || `Stripe API error ${response.status}`, code: String(errMsg?.type || ''), retryable: response.status === 429, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { chargeId: data.id, status: data.status } }
         } catch (err) {
@@ -71,7 +72,7 @@ const stripeConnector: ConnectorDefinition = {
           })
           const data = await readBoundedJson(response)
           if (!response.ok) {
-            return { data, error: `Stripe API error ${response.status}` }
+            return { data, error: `Stripe API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { customers: data.data, hasMore: data.has_more } }
         } catch (err) {
@@ -110,7 +111,7 @@ const stripeConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const errMsg = (data as Record<string, unknown>)?.error as Record<string, unknown> | undefined
-            return { data, error: errMsg?.message as string || `Stripe API error ${response.status}` }
+            return { data, error: errMsg?.message as string || `Stripe API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { customerId: data.id, email: data.email, name: data.name } }
         } catch (err) {
@@ -151,7 +152,7 @@ const stripeConnector: ConnectorDefinition = {
           })
           const data = await readBoundedJson(response)
           if (!response.ok) {
-            return { data, error: `Stripe API error ${response.status}` }
+            return { data, error: `Stripe API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { clientSecret: data.client_secret, id: data.id, status: data.status } }
         } catch (err) {

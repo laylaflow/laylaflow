@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { createZendeskExecutor, parseSubdomain, parseTags, readTicketNumber, type ZendeskDeps } from '@/services/zendesk-node'
 import zendeskConnector from '@/services/connectors/zendesk'
+import { executeOperation } from '@/services/connectors/registry'
 import { get, list as listNodeExecutors } from '@/services/node-executor-registry'
 import { getNodeRuntimeSupport } from '@/lib/node-config'
 import { validateWorkflowDAG } from '@/services/dag-validator'
@@ -105,11 +106,15 @@ describe('zendesk connector', () => {
     expect(JSON.parse(String(seen[0].init?.body))).toEqual({ ticket: { comment: { body: 'Looking into it', public: false }, status: 'pending', priority: 'high', additional_tags: ['new'] } })
     expect(out.data).toMatchObject({ commentAdded: true, commentPublic: false, status: 'pending' })
   })
-  it('turns Zendesk errors into plain messages and marks rate limits retryable', async () => {
+  it('turns Zendesk errors into plain messages, transports the status, and the registry marks rate limits retryable', async () => {
     stub(() => json({ error: 'RecordNotFound', description: 'Not found' }, 404))
-    expect((await get(ctx, { subdomain: 'acme', ticket_id: 7 })).error).toBe('Zendesk: RecordNotFound')
+    const notFound = await get(ctx, { subdomain: 'acme', ticket_id: 7 })
+    expect(notFound.error).toBe('Zendesk: RecordNotFound')
+    expect(notFound.status).toBe(404)
     stub(() => json({ error: 'Too many requests' }, 429))
-    expect((await get(ctx, { subdomain: 'acme', ticket_id: 7 })).retryable).toBe(true)
+    const limited = await executeOperation('zendesk', 'get_ticket', ctx, { subdomain: 'acme', ticket_id: 7 })
+    expect(limited.retryable).toBe(true)
+    expect(limited.code).toBe('PROVIDER_RATE_LIMITED')
   })
   it('never calls Zendesk for a bad host, ticket, status, priority, tag or an empty update', async () => {
     const seen = stub(() => json({}))

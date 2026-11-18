@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 import { readBoundedJson } from '@/services/http-utils'
 
 /**
@@ -45,7 +46,7 @@ function failure(response: Response, body: Record<string, unknown>): ConnectorRe
   const detail = typeof body.error === 'string' ? body.error : (body.error && typeof body.error === 'object' && typeof (body.error as Record<string, unknown>).message === 'string' ? (body.error as Record<string, unknown>).message as string : '')
   const description = typeof body.description === 'string' ? body.description : ''
   const message = detail || description
-  return { data: null, error: message ? `Zendesk: ${message}` : `Zendesk API error ${response.status}`, retryable: response.status === 429 || response.status >= 500 }
+  return { data: null, error: message ? `Zendesk: ${message}` : `Zendesk API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
 }
 
 function ticketOut(ticket: Record<string, unknown>, subdomain: string): Record<string, unknown> {

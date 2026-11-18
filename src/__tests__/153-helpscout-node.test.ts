@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { createHelpScoutExecutor, type HelpScoutDeps } from '@/services/helpscout-node'
 import helpscoutConnector from '@/services/connectors/helpscout'
+import { executeOperation } from '@/services/connectors/registry'
 import { get, list as listNodeExecutors } from '@/services/node-executor-registry'
 import { getNodeRuntimeSupport } from '@/lib/node-config'
 import { validateWorkflowDAG } from '@/services/dag-validator'
@@ -79,7 +80,8 @@ describe('helpscout connector', () => {
     const seen = stub(() => json({ error: 'invalid_client' }, 401))
     const out = await getOp(ctx, { conversation_id: 555 })
     expect(out.error).toContain('sign-in failed')
-    expect(out.retryable).toBe(false)
+    expect(out.status).toBe(401)
+    expect(out.retryable).toBeFalsy()
     expect(seen).toHaveLength(1)
   })
   it('a private note goes to notes, a public reply names the customer from the conversation', async () => {
@@ -104,11 +106,15 @@ describe('helpscout connector', () => {
     expect(out.error).toContain('The note was added, but the status could not be changed')
     expect(out.retryable).toBe(false)
   })
-  it('turns API errors into plain messages and marks rate limits retryable', async () => {
+  it('turns API errors into plain messages, transports the status, and the registry marks rate limits retryable', async () => {
     stub(url => token(url) ?? json({ message: 'Not found' }, 404))
-    expect((await getOp(ctx, { conversation_id: 555 })).error).toBe('Help Scout: Not found')
+    const notFound = await getOp(ctx, { conversation_id: 555 })
+    expect(notFound.error).toBe('Help Scout: Not found')
+    expect(notFound.status).toBe(404)
     stub(url => token(url) ?? json({}, 429))
-    expect((await getOp(ctx, { conversation_id: 555 })).retryable).toBe(true)
+    const limited = await executeOperation('helpscout', 'get_conversation', ctx, { conversation_id: 555 })
+    expect(limited.retryable).toBe(true)
+    expect(limited.code).toBe('PROVIDER_RATE_LIMITED')
   })
   it('never calls Help Scout for a bad id, status, tag, empty update or missing sign-in details', async () => {
     const seen = stub(() => json({}))

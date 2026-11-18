@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -41,7 +42,7 @@ const hubspotConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const msg = (data as Record<string, unknown>)?.message as string
-            return { data, error: msg || `HubSpot API error ${response.status}` }
+            return { data, error: msg || `HubSpot API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { contactId: data.id, properties: data.properties } }
         } catch (err) {
@@ -72,7 +73,7 @@ const hubspotConnector: ConnectorDefinition = {
           })
           const data = await readBoundedJson(response)
           if (!response.ok) {
-            return { data, error: `HubSpot API error ${response.status}` }
+            return { data, error: `HubSpot API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { deal: data } }
         } catch (err) {
@@ -108,7 +109,7 @@ const hubspotConnector: ConnectorDefinition = {
           })
           const data = await readBoundedJson(response)
           if (!response.ok) {
-            return { data, error: `HubSpot API error ${response.status}` }
+            return { data, error: `HubSpot API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data }
         } catch (err) {
@@ -139,7 +140,7 @@ const hubspotConnector: ConnectorDefinition = {
           })
           const data = await readBoundedJson(response)
           if (!response.ok) {
-            return { data, error: `HubSpot API error ${response.status}` }
+            return { data, error: `HubSpot API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const paging = data.paging && typeof data.paging === 'object' ? data.paging as Record<string, unknown> : {}
           const next = paging.next && typeof paging.next === 'object' ? paging.next as Record<string, unknown> : {}

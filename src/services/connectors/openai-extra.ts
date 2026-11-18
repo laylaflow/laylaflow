@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { assertLoopbackHttpUrl } from '@/lib/url-safety'
@@ -44,7 +45,7 @@ const openaiExtraConnector: ConnectorDefinition = {
           if (!response.ok) {
             const errObj = data.error as Record<string, unknown> | undefined
             const errMsg = errObj?.message as string | undefined
-            return { data, error: errMsg || `OpenAI API error ${response.status}` }
+            return { data, error: errMsg || `OpenAI API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const dataArray = data.data as Array<Record<string, unknown>> | undefined
           const embedding = dataArray?.[0]?.embedding

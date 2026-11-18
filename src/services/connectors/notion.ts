@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -58,7 +59,7 @@ const notionConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const msg = (data as Record<string, unknown>)?.message as string
-            return { data, error: msg || `Notion API error ${response.status}` }
+            return { data, error: msg || `Notion API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const properties = data.properties && typeof data.properties === 'object' ? data.properties as Record<string, unknown> : {}
           return { data: { pageId: data.id, url: data.url, title: properties.title } }
@@ -97,7 +98,7 @@ const notionConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const msg = (data as Record<string, unknown>)?.message as string
-            return { data, error: msg || `Notion API error ${response.status}` }
+            return { data, error: msg || `Notion API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { results: data.results, hasMore: data.has_more, nextCursor: data.next_cursor } }
         } catch (err) {
@@ -133,7 +134,7 @@ const notionConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const msg = (data as Record<string, unknown>)?.message as string
-            return { data, error: msg || `Notion API error ${response.status}` }
+            return { data, error: msg || `Notion API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { pageId: data.id, url: data.url } }
         } catch (err) {
@@ -167,7 +168,7 @@ const notionConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const msg = (data as Record<string, unknown>)?.message as string
-            return { data, error: msg || `Notion API error ${response.status}` }
+            return { data, error: msg || `Notion API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { results: data.results } }
         } catch (err) {

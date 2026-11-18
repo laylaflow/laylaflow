@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import { webcrypto as crypto } from 'node:crypto'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 /**
  * AWS S3 connector — uses Access Key ID + Secret Access Key.
@@ -161,7 +162,7 @@ const s3Connector: ConnectorDefinition = {
           })
           if (!response.ok) {
             const text = await readResponseTextWithLimit(response, 16 * 1024).catch(() => '')
-            return { data: null, error: `S3 upload failed (${response.status}): ${text}` }
+            return { data: null, error: `S3 upload failed (${response.status}): ${text}`, ...providerStatusFields(response.status) }
           }
           return {
             data: {
@@ -208,7 +209,7 @@ const s3Connector: ConnectorDefinition = {
             signal: ctx.signal ?? AbortSignal.timeout(60000),
           })
           if (!response.ok) {
-            return { data: null, error: `S3 download failed (${response.status})` }
+            return { data: null, error: `S3 download failed (${response.status})`, ...providerStatusFields(response.status) }
           }
           const body = await readResponseTextWithLimit(response, 2 * 1024 * 1024)
           return {
@@ -258,7 +259,7 @@ const s3Connector: ConnectorDefinition = {
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           if (!response.ok) {
-            return { data: null, error: `S3 list failed (${response.status})` }
+            return { data: null, error: `S3 list failed (${response.status})`, ...providerStatusFields(response.status) }
           }
           const text = await readResponseTextWithLimit(response, 2 * 1024 * 1024)
           // Parse XML response minimally

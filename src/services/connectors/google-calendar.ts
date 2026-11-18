@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 import { readBoundedJson } from '@/services/http-utils'
 
 /**
@@ -60,7 +61,7 @@ const googleCalendarConnector: ConnectorDefinition = {
           const data = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
           if (!response.ok) {
             const err = data.error && typeof data.error === 'object' ? data.error as Record<string, unknown> : {}
-            return { data: null, error: typeof err.message === 'string' && err.message ? `Google Calendar: ${err.message}` : `Google Calendar API error ${response.status}` }
+            return { data: null, error: typeof err.message === 'string' && err.message ? `Google Calendar: ${err.message}` : `Google Calendar API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const startOut = data.start && typeof data.start === 'object' ? (data.start as Record<string, unknown>).dateTime : null
           const endOut = data.end && typeof data.end === 'object' ? (data.end as Record<string, unknown>).dateTime : null

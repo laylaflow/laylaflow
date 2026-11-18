@@ -234,7 +234,7 @@ export async function executeIntegrationOperation(
     }
   }
 
-  const execute = async (): Promise<{ data: unknown; error?: string; code?: string; retryable?: boolean }> => {
+  const execute = async (): Promise<{ data: unknown; error?: string; code?: string; retryable?: boolean; status?: number; retryAfterMs?: number }> => {
     // Try the connector registry first.
     const result = await executeOperation(manifest.key, operation, ctx, input)
     if (result.error && result.error.includes('No connector implementation')) {
@@ -253,7 +253,7 @@ export async function executeIntegrationOperation(
         retryable: true,
       }))
     }
-    return { data: result.data, error: result.error, code: result.code, retryable: result.retryable }
+    return { data: result.data, error: result.error, code: result.code, retryable: result.retryable, status: result.status, retryAfterMs: result.retryAfterMs }
   }
 
   if (!aiOperation || !budgetRunId || !expectedScope?.orgId) return execute()

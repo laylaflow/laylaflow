@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -42,7 +43,7 @@ const airtableConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const err = (data as Record<string, unknown>)?.error as Record<string, unknown> | undefined
-            return { data, error: err?.message as string || `Airtable API error ${response.status}` }
+            return { data, error: err?.message as string || `Airtable API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data }
         } catch (err) {
@@ -74,7 +75,7 @@ const airtableConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const err = (data as Record<string, unknown>)?.error as Record<string, unknown> | undefined
-            return { data, error: err?.message as string || `Airtable API error ${response.status}` }
+            return { data, error: err?.message as string || `Airtable API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data }
         } catch (err) {
@@ -106,7 +107,7 @@ const airtableConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const err = (data as Record<string, unknown>)?.error as Record<string, unknown> | undefined
-            return { data, error: err?.message as string || `Airtable API error ${response.status}` }
+            return { data, error: err?.message as string || `Airtable API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data }
         } catch (err) {
@@ -133,7 +134,7 @@ const airtableConnector: ConnectorDefinition = {
           )
           const data = await readBoundedJson(response)
           if (!response.ok) {
-            return { data, error: `Airtable API error ${response.status}` }
+            return { data, error: `Airtable API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { deleted: true, id: record_id } }
         } catch (err) {

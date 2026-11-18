@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -36,7 +37,7 @@ const googleSheetsConnector: ConnectorDefinition = {
           if (!response.ok) {
             const errObj = data.error as Record<string, unknown> | undefined
             const msg = errObj?.message as string | undefined
-            return { data, error: msg || `Google Sheets API error ${response.status}` }
+            return { data, error: msg || `Google Sheets API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { rows: data.values || [], range: data.range, majorDimension: data.majorDimension } }
         } catch (err) {
@@ -75,7 +76,7 @@ const googleSheetsConnector: ConnectorDefinition = {
           if (!response.ok) {
             const errObj = data.error as Record<string, unknown> | undefined
             const msg = errObj?.message as string | undefined
-            return { data, error: msg || `Google Sheets API error ${response.status}` }
+            return { data, error: msg || `Google Sheets API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { updatedRange: (data.updates as Record<string, unknown>)?.updatedRange, updatedRows: (data.updates as Record<string, unknown>)?.updatedRows } }
         } catch (err) {
@@ -107,7 +108,7 @@ const googleSheetsConnector: ConnectorDefinition = {
           if (!response.ok) {
             const errObj = data.error as Record<string, unknown> | undefined
             const msg = errObj?.message as string | undefined
-            return { data, error: msg || `Google Sheets API error ${response.status}` }
+            return { data, error: msg || `Google Sheets API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { updatedRange: data.updatedRange, updatedRows: data.updatedRows } }
         } catch (err) {
@@ -136,7 +137,7 @@ const googleSheetsConnector: ConnectorDefinition = {
           )
           const data = await readBoundedJson(response) as Record<string, unknown>
           if (!response.ok) {
-            return { data, error: `Google Sheets API error ${response.status}` }
+            return { data, error: `Google Sheets API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const sheets = ((data.sheets || []) as Record<string, unknown>[]).map((s) => {
             const props = s.properties as Record<string, unknown> | undefined

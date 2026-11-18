@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 import { readBoundedJson } from '@/services/http-utils'
 
 /**
@@ -39,7 +40,7 @@ async function readBody(response: Response): Promise<Record<string, unknown>> {
 
 function failure(response: Response, body: Record<string, unknown>): ConnectorResponse {
   const message = typeof body.description === 'string' ? body.description : typeof body.message === 'string' ? body.message : ''
-  return { data: null, error: message ? `Freshdesk: ${message}` : `Freshdesk API error ${response.status}`, retryable: response.status === 429 || response.status >= 500 }
+  return { data: null, error: message ? `Freshdesk: ${message}` : `Freshdesk API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
 }
 
 function ticketOut(ticket: Record<string, unknown>, domain: string): Record<string, unknown> {

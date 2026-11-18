@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -63,7 +64,7 @@ const sendgridConnector: ConnectorDefinition = {
           if (!response.ok) {
             const data = await readBoundedJson(response).catch(() => ({})) as Record<string, unknown>
             const errors = Array.isArray(data.errors) ? (data.errors as Array<Record<string, unknown>>).map(e => e.message).join('; ') : response.statusText
-            return { data: null, error: errors || `SendGrid API error ${response.status}`, retryable: response.status === 429 || response.status >= 500 }
+            return { data: null, error: errors || `SendGrid API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
 
           const messageId = response.headers.get('x-message-id')
@@ -103,7 +104,7 @@ const sendgridConnector: ConnectorDefinition = {
           if (!response.ok) {
             const data = await readBoundedJson(response).catch(() => ({})) as Record<string, unknown>
             const errors = Array.isArray(data.errors) ? (data.errors as Array<Record<string, unknown>>).map(e => e.message).join('; ') : response.statusText
-            return { data: null, error: errors || `SendGrid API error ${response.status}` }
+            return { data: null, error: errors || `SendGrid API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { added: true, email: String(email) } }
         } catch (err) {

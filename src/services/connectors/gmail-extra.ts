@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 
@@ -93,7 +94,7 @@ export async function sendGmailMessage(
     const data = await readBoundedJson(response).catch(() => ({})) as Record<string, unknown>
     if (!response.ok) {
       // Sending is non-idempotent: avoid automatic retries when provider acceptance is uncertain.
-      return { data: null, error: 'Gmail API error ' + response.status, code: 'GMAIL_API_ERROR', retryable: false }
+      return { data: null, error: 'Gmail API error ' + response.status, code: 'GMAIL_API_ERROR', retryable: response.status === 429, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
     }
     return {
       data: {
@@ -151,7 +152,7 @@ const gmailExtraConnector: ConnectorDefinition = {
           )
           const data = await readBoundedJson(response) as Record<string, unknown>
           if (!response.ok) {
-            return { data, error: `Gmail API error ${response.status}` }
+            return { data, error: `Gmail API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
 
           const messages = ((data.messages || []) as unknown[]) as Array<Record<string, unknown>>

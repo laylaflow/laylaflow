@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -38,7 +39,7 @@ const salesforceConnector: ConnectorDefinition = {
             const msgs = Array.isArray(raw)
               ? raw.filter((e): e is Record<string, unknown> => !!e && typeof e === 'object').map(e => String(e.message || '')).filter(Boolean).join('; ')
               : ''
-            return { data: raw, error: msgs || `Salesforce API error ${response.status}` }
+            return { data: raw, error: msgs || `Salesforce API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const data = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
           return { data: { records: data.records, totalSize: data.totalSize, done: data.done } }
@@ -110,7 +111,7 @@ const salesforceConnector: ConnectorDefinition = {
           )
           const data = await readBoundedJson(response)
           if (!response.ok) {
-            return { data, error: `Salesforce API error ${response.status}` }
+            return { data, error: `Salesforce API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { success: true, id: data.id } }
         } catch (err) {
@@ -140,7 +141,7 @@ const salesforceConnector: ConnectorDefinition = {
           )
           const data = await readBoundedJson(response)
           if (!response.ok) {
-            return { data, error: `Salesforce API error ${response.status}` }
+            return { data, error: `Salesforce API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const fields = Array.isArray(data.fields) ? data.fields.map((item: unknown) => {
             const f = item && typeof item === 'object' ? item as Record<string, unknown> : {}

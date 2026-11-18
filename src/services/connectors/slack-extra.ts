@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -35,7 +36,7 @@ const slackExtraConnector: ConnectorDefinition = {
           })
           const data = await readBoundedJson(response) as Record<string, unknown>
           if (!data.ok) {
-            return { data, error: `Slack API error: ${data.error || 'Unknown'}` }
+            return { data, error: `Slack API error: ${data.error || 'Unknown'}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { messageId: data.ts, channelId: data.channel, updated: true } }
         } catch (err) {
@@ -59,7 +60,7 @@ const slackExtraConnector: ConnectorDefinition = {
           })
           const data = await readBoundedJson(response) as Record<string, unknown>
           if (!data.ok) {
-            return { data, error: `Slack API error: ${data.error}` }
+            return { data, error: `Slack API error: ${data.error}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const channels = (data.channels as Array<Record<string, unknown>> || []).map(c => ({
             id: c.id, name: c.name, isChannel: c.is_channel, members: c.num_members,

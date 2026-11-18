@@ -119,6 +119,21 @@ export function classifyProviderStatus(status: number, retryAfterHeader?: string
 }
 
 /**
+ * Fields every connector module spreads into a failure response built from a
+ * raw provider Response: it transports the real HTTP status and the parsed,
+ * bounded Retry-After wait to the registry choke point, where
+ * `normalizeProviderResponse` classifies them — including failures whose
+ * message is provider-specific (`GitHub: Not Found`) and would otherwise
+ * pass through unclassified. An absent or unparseable header produces no
+ * `retryAfterMs` field at all, so a response never claims a wait it was not
+ * given.
+ */
+export function providerStatusFields(status: number, retryAfterHeader?: string | null): { status: number; retryAfterMs?: number } {
+  const retryAfterMs = parseRetryAfterHeader(retryAfterHeader)
+  return retryAfterMs === null ? { status } : { status, retryAfterMs }
+}
+
+/**
  * The uniform failure template every connector module emits
  * (`'<Name> API error <status>'`); the status is the only stable carrier
  * from the connector HTTP call to the registry, because ConnectorResponse
@@ -130,18 +145,26 @@ const PROVIDER_STATUS_IN_MESSAGE = / API error (\d{3})(?:\b|$)/
  * Normalize a connector operation's response at the registry choke point.
  * Enrichment rules, in priority order:
  * - A connector-set `code` wins outright — the response passes through
- *   untouched (Stripe's typed errors, CIRCUIT_OPEN, etc.).
- * - Otherwise the uniform `API error <status>` template is recognized and
- *   the stable code and retryability are filled in; an explicitly set
- *   `retryable` flag still wins over the taxonomy verdict.
- * - Anything else (network failures, provider-specific messages, success
- *   responses) passes through unchanged.
+ *   untouched (Stripe's typed errors, Twilio's provider codes, CIRCUIT_OPEN,
+ *   etc.); such modules carry their own retryability verdict.
+ * - Otherwise the transported raw `status` is classified — this covers
+ *   provider-specific messages (`GitHub: Not Found`) that carry no status
+ *   in the text. The uniform `API error <status>` message template is the
+ *   fallback for modules that do not transport status yet. An explicitly
+ *   set `retryable` flag still wins over the taxonomy verdict.
+ * - Anything else (network failures, in-band provider errors on a 200 such
+ *   as Slack's `ok: false`, success responses) passes through unchanged.
  */
 export function normalizeProviderResponse(response: ConnectorResponse): ConnectorResponse {
   if (!response.error || response.code) return response
-  const match = PROVIDER_STATUS_IN_MESSAGE.exec(response.error)
-  if (!match) return response
-  const status = Number.parseInt(match[1], 10)
+  let status: number | null = null
+  if (typeof response.status === 'number' && Number.isSafeInteger(response.status)) {
+    status = response.status
+  } else {
+    const match = PROVIDER_STATUS_IN_MESSAGE.exec(response.error)
+    if (match) status = Number.parseInt(match[1], 10)
+  }
+  if (status === null || status < 400) return response
   const classification = classifyProviderStatus(status)
   if (!classification) return response
   return {

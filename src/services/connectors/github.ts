@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -57,7 +58,7 @@ const githubConnector: ConnectorDefinition = {
           if (!response.ok) {
             const errorBody = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
             const msg = typeof errorBody.message === 'string' ? errorBody.message : ''
-            return { data: raw, error: msg || `GitHub API error ${response.status}` }
+            return { data: raw, error: msg || `GitHub API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const data = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
           return { data: { issueNumber: data.number, url: data.html_url, state: data.state } }
@@ -96,7 +97,7 @@ const githubConnector: ConnectorDefinition = {
           })
           const data = await readBoundedJson(response)
           if (!response.ok) {
-            return { data, error: `GitHub API error ${response.status}` }
+            return { data, error: `GitHub API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           if (!Array.isArray(data)) return { data, error: 'GitHub API returned an invalid pull request payload' }
           const pullRequests = data.map((item: unknown) => {
@@ -148,7 +149,7 @@ const githubConnector: ConnectorDefinition = {
           const data = await readBoundedJson(response)
           if (!response.ok) {
             const msg = (data as Record<string, unknown>)?.message as string
-            return { data, error: msg || `GitHub API error ${response.status}` }
+            return { data, error: msg || `GitHub API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { webhookId: data.id, url: data.html_url } }
         } catch (err) {
@@ -177,7 +178,7 @@ const githubConnector: ConnectorDefinition = {
             const data = await readBoundedJson<unknown>(response)
             if (!response.ok) {
               const body = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : {}
-              return { data: null, error: typeof body.message === 'string' && body.message ? `GitHub: ${body.message}` : `GitHub API error ${response.status}` }
+              return { data: null, error: typeof body.message === 'string' && body.message ? `GitHub: ${body.message}` : `GitHub API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
             }
             if (!Array.isArray(data)) return { data: null, error: 'GitHub API returned an invalid file list' }
             for (let i = 0; i < data.length; i++) {
@@ -223,7 +224,7 @@ const githubConnector: ConnectorDefinition = {
           })
           const raw = await readBoundedJson<unknown>(response)
           const data = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
-          if (!response.ok) return { data: null, error: typeof data.message === 'string' && data.message ? `GitHub: ${data.message}` : `GitHub API error ${response.status}` }
+          if (!response.ok) return { data: null, error: typeof data.message === 'string' && data.message ? `GitHub: ${data.message}` : `GitHub API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           return { data: { commentId: data.id, url: data.html_url } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'GitHub request failed' }
@@ -256,7 +257,7 @@ const githubConnector: ConnectorDefinition = {
           )
           const data = await readBoundedJson(response)
           if (!response.ok) {
-            return { data, error: `GitHub API error ${response.status}` }
+            return { data, error: `GitHub API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           let content: string | null = null
           if (data.encoding === 'base64' && data.content) {
