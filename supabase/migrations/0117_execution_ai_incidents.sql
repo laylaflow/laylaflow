@@ -133,14 +133,15 @@ begin
   if jsonb_array_length(coalesce(p_proposal_diff,'[]'::jsonb)) > 5 then return jsonb_build_object('error','too_many_proposed_changes'); end if;
 
   for change in select value from jsonb_array_elements(coalesce(p_proposal_diff,'[]'::jsonb)) as items(value) loop
-    if jsonb_typeof(change) <> 'object'
-      or jsonb_typeof(change->'nodeId') <> 'string'
-      or length(change->>'nodeId') not between 1 and 200
-      or change->>'path' <> 'data.maxRetries'
-      or jsonb_typeof(change->'after') <> 'number'
+    if jsonb_typeof(change) is distinct from 'object'
+      or jsonb_typeof(change->'nodeId') is distinct from 'string'
+      or coalesce(length(change->>'nodeId'),0) not between 1 and 200
+      or change->>'path' is distinct from 'data.maxRetries'
+      or jsonb_typeof(change->'after') is distinct from 'number'
+      or jsonb_typeof(change->'before') is null
       or jsonb_typeof(change->'before') not in ('number','string')
-      or jsonb_typeof(change->'rationale') <> 'string'
-      or length(change->>'rationale') not between 1 and 800 then
+      or jsonb_typeof(change->'rationale') is distinct from 'string'
+      or coalesce(length(change->>'rationale'),0) not between 1 and 800 then
       return jsonb_build_object('error','invalid_proposal_change');
     end if;
     if (change->>'nodeId') = any(seen_nodes) then return jsonb_build_object('error','duplicate_proposal_node'); end if;
@@ -217,7 +218,8 @@ begin
       values (p_org_id,incident_row.id,p_reviewer_id,'expired');
     return jsonb_build_object('error','incident_expired');
   end if;
-  if incident_row.proposal_sha256 is null or incident_row.proposal_sha256 is distinct from p_expected_proposal_sha256 then
+  if incident_row.proposal_sha256 is null or incident_row.proposal_sha256 is distinct from p_expected_proposal_sha256
+    or encode(extensions.digest(convert_to(incident_row.proposal_diff::text,'UTF8'),'sha256'),'hex') is distinct from incident_row.proposal_sha256 then
     return jsonb_build_object('error','proposal_hash_mismatch');
   end if;
   if p_status='approved' and incident_row.requested_by=p_reviewer_id then
@@ -283,9 +285,10 @@ begin
   end if;
   next_definition := workflow_row.definition;
   for change in select value from jsonb_array_elements(incident_row.proposal_diff) as items(value) loop
-    if jsonb_typeof(change) <> 'object' or change->>'path' <> 'data.maxRetries'
-      or jsonb_typeof(change->'nodeId') <> 'string'
-      or jsonb_typeof(change->'after') <> 'number'
+    if jsonb_typeof(change) is distinct from 'object' or change->>'path' is distinct from 'data.maxRetries'
+      or jsonb_typeof(change->'nodeId') is distinct from 'string'
+      or jsonb_typeof(change->'after') is distinct from 'number'
+      or jsonb_typeof(change->'before') is null
       or jsonb_typeof(change->'before') not in ('number','string') then
       return jsonb_build_object('error','invalid_proposal_change');
     end if;
