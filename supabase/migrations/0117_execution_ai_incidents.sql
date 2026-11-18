@@ -1,5 +1,5 @@
 -- 0117 — durable AI execution incidents and guarded workflow repair proposals.
--- All proposal data is immutable; review and application are separate, atomic transitions.
+-- The persisted proposal is a bounded diff, never a duplicate full workflow (which may contain secrets).
 create table if not exists public.execution_ai_incidents (
   id uuid primary key default gen_random_uuid(),
   org_id text not null references public.organizations(id) on delete cascade,
@@ -11,7 +11,6 @@ create table if not exists public.execution_ai_incidents (
   evidence_sha256 text not null check (evidence_sha256 ~ '^[a-f0-9]{64}$'),
   diagnosis jsonb not null,
   proposal_diff jsonb not null default '[]'::jsonb,
-  proposed_definition jsonb,
   proposal_sha256 text check (proposal_sha256 is null or proposal_sha256 ~ '^[a-f0-9]{64}$'),
   base_workflow_version integer not null check (base_workflow_version >= 1),
   base_workflow_sha256 text not null check (base_workflow_sha256 ~ '^[a-f0-9]{64}$'),
@@ -31,18 +30,16 @@ create table if not exists public.execution_ai_incidents (
   check (jsonb_typeof(diagnosis) = 'object'),
   check (pg_column_size(diagnosis) <= 131072),
   check (pg_column_size(proposal_diff) <= 65536),
-  check (proposed_definition is null or pg_column_size(proposed_definition) <= 2097152),
   check (case when jsonb_typeof(proposal_diff) = 'array' then
-      ((proposed_definition is null and proposal_sha256 is null and jsonb_array_length(proposal_diff) = 0)
-        or (proposed_definition is not null and jsonb_typeof(proposed_definition) = 'object'
-          and proposal_sha256 is not null and jsonb_array_length(proposal_diff) between 1 and 5))
+    ((jsonb_array_length(proposal_diff) = 0 and proposal_sha256 is null)
+      or (jsonb_array_length(proposal_diff) between 1 and 5 and proposal_sha256 is not null))
     else false end),
   check (
-    (status = 'diagnosed' and proposed_definition is null and reviewed_at is null and applied_at is null)
-    or (status = 'pending_review' and proposed_definition is not null and reviewed_at is null and applied_at is null)
-    or (status = 'expired' and proposed_definition is not null and applied_at is null)
-    or (status in ('approved','rejected','stale') and proposed_definition is not null and reviewed_at is not null and applied_at is null)
-    or (status = 'applied' and proposed_definition is not null and reviewed_at is not null
+    (status = 'diagnosed' and jsonb_array_length(proposal_diff) = 0 and reviewed_at is null and applied_at is null)
+    or (status = 'pending_review' and jsonb_array_length(proposal_diff) between 1 and 5 and reviewed_at is null and applied_at is null)
+    or (status = 'expired' and jsonb_array_length(proposal_diff) between 1 and 5 and applied_at is null)
+    or (status in ('approved','rejected','stale') and jsonb_array_length(proposal_diff) between 1 and 5 and reviewed_at is not null and applied_at is null)
+    or (status = 'applied' and jsonb_array_length(proposal_diff) between 1 and 5 and reviewed_at is not null
       and applied_by is not null and applied_version is not null and applied_at is not null)
   )
 );
@@ -72,7 +69,7 @@ revoke all on public.execution_ai_incidents, public.execution_ai_incident_events
 grant all on public.execution_ai_incidents, public.execution_ai_incident_events to service_role;
 
 create or replace function public.prevent_execution_ai_incident_evidence_mutation()
-returns trigger language plpgsql set search_path = public as $$
+returns trigger language plpgsql set search_path = public as $fn$
 begin
   if new.org_id is distinct from old.org_id
     or new.project_id is distinct from old.project_id
@@ -82,7 +79,6 @@ begin
     or new.evidence_sha256 is distinct from old.evidence_sha256
     or new.diagnosis is distinct from old.diagnosis
     or new.proposal_diff is distinct from old.proposal_diff
-    or new.proposed_definition is distinct from old.proposed_definition
     or new.proposal_sha256 is distinct from old.proposal_sha256
     or new.base_workflow_version is distinct from old.base_workflow_version
     or new.base_workflow_sha256 is distinct from old.base_workflow_sha256
@@ -90,7 +86,7 @@ begin
     raise exception 'execution AI incident evidence and proposal are immutable';
   end if;
   return new;
-end; $$;
+end; $fn$;
 drop trigger if exists execution_ai_incidents_immutable_evidence on public.execution_ai_incidents;
 create trigger execution_ai_incidents_immutable_evidence
   before update on public.execution_ai_incidents
@@ -98,10 +94,10 @@ create trigger execution_ai_incidents_immutable_evidence
 revoke all on function public.prevent_execution_ai_incident_evidence_mutation() from public, anon, authenticated;
 
 create or replace function public.prevent_execution_ai_incident_event_mutation()
-returns trigger language plpgsql set search_path = public as $
+returns trigger language plpgsql set search_path = public as $fn$
 begin
   raise exception 'execution AI incident events are append-only';
-end; $;
+end; $fn$;
 drop trigger if exists execution_ai_incident_events_append_only on public.execution_ai_incident_events;
 create trigger execution_ai_incident_events_append_only
   before update or delete on public.execution_ai_incident_events
@@ -111,8 +107,8 @@ revoke all on function public.prevent_execution_ai_incident_event_mutation() fro
 create or replace function public.create_execution_ai_incident(
   p_org_id text, p_project_id text, p_workflow_id text, p_execution_id text,
   p_actor_id uuid, p_evidence_sha256 text, p_diagnosis jsonb,
-  p_proposed_definition jsonb, p_proposal_diff jsonb, p_base_workflow_version integer
-) returns jsonb language plpgsql security definer set search_path = public as $$
+  p_proposal_diff jsonb, p_base_workflow_version integer
+) returns jsonb language plpgsql security definer set search_path = public as $fn$
 declare
   project_org text;
   workflow_row public.workflows%rowtype;
@@ -120,13 +116,47 @@ declare
   incident_row public.execution_ai_incidents%rowtype;
   base_hash text;
   proposal_hash text;
+  change jsonb;
+  seen_nodes text[] := array[]::text[];
+  before_retries numeric;
+  after_retries numeric;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
   if p_evidence_sha256 is null or p_evidence_sha256 !~ '^[a-f0-9]{64}$' then return jsonb_build_object('error','invalid_evidence_hash'); end if;
   if p_diagnosis is null or jsonb_typeof(p_diagnosis) <> 'object' or pg_column_size(p_diagnosis) > 131072 then return jsonb_build_object('error','diagnosis_too_large'); end if;
   if jsonb_typeof(coalesce(p_diagnosis->'findings','[]'::jsonb)) <> 'array' then return jsonb_build_object('error','invalid_diagnosis'); end if;
-  if coalesce(pg_column_size(p_proposal_diff),0) > 65536 then return jsonb_build_object('error','proposal_too_large'); end if;
-  if p_proposed_definition is not null and pg_column_size(p_proposed_definition) > 2097152 then return jsonb_build_object('error','definition_too_large'); end if;
+  if jsonb_typeof(coalesce(p_proposal_diff,'[]'::jsonb)) is distinct from 'array'
+    or pg_column_size(coalesce(p_proposal_diff,'[]'::jsonb)) > 65536 then
+    return jsonb_build_object('error','invalid_proposal_diff');
+  end if;
+  if jsonb_array_length(coalesce(p_proposal_diff,'[]'::jsonb)) > 5 then return jsonb_build_object('error','too_many_proposed_changes'); end if;
+
+  for change in select value from jsonb_array_elements(coalesce(p_proposal_diff,'[]'::jsonb)) as items(value) loop
+    if jsonb_typeof(change) <> 'object'
+      or jsonb_typeof(change->'nodeId') <> 'string'
+      or length(change->>'nodeId') not between 1 and 200
+      or change->>'path' <> 'data.maxRetries'
+      or jsonb_typeof(change->'after') <> 'number'
+      or jsonb_typeof(change->'before') not in ('number','string')
+      or jsonb_typeof(change->'rationale') <> 'string'
+      or length(change->>'rationale') not between 1 and 800 then
+      return jsonb_build_object('error','invalid_proposal_change');
+    end if;
+    if (change->>'nodeId') = any(seen_nodes) then return jsonb_build_object('error','duplicate_proposal_node'); end if;
+    seen_nodes := array_append(seen_nodes, change->>'nodeId');
+    begin
+      before_retries := (change->>'before')::numeric;
+      after_retries := (change->>'after')::numeric;
+    exception when others then
+      return jsonb_build_object('error','invalid_retry_value');
+    end;
+    if before_retries < 0 or before_retries > 3 or before_retries <> trunc(before_retries)
+      or after_retries < 0 or after_retries > 3 or after_retries <> trunc(after_retries)
+      or after_retries >= before_retries then
+      return jsonb_build_object('error','unsafe_retry_change');
+    end if;
+  end loop;
+
   select org_id into project_org from public.projects where id=p_project_id;
   if project_org is distinct from p_org_id then return jsonb_build_object('error','project_scope_mismatch'); end if;
   select * into workflow_row from public.workflows where id=p_workflow_id and project_id=p_project_id;
@@ -137,29 +167,17 @@ begin
   if not exists (select 1 from public.organization_members where org_id=p_org_id and user_id=p_actor_id and status='active') then
     return jsonb_build_object('error','actor_not_member');
   end if;
+
   base_hash := encode(extensions.digest(convert_to(workflow_row.definition::text,'UTF8'),'sha256'),'hex');
-  if jsonb_typeof(coalesce(p_proposal_diff,'[]'::jsonb)) is distinct from 'array' then
-    return jsonb_build_object('error','invalid_proposal_diff');
-  end if;
-  if p_proposed_definition is not null then
-    if jsonb_typeof(p_proposed_definition) <> 'object' then
-      return jsonb_build_object('error','invalid_proposal_diff');
-    end if;
-    if jsonb_array_length(p_proposal_diff) not between 1 and 5 then
-      return jsonb_build_object('error','invalid_proposal_diff');
-    end if;
-    proposal_hash := encode(extensions.digest(convert_to(p_proposed_definition::text,'UTF8'),'sha256'),'hex');
-  else
-    if coalesce(jsonb_array_length(p_proposal_diff),0) <> 0 then return jsonb_build_object('error','invalid_proposal_diff'); end if;
-    proposal_hash := null;
-  end if;
+  proposal_hash := case when jsonb_array_length(coalesce(p_proposal_diff,'[]'::jsonb)) = 0 then null
+    else encode(extensions.digest(convert_to(p_proposal_diff::text,'UTF8'),'sha256'),'hex') end;
   insert into public.execution_ai_incidents(
     org_id,project_id,workflow_id,execution_id,requested_by,evidence_sha256,diagnosis,
-    proposal_diff,proposed_definition,proposal_sha256,base_workflow_version,base_workflow_sha256,status
+    proposal_diff,proposal_sha256,base_workflow_version,base_workflow_sha256,status
   ) values (
     p_org_id,p_project_id,p_workflow_id,p_execution_id,p_actor_id,p_evidence_sha256,p_diagnosis,
-    coalesce(p_proposal_diff,'[]'::jsonb),p_proposed_definition,proposal_hash,p_base_workflow_version,base_hash,
-    case when p_proposed_definition is null then 'diagnosed' else 'pending_review' end
+    coalesce(p_proposal_diff,'[]'::jsonb),proposal_hash,p_base_workflow_version,base_hash,
+    case when proposal_hash is null then 'diagnosed' else 'pending_review' end
   ) on conflict (org_id,execution_id,evidence_sha256) do nothing returning * into incident_row;
   if incident_row.id is null then
     select * into incident_row from public.execution_ai_incidents
@@ -169,15 +187,15 @@ begin
   end if;
   insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type,metadata)
     values (p_org_id,incident_row.id,p_actor_id,'diagnosed',
-      jsonb_build_object('has_repair_proposal',p_proposed_definition is not null,'finding_count',jsonb_array_length(coalesce(p_diagnosis->'findings','[]'::jsonb))));
+      jsonb_build_object('has_repair_proposal',proposal_hash is not null,'finding_count',jsonb_array_length(coalesce(p_diagnosis->'findings','[]'::jsonb))));
   return jsonb_build_object('id',incident_row.id,'status',incident_row.status,
     'proposal_sha256',incident_row.proposal_sha256,'created_at',incident_row.created_at,'deduplicated',false);
-end; $$;
+end; $fn$;
 
 create or replace function public.resolve_execution_ai_incident(
   p_incident_id uuid, p_org_id text, p_reviewer_id uuid,
   p_status text, p_expected_proposal_sha256 text, p_review_note text default null
-) returns jsonb language plpgsql security definer set search_path = public as $$
+) returns jsonb language plpgsql security definer set search_path = public as $fn$
 declare
   incident_row public.execution_ai_incidents%rowtype;
   reviewer_role text;
@@ -214,17 +232,23 @@ begin
     values (p_org_id,incident_row.id,p_reviewer_id,p_status,jsonb_build_object('self_approved',incident_row.self_approved));
   return jsonb_build_object('id',incident_row.id,'status',incident_row.status,
     'proposal_sha256',incident_row.proposal_sha256,'reviewed_at',incident_row.reviewed_at);
-end; $$;
+end; $fn$;
 
 create or replace function public.apply_execution_ai_incident_repair(
   p_incident_id uuid, p_org_id text, p_actor_id uuid,
   p_expected_proposal_sha256 text, p_validation_errors jsonb
-) returns jsonb language plpgsql security definer set search_path = public as $$
+) returns jsonb language plpgsql security definer set search_path = public as $fn$
 declare
   incident_row public.execution_ai_incidents%rowtype;
   workflow_row public.workflows%rowtype;
   actor_role text;
   next_version integer;
+  next_definition jsonb;
+  change jsonb;
+  node_position bigint;
+  current_value jsonb;
+  current_retries numeric;
+  after_retries numeric;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
   select role into actor_role from public.organization_members
@@ -256,15 +280,52 @@ begin
       values (p_org_id,incident_row.id,p_actor_id,'stale',jsonb_build_object('current_workflow_version',workflow_row.version));
     return jsonb_build_object('error','workflow_changed');
   end if;
-  if jsonb_typeof(incident_row.proposed_definition) <> 'object'
-    or jsonb_typeof(coalesce(p_validation_errors,'[]'::jsonb)) is distinct from 'array'
+  if jsonb_typeof(coalesce(p_validation_errors,'[]'::jsonb)) is distinct from 'array'
     or jsonb_array_length(coalesce(p_validation_errors,'[]'::jsonb)) > 0 then
     return jsonb_build_object('error','proposed_workflow_invalid');
   end if;
+
+  next_definition := workflow_row.definition;
+  for change in select value from jsonb_array_elements(incident_row.proposal_diff) as items(value) loop
+    if jsonb_typeof(change) <> 'object' or change->>'path' <> 'data.maxRetries'
+      or jsonb_typeof(change->'nodeId') <> 'string'
+      or jsonb_typeof(change->'after') <> 'number'
+      or jsonb_typeof(change->'before') not in ('number','string') then
+      return jsonb_build_object('error','invalid_proposal_change');
+    end if;
+    select item.ordinality into node_position
+      from jsonb_array_elements(next_definition->'nodes') with ordinality as item(value, ordinality)
+      where item.value->>'id' = change->>'nodeId';
+    if node_position is null then return jsonb_build_object('error','repair_node_missing'); end if;
+    current_value := coalesce(
+      next_definition #> array['nodes',(node_position-1)::text,'data','maxRetries'],
+      next_definition #> array['nodes',(node_position-1)::text,'data','max_retries'],
+      '3'::jsonb
+    );
+    if current_value is distinct from change->'before' then return jsonb_build_object('error','repair_diff_mismatch'); end if;
+    begin
+      current_retries := (current_value #>> '{}')::numeric;
+      after_retries := (change->>'after')::numeric;
+    exception when others then
+      return jsonb_build_object('error','invalid_retry_value');
+    end;
+    if current_retries < 0 or current_retries > 3 or current_retries <> trunc(current_retries)
+      or after_retries < 0 or after_retries > 3 or after_retries <> trunc(after_retries)
+      or after_retries >= current_retries then
+      return jsonb_build_object('error','unsafe_retry_change');
+    end if;
+    next_definition := jsonb_set(
+      next_definition,
+      array['nodes',(node_position-1)::text,'data','maxRetries'],
+      change->'after',
+      true
+    );
+  end loop;
+
   next_version := workflow_row.version + 1;
   insert into public.workflow_versions(workflow_id,version,definition,created_by)
-    values (workflow_row.id,next_version,incident_row.proposed_definition,p_actor_id);
-  update public.workflows set definition=incident_row.proposed_definition,version=next_version,
+    values (workflow_row.id,next_version,next_definition,p_actor_id);
+  update public.workflows set definition=next_definition,version=next_version,
     is_valid=true,validation_errors='[]'::jsonb,updated_at=now()
     where id=workflow_row.id;
   update public.execution_ai_incidents set status='applied',applied_by=p_actor_id,
@@ -273,14 +334,7 @@ begin
   insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type,metadata)
     values (p_org_id,incident_row.id,p_actor_id,'applied',jsonb_build_object('workflow_version',next_version));
   return jsonb_build_object('id',incident_row.id,'status','applied','version',next_version,'already_applied',false);
-end; $$;
-
-revoke all on function public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,jsonb,integer) from public,anon,authenticated;
-grant execute on function public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,jsonb,integer) to service_role;
-revoke all on function public.resolve_execution_ai_incident(uuid,text,uuid,text,text,text) from public,anon,authenticated;
-grant execute on function public.resolve_execution_ai_incident(uuid,text,uuid,text,text,text) to service_role;
-revoke all on function public.apply_execution_ai_incident_repair(uuid,text,uuid,text,jsonb) from public,anon,authenticated;
-grant execute on function public.apply_execution_ai_incident_repair(uuid,text,uuid,text,jsonb) to service_role;
+end; $fn$;
 
 create or replace function public.expire_execution_ai_incidents(p_org_id text)
 returns integer language plpgsql security definer set search_path = public as $expire$
@@ -299,5 +353,12 @@ begin
   get diagnostics affected = row_count;
   return affected;
 end; $expire$;
+
+revoke all on function public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,integer) from public,anon,authenticated;
+grant execute on function public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,integer) to service_role;
+revoke all on function public.resolve_execution_ai_incident(uuid,text,uuid,text,text,text) from public,anon,authenticated;
+grant execute on function public.resolve_execution_ai_incident(uuid,text,uuid,text,text,text) to service_role;
+revoke all on function public.apply_execution_ai_incident_repair(uuid,text,uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.apply_execution_ai_incident_repair(uuid,text,uuid,text,jsonb) to service_role;
 revoke all on function public.expire_execution_ai_incidents(text) from public,anon,authenticated;
 grant execute on function public.expire_execution_ai_incidents(text) to service_role;
