@@ -59,7 +59,6 @@ begin
   created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,execution_id,owner_id,repeat('a',64),
     '{"summary":"HTTP node repeatedly failed","findings":[]}'::jsonb,
-    jsonb_set(definition,'{nodes,0,data,maxRetries}','1'::jsonb),
     diff,1
   );
   v_incident_id := (created->>'id')::uuid;
@@ -82,7 +81,7 @@ begin
     raise exception 'FAIL: applied workflow definition does not contain the reviewed retry reduction';
   end if;
 
-  applied := public.apply_execution_ai_incident_repair(incident_id,test_org,owner_id,proposal_hash,'[]'::jsonb);
+  applied := public.apply_execution_ai_incident_repair(v_incident_id,test_org,owner_id,proposal_hash,'[]'::jsonb);
   if applied->>'already_applied' <> 'true' then raise exception 'FAIL: repeated apply was not idempotent: %',applied; end if;
   select version into current_version from public.workflows where id=workflow_id;
   if current_version <> 2 then raise exception 'FAIL: idempotent apply created another workflow version'; end if;
@@ -93,7 +92,6 @@ begin
   stale_created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,stale_execution_id,owner_id,repeat('b',64),
     '{"summary":"Second diagnosis","findings":[]}'::jsonb,
-    jsonb_set((select definition from public.workflows where id=workflow_id),'{nodes,0,data,maxRetries}','0'::jsonb),
     stale_diff,2
   );
   stale_incident_id := (stale_created->>'id')::uuid;
@@ -116,7 +114,6 @@ begin
   expiring_created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,expiring_execution_id,owner_id,repeat('c',64),
     '{"summary":"Expiry lifecycle test","findings":[]}'::jsonb,
-    jsonb_set((select definition from public.workflows where id=workflow_id),'{nodes,0,data,maxRetries}','1'::jsonb),
     '[{"nodeId":"http-1","path":"data.maxRetries","before":2,"after":1,"rationale":"Bound retries"}]'::jsonb,3
   );
   expiring_incident_id := (expiring_created->>'id')::uuid;
@@ -137,7 +134,7 @@ begin
   -- Evidence and append-only audit events cannot be rewritten after creation.
   begin
     update public.execution_ai_incidents
-      set proposed_definition=jsonb_set(proposed_definition,'{nodes,0,data,maxRetries}','2'::jsonb)
+      set proposal_diff='[]'::jsonb
       where id=v_incident_id;
     raise exception 'FAIL: immutable repair proposal was mutable';
   exception when others then
@@ -151,7 +148,7 @@ begin
     if sqlerrm not like '%execution AI incident events are append-only%' then raise; end if;
   end;
 
-  if has_function_privilege('anon','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,jsonb,integer)','execute')
+  if has_function_privilege('anon','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,integer)','execute')
     or has_function_privilege('authenticated','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,jsonb,integer)','execute')
     or has_function_privilege('anon','public.resolve_execution_ai_incident(uuid,text,uuid,text,text,text)','execute')
     or has_function_privilege('authenticated','public.apply_execution_ai_incident_repair(uuid,text,uuid,text,jsonb)','execute')
