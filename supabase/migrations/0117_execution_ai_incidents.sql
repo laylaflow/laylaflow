@@ -59,7 +59,7 @@ create table if not exists public.execution_ai_incident_events (
   org_id text not null references public.organizations(id) on delete cascade,
   incident_id uuid not null references public.execution_ai_incidents(id) on delete cascade,
   actor_id uuid,
-  event_type text not null check (event_type in ('diagnosed','approved','rejected','applied','stale','expired')),
+  event_type text not null check (event_type in ('diagnosed','approved','rejected','applied','apply_failed','stale','expired')),
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   check (pg_column_size(metadata) <= 8192)
@@ -358,6 +358,8 @@ begin
   end if;
   if incident_row.proposal_sha256 is null or incident_row.proposal_sha256 is distinct from p_expected_proposal_sha256
     or encode(extensions.digest(convert_to(incident_row.proposal_diff::text,'UTF8'),'sha256'),'hex') is distinct from incident_row.proposal_sha256 then
+    insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type,metadata)
+      values (p_org_id,incident_row.id,p_actor_id,'apply_failed',jsonb_build_object('reason','proposal_hash_mismatch'));
     return jsonb_build_object('error','proposal_hash_mismatch');
   end if;
   select * into workflow_row from public.workflows
@@ -468,10 +470,15 @@ begin
     end if;
   end loop;
 
-  if jsonb_typeof(coalesce(p_validation_errors,'[]'::jsonb)) is distinct from 'array' then
+  if jsonb_typeof(coalesce(p_validation_errors,'[]'::jsonb)) is distinct from 'array'
+    or pg_column_size(coalesce(p_validation_errors,'[]'::jsonb)) > 16384 then
+    insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type,metadata)
+      values (p_org_id,incident_row.id,p_actor_id,'apply_failed',jsonb_build_object('reason','invalid_validation_payload'));
     return jsonb_build_object('error','proposed_workflow_invalid');
   end if;
   if jsonb_array_length(coalesce(p_validation_errors,'[]'::jsonb)) > 0 then
+    insert into public.execution_ai_incident_events(org_id,incident_id,actor_id,event_type,metadata)
+      values (p_org_id,incident_row.id,p_actor_id,'apply_failed',jsonb_build_object('reason','workflow_validation_failed'));
     return jsonb_build_object('error','proposed_workflow_invalid');
   end if;
 
