@@ -100,7 +100,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Pinned deliberately: the v3.x line changed local GoTrue's JWKS
+          # behavior — with v3.2.0 the app's createRemoteJWKSet got a non-200
+          # from /auth/v1/jwks.json and every authenticated request 401'd
+          # ("Expected 200 OK from the JSON Web Key Set HTTP response").
+          # v2.122.1 is the version CI last verified green (2026-11-05).
+          # Bump only after verifying the new line serves the JWKS endpoint.
+          version: v2.122.1
       - name: Start disposable local Supabase
         run: supabase start
       - name: Apply all migrations and run Phase 1 accounting, recovery, and concurrency SQL tests
@@ -171,7 +177,8 @@ jobs:
             bun-${{ runner.os }}-
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Same pin as database-integration: see the comment there.
+          version: v2.122.1
       - name: Start disposable Supabase and reset all migrations
         run: |
           supabase start
