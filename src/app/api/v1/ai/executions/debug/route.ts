@@ -245,7 +245,7 @@ export const { POST } = createHandlers({
           const requestedTimeout = Number(node.data.timeout)
           const currentTimeout = Number.isFinite(requestedTimeout) && requestedTimeout > 0 ? Math.min(requestedTimeout, 300000) : 300000
           const nextTimeout = Number(change.timeoutMs)
-          if (!Number.isInteger(nextTimeout) || nextTimeout < 1000 || nextTimeout > 300000 || nextTimeout <= currentTimeout) continue
+          if (!Number.isInteger(currentTimeout) || !Number.isInteger(nextTimeout) || nextTimeout < 1000 || nextTimeout > 300000 || nextTimeout <= currentTimeout) continue
           node.data.timeout = nextTimeout
           proposalDiff.push({ nodeId, path: 'data.timeout', before: currentTimeout, after: nextTimeout, rationale })
         }
