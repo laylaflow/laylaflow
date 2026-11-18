@@ -23,24 +23,58 @@ export const { POST } = createHandlers({
     }
 
     const { data: incident, error: incidentError } = await supabaseAdmin.from('execution_ai_incidents')
-      .select('id,org_id,project_id,workflow_id,status,proposal_sha256,proposed_definition')
+      .select('id,org_id,project_id,workflow_id,status,proposal_sha256,proposal_diff,base_workflow_version')
       .eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
     if (incidentError) return serverError('Could not load the approved repair proposal')
     if (!incident) return notFound('Execution incident not found')
     if (incident.status === 'applied') return ok({ incidentId: incident.id, status: 'applied', version: null, alreadyApplied: true })
     if (incident.status !== 'approved') return badRequest('The repair proposal must be approved before it can be applied')
     if (incident.proposal_sha256 !== body.proposalSha256) return badRequest('Proposal integrity check failed; refresh the incident')
-    if (!incident.proposed_definition || typeof incident.proposed_definition !== 'object') {
-      return badRequest('This incident has no executable repair proposal')
+    if (!Array.isArray(incident.proposal_diff) || incident.proposal_diff.length < 1 || incident.proposal_diff.length > 5) {
+      return badRequest('This incident has no valid executable repair proposal')
     }
 
     const workflow = await verifyOrgAccess(TABLES.workflows, String(incident.workflow_id), ctx.orgId)
     if (!workflow || String(workflow.project_id) !== String(incident.project_id)) return notFound('Workflow not found')
-    const parsed = WorkflowDefinitionSchema.safeParse(incident.proposed_definition)
-    if (!parsed.success) return NextResponse.json({ success: false, error: 'The proposed workflow definition is invalid', code: 'REPAIR_DEFINITION_INVALID' }, { status: 409 })
-    const validation = validateWorkflowDAG(parsed.data as import('@/lib/types').WorkflowDefinition)
-    if (!validation.isValid) {
-      return NextResponse.json({ success: false, error: 'The proposed workflow no longer passes DAG validation', code: 'REPAIR_DAG_INVALID' }, { status: 409 })
+
+    // Build a candidate only for validation. The database applies the immutable
+    // diff itself under a row lock; no full workflow copy is persisted in incident storage.
+    let validationErrors: Array<Record<string, unknown>> = []
+    if (Number(workflow.version) === Number(incident.base_workflow_version)) {
+      try {
+        const candidate = structuredClone(workflow.definition as import('@/lib/types').WorkflowDefinition)
+        let patchShapeValid = Array.isArray(candidate.nodes)
+        for (const rawChange of incident.proposal_diff) {
+          if (!rawChange || typeof rawChange !== 'object') { patchShapeValid = false; break }
+          const change = rawChange as Record<string, unknown>
+          if (typeof change.nodeId !== 'string' || change.path !== 'data.maxRetries'
+            || !Number.isInteger(change.after) || Number(change.after) < 0 || Number(change.after) > 3) {
+            patchShapeValid = false
+            break
+          }
+          const node = candidate.nodes.find(item => item.id === change.nodeId)
+          if (!node) { patchShapeValid = false; break }
+          const current = node.data.maxRetries ?? node.data.max_retries ?? 3
+          if (current !== change.before || !Number.isInteger(Number(current)) || Number(change.after) >= Number(current)) {
+            patchShapeValid = false
+            break
+          }
+          node.data.maxRetries = Number(change.after)
+        }
+        if (!patchShapeValid) {
+          validationErrors = [{ code: 'REPAIR_DIFF_MISMATCH' }]
+        } else {
+          const parsed = WorkflowDefinitionSchema.safeParse(candidate)
+          if (!parsed.success) {
+            validationErrors = parsed.error.issues.map(issue => ({ path: issue.path.join('.'), message: issue.message }))
+          } else {
+            const validation = validateWorkflowDAG(parsed.data as import('@/lib/types').WorkflowDefinition)
+            if (!validation.isValid) validationErrors = validation.errors
+          }
+        }
+      } catch {
+        validationErrors = [{ code: 'REPAIR_DEFINITION_INVALID' }]
+      }
     }
 
     const { data, error } = await supabaseAdmin.rpc('apply_execution_ai_incident_repair', {
@@ -48,7 +82,7 @@ export const { POST } = createHandlers({
       p_org_id: ctx.orgId,
       p_actor_id: ctx.userId,
       p_expected_proposal_sha256: body.proposalSha256,
-      p_validation_errors: validation.errors,
+      p_validation_errors: validationErrors,
     })
     if (error) {
       logger.error({ error, incidentId: params.id, workflowId: incident.workflow_id, orgId: ctx.orgId }, 'Could not apply execution repair proposal')
@@ -61,7 +95,8 @@ export const { POST } = createHandlers({
     if (result.error === 'incident_not_approved') return badRequest('The repair proposal is not approved')
     if (result.error === 'incident_expired') return badRequest('The approved repair proposal has expired')
     if (result.error === 'proposal_hash_mismatch') return badRequest('Proposal integrity check failed')
-    if (result.error === 'workflow_changed') return NextResponse.json({ success: false, error: 'The workflow changed after this proposal was created. Diagnose the latest execution and create a fresh proposal.', code: 'REPAIR_PROPOSAL_STALE' }, { status: 409 })
+    if (result.error === 'workflow_changed' || result.error === 'repair_node_missing') return NextResponse.json({ success: false, error: 'The workflow changed after this proposal was created. Diagnose the latest execution and create a fresh proposal.', code: 'REPAIR_PROPOSAL_STALE' }, { status: 409 })
+    if (result.error === 'invalid_proposal_change' || result.error === 'invalid_retry_value' || result.error === 'unsafe_retry_change') return NextResponse.json({ success: false, error: 'The stored repair diff failed its safety checks and was not applied.', code: 'REPAIR_DIFF_INVALID' }, { status: 409 })
     if (result.error === 'proposed_workflow_invalid') return NextResponse.json({ success: false, error: 'The proposed workflow failed validation and was not applied.', code: 'REPAIR_DEFINITION_INVALID' }, { status: 409 })
     if (result.error) return badRequest('The approved repair proposal could not be applied')
 
