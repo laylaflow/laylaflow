@@ -19,7 +19,7 @@ export const { GET } = createHandlers({
     if (expiryError) return serverError('Could not reconcile expired repair proposals')
 
     let query = supabaseAdmin.from('execution_ai_incidents')
-      .select('id,org_id,project_id,workflow_id,execution_id,requested_by,evidence_sha256,diagnosis,proposal_diff,proposal_sha256,base_workflow_version,status,reviewed_by,self_approved,review_note,reviewed_at,applied_by,applied_version,applied_at,expires_at,created_at,updated_at')
+      .select('id,project_id,workflow_id,execution_id,diagnosis,proposal_diff,proposal_sha256,base_workflow_version,status,reviewed_by,self_approved,review_note,reviewed_at,applied_by,applied_version,created_at')
       .eq('org_id', ctx.orgId).order('created_at', { ascending: false }).limit(executionId ? 20 : 100)
     if (executionId) query = query.eq('execution_id', executionId)
     else if (ctx.role !== 'owner' && ctx.role !== 'admin') query = query.eq('requested_by', ctx.userId)
