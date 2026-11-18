@@ -3,7 +3,21 @@
 begin;
 select set_config('request.jwt.claim.role', 'service_role', true);
 
-do $$
+do $
+begin
+  if not (select relrowsecurity from pg_class where oid='public.execution_ai_incidents'::regclass) then
+    raise exception 'FAIL: execution_ai_incidents must have RLS enabled';
+  end if;
+  if not (select relrowsecurity from pg_class where oid='public.execution_ai_incident_events'::regclass) then
+    raise exception 'FAIL: execution_ai_incident_events must have RLS enabled';
+  end if;
+  if has_table_privilege('anon','public.execution_ai_incidents','select')
+    or has_table_privilege('authenticated','public.execution_ai_incident_events','select') then
+    raise exception 'FAIL: browser roles must not read private incident tables';
+  end if;
+end $;
+
+do $
 declare
   owner_id uuid := '33333333-3333-3333-3333-333333333711';
   test_org text;
@@ -13,7 +27,6 @@ declare
   stale_execution_id text := 'aiops-stale-execution-' || replace(gen_random_uuid()::text,'-','');
   definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"POST","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
   proposal jsonb;
-  stale_proposal jsonb;
   diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":3,"after":1,"rationale":"Reduce duplicate side-effect risk"}]'::jsonb;
   stale_diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":1,"after":0,"rationale":"Disable automatic retry"}]'::jsonb;
   created jsonb;
@@ -72,7 +85,6 @@ begin
   -- A proposal cannot overwrite a workflow changed after its base version was captured.
   insert into public.executions(id,workflow_id,project_id,status,workflow_definition,created_by)
     values(stale_execution_id,workflow_id,project_id,'failed',jsonb_set(definition,'{nodes,0,data,maxRetries}','1'::jsonb),owner_id);
-  stale_proposal := jsonb_set(jsonb_set(definition,'{nodes,0,data,maxRetries}','1'::jsonb),'{nodes,0,data,maxRetries}','0'::jsonb);
   stale_created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,stale_execution_id,owner_id,repeat('b',64),
     '{"summary":"Second diagnosis","findings":[]}'::jsonb,
@@ -92,6 +104,23 @@ begin
   if (select status from public.execution_ai_incidents where id=stale_incident_id) <> 'stale' then
     raise exception 'FAIL: stale proposal state was not persisted';
   end if;
+
+  -- Evidence and append-only audit events cannot be rewritten after creation.
+  begin
+    update public.execution_ai_incidents
+      set proposed_definition=jsonb_set(proposed_definition,'{nodes,0,data,maxRetries}','2'::jsonb)
+      where id=incident_id;
+    raise exception 'FAIL: immutable repair proposal was mutable';
+  exception when others then
+    if sqlerrm not like '%execution AI incident evidence and proposal are immutable%' then raise; end if;
+  end;
+  begin
+    update public.execution_ai_incident_events set metadata='{"tampered":true}'::jsonb
+      where incident_id=incident_id limit 1;
+    raise exception 'FAIL: incident event ledger was mutable';
+  exception when others then
+    if sqlerrm not like '%execution AI incident events are append-only%' then raise; end if;
+  end;
 
   if has_function_privilege('anon','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,jsonb,integer)','execute')
     or has_function_privilege('authenticated','public.create_execution_ai_incident(text,text,text,text,uuid,text,jsonb,jsonb,jsonb,integer)','execute')
