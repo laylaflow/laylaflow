@@ -78,6 +78,8 @@ begin
 
   resolved := public.resolve_execution_ai_incident(v_incident_id,test_org,owner_id,'approved',proposal_hash,'Reviewed');
   if resolved->>'status' <> 'approved' then raise exception 'FAIL: sole owner could not approve: %',resolved; end if;
+  resolved := public.resolve_execution_ai_incident(v_incident_id,test_org,owner_id,'approved',proposal_hash,'Reviewed');
+  if resolved->>'already_resolved' <> 'true' then raise exception 'FAIL: repeated approval was not idempotent: %',resolved; end if;
   if not (select self_approved from public.execution_ai_incidents where id=v_incident_id) then
     raise exception 'FAIL: sole-reviewer self approval was not recorded';
   end if;
