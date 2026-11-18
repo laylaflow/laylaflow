@@ -61,8 +61,10 @@ export async function getOrgMembersPage(orgId: string, page: number, pageSize: n
   if (error) throw error
   type MemberRow = {
     id: string
+    user_id: string | null
     email: string | null
     role: string
+    status: string
     profiles: Array<{ email: string | null; display_name: string | null; avatar_url: string | null }> | { email: string | null; display_name: string | null; avatar_url: string | null } | null
   }
   const rows = (data || []) as unknown as MemberRow[]
@@ -71,10 +73,15 @@ export async function getOrgMembersPage(orgId: string, page: number, pageSize: n
     const email = profile?.email || member.email || ''
     return {
       id: member.id,
+      // The API's role-change and removal endpoints address members by the
+      // auth user's uuid; the membership row id is NOT that id. Pending
+      // invitations (status 'invited') have no user yet: userId is null.
+      userId: member.user_id,
       email,
       displayName: profile?.display_name || email.split('@')[0] || 'Team member',
       avatarUrl: profile?.avatar_url || '',
       role: member.role as OrgMember['role'],
+      status: (member.status as OrgMember['status']) || 'active',
       lastSeenAt: null,
     }
   })
@@ -88,7 +95,9 @@ export async function updateUserRole(orgId: string, actorUserId: string, userId:
     p_user_id: userId,
     p_role: role,
   })
-  if (error) throw error
+  // RPC failures arrive as plain PostgrestError objects; wrap them as real
+  // Errors so the route's membership-safe message mapping can see the message.
+  if (error) throw new Error(error.message)
   return data as OrgMember
 }
 
@@ -98,7 +107,7 @@ export async function removeMember(orgId: string, actorUserId: string, userId: s
     p_actor_user_id: actorUserId,
     p_user_id: userId,
   })
-  if (error) throw error
+  if (error) throw new Error(error.message)
 }
 
 export async function inviteMember(orgId: string, email: string, role: string, actorUserId: string) {
@@ -124,7 +133,7 @@ export async function inviteMember(orgId: string, email: string, role: string, a
       p_role: role,
       p_actor_user_id: actorUserId,
     })
-    if (error) throw error
+    if (error) throw new Error(error.message)
     return data as OrgMember
   }
 
@@ -136,7 +145,7 @@ export async function inviteMember(orgId: string, email: string, role: string, a
     p_email: normalizedEmail,
     p_role: role,
   })
-  if (error || !data) throw error || new Error('Failed to create organization invitation')
+  if (error || !data) throw error ? new Error(error.message) : new Error('Failed to create organization invitation')
 
   try {
     const { error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(normalizedEmail, {

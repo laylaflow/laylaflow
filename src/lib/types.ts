@@ -243,10 +243,13 @@ export interface Organization {
 
 export interface OrgMember {
   id: string
+  /** The auth user's uuid. Pending invitations have not been claimed yet: null. */
+  userId: string | null
   email: string
   displayName: string
   avatarUrl: string
   role: 'owner' | 'admin' | 'member'
+  status: 'active' | 'invited' | 'suspended'
   lastSeenAt: string | null
 }
 

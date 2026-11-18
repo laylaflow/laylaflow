@@ -275,7 +275,7 @@ export default function OrgSettingsPage() {
                             {relativeTime(member.lastSeenAt)}
                           </TableCell>
                           <TableCell>
-                            {member.role !== 'owner' && (
+                            {member.role !== 'owner' && member.status === 'active' && member.userId && (
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -286,7 +286,7 @@ export default function OrgSettingsPage() {
                                   <DropdownMenuItem
                                     onClick={async () => {
                                       try {
-                                        await api.patch('/api/v1/organizations/members', { userId: member.id, role: 'admin' })
+                                        await api.patch('/api/v1/organizations/members', { userId: member.userId, role: 'admin' })
                                         toast.success(`${member.displayName} is now an admin`)
                                         await useAppStore.getState().restoreSession()
                                       } catch (err) {
@@ -300,7 +300,7 @@ export default function OrgSettingsPage() {
                                   <DropdownMenuItem
                                     onClick={async () => {
                                       try {
-                                        await api.patch('/api/v1/organizations/members', { userId: member.id, role: 'member' })
+                                        await api.patch('/api/v1/organizations/members', { userId: member.userId, role: 'member' })
                                         toast.success(`${member.displayName} is now a member`)
                                         await useAppStore.getState().restoreSession()
                                       } catch (err) {
@@ -315,7 +315,7 @@ export default function OrgSettingsPage() {
                                     className="text-rose-600 focus:text-rose-600"
                                     onClick={async () => {
                                       try {
-                                        await api.delete(`/api/v1/organizations/members?userId=${member.id}`)
+                                        await api.delete(`/api/v1/organizations/members?userId=${member.userId}`)
                                         toast.success(`${member.displayName} has been removed`)
                                         await useAppStore.getState().restoreSession()
                                       } catch (err) {

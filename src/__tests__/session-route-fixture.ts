@@ -48,6 +48,7 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
     let op: 'select' | 'insert' | 'update' | 'upsert' | 'delete' = 'select'
     let payload: Row | Row[] | null = null
     let upsertKey: string | null = null
+    let countRequested = false
     const matches = () => (tables[table] || []).filter(row => filters.every(([field, value]) => getPath(row, field) === value))
     const run = (single: 'none' | 'maybe' | 'one') => {
       const failure = options.failure?.(table, op)
@@ -73,15 +74,16 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
       } else {
         result = matches()
       }
-      if (single === 'none') return Promise.resolve({ data: result, error: null })
+      if (single === 'none') return Promise.resolve({ data: result, error: null, ...(countRequested ? { count: result.length } : {}) })
       if (single === 'maybe') return Promise.resolve({ data: result[0] ?? null, error: null })
       return Promise.resolve(result.length ? { data: result[0], error: null } : { data: null, error: { code: 'PGRST116', message: 'no rows' } })
     }
     const builder: any = {
-      select() { return builder },
+      select(_fields?: unknown, options?: { count?: string }) { if (options?.count) countRequested = true; return builder },
       eq(field: string, value: unknown) { filters.push([field, value]); return builder },
       is(field: string, value: unknown) { filters.push([field, value]); return builder },
       in() { return builder }, order() { return builder }, limit() { return builder },
+      range() { return builder },
       insert(row: Row | Row[]) { op = 'insert'; payload = row; return builder },
       update(row: Row) { op = 'update'; payload = row; return builder },
       upsert(row: Row, opts?: { onConflict?: string }) { op = 'upsert'; payload = row; upsertKey = opts?.onConflict ?? null; return builder },
