@@ -44,23 +44,34 @@ describe('findUnknownSnippetNodeTypes', () => {
 })
 
 describe('component registry contract', () => {
-  // Work package 2.5 compatibility rule: every step type the snippet API
-  // accepts (WorkflowNodeSchema enum) must be a known component in the node
-  // registry — otherwise the API would store snippets that insert steps no
-  // canvas can render or run. The reverse direction is not required (a
-  // configured type may exist before it joins the workflow enum).
-  it('every WorkflowNodeSchema enum type has a node-config entry', () => {
+  // Work package 2.5 compatibility rule: the step types the snippet/workflow
+  // API accepts (WorkflowNodeSchema enum) and the components the node
+  // registry knows must match in BOTH directions — otherwise the API would
+  // accept a step no canvas can render (enum without config), or the palette
+  // would expose a step the API refuses to save (config without enum, the
+  // data_store bug: the step rendered and had a registered executor but
+  // every workflow save failed validation).
+  const enumTypes = () => {
     const validations = fs.readFileSync('src/lib/validations.ts', 'utf8')
     const schemaStart = validations.indexOf('export const WorkflowNodeSchema')
-    expect(schemaStart).toBeGreaterThan(-1)
     const enumStart = validations.indexOf('type: z.enum([', schemaStart)
     const enumEnd = validations.indexOf('])', enumStart)
-    expect(enumStart).toBeGreaterThan(schemaStart)
-    expect(enumEnd).toBeGreaterThan(enumStart)
-    const enumTypes = [...validations.slice(enumStart, enumEnd).matchAll(/'([^']+)'/g)].map(match => match[1])
-    expect(enumTypes.length).toBeGreaterThanOrEqual(30)
-    const unknown = enumTypes.filter(type => !getNodeTypeConfig(type))
-    expect(unknown).toEqual([])
+    return [...validations.slice(enumStart, enumEnd).matchAll(/'([^']+)'/g)].map(match => match[1])
+  }
+  const configuredTypes = () => {
+    const config = fs.readFileSync('src/lib/node-config.ts', 'utf8')
+    return [...config.matchAll(/\n\s+type: '([a-z_]+)',/g)].map(match => match[1])
+  }
+  it('every WorkflowNodeSchema enum type has a node-config entry', () => {
+    const types = enumTypes()
+    expect(types.length).toBeGreaterThanOrEqual(30)
+    expect(types.filter(type => !getNodeTypeConfig(type))).toEqual([])
+  })
+  it('every configured component type is accepted by the schema enum (data_store regression)', () => {
+    const inEnum = new Set(enumTypes())
+    const missing = configuredTypes().filter(type => !inEnum.has(type))
+    expect(missing).toEqual([])
+    expect(inEnum.has('data_store')).toBe(true)
   })
 })
 
