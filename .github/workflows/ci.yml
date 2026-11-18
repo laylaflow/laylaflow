@@ -206,6 +206,11 @@ jobs:
             echo "E2E_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "E2E_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
             echo "CREDENTIAL_ENCRYPTION_KEY=$(openssl rand -hex 32)"
+            # The E2E legitimately polls execution status far faster than a
+            # human would (the per-user limiter's 100/min default tripped a
+            # 429 mid-suite). Keep the limiter active but raise the ceiling
+            # for this suite only; production keeps the default.
+            echo "RATE_LIMIT_PER_MIN=100000"
             echo "REDIS_URL=redis://127.0.0.1:6379"
             echo "NEXT_PUBLIC_APP_URL=https://localhost"
             echo "LOCAL_LLM_BASE_URL=http://127.0.0.1:4010/v1"
