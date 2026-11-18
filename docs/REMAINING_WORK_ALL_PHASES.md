@@ -989,3 +989,12 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - **Verification:** changes committed to `main`; source read-back and test/verifier presence checks are pending. Bun tests and runtime HTTP fault-injection were not executable in this session. No hosted Supabase, remote migration, or deployment was used.
 
 - **Additional response-path hardening:** write redirects and responses whose bodies exceed the 2 MiB inspection limit are also recorded as `PROVIDER_OUTCOME_UNKNOWN`, because the executor cannot safely infer whether the external action was performed from an incomplete response. Regression and production-verifier guards cover both paths. Follow-up commits: `c541815eb0feac1b6704b39d0d4cddfca7ff176c` (executor), `e9497673e594b998afe516a4b93be112c321ce40` (test), `b3cbdcdeb4279fb183aa72c5737b8c3d32889830` (verifier).
+
+
+## Canvas design continuation — 2026-11-18
+
+- Implemented explicit True/False branch labels on the existing Flight Path edges. Labels remain visible when idle, use the established teal/rose branch palette, expose accessible names, and preserve any author-defined edge label alongside the branch identity.
+- Extended `162-canvas-flight-path-design.test.ts` with source-contract assertions for both branch captions, accessible labels, and branch-specific label styling.
+- Direct commits to `main`: `3a57649096d79d8cefc6d6b7575d646df7ee1f33` (branch-label UI) and `1b8a8bdb3d8999cb92bf636b87f38d0f2cc1bee1` (contract coverage).
+- Runtime test execution and browser verification remain pending; source changes are not represented as runtime-verified.
+- Remaining canvas design sequence: smart route/crossing behavior, richer execution-state treatment, keyboard/hover/selection polish, connection insertion affordances, connector inspection, and AI/tool/subflow attachment consistency. Keep saved workflow edge shape and execution semantics unchanged.
