@@ -1843,6 +1843,12 @@ try {
     return { ...leaf, observedDepths }
   }
   let concurrentLeavesObserved = false
+  // The observation window must cover three queue hops per tree (each with
+  // worker pickup + engine boot) BEFORE either leaf's 12-second in-process
+  // delay is even visible. A 12s window measured from the root start call
+  // usually closed before the leaves existed; 60s at 500ms cadence observes
+  // the same strict assertion — both leaves running at the same instant —
+  // across realistic hop latency.
   for (let attempt = 0; attempt < 120; attempt += 1) {
     const [firstLeaf, secondLeaf] = await Promise.all([
       resolveNestedLeaf(nestedExecutionId),
@@ -1852,7 +1858,7 @@ try {
       concurrentLeavesObserved = true
       break
     }
-    await new Promise(resolve => setTimeout(resolve, 100))
+    await new Promise(resolve => setTimeout(resolve, 500))
   }
   if (!concurrentLeavesObserved) {
     throw new Error('Independent depth-three workflow trees never had both persisted leaf executions running concurrently')
