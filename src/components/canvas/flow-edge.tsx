@@ -6,7 +6,7 @@ import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
-import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
+import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
 import { connectorLaneOffset } from './flow-geometry'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
