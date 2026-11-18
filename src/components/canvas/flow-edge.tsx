@@ -1,18 +1,19 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, useStore, type EdgeProps } from '@xyflow/react'
+import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useStore, type EdgeProps } from '@xyflow/react'
 import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { useAppStore } from '@/lib/store'
+import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
 export const INSERT_ON_EDGE_EVENT = 'flowpilot:insert-on-edge'
 export interface InsertOnEdgeDetail { edgeId: string }
 
-const FALLBACK_COLOR = '#64748b'
+const FALLBACK_COLOR = CONNECTOR_FROM
 
 /**
  * FlowPilot's connection line. A smooth curve that fades from the colour of the
@@ -20,7 +21,7 @@ const FALLBACK_COLOR = '#64748b'
  * chevron into the target port and, on hover or selection, flowing dots plus
  * "insert a step" and "remove" buttons at its midpoint.
  */
-export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected }: EdgeProps) {
+export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, sourceHandle }: EdgeProps) {
   const [hovered, setHovered] = useState(false)
   const [inspecting, setInspecting] = useState(false)
   const runState = useAppStore(state => {
@@ -45,7 +46,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.4 })
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
-  const lineStroke = failed ? '#e11d48' : `url(#${gradientId})`
+  const lineStroke = failed ? CONNECTOR_FAILED : branchColor || `url(#${gradientId})`
 
   return (
     <g onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} data-testid="flow-edge" data-edge-id={id}>
@@ -57,7 +58,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
       </defs>
       {(active || flowing) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : 5} strokeOpacity={flowing ? 0.22 : 0.14} strokeLinecap="round" />}
       <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : 1.5, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
-      <path d={`M ${targetX - 8} ${targetY - 3.5} L ${targetX - 2} ${targetY} L ${targetX - 8} ${targetY + 3.5}`} fill="none" stroke={to} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={PLANE_PATH} transform={`translate(${targetX - 9} ${targetY})`} fill={failed ? CONNECTOR_FAILED : to} data-testid="edge-plane" />
       {flowing && (
         <>
           <circle r={3} fill={to} data-testid="edge-flow-dot"><animateMotion dur="0.9s" repeatCount="indefinite" path={path} /></circle>
@@ -158,7 +159,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
  */
 export function AttachEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected }: EdgeProps) {
   const [path] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.3 })
-  return <BaseEdge id={id} path={path} interactionWidth={20} style={{ stroke: selected ? '#10b981' : '#a78bfa', strokeWidth: selected ? 2 : 1.5, strokeDasharray: '5 4', strokeLinecap: 'round' }} data-testid="attach-edge" />
+  return <BaseEdge id={id} path={path} interactionWidth={20} style={{ stroke: selected ? CONNECTOR_TO : '#8b5cf6', strokeWidth: selected ? 2 : 1.5, strokeDasharray: '5 4', strokeLinecap: 'round' }} data-testid="attach-edge" />
 }
 
 export const flowEdgeTypes = { flow: FlowEdge, attach: AttachEdge }
