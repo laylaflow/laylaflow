@@ -15,6 +15,9 @@ export const { GET } = createHandlers({
       if (!execution) return forbidden('Execution not found in your organization')
     }
 
+    const { error: expiryError } = await supabaseAdmin.rpc('expire_execution_ai_incidents', { p_org_id: ctx.orgId })
+    if (expiryError) return serverError('Could not reconcile expired repair proposals')
+
     let query = supabaseAdmin.from('execution_ai_incidents')
       .select('id,org_id,project_id,workflow_id,execution_id,requested_by,evidence_sha256,diagnosis,proposal_diff,proposal_sha256,base_workflow_version,status,reviewed_by,self_approved,review_note,reviewed_at,applied_by,applied_version,applied_at,expires_at,created_at,updated_at')
       .eq('org_id', ctx.orgId).order('created_at', { ascending: false }).limit(executionId ? 20 : 100)
