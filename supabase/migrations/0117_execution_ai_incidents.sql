@@ -121,6 +121,9 @@ declare
   seen_nodes text[] := array[]::text[];
   before_retries numeric;
   after_retries numeric;
+  node_value jsonb;
+  current_value jsonb;
+  node_position bigint;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
   if p_evidence_sha256 is null or p_evidence_sha256 !~ '^[a-f0-9]{64}$' then return jsonb_build_object('error','invalid_evidence_hash'); end if;
@@ -163,6 +166,19 @@ begin
   if project_org is distinct from p_org_id then return jsonb_build_object('error','project_scope_mismatch'); end if;
   select * into workflow_row from public.workflows where id=p_workflow_id and project_id=p_project_id;
   if workflow_row.id is null or workflow_row.version is distinct from p_base_workflow_version then return jsonb_build_object('error','workflow_version_mismatch'); end if;
+  if jsonb_typeof(workflow_row.definition->'nodes') is distinct from 'array' then return jsonb_build_object('error','workflow_definition_invalid'); end if;
+  for change in select value from jsonb_array_elements(coalesce(p_proposal_diff,'[]'::jsonb)) as items(value) loop
+    select item.value, item.ordinality into node_value,node_position
+      from jsonb_array_elements(workflow_row.definition->'nodes') with ordinality as item(value, ordinality)
+      where item.value->>'id' = change->>'nodeId';
+    if node_position is null then return jsonb_build_object('error','proposal_node_missing'); end if;
+    current_value := coalesce(
+      nullif(node_value #> '{data,maxRetries}','null'::jsonb),
+      nullif(node_value #> '{data,max_retries}','null'::jsonb),
+      '3'::jsonb
+    );
+    if current_value is distinct from change->'before' then return jsonb_build_object('error','proposal_base_mismatch'); end if;
+  end loop;
   select * into execution_row from public.executions
     where id=p_execution_id and workflow_id=p_workflow_id and project_id=p_project_id;
   if execution_row.id is null then return jsonb_build_object('error','execution_scope_mismatch'); end if;
@@ -285,6 +301,9 @@ begin
     return jsonb_build_object('error','workflow_changed');
   end if;
   next_definition := workflow_row.definition;
+  if jsonb_typeof(next_definition->'nodes') is distinct from 'array' then
+    return jsonb_build_object('error','proposed_workflow_invalid');
+  end if;
   for change in select value from jsonb_array_elements(incident_row.proposal_diff) as items(value) loop
     if jsonb_typeof(change) is distinct from 'object' or change->>'path' is distinct from 'data.maxRetries'
       or jsonb_typeof(change->'nodeId') is distinct from 'string'
