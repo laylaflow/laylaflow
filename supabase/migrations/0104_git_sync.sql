@@ -14,7 +14,7 @@ create table if not exists git_sync_connections (
   repo_name text not null,
   branch text not null default 'main',
   directory text not null default 'flowpilot-workflows',
-  credential_id uuid not null references credentials(id) on delete restrict,
+  credential_id text not null references credentials(id) on delete restrict,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),

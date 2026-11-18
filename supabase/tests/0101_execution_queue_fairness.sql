@@ -42,7 +42,7 @@ declare
 begin
   -- The four-argument identity exists and the ceiling parameter defaults to
   -- null, so existing three-argument call sites keep their exact behavior.
-  select pg_get_functiondef(oid) into v_def
+  select pg_get_functiondef(p.oid) into v_def
   from pg_proc p
   join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.proname = 'claim_execution' and p.pronargs = 4;
@@ -56,7 +56,7 @@ begin
     raise exception 'FAIL: the ceiling count must be serialized by a per-organization advisory lock';
   end if;
   -- The ceiling applies only to fresh claims of pending rows.
-  if v_def not ilike "%current_execution.status = 'pending'%" then
+  if v_def not ilike '%current_execution.status = ''pending''%' then
     raise exception 'FAIL: the ceiling check must be restricted to pending rows so stale-lease recovery stays unblocked';
   end if;
   -- The superseded three-argument identity is gone.
@@ -102,7 +102,7 @@ declare
   v_status text;
 begin
   select * into v_claim from public.claim_execution('qf-p2', '44444444-4444-4444-4444-444444444444', 90, 3);
-  if found then
+  if v_claim.id is not null then
     raise exception 'FAIL: a fresh claim at the organization ceiling must be declined';
   end if;
   select status into v_status from public.executions where id = 'qf-p2';

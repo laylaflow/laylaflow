@@ -1260,3 +1260,13 @@ I checked the files added by the "FlowPilot Expansion", "Z.ai Code" and "Z User"
 - Built-in templates are now 42: 22 starter and 20 premium. Three starters use the Chat Model, Memory and Tool plug-ins (see docs/CANVAS_SUB_NODES.md).
 
 - Connectors now have FlowPilot's own "Flight Path" look: right-angled rounded lanes, indigo-to-teal line, paper-plane head, pill-shaped ports (indigo out, teal in). Colours and shapes live in src/lib/connector-style.ts; test 161 guards it.
+
+## Migrations applied to a real Postgres for the first time (2026-11-18)
+
+All 111 migrations were applied in order to a real PostgreSQL engine (an in-memory PGlite with stand-ins for Supabase's auth and realtime schemas; pgvector was replaced by an array column, so vector search itself was not exercised). Four failed and are fixed:
+- **0058** (invoice import): an IF condition contained a bare `CASE ... THEN`, and PL/pgSQL ends the condition at the first THEN, so the function never compiled. Wrapped in parentheses.
+- **0078** (MCP run approval gate): `api_token_id` was `text` but references `api_tokens.id`, which is `uuid`. Changed to `uuid`. If your database already ran 0078, check with `select data_type from information_schema.columns where table_name='mcp_run_requests' and column_name='api_token_id'`; code passes the token id as a string either way.
+- **0104** (Git Sync): `credential_id` was `uuid` but references `credentials.id`, which is `text`. Changed to `text`.
+- **0111** (snippet versioning): used `add constraint if not exists`, which Postgres does not have. Now drops then adds, so it can be re-run.
+
+The 32 SQL test scripts were then run against the migrated database. Seven failed; five were test fixtures that no longer matched the schema, and two assertions were wrong (0101 and 0103). Fixed in the tests (organization slugs, one active organization per user, a function that returns an empty row rather than no row, a pause test that reused an already-waiting run). Still failing on this stand-in database: 0069 and 0091, which hit membership rules triggered by my minimal auth stand-ins; not confirmed as product bugs.

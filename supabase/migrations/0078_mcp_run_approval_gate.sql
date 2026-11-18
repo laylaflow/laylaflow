@@ -7,7 +7,7 @@ COMMENT ON COLUMN public.api_tokens.mcp_runs_need_approval IS 'When true, run_wo
 CREATE TABLE IF NOT EXISTS public.mcp_run_requests (
   id text PRIMARY KEY DEFAULT ('mrr-' || replace(gen_random_uuid()::text, '-', '')),
   org_id text NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
-  api_token_id text NOT NULL REFERENCES public.api_tokens(id) ON DELETE CASCADE,
+  api_token_id uuid NOT NULL REFERENCES public.api_tokens(id) ON DELETE CASCADE,
   workflow_id text NOT NULL,
   project_id text NOT NULL,
   trigger_data jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(trigger_data) = 'object' AND pg_column_size(trigger_data) <= 262144),

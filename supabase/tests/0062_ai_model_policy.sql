@@ -5,7 +5,7 @@ declare
   ok_count integer;
   rejected boolean;
 begin
-  insert into public.organizations (id, name) values (org, 'Policy test') on conflict (id) do nothing;
+  insert into public.organizations (id, name, slug) values (org, 'Policy test', org) on conflict (id) do nothing;
   delete from public.ai_model_policies where org_id = org;
 
   -- A valid policy with fallback inside the allowlist is accepted.

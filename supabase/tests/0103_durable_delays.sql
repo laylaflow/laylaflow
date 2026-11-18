@@ -106,9 +106,12 @@ begin
   if coalesce(v_result->>'error', '') <> 'execution_lease_lost' then
     raise exception 'FAIL: pausing a waiting execution must be rejected as lease-lost, got %', v_result->>'error';
   end if;
+  -- The execution above is already waiting, so use a second running, leased one for the time check.
+  insert into public.executions (id, workflow_id, project_id, status, current_node_id, worker_lease_id, worker_heartbeat_at)
+  values ('dw-run-past', 'dw-wf', 'dw-proj', 'running', 'step-delay', '22222222-2222-2222-2222-222222222222', now());
   select public.pause_execution_for_wait(
-    'dw-run', 'dw-ne-2', 'step-delay', 'delay', '{}'::jsonb,
-    'dw-org', '11111111-1111-1111-1111-111111111111', now() - interval '1 minute'
+    'dw-run-past', 'dw-ne-3', 'step-delay', 'delay', '{}'::jsonb,
+    'dw-org', '22222222-2222-2222-2222-222222222222', now() - interval '1 minute'
   ) into v_result;
   if coalesce(v_result->>'error', '') <> 'invalid_resume_at' then
     raise exception 'FAIL: a past resume_at must be rejected, got %', v_result->>'error';

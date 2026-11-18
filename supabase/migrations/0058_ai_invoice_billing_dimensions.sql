@@ -87,7 +87,8 @@ begin
       or (v_tier is not null and char_length(v_tier) > 120)
       or (v_rate_type is not null and char_length(v_rate_type) > 80)
       or (v_description is not null and char_length(v_description) > 500)
-      or case when jsonb_typeof(v_dimensions) = 'object' then (
+      -- Parentheses are required: PL/pgSQL ends an IF condition at the first THEN, including the one inside a bare CASE.
+      or (case when jsonb_typeof(v_dimensions) = 'object' then (
         (select count(*) from jsonb_each(v_dimensions)) > 30
         or exists (
           select 1 from jsonb_each(v_dimensions) d
@@ -95,7 +96,7 @@ begin
             or jsonb_typeof(d.value) not in ('string','number','boolean','null')
             or char_length(coalesce(d.value #>> '{}','')) > 300
         )
-      ) else true end then
+      ) else true end) then
       raise exception 'invalid invoice line';
     end if;
 

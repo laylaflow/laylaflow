@@ -14,7 +14,10 @@ begin
   delete from public.organization_members where org_id in (org, org2);
   insert into public.organization_members (org_id, user_id, email, role, status) values
     (org, owner_id, 'c1@remove.test', 'owner', 'active'), (org, member_id, 'c2@remove.test', 'member', 'active'),
-    (org, other_id, 'c3@remove.test', 'member', 'active'), (org2, member_id, 'c2@remove.test', 'member', 'active');
+    (org, other_id, 'c3@remove.test', 'member', 'active');
+  -- No membership row for member_id in org2: one active organization per user is enforced (idx_org_members_one_active_user),
+  -- and the memory below only needs to survive the removal from org.
+
 
   insert into public.agent_memories (id, org_id, scope_kind, user_id, content, source, status) values
     ('m_private', org, 'user', member_id, 'private text', 'user', 'active'),

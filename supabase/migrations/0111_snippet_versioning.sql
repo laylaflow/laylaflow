@@ -28,11 +28,14 @@ where jsonb_typeof(s.nodes) = 'array';
 -- content_version is also the optimistic-concurrency token for updates, so
 -- it must stay a positive revision number; node_types stays within the
 -- snippet size bound (one entry per step at most).
+-- Postgres has no "add constraint if not exists", so drop first to stay re-runnable.
 alter table public.workflow_snippets
-  add constraint if not exists workflow_snippets_content_version_range
-    check (content_version between 1 and 100000);
+  drop constraint if exists workflow_snippets_content_version_range,
+  drop constraint if exists workflow_snippets_node_types_cardinality;
 alter table public.workflow_snippets
-  add constraint if not exists workflow_snippets_node_types_cardinality
+  add constraint workflow_snippets_content_version_range
+    check (content_version between 1 and 100000),
+  add constraint workflow_snippets_node_types_cardinality
     check (cardinality(node_types) <= 100);
 
 -- Compatibility queries ("which saved snippets use a discontinued step

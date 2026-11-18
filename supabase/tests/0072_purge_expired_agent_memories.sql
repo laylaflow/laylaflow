@@ -7,7 +7,7 @@ declare
   denied boolean;
 begin
   insert into auth.users (id) values (usr) on conflict (id) do nothing;
-  insert into public.organizations (id, name) values (org, 'Sweep test') on conflict (id) do nothing;
+  insert into public.organizations (id, name, slug) values (org, 'Sweep test', org) on conflict (id) do nothing;
   delete from public.agent_memories where org_id = org;
 
   -- Seed: expired (pending, active agent, superseded user), not yet expired, never-expiring, already deleted.

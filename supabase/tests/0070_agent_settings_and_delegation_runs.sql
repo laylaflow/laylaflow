@@ -4,7 +4,7 @@ declare
   rejected boolean;
   s record;
 begin
-  insert into public.organizations (id, name) values (org, 'Settings test') on conflict (id) do nothing;
+  insert into public.organizations (id, name, slug) values (org, 'Settings test', org) on conflict (id) do nothing;
   delete from public.ai_agent_settings where org_id = org;
   delete from public.agent_delegation_runs where org_id = org;
 
