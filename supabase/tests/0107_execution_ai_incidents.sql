@@ -27,6 +27,7 @@ declare
   stale_execution_id text := 'aiops-stale-execution-' || replace(gen_random_uuid()::text,'-','');
   expiring_execution_id text := 'aiops-expiring-execution-' || replace(gen_random_uuid()::text,'-','');
   timeout_execution_id text := 'aiops-timeout-execution-' || replace(gen_random_uuid()::text,'-','');
+  unsafe_timeout_execution_id text := 'aiops-unsafe-timeout-execution-' || replace(gen_random_uuid()::text,'-','');
   definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"POST","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
   read_only_definition jsonb;
   diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":3,"after":1,"rationale":"Reduce duplicate side-effect risk"}]'::jsonb;
@@ -93,6 +94,18 @@ begin
   if applied->>'already_applied' <> 'true' then raise exception 'FAIL: repeated apply was not idempotent: %',applied; end if;
   select version into current_version from public.workflows where id=workflow_id;
   if current_version <> 2 then raise exception 'FAIL: idempotent apply created another workflow version'; end if;
+
+  insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
+    values(unsafe_timeout_execution_id,workflow_id,project_id,'failed',2,
+      (select definition from public.workflows where id=workflow_id),owner_id);
+  created := public.create_execution_ai_incident(
+    test_org,project_id,workflow_id,unsafe_timeout_execution_id,owner_id,repeat('e',64),
+    '{"summary":"Write request timeout test","findings":[]}'::jsonb,
+    '[{"nodeId":"http-1","path":"data.timeout","before":30000,"after":60000,"rationale":"Attempt timeout increase"}]'::jsonb,2
+  );
+  if created->>'error' <> 'unsafe_timeout_change' then
+    raise exception 'FAIL: write HTTP requests must not receive timeout repairs: %',created;
+  end if;
 
   -- A proposal cannot overwrite a workflow changed after its base version was captured.
   insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
