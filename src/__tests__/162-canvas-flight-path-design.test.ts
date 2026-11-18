@@ -48,6 +48,11 @@ describe('FlowPilot Flight Path connectors', () => {
     expect(edge).toContain("const completed = runState === 'done'")
     expect(edge).toContain('completed ? CONNECTOR_TO')
     expect(edge).toContain('data-testid="edge-payload"')
+    expect(edge).toContain('CONNECTOR_ATTACHMENT')
+    expect(edge).toContain('data-testid="attach-edge"')
+    expect(edge).toContain('strokeDasharray: \'5 4\'')
+    expect(edge).toContain('<circle cx={sourceX}')
+    expect(edge).toContain('<circle cx={targetX}')
   })
 
   test('flow ports are visually distinct from input ports and attachment ports', () => {
