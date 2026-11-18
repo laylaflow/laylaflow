@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import { verifyWebhookSignature, type PaystackWebhookEvent } from '@/services/billing-paystack'
+import { verifyWebhookSignature, verifyTransaction, assessPaystackPayment, type PaystackWebhookEvent } from '@/services/billing-paystack'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 
@@ -129,13 +129,45 @@ export async function POST(req: NextRequest) {
 
   try {
     switch (payload.event) {
-      case 'charge.success':
-      case 'subscription.create': {
-        // Determine the plan from the plan_code or the metadata.
+      case 'charge.success': {
+        // Never grant from the webhook body alone: ask Paystack for its own record of the payment and
+        // check status, currency, amount and plan against it. A network or provider failure throws, which
+        // releases the replay record and answers 500 so Paystack retries; a payment that does not
+        // qualify is final, so it is logged and answered 200.
+        const reference = typeof payload.data.reference === 'string' ? payload.data.reference : ''
+        if (!reference) {
+          logger.warn({ orgId }, 'Paystack webhook: charge.success without a reference; not granting')
+          return NextResponse.json({ success: true, granted: false })
+        }
+        const assessment = assessPaystackPayment(await verifyTransaction(reference), reference)
+        if (!assessment.ok) {
+          logger.error({ orgId, reference, reason: assessment.reason }, 'Paystack webhook: payment did not qualify for a plan; not granting')
+          return NextResponse.json({ success: true, granted: false })
+        }
         const planCode = (payload.data as { plan?: { plan_code: string } | null }).plan?.plan_code ?? null
-        const metadataPlan = (payload.data as Record<string, unknown> & { metadata?: { plan?: string } }).metadata?.plan
-        const plan = typeof metadataPlan === 'string' ? metadataPlan : inferPlanFromCode(planCode)
+        const { error } = await supabaseAdmin
+          .from(TABLES.organizations)
+          .update({
+            plan: assessment.plan,
+            subscription_status: 'active',
+            plan_code: planCode,
+            current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+          })
+          .eq('id', assessment.orgId)
+        // A failed save must not be answered with success, or Paystack would not retry and a paid plan would be lost.
+        if (error) throw error
+        break
+      }
 
+      case 'subscription.create': {
+        // The event carries no transaction to verify, so the plan comes only from the plan code Paystack
+        // attaches (compared with our configured codes), never from metadata.
+        const planCode = (payload.data as { plan?: { plan_code: string } | null }).plan?.plan_code ?? null
+        const plan = inferPlanFromCode(planCode)
+        if (plan === 'free') {
+          logger.warn({ orgId, planCode }, 'Paystack webhook: subscription.create with an unknown plan code; not granting')
+          break
+        }
         const { error } = await supabaseAdmin
           .from(TABLES.organizations)
           .update({
@@ -145,7 +177,6 @@ export async function POST(req: NextRequest) {
             current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
           })
           .eq('id', orgId)
-        // A failed save must not be answered with success, or Paystack would not retry and a paid plan would be lost.
         if (error) throw error
         break
       }
@@ -176,6 +207,9 @@ export async function POST(req: NextRequest) {
     }
   } catch (error) {
     logger.error({ error, event: payload.event }, 'Paystack webhook: handler error')
+    // Release the replay record, or Paystack's retry would be answered as a duplicate and never processed.
+    await supabaseAdmin.from(PAYSTACK_WEBHOOK_EVENTS_TABLE).delete().eq('event_hash', eventHash)
+      .then(undefined, (releaseError: unknown) => logger.error({ releaseError }, 'Paystack webhook: could not release the replay record'))
     return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
   }
 

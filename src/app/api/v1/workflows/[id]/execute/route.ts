@@ -1,5 +1,5 @@
 import { createHandlers, notFound, badRequest, created, verifyOrgAccess, rateLimited, serviceUnavailable } from '@/lib/api-handler'
-import { startExecution, IdempotencyConflictError } from '@/services/execution-engine'
+import { startExecution, IdempotencyConflictError, ExecutionDisabledError } from '@/services/execution-engine'
 import { NextResponse } from 'next/server'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { validateInput, ExecuteWorkflowSchema } from '@/lib/validations'
@@ -77,6 +77,9 @@ const handlers = createHandlers({
     } catch (error) {
       if (error instanceof IdempotencyConflictError) {
         return NextResponse.json({ success: false, error: error.message }, { status: 409 })
+      }
+      if (error instanceof ExecutionDisabledError) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 403 })
       }
       throw error
     }

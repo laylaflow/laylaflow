@@ -6,7 +6,7 @@ import { safeSingle } from '@/lib/safe-single'
 import { readFormConfig, validateFormConfig, validateFormSubmission, type FormConfig } from '@/lib/form-trigger'
 import type { WorkflowDefinition } from '@/lib/types'
 import { checkRateLimit } from './rate-limiter'
-import { startExecution } from './execution-engine'
+import { startExecution, ExecutionDisabledError } from './execution-engine'
 import { enqueue } from './queue-manager'
 
 export interface FormResult {
@@ -116,6 +116,7 @@ export async function submitForm(path: string, ip: string, body: unknown): Promi
     }
     return { ok: true, status: 200, message: loaded.config.successMessage }
   } catch (err) {
+    if (err instanceof ExecutionDisabledError) return { ok: false, status: 503, message: 'This form is not accepting responses right now' }
     logger.error({ err, webhookId: loaded.webhookId }, 'Form submission failed to start a run')
     return { ok: false, status: 500, message: 'Something went wrong. Please try again.' }
   }

@@ -1248,3 +1248,12 @@ The old form code was never connected and built its page from unescaped text. It
 ## Audit fix: Ask FlowPilot AI button is mounted (2026-11-18)
 
 The docs chatbot widget existed since it was added but nothing rendered it, so no one could open it. It is now shown on every signed-in page except the canvas (where a floating button would cover the toolbars). Checked in a browser; test 163 pins the mount.
+
+## Review of the other workers' code (2026-11-18)
+
+I checked the files added by the "FlowPilot Expansion", "Z.ai Code" and "Z User" commits: unused files and functions, files cited in the docs, database functions and tables, settings, stub markers, API inventory. Most of it is real and wired. Findings and what was done:
+- **Feature flags did nothing.** Storage and an API existed, but no code checked any flag, so the `execution_enabled` "kill switch" had no effect. Now `startExecution` refuses new runs for an organization whose flag is off (manual, webhook, form, schedule, API, MCP; runs in progress finish; the API answers 403, a webhook 503). If the flag cannot be read, runs are allowed. The other nine flags gated nothing and were removed. Cached for 60 seconds per server process. Test 129.
+- **Paystack and Flutterwave granted plans from the signed webhook body alone.** The provider verify functions existed but were never called, and the amount was never compared with the price. Now a successful charge is checked with the provider's own record (status, reference, currency, amount at or above the plan price), and the organization and plan come from that record. A payment that does not qualify is logged and answered 200 (no retry); a provider outage answers 500 so the provider retries. Paystack `subscription.create` takes the plan from the configured plan code, not metadata. Tests 154 and 163.
+- **A failed plan save could lose a paid plan.** The replay guard records a delivery before processing, so after a 500 the provider's retry was answered as a duplicate and never processed. Both webhooks now release the record on failure.
+- **API inventory** was missing 8 routes; regenerated. **Settings** for queue fairness and the health monitor were missing from `.env.example`; added.
+- Looked at and fine: all database functions and tables exist, background sweeps are started by the worker, the schedule trigger is synced on validation, no stub markers. `src/sdk/flowpilot-client.ts` is a standalone client library nothing in the app imports, by design.

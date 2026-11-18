@@ -59,9 +59,13 @@ identified during the expansion and added to Phase 4.
   Required when the org exceeds its monthly execution cap. Skipped
   for API tokens (webhook/scheduled triggers) so billing doesn't block
   automated runs.
-- **Feature flag gating**: `isFeatureEnabled(orgId, flagName)` reads
-  per-org flags with a 60s cache. Canvas features can be toggled per
-  org without deploying code.
+- **Emergency kill switch**: the per-org `execution_enabled` flag
+  (`/api/v1/feature-flags`, owner/admin only) is checked in
+  `startExecution`, so switching it off stops every new run (manual,
+  webhook, form, schedule, API, MCP) for that org; runs in progress
+  finish. Flags are cached for 60 seconds per server process. If the
+  flag cannot be read, runs are allowed. It is the only flag: the
+  earlier canvas feature flags gated nothing and were removed.
 - **Tenant scoping**: all API routes use `verifyOrgAccess` from the
   existing api-handler. The billing and feature-flag routes enforce
   `requireOrgRole(ctx, ['owner', 'admin'])` for write operations.

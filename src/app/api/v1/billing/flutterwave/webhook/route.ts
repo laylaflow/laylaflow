@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { verifyWebhookHash, isSuccessfulCharge, type FlutterwaveWebhookEvent } from '@/services/billing-flutterwave'
+import { verifyWebhookHash, isSuccessfulCharge, verifyTransactionByReference, assessFlutterwavePayment, type FlutterwaveWebhookEvent } from '@/services/billing-flutterwave'
 import { readRawBodyWithLimit } from '@/services/http-utils'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
@@ -81,19 +81,36 @@ export async function POST(req: Request) {
   }
 
   try {
+    // Never grant from the webhook body alone: ask Flutterwave for its own record of the payment and check
+    // status, currency, amount and plan against it. A network or provider failure throws, which releases the
+    // replay record and answers 500 so Flutterwave retries; a payment that does not qualify is final, so it
+    // is logged and answered 200.
+    const txRef = typeof payload.data?.tx_ref === 'string' ? payload.data.tx_ref : ''
+    if (!txRef) {
+      logger.warn({ orgId }, 'Flutterwave webhook: successful charge without tx_ref; not granting')
+      return NextResponse.json({ success: true, granted: false })
+    }
+    const assessment = assessFlutterwavePayment(await verifyTransactionByReference(txRef), txRef)
+    if (!assessment.ok) {
+      logger.error({ orgId, txRef, reason: assessment.reason }, 'Flutterwave webhook: payment did not qualify for a plan; not granting')
+      return NextResponse.json({ success: true, granted: false })
+    }
     const { error } = await supabaseAdmin
       .from(TABLES.organizations)
       .update({
-        plan,
+        plan: assessment.plan,
         subscription_status: 'active',
         current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       })
-      .eq('id', orgId)
+      .eq('id', assessment.orgId)
     // A failed save must not be answered with success, or Flutterwave would
     // not retry and a paid plan would be lost.
     if (error) throw error
   } catch (error) {
     logger.error({ error, event: payload.event }, 'Flutterwave webhook: handler error')
+    // Release the replay record, or Flutterwave's retry would be answered as a duplicate and never processed.
+    await supabaseAdmin.from(FLW_WEBHOOK_EVENTS_TABLE).delete().eq('event_hash', eventHash)
+      .then(undefined, (releaseError: unknown) => logger.error({ releaseError }, 'Flutterwave webhook: could not release the replay record'))
     return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
   }
 

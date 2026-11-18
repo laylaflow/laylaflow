@@ -18,6 +18,7 @@ import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { mergeWorkflowNodeOutput } from './workflow-context'
 import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, itemContext, readForEachSetting, runForEachStep, withoutForEach } from './for-each'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
+import { FEATURE_FLAGS, isFeatureEnabled } from '@/lib/feature-flags'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import { computeUpstreamNodeIds, definitionHasNode } from './upstream-closure'
 import { findUnknownOutcomeStep, carriedStepIds, findChangedCarriedSteps } from './execution-resume'
@@ -44,6 +45,30 @@ function canonicalJson(value: unknown): string {
     return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`
   }
   return JSON.stringify(value) ?? 'null'
+}
+
+/** The organization switched off running workflows (the `execution_enabled` flag). */
+export class ExecutionDisabledError extends Error {
+  constructor() {
+    super('Running workflows is switched off for this organization')
+    this.name = 'ExecutionDisabledError'
+  }
+}
+
+/**
+ * Emergency kill switch. Fails open: if the organization or its flags cannot be read, the run is
+ * allowed, because a flag lookup problem must not stop every customer's automations.
+ */
+async function assertExecutionEnabled(projectId: string): Promise<void> {
+  try {
+    const { data } = await supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', projectId).maybeSingle()
+    const orgId = data ? (data as { org_id?: unknown }).org_id : null
+    if (typeof orgId !== 'string' || !orgId) return
+    if (!(await isFeatureEnabled(orgId, FEATURE_FLAGS.executionEnabled))) throw new ExecutionDisabledError()
+  } catch (error) {
+    if (error instanceof ExecutionDisabledError) throw error
+    logger.warn({ projectId, error }, 'Execution kill-switch lookup failed; allowing the run')
+  }
 }
 
 export class IdempotencyConflictError extends Error {
@@ -174,6 +199,7 @@ export async function startExecution(params: {
     isValid: Boolean(workflow.is_valid),
   })
   if (gateFailure) throw new Error(gateFailure.message)
+  await assertExecutionEnabled(params.projectId)
 
   const workflowDefinition = params.workflowDefinition || (workflow.definition as WorkflowDefinition)
   const workflowVersion = params.workflowVersion || Number(workflow.version || 1)

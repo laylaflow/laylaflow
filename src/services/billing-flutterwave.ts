@@ -148,6 +148,37 @@ export async function verifyTransactionByReference(
   return res.json() as Promise<FlutterwaveVerifyResult>
 }
 
+export const FLUTTERWAVE_CURRENCY = 'KES'
+
+/** The price of a plan in whole KES, from the same settings the payment was started with; null when not configured. */
+export function flutterwavePlanAmount(plan: 'pro' | 'enterprise'): number | null {
+  const n = Number(process.env[plan === 'pro' ? 'FLUTTERWAVE_PRO_AMOUNT' : 'FLUTTERWAVE_ENTERPRISE_AMOUNT'])
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+export type FlutterwaveAssessment = { ok: true; orgId: string; plan: 'pro' | 'enterprise' } | { ok: false; reason: string }
+
+/**
+ * Decide from Flutterwave's own record of the payment (not the webhook body) whether a plan may be
+ * granted: successful, the transaction the webhook named, charged in KES, amount covers the plan.
+ * The organization and plan come from the verified record's meta.
+ */
+export function assessFlutterwavePayment(verified: FlutterwaveVerifyResult, txRef: string): FlutterwaveAssessment {
+  const d = verified?.data
+  if (verified?.status !== 'success' || !d) return { ok: false, reason: 'Flutterwave has no record of this payment' }
+  if (d.status !== 'successful') return { ok: false, reason: `Payment status is ${String(d.status)}` }
+  if (d.tx_ref !== txRef) return { ok: false, reason: 'Reference does not match' }
+  if (d.currency !== FLUTTERWAVE_CURRENCY) return { ok: false, reason: `Unexpected currency ${String(d.currency)}` }
+  const plan = d.meta?.plan
+  const orgId = d.meta?.org_id
+  if (plan !== 'pro' && plan !== 'enterprise') return { ok: false, reason: 'Verified payment names no plan' }
+  if (typeof orgId !== 'string' || !orgId) return { ok: false, reason: 'Verified payment names no organization' }
+  const price = flutterwavePlanAmount(plan)
+  if (price === null) return { ok: false, reason: `The ${plan} price is not configured` }
+  if (!(Number(d.amount) >= price)) return { ok: false, reason: `Amount ${String(d.amount)} is below the ${plan} price` }
+  return { ok: true, orgId, plan }
+}
+
 /** The subset of the Flutterwave webhook payload this codebase consumes. */
 export interface FlutterwaveWebhookEvent {
   event: string

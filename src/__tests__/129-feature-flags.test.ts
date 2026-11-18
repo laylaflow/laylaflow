@@ -1,120 +1,75 @@
 /**
- * Feature flags — pure logic tests.
- *
- * Confirms the flag names are stable, defaults are safe (true for
- * features, true for execution kill-switch), the cache TTL is 60s,
- * and the flag-name filtering in the POST route rejects unknown names.
+ * Feature flags. The only flag is the per-organization `execution_enabled` kill switch.
+ * It is enforced in startExecution, so every way of starting a run (manual, webhook, form,
+ * schedule, API, MCP) is stopped by it.
  */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { supabaseAdmin } from '@/lib/db'
+import { FEATURE_FLAGS, DEFAULT_FLAGS, clearFeatureFlagCache, getFeatureFlags, setFeatureFlags } from '@/lib/feature-flags'
+import { createFakeDb, type Tables } from './session-route-fixture'
 
-import { describe, it, expect } from 'bun:test'
-import { FEATURE_FLAGS, DEFAULT_FLAGS } from '@/lib/feature-flags'
-
-describe('Feature flags — names and defaults', () => {
-  it('every flag name is a non-empty string', () => {
-    for (const value of Object.values(FEATURE_FLAGS)) {
-      expect(typeof value).toBe('string')
-      expect(value.length).toBeGreaterThan(0)
-    }
-  })
-
-  it('every flag name uses snake_case', () => {
-    for (const value of Object.values(FEATURE_FLAGS)) {
-      expect(value).toMatch(/^[a-z][a-z0-9_]*$/)
-    }
-  })
-
-  it('every flag has a default value in DEFAULT_FLAGS', () => {
-    for (const value of Object.values(FEATURE_FLAGS)) {
-      expect(DEFAULT_FLAGS).toHaveProperty(value)
-    }
-  })
-
-  it('every default is a boolean', () => {
-    for (const value of Object.values(DEFAULT_FLAGS)) {
-      expect(typeof value).toBe('boolean')
-    }
-  })
-
-  it('all expansion features default to true (enabled)', () => {
-    expect(DEFAULT_FLAGS.ai_next_node_suggestions).toBe(true)
-    expect(DEFAULT_FLAGS.ai_auto_fix).toBe(true)
-    expect(DEFAULT_FLAGS.workflow_doctor).toBe(true)
-    expect(DEFAULT_FLAGS.premium_templates).toBe(true)
-    expect(DEFAULT_FLAGS.inline_node_editor).toBe(true)
-    expect(DEFAULT_FLAGS.edge_schema_preview).toBe(true)
-    expect(DEFAULT_FLAGS.office_desk_health).toBe(true)
-    expect(DEFAULT_FLAGS.office_mini_map).toBe(true)
-    expect(DEFAULT_FLAGS.walk_over_co_editing).toBe(true)
-    expect(DEFAULT_FLAGS.billing_dashboard).toBe(true)
-  })
-
-  it('execution_enabled defaults to true (existing orgs can run workflows)', () => {
+describe('Feature flags: names and defaults', () => {
+  test('only flags that something checks are listed, and each has a boolean default', () => {
+    expect(Object.values(FEATURE_FLAGS)).toEqual(['execution_enabled'])
+    for (const name of Object.values(FEATURE_FLAGS)) expect(typeof DEFAULT_FLAGS[name]).toBe('boolean')
     expect(DEFAULT_FLAGS.execution_enabled).toBe(true)
   })
 })
 
-describe('Feature flags — cache TTL', () => {
-  it('the cache TTL is 60 seconds', () => {
-    const CACHE_TTL_MS = 60_000
-    expect(CACHE_TTL_MS).toBe(60_000)
-    expect(CACHE_TTL_MS).toBeLessThanOrEqual(300_000) // max 5 min
-    expect(CACHE_TTL_MS).toBeGreaterThanOrEqual(10_000) // min 10s
+describe('execution_enabled kill switch', () => {
+  const tables: Tables = {}
+  const fake = createFakeDb(tables)
+  const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc }
+  const definition = { nodes: [{ id: 't', type: 'manual_trigger', position: { x: 0, y: 0 }, data: { label: 'Start' } }], edges: [], variables: [] }
+  let start: typeof import('@/services/execution-engine')
+
+  beforeAll(async () => {
+    ;(supabaseAdmin as any).from = fake.from
+    ;(supabaseAdmin as any).rpc = fake.rpc
+    start = await import('@/services/execution-engine')
+  })
+  afterAll(() => { ;(supabaseAdmin as any).from = original.from; (supabaseAdmin as any).rpc = original.rpc })
+  beforeEach(() => {
+    clearFeatureFlagCache()
+    tables.organizations = [{ id: 'o1', settings: {} }]
+    tables.projects = [{ id: 'p1', org_id: 'o1' }]
+    tables.workflows = [{ id: 'wf1', project_id: 'p1', is_active: true, is_valid: true, version: 1, definition }]
+    tables.executions = []
+  })
+  const run = () => start.startExecution({ workflowId: 'wf1', projectId: 'p1', triggeredBy: 'manual', triggerData: {}, workflowDefinition: definition as never, workflowVersion: 1, background: false })
+
+  test('runs start while the flag is on (the default)', async () => {
+    await run()
+    expect(tables.executions.length).toBe(1)
+  })
+
+  test('switching it off blocks every new run and creates nothing', async () => {
+    await setFeatureFlags('o1', { execution_enabled: false })
+    await expect(run()).rejects.toBeInstanceOf(start.ExecutionDisabledError)
+    expect(tables.executions.length).toBe(0)
+    expect((await getFeatureFlags('o1')).execution_enabled).toBe(false)
+  })
+
+  test('switching it back on lets runs start again, and other organizations are unaffected', async () => {
+    tables.organizations.push({ id: 'o2', settings: {} })
+    await setFeatureFlags('o1', { execution_enabled: false })
+    expect((await getFeatureFlags('o2')).execution_enabled).toBe(true)
+    await setFeatureFlags('o1', { execution_enabled: true })
+    await run()
+    expect(tables.executions.length).toBe(1)
+  })
+
+  test('an unreadable flag does not stop runs (fails open)', async () => {
+    tables.projects = []
+    await run()
+    expect(tables.executions.length).toBe(1)
   })
 })
 
-describe('Feature flags — POST filtering', () => {
-  it('only known flag names are accepted', () => {
-    const knownFlagNames = new Set<string>(Object.values(FEATURE_FLAGS))
-    const requestFlags: Record<string, unknown> = {
-      // Known flags
-      [FEATURE_FLAGS.aiNextNodeSuggestions]: true,
-      [FEATURE_FLAGS.executionEnabled]: false,
-      // Unknown flags — should be silently ignored
-      unknown_flag: true,
-      random_other_flag: false,
-    }
-
-    const overrides: Record<string, boolean> = {}
-    for (const [key, value] of Object.entries(requestFlags)) {
-      if (knownFlagNames.has(key) && typeof value === 'boolean') {
-        overrides[key] = value
-      }
-    }
-
-    expect(overrides).toHaveProperty(FEATURE_FLAGS.aiNextNodeSuggestions)
-    expect(overrides).toHaveProperty(FEATURE_FLAGS.executionEnabled)
-    expect(overrides).not.toHaveProperty('unknown_flag')
-    expect(overrides).not.toHaveProperty('random_other_flag')
-  })
-
-  it('non-boolean values are rejected even for known flags', () => {
-    const knownFlagNames = new Set<string>(Object.values(FEATURE_FLAGS))
-    const requestFlags: Record<string, unknown> = {
-      [FEATURE_FLAGS.aiNextNodeSuggestions]: 'true', // string, not boolean
-      [FEATURE_FLAGS.executionEnabled]: 1, // number, not boolean
-    }
-
-    const overrides: Record<string, boolean> = {}
-    for (const [key, value] of Object.entries(requestFlags)) {
-      if (knownFlagNames.has(key) && typeof value === 'boolean') {
-        overrides[key] = value
-      }
-    }
-
-    expect(Object.keys(overrides)).toHaveLength(0)
-  })
-
-  it('an empty flags object produces no overrides', () => {
-    const knownFlagNames = new Set<string>(Object.values(FEATURE_FLAGS))
-    const requestFlags: Record<string, unknown> = {}
-
-    const overrides: Record<string, boolean> = {}
-    for (const [key, value] of Object.entries(requestFlags)) {
-      if (knownFlagNames.has(key) && typeof value === 'boolean') {
-        overrides[key] = value
-      }
-    }
-
-    expect(Object.keys(overrides)).toHaveLength(0)
+describe('flags route', () => {
+  test('only known flag names with boolean values are accepted', async () => {
+    const src = await Bun.file('src/app/api/v1/feature-flags/route.ts').text()
+    expect(src).toContain('knownFlagNames.has(key) && typeof value === \'boolean\'')
+    expect(src).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
   })
 })

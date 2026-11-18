@@ -213,7 +213,7 @@ Key endpoints:
 - GET /api/v1/executions — list executions
 - POST /api/v1/workflows/[id]/tests — run with assertions
 - GET/api/v1/billing/usage — current plan + usage
-- GET/POST /api/v1/feature-flags — per-org feature flags
+- GET/POST /api/v1/feature-flags — the per-org execution kill switch (execution_enabled); owners and admins can switch running workflows off
 - GET /api/v1/metrics — Prometheus scrape endpoint
 - POST /api/v1/workflows/import — import from n8n JSON
 

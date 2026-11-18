@@ -15,6 +15,19 @@ import {
   verifyTransactionByReference,
 } from '@/services/billing-flutterwave'
 import { POST as webhook } from '@/app/api/v1/billing/flutterwave/webhook/route'
+import { mockProviderDns, isProviderApiPath } from './provider-test-dns'
+
+mockProviderDns()
+const originalFetch = globalThis.fetch
+type Verified = { status?: string; data?: Record<string, unknown> | null }
+function stubFlwVerify(over: Verified | 'down' = {}) {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!isProviderApiPath(input, '/v3/transactions/verify_by_reference')) return originalFetch(input, init)
+    if (over === 'down') return new Response('unavailable', { status: 503 })
+    const data = over.data === null ? null : { id: 123, tx_ref: 'fp_org1_pro_flw_1', amount: 2600, currency: 'KES', status: 'successful', customer: { email: 'o@x.com' }, meta: { org_id: 'org1', plan: 'pro' }, ...(over.data ?? {}) }
+    return new Response(JSON.stringify({ status: over.status ?? 'success', message: 'ok', data }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as typeof fetch
+}
 
 type Row = Record<string, any>
 const originalFrom = (supabaseAdmin as any).from
@@ -24,8 +37,12 @@ const ENV_BACKUP = { ...process.env }
 beforeEach(() => {
   process.env.FLUTTERWAVE_SECRET_KEY = 'FLWSECK-test-key'
   process.env.FLUTTERWAVE_SECRET_HASH = 'test-secret-hash'
+  process.env.FLUTTERWAVE_PRO_AMOUNT = '2600'
+  process.env.FLUTTERWAVE_ENTERPRISE_AMOUNT = '20000'
+  stubFlwVerify()
 })
 afterEach(() => {
+  globalThis.fetch = originalFetch
   ;(supabaseAdmin as any).from = originalFrom
   for (const key of Object.keys(process.env)) {
     if (!(key in ENV_BACKUP)) delete process.env[key]
@@ -247,5 +264,43 @@ describe('flutterwave webhook route', () => {
     const big = { event: 'payment.completed', data: { status: 'successful', meta: { org_id: 'org1', plan: 'pro' }, junk: 'x'.repeat(300 * 1024) } }
     const res = await webhook(flwRequest(big, 'test-secret-hash'))
     expect(res.status).toBe(413)
+  })
+
+  it('refuses a payment below the plan price or in another currency, and grants nothing', async () => {
+    for (const data of [{ amount: 100 }, { currency: 'USD' }, { status: 'failed' }, { tx_ref: 'other' }]) {
+      stubFlwVerify({ data })
+      const tables: Record<string, Row[]> = { organizations: [{ id: 'org1', plan: 'free' }] }
+      ;(supabaseAdmin as any).from = makeDb(tables)
+      const res = await webhook(flwRequest(successfulCharge, 'test-secret-hash'))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ granted: false })
+      expect(tables.organizations[0].plan).toBe('free')
+    }
+  })
+
+  it('grants the plan Flutterwave recorded, not the one the body claims', async () => {
+    stubFlwVerify({ data: { amount: 20000, meta: { org_id: 'org1', plan: 'enterprise' } } })
+    const tables: Record<string, Row[]> = { organizations: [{ id: 'org1', plan: 'free' }] }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    expect((await webhook(flwRequest(successfulCharge, 'test-secret-hash'))).status).toBe(200)
+    expect(tables.organizations[0].plan).toBe('enterprise')
+  })
+
+  it('on a Flutterwave outage answers 500 and releases the replay record so the retry is processed', async () => {
+    stubFlwVerify('down')
+    const tables: Record<string, Row[]> = { organizations: [{ id: 'org1', plan: 'free' }] }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    expect((await webhook(flwRequest(successfulCharge, 'test-secret-hash'))).status).toBe(500)
+    expect(tables.flutterwave_webhook_events ?? []).toHaveLength(0)
+    stubFlwVerify()
+    expect((await webhook(flwRequest(successfulCharge, 'test-secret-hash'))).status).toBe(200)
+    expect(tables.organizations[0].plan).toBe('pro')
+  })
+
+  it('a failed plan save releases the replay record', async () => {
+    const tables: Record<string, Row[]> = {}
+    ;(supabaseAdmin as any).from = makeDb(tables, { updateError: { message: 'update failed' } })
+    expect((await webhook(flwRequest(successfulCharge, 'test-secret-hash'))).status).toBe(500)
+    expect(tables.flutterwave_webhook_events ?? []).toHaveLength(0)
   })
 })

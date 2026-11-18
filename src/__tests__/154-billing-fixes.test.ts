@@ -7,7 +7,19 @@ import { POST as webhook } from '@/app/api/v1/billing/paystack/webhook/route'
 
 type Row = Record<string, any>
 const original = (supabaseAdmin as any).from
-afterEach(() => { ;(supabaseAdmin as any).from = original })
+const originalFetch = globalThis.fetch
+afterEach(() => { ;(supabaseAdmin as any).from = original; globalThis.fetch = originalFetch })
+
+// Paystack's own record of the payment, which the webhook now asks for before granting a plan.
+type Verified = { status?: boolean; data?: Record<string, unknown> | null }
+function stubPaystackVerify(over: Verified | 'down' = {}) {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (!String(input).includes('/transaction/verify/')) return originalFetch(input)
+    if (over === 'down') return new Response('unavailable', { status: 503 })
+    const data = over.data === null ? null : { status: 'success', reference: 'fp_ref1', amount: 2000, currency: 'USD', metadata: { org_id: 'orgA', plan: 'pro' }, ...(over.data ?? {}) }
+    return new Response(JSON.stringify({ status: over.status ?? true, message: 'ok', data }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as typeof fetch
+}
 
 // Small stand-in for supabaseAdmin.from(): eq, in, gte, lt, count, update, insert (with
 // the paystack replay guard's unique-violation behavior) and delete with an optional forced error.
@@ -71,10 +83,10 @@ describe('monthly execution count', () => {
 describe('paystack webhook saves', () => {
   const SECRET = 'sk_test_x'
   let saved: string | undefined
-  beforeEach(() => { saved = process.env.PAYSTACK_SECRET_KEY; process.env.PAYSTACK_SECRET_KEY = SECRET })
+  beforeEach(() => { saved = process.env.PAYSTACK_SECRET_KEY; process.env.PAYSTACK_SECRET_KEY = SECRET; stubPaystackVerify() })
   afterEach(() => { if (saved === undefined) delete process.env.PAYSTACK_SECRET_KEY; else process.env.PAYSTACK_SECRET_KEY = saved })
   const send = (event: string) => {
-    const body = JSON.stringify({ event, data: { metadata: { org_id: 'orgA', plan: 'pro' }, plan: null } })
+    const body = JSON.stringify({ event, data: { reference: 'fp_ref1', metadata: { org_id: 'orgA', plan: 'pro' }, plan: null } })
     const sig = createHmac('sha512', SECRET).update(body).digest('hex')
     return webhook(new NextRequest('http://localhost/api/v1/billing/paystack/webhook', { method: 'POST', body, headers: { 'x-paystack-signature': sig } }))
   }
@@ -97,9 +109,9 @@ describe('paystack webhook saves', () => {
 describe('paystack webhook replay guard', () => {
   const SECRET = 'sk_test_x'
   let saved: string | undefined
-  beforeEach(() => { saved = process.env.PAYSTACK_SECRET_KEY; process.env.PAYSTACK_SECRET_KEY = SECRET })
+  beforeEach(() => { saved = process.env.PAYSTACK_SECRET_KEY; process.env.PAYSTACK_SECRET_KEY = SECRET; stubPaystackVerify() })
   afterEach(() => { if (saved === undefined) delete process.env.PAYSTACK_SECRET_KEY; else process.env.PAYSTACK_SECRET_KEY = saved })
-  const bodyOf = (event: string) => JSON.stringify({ event, data: { metadata: { org_id: 'orgA', plan: 'pro' }, plan: null } })
+  const bodyOf = (event: string) => JSON.stringify({ event, data: { reference: 'fp_ref1', metadata: { org_id: 'orgA', plan: 'pro' }, plan: null } })
   const send = (event: string) => {
     const body = bodyOf(event)
     const sig = createHmac('sha512', SECRET).update(body).digest('hex')
@@ -155,5 +167,63 @@ describe('paystack webhook replay guard', () => {
     expect((await send('subscription.disable')).status).toBe(200)
     expect(updates).toHaveLength(2)
     expect(new Set(tables['paystack_webhook_events']!.map(r => r.event_hash)).size).toBe(2)
+  })
+})
+
+
+describe('paystack webhook checks the payment with Paystack before granting a plan', () => {
+  const SECRET = 'sk_test_x'
+  let saved: string | undefined
+  beforeEach(() => { saved = process.env.PAYSTACK_SECRET_KEY; process.env.PAYSTACK_SECRET_KEY = SECRET })
+  afterEach(() => { if (saved === undefined) delete process.env.PAYSTACK_SECRET_KEY; else process.env.PAYSTACK_SECRET_KEY = saved })
+  const body = JSON.stringify({ event: 'charge.success', data: { reference: 'fp_ref1', metadata: { org_id: 'orgA', plan: 'enterprise' }, plan: null } })
+  const send = () => webhook(new NextRequest('http://localhost/api/v1/billing/paystack/webhook', { method: 'POST', body, headers: { 'x-paystack-signature': createHmac('sha512', SECRET).update(body).digest('hex') } }))
+  const grant = async (over: Verified | 'down') => {
+    stubPaystackVerify(over)
+    const updates: Row[] = []
+    const tables: Record<string, Row[]> = {}
+    ;(supabaseAdmin as any).from = makeDb(tables, undefined, updates)
+    const res = await send()
+    return { res, updates, tables }
+  }
+
+  it('refuses a payment that is below the price, even if the body claims enterprise', async () => {
+    const { res, updates } = await grant({ data: { amount: 2000, metadata: { org_id: 'orgA', plan: 'enterprise' } } })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ granted: false })
+    expect(updates).toHaveLength(0)
+  })
+
+  it('grants the plan Paystack recorded when the amount covers it', async () => {
+    const { res, updates } = await grant({ data: { amount: 20000, metadata: { org_id: 'orgA', plan: 'enterprise' } } })
+    expect(res.status).toBe(200)
+    expect(updates[0]).toMatchObject({ table: 'organizations', patch: { plan: 'enterprise' } })
+  })
+
+  it('refuses wrong currency, failed status, another reference and unknown payments', async () => {
+    for (const over of [{ data: { currency: 'NGN' } }, { data: { status: 'failed' } }, { data: { reference: 'other' } }, { data: null }, { status: false }] as Verified[]) {
+      const { res, updates } = await grant(over)
+      expect(res.status).toBe(200)
+      expect(updates).toHaveLength(0)
+    }
+  })
+
+  it('on a Paystack outage answers 500 and lets the retry be processed (the replay record is released)', async () => {
+    const down = await grant('down')
+    expect(down.res.status).toBe(500)
+    expect(down.tables['paystack_webhook_events'] ?? []).toHaveLength(0)
+    stubPaystackVerify({ data: { amount: 20000, metadata: { org_id: 'orgA', plan: 'enterprise' } } })
+    const updates: Row[] = []
+    ;(supabaseAdmin as any).from = makeDb(down.tables, undefined, updates)
+    expect((await send()).status).toBe(200)
+    expect(updates).toHaveLength(1)
+  })
+
+  it('a failed plan save releases the replay record so the retry is not a duplicate', async () => {
+    stubPaystackVerify({ data: { amount: 20000, metadata: { org_id: 'orgA', plan: 'enterprise' } } })
+    const tables: Record<string, Row[]> = {}
+    ;(supabaseAdmin as any).from = makeDb(tables, { message: 'db down' })
+    expect((await send()).status).toBe(500)
+    expect(tables['paystack_webhook_events'] ?? []).toHaveLength(0)
   })
 })

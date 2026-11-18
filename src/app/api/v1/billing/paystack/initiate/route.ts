@@ -1,5 +1,5 @@
 import { createHandlers, badRequest, serverError, ok, forbidden } from '@/lib/api-handler'
-import { initializeTransaction } from '@/services/billing-paystack'
+import { initializeTransaction, PAYSTACK_PLAN_AMOUNTS, PAYSTACK_CURRENCY } from '@/services/billing-paystack'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { NextResponse } from 'next/server'
 
@@ -25,8 +25,8 @@ import { NextResponse } from 'next/server'
  */
 
 const PLAN_AMOUNTS: Record<string, { amount: number; planCode: string }> = {
-  pro: { amount: 2000, planCode: process.env.PAYSTACK_PRO_PLAN_CODE ?? '' },
-  enterprise: { amount: 20000, planCode: process.env.PAYSTACK_ENTERPRISE_PLAN_CODE ?? '' },
+  pro: { amount: PAYSTACK_PLAN_AMOUNTS.pro, planCode: process.env.PAYSTACK_PRO_PLAN_CODE ?? '' },
+  enterprise: { amount: PAYSTACK_PLAN_AMOUNTS.enterprise, planCode: process.env.PAYSTACK_ENTERPRISE_PLAN_CODE ?? '' },
 }
 
 const handlers = createHandlers({
@@ -66,7 +66,7 @@ const handlers = createHandlers({
         amount: config.amount,
         email: profile.email,
         reference,
-        currency: 'USD',
+        currency: PAYSTACK_CURRENCY,
         plan: config.planCode,
         metadata: { org_id: ctx.orgId, plan },
         callbackUrl,

@@ -2,7 +2,7 @@ import { checkPlanLimitForProject } from '@/lib/plan-limits'
 import crypto from 'crypto'
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { startExecution } from './execution-engine'
+import { startExecution, ExecutionDisabledError } from './execution-engine'
 import { enqueue } from './queue-manager'
 import { safeSingle } from '@/lib/safe-single'
 import { validateTriggerData } from './execution-validator'
@@ -305,6 +305,9 @@ export async function handleIncomingWebhook(
       statusCode: 200,
     }
   } catch (err) {
+    if (err instanceof ExecutionDisabledError) {
+      return { success: false, message: 'Running workflows is switched off for this organization', statusCode: 503 }
+    }
     logger.error({ err }, 'Error processing webhook')
     return {
       success: false,

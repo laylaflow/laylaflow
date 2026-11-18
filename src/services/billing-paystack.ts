@@ -83,10 +83,15 @@ export async function initializeTransaction(params: PaystackInitializeParams): P
   return res.json() as Promise<PaystackInitializeResult>
 }
 
+/** What each plan costs, in the smallest currency unit, and the currency it is charged in. */
+export const PAYSTACK_PLAN_AMOUNTS: Record<'pro' | 'enterprise', number> = { pro: 2000, enterprise: 20000 }
+export const PAYSTACK_CURRENCY = 'USD'
+
 export interface PaystackVerifyResult {
   status: boolean
   message: string
   data: {
+    metadata?: { org_id?: string; plan?: string } | null
     id: number
     domain: string
     status: 'success' | 'failed' | 'abandoned' | 'pending' | 'reversed'
@@ -123,6 +128,27 @@ export async function verifyTransaction(reference: string): Promise<PaystackVeri
     throw new Error(`Paystack verify failed (${res.status}): ${text}`)
   }
   return res.json() as Promise<PaystackVerifyResult>
+}
+
+export type PaymentAssessment = { ok: true; orgId: string; plan: 'pro' | 'enterprise' } | { ok: false; reason: string }
+
+/**
+ * Decide from Paystack's own record of the payment (not the webhook body) whether a plan may be granted:
+ * the payment succeeded, it is the transaction the webhook named, it was charged in the right currency,
+ * and the amount covers the plan. The organization and plan come from the verified record's metadata.
+ */
+export function assessPaystackPayment(verified: PaystackVerifyResult, reference: string): PaymentAssessment {
+  const d = verified?.data
+  if (!verified?.status || !d) return { ok: false, reason: 'Paystack has no record of this payment' }
+  if (d.status !== 'success') return { ok: false, reason: `Payment status is ${String(d.status)}` }
+  if (d.reference !== reference) return { ok: false, reason: 'Reference does not match' }
+  if (d.currency !== PAYSTACK_CURRENCY) return { ok: false, reason: `Unexpected currency ${String(d.currency)}` }
+  const plan = d.metadata?.plan
+  const orgId = d.metadata?.org_id
+  if (plan !== 'pro' && plan !== 'enterprise') return { ok: false, reason: 'Verified payment names no plan' }
+  if (typeof orgId !== 'string' || !orgId) return { ok: false, reason: 'Verified payment names no organization' }
+  if (!(Number(d.amount) >= PAYSTACK_PLAN_AMOUNTS[plan])) return { ok: false, reason: `Amount ${String(d.amount)} is below the ${plan} price` }
+  return { ok: true, orgId, plan }
 }
 
 /**

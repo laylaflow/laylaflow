@@ -6,13 +6,8 @@
  * schema migration needed (the `settings` column already exists from
  * migration 0001).
  *
- * Feature flags enable safe gradual rollout of new features:
- *  - Canary: enable a feature for one org, verify it works, then
- *    enable for all.
- *  - Enterprise: gate premium features behind a flag that only
- *    enterprise customers have.
- *  - Emergency kill switch: disable a feature instantly if it causes
- *    problems in production, without deploying new code.
+ * Today the only flag is the `execution_enabled` kill switch, enforced in startExecution.
+ * Add a flag here only together with the code that checks it.
  *
  * The flags are stored in `organizations.settings.feature_flags` as
  * a Record<string, boolean>. Unknown flags default to false (safe
@@ -24,42 +19,18 @@
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 
-/** The names of all feature flags FlowPilot knows about. Adding a
- *  new flag here automatically makes it available via the API + UI. */
+/** The feature flags FlowPilot knows about. Only flags something actually checks belong here. */
 export const FEATURE_FLAGS = {
-  // Canvas expansion features (Commits 1-29)
-  aiNextNodeSuggestions: 'ai_next_node_suggestions',
-  aiAutoFix: 'ai_auto_fix',
-  workflowDoctor: 'workflow_doctor',
-  premiumTemplates: 'premium_templates',
-  inlineNodeEditor: 'inline_node_editor',
-  edgeSchemaPreview: 'edge_schema_preview',
-  // Office features (Commits 9-11, 19)
-  officeDeskHealth: 'office_desk_health',
-  officeMiniMap: 'office_mini_map',
-  walkOverCoediting: 'walk_over_co_editing',
-  // Billing (Commit 30)
-  billingDashboard: 'billing_dashboard',
-  // Emergency kill switches
+  /** Emergency kill switch: when false, no new workflow runs start for the organization (manual, webhook, form, schedule, API, MCP). Runs already in progress finish. */
   executionEnabled: 'execution_enabled',
 } as const
 
 export type FeatureFlagKey = keyof typeof FEATURE_FLAGS
 export type FeatureFlagName = (typeof FEATURE_FLAGS)[FeatureFlagKey]
 
-/** Default values for all flags. `false` = disabled (safe default). */
+/** Default values for all flags. */
 export const DEFAULT_FLAGS: Record<FeatureFlagName, boolean> = {
-  ai_next_node_suggestions: true,
-  ai_auto_fix: true,
-  workflow_doctor: true,
-  premium_templates: true,
-  inline_node_editor: true,
-  edge_schema_preview: true,
-  office_desk_health: true,
-  office_mini_map: true,
-  walk_over_co_editing: true,
-  billing_dashboard: true,
-  // executionEnabled defaults to true so existing orgs can run workflows.
+  // Defaults to true so existing organizations can run workflows.
   execution_enabled: true,
 }
 
