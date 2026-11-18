@@ -1000,3 +1000,5 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Remaining canvas design sequence: smart route/crossing behavior, richer execution-state treatment, keyboard/hover/selection polish, connection insertion affordances, connector inspection, and AI/tool/subflow attachment consistency. Keep saved workflow edge shape and execution semantics unchanged.
 
 - Completed execution paths now receive a persistent teal completion treatment distinct from idle branch colors, while failures retain the failure red and skipped paths remain subdued/dashed. Source change: `9723db0c54aa4a723dfea42186fe9a6befa74484`. Runtime verification remains pending.
+
+- Canvas interaction polish: workflow edges are now keyboard-focusable groups with accessible source/target/branch descriptions; Enter/Space toggles connection inspection, focus reveals the existing contextual controls, and selected/hover controls retain True/False identity. Commit: `e8a60ad9fe3e0c1562095aca4018a5b4eb29033c`. Contract coverage added in `162-canvas-flight-path-design.test.ts`; test execution remains pending.
