@@ -25,7 +25,7 @@ This document is the working implementation reference for the five requested Flo
 
 ## Repository checkpoint — 2026-11-18
 
-- Latest inspected `main` commit: `9297a6c48cc2e03a2385f9051cd00e049d893059`, implementing FlowPilot Flight Path connector styling in the existing canvas. Custom rounded-lane geometry, port identities, branch colors, directional execution marker and attachment-link differentiation are authored; test and browser runtime verification remain pending.
+- Latest inspected `main` code checkpoint: `0090485c0eab88f38c9ca1018918e6b7ca52c750`, implementing FlowPilot Flight Path connector styling in the existing canvas. Custom rounded-lane geometry, port identities, branch colors, directional execution marker and attachment-link differentiation are authored; contract tests were added but test and browser runtime verification remain pending.
 
 ## Repository checkpoint — 2026-11-17
 
