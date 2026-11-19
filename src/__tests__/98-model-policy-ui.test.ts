@@ -62,6 +62,11 @@ describe('model policy form helpers', () => {
     expect(payload(form({ restrictEmbeddings: true, embeddingModels: 'OpenAI:text-embedding-3-small, openai:text-embedding-3-small' })).allowedEmbeddingModels).toEqual(['openai:text-embedding-3-small'])
     expect(payload(form()).allowedEmbeddingModels).toBeNull()
   })
+  test('saved fallback models without adapter tool support are hidden and warned by the page', () => {
+    const formState = formFromPolicy({ allowedModels: null, fallbackEnabled: true, fallbackModels: ['openai:gpt-6-astra'], maxCostPerRequestMicrousd: null, allowedEmbeddingModels: null }, catalog)
+    expect(formState.fallback).toEqual([])
+    expect(read('src/components/settings/ai-model-policy-page.tsx')).toContain('Incompatible saved fallbacks')
+  })
   test('plain-language summary', () => {
     expect(describePolicy(null)).toContain('No policy')
     expect(describePolicy({ allowedModels: [a], fallbackEnabled: true, fallbackModels: [b], maxCostPerRequestMicrousd: 250_000 })).toBe('1 model allowed · fallback to 1 model · any embedding model · ceiling $0.25 per request')
