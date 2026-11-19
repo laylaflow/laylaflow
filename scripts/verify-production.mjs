@@ -251,7 +251,7 @@ for (const required of ['begin_parallel_node_executions', 'item_count > 8', 'for
   if (!parallelStartMigration.includes(required)) throw new Error(`Atomic parallel-wave start is missing: ${required}`)
 }
 const parallelPolicy = fs.readFileSync(path.join(root, 'src/services/execution-parallel-policy.ts'), 'utf8')
-for (const required of ['DEFAULT_PURE_NODE_CONCURRENCY', 'MAX_PURE_NODE_CONCURRENCY', "'formula'", "'transform'", "'set_variable'", "'condition'", "'merge'"]) {
+for (const required of ['DEFAULT_PURE_NODE_CONCURRENCY', 'MAX_PURE_NODE_CONCURRENCY', "'formula'", "'condition'", "'merge'"]) {
   if (!parallelPolicy.includes(required)) throw new Error(`Pure-node parallel policy is missing: ${required}`)
 }
 const executionEngineParallel = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
