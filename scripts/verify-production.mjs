@@ -270,6 +270,13 @@ if (!timeoutCleanupParallel.includes("rpc('reconcile_timed_out_execution_trees'"
 if (!timeoutCleanupParallel.includes("rpc('reconcile_cancelled_execution_trees'")) throw new Error('Late descendants of cancelled executions are not reconciled')
 const parallelHistoryUi = fs.readFileSync(path.join(root, 'src/components/executions/execution-detail-page.tsx'), 'utf8')
 if (!parallelHistoryUi.includes('data-testid="parallel-execution-summary"') || !parallelHistoryUi.includes('stable node-ID order')) throw new Error('Execution history does not expose parallel fan-out semantics')
+if (!parallelHistoryUi.includes('data-testid="cancel-execution-tree"') || !parallelHistoryUi.includes('Reconcile descendants')) throw new Error('Execution detail does not expose descendant cancellation controls')
+const cancellationRouteUi = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/cancel/route.ts'), 'utf8')
+if (!cancellationRouteUi.includes("'timeout', 'cancelled'")) throw new Error('Cancellation API cannot retry descendant cleanup for terminal roots')
+const browserExecutionTests = fs.readFileSync(path.join(root, 'scripts/e2e-browser.cjs'), 'utf8')
+for (const required of ["name: 'Run', exact: true", "name: 'Cancel run', exact: true", "getByTestId('parallel-execution-summary')", "cancelledDelay.error?.code !== 'EXECUTION_CANCELLED'"]) {
+  if (!browserExecutionTests.includes(required)) throw new Error(`Browser execution verification is missing: ${required}`)
+}
 const disposableSqlRunner = fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8')
 for (const file of ['supabase/tests/0120_atomic_execution_tree_cancellation.sql', 'supabase/tests/0121_atomic_parallel_node_start.sql', 'supabase/tests/0122_safe_parallel_checkpoint_recovery.sql']) {
   if (!disposableSqlRunner.includes(file)) throw new Error(`Disposable DB runner is missing ${file}`)
