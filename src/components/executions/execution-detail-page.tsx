@@ -458,6 +458,7 @@ export default function ExecutionDetailPage() {
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isReplaying, setIsReplaying] = useState(false)
   const [isResuming, setIsResuming] = useState(false)
+  const [isCancelling, setIsCancelling] = useState(false)
   const [stepReplayNodeId, setStepReplayNodeId] = useState<string | null>(null)
   const [replayError, setReplayError] = useState('')
   const fullReplayRequestKeyRef = useRef<string | null>(null)
@@ -681,6 +682,29 @@ export default function ExecutionDetailPage() {
     }
   }
 
+  const handleCancelExecutionTree = async () => {
+    const isReconciliation = execution.status === 'timeout' || execution.status === 'cancelled'
+    const prompt = isReconciliation
+      ? 'Retry cancellation of any remaining descendant workflows? Completed or failed work is not replayed. In-flight provider actions remain marked outcome-unknown and must be reconciled before retry.'
+      : 'Cancel this execution and all persisted nested child workflows? Any node already running may have committed an external side effect; its outcome will be marked unknown and must be reconciled before retry.'
+    if (!window.confirm(prompt)) return
+    setIsCancelling(true)
+    setReplayError('')
+    try {
+      const response = await api.post<{ cancelled: boolean }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/cancel`, {})
+      if (!response.success || response.data?.cancelled !== true) throw new Error(response.error || 'Unable to cancel the execution tree')
+      await Promise.all([
+        fetchExecutionById(execution.id),
+        fetchNodeExecutions(execution.id),
+        fetchExecutions(),
+      ])
+    } catch (error) {
+      setReplayError(error instanceof Error ? error.message : 'Unable to cancel the execution tree')
+    } finally {
+      setIsCancelling(false)
+    }
+  }
+
   /** Continue from the failed step; steps that already succeeded are not run again. */
   const handleResume = async () => {
     const confirmed = window.confirm(
@@ -813,6 +837,20 @@ export default function ExecutionDetailPage() {
             <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             {isRefreshing ? 'Refreshing…' : 'Refresh'}
           </Button>
+          {['pending', 'running', 'waiting', 'timeout', 'cancelled'].includes(execution.status) && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="shrink-0 border-rose-200 text-rose-700 hover:bg-rose-50"
+              data-testid="cancel-execution-tree"
+              onClick={() => void handleCancelExecutionTree()}
+              disabled={isCancelling}
+              title="Cancel or reconcile all nested child workflows"
+            >
+              {isCancelling ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <XCircle className="mr-1.5 h-3.5 w-3.5" />}
+              {isCancelling ? 'Cancelling…' : execution.status === 'timeout' || execution.status === 'cancelled' ? 'Reconcile descendants' : 'Cancel run'}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"
