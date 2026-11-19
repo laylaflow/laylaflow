@@ -1,3 +1,4 @@
+import { checkAiModelTask, type AiModelTask } from './ai-model-catalog'
 import { estimateAiCostMicrousd } from './ai-pricing'
 import { normalizeAiModelId } from './ai-models'
 import { isFallbackEligibleError, providerErrorCode } from './llm-provider-error'
@@ -28,7 +29,7 @@ export interface AiModelPolicy {
 }
 
 export type RouteRole = 'primary' | 'fallback'
-export type RouteRejectionReason = 'not_allowed' | 'unpriced' | 'over_cost_ceiling' | 'no_credential' | 'invalid_model' | 'provider_not_permitted'
+export type RouteRejectionReason = 'not_allowed' | 'unpriced' | 'over_cost_ceiling' | 'no_credential' | 'invalid_model' | 'provider_not_permitted' | 'task_incompatible'
 
 export interface RouteCandidate {
   provider: string
@@ -42,6 +43,8 @@ export interface RouteRejection {
   model: string
   role: RouteRole
   reason: RouteRejectionReason
+  code?: string
+  message?: string
 }
 
 export interface RoutePlan {
@@ -87,6 +90,7 @@ export function planModelRoute(input: {
   estimatedInputTokens: number
   maxOutputTokens: number
   policy: AiModelPolicy | null
+  task?: AiModelTask
   hasCredential: (provider: string) => boolean
 }): RoutePlan {
   const { policy } = input
@@ -98,10 +102,14 @@ export function planModelRoute(input: {
   const evaluate = (provider: string, model: string, role: RouteRole): RouteCandidate | null => {
     const providerKey = provider.trim().toLowerCase()
     const normalized = normalizeAiModelId(providerKey, model)
-    const reject = (reason: RouteRejectionReason) => { rejected.push({ provider: providerKey, model: normalized, role, reason }); return null }
+    const reject = (reason: RouteRejectionReason, code?: string, message?: string) => { rejected.push({ provider: providerKey, model: normalized, role, reason, ...(code ? { code } : {}), ...(message ? { message } : {}) }); return null }
     if (!KNOWN_PROVIDERS.has(providerKey) || !normalized) return reject('invalid_model')
     if (!ROUTING_PROVIDERS.has(providerKey)) return reject('provider_not_permitted')
     if (allowed && !allowed.has(`${providerKey}:${normalized}`)) return reject('not_allowed')
+    if (input.task) {
+      const taskGate = checkAiModelTask({ provider: providerKey, model: normalized, task: input.task, estimatedInputTokens: inputTokens, maxOutputTokens: outputTokens })
+      if (!taskGate.ok) return reject('task_incompatible', taskGate.code, taskGate.message)
+    }
     const cost = estimateRequestCost(providerKey, normalized, inputTokens, outputTokens)
     // A fallback must always be priced: switching to a model whose spend cannot
     // be estimated would bypass cost governance. A primary may be unpriced
@@ -132,7 +140,9 @@ export function planModelRoute(input: {
 
 /** Human-readable, non-sensitive explanation for a refused primary model. */
 export function describeRouteRefusal(plan: RoutePlan): { code: string; message: string } {
-  const reason = plan.rejected.find(item => item.role === 'primary')?.reason
+  const primaryRejection = plan.rejected.find(item => item.role === 'primary')
+  if (primaryRejection?.code && primaryRejection.message) return { code: primaryRejection.code, message: primaryRejection.message }
+  const reason = primaryRejection?.reason
   switch (reason) {
     case 'not_allowed': return { code: 'AI_MODEL_NOT_ALLOWED', message: 'This model is not allowed by your organization\'s AI model policy.' }
     case 'unpriced': return { code: 'AI_MODEL_UNPRICED', message: 'This model has no known price, so it cannot be used while a per-request cost ceiling is set.' }
