@@ -1518,3 +1518,14 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - Complexity: queue traversal and node lookup are now O(V + E) for the scheduler bookkeeping, excluding node execution/database work; previously repeated Array.shift() and nodes.find() could add quadratic behavior for wide graphs.
 - Verification: changed source and test were committed; GitHub read-back is pending. Tests are authored but not executed. No build, typecheck, lint, CI/CD runner, database, or deployment was run.
 - Scope boundary: this preserves FIFO sequential execution; it does not introduce parallel node execution. Parallel fan-out remains blocked on explicit context merge/conflict and side-effect ordering semantics.
+
+
+### Phase 2 — Ambiguous failed-write retry protection (2026-11-19)
+
+- [x] Closed a duplicate-side-effect gap in full-workflow retry safety. The retry policy previously blocked completed write nodes and explicit unknown-outcome codes, but could allow a failed node with generic TIMEOUT or EXECUTION_ERROR to replay even when an external provider may have committed the write before its response was lost.
+- [x] Centralized the pure/read-only replay classification and now blocks full-workflow retry for ambiguous TIMEOUT/EXECUTION_ERROR records unless the node type/operation is explicitly proven safe (pure control/transform nodes or supported read-only operations). Completed-node behavior remains consistent.
+- [x] Added regression cases for failed Gmail writes, HTTP POST, pure formula timeout, and HTTP GET timeout in src/__tests__/48-safe-node-retries.test.ts.
+- Changed files: src/services/execution-retry-policy.ts, src/__tests__/48-safe-node-retries.test.ts.
+- Commits: 9e429dd41372535d3afd58af6b5dfa13ebdd6848 (policy), 29d822a177960cdc7d20961a3e29fcdaee9101aa (tests).
+- Verification: source/test commit created; read-back pending. Tests have not been executed. No typecheck, lint, build, CI/CD runner, database, or deployment was run.
+- Safety behavior: ambiguous failed writes now return the existing 409 RETRY_MAY_DUPLICATE_SIDE_EFFECT path; operators must reconcile the provider outcome or use checkpoint resume where the execution's persisted outcome permits it. This does not claim exactly-once provider effects.
