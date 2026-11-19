@@ -292,6 +292,6 @@ describe('cron stepped single-value fields', () => {
     const cronSource = fs.readFileSync(path.join(root, 'src/services/cron.ts'), 'utf8')
     expect(cronSource).toContain('formatter = new Intl.DateTimeFormat')
     expect(cronSource).toContain('zonedParts(candidate,formatter)')
-    expect(cronSource.match(/new Intl\\.DateTimeFormat/g)).toHaveLength(1)
+    expect(cronSource.split('new Intl.DateTimeFormat').length - 1).toBe(1)
   })
 })
