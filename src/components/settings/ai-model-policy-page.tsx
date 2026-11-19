@@ -95,7 +95,7 @@ export default function AiModelPolicyPage() {
       <p className="text-sm text-muted-foreground">Current: {describePolicy(policy)}</p>
       <Alert>
         <AlertTitle>What this controls</AlertTitle>
-        <AlertDescription>With a policy, a request for a model that is not allowed, or whose worst-case cost is above the ceiling, is refused with a clear error. It is never silently switched to another model. If the policy cannot be read, requests are refused. Automatic fallback applies to agent runs only, and only after a temporary provider error, never after a tool has run. Workflow AI nodes, RAG, workflow generate/explain, execution debug and AI connector calls use the allowlist and ceiling but never fall back. Embeddings have their own allowlist and share the ceiling.</AlertDescription>
+        <AlertDescription>With a policy, a request for a model that is not allowed, or whose worst-case cost is above the ceiling, is refused with a clear error. It is never silently switched to another model. If the policy cannot be read, requests are refused. Automatic fallback applies to agent runs only, and only after a temporary provider error, never after a tool has run. Workflow AI nodes, RAG, workflow generate/explain, execution debug and AI connector calls use the allowlist and ceiling but never fall back. Embeddings have their own allowlist and share the ceiling. Regardless of organization policy, server-enforced per-task input/output limits and model capability requirements always apply.</AlertDescription>
       </Alert>
       {!isAdmin && <p className="text-xs text-muted-foreground">Only owners and admins can change the policy.</p>}
 
