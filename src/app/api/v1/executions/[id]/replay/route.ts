@@ -1,4 +1,4 @@
-import { createHandlers, ok, notFound, badRequest, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
 import { replayExecution } from '@/services/execution-engine'
 import { TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
@@ -30,9 +30,7 @@ const handlers = createHandlers({
       return ok({ executionId: newId })
     } catch (error) {
       logger.error({ err: error, executionId: id, orgId: ctx.orgId }, 'Execution replay request failed')
-      return badRequest(error instanceof Error && error.message.includes('Explicit confirmation')
-        ? error.message
-        : 'Failed to replay this execution')
+      return serverError('Failed to replay this execution')
     }
   },
 })
