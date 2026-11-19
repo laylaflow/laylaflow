@@ -176,7 +176,7 @@ async function verifyCanvasEditing(page) {
     const definition = {
       nodes: [
         { id: 'manual-start', type: 'manual_trigger', position: { x: 0, y: 0 }, data: { label: 'Start' } },
-        { id: 'delay-wait', type: 'delay', position: { x: 280, y: 0 }, data: { label: 'Wait before continuing', seconds: 30 } },
+        { id: 'delay-wait', type: 'delay', position: { x: 280, y: 0 }, data: { label: 'Wait before continuing', seconds: 120 } },
       ],
       edges: [{ id: 'edge-start-delay', source: 'manual-start', target: 'delay-wait' }],
       variables: [],
