@@ -37,8 +37,8 @@ async function open(browser, role) {
     return route.fulfill({ status: 405, body: '' })
   })
   await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
-  await page.getByRole('button', { name: /AI Model Policy/ }).first().click({ timeout: 30000 })
-  await page.getByRole('heading', { name: 'AI Model Policy' }).waitFor({ timeout: 30000 })
+  await page.getByRole('button', { name: /Model Policy/ }).first().click({ timeout: 30000 })
+  await page.getByRole('heading', { name: 'Model Policy' }).waitFor({ timeout: 30000 })
   return { ctx, page, s, errors }
 }
 
@@ -71,7 +71,7 @@ main('model-policy', async ({ check }) => {
     await install(page, makeState({ role: 'member' }))
     await page.route('**/api/v1/ai/model-policy', async route => { policyReads++; return route.fulfill(ok({ policy: null, catalog: { models: MODELS, embeddingModels: EMBEDDINGS, tasks: TASKS, metadataVersion: 'flowpilot-model-capabilities-2026-11-19-v1' } })) })
     await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
-    check('non-reviewer cannot see the organization Model Policy navigation item', await page.getByRole('button', { name: /AI Model Policy/ }).count() === 0)
+    check('non-reviewer cannot see the organization Model Policy navigation item', await page.getByRole('button', { name: /Model Policy/ }).count() === 0)
     check('non-reviewer cannot fetch or mutate model policy', policyReads === 0)
     check('no page errors (member)', errors.length === 0, errors.join(' | '))
     await ctx.close()
