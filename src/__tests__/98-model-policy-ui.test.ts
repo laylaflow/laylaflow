@@ -70,8 +70,8 @@ describe('model policy form helpers', () => {
     expect(read('src/components/settings/ai-model-policy-page.tsx')).toContain('Incompatible saved fallbacks')
   })
   test('plain-language summary', () => {
-    expect(describePolicy(null)).toContain('No policy')
-    expect(describePolicy({ allowedModels: [a], fallbackEnabled: true, fallbackModels: [b], maxCostPerRequestMicrousd: 250_000 })).toBe('1 model allowed · fallback to 1 model · any embedding model · ceiling $0.25 per request')
+    expect(describePolicy(null)).toContain('server-enforced task capabilities and token limits still apply')
+    expect(describePolicy({ allowedModels: [a], fallbackEnabled: true, fallbackModels: [b], maxCostPerRequestMicrousd: 250_000 })).toBe('1 model allowed · fallback to 1 model · any verified 1,536-dimensional embedding model · ceiling $0.25 per request')
   })
 })
 
