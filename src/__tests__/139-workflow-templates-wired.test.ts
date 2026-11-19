@@ -42,6 +42,7 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'instant-lead-responder-whatsapp': [{ ai: { ai: '{"intent": "high", "name": "Ana", "budget": "5000", "service": "Team plan", "reply": "Thanks for your interest in the team plan!"}' } }, { ai: { ai: '{"intent": "general", "name": "Bob", "budget": "", "service": "general", "reply": "Thanks for reaching out!"}' } }],
   'youtube-repurpose-multi-channel': [{ ai: { ai: '{"linkedin": "Just published a new video on automating sales follow-ups. Three key takeaways: 1. Speed matters 2. Personalize at scale 3. Always follow up. What is your biggest follow-up challenge?", "x_thread": "Thread: How to automate sales follow-up\\n\\n1/ Speed: respond within 5 minutes\\n\\n2/ Personalize: use the lead name\\n\\n3/ Follow up: always send a second message", "blog_outline": "Title: The Sales Follow-Up Playbook\\n\\n## Why speed matters\\n## How to personalize at scale\\n## The follow-up sequence\\n## Tools that help\\n## Measuring success"}' } }],
   'abandoned-cart-whatsapp-recovery': [{ ai: { ai: '{"send": true, "message": "Hi Ana, your trail shoes are waiting! Use code SAVE10 for 10% off."}' } }, { ai: { ai: '{"send": false, "message": ""}' } }],
+  'receipt-ocr-to-sheets': [{ ai: { ai: '{"vendor_name": "Acme Store", "date": "2026-11-19", "total_amount": "42.50", "tax_amount": "3.50", "expense_category": "office"}' } }],
 }
 
 type Result = { visited: Set<string>; resolved: Record<string, Record<string, unknown>>; errors: string[] }

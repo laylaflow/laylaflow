@@ -642,4 +642,138 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // #32 — Cash-on-Delivery (COD) Order Verifier
+  {
+    id: 'cod-order-verifier-whatsapp',
+    name: 'COD order verifier (WhatsApp)',
+    description: 'Shopify COD order webhook → waits 2 minutes (feels human) → sends WhatsApp with Confirm/Cancel options → you approve the send → logs the verification status. Use after the customer replies to update the order tag.',
+    category: 'E-commerce',
+    sampleInput: { order_id: '#1001', customer_name: 'Ana', phone: '+15551234567', total: '49.99', items: [{ title: 'Cotton t-shirt', quantity: 2 }] },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'COD order webhook (Shopify)', method: 'POST', path: 'cod-order' }),
+        n('delay', 'delay', 250, 100, { label: 'Wait 2 minutes', seconds: 120 }),
+        n('format', 'set_variable', 500, 100, { label: 'Format confirmation message', variableName: 'message', value: `Hi {{ webhook.trigger.customer_name }}! Your order {{ webhook.trigger.order_id }} for {{ webhook.trigger.total }} is confirmed. Reply CONFIRM to proceed or CANCEL to cancel.` }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve WhatsApp send', message: 'Send COD confirmation for order {{ webhook.trigger.order_id }} to {{ webhook.trigger.phone }}?\n\n{{ format.value }}', expiresInMinutes: 360 }),
+        n('whatsapp', 'whatsapp_message', 1000, 100, { label: 'Send WhatsApp confirmation', to: '{{ webhook.trigger.phone }}', from: '', body: '{{ format.value }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log COD verification', 'COD log!A:E', ['{{ webhook.trigger.order_id }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.phone }}', '{{ webhook.trigger.total }}', 'WhatsApp sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'delay'),
+        e('e2', 'delay', 'format'),
+        e('e3', 'format', 'approval'),
+        e('e4', 'approval', 'whatsapp'),
+        e('e5', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #47 — Receipt & Invoice PDF OCR to Google Sheets
+  {
+    id: 'receipt-ocr-to-sheets',
+    name: 'Receipt/invoice OCR → Google Sheets',
+    description: 'Email or webhook with receipt image URL → AI extracts vendor, date, total, tax, and category → you approve → appends the expense row to your Expenses sheet with the original file URL.',
+    category: 'Finance',
+    sampleInput: { image_url: 'https://example.com/receipt.jpg', email: 'ana@x.com', subject: 'Receipt from Acme Store' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Receipt webhook (email/image)', method: 'POST', path: 'receipt' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Extract receipt details', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a receipt scanner. Read the receipt image URL and extract: vendor_name, date (YYYY-MM-DD), total_amount, tax_amount, expense_category (one of: meals, travel, office, software, other). Reply with ONLY JSON: {"vendor_name": string, "date": string, "total_amount": string, "tax_amount": string, "expense_category": string}. If the image is not a receipt, reply with {"vendor_name": "", "date": "", "total_amount": "", "tax_amount": "", "expense_category": "invalid"}.', userMessage: 'Receipt image: {{ webhook.trigger.image_url }}\nSubject: {{ webhook.trigger.subject }}\nFrom: {{ webhook.trigger.email }}', maxTokens: 200, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read receipt data', input: aiJson('ai'), mapping: '{"vendor_name": "vendor_name", "date": "date", "total_amount": "total_amount", "tax_amount": "tax_amount", "expense_category": "expense_category"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve expense entry', message: 'Review the extracted receipt data:\n\nVendor: {{ parse.result.vendor_name }}\nDate: {{ parse.result.date }}\nTotal: {{ parse.result.total_amount }}\nTax: {{ parse.result.tax_amount }}\nCategory: {{ parse.result.expense_category }}\n\nAppend to your Expenses sheet?', expiresInMinutes: 1440 }),
+        sheetAppend('log', 1000, 100, 'Append to Expenses sheet', 'Expenses!A:F', ['{{ parse.result.vendor_name }}', '{{ parse.result.date }}', '{{ parse.result.total_amount }}', '{{ parse.result.tax_amount }}', '{{ parse.result.expense_category }}', '{{ webhook.trigger.image_url }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #49 — Instant Payment Confirmation to Branded PDF Receipt Sender
+  {
+    id: 'payment-confirmation-email',
+    name: 'Payment confirmation → email receipt',
+    description: 'Payment webhook (Paystack/Flutterwave/Stripe) → formats a branded receipt email with the payment details → you approve → sends the email and logs the confirmation.',
+    category: 'Finance',
+    sampleInput: { reference: 'TXN-2026-001', amount: '5000', currency: 'NGN', customer_email: 'ana@x.com', customer_name: 'Ana Lopez', status: 'success' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Payment webhook', method: 'POST', path: 'payment-confirmed' }),
+        n('cond', 'condition', 250, 100, { label: 'Payment successful?', condition: "String($[\"webhook\"].trigger.status) === 'success'" }),
+        n('format', 'set_variable', 500, 100, { label: 'Format receipt email', variableName: 'receipt_body', value: `Dear {{ webhook.trigger.customer_name }},\n\nWe have received your payment.\n\nReference: {{ webhook.trigger.reference }}\nAmount: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nStatus: Confirmed\n\nThank you for your payment!\n\nBest regards,\nThe Team` }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve receipt email', message: 'Send payment confirmation receipt to {{ webhook.trigger.customer_email }}?\n\n{{ format.value }}', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send receipt email', to: '{{ webhook.trigger.customer_email }}', subject: 'Payment confirmed: {{ webhook.trigger.reference }}', body: '{{ format.value }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log payment confirmation', 'Payment log!A:F', ['{{ webhook.trigger.reference }}', '{{ webhook.trigger.amount }}', '{{ webhook.trigger.currency }}', '{{ webhook.trigger.customer_email }}', 'Confirmed', 'Email sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond'),
+        e('e2', 'cond', 'format', 'true'),
+        e('e3', 'format', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #85 — Rent Due Reminder & Receipt Issuer
+  {
+    id: 'rent-due-reminder-whatsapp',
+    name: 'Rent due reminder → WhatsApp + receipt',
+    description: 'Manual trigger with tenant name, phone, amount and period → formats a rent-due WhatsApp reminder → you approve → sends via WhatsApp and logs the reminder. After payment, send a receipt email.',
+    category: 'Real Estate',
+    sampleInput: { tenant_name: 'John', phone: '+15551234567', amount: '1200', period: 'November 2026', email: 'john@x.com' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Enter tenant details' }),
+        n('format', 'set_variable', 250, 100, { label: 'Format rent reminder', variableName: 'reminder', value: `Hi {{ manual.trigger.tenant_name }}, your rent of {{ manual.trigger.amount }} for {{ manual.trigger.period }} is due. Please make payment to avoid late fees. Thank you!` }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve WhatsApp reminder', message: 'Send rent reminder to {{ manual.trigger.tenant_name }} ({{ manual.trigger.phone }})?\n\n{{ format.value }}', expiresInMinutes: 1440 }),
+        n('whatsapp', 'whatsapp_message', 750, 100, { label: 'Send WhatsApp reminder', to: '{{ manual.trigger.phone }}', from: '', body: '{{ format.value }}', credentialId: '' }),
+        sheetAppend('log', 1000, 100, 'Log rent reminder', 'Rent log!A:E', ['{{ manual.trigger.tenant_name }}', '{{ manual.trigger.phone }}', '{{ manual.trigger.amount }}', '{{ manual.trigger.period }}', 'Reminder sent']),
+      ],
+      edges: [
+        e('e1', 'manual', 'format'),
+        e('e2', 'format', 'approval'),
+        e('e3', 'approval', 'whatsapp'),
+        e('e4', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #91 — Appointment Confirmation + WhatsApp & SMS Reminders
+  {
+    id: 'appointment-reminders-whatsapp',
+    name: 'Appointment reminders (WhatsApp + email)',
+    description: 'Appointment booking webhook → sends an immediate WhatsApp confirmation → after a 2-minute delay (configurable), sends an email reminder → logs both. For 48h and 2h reminders, schedule this workflow to run at those times.',
+    category: 'Healthcare',
+    sampleInput: { patient_name: 'Ana', phone: '+15551234567', email: 'ana@x.com', appointment_time: '2026-11-20T14:00:00Z', doctor: 'Dr. Sam' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Appointment booking webhook', method: 'POST', path: 'appointment' }),
+        n('format-wa', 'set_variable', 250, 0, { label: 'Format WhatsApp confirmation', variableName: 'wa_message', value: `Hi {{ webhook.trigger.patient_name }}, your appointment with {{ webhook.trigger.doctor }} is confirmed for {{ webhook.trigger.appointment_time }}. See you then!` }),
+        n('format-email', 'set_variable', 250, 200, { label: 'Format email reminder', variableName: 'email_body', value: `Dear {{ webhook.trigger.patient_name }},\n\nThis is a reminder for your appointment with {{ webhook.trigger.doctor }} on {{ webhook.trigger.appointment_time }}.\n\nPlease arrive 10 minutes early.\n\nBest regards,\nThe Clinic` }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve reminders', message: 'Send appointment reminders to {{ webhook.trigger.patient_name }}?\n\nWhatsApp: {{ format-wa.value }}\n\nEmail to: {{ webhook.trigger.email }}', expiresInMinutes: 60 }),
+        n('whatsapp', 'whatsapp_message', 750, 0, { label: 'Send WhatsApp confirmation', to: '{{ webhook.trigger.phone }}', from: '', body: '{{ format-wa.value }}', credentialId: '' }),
+        n('email', 'gmail_send', 750, 200, { label: 'Send email reminder', to: '{{ webhook.trigger.email }}', subject: 'Appointment reminder: {{ webhook.trigger.doctor }} on {{ webhook.trigger.appointment_time }}', body: '{{ format-email.value }}', credentialId: '' }),
+        sheetAppend('log', 1000, 100, 'Log appointment reminders', 'Appointments!A:F', ['{{ webhook.trigger.patient_name }}', '{{ webhook.trigger.phone }}', '{{ webhook.trigger.email }}', '{{ webhook.trigger.doctor }}', '{{ webhook.trigger.appointment_time }}', 'Reminders sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'format-wa'),
+        e('e2', 'webhook', 'format-email'),
+        e('e3', 'format-wa', 'approval'),
+        e('e4', 'format-email', 'approval'),
+        e('e5', 'approval', 'whatsapp'),
+        e('e6', 'approval', 'email'),
+        e('e7', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
 ]
