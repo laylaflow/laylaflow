@@ -66,6 +66,7 @@ describe('model policy form helpers', () => {
   test('saved fallback models without adapter tool support are hidden and warned by the page', () => {
     const formState = formFromPolicy({ allowedModels: null, fallbackEnabled: true, fallbackModels: ['openai:gpt-6-astra'], maxCostPerRequestMicrousd: null, allowedEmbeddingModels: null }, catalog)
     expect(formState.fallback).toEqual([])
+    expect(formState.fallbackEnabled).toBe(false)
     expect(read('src/components/settings/ai-model-policy-page.tsx')).toContain('Incompatible saved fallbacks')
   })
   test('plain-language summary', () => {
