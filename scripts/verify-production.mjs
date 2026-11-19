@@ -264,7 +264,7 @@ for (const required of ['PARALLEL_WAVE_INTERRUPTED_SAFE', 'WORKER_CRASH_DURING_N
   if (!safeParallelRecoveryMigration.includes(required)) throw new Error(`Safe parallel checkpoint recovery is missing: ${required}`)
 }
 const executionWorkerParentGuard = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
-if (!executionWorkerParentGuard.includes('parent_execution_id') || !executionWorkerParentGuard.includes("parent.status !== 'running'")) throw new Error('Queued child executions must verify their parent remains active')
+if (!executionWorkerParentGuard.includes('parent_execution_id') || !executionWorkerParentGuard.includes("!['running', 'interrupted'].includes(String(parent.status))")) throw new Error('Queued child executions must verify their parent remains active')
 const timeoutCleanupParallel = fs.readFileSync(path.join(root, 'src/services/stuck-execution-cleanup.ts'), 'utf8')
 if (!timeoutCleanupParallel.includes("rpc('reconcile_timed_out_execution_trees'")) throw new Error('Timed-out descendant trees are not reconciled')
 if (!timeoutCleanupParallel.includes("rpc('reconcile_cancelled_execution_trees'")) throw new Error('Late descendants of cancelled executions are not reconciled')
