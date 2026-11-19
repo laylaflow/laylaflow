@@ -21,7 +21,7 @@ const TASKS = [
   { task: 'docs_chat', label: 'Documentation assistant', requiredCapabilities: ['chat'], maxInputTokens: 16000, maxOutputTokens: 2048, description: 'Short answers grounded in the documentation index.' },
   { task: 'integration', label: 'AI connector operations', requiredCapabilities: ['chat'], maxInputTokens: 32000, maxOutputTokens: 8192, description: 'AI-backed connector calls use the same model compatibility and token limits.' },
 ]
-const POLICY = { allowedModels: ['openai:gpt-4o-mini', 'openai:gpt-6-astra', 'anthropic:claude-sonnet-5-5'], fallbackEnabled: true, fallbackModels: ['openai:gpt-6-astra'], maxCostPerRequestMicrousd: null, allowedEmbeddingModels: ['openai:text-embedding-3-small'] }
+const POLICY = { allowedModels: ['openai:gpt-4o-mini', 'openai:gpt-6-astra', 'anthropic:claude-sonnet-5-5'], fallbackEnabled: true, fallbackModels: ['openai:gpt-6-astra', 'openai:gpt-4o-mini'], maxCostPerRequestMicrousd: null, allowedEmbeddingModels: ['openai:text-embedding-3-small'] }
 
 async function open(browser, role) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } })
