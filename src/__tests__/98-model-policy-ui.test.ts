@@ -5,12 +5,15 @@ import { describePolicy, extraEntries, formFromPolicy, payloadFromForm, type Pol
 import { AiModelPolicyInputSchema, normalizeAiModelPolicy } from '@/services/ai-model-policy'
 import { ROUTING_PROVIDERS } from '@/services/ai-routing'
 import { listPricedChatModels } from '@/services/ai-pricing'
+import { listAiEmbeddingModels } from '@/services/ai-model-catalog'
 
 const catalog = listPricedChatModels().filter(m => ROUTING_PROVIDERS.has(m.provider))
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), 'utf8')
-const [a, b] = catalog.map(m => `${m.provider}:${m.model}`)
+const agentCatalog = catalog.filter(m => (m.flowPilotCapabilities ?? []).includes('tools'))
+const [a, b] = agentCatalog.map(m => `${m.provider}:${m.model}`)
+const embeddingCatalog = listAiEmbeddingModels()
 const form = (over: Partial<PolicyForm> = {}): PolicyForm => ({ restrict: false, allowed: [], extraAllowed: '', fallbackEnabled: false, fallback: [], ceilingUsd: '', restrictEmbeddings: false, embeddingModels: '', ...over })
-const payload = (f: PolicyForm) => { const r = payloadFromForm(f, catalog); if ('error' in r) throw new Error(r.error); return r.payload }
+const payload = (f: PolicyForm) => { const r = payloadFromForm(f, catalog, embeddingCatalog); if ('error' in r) throw new Error(r.error); return r.payload }
 
 describe('model policy form helpers', () => {
   test('an empty form means no restriction, no fallback and no ceiling', () => {
@@ -41,7 +44,7 @@ describe('model policy form helpers', () => {
       form(), form({ ceilingUsd: '1.5' }),
       form({ restrict: true, allowed: [a, b], fallbackEnabled: true, fallback: [b], ceilingUsd: '0.01' }),
       form({ restrict: true, allowed: [a], extraAllowed: 'openai:dev-model' }),
-      form({ restrictEmbeddings: true, embeddingModels: 'openai:text-embedding-3-small\nopenai:text-embedding-3-large' }),
+      form({ restrictEmbeddings: true, embeddingModels: 'openai:text-embedding-3-small\nopenai:text-embedding-ada-002' }),
     ]
     for (const f of forms) {
       const sent = payload(f)
@@ -54,7 +57,8 @@ describe('model policy form helpers', () => {
   })
   test('embedding restriction needs valid openai embedding models', () => {
     expect(payloadFromForm(form({ restrictEmbeddings: true, embeddingModels: '' }), catalog)).toHaveProperty('error')
-    expect(payloadFromForm(form({ restrictEmbeddings: true, embeddingModels: 'openai:gpt-4o' }), catalog)).toHaveProperty('error')
+    expect(payloadFromForm(form({ restrictEmbeddings: true, embeddingModels: 'openai:gpt-4o' }), catalog, embeddingCatalog)).toHaveProperty('error')
+    expect(payloadFromForm(form({ restrictEmbeddings: true, embeddingModels: 'openai:text-embedding-3-large' }), catalog, embeddingCatalog)).toHaveProperty('error')
     expect(payload(form({ restrictEmbeddings: true, embeddingModels: 'OpenAI:text-embedding-3-small, openai:text-embedding-3-small' })).allowedEmbeddingModels).toEqual(['openai:text-embedding-3-small'])
     expect(payload(form()).allowedEmbeddingModels).toBeNull()
   })
@@ -76,6 +80,9 @@ describe('model policy page wiring', () => {
   test('uses the policy route with real actions, locks controls for non-admins and confirms removal', () => {
     for (const call of ["'/api/v1/ai/model-policy'", 'api.put(', 'api.delete(', 'window.confirm(', 'payloadFromForm(']) expect(page).toContain(call)
     expect(page).toContain('!isAdmin || busy || loading')
+    expect(page).toContain('Verified model capability catalog')
+    expect(page).toContain('Enforced per-task constraints')
+    expect(page).toContain('knowledge-base compatible')
     expect(page).toContain('{isAdmin && (')
     expect(page).not.toContain('dangerouslySetInnerHTML')
   })
