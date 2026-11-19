@@ -1,0 +1,69 @@
+# Build artifacts and dependencies — never copy into the image.
+node_modules
+.next
+out
+build
+dist
+mini-services-dist
+
+# Version control and editor metadata.
+.git
+.gitignore
+.gitattributes
+.github
+.vscode
+.idea
+.DS_Store
+
+# Tests, fixtures, scripts, docs — not needed to run the app.
+tests
+**/__tests__
+**/*.test.ts
+**/*.test.tsx
+**/*.test.mjs
+**/*.test.cjs
+**/*.spec.ts
+**/*.spec.tsx
+coverage
+.nyc_output
+scripts
+supabase/tests
+docs
+README.md
+AGENTS.md
+CLAUDE.md
+PRODUCTION.md
+WORKER.md
+*.md
+
+# Local runtime / debug logs and editor state.
+*.log
+dev.log
+dev.out.log
+server.log
+.claude
+.z-ai-config
+.flowpilot-monitor-state.json
+local-*
+tsconfig.tsbuildinfo
+
+# Secrets — never ship environment files or local config into an image.
+.env
+.env.*
+!.env.example
+
+# Docker files are not needed inside the image.
+Dockerfile
+.dockerignore
+docker-compose.yml
+docker-compose.*.yml
+
+# Supabase local config is not part of the runtime image (the database
+# stays external; see docker-compose.yml + PRODUCTION.md).
+supabase/.temp
+supabase/.branches
+
+# Skills, prompts and other agent workspace artefacts.
+skills
+prompt
+test

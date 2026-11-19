@@ -1,0 +1,81 @@
+# Local development / single-host stack for FlowPilot.
+#
+# Runs three services from the single Docker image defined in Dockerfile:
+#
+#   - web:     `node  server.js` (Next.js standalone server on :3000)
+#   - worker:  `bun    worker.js` (BullMQ execution worker; no public port)
+#   - redis:   the BullMQ + distributed rate-limit backing store
+#
+# Supabase / Postgres stays EXTERNAL. Point the web/worker containers
+# at your project with NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY
+# and SUPABASE_SERVICE_ROLE_KEY in the .env file beside this compose file.
+#
+# Usage:
+#   cp .env.example .env   &&  edit .env with real Supabase + encryption vars
+#   docker compose up --build
+#
+# The image is built once and shared by web + worker. There is no
+# second process manager inside either container: one container, one
+# command. Scale the worker independently with `docker compose up --scale
+# worker=3` if Redis is shared.
+#
+# This file is for LOCAL use. For production, use your platform's
+# scheduler (k8s, ECS, Nomad, etc.) — see PRODUCTION.md.
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: flowpilot:local
+    command: ["node", "server.js"]
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      # Compose-only override so the app knows its public address when
+      # accessed from the host. Override in .env for real deployments.
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    image: flowpilot:local
+    # Same image as web — the build step above produced it. Reusing the
+    # image keeps web + worker on the exact same code revision.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["bun", "worker.js"]
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+      # Worker-only tuning. Concurrency is the number of in-flight
+      # BullMQ jobs this replica will claim.
+      EXECUTION_WORKER_CONCURRENCY: ${EXECUTION_WORKER_CONCURRENCY:-5}
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # Persist Redis across restarts so queued executions survive a
+    # docker compose down/up. Disable with `docker volume rm` if needed.
+    volumes:
+      - redis-data:/data
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  redis-data:
