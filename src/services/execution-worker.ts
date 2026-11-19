@@ -157,6 +157,17 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
     throw new Error(`Execution ${executionId} not found`)
   }
 
+  // Queue payloads are transport data, not authoritative execution scope.
+  // Refuse stale/mismatched jobs and use the persisted project below.
+  if (String(execution.workflow_id) !== job.data.workflowId || String(execution.project_id) !== job.data.projectId) {
+    throw new Error(`Execution ${executionId} does not match the queued workflow/project scope`)
+  }
+
+  if (['completed', 'failed', 'cancelled', 'timeout', 'waiting'].includes(String(execution.status))) {
+    logger.info({ executionId, status: execution.status, jobId: job.id }, 'Skipping non-runnable execution job')
+    return
+  }
+
   // A nested child is only runnable while its parent is still active. This
   // guards a late queue delivery after parent cancellation/timeout; the
   // periodic tree reconciler remains the durable backstop for late inserts.
@@ -176,17 +187,6 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
       logger.info({ executionId, parentExecutionId: execution.parent_execution_id, parentStatus: parent?.status || 'missing' }, 'Skipped nested child whose parent is no longer running')
       return
     }
-  }
-
-  // Queue payloads are transport data, not authoritative execution scope.
-  // Refuse stale/mismatched jobs and use the persisted project below.
-  if (String(execution.workflow_id) !== job.data.workflowId || String(execution.project_id) !== job.data.projectId) {
-    throw new Error(`Execution ${executionId} does not match the queued workflow/project scope`)
-  }
-
-  if (['completed', 'failed', 'cancelled', 'timeout', 'waiting'].includes(String(execution.status))) {
-    logger.info({ executionId, status: execution.status, jobId: job.id }, 'Skipping non-runnable execution job')
-    return
   }
 
   // Per-organization concurrency ceiling (Phase 2 queue fairness): only a
