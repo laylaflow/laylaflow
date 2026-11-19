@@ -55,6 +55,16 @@ describe('parallel DAG orchestration contracts', () => {
     expect(detailUi).toContain('stable node-ID order')
   })
 
+  test('worker-loss recovery resumes pure nodes but fails closed for mixed provider side effects', () => {
+    const recovery = fs.readFileSync(path.join(root, 'supabase/migrations/0122_safe_parallel_checkpoint_recovery.sql'), 'utf8')
+    expect(recovery).toContain('PARALLEL_WAVE_INTERRUPTED_SAFE')
+    expect(recovery).toContain('WORKER_CRASH_DURING_NODE')
+    expect(recovery).toContain("'formula', 'condition', 'merge'")
+    const worker = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
+    expect(worker).toContain("parent.status !== 'running'")
+    expect(worker).toContain('await cancelExecution(executionId)')
+  })
+
   test('cancellation and timeout recovery are durable and preserve ambiguous provider outcomes', () => {
     expect(cancellationMigration).toContain('cancel_execution_tree')
     expect(cancellationMigration).toContain('reconcile_timed_out_execution_trees')
