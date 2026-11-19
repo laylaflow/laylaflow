@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
     const reservation = await reserveAiRunBudget(session.orgId, budgetRunId, reservedTokens, { operation: 'docs_chat', provider: config.provider, model: config.model })
     if (!reservation.allowed) return staticAnswer(reservation.message ?? 'Your organization has reached its AI token budget, so this is the matching help article instead of an AI answer.')
 
-    const completion = await completeText({ config, systemPrompt, userMessage: question })
+    const completion = await completeText({ config: { ...config, maxTokens: maxOutputTokens }, systemPrompt, userMessage: question })
     const usage = completion.usage
     await finalizeAiRunBudget(session.orgId, budgetRunId, usage.totalTokens, 'completed', {
       inputTokens: usage.promptTokens, outputTokens: usage.completionTokens,
