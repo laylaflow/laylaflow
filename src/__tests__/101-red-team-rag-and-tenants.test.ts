@@ -43,7 +43,7 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    if (url.startsWith('https://api.github.com/repos/')) {
+    if (new URL(url).pathname.startsWith('/repos/')) {
       integrationCalls.push({ url, body: String(init?.body || '') })
       return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
     }
