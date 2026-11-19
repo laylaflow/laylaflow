@@ -269,3 +269,29 @@ describe('schedule policies migration contract', () => {
     expect(migrationSource).toContain('service_role required')
   })
 })
+
+
+describe('cron stepped single-value fields', () => {
+  test('a numeric base with a step expands through the field maximum', () => {
+    const next = nextCronOccurrence('5/10 * * * *', 'UTC', new Date('2026-01-01T00:06:00.000Z'))
+    expect(next.toISOString()).toBe('2026-01-01T00:15:00.000Z')
+  })
+
+  test('a minute field numeric step continues across the hour boundary', () => {
+    const next = nextCronOccurrence('1/20 * * * *', 'UTC', new Date('2026-01-01T00:41:00.000Z'))
+    expect(next.toISOString()).toBe('2026-01-01T01:01:00.000Z')
+  })
+
+  test('malformed slash syntax is rejected rather than silently normalized', () => {
+    expect(() => nextCronOccurrence('*/2/3 * * * *', 'UTC', new Date('2026-01-01T00:00:00.000Z'))).toThrow('Invalid cron field syntax')
+    expect(() => nextCronOccurrence('5/ * * * *', 'UTC', new Date('2026-01-01T00:00:00.000Z'))).toThrow('Invalid cron field syntax')
+    expect(() => nextCronOccurrence('*/2 * * * *', 'UTC', new Date('2026-01-01T00:00:00.000Z'))).not.toThrow()
+  })
+
+  test('the timezone formatter is constructed once per occurrence search', () => {
+    const cronSource = fs.readFileSync(path.join(root, 'src/services/cron.ts'), 'utf8')
+    expect(cronSource).toContain('formatter = new Intl.DateTimeFormat')
+    expect(cronSource).toContain('zonedParts(candidate,formatter)')
+    expect(cronSource).not.toContain('new Intl.DateTimeFormat(\'en-US\',{timeZone,hour12:false')
+  })
+})
