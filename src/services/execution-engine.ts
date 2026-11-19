@@ -1093,7 +1093,7 @@ export async function runWorkflowExecution(
         // Canonical node-id ordering is the fan-in precedence rule. If sibling
         // transforms publish the same flattened context key, the lexically
         // greatest node ID wins; each full result also remains namespaced.
-        wave.sort((left, right) => left.nodeId.localeCompare(right.nodeId))
+        wave.sort((left, right) => left.nodeId < right.nodeId ? -1 : left.nodeId > right.nodeId ? 1 : 0)
         const { data: waveStarted, error: waveStartError } = await supabaseAdmin.rpc('begin_parallel_node_executions', {
           p_execution_id: executionId,
           p_worker_id: workerLeaseId,
@@ -1177,6 +1177,8 @@ export async function runWorkflowExecution(
           }
 
           if (result.error) {
+            const marked = await markUncommittedWaveNodes(index + 1, 'PARALLEL_WAVE_NOT_COMMITTED', 'A sibling pure node failed; this result was not committed and is safe to recompute.')
+            if (!marked) { clearExecutionCredentialCache(executionId); return }
             hasError = true
             const { data: failureCheckpoint, error: failureError } = await supabaseAdmin.rpc('fail_node_and_execution', {
               p_execution_id: executionId,
@@ -1200,6 +1202,8 @@ export async function runWorkflowExecution(
           const nextContext = mergeWorkflowNodeOutput(context, item.nodeId, result.output)
           const contextBytes = Buffer.byteLength(JSON.stringify(nextContext), 'utf8')
           if (contextBytes > 4 * 1024 * 1024) {
+            const marked = await markUncommittedWaveNodes(index + 1, 'PARALLEL_WAVE_NOT_COMMITTED', 'A sibling pure node exceeded the context limit; this result was not committed and is safe to recompute.')
+            if (!marked) { clearExecutionCredentialCache(executionId); return }
             hasError = true
             const { data: sizeFailure, error: sizeError } = await supabaseAdmin.rpc('fail_node_and_execution', {
               p_execution_id: executionId,
