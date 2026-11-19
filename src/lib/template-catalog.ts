@@ -450,6 +450,220 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection (2 steps)",
       "Spreadsheet and range (2 steps)"
     ]
+  },
+  {
+    "id": "lead-ad-to-crm-alert",
+    "name": "Lead ad → CRM + sales rep alert",
+    "description": "Facebook/Instagram lead ad webhook → AI classifies the lead (hot, warm, cold) and extracts key fields → routes hot leads to immediate Slack + email alert, warm leads to email follow-up, cold leads to your CRM sheet → all with approval.",
+    "category": "Sales",
+    "nodeCount": 11,
+    "edgeCount": 10,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "router",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Gmail connection (2 steps)",
+      "Email recipient",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "ai-lead-enrichment-scorer",
+    "name": "AI lead enrichment + company scorer",
+    "description": "New lead webhook → AI enriches with company size estimate, industry, and buying signal score → you approve → logs the enriched lead to your CRM sheet and notifies the team in Slack.",
+    "category": "Sales",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "calendar-no-show-rescheduler",
+    "name": "Calendar no-show → auto reschedule",
+    "description": "Meeting no-show webhook → AI generates a polite reschedule message → you approve → sends the email and logs the no-show in your sheet.",
+    "category": "Sales",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "stale-deal-follow-up-nudge",
+    "name": "Stale deal → 7-day follow-up nudge",
+    "description": "Manual trigger with stale deals from your sheet → AI prioritizes and drafts follow-up messages → you approve → sends email follow-ups and logs the nudge in Slack.",
+    "category": "Sales",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Gmail connection",
+      "Email recipient",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "linkedin-icebreaker-draft",
+    "name": "LinkedIn connection → icebreaker draft",
+    "description": "New LinkedIn connection webhook → AI generates a personalized icebreaker message based on their profile → you approve → sends the draft to your email for review before sending on LinkedIn.",
+    "category": "Sales",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Email recipient"
+    ]
+  },
+  {
+    "id": "competitor-pricing-monitor",
+    "name": "Competitor pricing page monitor",
+    "description": "Manual trigger with competitor pricing page content → AI compares to your previous snapshot and detects price changes → you approve → alerts your team in Slack and logs the change.",
+    "category": "Sales",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "proposal-follow-up-sequence",
+    "name": "Proposal sent → 48h follow-up",
+    "description": "Proposal-sent webhook → waits 48 hours → AI generates a follow-up message checking if they have questions → you approve → sends the email and logs the follow-up.",
+    "category": "Sales",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "delay",
+      "ai_agent",
+      "mapper",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "closed-won-celebration",
+    "name": "Closed-won → Slack celebration + onboarding",
+    "description": "Deal closed-won webhook → AI generates a celebration message and onboarding checklist → you approve → posts celebration in Slack and emails the customer with next steps.",
+    "category": "Sales",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "inbound-email-lead-extractor",
+    "name": "Inbound email → CRM lead extractor",
+    "description": "Forward an inbound email to a webhook → AI extracts the lead name, email, company, and inquiry → you approve → logs the lead in your CRM sheet and notifies the team in Slack.",
+    "category": "Sales",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "cold-outreach-sentiment-classifier",
+    "name": "Cold outreach reply → sentiment classifier",
+    "description": "Cold outreach reply webhook → AI classifies the reply sentiment (interested, not interested, needs more info) → routes interested leads to immediate follow-up, logs the classification in your sheet.",
+    "category": "Sales",
+    "nodeCount": 9,
+    "edgeCount": 10,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "router",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
+    ]
   }
 ]
 

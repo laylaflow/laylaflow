@@ -5,7 +5,7 @@
  * (src/app/api/v1/builtin-templates/[id]/route.ts). Test 143 enforces this.
  */
 
-import { n, e, labelIn, aiJson, sheetRead, sheetAppend, type WorkflowTemplate } from '@/lib/template-helpers'
+import { n, e, labelIn, aiLabel, aiSays, aiJson, sheetRead, sheetAppend, type WorkflowTemplate } from '@/lib/template-helpers'
 
 export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   // ── Batch B (Commit 24) — 5 engineering/finance premium templates ────
@@ -636,6 +636,312 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('e3', 'ai', 'approval'),
         e('e4', 'approval', 'tasks'),
         e('e5', 'approval', 'it-alert'),
+      ],
+      variables: [],
+    },
+  },
+
+  // ── Template library expansion: Pro tier — Sales & CRM (#2-#15) ────
+  // Each template is premium: true, production-ready, wired to real
+  // connectors with human-approval gating on every write.
+
+  // #2 — Facebook/Instagram Lead Ad to CRM & Sales Rep Alert
+  {
+    id: 'lead-ad-to-crm-alert',
+    name: 'Lead ad → CRM + sales rep alert',
+    description: 'Facebook/Instagram lead ad webhook → AI classifies the lead (hot, warm, cold) and extracts key fields → routes hot leads to immediate Slack + email alert, warm leads to email follow-up, cold leads to your CRM sheet → all with approval.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { name: 'Ana Lopez', email: 'ana@x.com', phone: '+15551234567', form_name: 'Free trial signup', answers: { 'What is your team size?': '50', 'When do you need this?': 'This month' } },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Lead ad webhook', method: 'POST', path: 'lead-ad' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Classify + extract lead', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a sales lead classifier. Read the Facebook/Instagram lead ad data and classify as hot, warm, or cold. Hot = ready to buy this month + team > 10. Warm = interested but not urgent. Cold = just browsing. Extract name, email, phone, team_size, timeline. Reply with ONLY JSON: {"tier": "hot"|"warm"|"cold", "name": string, "email": string, "phone": string, "team_size": string, "timeline": string, "notes": string}.', userMessage: 'Lead ad data:\n{{ webhook.trigger }}', maxTokens: 300, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read lead data', input: aiJson('ai'), mapping: '{"tier": "tier", "name": "name", "email": "email", "phone": "phone", "team_size": "team_size", "timeline": "timeline", "notes": "notes"}' }),
+        n('router', 'router', 750, 100, { label: 'Route by tier', expression: labelIn(`String($["parse"].result.tier)`, ['hot', 'warm', 'cold'], 'cold'), defaultRoute: 'cold', routes: 'hot,warm,cold' }),
+        n('approval-hot', 'human_approval', 1000, 0, { label: 'Approve hot lead alert', message: 'HOT LEAD: {{ parse.result.name }} ({{ parse.result.email }})\nTeam size: {{ parse.result.team_size }}\nTimeline: {{ parse.result.timeline }}\nNotes: {{ parse.result.notes }}\n\nAlert sales rep immediately?', expiresInMinutes: 60 }),
+        n('slack-hot', 'slack_message', 1250, 0, { label: 'Alert sales rep in Slack', channel: '#sales', text: 'HOT LEAD: {{ parse.result.name }} ({{ parse.result.email }}) - Team {{ parse.result.team_size }}, needs it {{ parse.result.timeline }}. Call now!', credentialId: '' }),
+        n('email-hot', 'gmail_send', 1250, 150, { label: 'Email sales rep', to: '', subject: 'HOT LEAD: {{ parse.result.name }}', body: 'New hot lead from Facebook ad:\n\nName: {{ parse.result.name }}\nEmail: {{ parse.result.email }}\nPhone: {{ parse.result.phone }}\nTeam size: {{ parse.result.team_size }}\nTimeline: {{ parse.result.timeline }}\nNotes: {{ parse.result.notes }}\n\nFollow up immediately.', credentialId: '' }),
+        n('approval-warm', 'human_approval', 1000, 300, { label: 'Approve warm follow-up', message: 'WARM LEAD: {{ parse.result.name }} ({{ parse.result.email }})\nTimeline: {{ parse.result.timeline }}\n\nSend email follow-up?', expiresInMinutes: 240 }),
+        n('email-warm', 'gmail_send', 1250, 300, { label: 'Send follow-up email', to: '{{ parse.result.email }}', subject: 'Thanks for your interest!', body: 'Hi {{ parse.result.name }},\n\nThanks for your interest! Based on your answers, our team plan is a great fit for a team of {{ parse.result.team_size }}. Would you like to schedule a quick call this week?\n\nBest regards,\nThe Team', credentialId: '' }),
+        n('approval-cold', 'human_approval', 1000, 500, { label: 'Approve logging cold lead', message: 'COLD LEAD: {{ parse.result.name }} ({{ parse.result.email }})\n\nLog to CRM for nurturing?', expiresInMinutes: 1440 }),
+        sheetAppend('log-cold', 1250, 500, 'Log cold lead in CRM sheet', 'CRM!A:G', ['{{ parse.result.name }}', '{{ parse.result.email }}', '{{ parse.result.phone }}', '{{ parse.result.team_size }}', '{{ parse.result.timeline }}', '{{ parse.result.tier }}', 'Nurture']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'router'),
+        e('e4', 'router', 'approval-hot', 'hot'),
+        e('e5', 'approval-hot', 'slack-hot'),
+        e('e6', 'approval-hot', 'email-hot'),
+        e('e7', 'router', 'approval-warm', 'warm'),
+        e('e8', 'approval-warm', 'email-warm'),
+        e('e9', 'router', 'approval-cold', 'cold'),
+        e('e10', 'approval-cold', 'log-cold'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #3 — AI Lead Enrichment & Company Size Scorer
+  {
+    id: 'ai-lead-enrichment-scorer',
+    name: 'AI lead enrichment + company scorer',
+    description: 'New lead webhook → AI enriches with company size estimate, industry, and buying signal score → you approve → logs the enriched lead to your CRM sheet and notifies the team in Slack.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { name: 'Ana Lopez', email: 'ana@acme.com', company: 'Acme Corp', title: 'VP of Engineering' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'New lead webhook', method: 'POST', path: 'new-lead' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Enrich + score lead', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a lead enrichment assistant. Read the lead info and estimate: company_size (1-10, 11-50, 51-200, 201-1000, 1000+), industry, buying_signal_score (1-100, higher = more likely to buy), and a 2-sentence assessment. Reply with ONLY JSON: {"company_size": string, "industry": string, "buying_signal_score": number, "assessment": string}.', userMessage: 'Lead:\nName: {{ webhook.trigger.name }}\nEmail: {{ webhook.trigger.email }}\nCompany: {{ webhook.trigger.company }}\nTitle: {{ webhook.trigger.title }}', maxTokens: 300, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read enriched data', input: aiJson('ai'), mapping: '{"company_size": "company_size", "industry": "industry", "buying_signal_score": "buying_signal_score", "assessment": "assessment"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve enriched lead', message: 'Enriched lead:\n\nName: {{ webhook.trigger.name }}\nCompany: {{ webhook.trigger.company }}\nEstimated size: {{ parse.result.company_size }}\nIndustry: {{ parse.result.industry }}\nBuying signal: {{ parse.result.buying_signal_score }}/100\nAssessment: {{ parse.result.assessment }}\n\nLog to CRM and notify team?', expiresInMinutes: 240 }),
+        sheetAppend('log', 1000, 0, 'Log enriched lead in CRM', 'Enriched leads!A:H', ['{{ webhook.trigger.name }}', '{{ webhook.trigger.email }}', '{{ webhook.trigger.company }}', '{{ parse.result.company_size }}', '{{ parse.result.industry }}', '{{ parse.result.buying_signal_score }}', '{{ parse.result.assessment }}', 'Enriched']),
+        n('slack', 'slack_message', 1000, 200, { label: 'Notify team in Slack', channel: '#sales', text: 'New enriched lead: {{ webhook.trigger.name }} from {{ webhook.trigger.company }} ({{ parse.result.company_size }}) — buying signal {{ parse.result.buying_signal_score }}/100', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'log'),
+        e('e5', 'approval', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #5 — Calendar No-Show Auto-Rescheduler
+  {
+    id: 'calendar-no-show-rescheduler',
+    name: 'Calendar no-show → auto reschedule',
+    description: 'Meeting no-show webhook → AI generates a polite reschedule message → you approve → sends the email and logs the no-show in your sheet.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { meeting_title: 'Product demo with Acme', attendee: 'ana@acme.com', attendee_name: 'Ana', meeting_time: '2026-11-19T14:00:00Z' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'No-show webhook', method: 'POST', path: 'no-show' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate reschedule message', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a scheduling assistant. Write a polite, short email to the no-show attendee offering to reschedule. Be warm, not accusatory. Reply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'Meeting: {{ webhook.trigger.meeting_title }}\nAttendee: {{ webhook.trigger.attendee_name }} ({{ webhook.trigger.attendee }})\nScheduled time: {{ webhook.trigger.meeting_time }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve reschedule email', message: 'Send reschedule email to {{ webhook.trigger.attendee }}?\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send reschedule email', to: '{{ webhook.trigger.attendee }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log no-show', 'No-shows!A:D', ['{{ webhook.trigger.attendee }}', '{{ webhook.trigger.meeting_title }}', '{{ webhook.trigger.meeting_time }}', 'Reschedule sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #6 — Stale CRM Deal 7-Day Follow-Up Nudge
+  {
+    id: 'stale-deal-follow-up-nudge',
+    name: 'Stale deal → 7-day follow-up nudge',
+    description: 'Manual trigger with stale deals from your sheet → AI prioritizes and drafts follow-up messages → you approve → sends email follow-ups and logs the nudge in Slack.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { deals: '1. Acme Corp - 5000 USD - last contact 8 days ago. 2. Beta Inc - 3000 USD - last contact 12 days ago. 3. Gamma Co - 10000 USD - last contact 5 days ago.' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste stale deals' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Prioritize + draft follow-ups', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a sales follow-up assistant. Read the stale deals and:\n1. Identify the top deal to follow up on (highest value + most stale).\n2. Draft a 3-sentence follow-up email for that deal.\nReply with ONLY JSON: {"top_deal": string, "draft_email_subject": string, "draft_email_body": string, "priority_reason": string}.', userMessage: 'Stale deals:\n{{ manual.trigger.deals }}', maxTokens: 400, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read follow-up data', input: aiJson('ai'), mapping: '{"top_deal": "top_deal", "draft_email_subject": "draft_email_subject", "draft_email_body": "draft_email_body", "priority_reason": "priority_reason"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve follow-up', message: 'Top stale deal to follow up:\n\n{{ parse.result.top_deal }}\nReason: {{ parse.result.priority_reason }}\n\nDraft email:\nSubject: {{ parse.result.draft_email_subject }}\n\n{{ parse.result.draft_email_body }}\n\nSend and notify team?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Send follow-up email', to: '', subject: '{{ parse.result.draft_email_subject }}', body: '{{ parse.result.draft_email_body }}', credentialId: '' }),
+        n('slack', 'slack_message', 1000, 200, { label: 'Notify team in Slack', channel: '#sales', text: 'Stale deal follow-up sent for: {{ parse.result.top_deal }}. Reason: {{ parse.result.priority_reason }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log nudge', 'Follow-up log!A:C', ['{{ parse.result.top_deal }}', '{{ parse.result.priority_reason }}', 'Nudge sent']),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'approval', 'slack'),
+        e('e6', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #7 — LinkedIn Connection Request to Personalized Icebreaker Draft
+  {
+    id: 'linkedin-icebreaker-draft',
+    name: 'LinkedIn connection → icebreaker draft',
+    description: 'New LinkedIn connection webhook → AI generates a personalized icebreaker message based on their profile → you approve → sends the draft to your email for review before sending on LinkedIn.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { name: 'John Smith', title: 'CTO at TechCorp', company: 'TechCorp', industry: 'SaaS', mutual_connections: 5 },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'LinkedIn connection webhook', method: 'POST', path: 'li-connect' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Draft icebreaker', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a networking assistant. Read the LinkedIn connection info and draft a personalized icebreaker message (2-3 sentences) that references their role, company, or industry. Be warm and specific, not generic. Reply with ONLY JSON: {"icebreaker": string}.', userMessage: 'New connection:\nName: {{ webhook.trigger.name }}\nTitle: {{ webhook.trigger.title }}\nCompany: {{ webhook.trigger.company }}\nIndustry: {{ webhook.trigger.industry }}\nMutual connections: {{ webhook.trigger.mutual_connections }}', maxTokens: 200, temperature: 0.5, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read icebreaker', input: aiJson('ai'), mapping: '{"icebreaker": "icebreaker"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve icebreaker', message: 'Icebreaker for {{ webhook.trigger.name }} ({{ webhook.trigger.title }} at {{ webhook.trigger.company }}):\n\n{{ parse.result.icebreaker }}\n\nSend draft to your email?', expiresInMinutes: 1440 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Email icebreaker draft', to: '', subject: 'LinkedIn icebreaker for {{ webhook.trigger.name }}', body: 'Here is your personalized icebreaker for {{ webhook.trigger.name }} ({{ webhook.trigger.title }} at {{ webhook.trigger.company }}):\n\n{{ parse.result.icebreaker }}\n\nCopy and paste this into your LinkedIn message.', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #8 — Competitor Pricing Page Change Monitor
+  {
+    id: 'competitor-pricing-monitor',
+    name: 'Competitor pricing page monitor',
+    description: 'Manual trigger with competitor pricing page content → AI compares to your previous snapshot and detects price changes → you approve → alerts your team in Slack and logs the change.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { competitor: 'Acme Competitor', current_page: 'Starter $29/mo, Pro $99/mo, Enterprise custom', previous_snapshot: 'Starter $25/mo, Pro $89/mo, Enterprise custom' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Enter competitor pricing data' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Detect pricing changes', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a competitive intelligence assistant. Compare the current pricing page to the previous snapshot and identify any changes (price increases, decreases, new plans, removed plans). Reply with ONLY JSON: {"has_changes": boolean, "changes_summary": string, "recommended_action": string}.', userMessage: 'Competitor: {{ manual.trigger.competitor }}\n\nCurrent pricing page:\n{{ manual.trigger.current_page }}\n\nPrevious snapshot:\n{{ manual.trigger.previous_snapshot }}', maxTokens: 300, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read change analysis', input: aiJson('ai'), mapping: '{"has_changes": "has_changes", "changes_summary": "changes_summary", "recommended_action": "recommended_action"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve alert', message: 'Competitor pricing change detected for {{ manual.trigger.competitor }}:\n\n{{ parse.result.changes_summary }}\n\nRecommended action: {{ parse.result.recommended_action }}\n\nAlert the team?', expiresInMinutes: 240 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Alert team in Slack', channel: '#competitive-intel', text: 'Pricing change at {{ manual.trigger.competitor }}: {{ parse.result.changes_summary }}. Action: {{ parse.result.recommended_action }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log pricing change', 'Competitor pricing!A:D', ['{{ manual.trigger.competitor }}', '{{ parse.result.changes_summary }}', '{{ parse.result.recommended_action }}', 'Alerted']),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #9 — Proposal Sent to 48-Hour Follow-Up Sequence
+  {
+    id: 'proposal-follow-up-sequence',
+    name: 'Proposal sent → 48h follow-up',
+    description: 'Proposal-sent webhook → waits 48 hours → AI generates a follow-up message checking if they have questions → you approve → sends the email and logs the follow-up.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { client_name: 'Acme Corp', client_email: 'contact@acme.com', proposal_title: 'Annual subscription - 50 seats', proposal_value: '25000', sent_at: '2026-11-17T10:00:00Z' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Proposal sent webhook', method: 'POST', path: 'proposal-sent' }),
+        n('delay', 'delay', 250, 100, { label: 'Wait 48 hours', seconds: 172800 }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Generate follow-up', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a sales follow-up assistant. Write a short, friendly follow-up email checking if the client has questions about the proposal. Do not be pushy. Reply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'Client: {{ webhook.trigger.client_name }}\nProposal: {{ webhook.trigger.proposal_title }}\nValue: {{ webhook.trigger.proposal_value }}\nSent at: {{ webhook.trigger.sent_at }}', maxTokens: 200, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read follow-up email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approval', 'human_approval', 1000, 100, { label: 'Approve follow-up', message: 'Send 48h follow-up for {{ webhook.trigger.proposal_title }} to {{ webhook.trigger.client_email }}?\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1250, 100, { label: 'Send follow-up email', to: '{{ webhook.trigger.client_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log follow-up', 'Proposal follow-ups!A:E', ['{{ webhook.trigger.client_name }}', '{{ webhook.trigger.proposal_title }}', '{{ webhook.trigger.proposal_value }}', '{{ webhook.trigger.sent_at }}', '48h follow-up sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'delay'),
+        e('e2', 'delay', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approval'),
+        e('e5', 'approval', 'email'),
+        e('e6', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #10 — Closed-Won Deal to Slack Celebration & Onboarding Trigger
+  {
+    id: 'closed-won-celebration',
+    name: 'Closed-won → Slack celebration + onboarding',
+    description: 'Deal closed-won webhook → AI generates a celebration message and onboarding checklist → you approve → posts celebration in Slack and emails the customer with next steps.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { deal_name: 'Acme Corp annual', customer_email: 'contact@acme.com', customer_name: 'Acme Corp', value: '25000', rep: 'Sarah' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Deal closed-won webhook', method: 'POST', path: 'closed-won' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate celebration + onboarding', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a sales celebration assistant. Read the closed-won deal and generate:\n1. A short Slack celebration message (mention the deal name, value, and rep).\n2. A welcome email to the customer with next onboarding steps (3 bullets).\nReply with ONLY JSON: {"slack_message": string, "email_subject": string, "email_body": string}.', userMessage: 'Deal: {{ webhook.trigger.deal_name }}\nCustomer: {{ webhook.trigger.customer_name }} ({{ webhook.trigger.customer_email }})\nValue: {{ webhook.trigger.value }}\nSales rep: {{ webhook.trigger.rep }}', maxTokens: 400, temperature: 0.5, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read messages', input: aiJson('ai'), mapping: '{"slack_message": "slack_message", "email_subject": "email_subject", "email_body": "email_body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve celebration + onboarding', message: 'Celebrate {{ webhook.trigger.deal_name }} ({{ webhook.trigger.value }}) won by {{ webhook.trigger.rep }}!\n\nSlack: {{ parse.result.slack_message }}\n\nEmail to {{ webhook.trigger.customer_email }}:\nSubject: {{ parse.result.email_subject }}\n\n{{ parse.result.email_body }}', expiresInMinutes: 120 }),
+        n('slack', 'slack_message', 1000, 0, { label: 'Post celebration in Slack', channel: '#wins', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+        n('email', 'gmail_send', 1000, 200, { label: 'Send onboarding email', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.email_subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log closed-won', 'Closed-won!A:E', ['{{ webhook.trigger.deal_name }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.value }}', '{{ webhook.trigger.rep }}', 'Celebrated']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'email'),
+        e('e6', 'slack', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #11 — Inbound Email Lead Extractor to CRM
+  {
+    id: 'inbound-email-lead-extractor',
+    name: 'Inbound email → CRM lead extractor',
+    description: 'Forward an inbound email to a webhook → AI extracts the lead name, email, company, and inquiry → you approve → logs the lead in your CRM sheet and notifies the team in Slack.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { subject: 'Interested in your platform', from: 'prospect@newco.com', body: 'Hi, I am the Head of Ops at NewCo. We have 200 employees and need a workflow automation tool. Can we schedule a demo?' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Inbound email webhook', method: 'POST', path: 'inbound-email' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Extract lead info', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a lead extractor. Read the inbound email and extract: lead_name, lead_email, company, inquiry_summary, urgency (high, normal, low). Reply with ONLY JSON: {"lead_name": string, "lead_email": string, "company": string, "inquiry_summary": string, "urgency": string}.', userMessage: 'Subject: {{ webhook.trigger.subject }}\nFrom: {{ webhook.trigger.from }}\nBody: {{ webhook.trigger.body }}', maxTokens: 250, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read lead data', input: aiJson('ai'), mapping: '{"lead_name": "lead_name", "lead_email": "lead_email", "company": "company", "inquiry_summary": "inquiry_summary", "urgency": "urgency"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve lead entry', message: 'New inbound lead:\n\nName: {{ parse.result.lead_name }}\nEmail: {{ parse.result.lead_email }}\nCompany: {{ parse.result.company }}\nUrgency: {{ parse.result.urgency }}\nInquiry: {{ parse.result.inquiry_summary }}\n\nLog to CRM and notify team?', expiresInMinutes: 120 }),
+        sheetAppend('log', 1000, 0, 'Log lead in CRM', 'CRM!A:F', ['{{ parse.result.lead_name }}', '{{ parse.result.lead_email }}', '{{ parse.result.company }}', '{{ parse.result.urgency }}', '{{ parse.result.inquiry_summary }}', 'New']),
+        n('slack', 'slack_message', 1000, 200, { label: 'Notify team in Slack', channel: '#sales', text: 'New inbound lead: {{ parse.result.lead_name }} from {{ parse.result.company }} ({{ parse.result.urgency }} urgency) — {{ parse.result.inquiry_summary }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'log'),
+        e('e5', 'approval', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #12 — Cold Outreach Reply Sentiment Classifier
+  {
+    id: 'cold-outreach-sentiment-classifier',
+    name: 'Cold outreach reply → sentiment classifier',
+    description: 'Cold outreach reply webhook → AI classifies the reply sentiment (interested, not interested, needs more info) → routes interested leads to immediate follow-up, logs the classification in your sheet.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { reply_body: 'This looks interesting. Can you send me more details about pricing?', from: 'prospect@x.com', original_subject: 'Automate your sales follow-up' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Outreach reply webhook', method: 'POST', path: 'outreach-reply' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Classify reply sentiment', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a sales reply classifier. Read the cold outreach reply and classify it as: interested, not_interested, needs_more_info, or out_of_office. Reply with ONLY JSON: {"sentiment": string, "suggested_reply": string, "priority": "high"|"normal"|"low"}.', userMessage: 'Reply from: {{ webhook.trigger.from }}\nOriginal subject: {{ webhook.trigger.original_subject }}\nReply body: {{ webhook.trigger.reply_body }}', maxTokens: 250, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read sentiment', input: aiJson('ai'), mapping: '{"sentiment": "sentiment", "suggested_reply": "suggested_reply", "priority": "priority"}' }),
+        n('router', 'router', 750, 100, { label: 'Route by sentiment', expression: labelIn(`String($["parse"].result.sentiment)`, ['not_interested', 'needs_more_info', 'out_of_office', 'interested'], 'needs_more_info'), defaultRoute: 'needs_more_info', routes: 'interested,not_interested,needs_more_info,out_of_office' }),
+        n('approval-int', 'human_approval', 1000, 0, { label: 'Approve interested follow-up', message: 'INTERESTED reply from {{ webhook.trigger.from }}:\n\nSuggested reply: {{ parse.result.suggested_reply }}\n\nSend?', expiresInMinutes: 60 }),
+        n('email-int', 'gmail_send', 1250, 0, { label: 'Send follow-up email', to: '{{ webhook.trigger.from }}', subject: 'Re: {{ webhook.trigger.original_subject }}', body: '{{ parse.result.suggested_reply }}', credentialId: '' }),
+        sheetAppend('log-int', 1500, 0, 'Log interested reply', 'Outreach replies!A:D', ['{{ webhook.trigger.from }}', '{{ parse.result.sentiment }}', '{{ parse.result.suggested_reply }}', 'Follow-up sent']),
+        n('approval-other', 'human_approval', 1000, 300, { label: 'Approve logging reply', message: 'Reply from {{ webhook.trigger.from }} classified as: {{ parse.result.sentiment }}\n\nLog this reply?', expiresInMinutes: 1440 }),
+        sheetAppend('log-other', 1250, 300, 'Log other reply', 'Outreach replies!A:D', ['{{ webhook.trigger.from }}', '{{ parse.result.sentiment }}', '{{ parse.result.suggested_reply }}', 'Logged']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'router'),
+        e('e4', 'router', 'approval-int', 'interested'),
+        e('e5', 'approval-int', 'email-int'),
+        e('e6', 'email-int', 'log-int'),
+        e('e7', 'router', 'approval-other', 'not_interested'),
+        e('e8', 'router', 'approval-other', 'needs_more_info'),
+        e('e9', 'router', 'approval-other', 'out_of_office'),
+        e('e10', 'approval-other', 'log-other'),
       ],
       variables: [],
     },
