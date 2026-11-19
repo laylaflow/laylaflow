@@ -61,7 +61,7 @@ describe('parallel DAG orchestration contracts', () => {
     expect(recovery).toContain('WORKER_CRASH_DURING_NODE')
     expect(recovery).toContain("'formula', 'condition', 'merge'")
     const worker = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
-    expect(worker).toContain("parent.status !== 'running'")
+    expect(worker).toContain("!['running', 'interrupted'].includes(String(parent.status))")
     expect(worker).toContain('await cancelExecution(executionId)')
   })
 
