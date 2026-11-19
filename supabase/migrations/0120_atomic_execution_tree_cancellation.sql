@@ -46,6 +46,31 @@ begin
   order by id
   for update;
 
+  -- Revalidate after acquiring the lock: completion/failure may have won the
+  -- race while the descendant IDs were being collected.
+  select * into root_row
+  from public.executions
+  where id = p_execution_id
+  for update;
+  if not found or root_row.status not in ('pending', 'running', 'interrupted', 'waiting', 'cancelled', 'timeout') then
+    raise exception using errcode = '55000', message = 'EXECUTION_NOT_CANCELLABLE';
+  end if;
+
+  -- A node already in flight may have committed an external side effect before
+  -- cancellation reached its worker. Preserve that uncertainty explicitly;
+  -- never label an interrupted provider operation as a safe retry.
+  update public.node_executions
+  set status = 'error',
+      error = jsonb_build_object(
+        'code', 'EXECUTION_OUTCOME_UNKNOWN',
+        'outcome', 'unknown',
+        'retryable', false,
+        'message', 'Execution tree was cancelled while this node was running. The external outcome may be committed; reconcile with the provider before retrying.'
+      ),
+      finished_at = now()
+  where execution_id = any(coalesce(tree_ids, array[]::text[]))
+    and status = 'running';
+
   return query
   with prior as (
     select e.id, e.status
