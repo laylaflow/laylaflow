@@ -1495,3 +1495,14 @@ The latest Flight Path follow-up fixes the missing attachment-colour token impor
 ### Obstruction-aware Flight Path clearance — 2026-11-18
 
 The shared connector helper now detects intervening canvas nodes by projecting their centres onto the connection corridor and increases bounded lane clearance when obstacles are nearby. Both saved edges and the live drag preview consume the helper. Contract coverage added; runtime verification pending. This is not yet full obstacle-avoiding path generation or global crossing minimization. Commits: `0635db91`, `71853aed`, `a3ef0cac`, `476304e4`.
+
+
+### Phase 2 — Sub-workflow cancellation failure visibility (2026-11-19)
+
+- [x] Removed silent cancellation-error swallowing from the existing child-workflow timeout and parent-abort paths. Both paths now call one idempotent cancellation helper; failures are logged with parent execution ID, child execution ID, and cancellation reason.
+- [x] If child cancellation is incomplete, the node result preserves the child execution reference and cancellation_pending state with retryable SUBWORKFLOW_CANCELLATION_INCOMPLETE diagnostics. Successful timeout cancellation records the child as cancelled.
+- [x] Added focused source-contract regression coverage in src/__tests__/181-subworkflow-cancellation-propagation.test.ts.
+- Changed files: src/services/execution-engine.ts, src/__tests__/181-subworkflow-cancellation-propagation.test.ts.
+- Commits: 387dc738705fc3dbfc905a36fbdd32217562e372 (engine), bf053d61302d0354c328395faa6b5165ba5e4de6 (tests).
+- Verification: both files were fetched back from main after commit. Tests are authored but not executed. No typecheck, lint, build, CI/CD runner, local/disposable database, hosted Supabase, migration, or deployment was run.
+- Remaining: runtime proof of cancellation under child/descendant database failure, worker loss, and concurrent parent cancellation is still required. This is a targeted failure-visibility improvement, not completion of orchestration cancellation/timeout propagation or Phase 2.
