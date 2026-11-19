@@ -391,6 +391,9 @@ export default function ExecutionDetailPage() {
     appliedBy: string | null
     reviewedAt: string | null
     appliedVersion: number | null
+    outcomeStatus: 'awaiting_verification' | 'succeeded' | 'failed' | 'timed_out' | 'cancelled' | null
+    outcomeExecutionId: string | null
+    outcomeRecordedAt: string | null
     createdAt: string
     events: Array<{ id: string; actorId: string | null; eventType: string; createdAt: string }>
   }
@@ -995,6 +998,20 @@ export default function ExecutionDetailPage() {
                       {incident.reviewNote && <p className="text-xs text-slate-600">Review note: {incident.reviewNote}</p>}
                       {incident.appliedBy && <p className="text-xs text-slate-600">Applied by {incident.appliedBy.slice(0, 8)}</p>}
                       {incident.appliedVersion && <p className="text-xs font-medium text-emerald-700">Applied as workflow version {incident.appliedVersion}. New runs use this version; this execution remains unchanged.</p>}
+                      {incident.outcomeStatus && (
+                        <div className="mt-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs">
+                          <p className="font-semibold text-slate-800">Repair outcome: {incident.outcomeStatus.replace(/_/g, ' ')}</p>
+                          {incident.outcomeRecordedAt && <p className="mt-1 text-slate-500">Recorded {new Date(incident.outcomeRecordedAt).toLocaleString()}</p>}
+                          {incident.outcomeExecutionId && (
+                            <Button size="sm" variant="outline" className="mt-2" onClick={() => {
+                              const verificationId = incident.outcomeExecutionId
+                              if (!verificationId) return
+                              selectExecution(verificationId)
+                              void Promise.all([fetchExecutionById(verificationId), fetchNodeExecutions(verificationId)])
+                            }}>Open verification execution</Button>
+                          )}
+                        </div>
+                      )}
                       {canReviewAiIncidents && incident.status === 'pending_review' && (
                         <div className="flex flex-wrap gap-2 pt-1">
                           <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleAiIncidentReview(incident, 'approved')}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />}Approve proposal</Button>
