@@ -243,7 +243,7 @@ for (const required of ['for update', 'CHECKPOINT_PARENT_UPDATE_FAILED', "errcod
 if (!fs.existsSync(path.join(root, 'supabase/tests/0119_atomic_execution_checkpoints.sql'))) throw new Error('Atomic execution checkpoint rollback test is missing')
 if (!fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8').includes('supabase/tests/0119_atomic_execution_checkpoints.sql')) throw new Error('Disposable DB runner does not execute atomic checkpoint rollback test')
 const cancellationTreeMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0120_atomic_execution_tree_cancellation.sql'), 'utf8')
-for (const required of ['cancel_execution_tree', 'reconcile_timed_out_execution_trees', 'order by id', "'EXECUTION_OUTCOME_UNKNOWN'", 'to service_role']) {
+for (const required of ['cancel_execution_tree', 'reconcile_timed_out_execution_trees', 'reconcile_cancelled_execution_trees', 'order by id', "'EXECUTION_OUTCOME_UNKNOWN'", 'to service_role']) {
   if (!cancellationTreeMigration.includes(required)) throw new Error(`Atomic execution-tree cancellation is missing: ${required}`)
 }
 const parallelStartMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0121_atomic_parallel_node_start.sql'), 'utf8')
@@ -259,12 +259,19 @@ for (const required of ["rpc('begin_parallel_node_executions'", 'Promise.all(wav
   if (!executionEngineParallel.includes(required)) throw new Error(`Deterministic parallel execution is missing: ${required}`)
 }
 if (!executionEngineParallel.includes("rpc('cancel_execution_tree'")) throw new Error('Execution cancellation does not use the atomic descendant-tree RPC')
+const safeParallelRecoveryMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0122_safe_parallel_checkpoint_recovery.sql'), 'utf8')
+for (const required of ['PARALLEL_WAVE_INTERRUPTED_SAFE', 'WORKER_CRASH_DURING_NODE', "return 'safe_to_resume'", "return 'ambiguous_failed'"]) {
+  if (!safeParallelRecoveryMigration.includes(required)) throw new Error(`Safe parallel checkpoint recovery is missing: ${required}`)
+}
+const executionWorkerParentGuard = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
+if (!executionWorkerParentGuard.includes('parent_execution_id') || !executionWorkerParentGuard.includes("parent.status !== 'running'")) throw new Error('Queued child executions must verify their parent remains active')
 const timeoutCleanupParallel = fs.readFileSync(path.join(root, 'src/services/stuck-execution-cleanup.ts'), 'utf8')
 if (!timeoutCleanupParallel.includes("rpc('reconcile_timed_out_execution_trees'")) throw new Error('Timed-out descendant trees are not reconciled')
+if (!timeoutCleanupParallel.includes("rpc('reconcile_cancelled_execution_trees'")) throw new Error('Late descendants of cancelled executions are not reconciled')
 const parallelHistoryUi = fs.readFileSync(path.join(root, 'src/components/executions/execution-detail-page.tsx'), 'utf8')
 if (!parallelHistoryUi.includes('data-testid="parallel-execution-summary"') || !parallelHistoryUi.includes('stable node-ID order')) throw new Error('Execution history does not expose parallel fan-out semantics')
 const disposableSqlRunner = fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8')
-for (const file of ['supabase/tests/0120_atomic_execution_tree_cancellation.sql', 'supabase/tests/0121_atomic_parallel_node_start.sql']) {
+for (const file of ['supabase/tests/0120_atomic_execution_tree_cancellation.sql', 'supabase/tests/0121_atomic_parallel_node_start.sql', 'supabase/tests/0122_safe_parallel_checkpoint_recovery.sql']) {
   if (!disposableSqlRunner.includes(file)) throw new Error(`Disposable DB runner is missing ${file}`)
 }
 
