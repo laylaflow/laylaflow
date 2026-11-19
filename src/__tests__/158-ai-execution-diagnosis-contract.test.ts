@@ -76,6 +76,7 @@ describe('production execution diagnosis contract', () => {
     expect(migration).toContain('revoke all on public.execution_ai_incidents, public.execution_ai_incident_events from public, anon, authenticated')
     expect(apply).toContain('proposal_diff')
     expect(apply).toContain('applied_version')
+    expect(apply.indexOf('incident.proposal_sha256 !== body.proposalSha256')).toBeLessThan(apply.indexOf("incident.status === 'applied'"))
     expect(apply).toContain("version: typeof incident.applied_version === 'number' ? incident.applied_version : null")
     expect(apply).toContain('structuredClone(workflow.definition')
   })
