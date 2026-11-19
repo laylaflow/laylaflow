@@ -373,7 +373,7 @@ export async function replayExecution(
     throw new Error('Explicit confirmation is required before replaying external side effects')
   }
   const retryRequestKey = options.retryRequestKey?.trim() || `replay:${executionId}`
-  if (retryRequestKey.length > 200 || /[\\r\\n]/.test(retryRequestKey)) {
+  if (retryRequestKey.length > 200 || /[\r\n]/.test(retryRequestKey)) {
     throw new Error('Idempotency-Key must be at most 200 characters and contain no line breaks')
   }
   const { data: origExec, error: originalExecutionLookupError } = await safeSingle(
