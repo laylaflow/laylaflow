@@ -238,7 +238,7 @@ export async function executeIntegrationOperation(
     reservedTokens = aiOperation.requestedTokens
     {
       const gate = aiOperation.kind === 'completion'
-        ? await gateAiModel({ orgId: expectedScope!.orgId!, provider: aiOperation.provider, model: aiOperation.model, estimatedInputTokens: 0, maxOutputTokens: reservedTokens, task: 'integration' })
+        ? await gateAiModel({ orgId: expectedScope!.orgId!, provider: aiOperation.provider, model: aiOperation.model, estimatedInputTokens: aiOperation.estimatedInputTokens, maxOutputTokens: aiOperation.maxOutputTokens, task: 'integration' })
         : await gateEmbeddingModel({ orgId: expectedScope!.orgId!, provider: aiOperation.provider, model: aiOperation.model, estimatedTokens: reservedTokens })
       if (!gate.ok) return { data: null, error: gate.message, code: gate.code, retryable: false }
     }
@@ -311,14 +311,15 @@ export async function executeIntegrationOperation(
   }
 }
 
-interface MeteredAiOperation { provider: 'openai' | 'anthropic' | 'local'; model: string; requestedTokens: number; kind: 'completion' | 'embedding' }
+interface MeteredAiOperation { provider: 'openai' | 'anthropic' | 'local'; model: string; requestedTokens: number; estimatedInputTokens: number; maxOutputTokens: number; kind: 'completion' | 'embedding' }
 
 function getMeteredAiOperation(integrationKey: string, operation: string, input: Record<string, unknown>): MeteredAiOperation | null {
   if (integrationKey === 'openai' && operation === 'embedding') {
     const text = typeof input.input === 'string' ? input.input : ''
     const model = String(input.model || 'text-embedding-3-small')
-    if (!text || text.length > 200_000) return { provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding', requestedTokens: 327681 }
-    return { provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding', requestedTokens: Math.max(1, Math.ceil(text.length * 1.5)) }
+    if (!text || text.length > 200_000) return { provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding', requestedTokens: 327681, estimatedInputTokens: 327681, maxOutputTokens: 0 }
+    const estimatedInputTokens = Math.max(1, Math.ceil(text.length * 1.5))
+    return { provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding', requestedTokens: estimatedInputTokens, estimatedInputTokens, maxOutputTokens: 0 }
   }
   if ((integrationKey === 'openai' && operation === 'chat_completion') || (integrationKey === 'anthropic' && operation === 'message')) {
     const provider = integrationKey === 'openai' && process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : integrationKey as 'openai' | 'anthropic'
@@ -326,9 +327,10 @@ function getMeteredAiOperation(integrationKey: string, operation: string, input:
     const messages = Array.isArray(input.messages) ? input.messages : []
     const serializedChars = JSON.stringify(messages).length
     const maxTokens = input.max_tokens === undefined ? 2048 : Number(input.max_tokens)
-    if (!Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > 128_000) return { provider, model, kind: 'completion', requestedTokens: 327681 }
+    if (!Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > 128_000) return { provider, model, kind: 'completion', requestedTokens: 327681, estimatedInputTokens: 0, maxOutputTokens: 128_001 }
     if (input.max_tokens === undefined) input.max_tokens = maxTokens
-    return { provider, model, kind: 'completion', requestedTokens: Math.max(1, Math.ceil(serializedChars / 3) + maxTokens) }
+    const estimatedInputTokens = Math.max(1, Math.ceil(serializedChars / 3))
+    return { provider, model, kind: 'completion', requestedTokens: estimatedInputTokens + maxTokens, estimatedInputTokens, maxOutputTokens: maxTokens }
   }
   return null
 }
