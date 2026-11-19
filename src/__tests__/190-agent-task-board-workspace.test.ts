@@ -17,6 +17,8 @@ describe('shared agent task board workspace wiring', () => {
   it('bounds board reads and does not expose agent run identifiers', () => {
     expect(route).toContain(".select('root_run_id,seq,title,details,status,creator_run_id,owner_run_id,result')")
     expect(route).toContain("created_by: String(task.creator_run_id) === String(run.id) ? 'Root agent' : 'Sub-agent'")
+    expect(route).toContain('parent_run_id: parentRunId, ...run')
+    expect(route).toContain('is_root_run: !parentRunId')
     expect(route).toContain("owner: task.owner_run_id === null ? null")
     expect(route).not.toContain("creator_run_id: task.creator_run_id")
     expect(route).not.toContain("owner_run_id: task.owner_run_id")
@@ -29,6 +31,6 @@ describe('shared agent task board workspace wiring', () => {
     expect(page).toContain('{task.title}')
     expect(page).toContain('{task.details}')
     expect(page).toContain('{task.result}')
-    expect(page).toContain("run.parent_run_id === null")
+    expect(page).toContain("run.is_root_run && (run.task_board?.length ?? 0) > 0")
   })
 })
