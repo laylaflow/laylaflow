@@ -31,7 +31,7 @@ begin
   select
     count(*),
     count(*) filter (
-      where n.node_type not in ('sub_workflow', 'formula', 'condition', 'merge', 'transform', 'set_variable')
+      where n.node_type not in ('sub_workflow', 'manual_trigger', 'webhook_trigger', 'trigger', 'formula', 'condition', 'merge', 'transform', 'set_variable', 'delay', 'wait')
          or (
            n.node_type = 'sub_workflow'
            and not exists (
