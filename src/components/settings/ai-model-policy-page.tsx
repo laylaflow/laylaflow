@@ -167,7 +167,7 @@ export default function AiModelPolicyPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Embedding models</CardTitle>
-          <CardDescription>Knowledge-base search, document ingestion and embedding calls use these. Off means any embedding model. The cost ceiling below also applies to them.</CardDescription>
+          <CardDescription>Knowledge-base search, document ingestion and embedding calls use these. Off means any verified 1,536-dimensional embedding model. Incompatible vector dimensions are refused even when the list is unrestricted. The cost ceiling below also applies.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex items-center justify-between">
