@@ -85,6 +85,7 @@ describe('depth-isolated sub-workflow queues', () => {
   test('timeout cleanup retries descendant cancellation after transient failure', () => {
     const cleanup = fs.readFileSync(path.join(root, 'src/services/stuck-execution-cleanup.ts'), 'utf8')
     expect(cleanup).toContain("rpc('reconcile_timed_out_execution_trees'")
+    expect(cleanup).toContain("rpc('reconcile_cancelled_execution_trees'")
     expect(cleanup).toContain('await cancelExecution(id)')
     expect(cleanup).toContain('reconciliation will retry')
   })
