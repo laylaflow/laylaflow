@@ -1137,3 +1137,11 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Changed files: src/services/execution-engine.ts, supabase/migrations/0120_atomic_execution_tree_cancellation.sql, supabase/migrations/0123_fenced_subworkflow_child_creation.sql, supabase/tests/0123_fenced_subworkflow_child_creation.sql, scripts/test-disposable-db.mjs, scripts/verify-production.mjs, src/__tests__/186-parallel-orchestration-contract.test.ts.
 - Commits: ac5983d1 (fenced child RPC), a779ae68 (root-first cancellation lock), 30985eee and f55f5fce (engine integration), a369dadb (SQL regression), cd852ae5 (disposable runner), 44328935 (production verifier), 952cb12c (source-contract test).
 - Verification: files fetched back from main. SQL and source tests are authored but not executed; migrations are not applied to a database. Browser E2E remains authored but unexecuted. CI/CD runner remains untouched.
+
+
+### Phase 2 — Checkpoint lease validation follow-up (2026-11-19)
+
+- [x] Tightened migration `0119_atomic_execution_checkpoints.sql` after comparing its RPC signatures and lease contract with the original migration: both success and failure checkpoint RPCs now reject a null worker lease and require exact equality with the parent and node lease tokens. This preserves the original fail-closed behavior while adding parent-row locking and atomic rollback.
+- [x] Extended the disposable SQL regression to assert null-lease rejection for both RPCs, and extended `src/__tests__/184-checkpoint-atomicity.test.ts` to pin the non-null lease invariant.
+- Commits: `ef023fcca3d5496cc07f07ccd6a9c04cb7116149` (migration), `18e571558a259444241e215d6f5f43b27e0a1067` (SQL regression), `de528d3481594979c5050551353a81b92c927d0f` (source contract).
+- Verification: changed files fetched back from `main`; tests remain authored but unexecuted. No local database or browser runtime is available in this session. CI/CD remains untouched.
