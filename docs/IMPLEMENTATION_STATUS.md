@@ -1562,3 +1562,30 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - Commits: `71fc185c6e8dcaac46535a90d2fda3a2ecc21782` (migration), `1b6908ac8258552a8b054d8ac95ae0f5940ce210` (SQL regression), `02accfd26923264501d005af516fd2a87645862b` (disposable runner), `1c05af3fed4f80f93571fa3faf67297eed6b4372` (source-contract tests), `0cc3b7ee98c244052d92cf3f857aee65d352ad67` (production verifier).
 - Verification: changed files fetched back from `main`; tests are authored but not executed. Migration has not been applied to a local or hosted database. No typecheck, lint, build, CI/CD runner, or deployment was run.
 - Remaining: execute the registered disposable PostgreSQL regression and prove lease-reclaim concurrency against the actual database before marking checkpoint/recovery consistency complete.
+
+
+### Phase 2 — Deterministic fan-out, descendant cancellation, and worker-loss recovery (2026-11-19)
+
+**Deterministic fan-out/fan-in**
+- [x] Added bounded parallel waves for contiguous, dependency-ready formula, condition, and merge nodes only. FLOWPILOT_PURE_NODE_CONCURRENCY defaults to 4 and accepts 1–8.
+- [x] The database starts the entire wave atomically under the current execution lease. A stale lease cannot leave a partially inserted wave.
+- [x] Each sibling evaluates against the same immutable context snapshot. Results are checkpointed serially in lexical node-ID order; each node's namespaced output is preserved and flattened-key collisions have a deterministic last-writer rule.
+- [x] Context-mutating set_variable/transform nodes, provider reads/writes, actions, waits, approvals, loops, and nested workflows remain sequential. No parallel external side effects are introduced.
+- [x] If a wave fails, successful earlier results are checkpointed, later uncommitted siblings are closed with a safe-to-recompute outcome, and the failing node transitions the execution atomically to failed.
+
+**Cancellation and timeout propagation**
+- [x] Added cancel_execution_tree, a transactionally locked, depth-bounded recursive cancellation RPC. It returns the persisted tree, clears active leases, and prevents parent/child rows from being left half-cancelled.
+- [x] Running node outcomes are retained as unknown; waiting node checkpoints are closed as not-started. The system does not claim that cancelling a worker undoes a provider-side effect.
+- [x] Worker cancellation is signalled after the database transition commits. Timeout and cancelled-tree reconciliation retries transient failures and catches children inserted after the original parent cancellation.
+- [x] Child queue delivery verifies that the parent is still running or recovering before the child can claim work.
+- [x] Added execution-detail UI controls for cancelling active runs and retrying descendant cleanup on timed-out/cancelled runs.
+
+**Checkpoint recovery and user-facing verification**
+- [x] Extended reconcile_stale_execution: pure-node work interrupted before checkpoint commit is safely recomputed under the replacement lease; persisted sub-workflow children are reattached; any in-flight provider/action node keeps the existing fail-closed WORKER_CRASH_DURING_NODE outcome.
+- [x] Execution History now surfaces overlapping deterministic fan-out waves and explains the stable fan-in order.
+- [x] Added authenticated browser E2E scenarios that create and run a real two-formula fan-out from Canvas, inspect persisted outputs and the fan-out summary, then run a durable delay and cancel it through the execution-detail UI.
+- Changed implementation files: src/services/execution-engine.ts, src/services/execution-parallel-policy.ts, src/services/execution-worker.ts, src/services/stuck-execution-cleanup.ts, src/app/api/v1/executions/[id]/cancel/route.ts, src/components/executions/execution-detail-page.tsx, supabase/migrations/0120_atomic_execution_tree_cancellation.sql, supabase/migrations/0121_atomic_parallel_node_start.sql, supabase/migrations/0122_safe_parallel_checkpoint_recovery.sql, scripts/e2e-browser.cjs, scripts/test-disposable-db.mjs, scripts/verify-production.mjs.
+- Regression coverage: supabase/tests/0120_atomic_execution_tree_cancellation.sql, supabase/tests/0121_atomic_parallel_node_start.sql, supabase/tests/0122_safe_parallel_checkpoint_recovery.sql, src/__tests__/185-execution-parallel-policy.test.ts, src/__tests__/186-parallel-orchestration-contract.test.ts, src/__tests__/187-parallel-execution-history-ui.test.ts, and updated src/__tests__/65-subworkflow-queue-routing.test.ts.
+- Key commits: c8d2b53b (parallel engine), 00d5244f (atomic wave start policy), c34cb1d2 / 51cf973c / a1548ea9 (atomic cancellation and late-child reconciliation), a783ad1d (tree cancellation service), c292b3c5 (cancelled-tree worker reconciliation), 44ce699b / 4fac7f1c (pure-node worker-loss recovery), e96eba9a (execution-detail cancellation UI), 715c43e2 / 957a4081 (fan-out history UI), 214e85dc (browser cancellation scenario), b4e31672 (production verifier guards), 2ef03639 / f07eb5c1 (Phase 2 plan updates).
+- Verification boundary: GitHub read-back is being completed. Unit/source-contract and disposable SQL tests are authored and registered but have not been executed. Browser E2E has been authored but not run. Migrations have not been applied to a local or hosted database. No typecheck, lint, build, CI/CD runner, or deployment was run.
+- Semantics: at-least-once worker delivery remains. Pure local operations may be recomputed; ambiguous provider effects are never automatically replayed. Stable workflow output merging is deterministic, not exactly-once external execution.
