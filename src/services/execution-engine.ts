@@ -13,7 +13,7 @@ import logger from '@/lib/logger'
 import { sanitizeErrorMessage } from '@/lib/redaction'
 import { resolveWorkflowTemplates } from './workflow-template'
 import { buildDownstreamApprovalActions } from './approval-actions'
-import { estimateWorkflowAiNodeBudget, extractAiUsageDetails, finalizeAiRunBudget, peekAiBudgetRemaining, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
+import { estimateWorkflowAiNodeBudget, estimateWorkflowAiNodeTokenEstimate, extractAiUsageDetails, finalizeAiRunBudget, peekAiBudgetRemaining, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
 import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { mergeWorkflowNodeOutput } from './workflow-context'
 import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, itemContext, readForEachSetting, runForEachStep, withoutForEach } from './for-each'
@@ -1438,13 +1438,14 @@ export async function runWorkflowExecution(
       }
       const runAiItem = async (stepNode: { id: string; type: string; data: Record<string, unknown> }, stepContext: Record<string, unknown>): Promise<NodeExecutionResult & { retryCount?: number }> => {
         const type = stepNode.type === 'ai_agent' && stepNode.data.knowledgeBaseId !== undefined ? 'rag_query' : stepNode.type
+        const tokenEstimate = estimateWorkflowAiNodeTokenEstimate(stepNode.type, stepNode.data, stepContext)
         const tokens = estimateWorkflowAiNodeBudget(stepNode.type, stepNode.data, stepContext)
         const local = Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL) && ['openai_completion', 'rag_query'].includes(type)
         const provider = type === 'ai_agent' ? String(stepNode.data.provider || 'openai') : (local ? 'local' : 'openai')
         const model = normalizeAiModelId(provider, String(stepNode.data.model || defaultAiModelId(provider)))
         const reservationId = `${executionId}:${nodeExecId}:${String(stepContext.index)}`
         try {
-          const gate = await gateAiModel({ orgId: executionOrgId, provider, model, estimatedInputTokens: 0, maxOutputTokens: tokens, task: type === 'ai_agent' ? 'agent' : 'workflow' })
+          const gate = await gateAiModel({ orgId: executionOrgId, provider, model, estimatedInputTokens: tokenEstimate?.estimatedInputTokens ?? 327_680, maxOutputTokens: tokenEstimate?.maxOutputTokens ?? tokens, task: type === 'ai_agent' ? 'agent' : type === 'rag_query' ? 'rag' : 'workflow' })
           if (!gate.ok) return { output: {}, error: { message: gate.message, code: gate.code, retryable: false }, durationMs: 0 }
           const reservation = await reserveAiRunBudget(executionOrgId, reservationId, tokens, { operation: `workflow_node:${type}`, provider, model })
           if (!reservation.allowed) return { output: {}, error: { message: reservation.message ?? `Organization daily AI token budget exceeded (${reservation.used_tokens}/${reservation.daily_limit} tokens used or reserved).`, code: reservation.reason === 'monthly_plan' ? 'AI_PLAN_LIMIT_REACHED' : 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
@@ -1475,8 +1476,10 @@ export async function runWorkflowExecution(
       })
     } else if (aiReservationTokens > 0 && !forEachBlocked) {
       try {
-        // Org model policy (allowlist / cost ceiling), fail closed, checked before any budget is reserved.
-        const gate = await gateAiModel({ orgId: executionOrgId, provider: aiReservationProvider || 'openai', model: aiReservationModel, estimatedInputTokens: 0, maxOutputTokens: aiReservationTokens, task: aiReservationType === 'ai_agent' ? 'agent' : 'workflow' })
+        // Org model policy and task budgets are checked before any token budget is reserved.
+        const tokenEstimate = estimateWorkflowAiNodeTokenEstimate(resolvedNode.type, resolvedNode.data, context)
+        const task = resolvedNode.type === 'ai_agent' && resolvedNode.data.knowledgeBaseId !== undefined ? 'rag' : aiReservationType === 'ai_agent' ? 'agent' : aiReservationType === 'rag_query' ? 'rag' : 'workflow'
+        const gate = await gateAiModel({ orgId: executionOrgId, provider: aiReservationProvider || 'openai', model: aiReservationModel, estimatedInputTokens: tokenEstimate?.estimatedInputTokens ?? 327_680, maxOutputTokens: tokenEstimate?.maxOutputTokens ?? aiReservationTokens, task })
         if (!gate.ok) {
           result = { output: {}, error: { message: gate.message, code: gate.code, retryable: false }, durationMs: 0 }
         } else {
