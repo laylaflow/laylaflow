@@ -23,6 +23,9 @@ import mpesaConnector from './mpesa'
 import quickbooksConnector from './quickbooks'
 import xeroConnector from './xero'
 import calendlyConnector from './calendly'
+import typeformConnector from './typeform'
+import zoomConnector from './zoom'
+import googleFormsConnector from './google-forms'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -69,6 +72,9 @@ const connectorList: ConnectorDefinition[] = [
   quickbooksConnector,
   xeroConnector,
   calendlyConnector,
+  typeformConnector,
+  zoomConnector,
+  googleFormsConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
