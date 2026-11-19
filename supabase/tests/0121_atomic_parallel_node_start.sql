@@ -24,7 +24,7 @@ begin
     v_execution_id, worker_id,
     array['formula-a','formula-b'],
     array['nodeexec-a-' || suffix,'nodeexec-b-' || suffix],
-    array['formula','transform'],
+    array['formula','condition'],
     array['{"expression":"1"}'::jsonb,'{"expression":"2"}'::jsonb]
   );
   if started is distinct from true then raise exception 'valid current lease must start the complete wave'; end if;
