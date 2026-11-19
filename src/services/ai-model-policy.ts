@@ -3,7 +3,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import { estimateAiCostMicrousd, listPricedChatModels } from './ai-pricing'
 import { parsePolicyModelEntry, ROUTING_PROVIDERS, type AiModelPolicy } from './ai-routing'
-import { getAiEmbeddingMetadata, KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS } from './ai-model-catalog'
+import { getAiEmbeddingMetadata, getAiModelMetadata, KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS } from './ai-model-catalog'
 
 function embeddingModelPriced(model: string): boolean {
   const metadata = getAiEmbeddingMetadata('openai', model)
@@ -87,6 +87,11 @@ export function normalizeAiModelPolicy(input: AiModelPolicyInput): { error: stri
   const priced = new Set(listPricedChatModels().map(item => `${item.provider}:${item.model}`))
   const unpriced = fallback.find(key => !priced.has(key))
   if (unpriced) return { error: `Fallback model ${unpriced} has no known price; automatic fallback is only allowed to priced models` }
+  const nonAgentFallback = fallback.find(key => {
+    const parsed = parsePolicyModelEntry(key)
+    return !parsed || !getAiModelMetadata(parsed.provider, parsed.model).flowPilotCapabilities.includes('tools')
+  })
+  if (nonAgentFallback) return { error: `Fallback model ${nonAgentFallback} cannot run agent tools through FlowPilot's current provider adapter` }
 
   let embeddings: string[] | null = null
   if (input.allowedEmbeddingModels !== null) {
