@@ -13,7 +13,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - [x] Numeric-base step expressions now expand to the end of their field (`5/10` means 5, 15, 25, …), rather than matching only the literal base value.
 - [x] Invalid slash syntax (`*/2/3`, `5/`) fails closed instead of being silently accepted or normalized.
 - [x] When both day-of-month and day-of-week are restricted, matching follows standard cron OR semantics; wildcard cases retain the corresponding single-field behavior.
-- [x] The timezone `Intl.DateTimeFormat` is created once per occurrence search and reused for every scanned minute, avoiding up to 525,600 formatter constructions in the 366-day search bound.
+- [x] The timezone `Intl.DateTimeFormat` is created once per occurrence search and reused for every scanned minute, avoiding up to 525,600 formatter constructions in the 366-day search bound. It explicitly uses `hourCycle: 'h23'` so local midnight is represented as hour `00` and matches cron hour zero.
 - Regression coverage added to `src/__tests__/166-schedule-policies.test.ts` for stepped values, hour rollover, malformed syntax, day-field OR semantics and single formatter allocation.
 - Changed files: `src/services/cron.ts`, `src/__tests__/166-schedule-policies.test.ts`, `docs/PHASE_2_ADVANCED_AUTOMATION.md`.
 - Commits: `38b90715`, `ae8542f2`, `9870125`, `d24fe508`, `9a2379fa`, `8695c34`, `26f7a060`.
