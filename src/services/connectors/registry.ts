@@ -17,6 +17,9 @@ import openaiExtraConnector from './openai-extra'
 import slackExtraConnector from './slack-extra'
 import gmailExtraConnector from './gmail-extra'
 import shopifyConnector from './shopify'
+import paystackConnector from './paystack'
+import flutterwaveConnector from './flutterwave'
+import mpesaConnector from './mpesa'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -57,6 +60,9 @@ const connectorList: ConnectorDefinition[] = [
   slackExtraConnector,
   gmailExtraConnector,
   shopifyConnector,
+  paystackConnector,
+  flutterwaveConnector,
+  mpesaConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
