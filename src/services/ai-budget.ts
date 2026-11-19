@@ -15,29 +15,44 @@ export interface AiBudgetReservationResult {
   message?: string
 }
 
-/** Estimate a conservative reservation for AI nodes running inside a workflow. */
-export function estimateWorkflowAiNodeBudget(nodeType: string, nodeData: Record<string, unknown>, context: Record<string, unknown>): number {
-  const normalizedType = nodeType === 'ai_agent' && nodeData.knowledgeBaseId !== undefined ? 'rag_query' : nodeType
-  if (!['ai_agent', 'openai_completion', 'rag_query'].includes(normalizedType)) return 0
+/** A conservative per-call input estimate plus total output reservation for a workflow AI node. */
+export interface WorkflowAiNodeTokenEstimate {
+  estimatedInputTokens: number
+  maxOutputTokens: number
+  rounds: number
+}
 
-  // A step with Tool sub-nodes runs a loop: each round re-sends the prompt and the tool definitions, so it reserves every round.
+/** Estimate the per-call prompt and aggregate output for an AI node. */
+export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: Record<string, unknown>, context: Record<string, unknown>): WorkflowAiNodeTokenEstimate | null {
+  const normalizedType = nodeType === 'ai_agent' && nodeData.knowledgeBaseId !== undefined ? 'rag_query' : nodeType
+  if (!['ai_agent', 'openai_completion', 'rag_query'].includes(normalizedType)) return null
+
+  // A step with Tool sub-nodes runs a loop: each round re-sends the prompt and the tool definitions.
   const toolCount = normalizedType === 'ai_agent' ? readToolBindings(nodeData.toolBindings).length : 0
   const rounds = toolCount > 0 ? Math.max(1, Math.min(TOOL_MAX_ITERATIONS, Math.trunc(Number(nodeData.maxIterations ?? TOOL_DEFAULT_ITERATIONS)) || TOOL_DEFAULT_ITERATIONS)) : 1
-  const maxOutput = Math.max(1, Math.min(128_000, Math.trunc(Number(nodeData.maxTokens ?? (normalizedType === 'rag_query' ? 2048 : 2048)) || 2048)))
+  const maxOutputPerRound = Math.max(1, Math.min(128_000, Math.trunc(Number(nodeData.maxTokens ?? (normalizedType === 'rag_query' ? 2048 : 2048)) || 2048)))
   let inputChars = 0
   try {
     const input = normalizedType === 'rag_query'
       ? { query: nodeData.query ?? nodeData.userMessage ?? nodeData.prompt ?? '', systemPrompt: nodeData.systemPrompt ?? '', context }
       : { systemPrompt: nodeData.systemPrompt ?? '', prompt: nodeData.prompt ?? nodeData.userMessage ?? '', context }
     inputChars = JSON.stringify(input).length
-    // A plugged-in Memory adds the recalled notes (and a fixed note) to the prompt; reserve room for them.
+    // A plugged-in Memory adds recalled notes (and a fixed note) to the prompt; reserve room for them.
     if (nodeData.memoryRecall && normalizedType === 'ai_agent') inputChars += MEMORY_RECALL_BUDGET_CHARS
     inputChars += toolCount * TOOL_BUDGET_CHARS_EACH
   } catch {
     inputChars = 327_680 * 3
   }
-  const estimatedInput = Math.max(1, Math.ceil(inputChars / 3))
-  return Math.max(1, Math.min(327_680, rounds * (estimatedInput + maxOutput)))
+  const estimatedInputTokens = Math.max(1, Math.ceil(inputChars / 3))
+  return { estimatedInputTokens, maxOutputTokens: Math.min(327_680, rounds * maxOutputPerRound), rounds }
+}
+
+/** Estimate a conservative reservation for AI nodes running inside a workflow. */
+export function estimateWorkflowAiNodeBudget(nodeType: string, nodeData: Record<string, unknown>, context: Record<string, unknown>): number {
+  const estimate = estimateWorkflowAiNodeTokenEstimate(nodeType, nodeData, context)
+  if (!estimate) return 0
+  const maxOutputPerRound = Math.ceil(estimate.maxOutputTokens / estimate.rounds)
+  return Math.max(1, Math.min(327_680, estimate.rounds * (estimate.estimatedInputTokens + maxOutputPerRound)))
 }
 
 /** Use provider-reported usage when present; otherwise charge the full reservation. */
