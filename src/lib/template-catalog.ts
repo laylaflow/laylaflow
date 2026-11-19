@@ -1629,6 +1629,216 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection",
       "Spreadsheet and range"
     ]
+  },
+  {
+    "id": "failed-payment-recovery-flow",
+    "name": "Failed payment → recovery flow",
+    "description": "Failed payment webhook (Paystack/Flutterwave/Stripe) → AI generates a fresh payment link and a recovery message → you approve → sends the link via email and WhatsApp and logs the recovery attempt.",
+    "category": "Finance",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "expense-claim-manager-approval",
+    "name": "Expense claim → manager approval",
+    "description": "Expense claim webhook (with receipt URL) → AI extracts the expense details → you (manager) approve → appends the expense to the Expense Claims sheet and notifies the employee.",
+    "category": "Finance",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "monthly-pnl-summary-founders",
+    "name": "Monthly P&L → founders email",
+    "description": "Manual trigger with the months revenue and expense data → AI generates a profit & loss summary with key metrics → you approve → emails the P&L to the founders.",
+    "category": "Finance",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection"
+    ]
+  },
+  {
+    "id": "vendor-bank-detail-verification",
+    "name": "Vendor bank detail change → security verify",
+    "description": "Vendor bank detail change webhook → AI flags the risk level and generates a verification email → you approve → alerts your finance team in Slack and sends a verification email to the vendor.",
+    "category": "Enterprise",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "weekly-support-report",
+    "name": "Weekly support → volume + top issues report",
+    "description": "Manual trigger with the weeks support ticket summary → AI generates a weekly report with ticket volume, top issues, and trends → you approve → emails the report to your support managers.",
+    "category": "Customer Support",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection"
+    ]
+  },
+  {
+    "id": "daily-remote-standup-digest",
+    "name": "Daily standup → Slack digest",
+    "description": "Manual trigger with team standup updates → AI generates a formatted standup digest → you approve → posts the digest in your team Slack channel and logs it.",
+    "category": "HR & Recruiting",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection"
+    ]
+  },
+  {
+    "id": "contract-probation-expiry-reminder",
+    "name": "Contract/probation → expiry reminder",
+    "description": "Contract or probation period expiry webhook → AI generates a reminder email to HR with the employee details → you approve → sends the email and logs the reminder.",
+    "category": "HR & Recruiting",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "exit-interview-access-revocation",
+    "name": "Exit interview → IT access revocation",
+    "description": "Exit interview webhook → AI generates an IT access revocation checklist based on the employee role and systems → you approve → emails IT and notifies the team in Slack.",
+    "category": "Enterprise",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Gmail connection",
+      "Email recipient",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "lab-result-patient-notification",
+    "name": "Lab result → patient notification",
+    "description": "Lab result ready webhook → AI generates a secure patient notification email (no medical details in the message) → you approve → sends the email and logs the notification.",
+    "category": "Healthcare",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "restaurant-reservation-preorder",
+    "name": "Reservation → pre-order menu link",
+    "description": "Table reservation webhook → AI generates a confirmation message with a pre-order menu link → you approve → sends WhatsApp and email to the diner and logs the reservation.",
+    "category": "Hospitality",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "whatsapp_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
   }
 ]
 

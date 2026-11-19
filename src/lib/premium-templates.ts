@@ -2281,4 +2281,290 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── Gap-fill batch 2: remaining 150-list templates ────────────────────
+
+  // #46 — Failed Subscription Payment Recovery Flow
+  {
+    id: 'failed-payment-recovery-flow',
+    name: 'Failed payment → recovery flow',
+    description: 'Failed payment webhook (Paystack/Flutterwave/Stripe) → AI generates a fresh payment link and a recovery message → you approve → sends the link via email and WhatsApp and logs the recovery attempt.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', customer_phone: '+15551234567', amount: '49', currency: 'USD', failure_reason: 'Insufficient funds', subscription: 'Pro Monthly', new_payment_link: 'https://pay.yoursite.com/retry/abc123' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Failed payment webhook', method: 'POST', path: 'payment-failed' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate recovery message', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a subscription recovery assistant. Read the failed payment data and write a short, friendly recovery message that includes the new payment link. Do not be pushy. Reply with ONLY JSON: {"email_subject": string, "email_body": string, "whatsapp_message": string}.', userMessage: 'Customer: {{ webhook.trigger.customer_name }} ({{ webhook.trigger.customer_email }}, {{ webhook.trigger.customer_phone }})\nAmount: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nReason: {{ webhook.trigger.failure_reason }}\nSubscription: {{ webhook.trigger.subscription }}\nNew payment link: {{ webhook.trigger.new_payment_link }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read recovery messages', input: aiJson('ai'), mapping: '{"email_subject": "email_subject", "email_body": "email_body", "whatsapp_message": "whatsapp_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve recovery', message: 'Failed payment recovery for {{ webhook.trigger.customer_name }}:\n\nEmail: {{ parse.result.email_subject }}\n\nWhatsApp: {{ parse.result.whatsapp_message }}\n\nSend?', expiresInMinutes: 60 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Send recovery email', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.email_subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        n('whatsapp', 'whatsapp_message', 1000, 200, { label: 'Send WhatsApp recovery', to: '{{ webhook.trigger.customer_phone }}', from: '', body: '{{ parse.result.whatsapp_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log recovery attempt', 'Payment recovery!A:G', ['{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.customer_email }}', '{{ webhook.trigger.amount }}', '{{ webhook.trigger.failure_reason }}', 'Recovery sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'approval', 'whatsapp'),
+        e('e6', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #52 — Employee Expense Claim Receipt Scanner & Manager Approval Gate
+  {
+    id: 'expense-claim-manager-approval',
+    name: 'Expense claim → manager approval',
+    description: 'Expense claim webhook (with receipt URL) → AI extracts the expense details → you (manager) approve → appends the expense to the Expense Claims sheet and notifies the employee.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { employee_name: 'Ana', employee_email: 'ana@x.com', receipt_url: 'https://example.com/receipt.jpg', expense_type: 'Travel', amount: '350', currency: 'USD', description: 'Flight to London for client meeting' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Expense claim webhook', method: 'POST', path: 'expense-claim' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Extract expense details', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an expense claim processor. Read the expense claim data and extract/verify: vendor, date, amount, currency, category, and whether it looks reasonable. Reply with ONLY JSON: {"vendor": string, "date": string, "amount": string, "currency": string, "category": string, "reasonable": boolean, "notes": string}.', userMessage: 'Employee: {{ webhook.trigger.employee_name }} ({{ webhook.trigger.employee_email }})\nReceipt: {{ webhook.trigger.receipt_url }}\nType: {{ webhook.trigger.expense_type }}\nAmount: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nDescription: {{ webhook.trigger.description }}', maxTokens: 250, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read expense data', input: aiJson('ai'), mapping: '{"vendor": "vendor", "date": "date", "amount": "amount", "currency": "currency", "category": "category", "reasonable": "reasonable", "notes": "notes"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve expense claim', message: 'Expense claim from {{ webhook.trigger.employee_name }}:\n\nVendor: {{ parse.result.vendor }}\nAmount: {{ parse.result.amount }} {{ parse.result.currency }}\nCategory: {{ parse.result.category }}\nReasonable: {{ parse.result.reasonable }}\nNotes: {{ parse.result.notes }}\nDescription: {{ webhook.trigger.description }}\n\nApprove and log?', expiresInMinutes: 240 }),
+        sheetAppend('log', 1000, 0, 'Log approved expense', 'Expense claims!A:H', ['{{ webhook.trigger.employee_name }}', '{{ parse.result.vendor }}', '{{ parse.result.amount }}', '{{ parse.result.currency }}', '{{ parse.result.category }}', '{{ parse.result.date }}', 'Approved']),
+        n('email', 'gmail_send', 1000, 200, { label: 'Notify employee', to: '{{ webhook.trigger.employee_email }}', subject: 'Expense claim approved: {{ parse.result.amount }} {{ parse.result.currency }}', body: 'Hi {{ webhook.trigger.employee_name }}, your expense claim for {{ parse.result.amount }} {{ parse.result.currency }} ({{ parse.result.category }}) has been approved.', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'log'),
+        e('e5', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #54 — Monthly Profit & Loss Summary Generator for Founders
+  {
+    id: 'monthly-pnl-summary-founders',
+    name: 'Monthly P&L → founders email',
+    description: 'Manual trigger with the months revenue and expense data → AI generates a profit & loss summary with key metrics → you approve → emails the P&L to the founders.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { month: 'November 2026', revenue: '45,000', expenses: '32,000', top_expenses: 'Salaries $20,000, Cloud $5,000, Marketing $4,000, Office $3,000', top_revenue_sources: 'Subscriptions $30,000, Services $15,000', founders_email: 'founders@acme.com' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Enter monthly data' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate P&L summary', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a financial analyst. Read the monthly data and generate a concise P&L summary with: total_revenue, total_expenses, net_profit, profit_margin, and 2 insights. Reply with ONLY JSON: {"summary": string, "net_profit": string, "profit_margin": string, "insights": string}.', userMessage: 'Month: {{ manual.trigger.month }}\nRevenue: ${{ manual.trigger.revenue }}\nExpenses: ${{ manual.trigger.expenses }}\n\nTop expenses: {{ manual.trigger.top_expenses }}\nTop revenue: {{ manual.trigger.top_revenue_sources }}', maxTokens: 400, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read P&L', input: aiJson('ai'), mapping: '{"summary": "summary", "net_profit": "net_profit", "profit_margin": "profit_margin", "insights": "insights"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve P&L summary', message: 'Monthly P&L for {{ manual.trigger.month }}:\n\n{{ parse.result.summary }}\n\nNet profit: {{ parse.result.net_profit }}\nMargin: {{ parse.result.profit_margin }}\n\nInsights: {{ parse.result.insights }}\n\nEmail to founders?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send P&L to founders', to: '{{ manual.trigger.founders_email }}', subject: 'P&L Summary: {{ manual.trigger.month }} — Net profit {{ parse.result.net_profit }}', body: 'Monthly P&L Summary for {{ manual.trigger.month }}:\n\n{{ parse.result.summary }}\n\nNet profit: {{ parse.result.net_profit }}\nProfit margin: {{ parse.result.profit_margin }}\n\nKey insights:\n{{ parse.result.insights }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #55 — Vendor Bank Detail Change Security Verification Flow
+  {
+    id: 'vendor-bank-detail-verification',
+    name: 'Vendor bank detail change → security verify',
+    description: 'Vendor bank detail change webhook → AI flags the risk level and generates a verification email → you approve → alerts your finance team in Slack and sends a verification email to the vendor.',
+    category: 'Enterprise',
+    premium: true,
+    sampleInput: { vendor_name: 'Acme Supplier', vendor_email: 'billing@acme-supplier.com', old_account: '1234567890', new_account: '9876543210', old_bank: 'GTBank', new_bank: 'Unknown Bank Ltd', changed_by: 'vendor_portal', amount_at_risk: '15,000', currency: 'USD' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Bank detail change webhook', method: 'POST', path: 'bank-change' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Assess risk + generate verification', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a vendor security assistant. Read the bank detail change and assess the risk (high if bank changed to unknown, account changed completely). Generate a verification email to the vendor asking them to confirm the change. Reply with ONLY JSON: {"risk_level": string, "risk_factors": string, "email_subject": string, "email_body": string, "slack_message": string}.', userMessage: 'Vendor: {{ webhook.trigger.vendor_name }} ({{ webhook.trigger.vendor_email }})\nOld: {{ webhook.trigger.old_account }} ({{ webhook.trigger.old_bank }})\nNew: {{ webhook.trigger.new_account }} ({{ webhook.trigger.new_bank }})\nChanged by: {{ webhook.trigger.changed_by }}\nAmount at risk: {{ webhook.trigger.amount_at_risk }} {{ webhook.trigger.currency }}', maxTokens: 300, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read risk + email', input: aiJson('ai'), mapping: '{"risk_level": "risk_level", "risk_factors": "risk_factors", "email_subject": "email_subject", "email_body": "email_body", "slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve verification', message: 'VENDOR BANK DETAIL CHANGE for {{ webhook.trigger.vendor_name }}:\n\nRisk: {{ parse.result.risk_level }}\nFactors: {{ parse.result.risk_factors }}\nAmount at risk: {{ webhook.trigger.amount_at_risk }} {{ webhook.trigger.currency }}\n\nSend verification email and alert finance?', expiresInMinutes: 15 }),
+        n('slack', 'slack_message', 1000, 0, { label: 'Alert finance team', channel: '#finance-alerts', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+        n('email', 'gmail_send', 1000, 200, { label: 'Send verification email to vendor', to: '{{ webhook.trigger.vendor_email }}', subject: '{{ parse.result.email_subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log bank detail change', 'Bank changes!A:H', ['{{ webhook.trigger.vendor_name }}', '{{ webhook.trigger.old_account }}', '{{ webhook.trigger.new_account }}', '{{ parse.result.risk_level }}', '{{ parse.result.risk_factors }}', 'Verified']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'email'),
+        e('e6', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #70 — Weekly Support Ticket Volume & Top Issues Report
+  {
+    id: 'weekly-support-report',
+    name: 'Weekly support → volume + top issues report',
+    description: 'Manual trigger with the weeks support ticket summary → AI generates a weekly report with ticket volume, top issues, and trends → you approve → emails the report to your support managers.',
+    category: 'Customer Support',
+    premium: true,
+    sampleInput: { week: 'Nov 13-19', total_tickets: '145', resolved: '120', open: '25', top_issues: '1. Login issues (35 tickets) 2. Payment errors (28) 3. Feature requests (22) 4. Bug reports (18)', avg_resolution: '4.5 hours', manager_email: 'support-managers@acme.com' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste weekly support data' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate weekly report', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a support analytics assistant. Read the weekly ticket data and generate a concise weekly report with: ticket summary, top issues, trends, and 1 recommended action. Reply with ONLY JSON: {"report": string, "resolution_rate": string, "top_issue": string, "recommendation": string}.', userMessage: 'Week: {{ manual.trigger.week }}\nTotal tickets: {{ manual.trigger.total_tickets }}\nResolved: {{ manual.trigger.resolved }}\nOpen: {{ manual.trigger.open }}\nAvg resolution: {{ manual.trigger.avg_resolution }}\nTop issues: {{ manual.trigger.top_issues }}', maxTokens: 400, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read report', input: aiJson('ai'), mapping: '{"report": "report", "resolution_rate": "resolution_rate", "top_issue": "top_issue", "recommendation": "recommendation"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve weekly report', message: 'Weekly support report for {{ manual.trigger.week }}:\n\n{{ parse.result.report }}\n\nResolution rate: {{ parse.result.resolution_rate }}\nTop issue: {{ parse.result.top_issue }}\nRecommendation: {{ parse.result.recommendation }}\n\nEmail to managers?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send weekly report', to: '{{ manual.trigger.manager_email }}', subject: 'Weekly support report: {{ manual.trigger.week }} — {{ parse.result.resolution_rate }} resolved', body: 'Weekly Support Report for {{ manual.trigger.week }}:\n\n{{ parse.result.report }}\n\nResolution rate: {{ parse.result.resolution_rate }}\nTop issue: {{ parse.result.top_issue }}\n\nRecommendation: {{ parse.result.recommendation }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #78 — Daily Remote Team Standup & End-of-Day Digest
+  {
+    id: 'daily-remote-standup-digest',
+    name: 'Daily standup → Slack digest',
+    description: 'Manual trigger with team standup updates → AI generates a formatted standup digest → you approve → posts the digest in your team Slack channel and logs it.',
+    category: 'HR & Recruiting',
+    premium: true,
+    sampleInput: { standup_data: 'Ana: Yesterday finished the API refactor. Today: working on tests. Blockers: none. Ben: Yesterday deployed the dashboard. Today: fixing CSS bugs. Blockers: waiting on design review.', team_channel: '#engineering' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste standup updates' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Format standup digest', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a team standup formatter. Read the raw standup updates and format them into a clean, readable Slack message organized by team member. Reply with ONLY JSON: {"slack_message": string, "blockers_summary": string}.', userMessage: 'Standup data:\n{{ manual.trigger.standup_data }}', maxTokens: 400, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read digest', input: aiJson('ai'), mapping: '{"slack_message": "slack_message", "blockers_summary": "blockers_summary"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve standup digest', message: 'Daily standup digest:\n\n{{ parse.result.slack_message }}\n\nBlockers: {{ parse.result.blockers_summary }}\n\nPost in Slack?', expiresInMinutes: 30 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Post standup digest in Slack', channel: '{{ manual.trigger.team_channel }}', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #81 — Contract & Probation Period Expiry Reminder
+  {
+    id: 'contract-probation-expiry-reminder',
+    name: 'Contract/probation → expiry reminder',
+    description: 'Contract or probation period expiry webhook → AI generates a reminder email to HR with the employee details → you approve → sends the email and logs the reminder.',
+    category: 'HR & Recruiting',
+    premium: true,
+    sampleInput: { employee_name: 'Ana', employee_email: 'ana@x.com', manager_email: 'sarah@x.com', contract_type: 'Probation', expiry_date: '2026-12-01', days_remaining: '12', action_needed: 'Confirm permanent hire or extend probation' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Contract expiry webhook', method: 'POST', path: 'contract-expiry' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate reminder email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an HR contract assistant. Read the contract expiry data and write a concise reminder email to the HR manager. Reply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'Employee: {{ webhook.trigger.employee_name }} ({{ webhook.trigger.employee_email }})\nManager: {{ webhook.trigger.manager_email }}\nContract: {{ webhook.trigger.contract_type }}\nExpiry: {{ webhook.trigger.expiry_date }}\nDays remaining: {{ webhook.trigger.days_remaining }}\nAction needed: {{ webhook.trigger.action_needed }}', maxTokens: 200, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve reminder', message: 'Contract expiry reminder for {{ webhook.trigger.employee_name }} ({{ webhook.trigger.contract_type }}):\n\n{{ webhook.trigger.days_remaining }} days left (expires {{ webhook.trigger.expiry_date }})\nAction: {{ webhook.trigger.action_needed }}\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}\n\nSend?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send reminder to HR', to: '{{ webhook.trigger.manager_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log contract expiry', 'Contract expiry!A:G', ['{{ webhook.trigger.employee_name }}', '{{ webhook.trigger.contract_type }}', '{{ webhook.trigger.expiry_date }}', '{{ webhook.trigger.days_remaining }}', 'Reminded']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #82 — Exit Interview Form to IT Access Revocation Checklist
+  {
+    id: 'exit-interview-access-revocation',
+    name: 'Exit interview → IT access revocation',
+    description: 'Exit interview webhook → AI generates an IT access revocation checklist based on the employee role and systems → you approve → emails IT and notifies the team in Slack.',
+    category: 'Enterprise',
+    premium: true,
+    sampleInput: { employee_name: 'Ana', employee_email: 'ana@x.com', role: 'Backend Engineer', last_day: '2026-12-15', department: 'Engineering', systems_used: 'GitHub, AWS, Slack, Gmail, VPN, Postgres' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Exit interview webhook', method: 'POST', path: 'exit-interview' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate revocation checklist', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an IT offboarding assistant. Read the employee exit data and generate an access revocation checklist listing each system and the action needed. Reply with ONLY JSON: {"checklist": string, "email_subject": string, "email_body": string, "slack_message": string}.', userMessage: 'Employee: {{ webhook.trigger.employee_name }} ({{ webhook.trigger.employee_email }})\nRole: {{ webhook.trigger.role }}\nDepartment: {{ webhook.trigger.department }}\nLast day: {{ webhook.trigger.last_day }}\nSystems: {{ webhook.trigger.systems_used }}', maxTokens: 350, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read checklist', input: aiJson('ai'), mapping: '{"checklist": "checklist", "email_subject": "email_subject", "email_body": "email_body", "slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve revocation', message: 'Access revocation for {{ webhook.trigger.employee_name }} ({{ webhook.trigger.role }}, last day {{ webhook.trigger.last_day }}):\n\nChecklist:\n{{ parse.result.checklist }}\n\nSend to IT and notify team?', expiresInMinutes: 60 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Email IT revocation checklist', to: '', subject: '{{ parse.result.email_subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        n('slack', 'slack_message', 1000, 200, { label: 'Notify team in Slack', channel: '#engineering', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log offboarding', 'Offboarding!A:F', ['{{ webhook.trigger.employee_name }}', '{{ webhook.trigger.role }}', '{{ webhook.trigger.last_day }}', 'Revocation sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'approval', 'slack'),
+        e('e6', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #93 — Lab Result Ready Secure Patient Notification
+  {
+    id: 'lab-result-patient-notification',
+    name: 'Lab result → patient notification',
+    description: 'Lab result ready webhook → AI generates a secure patient notification email (no medical details in the message) → you approve → sends the email and logs the notification.',
+    category: 'Healthcare',
+    premium: true,
+    sampleInput: { patient_name: 'Ana', patient_email: 'ana@x.com', patient_phone: '+15551234567', test_name: 'Complete Blood Count', result_url: 'https://portal.clinic.com/results/abc123', doctor: 'Dr. Sam' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Lab result ready webhook', method: 'POST', path: 'lab-result' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate notification', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a clinic assistant. Write a short email notifying the patient that their lab results are ready. Do NOT include any medical details in the email — just direct them to the secure portal. Reply with ONLY JSON: {"email_subject": string, "email_body": string, "whatsapp_message": string}.', userMessage: 'Patient: {{ webhook.trigger.patient_name }} ({{ webhook.trigger.patient_email }}, {{ webhook.trigger.patient_phone }})\nTest: {{ webhook.trigger.test_name }}\nResults portal: {{ webhook.trigger.result_url }}\nDoctor: {{ webhook.trigger.doctor }}', maxTokens: 200, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read notification', input: aiJson('ai'), mapping: '{"email_subject": "email_subject", "email_body": "email_body", "whatsapp_message": "whatsapp_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve notification', message: 'Lab result notification for {{ webhook.trigger.patient_name }} ({{ webhook.trigger.test_name }}):\n\nEmail: {{ parse.result.email_subject }}\n\n{{ parse.result.email_body }}\n\nWhatsApp: {{ parse.result.whatsapp_message }}\n\nSend?', expiresInMinutes: 60 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Send patient email', to: '{{ webhook.trigger.patient_email }}', subject: '{{ parse.result.email_subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        n('whatsapp', 'whatsapp_message', 1000, 200, { label: 'Send patient WhatsApp', to: '{{ webhook.trigger.patient_phone }}', from: '', body: '{{ parse.result.whatsapp_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log lab notification', 'Lab notifications!A:F', ['{{ webhook.trigger.patient_name }}', '{{ webhook.trigger.test_name }}', '{{ webhook.trigger.doctor }}', 'Notified']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'approval', 'whatsapp'),
+        e('e6', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #124 — Restaurant Table Reservation & Pre-Order Menu Link
+  {
+    id: 'restaurant-reservation-preorder',
+    name: 'Reservation → pre-order menu link',
+    description: 'Table reservation webhook → AI generates a confirmation message with a pre-order menu link → you approve → sends WhatsApp and email to the diner and logs the reservation.',
+    category: 'Hospitality',
+    premium: true,
+    sampleInput: { diner_name: 'John', diner_email: 'john@x.com', diner_phone: '+15551234567', party_size: '4', reservation_time: '2026-11-20T19:00:00Z', table: 'T12', menu_link: 'https://menu.yoursite.com/preorder' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Reservation webhook', method: 'POST', path: 'reservation' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate confirmation', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a restaurant reservation assistant. Write a warm confirmation message that includes the reservation details and a pre-order menu link. Reply with ONLY JSON: {"whatsapp_message": string, "email_subject": string, "email_body": string}.', userMessage: 'Diner: {{ webhook.trigger.diner_name }} ({{ webhook.trigger.diner_phone }}, {{ webhook.trigger.diner_email }})\nParty: {{ webhook.trigger.party_size }}\nTime: {{ webhook.trigger.reservation_time }}\nTable: {{ webhook.trigger.table }}\nMenu link: {{ webhook.trigger.menu_link }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read confirmation', input: aiJson('ai'), mapping: '{"whatsapp_message": "whatsapp_message", "email_subject": "email_subject", "email_body": "email_body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve confirmation', message: 'Reservation confirmation for {{ webhook.trigger.diner_name }} (party of {{ webhook.trigger.party_size }}, table {{ webhook.trigger.table }}):\n\nWhatsApp: {{ parse.result.whatsapp_message }}\n\nEmail: {{ parse.result.email_subject }}\n\nSend?', expiresInMinutes: 60 }),
+        n('whatsapp', 'whatsapp_message', 1000, 0, { label: 'Send WhatsApp confirmation', to: '{{ webhook.trigger.diner_phone }}', from: '', body: '{{ parse.result.whatsapp_message }}', credentialId: '' }),
+        n('email', 'gmail_send', 1000, 200, { label: 'Send email confirmation', to: '{{ webhook.trigger.diner_email }}', subject: '{{ parse.result.email_subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log reservation', 'Reservations!A:G', ['{{ webhook.trigger.diner_name }}', '{{ webhook.trigger.party_size }}', '{{ webhook.trigger.reservation_time }}', '{{ webhook.trigger.table }}', 'Confirmed']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'whatsapp'),
+        e('e5', 'approval', 'email'),
+        e('e6', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
 ]
