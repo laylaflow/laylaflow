@@ -269,12 +269,12 @@ describe('policy validation (what an admin may save)', () => {
 
   test('accepts a coherent policy and normalizes legacy ids and duplicates', () => {
     const result = parse({
-      allowedModels: ['openai:gpt-4-turbo', 'openai:gpt-6-luna'], fallbackEnabled: true,
-      fallbackModels: ['openai:gpt-6-luna', 'openai:gpt-6-luna'], maxCostPerRequestMicrousd: 50_000,
+      allowedModels: ['openai:gpt-4-turbo', 'openai:gpt-4o-mini'], fallbackEnabled: true,
+      fallbackModels: ['openai:gpt-4o-mini', 'openai:gpt-4o-mini'], maxCostPerRequestMicrousd: 50_000,
     })
     expect(result).toEqual({ policy: {
-      allowedModels: ['openai:gpt-4o', 'openai:gpt-6-luna'], fallbackEnabled: true,
-      fallbackModels: ['openai:gpt-6-luna'], maxCostPerRequestMicrousd: 50_000, allowedEmbeddingModels: null,
+      allowedModels: ['openai:gpt-4o', 'openai:gpt-4o-mini'], fallbackEnabled: true,
+      fallbackModels: ['openai:gpt-4o-mini'], maxCostPerRequestMicrousd: 50_000, allowedEmbeddingModels: null,
     } })
   })
 
