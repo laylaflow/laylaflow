@@ -703,9 +703,11 @@ export default function ExecutionDetailPage() {
     setIsReplaying(true)
     setReplayError('')
     try {
+      const replayRequestKey = crypto.randomUUID()
       const response = await api.post<{ executionId: string }>(
         `/api/v1/executions/${encodeURIComponent(execution.id)}/replay`,
         { confirmSideEffects: true },
+        { headers: { 'Idempotency-Key': replayRequestKey } },
       )
       if (!response.success) {
         throw new Error(response.error || 'Unable to replay the recorded workflow snapshot')
