@@ -72,6 +72,17 @@ begin
     raise exception 'repeated cancellation must return the already-cancelled subtree';
   end if;
 
+  -- A child can be inserted by a stale parent worker after the first tree
+  -- transition. The periodic cancelled-root reconciler must catch it.
+  insert into public.executions(id, workflow_id, project_id, status, started_at, parent_execution_id, parent_node_id)
+  values ('test-cancel-tree-late-' || suffix, workflow_id, project_id, 'pending', now(), root_id, 'late-child');
+  if public.reconcile_cancelled_execution_trees(100) < 1 then
+    raise exception 'late child of a cancelled root must be discovered';
+  end if;
+  if (select status from public.executions where id = 'test-cancel-tree-late-' || suffix) <> 'cancelled' then
+    raise exception 'late child of a cancelled root must be cancelled';
+  end if;
+
   -- A timed-out parent is not rewritten, but its still-active descendants
   -- are cancelled through the same tree operation.
   update public.executions set status = 'timeout' where id = ids[1];
