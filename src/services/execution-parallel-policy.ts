@@ -1,14 +1,12 @@
 import { isSafeNodeToReplay } from './execution-retry-policy'
 
 /**
- * Only local, deterministic transforms may share a fan-out wave. External
- * writes, provider reads with mutable remote state, delays, loops, waits,
- * approvals and child workflows remain sequential.
+ * Only executors whose outputs are derived solely from the immutable wave
+ * context may share a fan-out wave. Context-mutating set_variable/transform
+ * nodes remain sequential because their output includes a whole-context copy.
  */
 const PARALLEL_PURE_TYPES = new Set([
   'formula',
-  'transform',
-  'set_variable',
   'condition',
   'merge',
 ])
