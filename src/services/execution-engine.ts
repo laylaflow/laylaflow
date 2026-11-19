@@ -365,12 +365,16 @@ export async function startExecution(params: {
 export async function replayExecution(
   executionId: string,
   userId: string,
-  options: { confirmSideEffects: boolean },
+  options: { confirmSideEffects: boolean; retryRequestKey?: string },
 ): Promise<string> {
   // Enforce this at the service boundary as well as the HTTP route. Replay is
   // a new execution, not inspection, and can repeat external provider actions.
   if (options?.confirmSideEffects !== true) {
     throw new Error('Explicit confirmation is required before replaying external side effects')
+  }
+  const retryRequestKey = options.retryRequestKey?.trim() || `replay:${executionId}`
+  if (retryRequestKey.length > 200 || /[\\r\\n]/.test(retryRequestKey)) {
+    throw new Error('Idempotency-Key must be at most 200 characters and contain no line breaks')
   }
   const { data: origExec, error: originalExecutionLookupError } = await safeSingle(
     supabaseAdmin
@@ -397,6 +401,7 @@ export async function replayExecution(
     workflowVersion: typeof exec.workflow_version === 'number' ? exec.workflow_version : undefined,
     timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
     replayOf: executionId,
+    retryRequestKey,
   })
 }
 
