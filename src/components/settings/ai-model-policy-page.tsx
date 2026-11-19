@@ -5,7 +5,7 @@ import { Route as RouteIcon, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { api, ApiClientError } from '@/lib/api-client'
-import { describePolicy, formFromPolicy, modelKey, payloadFromForm, type CatalogModel, type PolicyForm, type PolicyShape } from '@/lib/model-policy-form'
+import { describePolicy, formFromPolicy, modelKey, payloadFromForm, type CatalogModel, type CatalogEmbeddingModel, type CatalogTaskProfile, type PolicyForm, type PolicyShape } from '@/lib/model-policy-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -22,6 +22,9 @@ export default function AiModelPolicyPage() {
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
   const [policy, setPolicy] = useState<PolicyShape | null>(null)
   const [catalog, setCatalog] = useState<CatalogModel[]>([])
+  const [embeddingCatalog, setEmbeddingCatalog] = useState<CatalogEmbeddingModel[]>([])
+  const [taskProfiles, setTaskProfiles] = useState<CatalogTaskProfile[]>([])
+  const [metadataVersion, setMetadataVersion] = useState('')
   const [form, setForm] = useState<PolicyForm>(EMPTY)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -30,10 +33,10 @@ export default function AiModelPolicyPage() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const response = await api.get<{ policy: PolicyShape | null; catalog: { models: CatalogModel[] } }>('/api/v1/ai/model-policy')
+      const response = await api.get<{ policy: PolicyShape | null; catalog: { models: CatalogModel[]; embeddingModels: CatalogEmbeddingModel[]; tasks: CatalogTaskProfile[]; metadataVersion: string } }>('/api/v1/ai/model-policy')
       if (!response.success) throw new Error(response.error)
       const models = response.data?.catalog.models ?? []
-      setCatalog(models); setPolicy(response.data?.policy ?? null)
+      setCatalog(models); setEmbeddingCatalog(response.data?.catalog.embeddingModels ?? []); setTaskProfiles(response.data?.catalog.tasks ?? []); setMetadataVersion(response.data?.catalog.metadataVersion ?? ''); setPolicy(response.data?.policy ?? null)
       setForm(formFromPolicy(response.data?.policy ?? null, models))
     } catch (error) { toast.error(errorText(error, 'Could not load the model policy')) }
     finally { setLoading(false) }
@@ -44,7 +47,7 @@ export default function AiModelPolicyPage() {
     setForm(current => ({ ...current, [field]: on ? [...new Set([...current[field], key])] : current[field].filter(item => item !== key) }))
 
   const save = async () => {
-    const result = payloadFromForm(form, catalog)
+    const result = payloadFromForm(form, catalog, embeddingCatalog)
     if ('error' in result) { toast.error(result.error); return }
     setBusy(true)
     try {
@@ -66,6 +69,7 @@ export default function AiModelPolicyPage() {
   }
 
   const locked = !isAdmin || busy || loading
+  const formatTokens = (value: number | null | undefined) => value == null ? 'Unknown' : value.toLocaleString()
   const modelRow = (m: CatalogModel, field: 'allowed' | 'fallback', disabled: boolean) => {
     const key = modelKey(m)
     return (
@@ -92,6 +96,36 @@ export default function AiModelPolicyPage() {
       </Alert>
       {!isAdmin && <p className="text-xs text-muted-foreground">Only owners and admins can change the policy.</p>}
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Verified model capability catalog</CardTitle>
+          <CardDescription>Provider specifications are separated from capabilities supported by FlowPilot’s current adapter. Metadata version: {metadataVersion || "unavailable"}.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {sorted.map(model => {
+            const key = modelKey(model)
+            return <div key={key} className="rounded-lg border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-sm font-medium">{key}</span><span className="text-xs capitalize text-muted-foreground">{model.availability || "unknown"} · {model.metadataVerified ? "verified metadata" : "unverified metadata"}</span></div>
+              <p className="mt-1 text-xs text-muted-foreground">Context {formatTokens(model.contextWindowTokens)} tokens · maximum output {formatTokens(model.maxOutputTokens)} tokens</p>
+              <div className="mt-2 flex flex-wrap gap-1.5"><span className="text-xs text-muted-foreground">Provider:</span>{(model.providerCapabilities || []).map(capability => <span key={capability} className="rounded bg-slate-100 px-2 py-0.5 text-xs">{capability}</span>)}</div>
+              <div className="mt-1 flex flex-wrap gap-1.5"><span className="text-xs text-muted-foreground">FlowPilot:</span>{(model.flowPilotCapabilities || []).map(capability => <span key={capability} className="rounded bg-indigo-50 px-2 py-0.5 text-xs text-indigo-800">{capability}</span>)}{!(model.flowPilotCapabilities || []).length && <span className="text-xs text-amber-700">No verified adapter capabilities</span>}</div>
+              {model.adapterNote && <p className="mt-2 text-xs text-amber-700">{model.adapterNote}</p>}
+              {model.sourceUrl && <a className="mt-2 inline-block text-xs text-indigo-700 underline" href={model.sourceUrl} target="_blank" rel="noreferrer">Provider model specification</a>}
+            </div>
+          })}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Enforced per-task constraints</CardTitle><CardDescription>These server-side limits are applied before model calls. Agent runs require tool calling supported by the active FlowPilot adapter, not just advertised by the provider.</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          {taskProfiles.map(task => <div key={task.task} className="rounded-lg border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium text-sm">{task.label}</span><span className="text-xs text-muted-foreground">{task.task}</span></div>
+            <p className="mt-1 text-xs text-muted-foreground">Required: {task.requiredCapabilities.join(", ")} · Input cap: {task.maxInputTokens.toLocaleString()} · Output cap: {task.maxOutputTokens.toLocaleString()} tokens</p>
+            <p className="mt-1 text-xs text-slate-600">{task.description}</p>
+          </div>)}
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Allowed models</CardTitle>
@@ -124,7 +158,7 @@ export default function AiModelPolicyPage() {
             <Label htmlFor="policy-fallback">Try another model after a temporary provider error</Label>
             <Switch id="policy-fallback" checked={form.fallbackEnabled} disabled={locked} onCheckedChange={checked => setForm(current => ({ ...current, fallbackEnabled: checked }))} />
           </div>
-          {form.fallbackEnabled && <div className="space-y-1">{sorted.filter(m => !form.restrict || form.allowed.includes(modelKey(m)) || form.extraAllowed.toLowerCase().includes(modelKey(m))).map(m => modelRow(m, 'fallback', locked))}</div>}
+          {form.fallbackEnabled && <div className="space-y-1">{sorted.filter(m => m.flowPilotCapabilities?.includes('tools') && (!form.restrict || form.allowed.includes(modelKey(m)) || form.extraAllowed.toLowerCase().includes(modelKey(m)))).map(m => modelRow(m, 'fallback', locked))}</div>}
         </CardContent>
       </Card>
 
@@ -138,6 +172,7 @@ export default function AiModelPolicyPage() {
             <Label htmlFor="policy-restrict-embeddings">Only allow the embedding models I list</Label>
             <Switch id="policy-restrict-embeddings" checked={form.restrictEmbeddings} disabled={locked} onCheckedChange={checked => setForm(current => ({ ...current, restrictEmbeddings: checked }))} />
           </div>
+          <div className="space-y-2">{embeddingCatalog.map(model => <div key={`${model.provider}:${model.model}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"><span className="font-mono">{model.provider}:{model.model}</span><span>{model.maxInputTokens.toLocaleString()} max input · {model.dimensions.toLocaleString()} dimensions · {model.knowledgeBaseCompatible ? 'knowledge-base compatible' : 'not compatible with current vector index'}</span></div>)}</div>
           {form.restrictEmbeddings && (
             <div className="space-y-1">
               <Label htmlFor="policy-embeddings">One per line</Label>
