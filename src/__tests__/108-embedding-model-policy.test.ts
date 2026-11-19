@@ -60,14 +60,15 @@ const gate = (model = 'text-embedding-3-small', provider = 'openai', tokens = 10
   gateEmbeddingModel({ orgId, provider, model, estimatedTokens: tokens })
 
 describe('gateEmbeddingModel', () => {
-  test('no policy, or a policy without an embedding list: any embedding model', async () => {
-    expect(await gate('text-embedding-3-large')).toEqual({ ok: true })
+  test('no policy still enforces the knowledge-base vector dimension contract', async () => {
+    expect(await gate('text-embedding-3-small')).toEqual({ ok: true })
+    expect(await gate('text-embedding-3-large')).toMatchObject({ ok: false, status: 403, code: 'AI_EMBEDDING_DIMENSION_UNSUPPORTED' })
     setPolicy({ allowed_models: ['openai:gpt-4o'] })
-    expect(await gate('text-embedding-3-large')).toEqual({ ok: true })
+    expect(await gate('text-embedding-3-small')).toEqual({ ok: true })
   })
   test('an embedding allowlist refuses other models and the local provider', async () => {
     setPolicy({ allowed_embedding_models: ['openai:text-embedding-3-small'] })
-    expect(await gate('text-embedding-3-large')).toMatchObject({ ok: false, status: 403, code: 'AI_MODEL_NOT_ALLOWED' })
+    expect(await gate('text-embedding-ada-002')).toMatchObject({ ok: false, status: 403, code: 'AI_MODEL_NOT_ALLOWED' })
     expect(await gate('text-embedding-3-small', 'local')).toMatchObject({ ok: false, code: 'AI_MODEL_NOT_ALLOWED' })
     expect(await gate('text-embedding-3-small')).toEqual({ ok: true })
   })
@@ -82,8 +83,8 @@ describe('gateEmbeddingModel', () => {
   test('the cost ceiling applies: over-ceiling and unpriced are refused', async () => {
     setPolicy({ max_cost_per_request_microusd: 5 })
     expect(await gate('text-embedding-3-small', 'openai', 100)).toEqual({ ok: true })
-    expect(await gate('text-embedding-3-small', 'openai', 1_000_000)).toMatchObject({ ok: false, code: 'AI_MODEL_OVER_COST_CEILING' })
-    expect(await gate('text-embedding-9-unknown')).toMatchObject({ ok: false, code: 'AI_MODEL_UNPRICED' })
+    expect(await gate('text-embedding-3-small', 'openai', 1000)).toMatchObject({ ok: false, code: 'AI_MODEL_OVER_COST_CEILING' })
+    expect(await gate('text-embedding-9-unknown')).toMatchObject({ ok: false, code: 'AI_EMBEDDING_MODEL_UNVERIFIED' })
     expect(await gate('text-embedding-3-small', 'local')).toMatchObject({ ok: false, code: 'AI_MODEL_UNPRICED' })
   })
   test('an unreadable policy fails closed with 503', async () => {
@@ -102,7 +103,7 @@ describe('policy validation for embeddings', () => {
     expect(parse({})).toMatchObject({ policy: { allowedEmbeddingModels: null } })
     expect(parse({ allowedEmbeddingModels: ['OpenAI:text-embedding-3-small', 'openai:text-embedding-3-small'] })).toMatchObject({ policy: { allowedEmbeddingModels: ['openai:text-embedding-3-small'] } })
   })
-  test.each([['a chat model', 'openai:gpt-4o'], ['another provider', 'anthropic:text-embedding-3-small'], ['an unpriced embedding model', 'openai:text-embedding-9-unknown'], ['the local provider', 'local:text-embedding-3-small']])('rejects %s', (_label, entry) => {
+  test.each([['a chat model', 'openai:gpt-4o'], ['another provider', 'anthropic:text-embedding-3-small'], ['an unverified embedding model', 'openai:text-embedding-9-unknown'], ['a 3,072-dimensional model incompatible with the vector index', 'openai:text-embedding-3-large'], ['the local provider', 'local:text-embedding-3-small']])('rejects %s', (_label, entry) => {
     expect(parse({ allowedEmbeddingModels: [entry] })).toHaveProperty('error')
   })
 })
