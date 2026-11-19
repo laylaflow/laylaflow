@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server'
 import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
 import { replayExecution } from '@/services/execution-engine'
 import { TABLES } from '@/lib/db'
@@ -31,6 +32,13 @@ const handlers = createHandlers({
       })
       return ok({ executionId: newId })
     } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      if (message === 'Only terminal executions can be replayed') {
+        return NextResponse.json({ success: false, error: message, code: 'REPLAY_SOURCE_NOT_TERMINAL' }, { status: 409 })
+      }
+      if (message.includes('unknown provider outcome')) {
+        return NextResponse.json({ success: false, error: message, code: 'REPLAY_OUTCOME_UNKNOWN' }, { status: 409 })
+      }
       logger.error({ err: error, executionId: id, orgId: ctx.orgId }, 'Execution replay request failed')
       return serverError('Failed to replay this execution')
     }
