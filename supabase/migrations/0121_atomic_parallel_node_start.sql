@@ -1,0 +1,82 @@
+-- Start a deterministic parallel wave atomically. Every node in the wave
+-- is a prevalidated pure transform; inserting the complete running set under
+-- one parent lease prevents partial wave starts after lease replacement.
+create or replace function public.begin_parallel_node_executions(
+  p_execution_id text,
+  p_worker_id uuid,
+  p_node_ids text[],
+  p_node_execution_ids text[],
+  p_node_types text[],
+  p_node_inputs jsonb[]
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  execution_row public.executions%rowtype;
+  item_count integer;
+  index_value integer;
+begin
+  item_count := coalesce(array_length(p_node_ids, 1), 0);
+  if p_worker_id is null
+     or item_count < 2
+     or item_count > 8
+     or array_length(p_node_execution_ids, 1) <> item_count
+     or array_length(p_node_types, 1) <> item_count
+     or array_length(p_node_inputs, 1) <> item_count then
+    raise exception using errcode = '22023', message = 'PARALLEL_WAVE_INVALID';
+  end if;
+
+  if exists (
+    select 1 from unnest(p_node_ids) as item
+    where item is null or length(item) < 1 or length(item) > 200
+  ) or (select count(distinct item) from unnest(p_node_ids) as item) <> item_count then
+    raise exception using errcode = '22023', message = 'PARALLEL_NODE_IDS_INVALID';
+  end if;
+
+  select * into execution_row
+  from public.executions
+  where id = p_execution_id
+  for update;
+
+  if not found
+     or execution_row.status <> 'running'
+     or execution_row.worker_lease_id is distinct from p_worker_id then
+    return false;
+  end if;
+
+  update public.executions
+  set current_node_id = p_node_ids[1],
+      updated_at = now()
+  where id = p_execution_id
+    and status = 'running'
+    and worker_lease_id = p_worker_id;
+
+  if not found then return false; end if;
+
+  for index_value in 1..item_count loop
+    if p_node_execution_ids[index_value] is null
+       or length(p_node_execution_ids[index_value]) < 1
+       or p_node_types[index_value] not in ('formula', 'transform', 'set_variable', 'condition', 'merge') then
+      raise exception using errcode = '22023', message = 'PARALLEL_NODE_TYPE_INVALID';
+    end if;
+
+    insert into public.node_executions(
+      id, execution_id, node_id, node_type, status, input, output,
+      started_at, retry_count, max_retries, worker_lease_id
+    ) values (
+      p_node_execution_ids[index_value], p_execution_id, p_node_ids[index_value],
+      p_node_types[index_value], 'running',
+      coalesce(p_node_inputs[index_value], '{}'::jsonb), '{}'::jsonb,
+      now(), 0, 3, p_worker_id
+    );
+  end loop;
+
+  return true;
+end;
+$$;
+
+revoke all on function public.begin_parallel_node_executions(text, uuid, text[], text[], text[], jsonb[]) from public, anon, authenticated;
+grant execute on function public.begin_parallel_node_executions(text, uuid, text[], text[], text[], jsonb[]) to service_role;
