@@ -23,9 +23,9 @@ begin
   if p_worker_id is null
      or item_count < 2
      or item_count > 8
-     or array_length(p_node_execution_ids, 1) <> item_count
-     or array_length(p_node_types, 1) <> item_count
-     or array_length(p_node_inputs, 1) <> item_count then
+     or coalesce(array_length(p_node_execution_ids, 1), 0) <> item_count
+     or coalesce(array_length(p_node_types, 1), 0) <> item_count
+     or coalesce(array_length(p_node_inputs, 1), 0) <> item_count then
     raise exception using errcode = '22023', message = 'PARALLEL_WAVE_INVALID';
   end if;
 
