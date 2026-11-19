@@ -3,10 +3,10 @@ import { isParallelPureNode, pureNodeConcurrency } from '@/services/execution-pa
 
 describe('deterministic parallel execution policy', () => {
   test('allows only bounded local pure transforms', () => {
-    for (const type of ['formula', 'transform', 'set_variable', 'condition', 'merge']) {
+    for (const type of ['formula', 'condition', 'merge']) {
       expect(isParallelPureNode(type, {})).toBe(true)
     }
-    for (const type of ['http_request', 'gmail_send', 'slack_message', 'custom_connector', 'sub_workflow', 'delay', 'human_approval', 'loop', 'ai_agent']) {
+    for (const type of ['http_request', 'gmail_send', 'slack_message', 'custom_connector', 'sub_workflow', 'delay', 'human_approval', 'loop', 'ai_agent', 'transform', 'set_variable']) {
       expect(isParallelPureNode(type, {})).toBe(false)
     }
   })
