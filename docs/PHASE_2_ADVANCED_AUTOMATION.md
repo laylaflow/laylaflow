@@ -1,6 +1,6 @@
 # Phase 2 — Advanced automation expansion
 
-**Status:** Not started. Phase 2 begins only after Phase 1's local/disposable implementation and verification exit gate is satisfied.  
+**Status:** Implementation active at the owner's direction; formal exit gate remains open. Phase 1 certification is still open, and this continuation does not claim that Phase 1 or Phase 2 is accepted.  
 **Scope:** Extend the existing FlowPilot automation engine. Do not create another workflow engine, scheduler, queue, worker pool, or integration framework.
 
 ## Existing foundations to preserve
