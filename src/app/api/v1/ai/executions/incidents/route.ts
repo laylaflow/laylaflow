@@ -22,7 +22,10 @@ export const { GET } = createHandlers({
       .select('id,project_id,workflow_id,execution_id,diagnosis,proposal_diff,proposal_sha256,base_workflow_version,status,reviewed_by,self_approved,review_note,reviewed_at,applied_by,applied_version,created_at')
       .eq('org_id', ctx.orgId).order('created_at', { ascending: false }).limit(executionId ? 20 : 100)
     if (executionId) query = query.eq('execution_id', executionId)
-    else if (ctx.role !== 'owner' && ctx.role !== 'admin') query = query.eq('requested_by', ctx.userId)
+    // Keep the same visibility boundary for execution-scoped history as for
+    // the dashboard feed; knowing another execution UUID must not expose a
+    // teammate's private diagnostic evidence to a non-reviewer.
+    if (ctx.role !== 'owner' && ctx.role !== 'admin') query = query.eq('requested_by', ctx.userId)
     if (status) query = query.eq('status', status)
     const { data: rows, error } = await query
     if (error) return serverError('Could not load execution incident history')
