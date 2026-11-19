@@ -7,6 +7,19 @@ const n = (id: string, type: string, data: Record<string, unknown> = {}) => ({ i
 const def = (nodes: ReturnType<typeof n>[], edges: Array<[string, string]>): WorkflowDefinition => ({ nodes, edges: edges.map(([source, target], i) => ({ id: `e${i}`, source, target })), variables: [] })
 
 describe('findUnknownOutcomeStep', () => {
+  it('blocks resume when a failed write timed out after the provider may have accepted it', () => {
+    const emailTimeout = { node_type: 'gmail_send', status: 'timeout', error: { code: 'TIMEOUT' } }
+    expect(findUnknownOutcomeStep([emailTimeout])).toBe(emailTimeout)
+
+    const httpPost = { node_type: 'http_request', status: 'error', input: { method: 'POST' }, error: { code: 'EXECUTION_ERROR' } }
+    expect(findUnknownOutcomeStep([httpPost])).toBe(httpPost)
+  })
+
+  it('allows resume after failed pure work or explicitly read-only requests', () => {
+    expect(findUnknownOutcomeStep([{ node_type: 'formula', status: 'timeout', error: { code: 'TIMEOUT' } }])).toBeUndefined()
+    expect(findUnknownOutcomeStep([{ node_type: 'http_request', status: 'timeout', input: { method: 'GET' }, error: { code: 'TIMEOUT' } }])).toBeUndefined()
+  })
+
   it('flags steps whose outcome is not known, and nothing else', () => {
     expect(findUnknownOutcomeStep([{ status: 'error', error: { code: 'PROVIDER_OUTCOME_UNKNOWN' } }])).toBeDefined()
     expect(findUnknownOutcomeStep([{ status: 'error', error: { code: 'WORKER_CRASH_DURING_NODE' } }])).toBeDefined()
@@ -68,6 +81,8 @@ describe('resume wiring', () => {
     expect(order.every(index => index > -1)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(route).toContain('resumeFrom: id')
+    expect(route).toContain(".select('node_id, node_type, input, status, error')")
+    expect(route).toContain("input: decodeSensitiveField('node_executions', 'input', row.input)")
     expect(engine).toContain("rpc(rpcName,")
     expect(engine).toContain("'resume_execution_from_checkpoints'")
     expect(engine).toContain("'resume_execution_from_node_checkpoints'")
