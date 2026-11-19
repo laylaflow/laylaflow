@@ -45,6 +45,8 @@ for (const file of uniqueRoutes) {
         '500': { $ref: '#/components/responses/ServerError' },
       },
     }
+    const params = [...route.matchAll(/\{([^}]+)\}/g)].map((m) => m[1])
+    if (params.length) operation.parameters = params.map((name) => ({ name, in: 'path', required: true, schema: { type: 'string' } }))
     if (route === '/api/v1/executions/{id}/replay' && method === 'POST') {
       operation.parameters = [
         ...(operation.parameters || []),
@@ -58,8 +60,6 @@ for (const file of uniqueRoutes) {
       ]
       operation.responses['409'] = { $ref: '#/components/responses/Conflict' }
     }
-    const params = [...route.matchAll(/\{([^}]+)\}/g)].map((m) => m[1])
-    if (params.length) operation.parameters = params.map((name) => ({ name, in: 'path', required: true, schema: { type: 'string' } }))
     if (['POST', 'PUT', 'PATCH'].includes(method) && !route.startsWith('/api/webhooks/')) {
       operation.requestBody = { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } }
     }
