@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
-import { replayExecution } from '@/services/execution-engine'
+import { replayExecution, ExecutionReplayError, IdempotencyConflictError } from '@/services/execution-engine'
 import { TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import { readBoundedRequestJson } from '@/services/http-utils'
@@ -32,15 +32,21 @@ const handlers = createHandlers({
       })
       return ok({ executionId: newId })
     } catch (error) {
-      const message = error instanceof Error ? error.message : ''
-      if (message === 'Only terminal executions can be replayed') {
-        return NextResponse.json({ success: false, error: message, code: 'REPLAY_SOURCE_NOT_TERMINAL' }, { status: 409 })
+      if (error instanceof ExecutionReplayError) {
+        if (error.code === 'source_not_found') return notFound('Execution not found')
+        if (error.code === 'confirmation_required' || error.code === 'idempotency_key_invalid') return badRequest(error.message)
+        if (error.code === 'source_not_terminal') {
+          return NextResponse.json({ success: false, error: error.message, code: 'REPLAY_SOURCE_NOT_TERMINAL' }, { status: 409 })
+        }
+        if (error.code === 'outcome_unknown') {
+          return NextResponse.json({ success: false, error: error.message, code: 'REPLAY_OUTCOME_UNKNOWN' }, { status: 409 })
+        }
+        if (error.code === 'snapshot_invalid') {
+          return NextResponse.json({ success: false, error: 'The original execution snapshot is incomplete and cannot be replayed safely.', code: 'REPLAY_SNAPSHOT_INVALID' }, { status: 409 })
+        }
       }
-      if (message.includes('no valid workflow snapshot') || message.includes('no valid workflow version snapshot')) {
-        return NextResponse.json({ success: false, error: 'The original execution snapshot is incomplete and cannot be replayed safely.', code: 'REPLAY_SNAPSHOT_INVALID' }, { status: 409 })
-      }
-      if (message.includes('unknown provider outcome')) {
-        return NextResponse.json({ success: false, error: message, code: 'REPLAY_OUTCOME_UNKNOWN' }, { status: 409 })
+      if (error instanceof IdempotencyConflictError) {
+        return NextResponse.json({ success: false, error: error.message, code: 'IDEMPOTENCY_KEY_CONFLICT' }, { status: 409 })
       }
       logger.error({ err: error, executionId: id, orgId: ctx.orgId }, 'Execution replay request failed')
       return serverError('Failed to replay this execution')
