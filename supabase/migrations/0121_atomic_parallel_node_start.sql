@@ -61,7 +61,7 @@ begin
        or length(p_node_execution_ids[index_value]) < 1
        or length(p_node_execution_ids[index_value]) > 200
        or p_node_types[index_value] is null
-       or p_node_types[index_value] not in ('formula', 'transform', 'set_variable', 'condition', 'merge') then
+       or p_node_types[index_value] not in ('formula', 'condition', 'merge') then
       raise exception using errcode = '22023', message = 'PARALLEL_NODE_TYPE_INVALID';
     end if;
 
