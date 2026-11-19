@@ -289,6 +289,11 @@ describe('cron stepped single-value fields', () => {
   })
 
 
+  test('midnight is represented as hour zero in timezone matching', () => {
+    const next = nextCronOccurrence('0 0 * * *', 'UTC', new Date('2026-01-01T23:59:00.000Z'))
+    expect(next.toISOString()).toBe('2026-01-02T00:00:00.000Z')
+  })
+
   test('restricted day-of-month and day-of-week fields use cron OR semantics', () => {
     const next = nextCronOccurrence('0 9 2 * 1', 'UTC', new Date('2026-01-01T00:00:00.000Z'))
     // Jan 2 is the requested day-of-month; Monday Jan 5 is the requested weekday.
