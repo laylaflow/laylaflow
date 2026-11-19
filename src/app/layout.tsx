@@ -14,13 +14,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FlowPilot - AI Workflow Automation",
-  description: "Visual AI-native workflow automation platform. Drag, connect, and automate with 200+ integrations.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
+  title: { default: "FlowPilot - AI Workflow Automation", template: "%s | FlowPilot" },
+  description: "Build workflows visually, add AI agents, and keep a person in the loop for anything that matters. Free to start.",
   keywords: ["FlowPilot", "workflow automation", "AI", "no-code", "integrations", "RAG"],
   authors: [{ name: "FlowPilot" }],
   openGraph: {
     title: "FlowPilot - AI Workflow Automation",
-    description: "Visual AI-native workflow automation platform",
+    description: "Build workflows visually, add AI agents, and approve what matters before it runs.",
+    siteName: "FlowPilot",
     type: "website",
   },
 };

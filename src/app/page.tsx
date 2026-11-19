@@ -1,12 +1,103 @@
-import { redirect } from 'next/navigation'
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { OpenAppIfSignedIn } from '@/components/site/open-app-redirect'
+import { SitePage } from '@/components/site/site-chrome'
+import { PREMIUM_CATALOG } from '@/lib/template-catalog'
+import { STARTER_TEMPLATES } from '@/lib/starter-templates'
+import { SITE } from '@/lib/site-config'
 
-// The public site replaces this in the next commit. Until then, / opens the app, and the old return
-// addresses that pointed at / (billing, MCP sign-in, shared workflow links) keep working.
-export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const params = await searchParams
-  const query = new URLSearchParams()
-  for (const [key, value] of Object.entries(params)) {
-    if (typeof value === 'string') query.set(key, value)
-  }
-  redirect(query.size > 0 ? `/app?${query.toString()}` : '/app')
+export const metadata: Metadata = {
+  title: { absolute: `${SITE.name}: workflow automation with AI that asks before it acts` },
+  description: 'Build workflows visually, add AI agents, and keep a person in the loop for anything that matters. Free to start, for individuals and teams.',
+  alternates: { canonical: '/' },
+  openGraph: { title: `${SITE.name}: workflow automation with AI that asks before it acts`, description: 'Build workflows visually, add AI agents, and approve what matters before it runs.', type: 'website', url: '/' },
+}
+
+const FEATURES = [
+  { title: 'Start from anything', body: 'Run a workflow from a form you publish, a webhook, a schedule, an event or a button. Share a form link and the answers start a run.' },
+  { title: 'AI agents with guardrails', body: 'Give an agent tools and memory, then decide which tools it may use and what it may touch. Risky steps can wait for your approval.' },
+  { title: 'Approve before it acts', body: 'Add a human approval step before an email goes out or a message is posted. The run waits, and you decide.' },
+  { title: 'Your own knowledge', body: 'Add documents to a knowledge base and let workflows and agents answer from them.' },
+  { title: 'Connect your tools', body: 'Slack, Gmail, GitHub, spreadsheets, calendars and help desks are built in. Anything else connects through an HTTP request, a custom connector or an MCP server.' },
+  { title: 'See what happened', body: 'Every run keeps a step by step record with inputs, outputs and errors, so a failure is something you can read, not guess at.' },
+]
+
+const AUDIENCES = [
+  { who: 'For individuals', points: ['Free plan, no card needed to start.', 'Start from a ready-made template and change what you need.', 'Describe what you want in plain words and review the workflow the assistant drafts.'] },
+  { who: 'For teams', points: ['Projects and members, with roles, so work stays organised.', 'Credentials are stored encrypted and chosen per workflow, never pasted into steps.', 'Approvals, run history and an audit trail for work that needs a paper trail.'] },
+]
+
+const STEPS = [
+  { n: '1', title: 'Pick a starting point', body: 'Choose a template or describe the job in plain words.' },
+  { n: '2', title: 'Connect and adjust', body: 'Link your accounts, edit the steps on a canvas and test with sample data.' },
+  { n: '3', title: 'Turn it on', body: 'Switch it on. Watch runs, approve the sensitive ones and fix failures from the run record.' },
+]
+
+export default function LandingPage() {
+  const templateCount = STARTER_TEMPLATES.length + PREMIUM_CATALOG.length
+  return (
+    <SitePage>
+      <OpenAppIfSignedIn />
+      <section className="mx-auto max-w-4xl px-4 py-20 text-center sm:py-28">
+        <p className="mb-4 inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Free to start. For individuals and teams.</p>
+        <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">Automate the work between your apps. AI that asks before it acts.</h1>
+        <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-600 dark:text-slate-300">
+          {SITE.name} lets you build workflows on a visual canvas, add AI agents, and keep a person in the loop for anything that matters.
+        </p>
+        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <Link href="/app" className="rounded-md bg-emerald-600 px-6 py-3 font-medium text-white hover:bg-emerald-700">Start free</Link>
+          <Link href="/templates" className="rounded-md border border-slate-300 px-6 py-3 font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-900">Browse {templateCount} templates</Link>
+        </div>
+      </section>
+
+      <section className="border-y border-slate-200 bg-slate-50 py-16 dark:border-slate-800 dark:bg-slate-900/40">
+        <div className="mx-auto grid max-w-6xl gap-6 px-4 md:grid-cols-2">
+          {AUDIENCES.map(a => (
+            <div key={a.who} className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
+              <h2 className="text-xl font-semibold">{a.who}</h2>
+              <ul className="mt-4 space-y-2 text-slate-600 dark:text-slate-300">
+                {a.points.map(p => <li key={p} className="flex gap-2"><span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-emerald-600" />{p}</li>)}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-4 py-20">
+        <h2 className="text-center text-3xl font-semibold tracking-tight">What you can build with</h2>
+        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(f => (
+            <div key={f.title}>
+              <h3 className="font-semibold">{f.title}</h3>
+              <p className="mt-2 text-slate-600 dark:text-slate-300">{f.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="border-t border-slate-200 bg-slate-50 py-16 dark:border-slate-800 dark:bg-slate-900/40">
+        <div className="mx-auto max-w-6xl px-4">
+          <h2 className="text-center text-3xl font-semibold tracking-tight">How it works</h2>
+          <ol className="mt-10 grid gap-6 md:grid-cols-3">
+            {STEPS.map(s => (
+              <li key={s.n} className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
+                <span className="flex size-8 items-center justify-center rounded-full bg-emerald-600 text-sm font-semibold text-white">{s.n}</span>
+                <h3 className="mt-4 font-semibold">{s.title}</h3>
+                <p className="mt-2 text-slate-600 dark:text-slate-300">{s.body}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-3xl px-4 py-20 text-center">
+        <h2 className="text-3xl font-semibold tracking-tight">Start on the free plan</h2>
+        <p className="mt-4 text-slate-600 dark:text-slate-300">Build your first workflow today. Move to Pro when you need more runs, more AI and more people.</p>
+        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <Link href="/app" className="rounded-md bg-emerald-600 px-6 py-3 font-medium text-white hover:bg-emerald-700">Create your account</Link>
+          <Link href="/pricing" className="rounded-md border border-slate-300 px-6 py-3 font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-900">See pricing</Link>
+        </div>
+      </section>
+    </SitePage>
+  )
 }

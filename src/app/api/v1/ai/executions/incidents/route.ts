@@ -49,7 +49,7 @@ export const { GET } = createHandlers({
     const workflowNames = new Map(workflowRows.map(row => [row.id, row.name || 'Workflow']))
     const executionStatuses = new Map(executionRows.map(row => [row.id, row.status]))
 
-    let eventsByIncident = new Map<string, Array<Record<string, unknown>>>()
+    const eventsByIncident = new Map<string, Array<Record<string, unknown>>>()
     if (ids.length) {
       const { data: events, error: eventsError } = await supabaseAdmin.from('execution_ai_incident_events')
         .select('id,incident_id,actor_id,event_type,metadata,created_at')
