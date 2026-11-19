@@ -28,11 +28,13 @@ export async function gateAiModel(input: {
 }): Promise<AiModelGateResult> {
   const provider = input.provider.trim().toLowerCase()
   const model = input.model.trim().toLowerCase()
+  const estimatedTokens = Math.trunc(input.estimatedTokens)
+  if (!Number.isSafeInteger(estimatedTokens) || estimatedTokens < 0) return { ok: false, status: 400, code: 'AI_EMBEDDING_TOKEN_ESTIMATE_INVALID', message: 'The estimated embedding token count is invalid.' }
   if (provider !== 'local') {
     const metadata = getAiEmbeddingMetadata(provider, model)
     if (!metadata) return { ok: false, status: 403, code: 'AI_EMBEDDING_MODEL_UNVERIFIED', message: 'This embedding model has no verified input-limit and vector-dimension metadata.' }
     if (!metadata.knowledgeBaseCompatible || metadata.dimensions !== KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS) return { ok: false, status: 403, code: 'AI_EMBEDDING_DIMENSION_UNSUPPORTED', message: `This embedding model returns ${metadata.dimensions.toLocaleString()} dimensions; FlowPilot knowledge-base vectors require ${KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS.toLocaleString()}.` }
-    if (Math.max(0, Math.trunc(input.estimatedTokens)) > metadata.maxInputTokens) return { ok: false, status: 403, code: 'AI_EMBEDDING_INPUT_LIMIT', message: `This embedding input exceeds the model limit of ${metadata.maxInputTokens.toLocaleString()} tokens.` }
+    if (estimatedTokens > metadata.maxInputTokens) return { ok: false, status: 403, code: 'AI_EMBEDDING_INPUT_LIMIT', message: `This embedding input exceeds the model limit of ${metadata.maxInputTokens.toLocaleString()} tokens.` }
   }
   let policy
   try {
