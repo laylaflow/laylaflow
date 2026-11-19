@@ -1,6 +1,6 @@
 -- Durable post-repair outcome tracking.
--- The first terminal execution started on the exact repaired workflow version
--- becomes the verification run. No execution is replayed or modified here.
+-- The first post-apply execution on the exact repaired workflow version to
+-- reach a terminal state becomes the verification run. No run is replayed.
 
 alter table public.execution_ai_incidents
   add column if not exists outcome_status text,
@@ -133,6 +133,6 @@ after update of status on public.executions
 for each row execute function public.record_execution_ai_incident_outcome();
 
 comment on column public.execution_ai_incidents.outcome_status is
-  'Outcome of the first terminal execution started on the exact workflow version produced by this repair.';
+  'Outcome of the first post-apply execution to reach a terminal state on the exact workflow version produced by this repair.';
 comment on column public.execution_ai_incidents.outcome_execution_id is
   'Execution used to verify the applied repair; retained as an identifier for audit even if execution data is later pruned.';
