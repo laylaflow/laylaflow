@@ -167,6 +167,13 @@ export interface Integration {
   logoUrl: string
   isActive: boolean
   isPremium: boolean
+  /** Per-connection metadata fields the user must fill in when creating a
+   *  credential for this integration (e.g. Shopify shop domain, Jira site,
+   *  QuickBooks clientId/clientSecret/refreshToken/realmId). Read from the
+   *  connector-sdk manifest; the credential form renders these and stores
+   *  them in the encrypted credential data so they reach the connector at
+   *  runtime via ctx.auth. */
+  inputFields?: IntegrationInputField[]
 }
 
 export type IntegrationCategory =

@@ -23,7 +23,7 @@ const xConnector: ConnectorDefinition = {
       name: 'Post Tweet',
       description: 'Post a tweet. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'X (Twitter) access token is required' }
         const text = String(input.text || '')
         if (!text) return { data: null, error: 'text (the tweet content) is required' }
@@ -49,7 +49,7 @@ const xConnector: ConnectorDefinition = {
       name: 'Search Recent Tweets',
       description: 'Search recent tweets (last 7 days) for a query (max 100 per page)',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'X (Twitter) access token is required' }
         const query = String(input.query || '')
         if (!query) return { data: null, error: 'query is required' }
@@ -74,7 +74,7 @@ const xConnector: ConnectorDefinition = {
       name: 'Get Tweet',
       description: 'Get a single tweet by id',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'X (Twitter) access token is required' }
         const tweetId = String(input.tweet_id || input.id || '')
         if (!tweetId) return { data: null, error: 'tweet_id is required' }
@@ -97,7 +97,7 @@ const xConnector: ConnectorDefinition = {
       name: 'Get User',
       description: 'Get a single X user by username',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'X (Twitter) access token is required' }
         const username = String(input.username || '')
         if (!username) return { data: null, error: 'username is required' }
@@ -118,7 +118,7 @@ const xConnector: ConnectorDefinition = {
     },
   },
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
-    const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+    const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
     if (!token) return false
     try {
       const response = await fetchWithoutRedirects('https://api.x.com/2/users/me', {

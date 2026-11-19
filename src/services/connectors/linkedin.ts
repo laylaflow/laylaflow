@@ -25,7 +25,7 @@ const linkedinConnector: ConnectorDefinition = {
       name: 'Post Share',
       description: 'Post a text or article share to the user\'s LinkedIn feed. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'LinkedIn access token is required' }
         const author = String(input.author_urn || (ctx.auth as Record<string, unknown>).author_urn || '')
         if (!author) return { data: null, error: 'author_urn is required (the LinkedIn person URN, e.g. urn:li:person:XXXX)' }
@@ -65,7 +65,7 @@ const linkedinConnector: ConnectorDefinition = {
       name: 'Get User Profile',
       description: 'Get the LinkedIn profile for the access token holder',
       async execute(ctx: ConnectorContext, _input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'LinkedIn access token is required' }
 
         try {
@@ -86,7 +86,7 @@ const linkedinConnector: ConnectorDefinition = {
       name: 'Get User Posts',
       description: 'List recent posts by the user (max 100 per page)',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'LinkedIn access token is required' }
         const authorUrn = String(input.author_urn || (ctx.auth as Record<string, unknown>).author_urn || '')
         if (!authorUrn) return { data: null, error: 'author_urn is required' }
@@ -109,7 +109,7 @@ const linkedinConnector: ConnectorDefinition = {
     },
   },
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
-    const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+    const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
     if (!token) return false
     try {
       const response = await fetchWithoutRedirects('https://api.linkedin.com/v2/me', {

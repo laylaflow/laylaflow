@@ -132,7 +132,7 @@ const instagramConnector: ConnectorDefinition = {
 }
 
 function instagramAuth(ctx: ConnectorContext): { token: string; accountId: string } {
-  const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+  const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
   const accountId = String((ctx.auth as Record<string, unknown>).instagramAccountId || (ctx.auth as Record<string, unknown>).instagram_account_id || '')
   return { token, accountId }
 }

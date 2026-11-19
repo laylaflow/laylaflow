@@ -23,7 +23,7 @@ const facebookLeadAdsConnector: ConnectorDefinition = {
       name: 'Get Lead',
       description: 'Get a single Facebook lead by id (includes the form answers)',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'Facebook (Meta Graph API) access token is required' }
         const leadId = String(input.lead_id || '')
         if (!leadId) return { data: null, error: 'lead_id is required' }
@@ -46,7 +46,7 @@ const facebookLeadAdsConnector: ConnectorDefinition = {
       name: 'List Leads',
       description: 'List leads for a Facebook lead-gen form (max 100 per page)',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'Facebook (Meta Graph API) access token is required' }
         const formId = String(input.form_id || '')
         if (!formId) return { data: null, error: 'form_id is required (the Facebook lead-gen form id)' }
@@ -71,7 +71,7 @@ const facebookLeadAdsConnector: ConnectorDefinition = {
       name: 'Get Lead-Gen Form',
       description: 'Get a single Facebook lead-gen form by id',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'Facebook (Meta Graph API) access token is required' }
         const formId = String(input.form_id || '')
         if (!formId) return { data: null, error: 'form_id is required' }
@@ -94,7 +94,7 @@ const facebookLeadAdsConnector: ConnectorDefinition = {
       name: 'List Lead-Gen Forms',
       description: 'List lead-gen forms for a Facebook Page (max 100 per page)',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'Facebook (Meta Graph API) access token is required' }
         const pageId = String(input.page_id || (ctx.auth as Record<string, unknown>).page_id || '')
         if (!pageId) return { data: null, error: 'page_id is required (the Facebook Page id)' }
@@ -117,7 +117,7 @@ const facebookLeadAdsConnector: ConnectorDefinition = {
     },
   },
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
-    const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+    const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
     if (!token) return false
     try {
       const response = await fetchWithoutRedirects(`https://graph.facebook.com/v21.0/me?access_token=${encodeURIComponent(token)}`, {

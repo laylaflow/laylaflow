@@ -48,7 +48,7 @@ const tiktokConnector: ConnectorDefinition = {
       name: 'List Videos',
       description: 'List the user\'s TikTok videos (max 50 per page; TikTok caps at 50)',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'TikTok access token is required' }
         const openId = String((ctx.auth as Record<string, unknown>).openId || (ctx.auth as Record<string, unknown>).open_id || '')
         if (!openId) return { data: null, error: 'open_id is required (the TikTok user open_id)' }
@@ -74,7 +74,7 @@ const tiktokConnector: ConnectorDefinition = {
       name: 'Get Video',
       description: 'Get a single TikTok video by id',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'TikTok access token is required' }
         const videoId = String(input.video_id || '')
         if (!videoId) return { data: null, error: 'video_id is required' }
@@ -100,7 +100,7 @@ const tiktokConnector: ConnectorDefinition = {
       name: 'Get User Info',
       description: 'Get the TikTok user info for the access token holder',
       async execute(ctx: ConnectorContext, _input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
         if (!token) return { data: null, error: 'TikTok access token is required' }
         const openId = String((ctx.auth as Record<string, unknown>).openId || (ctx.auth as Record<string, unknown>).open_id || '')
         if (!openId) return { data: null, error: 'open_id is required' }
@@ -122,7 +122,7 @@ const tiktokConnector: ConnectorDefinition = {
     },
   },
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
-    const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || '')
+    const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
     if (!token) return false
     try {
       const response = await fetchWithoutRedirects('https://open.tiktokapis.com/v2/user/info/?fields=open_id', {

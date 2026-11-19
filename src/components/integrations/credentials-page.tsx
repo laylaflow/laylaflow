@@ -120,10 +120,31 @@ function AddCredentialDialog({
   const [trustedPricingRegion, setTrustedPricingRegion] = useState('')
   const [trustedPricingTier, setTrustedPricingTier] = useState('')
   const [trustedPricingRateType, setTrustedPricingRateType] = useState('')
+  /** Per-integration extra fields from the manifest's inputFields (e.g.
+   *  Shopify shop, Jira site, QuickBooks clientId/clientSecret/refreshToken/realmId).
+   *  These are stored in the encrypted credential data and reach the connector
+   *  at runtime via ctx.auth. Without this, connectors that need extra metadata
+   *  beyond the standard authType fields would fail in production. */
+  const [extraFields, setExtraFields] = useState<Record<string, string>>({})
   const [showApiKey, setShowApiKey] = useState(false)
   const [showToken, setShowToken] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+
+  /** Integrations that have a FlowPilot-level OAuth app configured via
+   *  oauth-providers.ts and use the redirect-based OAuth flow. Integrations
+   *  NOT in this set (QuickBooks, Xero, Zoom, Dropbox) use OAuth2 authType
+   *  but require the user to manually enter their own app credentials
+   *  (clientId, clientSecret, refreshToken) via the inputFields. */
+  const FLOWPILOT_OAUTH_INTEGRATIONS = new Set([
+    'slack', 'gmail', 'google_sheets', 'google_calendar', 'hubspot', 'notion', 'salesforce', 'github',
+  ])
+
+  const selectedIntegration = integrations.find(i => i.key === integrationId)
+  const inputFields = selectedIntegration?.inputFields ?? []
+  const hasFlowPilotOAuth = FLOWPILOT_OAUTH_INTEGRATIONS.has(integrationId)
+  /** True when this OAuth2 integration needs manual field entry (no FlowPilot-level OAuth app). */
+  const needsManualOAuthFields = authType === 'oauth2' && !hasFlowPilotOAuth
 
   const resetForm = () => {
     setIntegrationId('')
@@ -136,6 +157,7 @@ function AddCredentialDialog({
     setTrustedPricingRegion('')
     setTrustedPricingTier('')
     setTrustedPricingRateType('')
+    setExtraFields({})
     setShowApiKey(false)
     setShowToken(false)
     setShowPassword(false)
@@ -165,12 +187,25 @@ function AddCredentialDialog({
 
     setIsSaving(true)
     try {
+      // Build the credential data object. Standard authType fields are always
+      // included; per-integration inputFields (shop, site, clientId, etc.) are
+      // added only when they have a value. These reach the connector at runtime
+      // via ctx.auth (the decrypted credential data). Without this, connectors
+      // that need extra metadata beyond the standard fields would fail in
+      // production because the fields never reach them.
+      const data: Record<string, unknown> = { apiKey, username, password, token }
+      if (trustedPricingRegion.trim()) data.trustedPricingRegion = trustedPricingRegion.trim()
+      if (trustedPricingTier.trim()) data.trustedPricingTier = trustedPricingTier.trim()
+      if (trustedPricingRateType.trim()) data.trustedPricingRateType = trustedPricingRateType.trim()
+      for (const [key, value] of Object.entries(extraFields)) {
+        if (value.trim()) data[key] = value.trim()
+      }
       const created = await addCredential({
         projectId: selectedProjectId,
         integrationId,
         name: credentialName,
         authType,
-        data: { apiKey, username, password, token, ...(trustedPricingRegion.trim() ? { trustedPricingRegion: trustedPricingRegion.trim() } : {}), ...(trustedPricingTier.trim() ? { trustedPricingTier: trustedPricingTier.trim() } : {}), ...(trustedPricingRateType.trim() ? { trustedPricingRateType: trustedPricingRateType.trim() } : {}) },
+        data,
       })
       if (!created) { toast.error('Failed to add credential'); return }
       toast.success(`Credential "${credentialName}" added successfully`)
@@ -206,7 +241,7 @@ function AddCredentialDialog({
           {/* Integration Select */}
           <div className="space-y-2">
             <Label htmlFor="integration">Integration</Label>
-            <Select value={integrationId} onValueChange={setIntegrationId}>
+            <Select value={integrationId} onValueChange={(v) => { setIntegrationId(v); setExtraFields({}) }}>
               <SelectTrigger id="integration" className="w-full">
                 <SelectValue placeholder="Select integration" />
               </SelectTrigger>
@@ -306,7 +341,7 @@ function AddCredentialDialog({
             </div>
           )}
 
-          {authType === 'oauth2' && (
+          {authType === 'oauth2' && hasFlowPilotOAuth && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
@@ -316,6 +351,21 @@ function AddCredentialDialog({
               <p className="text-sm text-emerald-700 dark:text-emerald-300">
                 You will be redirected to authorize this integration. No
                 additional credentials are required.
+              </p>
+            </motion.div>
+          )}
+
+          {authType === 'oauth2' && !hasFlowPilotOAuth && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="rounded-md border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40 p-3"
+            >
+              <p className="text-sm text-amber-700 dark:text-amber-300">
+                This integration uses OAuth2 but does not have a FlowPilot-managed
+                OAuth app. Enter your own app credentials below — you need to
+                create an OAuth app on the provider&rsquo;s developer portal first.
               </p>
             </motion.div>
           )}
@@ -394,13 +444,42 @@ function AddCredentialDialog({
               </div>
             </motion.div>
           )}
+
+          {/* Per-integration extra fields from the manifest's inputFields.
+              These are the per-connection metadata the connector needs beyond
+              the standard authType fields (e.g. Shopify shop domain, Jira site,
+              QuickBooks clientId/clientSecret/refreshToken/realmId, M-Pesa
+              shortcode/passkey). They are stored in the encrypted credential
+              data and reach the connector at runtime via ctx.auth. */}
+          {inputFields.length > 0 && (authType === 'api_key' || authType === 'basic_auth' || authType === 'bearer_token' || needsManualOAuthFields) && (
+            <div className="space-y-3 rounded-md border p-3">
+              {inputFields.map((field) => (
+                <div key={field.name} className="space-y-1">
+                  <Label htmlFor={`extra-${field.name}`}>
+                    {field.label}
+                    {field.required && <span className="ml-1 text-rose-500">*</span>}
+                  </Label>
+                  <Input
+                    id={`extra-${field.name}`}
+                    type="password"
+                    placeholder={field.placeholder || field.label}
+                    value={extraFields[field.name] || ''}
+                    onChange={(e) => setExtraFields(prev => ({ ...prev, [field.name]: e.target.value }))}
+                  />
+                  {field.description && (
+                    <p className="text-xs text-muted-foreground">{field.description}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)}>
             Cancel
           </Button>
-          {authType === 'oauth2' ? (
+          {authType === 'oauth2' && hasFlowPilotOAuth ? (
             <Button
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
               onClick={handleConnectOAuth}

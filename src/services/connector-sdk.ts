@@ -617,7 +617,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'get_post', name: 'Get Post', description: 'Get a single Reddit post by id', inputs: [{ name: 'post_id', type: 'string', label: 'Post ID', required: true }], outputs: { post: 'object' } },
     ],
     triggers: [],
-    inputFields: [],
+    inputFields: [{ name: 'clientId', type: 'string', label: 'Reddit app Client ID', required: true, description: 'Create a personal-use script at reddit.com/prefs/apps' }, { name: 'clientSecret', type: 'string', label: 'Reddit app Client Secret', required: true }],
   },
   {
     key: 'x',
