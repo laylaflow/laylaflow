@@ -864,7 +864,9 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     method: 'PUT',
     body: JSON.stringify({ name: staleWorkflowResponse.data.name, definition: changedStaleDefinition, isActive: true }),
   })
-  if (!changedStaleWorkflow?.success || Number(changedStaleWorkflow?.data?.version) <= staleBaseVersion) {
+  if (!changedStaleWorkflow?.success) throw new Error('Concurrent workflow edit was rejected')
+  const latestStaleWorkflow = await request(`/api/v1/workflows/${staleWorkflowId}`, { token: primary.token })
+  if (Number(latestStaleWorkflow?.data?.version) <= staleBaseVersion) {
     throw new Error('Concurrent workflow edit did not advance the stale repair fixture version')
   }
   const staleApply = await request(`/api/v1/ai/executions/incidents/${staleIncident.id}/apply`, {
