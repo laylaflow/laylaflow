@@ -42,6 +42,8 @@ export function nextCronOccurrence(expr:string,timeZone='UTC',from=new Date()):D
   if(parts.length!==5) throw new Error('Cron expression must have 5 fields')
   const sets=parts.map((p,i)=>parseField(p,FIELD_RANGES[i][0],FIELD_RANGES[i][1]))
   const [minutes,hours,days,months,weekdays]=sets
+  const dayOfMonthWildcard = parts[2] === '*'
+  const dayOfWeekWildcard = parts[4] === '*'
   if (!Intl.DateTimeFormat.supportedLocalesOf('en-US').length) throw new Error('Intl unavailable')
   let formatter: Intl.DateTimeFormat
   try {
@@ -53,7 +55,12 @@ export function nextCronOccurrence(expr:string,timeZone='UTC',from=new Date()):D
   const limit = 366*24*60
   for(let i=0;i<limit;i++,candidate=new Date(candidate.getTime()+60_000)){
     const z=zonedParts(candidate,formatter)
-    if(minutes.has(z.minute)&&hours.has(z.hour)&&months.has(z.month)&&days.has(z.day)&&weekdays.has(z.weekday)) return candidate
+    const dayMatches = dayOfMonthWildcard
+      ? weekdays.has(z.weekday)
+      : dayOfWeekWildcard
+        ? days.has(z.day)
+        : days.has(z.day) || weekdays.has(z.weekday)
+    if(minutes.has(z.minute)&&hours.has(z.hour)&&months.has(z.month)&&dayMatches) return candidate
   }
   throw new Error('No cron occurrence found in next 366 days')
 }
