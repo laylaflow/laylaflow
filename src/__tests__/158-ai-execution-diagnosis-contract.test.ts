@@ -93,7 +93,6 @@ describe('production execution diagnosis contract', () => {
     expect(apiClient).toContain("options: Pick<RequestInit, 'headers' | 'signal'>")
     expect(executionDetail).toContain("'Idempotency-Key': replayRequestKey")
     expect(list).toContain('outcome_execution_id')
-    const executionDetail = fs.readFileSync(path.join(root, 'src/components/executions/execution-detail-page.tsx'), 'utf8')
     const operationsPage = fs.readFileSync(path.join(root, 'src/components/ai-ops/ai-operations-page.tsx'), 'utf8')
     expect(executionDetail).toContain('Open verification execution')
     expect(executionDetail).toContain('outcomeStatus')
