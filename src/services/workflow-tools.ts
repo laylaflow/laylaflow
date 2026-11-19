@@ -150,7 +150,7 @@ export async function runWorkflowToolLoop(input: WorkflowToolsInput): Promise<Wo
       deadlineAt: Date.now() + AGENT_RUN_DEADLINE_MS,
       onStep: recorder.onStep,
       usageSink: usage => { live = usage },
-      beforeProviderCall: () => assertModelStillAllowed({ orgId, provider: input.config.provider, model: input.config.model, estimatedInputTokens: input.estimatedInputTokens, maxOutputTokens: (input.config.maxTokens ?? 2048) * iterations }),
+      beforeProviderCall: () => assertModelStillAllowed({ orgId, provider: input.config.provider, model: input.config.model, estimatedInputTokens: input.estimatedInputTokens, maxOutputTokens: (input.config.maxTokens ?? 2048) * iterations, task: 'agent' }),
     })
     const actions = result.iterations.flatMap(iteration => {
       if (!iteration.action) return []
