@@ -116,6 +116,12 @@ describe('production execution diagnosis contract', () => {
     expect(sql).toContain('already_resolved')
     expect(sql).toContain('self_approved')
     expect(sql).toContain('read-only timeout repair')
+    const runtime = fs.readFileSync(path.join(root, 'scripts/e2e-smoke.mjs'), 'utf8')
+    expect(runtime).toContain("method: 'PATCH'")
+    expect(runtime).toContain("status: 'approved'")
+    expect(runtime).toContain("/apply`)")
+    expect(runtime).toContain('alreadyApplied')
+    expect(runtime).toContain("from('execution_ai_incident_events')")
   })
 
 })
