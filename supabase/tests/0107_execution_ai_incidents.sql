@@ -27,6 +27,7 @@ declare
   stale_execution_id text := 'aiops-stale-execution-' || replace(gen_random_uuid()::text,'-','');
   expiring_execution_id text := 'aiops-expiring-execution-' || replace(gen_random_uuid()::text,'-','');
   timeout_execution_id text := 'aiops-timeout-execution-' || replace(gen_random_uuid()::text,'-','');
+  outcome_execution_id text := 'aiops-outcome-execution-' || replace(gen_random_uuid()::text,'-','');
   unsafe_timeout_execution_id text := 'aiops-unsafe-timeout-execution-' || replace(gen_random_uuid()::text,'-','');
   base_definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"GET","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
   read_only_definition jsonb;
@@ -98,6 +99,21 @@ begin
   end if;
   if (select (w.definition #>> '{nodes,0,data,maxRetries}')::integer from public.workflows w where w.id=workflow_id) <> 1 then
     raise exception 'FAIL: applied workflow definition does not contain the reviewed retry reduction';
+  end if;
+
+  if (select outcome_status from public.execution_ai_incidents where id=v_incident_id) <> 'awaiting_verification' then
+    raise exception 'FAIL: applied repair did not enter awaiting-verification state';
+  end if;
+  select w.definition into current_definition from public.workflows w where w.id=workflow_id;
+  insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
+    values(outcome_execution_id,workflow_id,project_id,'pending',2,current_definition,owner_id);
+  update public.executions set status='completed' where id=outcome_execution_id;
+  if (select outcome_status from public.execution_ai_incidents where id=v_incident_id) <> 'succeeded'
+    or (select outcome_execution_id from public.execution_ai_incidents where id=v_incident_id) <> outcome_execution_id then
+    raise exception 'FAIL: successful post-repair execution was not linked to its incident outcome';
+  end if;
+  if not exists (select 1 from public.execution_ai_incident_events where incident_id=v_incident_id and event_type='outcome_recorded') then
+    raise exception 'FAIL: successful repair outcome was not appended to the incident audit ledger';
   end if;
 
   applied := public.apply_execution_ai_incident_repair(v_incident_id,test_org,owner_id,proposal_hash,'[]'::jsonb);
@@ -175,7 +191,12 @@ begin
   -- Approved proposals expire durably and produce an audit event.
   select w.definition into current_definition from public.workflows w where w.id=workflow_id;
   insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
-    values(expiring_execution_id,workflow_id,project_id,'failed',5,current_definition,owner_id);
+    values(expiring_execution_id,workflow_id,project_id,'pending',5,current_definition,owner_id);
+  update public.executions set status='failed' where id=expiring_execution_id;
+  if (select outcome_status from public.execution_ai_incidents where id=timeout_incident_id) <> 'failed'
+    or (select outcome_execution_id from public.execution_ai_incidents where id=timeout_incident_id) <> expiring_execution_id then
+    raise exception 'FAIL: failed post-repair execution was not linked to its incident outcome';
+  end if;
   expiring_created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,expiring_execution_id,owner_id,repeat('c',64),
     '{"summary":"Expiry lifecycle test","findings":[]}'::jsonb,
