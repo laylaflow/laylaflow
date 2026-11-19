@@ -182,7 +182,7 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
       logger.error({ executionId, parentExecutionId: execution.parent_execution_id, error: parentError }, 'Could not verify parent state before child claim')
       throw new Error('Parent execution state is temporarily unavailable')
     }
-    if (!parent || parent.status !== 'running') {
+    if (!parent || !['running', 'interrupted'].includes(String(parent.status))) {
       await cancelExecution(executionId)
       logger.info({ executionId, parentExecutionId: execution.parent_execution_id, parentStatus: parent?.status || 'missing' }, 'Skipped nested child whose parent is no longer running')
       return
