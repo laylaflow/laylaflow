@@ -119,7 +119,7 @@ describe('production execution diagnosis contract', () => {
     const runtime = fs.readFileSync(path.join(root, 'scripts/e2e-smoke.mjs'), 'utf8')
     expect(runtime).toContain("method: 'PATCH'")
     expect(runtime).toContain("status: 'approved'")
-    expect(runtime).toContain("/apply`)")
+    expect(runtime).toContain('incidents/${repairIncident.id}/apply')
     expect(runtime).toContain('alreadyApplied')
     expect(runtime).toContain("from('execution_ai_incident_events')")
   })
