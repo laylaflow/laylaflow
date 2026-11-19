@@ -251,7 +251,7 @@ const handlers = createHandlers({
     if (policy && config.provider !== 'local' && requireOrgRole(ctx, ['owner', 'admin']) === null) {
       storedKeys = await loadStoredProviderKeys(ctx.orgId, new Set([config.provider]))
     }
-    const taskGate = checkAiModelTask({ provider: config.provider, model: config.model, task: 'agent', estimatedInputTokens, maxOutputTokens: maxTokensValue * maxIterationsValue })
+    const taskGate = checkAiModelTask({ provider: config.provider, model: config.model, task: 'agent', estimatedInputTokens, maxOutputTokens: maxTokensValue })
     if (!taskGate.ok) return NextResponse.json({ success: false, error: taskGate.message, code: taskGate.code }, { status: 403 })
     if (config.provider === 'local' && !policy) {
       plan = { candidates: [{ provider: 'local', model: config.model, role: 'primary', estimatedCostMicrousd: null }], rejected: [] }
