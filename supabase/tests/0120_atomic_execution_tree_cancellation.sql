@@ -32,7 +32,9 @@ begin
     (unrelated_id, workflow_id, project_id, 'running', now(), null, null);
 
   insert into public.node_executions(id, execution_id, node_id, node_type, status, started_at)
-  values ('test-cancel-running-node-' || suffix, ids[2], 'in-flight-provider', 'gmail_send', 'running', now());
+  values
+    ('test-cancel-running-node-' || suffix, ids[2], 'in-flight-provider', 'gmail_send', 'running', now()),
+    ('test-cancel-waiting-node-' || suffix, ids[3], 'approval-wait', 'human_approval', 'waiting', now());
 
   select count(*) into result_count from public.cancel_execution_tree(root_id);
   if result_count <> 4 then
@@ -64,6 +66,17 @@ begin
       and error->>'outcome' = 'unknown'
   ) then
     raise exception 'in-flight provider node must retain an ambiguous outcome after cancellation';
+  end if;
+
+  if not exists (
+    select 1 from public.node_executions
+    where execution_id = ids[3]
+      and node_id = 'approval-wait'
+      and status = 'error'
+      and error->>'code' = 'EXECUTION_CANCELLED'
+      and error->>'outcome' = 'not_started'
+  ) then
+    raise exception 'waiting node must close as not started after cancellation';
   end if;
 
   -- Idempotent retry must still enumerate the complete cancelled subtree.
