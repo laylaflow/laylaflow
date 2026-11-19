@@ -1420,6 +1420,215 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection",
       "Spreadsheet and range"
     ]
+  },
+  {
+    "id": "daily-pipeline-summary-executive",
+    "name": "Daily pipeline → executive email",
+    "description": "Manual trigger with the days pipeline activity → AI generates an executive summary with total deals, value, stage breakdown, and at-risk deals → you approve → emails the summary to your executives.",
+    "category": "Sales",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection"
+    ]
+  },
+  {
+    "id": "back-in-stock-whatsapp-blast",
+    "name": "Back-in-stock → WhatsApp blast",
+    "description": "Restock webhook (product back in stock) → reads your waitlist sheet → AI generates a restock alert message → you approve → sends WhatsApp to each waitlisted customer.",
+    "category": "E-commerce",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "spreadsheet",
+      "ai_agent",
+      "mapper",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
+    ]
+  },
+  {
+    "id": "birthday-anniversary-voucher",
+    "name": "Birthday/anniversary → voucher email",
+    "description": "Birthday webhook (customer birthday or signup anniversary) → AI generates a personalized birthday email with a discount code → you approve → sends the email and logs the voucher.",
+    "category": "E-commerce",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "overdue-invoice-chaser",
+    "name": "Overdue invoice → escalation chaser",
+    "description": "Overdue invoice webhook → AI generates an escalation-level reminder based on days overdue → you approve → sends the email and logs the chase. 3 days = gentle, 7 days = firm, 14 days = final notice.",
+    "category": "Finance",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "subscription-trial-expiry-warning",
+    "name": "Subscription/trial → expiry warning",
+    "description": "Trial or subscription expiring webhook → AI generates a renewal reminder with the plan details → you approve → sends the email and logs the warning.",
+    "category": "Finance",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "cancellation-survey-winback",
+    "name": "Cancellation → survey + win-back",
+    "description": "Cancellation webhook → AI generates a survey email asking for the reason and including a win-back offer → you approve → sends the email and logs the cancellation.",
+    "category": "Customer Success",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "new-employee-30-60-90-checkin",
+    "name": "New hire → 30-60-90 day check-in",
+    "description": "New hire milestone webhook (30, 60, or 90 days) → AI generates a check-in email asking about their experience → you approve → sends the email to the new hire and their manager.",
+    "category": "HR & Recruiting",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection (2 steps)",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "leave-pto-approval-calendar",
+    "name": "Leave/PTO → approval + calendar",
+    "description": "Leave request webhook → AI generates an approval message with the dates and coverage plan → you approve → creates a calendar event and notifies the team in Slack.",
+    "category": "HR & Recruiting",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "calendar_event"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Calendar connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "employee-anniversary-birthday-shoutout",
+    "name": "Anniversary/birthday → Slack shoutout",
+    "description": "Employee anniversary or birthday webhook → AI generates a warm shoutout message → you approve → posts the shoutout in your team Slack channel and logs it.",
+    "category": "HR & Recruiting",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "property-listing-investor-broadcast",
+    "name": "New listing → investor WhatsApp",
+    "description": "New property listing webhook → AI generates an investor broadcast message with key property metrics → you approve → sends WhatsApp to investors and logs the broadcast.",
+    "category": "Real Estate",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "whatsapp_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
   }
 ]
 

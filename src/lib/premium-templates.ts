@@ -1995,4 +1995,290 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── Gap-fill batch 1: remaining 150-list templates ────────────────────
+
+  // #13 — Daily Sales Pipeline Summary to Executive Email
+  {
+    id: 'daily-pipeline-summary-executive',
+    name: 'Daily pipeline → executive email',
+    description: 'Manual trigger with the days pipeline activity → AI generates an executive summary with total deals, value, stage breakdown, and at-risk deals → you approve → emails the summary to your executives.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { pipeline_data: '10 deals in progress, 3 new, 2 closed-won, 1 lost. Total value: $45,000. At risk: Acme Corp (stalled 14 days), Beta Inc (no response 7 days).', exec_email: 'cfo@acme.com' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste pipeline data' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate executive summary', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a sales analytics assistant. Read the pipeline data and generate a concise executive summary with: total deals, total value, stage breakdown, at-risk deals, and 1 recommended action. Reply with ONLY JSON: {"summary": string, "total_value": string, "at_risk": string, "recommendation": string}.', userMessage: 'Pipeline data:\n{{ manual.trigger.pipeline_data }}', maxTokens: 300, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read summary', input: aiJson('ai'), mapping: '{"summary": "summary", "total_value": "total_value", "at_risk": "at_risk", "recommendation": "recommendation"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve executive summary', message: 'Daily pipeline summary:\n\n{{ parse.result.summary }}\n\nTotal value: {{ parse.result.total_value }}\nAt risk: {{ parse.result.at_risk }}\nRecommendation: {{ parse.result.recommendation }}\n\nEmail to executives?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send executive summary', to: '{{ manual.trigger.exec_email }}', subject: 'Daily pipeline summary: {{ parse.result.total_value }} in progress', body: 'Daily sales pipeline summary:\n\n{{ parse.result.summary }}\n\nTotal value: {{ parse.result.total_value }}\nAt risk: {{ parse.result.at_risk }}\n\nRecommendation: {{ parse.result.recommendation }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #35 — Back-in-Stock Waitlist SMS/WhatsApp Blast
+  {
+    id: 'back-in-stock-whatsapp-blast',
+    name: 'Back-in-stock → WhatsApp blast',
+    description: 'Restock webhook (product back in stock) → reads your waitlist sheet → AI generates a restock alert message → you approve → sends WhatsApp to each waitlisted customer.',
+    category: 'E-commerce',
+    premium: true,
+    sampleInput: { product_name: 'Blue Hoodie', sku: 'BH-001', stock_count: '50', restock_date: '2026-11-19' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Restock webhook', method: 'POST', path: 'restock' }),
+        sheetRead('waitlist', 250, 100, 'Read waitlist sheet', 'Waitlist!A1:C500', 500),
+        n('ai', 'ai_agent', 500, 100, { label: 'Generate restock message', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a restock notification assistant. Read the product and waitlist data and generate a short, exciting WhatsApp message announcing the product is back in stock. Reply with ONLY JSON: {"message": string, "recipient_count": string}.', userMessage: 'Product: {{ webhook.trigger.product_name }} ({{ webhook.trigger.sku }})\nStock: {{ webhook.trigger.stock_count }}\nRestocked: {{ webhook.trigger.restock_date }}\n\nWaitlist:\n{{ waitlist.records }}', maxTokens: 200, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read message', input: aiJson('ai'), mapping: '{"message": "message", "recipient_count": "recipient_count"}' }),
+        n('approval', 'human_approval', 1000, 100, { label: 'Approve restock blast', message: 'Back-in-stock alert for {{ webhook.trigger.product_name }}:\n\nMessage: {{ parse.result.message }}\nRecipients: {{ parse.result.recipient_count }}\n\nSend WhatsApp blast?', expiresInMinutes: 120 }),
+        n('whatsapp', 'whatsapp_message', 1250, 100, { label: 'Send WhatsApp restock alert', to: '', from: '', body: '{{ parse.result.message }}', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log restock blast', 'Restock alerts!A:D', ['{{ webhook.trigger.product_name }}', '{{ webhook.trigger.sku }}', '{{ parse.result.recipient_count }}', 'Blast sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'waitlist'),
+        e('e2', 'waitlist', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approval'),
+        e('e5', 'approval', 'whatsapp'),
+        e('e6', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #45 — Birthday & Anniversary Automated Voucher Sender
+  {
+    id: 'birthday-anniversary-voucher',
+    name: 'Birthday/anniversary → voucher email',
+    description: 'Birthday webhook (customer birthday or signup anniversary) → AI generates a personalized birthday email with a discount code → you approve → sends the email and logs the voucher.',
+    category: 'E-commerce',
+    premium: true,
+    sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', occasion: 'Birthday', discount_code: 'BDAY20', discount_value: '20% off', years_as_customer: '3' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Birthday/anniversary webhook', method: 'POST', path: 'birthday' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate birthday email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a customer delight assistant. Read the occasion and customer data and write a warm, personalized birthday or anniversary email that includes the discount code. Reply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'Customer: {{ webhook.trigger.customer_name }} ({{ webhook.trigger.customer_email }})\nOccasion: {{ webhook.trigger.occasion }}\nYears as customer: {{ webhook.trigger.years_as_customer }}\nDiscount: {{ webhook.trigger.discount_code }} ({{ webhook.trigger.discount_value }})', maxTokens: 250, temperature: 0.5, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve voucher email', message: 'Birthday voucher for {{ webhook.trigger.customer_name }}:\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}\n\nSend?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send birthday email', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log voucher sent', 'Vouchers!A:F', ['{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.customer_email }}', '{{ webhook.trigger.occasion }}', '{{ webhook.trigger.discount_code }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #48 — Overdue Invoice Chaser (3, 7, and 14-Day Escalation)
+  {
+    id: 'overdue-invoice-chaser',
+    name: 'Overdue invoice → escalation chaser',
+    description: 'Overdue invoice webhook → AI generates an escalation-level reminder based on days overdue → you approve → sends the email and logs the chase. 3 days = gentle, 7 days = firm, 14 days = final notice.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { client_name: 'Acme Corp', client_email: 'billing@acme.com', invoice_id: 'INV-2026-042', amount: '5000', currency: 'USD', days_overdue: '7' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Overdue invoice webhook', method: 'POST', path: 'overdue-invoice' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate escalation email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an accounts receivable assistant. Read the overdue invoice data and generate an escalation-level reminder email. 3 days = gentle reminder, 7 days = firm reminder, 14 days = final notice. Reply with ONLY JSON: {"escalation_level": string, "subject": string, "body": string}.', userMessage: 'Client: {{ webhook.trigger.client_name }} ({{ webhook.trigger.client_email }})\nInvoice: {{ webhook.trigger.invoice_id }}\nAmount: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nDays overdue: {{ webhook.trigger.days_overdue }}', maxTokens: 300, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read email', input: aiJson('ai'), mapping: '{"escalation_level": "escalation_level", "subject": "subject", "body": "body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve chase email', message: 'Overdue invoice chase ({{ parse.result.escalation_level }}):\n\nInvoice: {{ webhook.trigger.invoice_id }}\nAmount: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nDays overdue: {{ webhook.trigger.days_overdue }}\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}\n\nSend?', expiresInMinutes: 60 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send chase email', to: '{{ webhook.trigger.client_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log chase', 'Invoice chases!A:F', ['{{ webhook.trigger.invoice_id }}', '{{ webhook.trigger.client_name }}', '{{ webhook.trigger.amount }}', '{{ webhook.trigger.days_overdue }}', '{{ parse.result.escalation_level }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #53 — Recurring Subscription & Free Trial Expiry Warning Bot
+  {
+    id: 'subscription-trial-expiry-warning',
+    name: 'Subscription/trial → expiry warning',
+    description: 'Trial or subscription expiring webhook → AI generates a renewal reminder with the plan details → you approve → sends the email and logs the warning.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', plan: 'Pro Monthly', expiry_date: '2026-12-01', days_remaining: '3', price: '49', currency: 'USD' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Trial/sub expiry webhook', method: 'POST', path: 'trial-expiry' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate renewal reminder', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a subscription retention assistant. Read the expiry data and write a short, warm reminder email about the upcoming expiry. Include the plan, price, and renewal link. Reply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'Customer: {{ webhook.trigger.customer_name }} ({{ webhook.trigger.customer_email }})\nPlan: {{ webhook.trigger.plan }}\nExpiry: {{ webhook.trigger.expiry_date }}\nDays remaining: {{ webhook.trigger.days_remaining }}\nPrice: {{ webhook.trigger.price }} {{ webhook.trigger.currency }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve reminder', message: 'Expiry reminder for {{ webhook.trigger.customer_name }} ({{ webhook.trigger.plan }}):\n\n{{ webhook.trigger.days_remaining }} days left (expires {{ webhook.trigger.expiry_date }})\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}\n\nSend?', expiresInMinutes: 60 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send renewal reminder', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log expiry warning', 'Expiry warnings!A:G', ['{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.customer_email }}', '{{ webhook.trigger.plan }}', '{{ webhook.trigger.expiry_date }}', '{{ webhook.trigger.days_remaining }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #69 — Subscription Cancellation Reason Survey & Win-Back Offer
+  {
+    id: 'cancellation-survey-winback',
+    name: 'Cancellation → survey + win-back',
+    description: 'Cancellation webhook → AI generates a survey email asking for the reason and including a win-back offer → you approve → sends the email and logs the cancellation.',
+    category: 'Customer Success',
+    premium: true,
+    sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', plan: 'Pro Monthly', cancel_date: '2026-11-19', winback_offer: '50% off next 3 months', usage_last_30_days: '2 logins' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Cancellation webhook', method: 'POST', path: 'cancelled' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate win-back email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a retention assistant. Read the cancellation data and write a warm email that asks for feedback and presents the win-back offer. Do not be pushy. Reply with ONLY JSON: {"subject": string, "body": string, "survey_link": string}.', userMessage: 'Customer: {{ webhook.trigger.customer_name }} ({{ webhook.trigger.customer_email }})\nPlan: {{ webhook.trigger.plan }}\nCancelled: {{ webhook.trigger.cancel_date }}\nWin-back: {{ webhook.trigger.winback_offer }}\nUsage (30d): {{ webhook.trigger.usage_last_30_days }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body", "survey_link": "survey_link"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve win-back email', message: 'Win-back for {{ webhook.trigger.customer_name }} (cancelled {{ webhook.trigger.plan }}):\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}\n\nSend?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send win-back email', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log cancellation + win-back', 'Cancellations!A:G', ['{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.customer_email }}', '{{ webhook.trigger.plan }}', '{{ webhook.trigger.cancel_date }}', '{{ webhook.trigger.winback_offer }}', 'Win-back sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #77 — New Employee 30-60-90 Day Check-In Bot
+  {
+    id: 'new-employee-30-60-90-checkin',
+    name: 'New hire → 30-60-90 day check-in',
+    description: 'New hire milestone webhook (30, 60, or 90 days) → AI generates a check-in email asking about their experience → you approve → sends the email to the new hire and their manager.',
+    category: 'HR & Recruiting',
+    premium: true,
+    sampleInput: { employee_name: 'Ana', employee_email: 'ana@x.com', manager_email: 'sarah@x.com', role: 'Backend Engineer', milestone: '30', start_date: '2026-11-01' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Milestone webhook (30/60/90)', method: 'POST', path: 'milestone' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate check-in email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an HR onboarding assistant. Read the milestone data and write a warm check-in email asking how the new hire is doing at this milestone. Reply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'Employee: {{ webhook.trigger.employee_name }} ({{ webhook.trigger.employee_email }})\nRole: {{ webhook.trigger.role }}\nMilestone: {{ webhook.trigger.milestone }} days\nStart date: {{ webhook.trigger.start_date }}\nManager: {{ webhook.trigger.manager_email }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve check-in', message: 'Check-in for {{ webhook.trigger.employee_name }} ({{ webhook.trigger.milestone }} days):\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}\n\nSend to employee and manager?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Send to employee', to: '{{ webhook.trigger.employee_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        n('email-cc', 'gmail_send', 1000, 200, { label: 'Send to manager', to: '{{ webhook.trigger.manager_email }}', subject: 'Check-in sent to {{ webhook.trigger.employee_name }} ({{ webhook.trigger.milestone }} days)', body: 'A {{ webhook.trigger.milestone }}-day check-in email has been sent to {{ webhook.trigger.employee_name }}. Please follow up if they raise any concerns.', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log check-in', 'Onboarding check-ins!A:F', ['{{ webhook.trigger.employee_name }}', '{{ webhook.trigger.role }}', '{{ webhook.trigger.milestone }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'approval', 'email-cc'),
+        e('e6', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #79 — Leave & PTO Request Approval & Team Calendar Sync
+  {
+    id: 'leave-pto-approval-calendar',
+    name: 'Leave/PTO → approval + calendar',
+    description: 'Leave request webhook → AI generates an approval message with the dates and coverage plan → you approve → creates a calendar event and notifies the team in Slack.',
+    category: 'HR & Recruiting',
+    premium: true,
+    sampleInput: { employee_name: 'Ana', employee_email: 'ana@x.com', start_date: '2026-12-15', end_date: '2026-12-22', reason: 'Family vacation', coverage: 'Ben will cover urgent issues', manager_channel: '#engineering' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Leave request webhook', method: 'POST', path: 'leave-request' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate approval message', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an HR assistant. Read the leave request and generate a concise approval message with the dates, reason, and coverage. Reply with ONLY JSON: {"approval_message": string, "calendar_title": string, "slack_message": string}.', userMessage: 'Employee: {{ webhook.trigger.employee_name }}\nLeave: {{ webhook.trigger.start_date }} to {{ webhook.trigger.end_date }}\nReason: {{ webhook.trigger.reason }}\nCoverage: {{ webhook.trigger.coverage }}', maxTokens: 200, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read approval data', input: aiJson('ai'), mapping: '{"approval_message": "approval_message", "calendar_title": "calendar_title", "slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve leave', message: 'Leave request from {{ webhook.trigger.employee_name }}:\n\n{{ parse.result.approval_message }}\n\nCreate calendar event and notify team?', expiresInMinutes: 240 }),
+        n('calendar', 'calendar_event', 1000, 0, { label: 'Create OOO calendar event', credentialId: '', title: '{{ parse.result.calendar_title }}', start: '{{ webhook.trigger.start_date }}T00:00:00', end: '{{ webhook.trigger.end_date }}T23:59:59', description: '{{ webhook.trigger.employee_name }} on leave. Coverage: {{ webhook.trigger.coverage }}', addMeet: false, sendInvites: false }),
+        n('slack', 'slack_message', 1000, 200, { label: 'Notify team in Slack', channel: '{{ webhook.trigger.manager_channel }}', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log leave approval', 'Leave log!A:G', ['{{ webhook.trigger.employee_name }}', '{{ webhook.trigger.start_date }}', '{{ webhook.trigger.end_date }}', '{{ webhook.trigger.reason }}', '{{ webhook.trigger.coverage }}', 'Approved']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'calendar'),
+        e('e5', 'approval', 'slack'),
+        e('e6', 'calendar', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #80 — Employee Work Anniversary & Birthday Shoutout Bot
+  {
+    id: 'employee-anniversary-birthday-shoutout',
+    name: 'Anniversary/birthday → Slack shoutout',
+    description: 'Employee anniversary or birthday webhook → AI generates a warm shoutout message → you approve → posts the shoutout in your team Slack channel and logs it.',
+    category: 'HR & Recruiting',
+    premium: true,
+    sampleInput: { employee_name: 'Ana', occasion: 'Work Anniversary', years: '3', team_channel: '#general', fun_fact: 'Ana loves hiking and has climbed 5 mountains this year' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Anniversary/birthday webhook', method: 'POST', path: 'anniversary' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate shoutout', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a team culture assistant. Read the occasion and employee data and generate a warm, fun Slack shoutout message. Include the fun fact if provided. Reply with ONLY JSON: {"slack_message": string}.', userMessage: 'Employee: {{ webhook.trigger.employee_name }}\nOccasion: {{ webhook.trigger.occasion }}\nYears: {{ webhook.trigger.years }}\nFun fact: {{ webhook.trigger.fun_fact }}', maxTokens: 200, temperature: 0.6, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read shoutout', input: aiJson('ai'), mapping: '{"slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve shoutout', message: 'Shoutout for {{ webhook.trigger.employee_name }} ({{ webhook.trigger.occasion }}):\n\n{{ parse.result.slack_message }}\n\nPost in Slack?', expiresInMinutes: 240 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Post shoutout in Slack', channel: '{{ webhook.trigger.team_channel }}', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log shoutout', 'Shoutouts!A:E', ['{{ webhook.trigger.employee_name }}', '{{ webhook.trigger.occasion }}', '{{ webhook.trigger.years }}', 'Posted']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #87 — New Property Listing to Investor WhatsApp Broadcast
+  {
+    id: 'property-listing-investor-broadcast',
+    name: 'New listing → investor WhatsApp',
+    description: 'New property listing webhook → AI generates an investor broadcast message with key property metrics → you approve → sends WhatsApp to investors and logs the broadcast.',
+    category: 'Real Estate',
+    premium: true,
+    sampleInput: { property_title: 'Luxury 4-bed villa with pool', location: 'Lekki Phase 1, Lagos', price: '150,000,000 NGN', roi_estimate: '12% annually', key_features: '4 bedrooms, 3 bathrooms, swimming pool, 2-car garage, 600 sqm', investor_phone: '+15551234567' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'New listing webhook', method: 'POST', path: 'new-listing' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate investor broadcast', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a real estate investment assistant. Read the property listing and generate a concise, professional WhatsApp message for investors highlighting the key metrics (price, ROI, location, features). Reply with ONLY JSON: {"message": string, "email_subject": string, "email_body": string}.', userMessage: 'Property: {{ webhook.trigger.property_title }}\nLocation: {{ webhook.trigger.location }}\nPrice: {{ webhook.trigger.price }}\nROI: {{ webhook.trigger.roi_estimate }}\nFeatures: {{ webhook.trigger.key_features }}', maxTokens: 300, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read broadcast', input: aiJson('ai'), mapping: '{"message": "message", "email_subject": "email_subject", "email_body": "email_body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve investor broadcast', message: 'Investor broadcast for {{ webhook.trigger.property_title }}:\n\nWhatsApp: {{ parse.result.message }}\n\nEmail: {{ parse.result.email_subject }}\n\nSend?', expiresInMinutes: 120 }),
+        n('whatsapp', 'whatsapp_message', 1000, 0, { label: 'Send WhatsApp to investors', to: '{{ webhook.trigger.investor_phone }}', from: '', body: '{{ parse.result.message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log listing broadcast', 'Listing broadcasts!A:F', ['{{ webhook.trigger.property_title }}', '{{ webhook.trigger.location }}', '{{ webhook.trigger.price }}', '{{ webhook.trigger.roi_estimate }}', 'Broadcast sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'whatsapp'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
 ]
