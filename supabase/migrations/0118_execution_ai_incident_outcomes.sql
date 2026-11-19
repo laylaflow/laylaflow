@@ -44,7 +44,7 @@ alter table public.execution_ai_incident_events
   check (event_type in ('diagnosed','approved','rejected','applied','apply_failed','stale','expired','outcome_recorded'));
 
 create or replace function public.initialize_execution_ai_incident_outcome()
-returns trigger language plpgsql set search_path = public as $fn$
+returns trigger language plpgsql set search_path = pg_catalog, public as $fn$
 begin
   if new.status = 'applied' and old.status is distinct from 'applied' then
     new.outcome_status := 'awaiting_verification';
@@ -60,7 +60,7 @@ before update of status on public.execution_ai_incidents
 for each row execute function public.initialize_execution_ai_incident_outcome();
 
 create or replace function public.record_execution_ai_incident_outcome()
-returns trigger language plpgsql security definer set search_path = public as $fn$
+returns trigger language plpgsql security definer set search_path = pg_catalog, public as $fn$
 declare
   incident_row public.execution_ai_incidents%rowtype;
   outcome text;
