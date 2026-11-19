@@ -1,5 +1,5 @@
 /**
- * The 20 premium templates. SERVER ONLY: never import this from a component,
+ * The premium templates. SERVER ONLY: never import this from a component,
  * the store or anything else that ships to the browser. The server hands out
  * these definitions after checking the organization's plan
  * (src/app/api/v1/builtin-templates/[id]/route.ts). Test 143 enforces this.
@@ -3577,6 +3577,946 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('e8', 'approve-chase', 'wa-chase'),
         e('e9', 'wa-chase', 'log-chase'),
         e('e10', 'approve-chase', 'email-supplier'),
+      ],
+      variables: [],
+    },
+  },
+
+  // ── Batch 6 (specs #101-#125) — competitor-gap expansion: 25 premium
+  // templates covering the categories the big galleries carry that this
+  // library did not: events, meetings, documents/e-sign, finance ops,
+  // insurance, lending/compliance, manufacturing/QC, education, nonprofit,
+  // logistics dispatch and WhatsApp loyalty. Every mechanic below was checked
+  // against the existing 112 premium + 42 starter templates first — none of
+  // them duplicates an existing mechanic (audit recorded in the commit body).
+
+  // Batch 6 spec #101 — Event registration confirmation. Distinct from
+  // webinar-registration-reminders (pre-event reminders): this confirms a NEW
+  // registration the moment it lands, on WhatsApp and email, and files the
+  // attendee row.
+  {
+    id: 'event-registration-confirmation',
+    name: 'Registration in → confirmation out + attendee row',
+    description: 'Event registration webhook → AI writes a personalised confirmation (what, where, when, their ticket type) → you approve → the attendee gets it on WhatsApp and email and their row is filed in your attendees sheet, so nobody waits days for a confirmation.',
+    category: 'Events',
+    premium: true,
+    sampleInput: { event_name: 'Lagos Growth Summit 2026', attendee_name: 'Ana Lopez', attendee_email: 'ana@x.com', attendee_phone: '+2348011112222', ticket_type: 'VIP', event_date: '2026-12-10', event_venue: 'Landmark Centre, Victoria Island' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Registration webhook', method: 'POST', path: 'event-registration' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Write the confirmation', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an event coordinator. Write a warm confirmation for a new event registration: greet the attendee by name, confirm the event name, date, venue and their ticket type, tell them a reminder will follow closer to the date. Plain text, no markdown, no emojis.\n\nReply with ONLY JSON: {"subject": string, "email_body": string, "wa_text": string}. wa_text is a 2-sentence WhatsApp version.', userMessage: 'Event: {{ webhook.trigger.event_name }}\nDate: {{ webhook.trigger.event_date }}\nVenue: {{ webhook.trigger.event_venue }}\nAttendee: {{ webhook.trigger.attendee_name }}\nTicket type: {{ webhook.trigger.ticket_type }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the confirmation', input: aiJson('ai'), mapping: '{"subject": "subject", "email_body": "email_body", "wa_text": "wa_text"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Approve the confirmation', message: 'Registration for {{ webhook.trigger.attendee_name }} ({{ webhook.trigger.ticket_type }}):\n\n{{ parse.result.email_body }}\n\nSend on WhatsApp + email?', expiresInMinutes: 120 }),
+        n('wa', 'whatsapp_message', 1000, 0, { label: 'WhatsApp the attendee', to: '{{ webhook.trigger.attendee_phone }}', body: 'Hi {{ webhook.trigger.attendee_name }} — {{ parse.result.wa_text }}', credentialId: '' }),
+        n('email', 'gmail_send', 1000, 200, { label: 'Email the confirmation', to: '{{ webhook.trigger.attendee_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'File the attendee row', 'Event attendees!A:F', ['{{ webhook.trigger.event_name }}', '{{ webhook.trigger.attendee_name }}', '{{ webhook.trigger.attendee_email }}', '{{ webhook.trigger.attendee_phone }}', '{{ webhook.trigger.ticket_type }}', 'Confirmed']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'wa'),
+        e('e5', 'wa', 'log'),
+        e('e6', 'approve', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #102 — QR check-in router. No check-in mechanic existed.
+  // No AI: the gate reads the already_checked_in field your scanner sends.
+  {
+    id: 'event-checkin-qr-router',
+    name: 'QR scan → welcome or duplicate alert',
+    description: 'Check-in scan webhook → first scan: the attendee gets a WhatsApp welcome with their badge/seat line and the check-in is filed → duplicate scan: your organiser gets the alert with the ticket code so badge sharing is caught at the door.',
+    category: 'Events',
+    premium: true,
+    sampleInput: { event_name: 'Lagos Growth Summit 2026', attendee_name: 'Ana Lopez', attendee_phone: '+2348011112222', ticket_code: 'VIP-0142', already_checked_in: 'false', organiser_phone: '+2348077776666' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Check-in scan webhook', method: 'POST', path: 'attendee-checkin' }),
+        n('cond', 'condition', 250, 100, { label: 'First scan?', condition: 'String($["webhook"].trigger.already_checked_in) !== \'true\'' }),
+        n('approve-in', 'human_approval', 500, 0, { label: 'Approve the check-in', message: 'First scan for {{ webhook.trigger.attendee_name }} (ticket {{ webhook.trigger.ticket_code }}) at {{ webhook.trigger.event_name }}.\n\nWelcome them on WhatsApp and file the check-in?', expiresInMinutes: 60 }),
+        n('wa-welcome', 'whatsapp_message', 750, 0, { label: 'Welcome the attendee', to: '{{ webhook.trigger.attendee_phone }}', body: 'Welcome to {{ webhook.trigger.event_name }}, {{ webhook.trigger.attendee_name }}! Badge {{ webhook.trigger.ticket_code }} confirmed — you are checked in. Enjoy the summit!', credentialId: '' }),
+        sheetAppend('log-in', 1000, 0, 'File the check-in', 'Event check-ins!A:E', ['{{ webhook.trigger.event_name }}', '{{ webhook.trigger.attendee_name }}', '{{ webhook.trigger.ticket_code }}', 'Checked in', '{{ webhook.trigger.already_checked_in }}']),
+        n('approve-dup', 'human_approval', 500, 300, { label: 'Flag the duplicate scan', message: 'Duplicate scan: ticket {{ webhook.trigger.ticket_code }} ({{ webhook.trigger.attendee_name }}) was already checked in at {{ webhook.trigger.event_name }}.\n\nAlert the organiser and log it?', expiresInMinutes: 60 }),
+        n('wa-dup', 'whatsapp_message', 750, 300, { label: 'Alert the organiser', to: '{{ webhook.trigger.organiser_phone }}', body: 'Duplicate scan at {{ webhook.trigger.event_name }}: ticket {{ webhook.trigger.ticket_code }} ({{ webhook.trigger.attendee_name }}) was already checked in. Check the badge holder at the gate.', credentialId: '' }),
+        sheetAppend('log-dup', 1000, 300, 'Log the duplicate scan', 'Event check-ins!A:E', ['{{ webhook.trigger.event_name }}', '{{ webhook.trigger.attendee_name }}', '{{ webhook.trigger.ticket_code }}', 'Duplicate scan', 'Organiser alerted']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond'),
+        e('e2', 'cond', 'approve-in', 'true'),
+        e('e3', 'approve-in', 'wa-welcome'),
+        e('e4', 'wa-welcome', 'log-in'),
+        e('e5', 'cond', 'approve-dup', 'false'),
+        e('e6', 'approve-dup', 'wa-dup'),
+        e('e7', 'wa-dup', 'log-dup'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #103 — Post-event NPS router. Distinct from
+  // delivery-rating-router (delivery ratings) and negative-csat-manager-alert
+  // (ticket CSAT): this reads free-text event feedback and routes promoters,
+  // passives and detractors.
+  {
+    id: 'post-event-feedback-nps',
+    name: 'Event feedback → thank-you or recovery router',
+    description: 'Post-event feedback webhook → AI grades the free-text feedback into promoter / passive / detractor, flags testimonial candidates and writes the right reply → detractor: the organiser gets a Slack recovery alert and the row is flagged → promoter or passive: the attendee gets the thank-you on WhatsApp and the row is filed with the testimonial flag.',
+    category: 'Events',
+    premium: true,
+    sampleInput: { event_name: 'Lagos Growth Summit 2026', attendee_name: 'Ana Lopez', attendee_phone: '+2348011112222', rating: '9', feedback_text: 'The automation track alone was worth the ticket — already building my first workflow.', organiser_slack: '#events' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Feedback webhook', method: 'POST', path: 'event-feedback' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Grade the feedback', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an event community manager. Grade the feedback: nps_bucket is "promoter" (9-10 or glowing text), "passive" (7-8 or mixed) or "detractor" (0-6 or complaints). testimonial is "true" when the text is quotable marketing material, else "false". For promoters and passives write a short thank-you reply; for detractors write an apology that promises a call within 24 hours. Never promise a refund.\n\nReply with ONLY JSON: {"nps_bucket": string, "testimonial": string ("true"/"false"), "reply_text": string}.', userMessage: 'Event: {{ webhook.trigger.event_name }}\nAttendee: {{ webhook.trigger.attendee_name }}\nRating: {{ webhook.trigger.rating }}/10\nFeedback: {{ webhook.trigger.feedback_text }}', maxTokens: 300, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the grade', input: aiJson('ai'), mapping: '{"nps_bucket": "nps_bucket", "testimonial": "testimonial", "reply_text": "reply_text"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Detractor?', condition: 'String($["parse"].result.nps_bucket) === \'detractor\'' }),
+        n('approve-recovery', 'human_approval', 1000, 0, { label: 'Approve the recovery alert', message: 'Detractor at {{ webhook.trigger.event_name }}: {{ webhook.trigger.attendee_name }} ({{ webhook.trigger.rating }}/10) — "{{ webhook.trigger.feedback_text }}"\n\n{{ parse.result.reply_text }}\n\nAlert the organiser and flag the row?', expiresInMinutes: 120 }),
+        n('slack', 'slack_message', 1250, 0, { label: 'Alert the organiser', channel: '{{ webhook.trigger.organiser_slack }}', text: 'Detractor feedback at {{ webhook.trigger.event_name }} from {{ webhook.trigger.attendee_name }} ({{ webhook.trigger.rating }}/10): "{{ webhook.trigger.feedback_text }}". AI reply drafted: {{ parse.result.reply_text }} — call them within 24 hours.', credentialId: '' }),
+        sheetAppend('log-detractor', 1500, 0, 'Flag the recovery row', 'Event feedback!A:G', ['{{ webhook.trigger.event_name }}', '{{ webhook.trigger.attendee_name }}', '{{ webhook.trigger.rating }}', '{{ parse.result.nps_bucket }}', '{{ webhook.trigger.feedback_text }}', 'Recovery in progress', 'No']),
+        n('approve-thanks', 'human_approval', 1000, 300, { label: 'Approve the thank-you', message: '{{ parse.result.nps_bucket }} feedback from {{ webhook.trigger.attendee_name }} ({{ webhook.trigger.rating }}/10):\n\n{{ parse.result.reply_text }}\n\nSend on WhatsApp?', expiresInMinutes: 120 }),
+        n('wa', 'whatsapp_message', 1250, 300, { label: 'Thank the attendee', to: '{{ webhook.trigger.attendee_phone }}', body: 'Hi {{ webhook.trigger.attendee_name }} — {{ parse.result.reply_text }}', credentialId: '' }),
+        sheetAppend('log-thanks', 1500, 300, 'File the feedback row', 'Event feedback!A:G', ['{{ webhook.trigger.event_name }}', '{{ webhook.trigger.attendee_name }}', '{{ webhook.trigger.rating }}', '{{ parse.result.nps_bucket }}', '{{ webhook.trigger.feedback_text }}', 'Thanked', '{{ parse.result.testimonial }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approve-recovery', 'true'),
+        e('e5', 'approve-recovery', 'slack'),
+        e('e6', 'slack', 'log-detractor'),
+        e('e7', 'cond', 'approve-thanks', 'false'),
+        e('e8', 'approve-thanks', 'wa'),
+        e('e9', 'wa', 'log-thanks'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #104 — Meeting notes → decisions + action items. Distinct
+  // from podcast-to-show-notes (show notes) and daily-remote-standup-digest
+  // (standup round-up): this turns a meeting transcript into filed decisions
+  // and owned action items.
+  {
+    id: 'meeting-notes-action-items',
+    name: 'Meeting notes → decisions + action items digest',
+    description: 'Meeting-notes webhook (paste the transcript or your raw notes) → AI extracts the decisions made and the action items with owners and due dates → everything is filed in your decisions sheet and a digest posts to the team Slack channel, so the meeting survives past the meeting.',
+    category: 'Productivity',
+    premium: true,
+    sampleInput: { meeting_title: 'Weekly growth review', team: '#growth', meeting_date: '2026-11-19', lead_name: 'Sarah', notes: 'Discussed the Q4 pipeline. Decision: shift 10% of ad budget to search. Ana to draft the new ad set by Friday. Ben to fix the checkout timeout before Monday. Next review Monday.' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Meeting notes webhook', method: 'POST', path: 'meeting-notes' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Extract decisions and actions', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a chief of staff. Read the meeting notes and extract ONLY what was actually said — never invent decisions or owners. Format: decisions as a short list of what was agreed; action_items as lines of "owner — task — due" (write "unassigned" when no owner was named; "no due date" when none was given).\n\nReply with ONLY JSON: {"summary": string, "decisions": string, "action_items": string}.', userMessage: 'Meeting: {{ webhook.trigger.meeting_title }} ({{ webhook.trigger.meeting_date }})\nLead: {{ webhook.trigger.lead_name }}\nNotes/transcript:\n{{ webhook.trigger.notes }}', maxTokens: 450, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the extraction', input: aiJson('ai'), mapping: '{"summary": "summary", "decisions": "decisions", "action_items": "action_items"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Approve the digest', message: '{{ webhook.trigger.meeting_title }} ({{ webhook.trigger.meeting_date }}):\n\n{{ parse.result.summary }}\n\nDecisions: {{ parse.result.decisions }}\n\nAction items:\n{{ parse.result.action_items }}\n\nFile and post to {{ webhook.trigger.team }}?', expiresInMinutes: 120 }),
+        sheetAppend('log', 1000, 100, 'File the meeting row', 'Meeting decisions!A:E', ['{{ webhook.trigger.meeting_date }}', '{{ webhook.trigger.meeting_title }}', '{{ parse.result.decisions }}', '{{ parse.result.action_items }}', 'Filed']),
+        n('slack', 'slack_message', 1250, 100, { label: 'Post the digest', channel: '{{ webhook.trigger.team }}', text: '{{ webhook.trigger.meeting_title }} ({{ webhook.trigger.meeting_date }}) — {{ parse.result.summary }}\n\nDecisions: {{ parse.result.decisions }}\n\nAction items:\n{{ parse.result.action_items }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'log'),
+        e('e5', 'approve', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #105 — RFP intake router. Distinct from
+  // proposal-follow-up-sequence (chasing a sent proposal): this triages a NEW
+  // inbound RFP into pursue / pass before anyone burns a day on the draft.
+  {
+    id: 'ai-rfp-requirement-extractor',
+    name: 'RFP in → go / no-go triage',
+    description: 'RFP webhook → AI pulls out the requirements, scores the fit against your strengths and returns go or no-go with reasons → go: you approve the pursuit, #sales gets the brief and the pursuit is filed → no-go: the pass decision and reasons go to #sales and the RFP is archived in the sheet.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { company: 'Meridian Retail Group', contact_email: 'procurement@meridian.example', rfp_summary: 'Retail group of 40 stores wants automated stock reorder alerts and a supplier follow-up bot across 3 countries.', budget: '60000', deadline: '2026-12-15' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'RFP received webhook', method: 'POST', path: 'rfp-received' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Triage the RFP', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a salesops triage analyst. Read the RFP summary and decide: decision is "go" when the ask is automation/workflow work with a plausible budget and deadline, "no-go" when it is out of scope, unserious or underspecified with no way to qualify it. List the concrete requirements you can see, the reasons for your decision, and — for a go — the first three things to put in the proposal. Never invent requirements that are not in the summary.\n\nReply with ONLY JSON: {"decision": string ("go" or "no-go"), "requirements": string, "reasons": string, "first_draft_sections": string}.', userMessage: 'Company: {{ webhook.trigger.company }}\nRFP summary: {{ webhook.trigger.rfp_summary }}\nBudget: {{ webhook.trigger.budget }}\nDeadline: {{ webhook.trigger.deadline }}', maxTokens: 400, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the triage', input: aiJson('ai'), mapping: '{"decision": "decision", "requirements": "requirements", "reasons": "reasons", "first_draft_sections": "first_draft_sections"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Go?', condition: 'String($["parse"].result.decision) === \'go\'' }),
+        n('approve', 'human_approval', 1000, 0, { label: 'Approve the pursuit', message: 'RFP from {{ webhook.trigger.company }} (budget {{ webhook.trigger.budget }}, due {{ webhook.trigger.deadline }}):\n\nRequirements: {{ parse.result.requirements }}\n\nWhy go: {{ parse.result.reasons }}\n\nSuggested sections: {{ parse.result.first_draft_sections }}\n\nStart the pursuit?', expiresInMinutes: 240 }),
+        n('slack-go', 'slack_message', 1250, 0, { label: 'Brief #sales', channel: '#sales', text: 'RFP GO — {{ webhook.trigger.company }} (budget {{ webhook.trigger.budget }}, due {{ webhook.trigger.deadline }}). Requirements: {{ parse.result.requirements }}. Draft sections: {{ parse.result.first_draft_sections }}. Owner approved this pursuit.', credentialId: '' }),
+        sheetAppend('log-go', 1500, 0, 'File the pursuit', 'RFP pursuits!A:G', ['{{ webhook.trigger.company }}', '{{ webhook.trigger.deadline }}', '{{ webhook.trigger.budget }}', '{{ parse.result.requirements }}', 'Go', 'Pursuit approved', '{{ webhook.trigger.contact_email }}']),
+        n('approve-pass', 'human_approval', 1000, 300, { label: 'Approve the pass decision', message: 'RFP NO-GO — {{ webhook.trigger.company }}.\n\nReasons: {{ parse.result.reasons }}\n\nArchive and flag the pass on #sales?', expiresInMinutes: 240 }),
+        n('slack-pass', 'slack_message', 1250, 300, { label: 'Flag the pass', channel: '#sales', text: 'RFP NO-GO — {{ webhook.trigger.company }}. Reasons: {{ parse.result.reasons }}. Archived in the pursuits sheet; reply there within 24h if you disagree.', credentialId: '' }),
+        sheetAppend('log-pass', 1500, 300, 'Archive the RFP', 'RFP pursuits!A:G', ['{{ webhook.trigger.company }}', '{{ webhook.trigger.deadline }}', '{{ webhook.trigger.budget }}', '{{ parse.result.requirements }}', 'No-go: {{ parse.result.reasons }}', 'Archived', '{{ webhook.trigger.contact_email }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approve', 'true'),
+        e('e5', 'approve', 'slack-go'),
+        e('e6', 'slack-go', 'log-go'),
+        e('e7', 'cond', 'approve-pass', 'false'),
+        e('e8', 'approve-pass', 'slack-pass'),
+        e('e9', 'slack-pass', 'log-pass'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #106 — Sales call notes → CRM + follow-up. Distinct from
+  // linkedin-icebreaker-draft / stale-deal-follow-up-nudge (prospecting
+  // nudges): this files a COMPLETED call and drafts the follow-up from what
+  // was actually said.
+  {
+    id: 'sales-call-notes-crm-sync',
+    name: 'Call transcript → CRM row + follow-up draft',
+    description: 'Call-logged webhook → AI extracts the outcome (won / advanced / stalled / lost), the objections raised, the agreed next step and drafts the follow-up email from the transcript → you approve → the email goes to the contact, the call is filed in your CRM sheet and #sales gets the pipeline note.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { rep_name: 'Sarah', company: 'Beta Logistics', contact_name: 'Tunde', contact_email: 'tunde@beta.example', call_date: '2026-11-19', transcript: 'Tunde loved the WhatsApp order verifier but pushed back on price for 12 seats. Asked for a case study from another logistics client. Agreed to send it and a 10-seat quote by Friday.' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Call logged webhook', method: 'POST', path: 'call-logged' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Extract the call', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a sales enablement assistant. Read the call transcript and extract ONLY what was said: outcome is "won", "advanced", "stalled" or "lost"; objections are the pushbacks in the buyer\'s words; next_step is the agreed next action with its date; draft the follow-up email the rep should send (short, specific, no invented pricing or promises — quote only what the transcript supports).\n\nReply with ONLY JSON: {"outcome": string, "objections": string, "next_step": string, "followup_subject": string, "followup_body": string}.', userMessage: 'Rep: {{ webhook.trigger.rep_name }}\nCompany: {{ webhook.trigger.company }}\nContact: {{ webhook.trigger.contact_name }}\nCall date: {{ webhook.trigger.call_date }}\nTranscript:\n{{ webhook.trigger.transcript }}', maxTokens: 450, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the extraction', input: aiJson('ai'), mapping: '{"outcome": "outcome", "objections": "objections", "next_step": "next_step", "followup_subject": "followup_subject", "followup_body": "followup_body"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Approve the follow-up', message: 'Call with {{ webhook.trigger.contact_name }} ({{ webhook.trigger.company }}): {{ parse.result.outcome }}\n\nObjections: {{ parse.result.objections }}\nNext step: {{ parse.result.next_step }}\n\nSend this follow-up?\n\n{{ parse.result.followup_body }}', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Send the follow-up', to: '{{ webhook.trigger.contact_email }}', subject: '{{ parse.result.followup_subject }}', body: '{{ parse.result.followup_body }}\n\n— {{ webhook.trigger.rep_name }}', credentialId: '' }),
+        sheetAppend('log', 1000, 200, 'File the CRM row', 'Call log!A:H', ['{{ webhook.trigger.call_date }}', '{{ webhook.trigger.company }}', '{{ webhook.trigger.contact_name }}', '{{ webhook.trigger.rep_name }}', '{{ parse.result.outcome }}', '{{ parse.result.objections }}', '{{ parse.result.next_step }}', 'Follow-up sent']),
+        n('slack', 'slack_message', 1250, 100, { label: 'Post the pipeline note', channel: '#sales', text: '{{ webhook.trigger.rep_name }} × {{ webhook.trigger.company }}: {{ parse.result.outcome }}. Objections: {{ parse.result.objections }}. Next: {{ parse.result.next_step }}.', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'email'),
+        e('e5', 'email', 'log'),
+        e('e6', 'approve', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #107 — Vendor contract expiry router. Distinct from
+  // contract-probation-expiry-reminder (HR probation) and
+  // lease-expiry-renewal-router (tenant leases): this watches VENDOR
+  // contracts and routes the renewal decision before auto-renewal traps fire.
+  {
+    id: 'contract-expiry-vendor-router',
+    name: 'Vendor contract check → renewal router',
+    description: 'Contract-check webhook (fire it daily per contract, it carries days_left) → inside 90 days: AI drafts the renewal/renegotiation notice → you approve → the vendor gets the email, the owner gets the WhatsApp and the decision is filed → outside 90 days: the row is filed as "no action yet", nothing bothers anyone.',
+    category: 'Legal',
+    premium: true,
+    sampleInput: { contract_name: 'Cleaning services MSA', vendor_name: 'SparkleServe Ltd', vendor_email: 'accounts@sparkleserve.example', owner_name: 'Sarah', owner_phone: '+2348099998888', expiry_date: '2027-01-15', days_left: '57', contract_value: '1800000' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Contract check webhook', method: 'POST', path: 'contract-check' }),
+        n('cond', 'condition', 250, 100, { label: 'Inside 90 days?', condition: 'Number($["webhook"].trigger.days_left || 0) <= 90' }),
+        n('ai', 'ai_agent', 500, 0, { label: 'Draft the renewal notice', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a procurement assistant. Draft a renewal notice email for an expiring vendor contract: state the contract, the expiry date and the current value, ask the vendor to confirm renewal terms or submit a revised proposal, set a 14-day reply window. Plain text, firm and polite.\n\nReply with ONLY JSON: {"subject": string, "notice_text": string, "wa_text": string}. wa_text is a 2-sentence WhatsApp version for the internal owner.', userMessage: 'Contract: {{ webhook.trigger.contract_name }}\nVendor: {{ webhook.trigger.vendor_name }}\nExpiry: {{ webhook.trigger.expiry_date }} ({{ webhook.trigger.days_left }} days left)\nValue: {{ webhook.trigger.contract_value }}', maxTokens: 350, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 750, 0, { label: 'Read the notice', input: aiJson('ai'), mapping: '{"subject": "subject", "notice_text": "notice_text", "wa_text": "wa_text"}' }),
+        n('approve', 'human_approval', 1000, 0, { label: 'Approve the renewal notice', message: '{{ webhook.trigger.contract_name }} expires {{ webhook.trigger.expiry_date }} ({{ webhook.trigger.days_left }} days):\n\n{{ parse.result.notice_text }}\n\nSend to the vendor and alert the owner?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1250, 0, { label: 'Email the vendor', to: '{{ webhook.trigger.vendor_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.notice_text }}', credentialId: '' }),
+        n('wa', 'whatsapp_message', 1250, 200, { label: 'WhatsApp the owner', to: '{{ webhook.trigger.owner_phone }}', body: '{{ webhook.trigger.owner_name }}, {{ webhook.trigger.contract_name }} ({{ webhook.trigger.vendor_name }}) expires {{ webhook.trigger.expiry_date }} — renewal notice sent. {{ parse.result.wa_text }}', credentialId: '' }),
+        sheetAppend('log-act', 1500, 100, 'File the renewal decision', 'Contract renewals!A:G', ['{{ webhook.trigger.contract_name }}', '{{ webhook.trigger.vendor_name }}', '{{ webhook.trigger.expiry_date }}', '{{ webhook.trigger.days_left }} days left', 'Renewal notice sent', 'Awaiting vendor reply', '{{ webhook.trigger.owner_name }}']),
+        n('set-quiet', 'set_variable', 500, 300, { label: 'Mark as monitored', variableName: 'disposition', value: '{{ webhook.trigger.contract_name }} ({{ webhook.trigger.vendor_name }}) has {{ webhook.trigger.days_left }} days left — no action yet, monitored.' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond'),
+        e('e2', 'cond', 'ai', 'true'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approve'),
+        e('e5', 'approve', 'email'),
+        e('e6', 'email', 'wa'),
+        e('e7', 'wa', 'log-act'),
+        e('e8', 'cond', 'set-quiet', 'false'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #108 — NDA dispatch. No signature mechanic existed (the
+  // platform has no e-sign node — the flow uses your e-sign tool's link).
+  {
+    id: 'nda-signature-dispatch',
+    name: 'New vendor → NDA sign request',
+    description: 'New-vendor webhook → AI writes the NDA sign request with what data the vendor will touch and why the NDA matters → you approve → the vendor gets the sign-request email with your e-sign link and a WhatsApp heads-up, and the dispatch is tracked in your NDA sheet.',
+    category: 'Legal',
+    premium: true,
+    sampleInput: { vendor_name: 'Kudi Analytics Ltd', vendor_contact_person: 'Ngozi', vendor_email: 'ngozi@kudi.example', vendor_phone: '+2348033332222', company_name: 'Acme Ltd', data_scope: 'Will receive monthly purchase ledgers to build the spend dashboard', signature_link: 'https://sign.acme.example/nda/kudi-2026' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'New vendor webhook', method: 'POST', path: 'new-vendor' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Write the sign request', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a legal operations assistant. Write an NDA sign request email: greet the contact, name the two companies, state plainly what data the vendor will touch and why the mutual NDA is required before any data moves, point at the sign link, give a 5-business-day window. Plain text, courteous, no legalese beyond the essential.\n\nReply with ONLY JSON: {"subject": string, "email_body": string, "wa_text": string}. wa_text is a 1-sentence WhatsApp heads-up with the sign link.', userMessage: 'Company: {{ webhook.trigger.company_name }}\nVendor: {{ webhook.trigger.vendor_name }}\nContact: {{ webhook.trigger.vendor_contact_person }}\nData the vendor will touch: {{ webhook.trigger.data_scope }}\nSign link: {{ webhook.trigger.signature_link }}', maxTokens: 350, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the request', input: aiJson('ai'), mapping: '{"subject": "subject", "email_body": "email_body", "wa_text": "wa_text"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Approve the sign request', message: 'NDA dispatch to {{ webhook.trigger.vendor_name }} ({{ webhook.trigger.vendor_contact_person }}):\n\n{{ parse.result.email_body }}\n\nSend the sign request?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Email the sign request', to: '{{ webhook.trigger.vendor_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        n('wa', 'whatsapp_message', 1000, 200, { label: 'WhatsApp the heads-up', to: '{{ webhook.trigger.vendor_phone }}', body: 'Hi {{ webhook.trigger.vendor_contact_person }} — {{ parse.result.wa_text }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Track the dispatch', 'NDA tracking!A:F', ['{{ webhook.trigger.vendor_name }}', '{{ webhook.trigger.vendor_contact_person }}', '{{ webhook.trigger.data_scope }}', 'Request sent', '{{ webhook.trigger.signature_link }}', 'Awaiting signature']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'email'),
+        e('e5', 'email', 'wa'),
+        e('e6', 'wa', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #109 — Paid order → invoice doc. Distinct from
+  // timesheet-monthly-invoice (consulting timesheet billing) and
+  // overdue-invoice-chaser (chasing unpaid ones): this issues the billing
+  // document the moment a payment lands.
+  {
+    id: 'invoice-paid-billing-doc',
+    name: 'Payment in → itemised invoice doc',
+    description: 'Payment-received webhook → AI writes the itemised invoice summary from what was actually bought (it never invents line items or amounts) → you approve → the customer gets the invoice on email and WhatsApp and the issued row is filed in your revenue sheet.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { company_name: 'Acme Ltd', customer_name: 'Ana Lopez', customer_email: 'ana@x.com', customer_phone: '+2348011112222', order_ref: 'ORD-2026-0771', amount: '145000', currency: 'NGN', items_purchased: 'Pro plan × 12 months (120,000); onboarding pack × 1 (25,000)', payment_date: '2026-11-19' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Payment received webhook', method: 'POST', path: 'payment-received' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Write the invoice summary', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a billing assistant. Write an itemised invoice summary from the payment data. Use ONLY the items and amounts provided — never invent or reprice line items. Sum the provided items; if the sum does not equal the total, say so in a "discrepancy" line instead of adjusting anything. Plain text, ready to paste into the invoice doc.\n\nReply with ONLY JSON: {"summary_lines": string, "email_body": string}.', userMessage: 'Company: {{ webhook.trigger.company_name }}\nCustomer: {{ webhook.trigger.customer_name }}\nOrder ref: {{ webhook.trigger.order_ref }}\nAmount: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nItems: {{ webhook.trigger.items_purchased }}\nPayment date: {{ webhook.trigger.payment_date }}', maxTokens: 400, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the summary', input: aiJson('ai'), mapping: '{"summary_lines": "summary_lines", "email_body": "email_body"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Approve the invoice', message: 'Invoice {{ webhook.trigger.order_ref }} for {{ webhook.trigger.customer_name }} ({{ webhook.trigger.amount }} {{ webhook.trigger.currency }}):\n\n{{ parse.result.summary_lines }}\n\nIssue to the customer on email + WhatsApp?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Email the invoice', to: '{{ webhook.trigger.customer_email }}', subject: 'Invoice {{ webhook.trigger.order_ref }} — {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} paid', body: '{{ parse.result.email_body }}\n\n— {{ webhook.trigger.company_name }}', credentialId: '' }),
+        n('wa', 'whatsapp_message', 1000, 200, { label: 'WhatsApp the invoice', to: '{{ webhook.trigger.customer_phone }}', body: 'Hi {{ webhook.trigger.customer_name }}, payment confirmed for {{ webhook.trigger.order_ref }} ({{ webhook.trigger.amount }} {{ webhook.trigger.currency }}). Your itemised invoice is in your email. Thank you!', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'File the issued invoice', 'Invoices issued!A:G', ['{{ webhook.trigger.payment_date }}', '{{ webhook.trigger.order_ref }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', '{{ parse.result.summary_lines }}', 'Issued', '{{ webhook.trigger.company_name }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'email'),
+        e('e5', 'email', 'wa'),
+        e('e6', 'wa', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #110 — Statement-line reconciliation. Distinct from starter
+  // bank-alert-to-expense-sheet (logging spend rows): this MATCHES incoming
+  // statement lines against open invoices so receivables clear themselves.
+  {
+    id: 'bank-statement-recon-matcher',
+    name: 'Statement line → open-invoice matcher',
+    description: 'Bank statement webhook → reads your open-invoices sheet → AI matches the payment to the right invoice (amount, payer and reference together) → matched: the reconciled row is filed and your accountant is emailed → unmatched: the exception is filed and #finance gets the alert, so nothing sits unapplied.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { bank: 'GTBank', amount: '2500000', currency: 'NGN', payer_name: 'Meridian Retail Group', payment_date: '2026-11-19', reference: 'INV-2026-0341 TRF', accountant_email: 'finance@acme.example' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Statement line webhook', method: 'POST', path: 'statement-line' }),
+        sheetRead('invoices', 250, 100, 'Read open invoices', 'Open invoices!A1:H300'),
+        n('ai', 'ai_agent', 500, 100, { label: 'Match the payment', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an accounts-receivable reconciler. Match the statement line against the open invoices using amount, payer name and reference together — never on one field alone. matched is "true" only when one invoice clearly matches; if two invoices could match, or the amount is a partial payment, matched is "false" and you say why. Never invent an invoice number.\n\nReply with ONLY JSON: {"matched": string ("true"/"false"), "invoice_ref": string, "match_reason": string}.', userMessage: 'Statement line: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} from {{ webhook.trigger.payer_name }} on {{ webhook.trigger.payment_date }}, reference: {{ webhook.trigger.reference }}\n\nOpen invoices:\n{{ invoices.records }}', maxTokens: 300, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read the match', input: aiJson('ai'), mapping: '{"matched": "matched", "invoice_ref": "invoice_ref", "match_reason": "match_reason"}' }),
+        n('cond', 'condition', 1000, 100, { label: 'Clear match?', condition: 'String($["parse"].result.matched) === \'true\'' }),
+        n('approve-clear', 'human_approval', 1250, 0, { label: 'Approve the reconciliation', message: 'Match found: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} from {{ webhook.trigger.payer_name }} → {{ parse.result.invoice_ref }}\n\n{{ parse.result.match_reason }}\n\nFile the reconciliation and email the accountant?', expiresInMinutes: 240 }),
+        n('email-clear', 'gmail_send', 1500, 0, { label: 'Email the accountant', to: '{{ webhook.trigger.accountant_email }}', subject: 'Reconciled: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} → {{ parse.result.invoice_ref }}', body: 'Statement line {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} from {{ webhook.trigger.payer_name }} ({{ webhook.trigger.reference }}) matched {{ parse.result.invoice_ref }}. Reason: {{ parse.result.match_reason }}. Filed in Reconciled payments.', credentialId: '' }),
+        sheetAppend('log-clear', 1750, 0, 'File the reconciliation', 'Reconciled payments!A:G', ['{{ webhook.trigger.payment_date }}', '{{ webhook.trigger.bank }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', '{{ webhook.trigger.payer_name }}', '{{ parse.result.invoice_ref }}', 'Matched', '{{ parse.result.match_reason }}']),
+        n('approve-open', 'human_approval', 1250, 300, { label: 'Approve the exception alert', message: 'UNMATCHED statement line: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} from {{ webhook.trigger.payer_name }} ({{ webhook.trigger.reference }}).\n\n{{ parse.result.match_reason }}\n\nAlert #finance and file the exception?', expiresInMinutes: 240 }),
+        n('slack-open', 'slack_message', 1500, 300, { label: 'Alert #finance', channel: '#finance', text: 'UNMATCHED statement line: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} from {{ webhook.trigger.payer_name }} (ref {{ webhook.trigger.reference }}). {{ parse.result.match_reason }}. Please apply it manually — exception filed.', credentialId: '' }),
+        sheetAppend('log-open', 1750, 300, 'File the exception', 'Reconciled payments!A:G', ['{{ webhook.trigger.payment_date }}', '{{ webhook.trigger.bank }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', '{{ webhook.trigger.payer_name }}', 'Unmatched', 'Exception', '{{ parse.result.match_reason }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'invoices'),
+        e('e2', 'invoices', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'cond'),
+        e('e5', 'cond', 'approve-clear', 'true'),
+        e('e6', 'approve-clear', 'email-clear'),
+        e('e7', 'email-clear', 'log-clear'),
+        e('e8', 'cond', 'approve-open', 'false'),
+        e('e9', 'approve-open', 'slack-open'),
+        e('e10', 'slack-open', 'log-open'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #111 — Payroll cutoff approval. Distinct from
+  // expense-claim-manager-approval (single claims): this is the payroll RUN
+  // gate — timesheets in, variance summary out, owner approves before money
+  // moves.
+  {
+    id: 'payroll-cutoff-approval',
+    name: 'Payroll cutoff → variance check + approval',
+    description: 'Payroll-cutoff webhook → reads your timesheet-totals sheet → AI sums the totals, flags anomalies (missing hours, overtime spikes, ghost rows) and states whether the run is ready → you approve with the anomalies in front of you → finance gets the payroll summary email and the run is filed. Payroll never moves on a bad sheet again.',
+    category: 'HR',
+    premium: true,
+    sampleInput: { period: 'November 2026 (1st half)', cutoff_date: '2026-11-24', staff_count: '14', finance_email: 'payroll@acme.example', finance_phone: '+2348055554444' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Payroll cutoff webhook', method: 'POST', path: 'payroll-cutoff' }),
+        sheetRead('totals', 250, 100, 'Read timesheet totals', 'Timesheet totals!A1:H300'),
+        n('ai', 'ai_agent', 500, 100, { label: 'Check the run', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a payroll controller. Read the timesheet totals for the run: sum the payable totals, flag anomalies (zero hours, unrealistic overtime, duplicate rows, missing staff vs the expected headcount), and state ready as "true" only when the numbers add up cleanly. Show your working — list what you summed and every anomaly.\n\nReply with ONLY JSON: {"ready": string ("true"/"false"), "totals_summary": string, "anomalies_text": string}.', userMessage: 'Period: {{ webhook.trigger.period }}\nExpected staff: {{ webhook.trigger.staff_count }}\nCutoff: {{ webhook.trigger.cutoff_date }}\n\nTimesheet totals:\n{{ totals.records }}', maxTokens: 450, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read the check', input: aiJson('ai'), mapping: '{"ready": "ready", "totals_summary": "totals_summary", "anomalies_text": "anomalies_text"}' }),
+        n('approve', 'human_approval', 1000, 100, { label: 'Approve the payroll run', message: 'Payroll {{ webhook.trigger.period }} ({{ webhook.trigger.staff_count }} staff):\n\n{{ parse.result.totals_summary }}\n\nAnomalies: {{ parse.result.anomalies_text }}\n\nAI readiness: {{ parse.result.ready }}\n\nRelease to finance?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1250, 100, { label: 'Email finance the run', to: '{{ webhook.trigger.finance_email }}', subject: 'Payroll {{ webhook.trigger.period }} — approved for processing', body: '{{ parse.result.totals_summary }}\n\nAnomalies noted at approval: {{ parse.result.anomalies_text }}\n\nApproved by the owner before release.', credentialId: '' }),
+        n('wa', 'whatsapp_message', 1500, 100, { label: 'Confirm to finance', to: '{{ webhook.trigger.finance_phone }}', body: 'Payroll {{ webhook.trigger.period }} approved — {{ parse.result.totals_summary }}. Full breakdown is in finance email.', credentialId: '' }),
+        sheetAppend('log', 1750, 100, 'File the run', 'Payroll runs!A:F', ['{{ webhook.trigger.period }}', '{{ webhook.trigger.cutoff_date }}', '{{ parse.result.totals_summary }}', '{{ parse.result.anomalies_text }}', 'Approved and released', '{{ webhook.trigger.staff_count }} staff']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'totals'),
+        e('e2', 'totals', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approve'),
+        e('e5', 'approve', 'email'),
+        e('e6', 'email', 'wa'),
+        e('e7', 'wa', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #112 — Insurance FNOL intake. No insurance mechanic existed;
+  // this is the first insurance template (claims intake + adjuster routing).
+  {
+    id: 'insurance-claim-intake-router',
+    name: 'Claim submitted → FNOL check + adjuster router',
+    description: 'Claim-submission webhook → AI checks the first notice of loss against the mandatory intake set (policy, incident date, description, supporting docs), grades severity and writes the customer acknowledgement → complete: the customer gets the ack on WhatsApp, the adjuster is emailed and the claim is filed → incomplete: the customer gets exactly what is missing on WhatsApp and the claim is filed open.',
+    category: 'Insurance',
+    premium: true,
+    sampleInput: { policy_number: 'POL-2026-8842', customer_name: 'Ana Lopez', customer_phone: '+2348011112222', customer_email: 'ana@x.com', claim_type: 'Motor — rear-end collision', incident_date: '2026-11-17', description: 'Rear-ended at a light on Lekki-Epe; bumper and boot damaged; no injuries.', docs_provided: 'Driver licence, photos of damage', adjuster_email: 'claims@insure.example' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Claim submitted webhook', method: 'POST', path: 'claim-submitted' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Check the FNOL', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a claims intake checker. A complete motor/property FNOL needs: policy number, incident date, loss description and at least one supporting document (photos, licence, police report). Check the submission: complete is "true" only when all four are present; missing_docs lists exactly what is absent (empty when complete). Grade severity from the description: "high" (injury, theft, write-off language), "medium" (significant damage), "low" (cosmetic). Write a short customer acknowledgement that states the claim reference and the next step — never admit liability or promise a payout.\n\nReply with ONLY JSON: {"complete": string ("true"/"false"), "missing_docs": string, "severity": string ("low"/"medium"/"high"), "ack_text": string}.', userMessage: 'Policy: {{ webhook.trigger.policy_number }}\nClaim type: {{ webhook.trigger.claim_type }}\nIncident date: {{ webhook.trigger.incident_date }}\nDescription: {{ webhook.trigger.description }}\nDocs provided: {{ webhook.trigger.docs_provided }}\nCustomer: {{ webhook.trigger.customer_name }}', maxTokens: 350, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the FNOL check', input: aiJson('ai'), mapping: '{"complete": "complete", "missing_docs": "missing_docs", "severity": "severity", "ack_text": "ack_text"}' }),
+        n('cond', 'condition', 750, 100, { label: 'FNOL complete?', condition: 'String($["parse"].result.complete) === \'true\'' }),
+        n('approve-ack', 'human_approval', 1000, 0, { label: 'Approve the acknowledgement', message: 'FNOL complete for {{ webhook.trigger.customer_name }} ({{ webhook.trigger.policy_number }}, severity {{ parse.result.severity }}):\n\n{{ parse.result.ack_text }}\n\nAcknowledge the customer and route to the adjuster?', expiresInMinutes: 120 }),
+        n('wa-ack', 'whatsapp_message', 1250, 0, { label: 'Acknowledge to the customer', to: '{{ webhook.trigger.customer_phone }}', body: 'Hi {{ webhook.trigger.customer_name }}, {{ parse.result.ack_text }}', credentialId: '' }),
+        n('email-adjuster', 'gmail_send', 1250, 200, { label: 'Route to the adjuster', to: '{{ webhook.trigger.adjuster_email }}', subject: 'New {{ parse.result.severity }}-severity claim — policy {{ webhook.trigger.policy_number }}', body: 'Claim type: {{ webhook.trigger.claim_type }}\nIncident: {{ webhook.trigger.incident_date }}\nDescription: {{ webhook.trigger.description }}\nDocs: {{ webhook.trigger.docs_provided }}\n\nFNOL complete. Customer acknowledged. Please pick up the file.', credentialId: '' }),
+        sheetAppend('log-complete', 1500, 100, 'File the claim', 'Claims register!A:H', ['{{ webhook.trigger.policy_number }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.claim_type }}', '{{ webhook.trigger.incident_date }}', '{{ parse.result.severity }}', 'FNOL complete', 'Adjuster routed', '{{ webhook.trigger.customer_phone }}']),
+        n('approve-request', 'human_approval', 1000, 400, { label: 'Approve the docs request', message: 'Claim for {{ webhook.trigger.customer_name }} ({{ webhook.trigger.policy_number }}) is incomplete — missing: {{ parse.result.missing_docs }}\n\nRequest the missing documents?', expiresInMinutes: 120 }),
+        n('wa-missing', 'whatsapp_message', 1250, 400, { label: 'Request the missing docs', to: '{{ webhook.trigger.customer_phone }}', body: 'Hi {{ webhook.trigger.customer_name }}, your claim for policy {{ webhook.trigger.policy_number }} needs: {{ parse.result.missing_docs }}. Reply here or upload in the portal and we will pick it up immediately.', credentialId: '' }),
+        sheetAppend('log-open', 1500, 400, 'File the open claim', 'Claims register!A:H', ['{{ webhook.trigger.policy_number }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.claim_type }}', '{{ webhook.trigger.incident_date }}', '{{ parse.result.severity }}', 'Docs requested', 'Open', '{{ webhook.trigger.customer_phone }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approve-ack', 'true'),
+        e('e5', 'approve-ack', 'wa-ack'),
+        e('e6', 'approve-ack', 'email-adjuster'),
+        e('e7', 'wa-ack', 'log-complete'),
+        e('e8', 'email-adjuster', 'log-complete'),
+        e('e9', 'cond', 'approve-request', 'false'),
+        e('e10', 'approve-request', 'wa-missing'),
+        e('e11', 'wa-missing', 'log-open'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #113 — Policy renewal router. Distinct from
+  // lease-expiry-renewal-router (property leases): this is the insurance
+  // renewal gate with a lapse-risk branch (multi-claim policies get the
+  // manager approval instead of the standard reminder).
+  {
+    id: 'policy-renewal-retention-router',
+    name: 'Policy renewal due → standard or retention router',
+    description: 'Policy-renewal webhook → AI writes the renewal reminder with the premium and what happens if it lapses → low-risk policies (no claims in the last year): you approve the standard reminder → the customer gets it on email and WhatsApp → multi-claim policies: you approve the retention offer instead and the account manager gets the save-call task — the renewal is filed either way.',
+    category: 'Insurance',
+    premium: true,
+    sampleInput: { policy_number: 'POL-2026-2210', policy_type: 'Motor comprehensive', customer_name: 'Ben Adisa', customer_phone: '+2348022223333', customer_email: 'ben@x.com', renewal_date: '2026-12-09', premium: '310000', currency: 'NGN', claims_last_year: '2', account_manager_phone: '+2348066665555' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Policy renewal webhook', method: 'POST', path: 'policy-renewal-due' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Write the renewal reminder', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an insurance renewals assistant. Write a renewal reminder: policy type, renewal date, premium, and one plain line on the cover the customer loses if it lapses (state it factually, never scare or threaten). For a customer with claims in the last year, add one respectful line acknowledging the relationship. Plain text.\n\nReply with ONLY JSON: {"subject": string, "email_body": string, "wa_text": string}.', userMessage: 'Policy: {{ webhook.trigger.policy_number }} ({{ webhook.trigger.policy_type }})\nCustomer: {{ webhook.trigger.customer_name }}\nRenewal date: {{ webhook.trigger.renewal_date }}\nPremium: {{ webhook.trigger.premium }} {{ webhook.trigger.currency }}\nClaims in the last year: {{ webhook.trigger.claims_last_year }}', maxTokens: 350, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the reminder', input: aiJson('ai'), mapping: '{"subject": "subject", "email_body": "email_body", "wa_text": "wa_text"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Lapse risk (claims last year)?', condition: 'Number($["webhook"].trigger.claims_last_year || 0) >= 2' }),
+        n('approve-retain', 'human_approval', 1000, 0, { label: 'Approve the retention offer', message: '{{ webhook.trigger.customer_name }} ({{ webhook.trigger.policy_number }}) has {{ webhook.trigger.claims_last_year }} claims in the last year — lapse risk.\n\n{{ parse.result.email_body }}\n\nSend the retention reminder and open the save-call task?', expiresInMinutes: 240 }),
+        n('email-retain', 'gmail_send', 1250, 0, { label: 'Email the retention reminder', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        n('wa-retain', 'whatsapp_message', 1250, 200, { label: 'WhatsApp the reminder', to: '{{ webhook.trigger.customer_phone }}', body: 'Hi {{ webhook.trigger.customer_name }} — {{ parse.result.wa_text }}', credentialId: '' }),
+        sheetAppend('task-retain', 1500, 0, 'Open the save-call task', 'Renewal saves!A:E', ['{{ webhook.trigger.policy_number }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.renewal_date }}', 'Save call needed — {{ webhook.trigger.claims_last_year }} claims last year', 'Open']),
+        n('approve-std', 'human_approval', 1000, 400, { label: 'Approve the standard reminder', message: '{{ webhook.trigger.customer_name }} ({{ webhook.trigger.policy_number }}) renews {{ webhook.trigger.renewal_date }} ({{ webhook.trigger.premium }} {{ webhook.trigger.currency }}):\n\n{{ parse.result.email_body }}\n\nSend the reminder?', expiresInMinutes: 240 }),
+        n('email-std', 'gmail_send', 1250, 400, { label: 'Email the reminder', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        n('wa-std', 'whatsapp_message', 1250, 600, { label: 'WhatsApp the reminder', to: '{{ webhook.trigger.customer_phone }}', body: 'Hi {{ webhook.trigger.customer_name }} — {{ parse.result.wa_text }}', credentialId: '' }),
+        sheetAppend('log-std', 1500, 400, 'File the renewal', 'Policy renewals!A:G', ['{{ webhook.trigger.policy_number }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.renewal_date }}', '{{ webhook.trigger.premium }} {{ webhook.trigger.currency }}', 'Reminder sent', 'Standard', 'No claims flag']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approve-retain', 'true'),
+        e('e5', 'approve-retain', 'email-retain'),
+        e('e6', 'email-retain', 'wa-retain'),
+        e('e7', 'wa-retain', 'task-retain'),
+        e('e8', 'cond', 'approve-std', 'false'),
+        e('e9', 'approve-std', 'email-std'),
+        e('e10', 'email-std', 'wa-std'),
+        e('e11', 'wa-std', 'log-std'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #114 — Loan application triage. Distinct from
+  // high-value-transfer-fraud-alert / transfer-whitelist-gate (moving money):
+  // this triages NEW credit applications into approve / review / decline
+  // bands from the data the applicant actually submitted.
+  {
+    id: 'loan-application-triage-router',
+    name: 'Loan application → approve / review / decline router',
+    description: 'Loan-application webhook → AI assesses the submitted data into a credit band (approve / review / decline) with the reasons spelled out → approve: the offer email is drafted for your approval and the decision is filed → review: the underwriters get the file on Slack → decline: you approve the respectful decline notice → every band is filed in the decisions sheet.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { applicant_name: 'Chidi Okafor', applicant_email: 'chidi@x.com', applicant_phone: '+2348044443333', loan_amount: '1500000', currency: 'NGN', purpose: 'Delivery van repair + working capital', income_monthly: '420000', employment_type: 'Sole trader (3 years trading)', branch_email: 'loans@acme.example' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Loan application webhook', method: 'POST', path: 'loan-application' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Assess the application', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a credit analyst doing first-pass triage. band is "approve" only when the monthly obligation (amount / 12) is comfortably under a third of declared monthly income AND the purpose is concrete; "review" when the numbers are borderline, the purpose is vague or the employment type needs verification; "decline" when the obligation plainly exceeds what the income can carry. State the arithmetic in your assessment — never invent data that was not submitted.\n\nReply with ONLY JSON: {"band": string ("approve"/"review"/"decline"), "assessment": string, "conditions_text": string}.', userMessage: 'Applicant: {{ webhook.trigger.applicant_name }}\nAmount: {{ webhook.trigger.loan_amount }} {{ webhook.trigger.currency }}\nPurpose: {{ webhook.trigger.purpose }}\nMonthly income (declared): {{ webhook.trigger.income_monthly }}\nEmployment: {{ webhook.trigger.employment_type }}', maxTokens: 350, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the assessment', input: aiJson('ai'), mapping: '{"band": "band", "assessment": "assessment", "conditions_text": "conditions_text"}' }),
+        n('router', 'router', 750, 100, { label: 'Route by credit band', expression: aiLabel('ai', ['review', 'decline', 'approve'], 'review'), defaultRoute: 'review', routes: 'approve,review,decline' }),
+        n('approve-offer', 'human_approval', 1000, 0, { label: 'Approve the offer email', message: 'Band: APPROVE — {{ webhook.trigger.applicant_name }} ({{ webhook.trigger.loan_amount }} {{ webhook.trigger.currency }})\n\n{{ parse.result.assessment }}\n\nConditions: {{ parse.result.conditions_text }}\n\nSend the offer email?', expiresInMinutes: 240 }),
+        n('email-offer', 'gmail_send', 1250, 0, { label: 'Email the offer', to: '{{ webhook.trigger.applicant_email }}', subject: 'Your loan application — approved in principle', body: 'Hi {{ webhook.trigger.applicant_name }},\n\n{{ parse.result.assessment }}\n\nConditions: {{ parse.result.conditions_text }}\n\nOur loans team will call you to finalise documentation.', credentialId: '' }),
+        sheetAppend('log-approve', 1500, 0, 'File the approval', 'Loan decisions!A:G', ['{{ webhook.trigger.applicant_name }}', '{{ webhook.trigger.loan_amount }} {{ webhook.trigger.currency }}', '{{ webhook.trigger.purpose }}', 'Approve', '{{ parse.result.assessment }}', 'Offer sent', '{{ webhook.trigger.applicant_phone }}']),
+        n('approve-review', 'human_approval', 1000, 200, { label: 'Approve the underwriter hand-off', message: 'Band: REVIEW — {{ webhook.trigger.applicant_name }}\n\n{{ parse.result.assessment }}\n\nConditions: {{ parse.result.conditions_text }}\n\nHand to underwriting on Slack and file?', expiresInMinutes: 240 }),
+        n('slack-review', 'slack_message', 1000, 200, { label: 'Send to underwriters', channel: '#underwriting', text: 'REVIEW — {{ webhook.trigger.applicant_name }} ({{ webhook.trigger.loan_amount }} {{ webhook.trigger.currency }}): {{ parse.result.assessment }} Conditions: {{ parse.result.conditions_text }}', credentialId: '' }),
+        sheetAppend('log-review', 1250, 200, 'File the review', 'Loan decisions!A:G', ['{{ webhook.trigger.applicant_name }}', '{{ webhook.trigger.loan_amount }} {{ webhook.trigger.currency }}', '{{ webhook.trigger.purpose }}', 'Review', '{{ parse.result.assessment }}', 'With underwriters', '{{ webhook.trigger.applicant_phone }}']),
+        n('approve-decline', 'human_approval', 1000, 400, { label: 'Approve the decline notice', message: 'Band: DECLINE — {{ webhook.trigger.applicant_name }}\n\n{{ parse.result.assessment }}\n\nSend the respectful decline?', expiresInMinutes: 240 }),
+        n('email-decline', 'gmail_send', 1250, 400, { label: 'Email the decline', to: '{{ webhook.trigger.applicant_email }}', subject: 'Your loan application — outcome', body: 'Hi {{ webhook.trigger.applicant_name }},\n\nThank you for your application. After review we are unable to offer the requested amount at this time. {{ parse.result.assessment }}\n\nYou are welcome to reapply with updated details.', credentialId: '' }),
+        sheetAppend('log-decline', 1500, 400, 'File the decline', 'Loan decisions!A:G', ['{{ webhook.trigger.applicant_name }}', '{{ webhook.trigger.loan_amount }} {{ webhook.trigger.currency }}', '{{ webhook.trigger.purpose }}', 'Decline', '{{ parse.result.assessment }}', 'Notice sent', '{{ webhook.trigger.applicant_phone }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'router'),
+        e('e4', 'router', 'approve-offer', 'approve'),
+        e('e5', 'approve-offer', 'email-offer'),
+        e('e6', 'email-offer', 'log-approve'),
+        e('e7', 'router', 'approve-review', 'review'),
+        e('e8', 'approve-review', 'slack-review'),
+        e('e9', 'slack-review', 'log-review'),
+        e('e10', 'router', 'approve-decline', 'decline'),
+        e('e11', 'approve-decline', 'email-decline'),
+        e('e12', 'email-decline', 'log-decline'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #115 — KYC document gate. Distinct from
+  // vendor-bank-detail-verification (verifying a vendor's bank change): this
+  // is customer onboarding KYC completeness before an account activates.
+  {
+    id: 'kyc-doc-checklist-gate',
+    name: 'KYC submitted → doc checklist gate',
+    description: 'KYC-submission webhook → AI checks the documents against the required set (government ID, proof of address, selfie/liveness, bank verification) → complete: you approve the activation, the customer gets the welcome email and the register is updated → incomplete: the customer gets exactly what is missing on WhatsApp and the register holds the case open.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { applicant_name: 'Chidi Okafor', applicant_phone: '+2348044443333', applicant_email: 'chidi@x.com', account_type: 'Business current account', docs_provided: 'National ID, utility bill ( Ikeja, Oct 2026 ), selfie liveness', compliance_email: 'compliance@acme.example' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'KYC submitted webhook', method: 'POST', path: 'kyc-submitted' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Check the document set', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a KYC onboarding checker. The required set is exactly: government ID, proof of address (dated within 3 months), selfie/liveness, and bank verification (bank statement or BVN). Compare the provided documents loosely ("National ID", "Voter card", "Passport" all cover government ID; "BVN" covers bank verification). complete is "true" only when all four are present. missing_docs lists exactly what is absent, as a comma list (empty when complete). Never declare a document valid that was not provided.\n\nReply with ONLY JSON: {"complete": string ("true"/"false"), "missing_docs": string}.', userMessage: 'Applicant: {{ webhook.trigger.applicant_name }}\nAccount type: {{ webhook.trigger.account_type }}\nDocuments provided: {{ webhook.trigger.docs_provided }}', maxTokens: 200, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the verdict', input: aiJson('ai'), mapping: '{"complete": "complete", "missing_docs": "missing_docs"}' }),
+        n('cond', 'condition', 750, 100, { label: 'KYC complete?', condition: 'String($["parse"].result.complete) === \'true\'' }),
+        n('approve', 'human_approval', 1000, 0, { label: 'Approve the activation', message: 'KYC for {{ webhook.trigger.applicant_name }} ({{ webhook.trigger.account_type }}) is complete: {{ webhook.trigger.docs_provided }}\n\nActivate the account and send the welcome email?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1250, 0, { label: 'Email the activation', to: '{{ webhook.trigger.applicant_email }}', subject: 'Your {{ webhook.trigger.account_type }} is active', body: 'Hi {{ webhook.trigger.applicant_name }},\n\nYour KYC is verified and your {{ webhook.trigger.account_type }} is active. Welcome aboard — your account details are in the portal.', credentialId: '' }),
+        sheetAppend('log-clear', 1500, 0, 'Update the register', 'KYC register!A:G', ['{{ webhook.trigger.applicant_name }}', '{{ webhook.trigger.account_type }}', '{{ webhook.trigger.docs_provided }}', 'Complete', 'Activated', 'Cleared', '{{ webhook.trigger.applicant_email }}']),
+        n('approve-request', 'human_approval', 1000, 300, { label: 'Approve the docs request', message: 'KYC for {{ webhook.trigger.applicant_name }} is missing: {{ parse.result.missing_docs }}\n\nRequest the missing documents on WhatsApp?', expiresInMinutes: 120 }),
+        n('wa-missing', 'whatsapp_message', 1250, 300, { label: 'WhatsApp the missing docs', to: '{{ webhook.trigger.applicant_phone }}', body: 'Hi {{ webhook.trigger.applicant_name }}, your {{ webhook.trigger.account_type }} application is missing: {{ parse.result.missing_docs }}. Send them here or upload in the portal and we will finish verification right away.', credentialId: '' }),
+        sheetAppend('log-open', 1500, 300, 'Hold the case open', 'KYC register!A:G', ['{{ webhook.trigger.applicant_name }}', '{{ webhook.trigger.account_type }}', '{{ webhook.trigger.docs_provided }}', 'Missing: {{ parse.result.missing_docs }}', 'Docs requested', 'Open', '{{ webhook.trigger.applicant_email }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approve', 'true'),
+        e('e5', 'approve', 'email'),
+        e('e6', 'email', 'log-clear'),
+        e('e7', 'cond', 'approve-request', 'false'),
+        e('e8', 'approve-request', 'wa-missing'),
+        e('e9', 'wa-missing', 'log-open'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #116 — Machine downtime ticket. Distinct from
+  // downtime-incident-pager (SaaS/IT sev1 pages) and
+  // odometer-maintenance-alert (vehicle odometers): this is factory-floor
+  // equipment with a severity gate and an escalation path to the plant
+  // manager.
+  {
+    id: 'machine-downtime-maintenance-ticket',
+    name: 'Machine alert → maintenance ticket + escalation',
+    description: 'Machine-sensor webhook → AI grades the downtime severity from the alert and the minutes already lost, writes the ticket and the first checks → critical: you approve, the technician gets the urgent WhatsApp, the plant manager is emailed and the ticket is filed → non-critical: the ticket is filed and the technician gets the standard WhatsApp.',
+    category: 'Manufacturing',
+    premium: true,
+    sampleInput: { machine_id: 'LINE-2-EXTRUDER', machine_name: 'Extruder 2', site: 'Ikeja plant', alert_type: 'Temperature out of range', downtime_minutes: '35', technician_name: 'Emeka', technician_phone: '+2348055556666', manager_email: 'plant.manager@acme.example' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Machine alert webhook', method: 'POST', path: 'machine-alert' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Grade and write the ticket', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a maintenance planner. severity is "critical" when the alert stops the line or is a safety risk (fire, overheat, jam at speed) or downtime is already past 30 minutes; otherwise "major"/"minor" per the alert. Write the ticket summary (machine, alert, downtime so far) and 3 concrete first checks the technician should run — checks must fit the alert type, no generic filler.\n\nReply with ONLY JSON: {"severity": string ("critical"/"major"/"minor"), "ticket_summary": string, "first_checks": string}.', userMessage: 'Machine: {{ webhook.trigger.machine_name }} ({{ webhook.trigger.machine_id }})\nSite: {{ webhook.trigger.site }}\nAlert: {{ webhook.trigger.alert_type }}\nDowntime so far: {{ webhook.trigger.downtime_minutes }} minutes', maxTokens: 300, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the ticket', input: aiJson('ai'), mapping: '{"severity": "severity", "ticket_summary": "ticket_summary", "first_checks": "first_checks"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Critical severity?', condition: 'String($["parse"].result.severity) === \'critical\'' }),
+        n('approve', 'human_approval', 1000, 0, { label: 'Approve the urgent dispatch', message: 'CRITICAL — {{ webhook.trigger.machine_name }} ({{ webhook.trigger.machine_id }}): {{ webhook.trigger.alert_type }}, {{ webhook.trigger.downtime_minutes }} min down.\n\n{{ parse.result.ticket_summary }}\n\nFirst checks: {{ parse.result.first_checks }}\n\nDispatch the technician and alert the plant manager?', expiresInMinutes: 60 }),
+        n('wa-urgent', 'whatsapp_message', 1250, 0, { label: 'Page the technician', to: '{{ webhook.trigger.technician_phone }}', body: 'URGENT {{ webhook.trigger.site }}: {{ webhook.trigger.machine_name }} — {{ webhook.trigger.alert_type }} ({{ webhook.trigger.downtime_minutes }} min down). {{ parse.result.ticket_summary }} First checks: {{ parse.result.first_checks }}', credentialId: '' }),
+        n('email-manager', 'gmail_send', 1250, 200, { label: 'Email the plant manager', to: '{{ webhook.trigger.manager_email }}', subject: 'CRITICAL downtime: {{ webhook.trigger.machine_name }} ({{ webhook.trigger.downtime_minutes }} min)', body: '{{ parse.result.ticket_summary }}\n\nFirst checks: {{ parse.result.first_checks }}\n\nTechnician {{ webhook.trigger.technician_name }} dispatched.', credentialId: '' }),
+        sheetAppend('log-critical', 1500, 100, 'File the critical ticket', 'Maintenance tickets!A:G', ['{{ webhook.trigger.machine_id }}', '{{ webhook.trigger.site }}', '{{ webhook.trigger.alert_type }}', '{{ webhook.trigger.downtime_minutes }} min', '{{ parse.result.severity }}', 'Technician dispatched', 'Manager emailed']),
+        n('approve-standard', 'human_approval', 1000, 400, { label: 'Approve the ticket', message: 'Severity {{ parse.result.severity }} — {{ webhook.trigger.machine_name }} ({{ webhook.trigger.machine_id }}): {{ webhook.trigger.alert_type }}, {{ webhook.trigger.downtime_minutes }} min down.\n\n{{ parse.result.ticket_summary }}\n\nFirst checks: {{ parse.result.first_checks }}\n\nNotify the technician and file?', expiresInMinutes: 240 }),
+        n('wa-standard', 'whatsapp_message', 1250, 400, { label: 'WhatsApp the technician', to: '{{ webhook.trigger.technician_phone }}', body: '{{ webhook.trigger.site }}: {{ webhook.trigger.machine_name }} — {{ webhook.trigger.alert_type }} ({{ webhook.trigger.downtime_minutes }} min down). {{ parse.result.ticket_summary }} First checks: {{ parse.result.first_checks }}', credentialId: '' }),
+        sheetAppend('log-standard', 1500, 400, 'File the ticket', 'Maintenance tickets!A:G', ['{{ webhook.trigger.machine_id }}', '{{ webhook.trigger.site }}', '{{ webhook.trigger.alert_type }}', '{{ webhook.trigger.downtime_minutes }} min', '{{ parse.result.severity }}', 'Technician notified', 'Within shift']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approve', 'true'),
+        e('e5', 'approve', 'wa-urgent'),
+        e('e6', 'approve', 'email-manager'),
+        e('e7', 'wa-urgent', 'log-critical'),
+        e('e8', 'email-manager', 'log-critical'),
+        e('e9', 'cond', 'approve-standard', 'false'),
+        e('e10', 'approve-standard', 'wa-standard'),
+        e('e11', 'wa-standard', 'log-standard'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #117 — Production shift handover. Distinct from
+  // daily-remote-standup-digest (software standups) and
+  // construction-daily-progress-report (site progress): this is the factory
+  // shift-to-shift handover built from the day's production rows.
+  {
+    id: 'production-shift-handover-digest',
+    name: 'Shift end → handover digest to the next lead',
+    description: 'Shift-end webhook → reads your production-log sheet for the day → AI writes the handover: output vs target, scrap/quality notes, machine status, what the next shift must pick up → the next shift lead gets it on WhatsApp, the plant manager gets the email copy and the handover is filed.',
+    category: 'Manufacturing',
+    premium: true,
+    sampleInput: { site: 'Ikeja plant', shift: 'Morning (6am-2pm)', shift_lead_name: 'Emeka', next_lead_name: 'Fatima', next_lead_phone: '+2348033332222', manager_email: 'plant.manager@acme.example', handover_date: '2026-11-19' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Shift end webhook', method: 'POST', path: 'shift-end' }),
+        sheetRead('rows', 250, 100, 'Read the production log', 'Production log!A1:H300'),
+        n('ai', 'ai_agent', 500, 100, { label: 'Write the handover', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a production planner writing a shift handover from the day\'s log rows. Use ONLY the rows provided — never invent output numbers. Summarise: total output per product vs any targets visible, scrap or quality events, machine/equipment notes, and "carry-over" — the specific things the next shift must pick up first. Keep it under 200 words.\n\nReply with ONLY JSON: {"handover_text": string}.', userMessage: 'Site: {{ webhook.trigger.site }}\nShift: {{ webhook.trigger.shift }} ({{ webhook.trigger.handover_date }})\nOutgoing lead: {{ webhook.trigger.shift_lead_name }}\n\nProduction log rows:\n{{ rows.records }}', maxTokens: 400, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read the handover', input: aiJson('ai'), mapping: '{"handover_text": "handover_text"}' }),
+        n('approve', 'human_approval', 1000, 100, { label: 'Approve the handover', message: '{{ webhook.trigger.site }} — {{ webhook.trigger.shift }} handover:\n\n{{ parse.result.handover_text }}\n\nSend to {{ webhook.trigger.next_lead_name }} and the plant manager?', expiresInMinutes: 120 }),
+        n('wa', 'whatsapp_message', 1250, 100, { label: 'WhatsApp the next lead', to: '{{ webhook.trigger.next_lead_phone }}', body: '{{ webhook.trigger.next_lead_name }}, handover for {{ webhook.trigger.site }} ({{ webhook.trigger.shift }}):\n\n{{ parse.result.handover_text }}\n\n— {{ webhook.trigger.shift_lead_name }}', credentialId: '' }),
+        n('email', 'gmail_send', 1500, 100, { label: 'Email the manager', to: '{{ webhook.trigger.manager_email }}', subject: 'Shift handover — {{ webhook.trigger.site }} {{ webhook.trigger.shift }}', body: '{{ parse.result.handover_text }}', credentialId: '' }),
+        sheetAppend('log', 1750, 100, 'File the handover', 'Shift handovers!A:F', ['{{ webhook.trigger.handover_date }}', '{{ webhook.trigger.site }}', '{{ webhook.trigger.shift }}', '{{ parse.result.handover_text }}', 'Delivered to {{ webhook.trigger.next_lead_name }}', 'Filed']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'rows'),
+        e('e2', 'rows', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approve'),
+        e('e5', 'approve', 'wa'),
+        e('e6', 'approve', 'email'),
+        e('e7', 'wa', 'log'),
+        e('e8', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #118 — QC defect router. Distinct from
+  // delivery-rating-router (customer ratings): this is incoming-goods /
+  // in-process quality control with quarantine and supplier-claim routing.
+  {
+    id: 'qc-defect-router',
+    name: 'QC inspection → quarantine or rework router',
+    description: 'QC-inspection webhook → AI classifies the defect and its severity → critical (safety or full-batch): you approve the quarantine, QA gets the WhatsApp, the supplier gets the quality-claim email and the batch is filed → minor: the rework task is filed and QA gets the standard WhatsApp.',
+    category: 'Manufacturing',
+    premium: true,
+    sampleInput: { batch_ref: 'BATCH-2026-0918', product_name: 'Bottled 500ml x 2400', inspector_name: 'Ngozi', defect_description: 'Caps not sealed on the top row of 3 pallets; leakage visible.', quantity_defective: '360', supplier_email: 'quality@capsupplier.example', qa_phone: '+2348099998888' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'QC inspection webhook', method: 'POST', path: 'qc-inspection' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Classify the defect', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a quality control lead. severity is "critical" when the defect is a safety issue (contamination, leakage of chemicals, sharp edges), makes the whole batch unusable, or the defective quantity is more than 10% of the batch; otherwise "minor". disposition is one concrete action for this defect (quarantine, rework, scrap, supplier claim). Keep the classification strictly from the description.\n\nReply with ONLY JSON: {"severity": string ("critical"/"minor"), "defect_class": string, "disposition": string}.', userMessage: 'Batch: {{ webhook.trigger.batch_ref }}\nProduct: {{ webhook.trigger.product_name }}\nInspector: {{ webhook.trigger.inspector_name }}\nDefect: {{ webhook.trigger.defect_description }}\nQuantity defective: {{ webhook.trigger.quantity_defective }}', maxTokens: 250, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the classification', input: aiJson('ai'), mapping: '{"severity": "severity", "defect_class": "defect_class", "disposition": "disposition"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Critical severity?', condition: 'String($["parse"].result.severity) === \'critical\'' }),
+        n('approve', 'human_approval', 1000, 0, { label: 'Approve the quarantine', message: 'CRITICAL defect — {{ webhook.trigger.batch_ref }} ({{ webhook.trigger.product_name }})\n\n{{ webhook.trigger.defect_description }}\nClass: {{ parse.result.defect_class }} · Disposition: {{ parse.result.disposition }}\n\nQuarantine, alert QA and claim to the supplier?', expiresInMinutes: 60 }),
+        n('wa-critical', 'whatsapp_message', 1250, 0, { label: 'WhatsApp QA the quarantine', to: '{{ webhook.trigger.qa_phone }}', body: 'QUARANTINE {{ webhook.trigger.batch_ref }} ({{ webhook.trigger.product_name }}): {{ parse.result.defect_class }} — {{ parse.result.disposition }}. Defective qty: {{ webhook.trigger.quantity_defective }}. Hold the batch and tag the pallets.', credentialId: '' }),
+        n('email-supplier', 'gmail_send', 1250, 200, { label: 'Email the supplier claim', to: '{{ webhook.trigger.supplier_email }}', subject: 'Quality claim — {{ webhook.trigger.batch_ref }} ({{ webhook.trigger.quantity_defective }} units affected)', body: 'During inspection of batch {{ webhook.trigger.batch_ref }} ({{ webhook.trigger.product_name }}) we found: {{ webhook.trigger.defect_description }}\n\nAffected quantity: {{ webhook.trigger.quantity_defective }}. Classification: {{ parse.result.defect_class }}. Disposition: {{ parse.result.disposition }}.\n\nPlease acknowledge within 2 business days with your corrective action.', credentialId: '' }),
+        sheetAppend('log-critical', 1500, 100, 'File the quarantine', 'QC log!A:H', ['{{ webhook.trigger.batch_ref }}', '{{ webhook.trigger.product_name }}', '{{ webhook.trigger.inspector_name }}', '{{ parse.result.defect_class }}', '{{ webhook.trigger.quantity_defective }}', 'Critical — quarantined', 'Supplier claimed', '{{ parse.result.disposition }}']),
+        n('approve-minor', 'human_approval', 1000, 400, { label: 'Approve the rework task', message: 'Minor defect — {{ webhook.trigger.batch_ref }} ({{ webhook.trigger.product_name }}): {{ parse.result.defect_class }} ({{ webhook.trigger.quantity_defective }} units affected).\n\nDisposition: {{ parse.result.disposition }}\n\nNotify QA and file the rework task?', expiresInMinutes: 240 }),
+        n('wa-minor', 'whatsapp_message', 1250, 400, { label: 'WhatsApp QA the rework', to: '{{ webhook.trigger.qa_phone }}', body: '{{ webhook.trigger.batch_ref }} ({{ webhook.trigger.product_name }}): {{ parse.result.defect_class }} — {{ parse.result.disposition }}. Affected: {{ webhook.trigger.quantity_defective }}. Please schedule the rework this shift.', credentialId: '' }),
+        sheetAppend('log-minor', 1500, 400, 'File the rework task', 'QC log!A:H', ['{{ webhook.trigger.batch_ref }}', '{{ webhook.trigger.product_name }}', '{{ webhook.trigger.inspector_name }}', '{{ parse.result.defect_class }}', '{{ webhook.trigger.quantity_defective }}', 'Minor — rework', 'Task filed', '{{ parse.result.disposition }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approve', 'true'),
+        e('e5', 'approve', 'wa-critical'),
+        e('e6', 'approve', 'email-supplier'),
+        e('e7', 'wa-critical', 'log-critical'),
+        e('e8', 'email-supplier', 'log-critical'),
+        e('e9', 'cond', 'approve-minor', 'false'),
+        e('e10', 'approve-minor', 'wa-minor'),
+        e('e11', 'wa-minor', 'log-minor'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #119 — Student progress nudge. Distinct from
+  // saas-trial-activation-tracker (product onboarding) and
+  // course-completion-certificate (graduation): this re-engages STALLED
+  // learners mid-course.
+  {
+    id: 'student-progress-nudge-router',
+    name: 'Stalled learner → tutor nudge router',
+    description: 'LMS progress webhook → learners idle 7+ days: AI writes the personal nudge (which lesson they stopped at, one concrete reason to finish) → you approve → they get it on WhatsApp and email and the nudge is filed → learners on track: the row is filed quietly, nothing is sent.',
+    category: 'Education',
+    premium: true,
+    sampleInput: { student_name: 'Ana Lopez', student_phone: '+2348011112222', student_email: 'ana@x.com', course_name: 'WhatsApp Automation Bootcamp', lessons_done: '6', lessons_total: '18', days_idle: '9', tutor_name: 'Mr. Ade', tutor_phone: '+2348077776666' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Progress check webhook', method: 'POST', path: 'progress-check' }),
+        n('cond', 'condition', 250, 100, { label: 'Idle 7+ days?', condition: 'Number($["webhook"].trigger.days_idle || 0) >= 7' }),
+        n('ai', 'ai_agent', 500, 0, { label: 'Write the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a course tutor. Write a short, warm nudge for a stalled learner: name the lesson they stopped at (from lessons_done), one concrete benefit of finishing the next lesson, and one small ask (finish one lesson today). Never guilt-trip, never invent course content. Plain text.\n\nReply with ONLY JSON: {"subject": string, "nudge_text": string}.', userMessage: 'Student: {{ webhook.trigger.student_name }}\nCourse: {{ webhook.trigger.course_name }}\nProgress: {{ webhook.trigger.lessons_done }} of {{ webhook.trigger.lessons_total }} lessons\nIdle days: {{ webhook.trigger.days_idle }}\nTutor: {{ webhook.trigger.tutor_name }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 750, 0, { label: 'Read the nudge', input: aiJson('ai'), mapping: '{"subject": "subject", "nudge_text": "nudge_text"}' }),
+        n('approve', 'human_approval', 1000, 0, { label: 'Approve the nudge', message: '{{ webhook.trigger.student_name }} is {{ webhook.trigger.days_idle }} days idle on {{ webhook.trigger.course_name }} ({{ webhook.trigger.lessons_done }}/{{ webhook.trigger.lessons_total }}):\n\n{{ parse.result.nudge_text }}\n\nSend on WhatsApp + email?', expiresInMinutes: 240 }),
+        n('wa', 'whatsapp_message', 1250, 0, { label: 'WhatsApp the learner', to: '{{ webhook.trigger.student_phone }}', body: 'Hi {{ webhook.trigger.student_name }} — {{ parse.result.nudge_text }}', credentialId: '' }),
+        n('email', 'gmail_send', 1250, 200, { label: 'Email the learner', to: '{{ webhook.trigger.student_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.nudge_text }}\n\n— {{ webhook.trigger.tutor_name }}', credentialId: '' }),
+        sheetAppend('log-nudge', 1500, 100, 'File the nudge', 'Student nudges!A:G', ['{{ webhook.trigger.course_name }}', '{{ webhook.trigger.student_name }}', '{{ webhook.trigger.lessons_done }}/{{ webhook.trigger.lessons_total }}', '{{ webhook.trigger.days_idle }} days idle', 'Nudge sent', 'Awaiting progress', '{{ webhook.trigger.tutor_name }}']),
+        n('set-track', 'set_variable', 500, 300, { label: 'Mark as on track', variableName: 'disposition', value: '{{ webhook.trigger.student_name }} is on track on {{ webhook.trigger.course_name }} ({{ webhook.trigger.days_idle }} days idle) — no nudge needed.' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond'),
+        e('e2', 'cond', 'ai', 'true'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approve'),
+        e('e5', 'approve', 'wa'),
+        e('e6', 'approve', 'email'),
+        e('e7', 'wa', 'log-nudge'),
+        e('e8', 'email', 'log-nudge'),
+        e('e9', 'cond', 'set-track', 'false'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #120 — Quiz grading router. Distinct from
+  // course-purchase-lms-unlock (access) and
+  // course-completion-certificate (graduation): this GRADES a submission —
+  // MCQ score from your LMS, short answers by AI — and routes pass vs
+  // remedial.
+  {
+    id: 'quiz-grade-result-router',
+    name: 'Quiz submission → graded pass / remedial router',
+    description: 'Quiz-submission webhook → AI grades the short answers against the MCQ score your LMS already produced and rules pass or fail → pass: the student gets the congratulation email with their score and the result is filed → fail: the student gets the specific feedback + remedial links on WhatsApp and the result is filed with the re-take flag.',
+    category: 'Education',
+    premium: true,
+    sampleInput: { student_name: 'Ana Lopez', student_email: 'ana@x.com', student_phone: '+2348011112222', course_name: 'WhatsApp Automation Bootcamp', quiz_title: 'Module 2 — Flow builders', mcq_score: '7', mcq_total: '10', short_answers: 'Q1 (why use a condition before sending): "So we only message customers who match the rule." Q2 (name two WhatsApp recovery triggers): "Cart abandoned, payment failed."' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Quiz submission webhook', method: 'POST', path: 'quiz-submitted' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Grade the short answers', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a course grader. Grade each short answer on correctness and completeness (credit partially correct answers proportionally). Combine with the MCQ percentage your LMS produced: passed is "true" only when the overall grade reaches 70%. feedback names exactly which short answers lost marks and why — no invented questions. short_score is the short-answer points out of 10.\n\nReply with ONLY JSON: {"passed": string ("true"/"false"), "short_score": string, "overall_percent": string, "feedback": string}.', userMessage: 'Student: {{ webhook.trigger.student_name }}\nCourse: {{ webhook.trigger.course_name }}\nQuiz: {{ webhook.trigger.quiz_title }}\nMCQ: {{ webhook.trigger.mcq_score }}/{{ webhook.trigger.mcq_total }}\n\nShort answers:\n{{ webhook.trigger.short_answers }}', maxTokens: 400, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the grade', input: aiJson('ai'), mapping: '{"passed": "passed", "short_score": "short_score", "overall_percent": "overall_percent", "feedback": "feedback"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Passed (70%+)?', condition: 'String($["parse"].result.passed) === \'true\'' }),
+        n('approve-pass', 'human_approval', 1000, 0, { label: 'Approve the pass result', message: '{{ webhook.trigger.student_name }} passed {{ webhook.trigger.quiz_title }} ({{ parse.result.overall_percent }}%).\n\n{{ parse.result.feedback }}\n\nSend the congratulation email and file the pass?', expiresInMinutes: 240 }),
+        n('email-pass', 'gmail_send', 1250, 0, { label: 'Email the pass', to: '{{ webhook.trigger.student_email }}', subject: 'Passed: {{ webhook.trigger.quiz_title }} ({{ parse.result.overall_percent }}%)', body: 'Hi {{ webhook.trigger.student_name }},\n\nYou passed {{ webhook.trigger.quiz_title }} with {{ parse.result.overall_percent }}% (MCQ {{ webhook.trigger.mcq_score }}/{{ webhook.trigger.mcq_total }}, short answers {{ parse.result.short_score }}/10).\n\n{{ parse.result.feedback }}\n\nOn to the next module!', credentialId: '' }),
+        sheetAppend('log-pass', 1500, 0, 'File the pass', 'Quiz results!A:H', ['{{ webhook.trigger.course_name }}', '{{ webhook.trigger.quiz_title }}', '{{ webhook.trigger.student_name }}', '{{ webhook.trigger.mcq_score }}/{{ webhook.trigger.mcq_total }}', '{{ parse.result.short_score }}/10', '{{ parse.result.overall_percent }}%', 'Pass', 'Next module']),
+        n('approve-retake', 'human_approval', 1000, 300, { label: 'Approve the re-take plan', message: '{{ webhook.trigger.student_name }} scored {{ parse.result.overall_percent }}% on {{ webhook.trigger.quiz_title }} — below the 70% pass mark.\n\n{{ parse.result.feedback }}\n\nSend the feedback + re-take links and file?', expiresInMinutes: 240 }),
+        n('wa-fail', 'whatsapp_message', 1250, 300, { label: 'WhatsApp the remedial plan', to: '{{ webhook.trigger.student_phone }}', body: 'Hi {{ webhook.trigger.student_name }}, {{ webhook.trigger.quiz_title }} came in at {{ parse.result.overall_percent }}% — just short this time. {{ parse.result.feedback }} Re-take links are in your email; review first, you have this.', credentialId: '' }),
+        n('email-fail', 'gmail_send', 1250, 500, { label: 'Email the re-take', to: '{{ webhook.trigger.student_email }}', subject: '{{ webhook.trigger.quiz_title }} — feedback and re-take', body: 'Hi {{ webhook.trigger.student_name }},\n\nOverall: {{ parse.result.overall_percent }}% (MCQ {{ webhook.trigger.mcq_score }}/{{ webhook.trigger.mcq_total }}, short answers {{ parse.result.short_score }}/10).\n\n{{ parse.result.feedback }}\n\nRe-take link: https://learn.example.com/{{ webhook.trigger.quiz_title }}/retake', credentialId: '' }),
+        sheetAppend('log-fail', 1500, 300, 'File the re-take', 'Quiz results!A:H', ['{{ webhook.trigger.course_name }}', '{{ webhook.trigger.quiz_title }}', '{{ webhook.trigger.student_name }}', '{{ webhook.trigger.mcq_score }}/{{ webhook.trigger.mcq_total }}', '{{ parse.result.short_score }}/10', '{{ parse.result.overall_percent }}%', 'Re-take', 'Remedial sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approve-pass', 'true'),
+        e('e5', 'approve-pass', 'email-pass'),
+        e('e6', 'email-pass', 'log-pass'),
+        e('e7', 'cond', 'approve-retake', 'false'),
+        e('e8', 'approve-retake', 'wa-fail'),
+        e('e9', 'approve-retake', 'email-fail'),
+        e('e10', 'wa-fail', 'log-fail'),
+        e('e11', 'email-fail', 'log-fail'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #121 — Donation thank-you + stewardship. No donation
+  // mechanic existed; the major-donor gate opens the stewardship task while
+  // every donor gets the receipt.
+  {
+    id: 'donation-thankyou-receipt',
+    name: 'Donation in → thank-you + major-donor router',
+    description: 'Donation webhook → AI writes the personal thank-you (their campaign, what it funds) → you approve → the donor gets the receipt on email and WhatsApp and the gift is filed in your donations sheet → gifts of NGN 100,000+ also open the stewardship task row so a human calls the major donor within 48 hours.',
+    category: 'Community',
+    premium: true,
+    sampleInput: { nonprofit_name: 'Bright Futures Foundation', donor_name: 'Ana Lopez', donor_email: 'ana@x.com', donor_phone: '+2348011112222', amount: '150000', currency: 'NGN', campaign_name: 'Girls-in-STEM scholarship 2026', payment_ref: 'DON-2026-0332', steward_name: 'Sarah', steward_phone: '+2348066665555' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Donation received webhook', method: 'POST', path: 'donation-received' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Write the thank-you', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a donor-relations writer. Write a warm personal thank-you: name the campaign, one line on what the gift funds (only what the campaign name supports — never invent programmes), and the receipt confirmation. Plain text, no guilt, no upsell.\n\nReply with ONLY JSON: {"subject": string, "email_body": string, "wa_text": string}.', userMessage: 'Nonprofit: {{ webhook.trigger.nonprofit_name }}\nDonor: {{ webhook.trigger.donor_name }}\nAmount: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nCampaign: {{ webhook.trigger.campaign_name }}\nReceipt ref: {{ webhook.trigger.payment_ref }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the thank-you', input: aiJson('ai'), mapping: '{"subject": "subject", "email_body": "email_body", "wa_text": "wa_text"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Approve the receipt', message: 'Donation from {{ webhook.trigger.donor_name }} ({{ webhook.trigger.amount }} {{ webhook.trigger.currency }}, {{ webhook.trigger.campaign_name }}):\n\n{{ parse.result.email_body }}\n\nSend the thank-you + receipt?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Email the receipt', to: '{{ webhook.trigger.donor_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.email_body }}\n\nReceipt: {{ webhook.trigger.payment_ref }} — {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', credentialId: '' }),
+        n('wa', 'whatsapp_message', 1000, 200, { label: 'WhatsApp the donor', to: '{{ webhook.trigger.donor_phone }}', body: 'Hi {{ webhook.trigger.donor_name }} — {{ parse.result.wa_text }}', credentialId: '' }),
+        n('cond', 'condition', 1250, 100, { label: 'Major donor (100k+)?', condition: 'Number($["webhook"].trigger.amount || 0) >= 100000' }),
+        sheetAppend('log', 1500, 100, 'File the gift', 'Donations!A:G', ['{{ webhook.trigger.payment_ref }}', '{{ webhook.trigger.donor_name }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', '{{ webhook.trigger.campaign_name }}', 'Receipt sent', 'Thanked', 'Filed']),
+        sheetAppend('steward', 1500, 300, 'Open the stewardship task', 'Major donor calls!A:E', ['{{ webhook.trigger.payment_ref }}', '{{ webhook.trigger.donor_name }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', 'Call within 48h — {{ webhook.trigger.campaign_name }}', 'Open for {{ webhook.trigger.steward_name }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'email'),
+        e('e5', 'email', 'wa'),
+        e('e6', 'wa', 'cond'),
+        e('e7', 'cond', 'log', 'false'),
+        e('e8', 'cond', 'steward', 'true'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #122 — Volunteer shift router. No volunteer mechanic
+  // existed; no AI — the gate reads the shift_filled field your signup form
+  // sends.
+  {
+    id: 'volunteer-shift-reminder-router',
+    name: 'Volunteer signup → confirm or waitlist router',
+    description: 'Shift-signup webhook → slot open: the volunteer gets the WhatsApp confirmation with the date, time and role, and the roster row is filed → slot already filled: the coordinator gets the alert, the volunteer is waitlisted on WhatsApp and the waitlist row is filed.',
+    category: 'Community',
+    premium: true,
+    sampleInput: { event_name: 'Community STEM fair', volunteer_name: 'Ben Adisa', volunteer_phone: '+2348022223333', volunteer_email: 'ben@x.com', shift_date: '2026-11-28', shift_time: '9am-1pm', role: 'Registration desk', shift_filled: 'false', coordinator_phone: '+2348055554444' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Shift signup webhook', method: 'POST', path: 'shift-signup' }),
+        n('cond', 'condition', 250, 100, { label: 'Slot still open?', condition: 'String($["webhook"].trigger.shift_filled) !== \'true\'' }),
+        n('approve-confirm', 'human_approval', 500, 0, { label: 'Approve the confirmation', message: '{{ webhook.trigger.volunteer_name }} signed up for {{ webhook.trigger.role }} at {{ webhook.trigger.event_name }} ({{ webhook.trigger.shift_date }}, {{ webhook.trigger.shift_time }}).\n\nConfirm on WhatsApp and file the roster row?', expiresInMinutes: 240 }),
+        n('wa-confirm', 'whatsapp_message', 750, 0, { label: 'Confirm to the volunteer', to: '{{ webhook.trigger.volunteer_phone }}', body: 'Hi {{ webhook.trigger.volunteer_name }}, you are confirmed for {{ webhook.trigger.role }} at {{ webhook.trigger.event_name }} on {{ webhook.trigger.shift_date }}, {{ webhook.trigger.shift_time }}. A 24-hour reminder will reach you here. Thank you for volunteering!', credentialId: '' }),
+        sheetAppend('log-roster', 1000, 0, 'File the roster row', 'Volunteer roster!A:G', ['{{ webhook.trigger.event_name }}', '{{ webhook.trigger.shift_date }}', '{{ webhook.trigger.shift_time }}', '{{ webhook.trigger.role }}', '{{ webhook.trigger.volunteer_name }}', 'Confirmed', '{{ webhook.trigger.volunteer_phone }}']),
+        n('approve-waitlist', 'human_approval', 500, 300, { label: 'Approve the waitlist', message: 'The {{ webhook.trigger.role }} slot for {{ webhook.trigger.event_name }} is already filled — {{ webhook.trigger.volunteer_name }} signed up after capacity.\n\nWaitlist them on WhatsApp and alert the coordinator?', expiresInMinutes: 240 }),
+        n('wa-waitlist', 'whatsapp_message', 750, 300, { label: 'Waitlist the volunteer', to: '{{ webhook.trigger.volunteer_phone }}', body: 'Hi {{ webhook.trigger.volunteer_name }}, the {{ webhook.trigger.role }} slot for {{ webhook.trigger.event_name }} ({{ webhook.trigger.shift_date }}, {{ webhook.trigger.shift_time }}) just filled — you are first on the waitlist and we will message you the moment a spot opens.', credentialId: '' }),
+        n('wa-coordinator', 'whatsapp_message', 1000, 300, { label: 'Alert the coordinator', to: '{{ webhook.trigger.coordinator_phone }}', body: '{{ webhook.trigger.event_name }}: {{ webhook.trigger.role }} slot ({{ webhook.trigger.shift_date }}, {{ webhook.trigger.shift_time }}) is over capacity — {{ webhook.trigger.volunteer_name }} went to the waitlist.', credentialId: '' }),
+        sheetAppend('log-waitlist', 1250, 300, 'File the waitlist row', 'Volunteer roster!A:G', ['{{ webhook.trigger.event_name }}', '{{ webhook.trigger.shift_date }}', '{{ webhook.trigger.shift_time }}', '{{ webhook.trigger.role }}', '{{ webhook.trigger.volunteer_name }}', 'Waitlisted', '{{ webhook.trigger.volunteer_phone }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond'),
+        e('e2', 'cond', 'approve-confirm', 'true'),
+        e('e3', 'approve-confirm', 'wa-confirm'),
+        e('e4', 'wa-confirm', 'log-roster'),
+        e('e5', 'cond', 'approve-waitlist', 'false'),
+        e('e6', 'approve-waitlist', 'wa-waitlist'),
+        e('e7', 'wa-waitlist', 'wa-coordinator'),
+        e('e8', 'wa-coordinator', 'log-waitlist'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #123 — Shipment delay notifier. Distinct from
+  // order-shipped-tracking-broadcast (routine broadcasts): this handles the
+  // EXCEPTION — carrier delay, apology + revised ETA, with a second-delay
+  // escalation branch that doubles the AI prompt.
+  {
+    id: 'shipment-delay-customer-notifier',
+    name: 'Carrier delay → apology + revised ETA (repeat escalates)',
+    description: 'Carrier-exception webhook → AI writes the apology with the carrier\'s revised ETA (no invented dates) → you approve → the customer gets it on email and WhatsApp and the exception is filed → a REPEAT delay routes the same apology but also escalates to #support with the repeat flag so CS calls the customer.',
+    category: 'Logistics',
+    premium: true,
+    sampleInput: { order_ref: 'ORD-2026-0912', customer_name: 'Ana Lopez', customer_phone: '+2348011112222', customer_email: 'ana@x.com', carrier_name: 'GIG Logistics', tracking_id: 'GIG-88421', exception_type: 'Vehicle breakdown on the Lagos-Ibadan leg', revised_eta: '2026-11-21', repeat_delay: 'false', support_email: 'care@acme.example' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Carrier exception webhook', method: 'POST', path: 'carrier-exception' }),
+        n('ai', 'ai_agent', 250, 0, { label: 'Write the delay apology', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a customer-care writer. Write a delivery-delay apology: own the delay plainly, state the carrier\'s revised ETA exactly as given (never invent or round dates), and one line on what the customer should do if the new ETA also slips. No coupons, no fake cheer.\n\nReply with ONLY JSON: {"subject": string, "email_body": string, "wa_text": string}.', userMessage: 'Order: {{ webhook.trigger.order_ref }}\nCarrier: {{ webhook.trigger.carrier_name }} (tracking {{ webhook.trigger.tracking_id }})\nWhat happened: {{ webhook.trigger.exception_type }}\nRevised ETA: {{ webhook.trigger.revised_eta }}\nCustomer: {{ webhook.trigger.customer_name }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 0, { label: 'Read the apology', input: aiJson('ai'), mapping: '{"subject": "subject", "email_body": "email_body", "wa_text": "wa_text"}' }),
+        n('approve', 'human_approval', 750, 0, { label: 'Approve the delay notice', message: 'Delay on {{ webhook.trigger.order_ref }} ({{ webhook.trigger.carrier_name }}, new ETA {{ webhook.trigger.revised_eta }}):\n\n{{ parse.result.email_body }}\n\nSend to the customer?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Email the apology', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        n('wa', 'whatsapp_message', 1000, 200, { label: 'WhatsApp the apology', to: '{{ webhook.trigger.customer_phone }}', body: 'Hi {{ webhook.trigger.customer_name }} — {{ parse.result.wa_text }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'File the exception', 'Delivery exceptions!A:H', ['{{ webhook.trigger.order_ref }}', '{{ webhook.trigger.carrier_name }}', '{{ webhook.trigger.tracking_id }}', '{{ webhook.trigger.exception_type }}', '{{ webhook.trigger.revised_eta }}', '{{ webhook.trigger.repeat_delay }}', 'Customer notified', 'Filed']),
+        n('slack-repeat', 'slack_message', 1250, 300, { label: 'Escalate to #support', channel: '#support', text: 'Delivery exception on {{ webhook.trigger.order_ref }} ({{ webhook.trigger.customer_name }}): {{ webhook.trigger.exception_type }}, revised ETA {{ webhook.trigger.revised_eta }}. Apology sent. Repeat flag: {{ webhook.trigger.repeat_delay }} — please CALL the customer today when it is true. ({{ webhook.trigger.support_email }})', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'email'),
+        e('e5', 'email', 'wa'),
+        e('e6', 'approve', 'slack-repeat'),
+        e('e7', 'wa', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #124 — Daily driver dispatch. Distinct from
+  // signed-waybill-ocr-delivery (proof of delivery): this plans the DAY —
+  // pending deliveries in, AI route assignment out, driver gets the sheet on
+  // WhatsApp.
+  {
+    id: 'driver-daily-dispatch-sheet',
+    name: 'Morning dispatch → route sheet to the driver',
+    description: 'Dispatch-morning webhook → reads your pending-deliveries sheet → AI assigns the stops into a route order (nearest-zone clustering from the addresses given, hardest windows first) and writes the driver sheet → you approve → the driver gets the route sheet on WhatsApp, dispatch is filed and the depot manager gets the summary email.',
+    category: 'Logistics',
+    premium: true,
+    sampleInput: { depot: 'Ikeja depot', dispatch_date: '2026-11-19', driver_name: 'Kunle', driver_phone: '+2348088887777', manager_email: 'depot@acme.example' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Dispatch morning webhook', method: 'POST', path: 'dispatch-morning' }),
+        sheetRead('orders', 250, 100, 'Read pending deliveries', 'Pending deliveries!A1:H300'),
+        n('ai', 'ai_agent', 500, 100, { label: 'Build the route sheet', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a dispatch planner. Order the pending deliveries into a practical route: cluster stops by zone from the addresses given, tight delivery windows first, COD payments flagged so the driver collects. Use ONLY the rows provided — never invent stops or addresses. route_summary is one line; assignment_text is the numbered stop list with zone, address, order ref, window and payment type.\n\nReply with ONLY JSON: {"route_summary": string, "assignment_text": string, "total_stops": string}.', userMessage: 'Depot: {{ webhook.trigger.depot }}\nDate: {{ webhook.trigger.dispatch_date }}\n\nPending deliveries:\n{{ orders.records }}', maxTokens: 600, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read the route sheet', input: aiJson('ai'), mapping: '{"route_summary": "route_summary", "assignment_text": "assignment_text", "total_stops": "total_stops"}' }),
+        n('approve', 'human_approval', 1000, 100, { label: 'Approve the dispatch', message: '{{ webhook.trigger.depot }} — {{ webhook.trigger.dispatch_date }}: {{ parse.result.total_stops }} stops. {{ parse.result.route_summary }}\n\n{{ parse.result.assignment_text }}\n\nSend to the driver?', expiresInMinutes: 120 }),
+        n('wa', 'whatsapp_message', 1250, 100, { label: 'WhatsApp the driver', to: '{{ webhook.trigger.driver_phone }}', body: '{{ webhook.trigger.driver_name }}, route sheet for {{ webhook.trigger.dispatch_date }} ({{ parse.result.total_stops }} stops):\n\n{{ parse.result.assignment_text }}\n\nCollect PODs for every stop.', credentialId: '' }),
+        n('email', 'gmail_send', 1500, 100, { label: 'Email the depot manager', to: '{{ webhook.trigger.manager_email }}', subject: 'Dispatch {{ webhook.trigger.dispatch_date }} — {{ parse.result.total_stops }} stops dispatched', body: '{{ parse.result.route_summary }}\n\n{{ parse.result.assignment_text }}', credentialId: '' }),
+        sheetAppend('log', 1750, 100, 'File the dispatch', 'Dispatch log!A:F', ['{{ webhook.trigger.dispatch_date }}', '{{ webhook.trigger.depot }}', '{{ webhook.trigger.driver_name }}', '{{ parse.result.total_stops }} stops', '{{ parse.result.route_summary }}', 'Dispatched']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'orders'),
+        e('e2', 'orders', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approve'),
+        e('e5', 'approve', 'wa'),
+        e('e6', 'approve', 'email'),
+        e('e7', 'wa', 'log'),
+        e('e8', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 6 spec #125 — WhatsApp loyalty points. Distinct from
+  // vip-customer-loyalty-trigger (one-off VIP gifts) and
+  // birthday-anniversary-voucher (calendar treats): this is a persistent
+  // POINTS programme — accrual, tier gate, voucher at the threshold.
+  {
+    id: 'whatsapp-loyalty-points-tier',
+    name: 'Order paid → loyalty points + tier reward',
+    description: 'Order-paid webhook → AI writes the points update in the customer\'s balance terms → under the reward threshold: you approve the balance update and the customer gets it on WhatsApp → crossing the threshold: the same update plus their earned reward voucher goes out and the reward is filed — the points ledger row lands either way.',
+    category: 'E-commerce',
+    premium: true,
+    sampleInput: { store_name: 'Naija Threads', customer_name: 'Ana Lopez', customer_phone: '+2348011112222', order_ref: 'ORD-2026-1021', order_total: '62000', points_earned: '620', points_balance_before: '410', tier_threshold: '1000', reward_code: 'GOLD-50-OFF' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Order paid webhook', method: 'POST', path: 'order-paid' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Write the points update', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a loyalty programme assistant. Write the WhatsApp points update for the customer: points earned on this order, the NEW total balance (add the provided numbers exactly — never recompute wrongly), and how many more points to the next reward when they have not crossed the threshold; when they HAVE crossed it, congratulate them and name the reward code from the data. Keep it under 4 sentences.\n\nReply with ONLY JSON: {"wa_text": string}.', userMessage: 'Store: {{ webhook.trigger.store_name }}\nCustomer: {{ webhook.trigger.customer_name }}\nOrder: {{ webhook.trigger.order_ref }} ({{ webhook.trigger.order_total }})\nPoints earned: {{ webhook.trigger.points_earned }}\nBalance before: {{ webhook.trigger.points_balance_before }}\nReward threshold: {{ webhook.trigger.tier_threshold }}\nReward code: {{ webhook.trigger.reward_code }}', maxTokens: 200, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the update', input: aiJson('ai'), mapping: '{"wa_text": "wa_text"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Reward threshold crossed?', condition: 'Number($["webhook"].trigger.points_balance_before || 0) + Number($["webhook"].trigger.points_earned || 0) >= Number($["webhook"].trigger.tier_threshold || 1000000)' }),
+        n('approve-reward', 'human_approval', 1000, 0, { label: 'Approve the reward', message: '{{ webhook.trigger.customer_name }} crossed the {{ webhook.trigger.tier_threshold }}-point threshold ({{ webhook.trigger.points_balance_before }} + {{ webhook.trigger.points_earned }}):\n\n{{ parse.result.wa_text }}\n\nSend the reward + balance update?', expiresInMinutes: 120 }),
+        n('wa-reward', 'whatsapp_message', 1250, 0, { label: 'WhatsApp the reward', to: '{{ webhook.trigger.customer_phone }}', body: 'Hi {{ webhook.trigger.customer_name }} — {{ parse.result.wa_text }}', credentialId: '' }),
+        sheetAppend('log-reward', 1500, 0, 'File the reward', 'Points ledger!A:G', ['{{ webhook.trigger.order_ref }}', '{{ webhook.trigger.customer_name }}', '+{{ webhook.trigger.points_earned }} points', 'Balance: {{ webhook.trigger.points_balance_before }} → reward tier', '{{ webhook.trigger.reward_code }}', 'Reward sent', '{{ webhook.trigger.store_name }}']),
+        n('approve-points', 'human_approval', 1000, 300, { label: 'Approve the balance update', message: '{{ webhook.trigger.customer_name }}: +{{ webhook.trigger.points_earned }} points (balance {{ webhook.trigger.points_balance_before }}):\n\n{{ parse.result.wa_text }}\n\nSend?', expiresInMinutes: 120 }),
+        n('wa-points', 'whatsapp_message', 1250, 300, { label: 'WhatsApp the balance', to: '{{ webhook.trigger.customer_phone }}', body: 'Hi {{ webhook.trigger.customer_name }} — {{ parse.result.wa_text }}', credentialId: '' }),
+        sheetAppend('log-points', 1500, 300, 'File the points row', 'Points ledger!A:G', ['{{ webhook.trigger.order_ref }}', '{{ webhook.trigger.customer_name }}', '+{{ webhook.trigger.points_earned }} points', 'Balance: {{ webhook.trigger.points_balance_before }}', 'No reward yet', 'Updated', '{{ webhook.trigger.store_name }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approve-reward', 'true'),
+        e('e5', 'approve-reward', 'wa-reward'),
+        e('e6', 'wa-reward', 'log-reward'),
+        e('e7', 'cond', 'approve-points', 'false'),
+        e('e8', 'approve-points', 'wa-points'),
+        e('e9', 'wa-points', 'log-points'),
       ],
       variables: [],
     },

@@ -232,6 +232,101 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { input: { shipment_ref: 'IMP-2026-118', port: 'Apapa', vessel_eta: '2026-11-30', docs_uploaded: 'Bill of Lading, Commercial Invoice, Packing List, PAAR', forwarder_name: 'Emeka', forwarder_phone: '+2348055556666', supplier_email: 'export@supplier.cn' }, ai: { ai: '{"complete": "true", "missing_docs": "", "checklist_message": ""}' } },
     { input: { shipment_ref: 'IMP-2026-119', port: 'Tin Can', vessel_eta: '2026-12-02', docs_uploaded: 'Bill of Lading, Commercial Invoice', forwarder_name: 'Emeka', forwarder_phone: '+2348055556666', supplier_email: 'export@supplier.cn' }, ai: { ai: '{"complete": "false", "missing_docs": "Packing List, Form M/PAAR", "checklist_message": "Shipment IMP-2026-119 (Tin Can, ETA 2026-12-02): mandatory clearance documents missing:\\n1. Packing List\\n2. Form M/PAAR\\nDemurrage risk starts at vessel arrival — please send these before 2026-12-02."}' } },
   ],
+  // Batch 6 — competitor-gap expansion (specs #101-#125). Scenarios cover
+  // every condition/router branch across the 25 new templates.
+  'event-registration-confirmation': [
+    { ai: { ai: '{"subject": "You are in, Ana — Lagos Growth Summit 2026", "email_body": "Hi Ana, your VIP registration for Lagos Growth Summit 2026 is confirmed. The summit runs on 10 December 2026 at Landmark Centre, Victoria Island. A reminder with your badge link will reach you closer to the date. See you there!", "wa_text": "Your VIP spot at Lagos Growth Summit 2026 on 10 December at Landmark Centre is confirmed — reminder coming closer to the date."}' } },
+  ],
+  'event-checkin-qr-router': [
+    {},
+    { input: { event_name: 'Lagos Growth Summit 2026', attendee_name: 'Ana Lopez', attendee_phone: '+2348011112222', ticket_code: 'VIP-0142', already_checked_in: 'true', organiser_phone: '+2348077776666' } },
+  ],
+  'post-event-feedback-nps': [
+    { ai: { ai: '{"nps_bucket": "promoter", "testimonial": "true", "reply_text": "Thank you, Ana! So glad the automation track landed — we cannot wait to see what you build. Your kind words just made the organisers\\u2019 day."}' } },
+    { input: { event_name: 'Lagos Growth Summit 2026', attendee_name: 'Ben Adisa', attendee_phone: '+2348022223333', rating: '3', feedback_text: 'The sound system failed twice and the Wi-Fi could not handle the crowd.', organiser_slack: '#events' }, ai: { ai: '{"nps_bucket": "detractor", "testimonial": "false", "reply_text": "We are sorry, Ben — the sound and Wi-Fi failures were not the experience we promised. Our organiser will call you within 24 hours to hear the full picture."}' } },
+  ],
+  'meeting-notes-action-items': [
+    { ai: { ai: '{"summary": "The team agreed to shift 10% of ad budget to search and shipped two fixes for the week.", "decisions": "1. Shift 10% of ad budget from display to search.", "action_items": "Ana — draft the new search ad set — Friday\\nBen — fix the checkout timeout — Monday"}' } },
+  ],
+  'ai-rfp-requirement-extractor': [
+    { ai: { ai: '{"decision": "go", "requirements": "Automated stock reorder alerts across 40 stores; supplier follow-up bot; multi-country support (3 countries).", "reasons": "Clear automation scope, plausible budget of 60000 and a concrete deadline.", "first_draft_sections": "1. Reorder alert architecture\\n2. Supplier follow-up bot\\n3. Rollout plan across the 3 countries"}' } },
+    { input: { company: 'Vague Ventures', contact_email: 'hi@vague.example', rfp_summary: 'We want some kind of software, budget flexible, no deadline.', budget: 'unsure', deadline: 'none' }, ai: { ai: '{"decision": "no-go", "requirements": "None concrete in the summary.", "reasons": "No defined scope, budget or deadline — cannot qualify.", "first_draft_sections": ""}' } },
+  ],
+  'sales-call-notes-crm-sync': [
+    { ai: { ai: '{"outcome": "advanced", "objections": "Price for 12 seats; wants a logistics case study.", "next_step": "Send the logistics case study and a 10-seat quote by Friday.", "followup_subject": "Case study + 10-seat quote, as promised", "followup_body": "Hi Tunde, great speaking today. Attached is the logistics case study you asked for and the 10-seat quote — both before Friday as agreed."}' } },
+  ],
+  'contract-expiry-vendor-router': [
+    { ai: { ai: '{"subject": "Renewal notice — Cleaning services MSA (expires 2027-01-15)", "notice_text": "Dear SparkleServe Ltd, our Cleaning services MSA expires on 2027-01-15 at the current value of NGN 1,800,000. Please confirm renewal terms or submit a revised proposal within 14 days.", "wa_text": "Renewal notice for the SparkleServe MSA has been sent — reply window is 14 days."}' } },
+    { input: { contract_name: 'Cleaning services MSA', vendor_name: 'SparkleServe Ltd', vendor_email: 'accounts@sparkleserve.example', owner_name: 'Sarah', owner_phone: '+2348099998888', expiry_date: '2027-01-15', days_left: '120', contract_value: '1800000' } },
+  ],
+  'nda-signature-dispatch': [
+    { ai: { ai: '{"subject": "Mutual NDA before we share ledgers — Acme Ltd / Kudi Analytics", "email_body": "Dear Ngozi, before Acme Ltd shares monthly purchase ledgers with Kudi Analytics for the spend dashboard, we need our mutual NDA signed. It covers the data your team will touch and takes two minutes: https://sign.acme.example/nda/kudi-2026. Please sign within 5 business days.", "wa_text": "NDA for the Acme ledgers project is ready to sign: https://sign.acme.example/nda/kudi-2026"}' } },
+  ],
+  'invoice-paid-billing-doc': [
+    { ai: { ai: '{"summary_lines": "Pro plan x 12 months — NGN 120,000\\nOnboarding pack x 1 — NGN 25,000\\nTotal — NGN 145,000", "email_body": "Hi Ana, thank you for your payment on order ORD-2026-0771. Your itemised invoice: Pro plan x 12 months — NGN 120,000; Onboarding pack x 1 — NGN 25,000. Total NGN 145,000, paid 2026-11-19."}' } },
+  ],
+  'bank-statement-recon-matcher': [
+    { ai: { ai: '{"matched": "true", "invoice_ref": "INV-2026-0341", "match_reason": "Amount 2,500,000 equals the invoice balance and the reference names INV-2026-0341."}' } },
+    { input: { bank: 'GTBank', amount: '900000', currency: 'NGN', payer_name: 'Unknown Payee', payment_date: '2026-11-19', reference: 'TRF 88213', accountant_email: 'finance@acme.example' }, ai: { ai: '{"matched": "false", "invoice_ref": "", "match_reason": "No open invoice matches this amount or payer; the reference names no invoice."}' } },
+  ],
+  'payroll-cutoff-approval': [
+    { ai: { ai: '{"ready": "true", "totals_summary": "14 staff, total net NGN 4,830,000 for November 2026 (1st half). Hours and overtime reconcile with the period.", "anomalies_text": "None — all 14 staff have complete timesheets."}' } },
+  ],
+  'insurance-claim-intake-router': [
+    { ai: { ai: '{"complete": "true", "missing_docs": "", "severity": "medium", "ack_text": "your claim POL-2026-8842 for the incident on 2026-11-17 is registered and complete. Our adjuster will contact you within 48 hours — no liability is admitted at this stage."}' } },
+    { input: { policy_number: 'POL-2026-9903', customer_name: 'Ben Adisa', customer_phone: '+2348022223333', customer_email: 'ben@x.com', claim_type: 'Motor — windscreen', incident_date: '2026-11-18', description: 'Windscreen cracked by flying gravel on the expressway.', docs_provided: '', adjuster_email: 'claims@insure.example' }, ai: { ai: '{"complete": "false", "missing_docs": "Photos of the damage", "severity": "low", "ack_text": "your claim is registered but incomplete."}' } },
+  ],
+  'policy-renewal-retention-router': [
+    { ai: { ai: '{"subject": "Renewal due 9 December — POL-2026-2210", "email_body": "Hi Ben, your Motor comprehensive policy POL-2026-2210 renews on 2026-12-09 at NGN 310,000. If it lapses, comprehensive cover on the vehicle stops from that date. We value the relationship and are here if anything needs adjusting before renewal.", "wa_text": "Your motor policy renews on 2026-12-09 at NGN 310,000 — cover stops if it lapses. Details in your email."}' } },
+    { input: { policy_number: 'POL-2026-2210', policy_type: 'Motor comprehensive', customer_name: 'Ben Adisa', customer_phone: '+2348022223333', customer_email: 'ben@x.com', renewal_date: '2026-12-09', premium: '310000', currency: 'NGN', claims_last_year: '0', account_manager_phone: '+2348066665555' }, ai: { ai: '{"subject": "Renewal due 9 December — POL-2026-2210", "email_body": "Hi Ben, your Motor comprehensive policy POL-2026-2210 renews on 2026-12-09 at NGN 310,000. If it lapses, comprehensive cover on the vehicle stops from that date.", "wa_text": "Your motor policy renews on 2026-12-09 at NGN 310,000 — details in your email."}' } },
+  ],
+  'loan-application-triage-router': [
+    { ai: { ai: '{"band": "approve", "assessment": "Monthly obligation of NGN 125,000 sits under a third of the declared NGN 420,000 monthly income, and the purpose is concrete.", "conditions_text": "2 personal guarantors; insurance on the van."}' } },
+    { input: { applicant_name: 'Bola Ade', applicant_email: 'bola@x.com', applicant_phone: '+2348055554444', loan_amount: '900000', currency: 'NGN', purpose: 'Business', income_monthly: '300000', employment_type: 'Contract staff', branch_email: 'loans@acme.example' }, ai: { ai: '{"band": "review", "assessment": "Monthly obligation of NGN 75,000 is near the affordability line on NGN 300,000 declared income and the employment type needs verification.", "conditions_text": "Payslip verification; 6-month bank statement."}' } },
+    { input: { applicant_name: 'Tunde Bello', applicant_email: 'tunde@x.com', applicant_phone: '+2348066665555', loan_amount: '6000000', currency: 'NGN', purpose: 'Expansion', income_monthly: '500000', employment_type: 'Sole trader', branch_email: 'loans@acme.example' }, ai: { ai: '{"band": "decline", "assessment": "Monthly obligation of NGN 500,000 equals the entire declared monthly income — not affordable.", "conditions_text": ""}' } },
+  ],
+  'kyc-doc-checklist-gate': [
+    { ai: { ai: '{"complete": "true", "missing_docs": ""}' } },
+    { input: { applicant_name: 'Bola Ade', applicant_phone: '+2348055554444', applicant_email: 'bola@x.com', account_type: 'Business current account', docs_provided: 'National ID, selfie liveness', compliance_email: 'compliance@acme.example' }, ai: { ai: '{"complete": "false", "missing_docs": "Proof of address (dated within 3 months), bank verification (bank statement or BVN)"}' } },
+  ],
+  'machine-downtime-maintenance-ticket': [
+    { ai: { ai: '{"severity": "critical", "ticket_summary": "Extruder 2 temperature out of range for 35 minutes — line stopped at Ikeja plant.", "first_checks": "1. Verify the barrel thermocouple reading against the handheld probe.\\n2. Confirm the cooling fan and water loop are running.\\n3. Check the heater contactor for welded contacts."}' } },
+    { input: { machine_id: 'LINE-1-CUTTER', machine_name: 'Cutter 1', site: 'Ikeja plant', alert_type: 'Blade wear sensor warning', downtime_minutes: '12', technician_name: 'Emeka', technician_phone: '+2348055556666', manager_email: 'plant.manager@acme.example' }, ai: { ai: '{"severity": "major", "ticket_summary": "Cutter 1 blade wear warning — still producing, quality risk within the shift.", "first_checks": "1. Measure the blade gap against the spec card.\\n2. Inspect the blade edge for chips.\\n3. Pull the wear-sensor log for drift."}' } },
+  ],
+  'production-shift-handover-digest': [
+    { ai: { ai: '{"handover_text": "Morning shift produced 8,200 units of 500ml bottles against an 8,000 target. Scrap at 1.1% after the Extruder 2 overheat at 10:40 (recovered in 35 min). Carry-over: finish the Extruder 2 thermocouple check and clear the 240 quarantined caps before the afternoon run."}' } },
+  ],
+  'qc-defect-router': [
+    { ai: { ai: '{"severity": "critical", "defect_class": "Sealing failure — leakage", "disposition": "Quarantine the affected pallets and raise a supplier claim"}' } },
+    { input: { batch_ref: 'BATCH-2026-0921', product_name: 'Bottled 500ml x 2400', inspector_name: 'Ngozi', defect_description: 'Two bottles with misaligned labels on the final pallet.', quantity_defective: '2', supplier_email: 'quality@capsupplier.example', qa_phone: '+2348099998888' }, ai: { ai: '{"severity": "minor", "defect_class": "Labelling — misaligned", "disposition": "Rework the two bottles this shift"}' } },
+  ],
+  'student-progress-nudge-router': [
+    { ai: { ai: '{"subject": "One lesson away from the flow builders module, Ana", "nudge_text": "You stopped at lesson 6 of WhatsApp Automation Bootcamp — the next one is where your first condition flow clicks. Finish that single lesson today and the rest of module 2 goes smoothly."}' } },
+    { input: { student_name: 'Ben Adisa', student_phone: '+2348022223333', student_email: 'ben@x.com', course_name: 'WhatsApp Automation Bootcamp', lessons_done: '12', lessons_total: '18', days_idle: '2', tutor_name: 'Mr. Ade', tutor_phone: '+2348077776666' } },
+  ],
+  'quiz-grade-result-router': [
+    { ai: { ai: '{"passed": "true", "short_score": "9", "overall_percent": "83", "feedback": "Both short answers were correct and complete."}' } },
+    { input: { student_name: 'Ben Adisa', student_email: 'ben@x.com', student_phone: '+2348022223333', course_name: 'WhatsApp Automation Bootcamp', quiz_title: 'Module 2 — Flow builders', mcq_score: '5', mcq_total: '10', short_answers: 'Q1 (why use a condition before sending): "To be safe." Q2 (name two WhatsApp recovery triggers): "Cart abandoned."' }, ai: { ai: '{"passed": "false", "short_score": "4", "overall_percent": "57", "feedback": "Q1 lost marks — name the concrete benefit (only matching customers get messaged). Q2 named one of the two triggers; payment failed is the second."}' } },
+  ],
+  'donation-thankyou-receipt': [
+    { ai: { ai: '{"subject": "Thank you, Ana — Girls-in-STEM just got stronger", "email_body": "Dear Ana, your gift of NGN 150,000 to the Girls-in-STEM scholarship 2026 campaign moves a girl closer to her first term. Your receipt is below — thank you for backing this work.", "wa_text": "Your NGN 150,000 gift to Girls-in-STEM 2026 is confirmed — receipt in your email. Thank you!"}' } },
+    { input: { nonprofit_name: 'Bright Futures Foundation', donor_name: 'Chidi Okafor', donor_email: 'chidi@x.com', donor_phone: '+2348044443333', amount: '25000', currency: 'NGN', campaign_name: 'Girls-in-STEM scholarship 2026', payment_ref: 'DON-2026-0333', steward_name: 'Sarah', steward_phone: '+2348066665555' }, ai: { ai: '{"subject": "Thank you, Chidi — Girls-in-STEM just got stronger", "email_body": "Dear Chidi, your gift of NGN 25,000 to the Girls-in-STEM scholarship 2026 campaign moves a girl closer to her first term. Your receipt is below — thank you for backing this work.", "wa_text": "Your NGN 25,000 gift to Girls-in-STEM 2026 is confirmed — receipt in your email. Thank you!"}' } },
+  ],
+  'volunteer-shift-reminder-router': [
+    {},
+    { input: { event_name: 'Community STEM fair', volunteer_name: 'Chidi Okafor', volunteer_phone: '+2348044443333', volunteer_email: 'chidi@x.com', shift_date: '2026-11-28', shift_time: '9am-1pm', role: 'Registration desk', shift_filled: 'true', coordinator_phone: '+2348055554444' } },
+  ],
+  'shipment-delay-customer-notifier': [
+    { ai: { ai: '{"subject": "Your order ORD-2026-0912 — new delivery date 21 November", "email_body": "Hi Ana, the carrier had a vehicle breakdown on the Lagos-Ibadan leg, so your delivery now arrives on 2026-11-21. If that date also slips we will message you here immediately with the next update.", "wa_text": "Your delivery now arrives 21 November after a carrier breakdown — we will message you the moment anything changes."}' } },
+    { input: { order_ref: 'ORD-2026-0913', customer_name: 'Ben Adisa', customer_phone: '+2348022223333', customer_email: 'ben@x.com', carrier_name: 'GIG Logistics', tracking_id: 'GIG-88422', exception_type: 'Vehicle breakdown on the Lagos-Ibadan leg', revised_eta: '2026-11-22', repeat_delay: 'true', support_email: 'care@acme.example' }, ai: { ai: '{"subject": "Your order ORD-2026-0913 — new delivery date 22 November", "email_body": "Hi Ben, the carrier had a vehicle breakdown on the Lagos-Ibadan leg, so your delivery now arrives on 2026-11-22. If that date also slips we will message you here immediately with the next update.", "wa_text": "Your delivery now arrives 22 November after a carrier breakdown — we will message you the moment anything changes."}' } },
+  ],
+  'driver-daily-dispatch-sheet': [
+    { ai: { ai: '{"route_summary": "9 stops clustered into 3 zones — Ikeja first, then Maryland, finishing Yaba with the two COD drops last.", "assignment_text": "1. Ikeja — Allen Ave 12 — ORD-2026-0901 — 9am-11am — prepaid\\n2. Ikeja — Opebi Rd 4 — ORD-2026-0902 — 9am-11am — prepaid\\n3. Maryland — Ikorodu Rd 101 — ORD-2026-0903 — 11am-1pm — COD\\n4. Maryland — Adekunle St 7 — ORD-2026-0904 — 11am-1pm — prepaid\\n5. Yaba — Herbert Macaulay 55 — ORD-2026-0905 — 2pm-4pm — COD", "total_stops": "5"}' } },
+  ],
+  'whatsapp-loyalty-points-tier': [
+    { ai: { ai: '{"wa_text": "Big one, Ana! Your order just added 620 points, taking you to 1,030 — you crossed the 1,000-point tier. Your GOLD-50-OFF reward is live on your next order."}' } },
+    { input: { store_name: 'Naija Threads', customer_name: 'Ben Adisa', customer_phone: '+2348022223333', order_ref: 'ORD-2026-1022', order_total: '30000', points_earned: '300', points_balance_before: '210', tier_threshold: '1000', reward_code: 'GOLD-50-OFF' }, ai: { ai: '{"wa_text": "+300 points today, Ben — your balance is now 510. You need 490 more points for the next reward. Keep an eye out for double-point days."}' } },
+  ],
 }
 
 type Result = { visited: Set<string>; resolved: Record<string, Record<string, unknown>>; errors: string[] }

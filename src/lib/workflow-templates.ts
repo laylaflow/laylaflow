@@ -1,8 +1,9 @@
 /**
- * All 40 built-in templates in one list. SERVER AND TESTS ONLY: this imports
- * the premium definitions, so a component must never import it. The browser
- * uses src/lib/template-catalog.ts (names, descriptions and locks only) and
- * asks the server for a premium template's steps.
+ * All built-in templates (starters + premium) in one list. SERVER AND TESTS
+ * ONLY: this imports the premium definitions, so a component must never
+ * import it. The browser uses src/lib/template-catalog.ts (names,
+ * descriptions and locks only) and asks the server for a premium template's
+ * steps. Test 143 asserts the exact counts.
  */
 
 import { STARTER_TEMPLATES } from '@/lib/starter-templates'
