@@ -18,3 +18,12 @@ describe('execution history parallel fan-out UI', () => {
     expect(page).toContain('maxConcurrent = Math.max(maxConcurrent, active)')
   })
 })
+
+test('execution detail exposes cancel and descendant reconciliation actions', () => {
+  const detail = fs.readFileSync(path.join(process.cwd(), 'src/components/executions/execution-detail-page.tsx'), 'utf8')
+  expect(detail).toContain('data-testid="cancel-execution-tree"')
+  expect(detail).toContain('Cancel run')
+  expect(detail).toContain('Reconcile descendants')
+  expect(detail).toContain('/cancel')
+  expect(detail).toContain('outcome will be marked unknown')
+})
