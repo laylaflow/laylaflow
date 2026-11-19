@@ -714,8 +714,14 @@ async function executeSubWorkflow(
   let childStatusReadFailed = false
   while (Date.now() < deadline) {
     if (signal.aborted) {
-      await cancelExecution(childId).catch(() => {})
-      return { output: {}, error: { message: 'Execution cancelled', code: 'EXECUTION_CANCELLED', retryable: false }, durationMs: Date.now() - start }
+      const childCancelled = await cancelSubWorkflowChild(parentExecutionId, childId, 'parent_cancelled')
+      return {
+        output: childCancelled ? {} : { childExecutionId: childId, status: 'cancellation_pending' },
+        error: childCancelled
+          ? { message: 'Execution cancelled', code: 'EXECUTION_CANCELLED', retryable: false }
+          : { message: 'Execution was cancelled, but nested child cancellation is incomplete and requires reconciliation.', code: 'SUBWORKFLOW_CANCELLATION_INCOMPLETE', retryable: true },
+        durationMs: Date.now() - start,
+      }
     }
     const { data: child, error: childStatusError } = await supabaseAdmin.from(TABLES.executions).select('status,context,error').eq('id', childId).eq('project_id', parentProjectId).maybeSingle()
     if (childStatusError) {
@@ -770,8 +776,38 @@ async function executeSubWorkflow(
       durationMs: Date.now() - start,
     }
   }
-  await cancelExecution(childId).catch(() => {})
-  return { output: { childExecutionId: childId }, error: { message: 'Sub Workflow timed out', code: 'SUBWORKFLOW_TIMEOUT', retryable: true }, durationMs: Date.now() - start }
+  const childCancelled = await cancelSubWorkflowChild(parentExecutionId, childId, 'child_timeout')
+  if (!childCancelled) {
+    return {
+      output: { childExecutionId: childId, status: 'cancellation_pending' },
+      error: { message: 'Sub Workflow timed out, but child cancellation is incomplete. The child remains linked to this parent for reconciliation.', code: 'SUBWORKFLOW_CANCELLATION_INCOMPLETE', retryable: true },
+      durationMs: Date.now() - start,
+    }
+  }
+  return { output: { childExecutionId: childId, status: 'cancelled' }, error: { message: 'Sub Workflow timed out', code: 'SUBWORKFLOW_TIMEOUT', retryable: true }, durationMs: Date.now() - start }
+}
+
+
+/**
+ * Cancellation is idempotent, but a failed descendant lookup/update means the
+ * child may still be running. Never hide that partial failure: log the durable
+ * parent/child relationship and let the caller preserve a retryable diagnostic.
+ */
+async function cancelSubWorkflowChild(
+  parentExecutionId: string,
+  childExecutionId: string,
+  reason: 'parent_cancelled' | 'child_timeout',
+): Promise<boolean> {
+  try {
+    await cancelExecution(childExecutionId)
+    return true
+  } catch (error) {
+    logger.error(
+      { parentExecutionId, childExecutionId, reason, error },
+      'Sub-workflow child cancellation is incomplete; descendant reconciliation must be retried',
+    )
+    return false
+  }
 }
 
 
