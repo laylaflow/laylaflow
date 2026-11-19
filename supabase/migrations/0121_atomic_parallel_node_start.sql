@@ -30,9 +30,9 @@ begin
   end if;
 
   if exists (
-    select 1 from unnest(p_node_ids) as item
-    where item is null or length(item) < 1 or length(item) > 200
-  ) or (select count(distinct item) from unnest(p_node_ids) as item) <> item_count then
+    select 1 from unnest(p_node_ids) as ids(node_id)
+    where ids.node_id is null or length(ids.node_id) < 1 or length(ids.node_id) > 200
+  ) or (select count(distinct ids.node_id) from unnest(p_node_ids) as ids(node_id)) <> item_count then
     raise exception using errcode = '22023', message = 'PARALLEL_NODE_IDS_INVALID';
   end if;
 
