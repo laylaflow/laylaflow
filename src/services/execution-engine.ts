@@ -572,70 +572,35 @@ export async function replayExecutionFromStep(
 }
 
 export async function cancelExecution(executionId: string): Promise<void> {
-  const visited = new Set<string>()
-  const cancelTree = async (currentId: string, depth: number): Promise<void> => {
-    if (visited.has(currentId)) return
-    visited.add(currentId)
-    // Nested workflow depth is bounded independently at execution start. Keep
-    // cancellation traversal bounded too, so corrupt parent metadata cannot
-    // create an unbounded recursive database walk.
-    if (depth > 3) return
-
-    const { data, error } = await supabaseAdmin
-      .from(TABLES.executions)
-      .update({ status: 'cancelled', finished_at: new Date().toISOString(), worker_lease_id: null, worker_heartbeat_at: null })
-      .eq('id', currentId)
-      .in('status', ['pending', 'running', 'interrupted', 'waiting'])
-      .select('id,project_id')
-      .maybeSingle()
-    if (error) throw error
-
-    let projectId = data?.project_id ? String(data.project_id) : ''
-    if (!data) {
-      // Cancellation is idempotent. If a previous parent cancellation could
-      // not enumerate its children, retrying must still repair the subtree.
-      const { data: existing, error: lookupError } = await supabaseAdmin
-        .from(TABLES.executions)
-        .select('status,project_id')
-        .eq('id', currentId)
-        .maybeSingle()
-      if (lookupError) throw lookupError
-      if (!existing || existing.status !== 'cancelled') {
-        if (currentId === executionId) throw new Error('Execution cannot be cancelled in its current state')
-        return
-      }
-      projectId = String(existing.project_id || '')
-    }
-    if (!projectId) {
-      if (currentId === executionId) throw new Error('Execution project association is missing')
-      return
-    }
-
-    requestExecutionAbort(currentId)
-    clearExecutionCredentialCache(currentId)
-
-    // Children are enumerated via the plaintext parent_execution_id column
-    // (migration 0101). The former JSONB containment filter —
-    // .contains('trigger_data', { parentExecutionId: currentId }) — cannot
-    // match once trigger_data is sealed at rest.
-    const { data: children, error: childLookupError } = await supabaseAdmin
-      .from(TABLES.executions)
-      .select('id')
-      .eq('project_id', projectId)
-      .eq('parent_execution_id', currentId)
-      .in('status', ['pending', 'running', 'interrupted', 'waiting', 'cancelled'])
-    if (childLookupError) {
-      logger.error({ executionId: currentId, error: childLookupError }, 'Cancelled parent but could not enumerate nested child executions')
-      // The parent transition is durable, but cancellation is not complete
-      // until its descendants are reconciled. Surface the partial failure so
-      // callers can retry this idempotent operation and finish the subtree.
-      throw new Error('Execution was cancelled, but nested child cancellation is temporarily incomplete')
-    }
-    for (const child of children || []) {
-      await cancelTree(String(child.id), depth + 1)
-    }
+  const { data, error } = await supabaseAdmin.rpc('cancel_execution_tree', {
+    p_execution_id: executionId,
+  })
+  if (error) {
+    logger.error({ executionId, error }, 'Atomic execution-tree cancellation failed')
+    throw new Error('Execution cancellation could not be completed; retry the operation')
   }
-  await cancelTree(executionId, 0)
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error('Execution cancellation returned no execution tree')
+  }
+
+  // The database transition is atomic and durable. Abort workers only after
+  // commit; if this process does not own a descendant worker, its heartbeat
+  // will observe the cancelled status and abort at the next lease check.
+  const cancelledIds: string[] = []
+  for (const row of data as Array<{ execution_id?: unknown; previous_status?: unknown; changed?: unknown }>) {
+    if (typeof row.execution_id !== 'string' || !row.execution_id) continue
+    cancelledIds.push(row.execution_id)
+    requestExecutionAbort(row.execution_id)
+    clearExecutionCredentialCache(row.execution_id)
+  }
+  if (!cancelledIds.includes(executionId)) {
+    throw new Error('Execution cancellation did not include the requested root execution')
+  }
+  logger.info({
+    executionId,
+    descendantCount: Math.max(0, cancelledIds.length - 1),
+    cancelledExecutionIds: cancelledIds,
+  }, 'Execution tree cancellation committed')
 }
 
 async function executeSubWorkflow(
