@@ -69,7 +69,7 @@ describe('verified model capability catalog', () => {
     const estimate = estimateWorkflowAiNodeTokenEstimate('openai_completion', { prompt: 'p'.repeat(3_000), maxTokens: 4096 }, {})
     expect(estimate?.estimatedInputTokens).toBeGreaterThanOrEqual(1000)
     expect(estimate?.estimatedInputTokens).toBeLessThan(1020)
-    expect(estimate).toMatchObject({ maxOutputTokens: 4096, rounds: 1 })
+    expect(estimate).toMatchObject({ maxOutputTokens: 4096, maxOutputTokensPerCall: 4096, rounds: 1 })
     expect(estimateWorkflowAiNodeTokenEstimate('sub_workflow', {}, {})).toBeNull()
   })
 
