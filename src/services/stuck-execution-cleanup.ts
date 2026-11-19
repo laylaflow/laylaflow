@@ -40,6 +40,16 @@ async function reconcileTimedOutExecutionTrees(): Promise<void> {
   }
 }
 
+async function reconcileCancelledExecutionTrees(): Promise<void> {
+  try {
+    const { data, error } = await supabaseAdmin.rpc('reconcile_cancelled_execution_trees', { p_limit: 100 })
+    if (error) throw error
+    if (Number(data || 0) > 0) logger.info({ reconciledRoots: Number(data) }, 'Reconciled late descendants of cancelled executions')
+  } catch (error) {
+    logger.error({ error }, 'Cancelled execution descendant reconciliation failed')
+  }
+}
+
 async function expireHumanApprovals(): Promise<void> {
   try {
     const { error } = await supabaseAdmin.rpc('expire_human_approvals', { p_limit: 100 })
@@ -141,12 +151,14 @@ export function startStuckExecutionCleanup(): void {
   reconcileWebhookDeliveries()
   expireHumanApprovals()
   reconcileTimedOutExecutionTrees()
+  reconcileCancelledExecutionTrees()
 
   cleanupTimer = setInterval(() => {
     cleanupStuckExecutions()
     reconcileWebhookDeliveries()
     expireHumanApprovals()
     reconcileTimedOutExecutionTrees()
+    reconcileCancelledExecutionTrees()
   }, CHECK_INTERVAL_MS)
 
   // Allow Node.js to exit even if timer is running
