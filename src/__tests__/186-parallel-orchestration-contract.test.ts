@@ -83,6 +83,18 @@ describe('parallel DAG orchestration contracts', () => {
     expect(worker).toContain('await cancelExecution(executionId)')
   })
 
+  test('child creation and parent cancellation serialize on the parent lease', () => {
+    const childCreation = fs.readFileSync(path.join(root, 'supabase/migrations/0123_fenced_subworkflow_child_creation.sql'), 'utf8')
+    const childStart = engine.indexOf("rpc('create_subworkflow_execution'")
+    const cancelStart = cancellationMigration.indexOf('where id = p_execution_id\n  for update')
+    const treeEnumeration = cancellationMigration.indexOf('with recursive tree')
+    expect(childStart).toBeGreaterThan(-1)
+    expect(childCreation).toContain('parent_row.worker_lease_id is distinct from p_parent_worker_id')
+    expect(childCreation).toContain('parent_row.current_node_id is distinct from p_parent_node_id')
+    expect(cancelStart).toBeGreaterThan(-1)
+    expect(treeEnumeration).toBeGreaterThan(cancelStart)
+  })
+
   test('cancellation and timeout recovery are durable and preserve ambiguous provider outcomes', () => {
     expect(cancellationMigration).toContain('cancel_execution_tree')
     expect(cancellationMigration).toContain('reconcile_timed_out_execution_trees')
