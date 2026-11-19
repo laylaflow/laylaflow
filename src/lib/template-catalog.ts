@@ -1081,6 +1081,197 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection",
       "Spreadsheet and range"
     ]
+  },
+  {
+    "id": "resume-screener-ranker",
+    "name": "Resume → AI screener + ranker",
+    "description": "Job application webhook (with resume text) → AI scores the candidate against the job description, generates a 3-bullet assessment → you approve → shortlists top candidates by emailing the hiring manager and logging the score.",
+    "category": "HR & Recruiting",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "condition",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Email recipient",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "offer-letter-provisioning",
+    "name": "Offer signed → IT + Slack provisioning",
+    "description": "Offer-signed webhook → AI generates an IT provisioning checklist and a Slack welcome message → you approve → emails IT and posts in the new hires Slack channel.",
+    "category": "HR & Recruiting",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Gmail connection",
+      "Email recipient",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "property-inquiry-viewing-scheduler",
+    "name": "Property inquiry → viewing scheduler",
+    "description": "Property inquiry webhook → AI generates a personalized viewing offer message → you approve → sends a WhatsApp message with the viewing link and logs the inquiry.",
+    "category": "Real Estate",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "whatsapp_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "tenant-maintenance-dispatcher",
+    "name": "Tenant maintenance → artisan dispatcher",
+    "description": "Tenant maintenance report webhook (with photo URL and description) → AI identifies the issue category and severity → you approve → sends WhatsApp to the matched artisan and notifies the tenant.",
+    "category": "Real Estate",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "whatsapp_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection (2 steps)",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "court-filing-deadline-countdown",
+    "name": "Court filing → deadline countdown alert",
+    "description": "New filing deadline webhook → AI generates a countdown alert with days remaining and recommended actions → you approve → alerts your legal team in Slack and logs the deadline.",
+    "category": "Legal",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "course-purchase-lms-unlock",
+    "name": "Course purchase → LMS unlock + community",
+    "description": "Course purchase webhook → AI generates a personalized welcome message with the LMS link and community invite → you approve → sends the email and logs the enrollment.",
+    "category": "Education",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "course-completion-certificate",
+    "name": "Course completion → certificate email",
+    "description": "Course completion webhook → AI generates a personalized congratulations email with the certificate details → you approve → sends the email and logs the completion.",
+    "category": "Education",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "pr-summary-slack-alert",
+    "name": "PR summary → Slack code review alert",
+    "description": "GitHub PR webhook → AI generates a concise summary of what changed and what to review → you approve → posts the summary in your code-review Slack channel.",
+    "category": "IT & DevOps",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection"
+    ]
+  },
+  {
+    "id": "ssl-domain-expiry-warning",
+    "name": "SSL/domain expiry → 30-day warning",
+    "description": "SSL or domain expiry webhook → AI generates a renewal reminder with the exact expiry date and days remaining → you approve → alerts your IT team in Slack and logs the warning.",
+    "category": "IT & DevOps",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
   }
 ]
 

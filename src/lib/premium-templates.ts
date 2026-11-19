@@ -1520,4 +1520,266 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── Pro tier batch 4: HR, Real Estate, Healthcare, Legal, Education,
+  //    Hospitality, IT/DevOps (#73-#78, #83-#90, #107-#114, #115-#122,
+  //    #123-#129, #130-#136) ──────────────────────────────────────────
+
+  // #73 — AI Resume Screener & Top Candidate Ranker
+  {
+    id: 'resume-screener-ranker',
+    name: 'Resume → AI screener + ranker',
+    description: 'Job application webhook (with resume text) → AI scores the candidate against the job description, generates a 3-bullet assessment → you approve → shortlists top candidates by emailing the hiring manager and logging the score.',
+    category: 'HR & Recruiting',
+    premium: true,
+    sampleInput: { candidate_name: 'Ana Lopez', candidate_email: 'ana@x.com', resume_text: '5 years Go, Postgres, Kubernetes. Led a team of 3. Built a distributed task queue.', job_title: 'Senior Backend Engineer', job_description: 'Go, Postgres, distributed systems, team leadership' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Job application webhook', method: 'POST', path: 'job-app' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Score + assess candidate', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a technical recruiter. Read the resume and job description. Score the candidate 1-100 against the job requirements. Generate a 3-bullet assessment (strengths, gaps, recommendation). Reply with ONLY JSON: {"score": number, "assessment": string, "recommendation": "shortlist"|"pass"|"strong_pass", "skills_match": string}.', userMessage: 'Candidate: {{ webhook.trigger.candidate_name }} ({{ webhook.trigger.candidate_email }})\nJob: {{ webhook.trigger.job_title }}\nJob description: {{ webhook.trigger.job_description }}\nResume:\n{{ webhook.trigger.resume_text }}', maxTokens: 300, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read score', input: aiJson('ai'), mapping: '{"score": "score", "assessment": "assessment", "recommendation": "recommendation", "skills_match": "skills_match"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Score above 80?', condition: "Number($[\"parse\"].result.score) >= 80" }),
+        n('approval', 'human_approval', 1000, 0, { label: 'Approve shortlist', message: 'SHORTLIST: {{ webhook.trigger.candidate_name }} scored {{ parse.result.score }}/100\n\nRecommendation: {{ parse.result.recommendation }}\nSkills: {{ parse.result.skills_match }}\nAssessment: {{ parse.result.assessment }}\n\nEmail hiring manager?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1250, 0, { label: 'Email hiring manager', to: '', subject: 'Shortlist: {{ webhook.trigger.candidate_name }} ({{ parse.result.score }}/100) for {{ webhook.trigger.job_title }}', body: 'A new candidate has been shortlisted:\n\nName: {{ webhook.trigger.candidate_name }}\nEmail: {{ webhook.trigger.candidate_email }}\nScore: {{ parse.result.score }}/100\nRecommendation: {{ parse.result.recommendation }}\n\nAssessment:\n{{ parse.result.assessment }}\n\nSkills match: {{ parse.result.skills_match }}', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log candidate score', 'Candidates!A:G', ['{{ webhook.trigger.candidate_name }}', '{{ webhook.trigger.candidate_email }}', '{{ webhook.trigger.job_title }}', '{{ parse.result.score }}', '{{ parse.result.recommendation }}', '{{ parse.result.assessment }}', 'Scored']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approval', 'true'),
+        e('e5', 'approval', 'email'),
+        e('e6', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #76 — Signed Offer Letter to New Hire IT & Slack Provisioning
+  {
+    id: 'offer-letter-provisioning',
+    name: 'Offer signed → IT + Slack provisioning',
+    description: 'Offer-signed webhook → AI generates an IT provisioning checklist and a Slack welcome message → you approve → emails IT and posts in the new hires Slack channel.',
+    category: 'HR & Recruiting',
+    premium: true,
+    sampleInput: { hire_name: 'Ana Lopez', hire_email: 'ana@x.com', role: 'Senior Backend Engineer', start_date: '2026-12-01', department: 'Engineering', manager: 'Sarah' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Offer signed webhook', method: 'POST', path: 'offer-signed' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate provisioning checklist', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an IT onboarding assistant. Read the new hire details and generate: 1. An IT provisioning email with a checklist (laptop, accounts, access). 2. A Slack welcome message. Reply with ONLY JSON: {"it_email_subject": string, "it_email_body": string, "slack_message": string}.', userMessage: 'New hire: {{ webhook.trigger.hire_name }} ({{ webhook.trigger.hire_email }})\nRole: {{ webhook.trigger.role }}\nDepartment: {{ webhook.trigger.department }}\nStart date: {{ webhook.trigger.start_date }}\nManager: {{ webhook.trigger.manager }}', maxTokens: 400, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read provisioning data', input: aiJson('ai'), mapping: '{"it_email_subject": "it_email_subject", "it_email_body": "it_email_body", "slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve provisioning', message: 'Provisioning for {{ webhook.trigger.hire_name }} ({{ webhook.trigger.role }}):\n\nIT email: {{ parse.result.it_email_subject }}\n{{ parse.result.it_email_body }}\n\nSlack: {{ parse.result.slack_message }}\n\nSend?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Email IT provisioning', to: '', subject: '{{ parse.result.it_email_subject }}', body: '{{ parse.result.it_email_body }}', credentialId: '' }),
+        n('slack', 'slack_message', 1000, 200, { label: 'Post welcome in Slack', channel: '#new-hires', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log provisioning', 'Onboarding!A:F', ['{{ webhook.trigger.hire_name }}', '{{ webhook.trigger.hire_email }}', '{{ webhook.trigger.role }}', '{{ webhook.trigger.start_date }}', 'Provisioned']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'approval', 'slack'),
+        e('e6', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #83 — Property Portal Inquiry to 24/7 Viewing Scheduler
+  {
+    id: 'property-inquiry-viewing-scheduler',
+    name: 'Property inquiry → viewing scheduler',
+    description: 'Property inquiry webhook → AI generates a personalized viewing offer message → you approve → sends a WhatsApp message with the viewing link and logs the inquiry.',
+    category: 'Real Estate',
+    premium: true,
+    sampleInput: { inquirer_name: 'John', inquirer_phone: '+15551234567', inquirer_email: 'john@x.com', property_title: '3-bed apartment in Lekki Phase 1', property_price: '450,000 NGN/year' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Property inquiry webhook', method: 'POST', path: 'property-inquiry' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate viewing offer', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a real estate assistant. Read the property inquiry and generate a warm WhatsApp message offering a viewing appointment. Include the property title and price. Reply with ONLY JSON: {"message": string, "email_subject": string, "email_body": string}.', userMessage: 'Inquirer: {{ webhook.trigger.inquirer_name }} ({{ webhook.trigger.inquirer_phone }}, {{ webhook.trigger.inquirer_email }})\nProperty: {{ webhook.trigger.property_title }}\nPrice: {{ webhook.trigger.property_price }}', maxTokens: 200, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read messages', input: aiJson('ai'), mapping: '{"message": "message", "email_subject": "email_subject", "email_body": "email_body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve viewing offer', message: 'Property viewing offer for {{ webhook.trigger.inquirer_name }}:\n\nWhatsApp: {{ parse.result.message }}\n\nEmail: {{ parse.result.email_subject }}\n\nSend?', expiresInMinutes: 120 }),
+        n('whatsapp', 'whatsapp_message', 1000, 0, { label: 'Send WhatsApp viewing offer', to: '{{ webhook.trigger.inquirer_phone }}', from: '', body: '{{ parse.result.message }}', credentialId: '' }),
+        n('email', 'gmail_send', 1000, 200, { label: 'Send email viewing offer', to: '{{ webhook.trigger.inquirer_email }}', subject: '{{ parse.result.email_subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log inquiry', 'Property inquiries!A:E', ['{{ webhook.trigger.inquirer_name }}', '{{ webhook.trigger.inquirer_phone }}', '{{ webhook.trigger.property_title }}', '{{ webhook.trigger.property_price }}', 'Viewing offered']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'whatsapp'),
+        e('e5', 'approval', 'email'),
+        e('e6', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #84 — Tenant Maintenance Photo Report to Artisan Dispatcher
+  {
+    id: 'tenant-maintenance-dispatcher',
+    name: 'Tenant maintenance → artisan dispatcher',
+    description: 'Tenant maintenance report webhook (with photo URL and description) → AI identifies the issue category and severity → you approve → sends WhatsApp to the matched artisan and notifies the tenant.',
+    category: 'Real Estate',
+    premium: true,
+    sampleInput: { tenant_name: 'John', tenant_phone: '+15551234567', property_address: '12 Marina Road, Apt 4B', issue_description: 'Leaking kitchen pipe under the sink, water on the floor', photo_url: 'https://example.com/leak.jpg' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Maintenance report webhook', method: 'POST', path: 'maintenance' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Classify issue + suggest artisan', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a property maintenance dispatcher. Read the maintenance report and identify: category (plumbing, electrical, hvac, carpentry, general), severity (emergency, high, normal), and a 1-sentence dispatch message for the artisan. Reply with ONLY JSON: {"category": string, "severity": string, "dispatch_message": string, "tenant_notification": string}.', userMessage: 'Tenant: {{ webhook.trigger.tenant_name }}\nPhone: {{ webhook.trigger.tenant_phone }}\nProperty: {{ webhook.trigger.property_address }}\nIssue: {{ webhook.trigger.issue_description }}\nPhoto: {{ webhook.trigger.photo_url }}', maxTokens: 250, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read classification', input: aiJson('ai'), mapping: '{"category": "category", "severity": "severity", "dispatch_message": "dispatch_message", "tenant_notification": "tenant_notification"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve dispatch', message: 'Maintenance issue at {{ webhook.trigger.property_address }}:\n\nCategory: {{ parse.result.category }}\nSeverity: {{ parse.result.severity }}\n\nDispatch to artisan: {{ parse.result.dispatch_message }}\n\nNotify tenant: {{ parse.result.tenant_notification }}', expiresInMinutes: 30 }),
+        n('artisan-wa', 'whatsapp_message', 1000, 0, { label: 'WhatsApp artisan', to: '', from: '', body: '{{ parse.result.dispatch_message }}', credentialId: '' }),
+        n('tenant-wa', 'whatsapp_message', 1000, 200, { label: 'WhatsApp tenant', to: '{{ webhook.trigger.tenant_phone }}', from: '', body: '{{ parse.result.tenant_notification }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log dispatch', 'Maintenance!A:G', ['{{ webhook.trigger.tenant_name }}', '{{ webhook.trigger.property_address }}', '{{ parse.result.category }}', '{{ parse.result.severity }}', '{{ parse.result.dispatch_message }}', 'Dispatched']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'artisan-wa'),
+        e('e5', 'approval', 'tenant-wa'),
+        e('e6', 'artisan-wa', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #108 — Court Hearing & Statutory Filing Deadline Countdown
+  {
+    id: 'court-filing-deadline-countdown',
+    name: 'Court filing → deadline countdown alert',
+    description: 'New filing deadline webhook → AI generates a countdown alert with days remaining and recommended actions → you approve → alerts your legal team in Slack and logs the deadline.',
+    category: 'Legal',
+    premium: true,
+    sampleInput: { case_name: 'Acme Corp v. Beta Inc', filing_type: 'Motion to Dismiss', deadline: '2026-12-01', days_remaining: '12', assigned_attorney: 'Jane Doe' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Filing deadline webhook', method: 'POST', path: 'filing-deadline' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate countdown alert', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a legal deadline tracker. Read the filing deadline and generate a countdown alert with the days remaining and 2 recommended actions. Reply with ONLY JSON: {"alert_message": string, "actions": string, "slack_message": string}.', userMessage: 'Case: {{ webhook.trigger.case_name }}\nFiling: {{ webhook.trigger.filing_type }}\nDeadline: {{ webhook.trigger.deadline }}\nDays remaining: {{ webhook.trigger.days_remaining }}\nAttorney: {{ webhook.trigger.assigned_attorney }}', maxTokens: 250, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read alert', input: aiJson('ai'), mapping: '{"alert_message": "alert_message", "actions": "actions", "slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve alert', message: 'FILING DEADLINE for {{ webhook.trigger.case_name }}:\n\n{{ parse.result.alert_message }}\nDays remaining: {{ webhook.trigger.days_remaining }}\nAttorney: {{ webhook.trigger.assigned_attorney }}\n\nActions: {{ parse.result.actions }}\n\nAlert legal team?', expiresInMinutes: 120 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Alert legal team in Slack', channel: '#legal', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log filing deadline', 'Legal deadlines!A:F', ['{{ webhook.trigger.case_name }}', '{{ webhook.trigger.filing_type }}', '{{ webhook.trigger.deadline }}', '{{ webhook.trigger.days_remaining }}', 'Alerted']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #115 — Course Purchase to LMS Unlock & Private Community Invite
+  {
+    id: 'course-purchase-lms-unlock',
+    name: 'Course purchase → LMS unlock + community',
+    description: 'Course purchase webhook → AI generates a personalized welcome message with the LMS link and community invite → you approve → sends the email and logs the enrollment.',
+    category: 'Education',
+    premium: true,
+    sampleInput: { student_name: 'Ana', student_email: 'ana@x.com', course_title: 'Mastering Workflow Automation', course_price: '99', community_link: 'https://discord.com/invite/your-community', lms_link: 'https://learn.yoursite.com/courses/automation' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Course purchase webhook', method: 'POST', path: 'course-purchase' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate welcome email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a course onboarding assistant. Read the purchase details and write a warm welcome email that includes the LMS link and community invite. Reply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'Student: {{ webhook.trigger.student_name }} ({{ webhook.trigger.student_email }})\nCourse: {{ webhook.trigger.course_title }}\nPrice: {{ webhook.trigger.course_price }}\nLMS link: {{ webhook.trigger.lms_link }}\nCommunity: {{ webhook.trigger.community_link }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve welcome email', message: 'Welcome email for {{ webhook.trigger.student_name }}:\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}\n\nSend?', expiresInMinutes: 60 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send welcome email', to: '{{ webhook.trigger.student_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log enrollment', 'Enrollments!A:F', ['{{ webhook.trigger.student_name }}', '{{ webhook.trigger.student_email }}', '{{ webhook.trigger.course_title }}', '{{ webhook.trigger.course_price }}', 'Welcome sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #118 — Course Completion to Personalized PDF Certificate Generator
+  {
+    id: 'course-completion-certificate',
+    name: 'Course completion → certificate email',
+    description: 'Course completion webhook → AI generates a personalized congratulations email with the certificate details → you approve → sends the email and logs the completion.',
+    category: 'Education',
+    premium: true,
+    sampleInput: { student_name: 'Ana', student_email: 'ana@x.com', course_title: 'Mastering Workflow Automation', completion_date: '2026-11-19', score: '95', certificate_url: 'https://learn.yoursite.com/cert/abc123' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Course completion webhook', method: 'POST', path: 'course-complete' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate certificate email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a course completion assistant. Read the completion data and write a personalized congratulations email that includes the certificate link and score. Reply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'Student: {{ webhook.trigger.student_name }} ({{ webhook.trigger.student_email }})\nCourse: {{ webhook.trigger.course_title }}\nScore: {{ webhook.trigger.score }}\nCompleted: {{ webhook.trigger.completion_date }}\nCertificate: {{ webhook.trigger.certificate_url }}', maxTokens: 250, temperature: 0.5, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve certificate email', message: 'Certificate email for {{ webhook.trigger.student_name }} (score: {{ webhook.trigger.score }}):\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}\n\nSend?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send certificate email', to: '{{ webhook.trigger.student_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log completion', 'Course completions!A:F', ['{{ webhook.trigger.student_name }}', '{{ webhook.trigger.student_email }}', '{{ webhook.trigger.course_title }}', '{{ webhook.trigger.score }}', 'Certificate sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #130 — GitHub Pull Request Summary to Slack Code Reviewer Alert
+  {
+    id: 'pr-summary-slack-alert',
+    name: 'PR summary → Slack code review alert',
+    description: 'GitHub PR webhook → AI generates a concise summary of what changed and what to review → you approve → posts the summary in your code-review Slack channel.',
+    category: 'IT & DevOps',
+    premium: true,
+    sampleInput: { repository: 'acme/api', pr_number: '42', pr_title: 'Add payment retry logic', pr_author: 'sarah', changed_files: 'src/payment.ts, src/retry.ts, tests/payment.test.ts', additions: '120', deletions: '15' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'GitHub PR webhook', method: 'POST', path: 'pr-opened' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Summarize PR', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a code review assistant. Read the PR details and generate a concise summary for a Slack alert: what changed, what to focus on when reviewing, and any risk areas. Reply with ONLY JSON: {"summary": string, "review_focus": string, "slack_message": string}.', userMessage: 'Repo: {{ webhook.trigger.repository }}\nPR: #{{ webhook.trigger.pr_number }} - {{ webhook.trigger.pr_title }}\nAuthor: {{ webhook.trigger.pr_author }}\nChanged files: {{ webhook.trigger.changed_files }}\n+{{ webhook.trigger.additions }} -{{ webhook.trigger.deletions }}', maxTokens: 300, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read summary', input: aiJson('ai'), mapping: '{"summary": "summary", "review_focus": "review_focus", "slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve Slack alert', message: 'PR summary for #{{ webhook.trigger.pr_number }}:\n\n{{ parse.result.summary }}\n\nReview focus: {{ parse.result.review_focus }}\n\nPost in #code-review?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Post PR summary in Slack', channel: '#code-review', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #132 — SSL Certificate & Domain Expiry 30-Day Warning
+  {
+    id: 'ssl-domain-expiry-warning',
+    name: 'SSL/domain expiry → 30-day warning',
+    description: 'SSL or domain expiry webhook → AI generates a renewal reminder with the exact expiry date and days remaining → you approve → alerts your IT team in Slack and logs the warning.',
+    category: 'IT & DevOps',
+    premium: true,
+    sampleInput: { domain: 'api.yoursite.com', cert_type: 'SSL certificate', expiry_date: '2026-12-19', days_remaining: '30', issuer: 'Let us Encrypt' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Expiry warning webhook', method: 'POST', path: 'cert-expiry' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate renewal reminder', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an IT infrastructure assistant. Read the expiry warning and generate a renewal reminder with the exact date, days remaining, and a 1-sentence action item. Reply with ONLY JSON: {"reminder": string, "action_item": string, "slack_message": string}.', userMessage: 'Domain: {{ webhook.trigger.domain }}\nType: {{ webhook.trigger.cert_type }}\nExpiry: {{ webhook.trigger.expiry_date }}\nDays remaining: {{ webhook.trigger.days_remaining }}\nIssuer: {{ webhook.trigger.issuer }}', maxTokens: 200, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read reminder', input: aiJson('ai'), mapping: '{"reminder": "reminder", "action_item": "action_item", "slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve alert', message: 'Expiry warning for {{ webhook.trigger.domain }}:\n\n{{ parse.result.reminder }}\nAction: {{ parse.result.action_item }}\n\nAlert IT team?', expiresInMinutes: 120 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Alert IT team in Slack', channel: '#it-ops', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log expiry warning', 'Cert expiry!A:E', ['{{ webhook.trigger.domain }}', '{{ webhook.trigger.cert_type }}', '{{ webhook.trigger.expiry_date }}', '{{ webhook.trigger.days_remaining }}', 'Alerted']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
 ]
