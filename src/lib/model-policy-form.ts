@@ -22,12 +22,13 @@ const MAX_USD = 1_000_000
 export function formFromPolicy(policy: PolicyShape | null, catalog: CatalogModel[]): PolicyForm {
   const known = new Set(catalog.map(modelKey))
   const allowed = policy?.allowedModels ?? []
+  const fallback = (policy?.fallbackModels ?? []).filter(key => catalog.some(model => modelKey(model) === key && (model.flowPilotCapabilities ?? []).includes('tools')))
   return {
     restrict: policy?.allowedModels != null,
     allowed: allowed.filter(key => known.has(key)),
     extraAllowed: allowed.filter(key => !known.has(key)).join('\n'),
-    fallbackEnabled: policy?.fallbackEnabled === true,
-    fallback: (policy?.fallbackModels ?? []).filter(key => catalog.some(model => modelKey(model) === key && (model.flowPilotCapabilities ?? []).includes('tools'))),
+    fallbackEnabled: policy?.fallbackEnabled === true && fallback.length > 0,
+    fallback,
     ceilingUsd: policy?.maxCostPerRequestMicrousd == null ? '' : String(policy.maxCostPerRequestMicrousd / 1_000_000),
     restrictEmbeddings: policy?.allowedEmbeddingModels != null,
     embeddingModels: (policy?.allowedEmbeddingModels ?? []).join('\n'),
