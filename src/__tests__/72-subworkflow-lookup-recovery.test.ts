@@ -20,4 +20,14 @@ describe('sub-workflow lookup recovery', () => {
     expect(subWorkflow.slice(errorBranch, missingBranch)).toContain('retryable: true')
     expect(subWorkflow.slice(missingBranch)).toContain("code: 'SUBWORKFLOW_NOT_FOUND', retryable: false")
   })
+  test('child creation is idempotent across overlapping parent workers', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0047_trigger_request_idempotency.sql'), 'utf8')
+    expect(engine).toContain("triggerIdempotencyKey: `subworkflow:${crypto.createHash('sha256').update(JSON.stringify([parentExecutionId, node.id])).digest('hex')}`")
+    expect(engine).toContain("if (existingRequest.trigger_request_hash !== triggerRequestHash) throw new IdempotencyConflictError()")
+    expect(engine).toContain("if (insertError.code === '23505' && triggerIdempotencyKey)")
+    expect(migration).toContain('create unique index if not exists idx_executions_trigger_idempotency')
+    expect(migration).toContain('on public.executions(workflow_id, trigger_idempotency_key)')
+  })
+
 })
