@@ -1,5 +1,6 @@
 import { AiModelPolicyUnavailableError, loadAiModelPolicy } from './ai-model-policy'
 import { estimateAiCostMicrousd } from './ai-pricing'
+import { checkAiModelTask, getAiEmbeddingMetadata, type AiModelTask, KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS } from './ai-model-catalog'
 import { describeRouteRefusal, parsePolicyModelEntry, planModelRoute } from './ai-routing'
 
 /**
@@ -23,7 +24,16 @@ export async function gateAiModel(input: {
   model: string
   estimatedInputTokens: number
   maxOutputTokens: number
+  task?: AiModelTask
 }): Promise<AiModelGateResult> {
+  const provider = input.provider.trim().toLowerCase()
+  const model = input.model.trim().toLowerCase()
+  if (provider !== 'local') {
+    const metadata = getAiEmbeddingMetadata(provider, model)
+    if (!metadata) return { ok: false, status: 403, code: 'AI_EMBEDDING_MODEL_UNVERIFIED', message: 'This embedding model has no verified input-limit and vector-dimension metadata.' }
+    if (!metadata.knowledgeBaseCompatible || metadata.dimensions !== KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS) return { ok: false, status: 403, code: 'AI_EMBEDDING_DIMENSION_UNSUPPORTED', message: `This embedding model returns ${metadata.dimensions.toLocaleString()} dimensions; FlowPilot knowledge-base vectors require ${KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS.toLocaleString()}.` }
+    if (Math.max(0, Math.trunc(input.estimatedTokens)) > metadata.maxInputTokens) return { ok: false, status: 403, code: 'AI_EMBEDDING_INPUT_LIMIT', message: `This embedding input exceeds the model limit of ${metadata.maxInputTokens.toLocaleString()} tokens.` }
+  }
   let policy
   try {
     policy = await loadAiModelPolicy(input.orgId)
@@ -31,12 +41,17 @@ export async function gateAiModel(input: {
     const unavailable = error instanceof AiModelPolicyUnavailableError
     return { ok: false, status: 503, code: 'AI_MODEL_POLICY_UNAVAILABLE', message: unavailable ? 'AI model policy is temporarily unavailable' : 'Unable to evaluate the AI model policy' }
   }
+  if (input.task) {
+    const taskGate = checkAiModelTask(input)
+    if (!taskGate.ok) return { ok: false, status: 403, code: taskGate.code, message: taskGate.message }
+  }
   if (!policy) return { ok: true }
   const plan = planModelRoute({
     primary: { provider: input.provider, model: input.model },
     estimatedInputTokens: input.estimatedInputTokens,
     maxOutputTokens: input.maxOutputTokens,
     policy: { ...policy, fallbackEnabled: false, fallbackModels: [] },
+    task: input.task,
     hasCredential: () => true,
   })
   if (plan.candidates.length > 0) return { ok: true }
@@ -68,8 +83,6 @@ export async function gateEmbeddingModel(input: {
     return { ok: false, status: 503, code: 'AI_MODEL_POLICY_UNAVAILABLE', message: unavailable ? 'AI model policy is temporarily unavailable' : 'Unable to evaluate the AI model policy' }
   }
   if (!policy) return { ok: true }
-  const provider = input.provider.trim().toLowerCase()
-  const model = input.model.trim().toLowerCase()
   if (policy.allowedEmbeddingModels != null) {
     const allowed = new Set(policy.allowedEmbeddingModels.map(entry => parsePolicyModelEntry(entry)?.key).filter((key): key is string => Boolean(key)))
     if (!allowed.has(`${provider}:${model}`)) return { ok: false, status: 403, code: 'AI_MODEL_NOT_ALLOWED', message: 'This embedding model is not allowed by your organization\'s AI model policy.' }
