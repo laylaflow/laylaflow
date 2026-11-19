@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
+import { DataPrivacyCard } from '@/components/settings/data-privacy-card'
 
 export default function ProfilePage() {
   const { user } = useAppStore()
@@ -232,7 +233,7 @@ export default function ProfilePage() {
           </CardContent>
         </Card>
 
-
+        <DataPrivacyCard />
 
       </motion.div>
     </div>

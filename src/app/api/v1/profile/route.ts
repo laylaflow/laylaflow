@@ -2,6 +2,7 @@ import { createHandlers, ok, badRequest } from '@/lib/api-handler'
 import { updateUserProfile } from '@/lib/supabase-service'
 import { validateInput, UpdateProfileSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
+import { supabaseAdmin } from '@/lib/db'
 
 /**
  * GET /api/v1/profile  — fetch current user's profile
@@ -12,8 +13,16 @@ const handlers = createHandlers({
     const log = requestLogger(req, ctx)
     const { getUserProfile } = await import('@/lib/supabase-service')
     const profile = await getUserProfile(ctx.userId)
+    // Whether the sign-in email has been confirmed. Unknown (null) when the auth service cannot say.
+    let emailVerified: boolean | null = null
+    try {
+      const { data } = await supabaseAdmin.auth.admin.getUserById(ctx.userId)
+      if (data?.user) emailVerified = Boolean(data.user.email_confirmed_at)
+    } catch (err) {
+      log.warn({ err }, 'Could not read email verification state')
+    }
     log.info({ userId: ctx.userId }, 'Fetched user profile')
-    return ok(profile)
+    return ok({ ...(profile ?? {}), email_verified: emailVerified })
   },
 
   async PUT(req, ctx, _params) {

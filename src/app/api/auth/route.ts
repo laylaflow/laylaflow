@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
     // Refresh/logout use a server-held HttpOnly token and should not consume
     // the credential-stuffing budget. Login, registration and password reset
     // remain IP-rate-limited.
-    if (action === 'login' || action === 'register' || action === 'forgot-password' || action === 'exchange-session' || action === 'reset-password') {
+    if (action === 'login' || action === 'register' || action === 'forgot-password' || action === 'exchange-session' || action === 'reset-password' || action === 'resend-verification') {
       const ip = getClientIp(req)
       let rateLimit
       try {
@@ -157,6 +157,23 @@ export async function POST(req: NextRequest) {
       response.headers.set('Cache-Control', 'no-store, private')
       clearRefreshCookie(response)
       return response
+    }
+
+    // Send the confirmation email again. The answer never says whether the address has an account.
+    if (action === 'resend-verification') {
+      const target = LoginSchema.shape.email.safeParse(body.email)
+      if (!target.success) return badRequest('Valid email is required')
+      try {
+        const { error } = await supabase.auth.resend({
+          type: 'signup',
+          email: target.data,
+          ...(process.env.NEXT_PUBLIC_APP_URL ? { options: { emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/auth/callback` } } : {}),
+        })
+        if (error) logger.warn({ err: error }, 'Verification email could not be resent')
+      } catch (err) {
+        logger.error({ err }, 'Verification email resend failed')
+      }
+      return ok({ message: 'If that address needs confirming, a new email is on its way.' })
     }
 
     if (action === 'forgot-password') {

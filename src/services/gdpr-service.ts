@@ -235,3 +235,72 @@ async function getProjectIds(orgIds: string[]): Promise<string[]> {
   if (error || !data) return []
   return data.map(p => p.id as string)
 }
+
+// ─── Account deletion: what blocks it, and the parts that finish it ───
+
+export interface SoleOrg { id: string; name: string }
+export type ErasureAssessment = { ok: true; soleOrgs: SoleOrg[] } | { ok: false; reason: string }
+
+/**
+ * Decide, before anything is deleted, whether this person can delete their account.
+ *  - Sole owner of an organisation that still has other members: blocked until ownership is handed over.
+ *  - Sole member of an organisation with an active paid plan: blocked until the subscription is cancelled,
+ *    so nobody keeps being charged for an organisation nobody can reach.
+ * Organisations the person is the only member of are returned so they can choose to delete them too.
+ */
+export async function assessErasure(userId: string): Promise<ErasureAssessment> {
+  const { data: mine, error } = await supabaseAdmin
+    .from(TABLES.organization_members)
+    .select('org_id, role')
+    .eq('user_id', userId)
+    .eq('status', 'active')
+  if (error) throw error
+
+  const soleOrgs: SoleOrg[] = []
+  for (const membership of (mine ?? []) as Array<{ org_id: string; role: string }>) {
+    const { data: members, error: membersError } = await supabaseAdmin
+      .from(TABLES.organization_members)
+      .select('user_id, role')
+      .eq('org_id', membership.org_id)
+      .eq('status', 'active')
+    if (membersError) throw membersError
+    const others = ((members ?? []) as Array<{ user_id: string | null; role: string }>).filter(m => m.user_id !== userId)
+
+    const { data: org } = await supabaseAdmin
+      .from(TABLES.organizations)
+      .select('name, plan, subscription_status')
+      .eq('id', membership.org_id)
+      .maybeSingle()
+    const name = String((org as Record<string, unknown> | null)?.name ?? 'your organisation')
+
+    if (others.length > 0) {
+      if (membership.role === 'owner' && !others.some(m => m.role === 'owner')) {
+        return { ok: false, reason: `You are the only owner of ${name}, which has other members. Make someone else an owner first, or remove the other members.` }
+      }
+      continue
+    }
+    const plan = String((org as Record<string, unknown> | null)?.plan ?? 'free')
+    if (plan !== 'free' && (org as Record<string, unknown> | null)?.subscription_status === 'active') {
+      return { ok: false, reason: `${name} has an active paid plan. Cancel the subscription in Billing first, then delete your account.` }
+    }
+    soleOrgs.push({ id: membership.org_id, name })
+  }
+  return { ok: true, soleOrgs }
+}
+
+/** Delete organisations (their projects, workflows and run history go with them). */
+export async function deleteOrganizations(orgIds: string[]): Promise<number> {
+  let deleted = 0
+  for (const id of orgIds) {
+    const { error } = await supabaseAdmin.from(TABLES.organizations).delete().eq('id', id)
+    if (error) throw error
+    deleted += 1
+  }
+  return deleted
+}
+
+/** Remove the sign-in account itself, which holds the email address. Run last. */
+export async function deleteAuthAccount(userId: string): Promise<void> {
+  const { error } = await supabaseAdmin.auth.admin.deleteUser(userId)
+  if (error) throw error
+}

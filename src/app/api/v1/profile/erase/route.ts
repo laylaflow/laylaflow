@@ -1,5 +1,6 @@
 import { createHandlers, ok, badRequest, serverError } from '@/lib/api-handler'
-import { eraseUserData } from '@/services/gdpr-service'
+import { NextResponse } from 'next/server'
+import { assessErasure, deleteAuthAccount, deleteOrganizations, eraseUserData } from '@/services/gdpr-service'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { requestLogger } from '@/lib/logger'
 
@@ -24,6 +25,17 @@ import { requestLogger } from '@/lib/logger'
  */
 
 const handlers = createHandlers({
+  /** What deleting would involve: whether it is blocked, and which organisations the person is the only member of. */
+  async GET(req, ctx) {
+    const log = requestLogger(req, ctx)
+    try {
+      return ok(await assessErasure(ctx.userId))
+    } catch (error) {
+      log.error({ error }, 'Account deletion check failed')
+      return serverError('Could not check your account. Please try again.')
+    }
+  },
+
   async POST(req, ctx) {
     const log = requestLogger(req, ctx)
 
@@ -33,6 +45,19 @@ const handlers = createHandlers({
     const confirm = typeof body.confirm === 'string' ? body.confirm : ''
     if (confirm !== 'DELETE') {
       return badRequest('Confirmation required: send { "confirm": "DELETE" } to erase your data.')
+    }
+
+    const deleteOrganization = body.deleteOrganization === true
+
+    let assessment
+    try {
+      assessment = await assessErasure(ctx.userId)
+    } catch (error) {
+      log.error({ error }, 'Account deletion check failed')
+      return serverError('Could not check your account. Please try again.')
+    }
+    if (!assessment.ok) {
+      return NextResponse.json({ success: false, error: assessment.reason, message: assessment.reason }, { status: 409 })
     }
 
     try {
@@ -58,10 +83,17 @@ const handlers = createHandlers({
         // The gdpr_erasure_log table may not exist yet — don't fail the erasure.
       }
 
+      // The organisations the person was the only member of, if they chose to delete them.
+      if (deleteOrganization && assessment.soleOrgs.length > 0) {
+        result.deleted.organizations = await deleteOrganizations(assessment.soleOrgs.map(o => o.id))
+      }
+      // Last: the sign-in account, which still holds the email address.
+      await deleteAuthAccount(ctx.userId)
+
       log.info({ userId: ctx.userId, deleted: result.deleted }, 'GDPR data erasure completed')
 
       return ok({
-        message: 'Your personal data has been erased. Your workflow history is retained but anonymized.',
+        message: 'Your account and personal data have been deleted.',
         deleted: result.deleted,
         anonymized: result.anonymized,
       })
@@ -72,4 +104,4 @@ const handlers = createHandlers({
   },
 })
 
-export const { POST } = handlers
+export const { GET, POST } = handlers

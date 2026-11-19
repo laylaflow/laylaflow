@@ -18,6 +18,8 @@ interface UserState {
   avatarUrl: string
   role: string
   orgId: string
+  /** false when the sign-in email is not confirmed yet; null when unknown. */
+  emailVerified: boolean | null
 }
 
 interface AppState {
@@ -328,6 +330,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         avatarUrl: (profile.avatar_url as string) || '',
         role: (profile.role as string) || 'member',
         orgId: (profile.org_id as string) || '',
+        emailVerified: typeof profile.email_verified === 'boolean' ? profile.email_verified : null,
       }
 
       // Fetch org

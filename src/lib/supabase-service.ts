@@ -27,6 +27,8 @@ export async function signUp(email: string, password: string, orgName: string) {
     password,
     options: {
       data: { org_name: orgName },
+      // The confirmation email lands on the callback page, which signs the person in.
+      ...(process.env.NEXT_PUBLIC_APP_URL ? { emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/auth/callback` } : {}),
     },
   })
   if (error) throw error

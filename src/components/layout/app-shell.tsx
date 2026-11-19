@@ -1,5 +1,6 @@
 'use client'
 
+import { EmailVerificationBanner } from '@/components/layout/email-verification-banner'
 import { useEffect } from 'react'
 import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
@@ -232,6 +233,7 @@ export default function AppShell() {
         sidebarOpen ? 'lg:ml-[260px]' : 'lg:ml-[68px]'
       )}>
         <Header />
+        <EmailVerificationBanner />
         <main className="flex-1 p-4 lg:p-6 overflow-auto">
           <AnimatePresence mode="wait">
             <motion.div
