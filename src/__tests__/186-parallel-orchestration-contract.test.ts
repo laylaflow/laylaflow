@@ -42,6 +42,13 @@ describe('parallel DAG orchestration contracts', () => {
     expect(browser).toContain("getByTestId('parallel-execution-summary')")
   })
 
+  test('browser E2E cancels a waiting execution through the detail workspace', () => {
+    const browser = fs.readFileSync(path.join(root, 'scripts/e2e-browser.cjs'), 'utf8')
+    expect(browser).toContain("getByRole('button', { name: 'Cancel run', exact: true }).click()")
+    expect(browser).toContain("getByRole('button', { name: 'Reconcile descendants', exact: true })")
+    expect(browser).toContain("cancelledDelay.error?.code !== 'EXECUTION_CANCELLED'")
+  })
+
   test('execution history exposes overlapping fan-out and the deterministic merge contract', () => {
     expect(detailUi).toContain('summarizeParallelNodeRuns')
     expect(detailUi).toContain('data-testid="parallel-execution-summary"')
