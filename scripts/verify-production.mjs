@@ -751,6 +751,12 @@ if (!proposalRevocationOpenApi.paths['/api/v1/ai/agent/proposals/{id}/revoke']?.
 if (!fs.existsSync(path.join(root, 'supabase/tests/0124_agent_action_proposal_revocation.sql'))) throw new Error('Agent proposal revocation SQL contract test is missing')
 if (!fs.existsSync(path.join(root, 'src/__tests__/115-agent-proposal-second-reviewer.test.ts'))) throw new Error('Agent proposal route regression tests are missing')
 console.log('Atomic agent proposal revocation invariants passed.')
+const agentBrokerTenant = read('src/services/agent-tool-broker.ts')
+const integrationManagerTenant = read('src/services/integration-manager.ts')
+if (!agentBrokerTenant.includes('{ projectId, integrationId, requireValid: true, orgId }') || !integrationManagerTenant.includes("eq('projects.org_id', expectedScope.orgId)")) throw new Error('Agent provider dispatch must revalidate the credential project organization')
+const tenantRedTeam = read('src/__tests__/101-red-team-rag-and-tenants.test.ts')
+for (const required of ['the tool broker rechecks organization ownership at provider dispatch', 'the real ingestion, chunking, embedding and retrieval path', 'integrationCalls', 'outsideEvidence']) if (!tenantRedTeam.includes(required)) throw new Error(`AI tenant/RAG red-team coverage is missing ${required}`)
+console.log('Agent tool tenant-dispatch and end-to-end RAG red-team guards passed.')
 
 const agentExecutionLedger = read('supabase/migrations/0037_agent_action_execution_ledger.sql')
 for (const required of ['agent_action_execution_events', 'create or replace function public.claim_agent_action_proposal_execution', 'create or replace function public.finish_agent_action_proposal_execution', 'create or replace function public.reconcile_stale_agent_action_proposal_executions', 'revoke all on public.agent_action_execution_events from public, anon, authenticated', 'EXECUTION_INTERRUPTED_OUTCOME_UNKNOWN', 'agent_action_execution_events_append_only', 'agent_action_execution_events_no_truncate', 'before truncate on public.agent_action_execution_events', 'agent action execution events are append-only']) {
