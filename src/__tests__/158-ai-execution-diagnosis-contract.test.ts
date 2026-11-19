@@ -15,6 +15,8 @@ describe('production execution diagnosis contract', () => {
     expect(route).toContain('item.steps.length > 6')
     expect(route).toContain('parseDiagnosis(completion.content, knownNodeIds)')
     expect(route).toContain('redactSensitive')
+    expect(route).toContain('Execution diagnosis failed')
+    expect(route).toContain('AI diagnosis budget finalization failed; reservation retained')
     expect(route).toContain('verifyOrgAccess(TABLES.executions, executionId, ctx.orgId)')
   })
 
