@@ -715,6 +715,91 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   }
   await assertCompletedReservation('execution-debug')
 
+  // Exercise the authenticated repair lifecycle through the public API, not
+  // only the SQL RPC tests. The failed execution is seeded in the disposable
+  // database so this test never invokes an external provider or repeats a
+  // real side effect.
+  const repairWorkflowId = await createActiveWorkflow(`E2E AI Ops Repair ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'read-http', type: 'http_request', position: { x: 300, y: 0 }, data: {
+        method: 'GET', url: 'https://example.com/health', maxRetries: 2, timeout: 30000,
+      } },
+    ],
+    edges: [{ id: 'trigger-read-http', source: 'trigger', target: 'read-http' }],
+    variables: [],
+  })
+  const repairWorkflowResponse = await request(`/api/v1/workflows/${repairWorkflowId}`, { token: primary.token })
+  const repairDefinition = repairWorkflowResponse?.data?.definition
+  const repairBaseVersion = Number(repairWorkflowResponse?.data?.version)
+  if (!repairDefinition || !Number.isInteger(repairBaseVersion)) {
+    throw new Error('AI Ops repair fixture did not load its persisted workflow definition and version')
+  }
+  const seededExecution = await localAdmin.from('executions').insert({
+    workflow_id: repairWorkflowId,
+    project_id: projectId,
+    status: 'failed',
+    workflow_version: repairBaseVersion,
+    workflow_definition: repairDefinition,
+    created_by: primary.user.id,
+  }).select('id').single()
+  if (seededExecution.error || !seededExecution.data?.id) {
+    throw new Error(`Could not seed the disposable failed execution for AI Ops repair: ${seededExecution.error?.message || 'missing execution id'}`)
+  }
+  const seededIncident = await localAdmin.rpc('create_execution_ai_incident', {
+    p_org_id: localOrgId,
+    p_project_id: projectId,
+    p_workflow_id: repairWorkflowId,
+    p_execution_id: seededExecution.data.id,
+    p_actor_id: primary.user.id,
+    p_evidence_sha256: 'c'.repeat(64),
+    p_diagnosis: { summary: 'Instrumented read-only HTTP failure', likelyCause: 'Transient upstream response', confidence: 'high', findings: [], suggestedFixes: [], safeToRetry: false },
+    p_proposal_diff: [{ nodeId: 'read-http', path: 'data.maxRetries', before: 2, after: 1, rationale: 'Reduce repeated read-only requests while the upstream service is unstable.' }],
+    p_base_workflow_version: repairBaseVersion,
+  })
+  const repairIncident = seededIncident.data
+  if (seededIncident.error || !repairIncident?.id || !repairIncident?.proposal_sha256) {
+    throw new Error(`Could not persist the AI Ops repair proposal fixture: ${seededIncident.error?.message || JSON.stringify(repairIncident)}`)
+  }
+
+  const approval = await request(`/api/v1/ai/executions/incidents/${repairIncident.id}`, {
+    token: primary.token,
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'approved', proposalSha256: repairIncident.proposal_sha256, note: 'Disposable authenticated E2E approval' }),
+  })
+  if (!approval?.success || approval?.data?.status !== 'approved') {
+    throw new Error('Owner could not approve the persisted AI Ops repair through the authenticated API')
+  }
+  const appliedRepair = await request(`/api/v1/ai/executions/incidents/${repairIncident.id}/apply`, {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({ proposalSha256: repairIncident.proposal_sha256 }),
+  })
+  if (!appliedRepair?.success || appliedRepair?.data?.status !== 'applied'
+    || Number(appliedRepair?.data?.version) !== repairBaseVersion + 1) {
+    throw new Error('Approved AI Ops repair was not applied as the next workflow version through the authenticated API')
+  }
+  const repairedWorkflow = await request(`/api/v1/workflows/${repairWorkflowId}`, { token: primary.token })
+  const repairedNode = repairedWorkflow?.data?.definition?.nodes?.find(node => node.id === 'read-http')
+  if (Number(repairedWorkflow?.data?.version) !== repairBaseVersion + 1 || Number(repairedNode?.data?.maxRetries) !== 1) {
+    throw new Error('AI Ops repair API did not persist the bounded retry reduction and workflow version')
+  }
+  const repeatedApply = await request(`/api/v1/ai/executions/incidents/${repairIncident.id}/apply`, {
+    token: primary.token,
+    method: 'POST',
+    body: JSON.stringify({ proposalSha256: repairIncident.proposal_sha256 }),
+  })
+  if (!repeatedApply?.success || repeatedApply?.data?.alreadyApplied !== true
+    || Number(repeatedApply?.data?.version) !== repairBaseVersion + 1) {
+    throw new Error('Repeated AI Ops apply did not return the original applied workflow version idempotently')
+  }
+  const { data: repairEvents, error: repairEventsError } = await localAdmin.from('execution_ai_incident_events')
+    .select('event_type').eq('incident_id', repairIncident.id)
+  const repairEventTypes = new Set((repairEvents || []).map(event => event.event_type))
+  if (repairEventsError || !repairEventTypes.has('approved') || !repairEventTypes.has('applied')) {
+    throw new Error('AI Ops approval and apply actions were not retained in the append-only incident event ledger')
+  }
+
   const providerErrorWorkflowId = await createActiveWorkflow(`provider-error Phase 1 diagnostic fixture ${Date.now()}`, {
     nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} }],
     edges: [],
