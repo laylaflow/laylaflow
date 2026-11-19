@@ -22,6 +22,7 @@ import {
   Code,
   Phone,
   ShoppingCart,
+  Calculator,
   type LucideIcon,
 } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
@@ -62,6 +63,7 @@ const CATEGORY_ICON_MAP: Record<IntegrationCategory, LucideIcon> = {
   developer: Code,
   communication: Phone,
   ecommerce: ShoppingCart,
+  accounting: Calculator,
 }
 
 const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
@@ -76,6 +78,7 @@ const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
   developer: 'bg-teal-500',
   communication: 'bg-sky-500',
   ecommerce: 'bg-emerald-600',
+  accounting: 'bg-indigo-500',
 }
 
 const AUTH_TYPE_LABELS: Record<AuthType, string> = {

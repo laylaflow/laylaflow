@@ -14,6 +14,7 @@ import {
   Code,
   Phone,
   ShoppingCart,
+  Calculator,
   Search,
   X,
   Zap,
@@ -48,6 +49,7 @@ const CATEGORY_ICON_MAP: Record<IntegrationCategory, LucideIcon> = {
   developer: Code,
   communication: Phone,
   ecommerce: ShoppingCart,
+  accounting: Calculator,
 }
 
 const CATEGORY_COLORS: Record<IntegrationCategory, string> = {
@@ -62,6 +64,7 @@ const CATEGORY_COLORS: Record<IntegrationCategory, string> = {
   developer: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
   communication: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
   ecommerce: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+  accounting: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
 }
 
 const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
@@ -76,6 +79,7 @@ const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
   developer: 'bg-teal-500',
   communication: 'bg-sky-500',
   ecommerce: 'bg-emerald-600',
+  accounting: 'bg-indigo-500',
 }
 
 const ALL_CATEGORIES: { value: IntegrationCategory | 'all'; label: string }[] = [
@@ -91,6 +95,7 @@ const ALL_CATEGORIES: { value: IntegrationCategory | 'all'; label: string }[] = 
   { value: 'developer', label: 'Developer' },
   { value: 'communication', label: 'Communication' },
   { value: 'ecommerce', label: 'E-Commerce' },
+  { value: 'accounting', label: 'Accounting' },
 ]
 
 // ===== Detail Dialog =====

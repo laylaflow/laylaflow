@@ -181,6 +181,7 @@ export type IntegrationCategory =
   | 'developer'
   | 'communication'
   | 'ecommerce'
+  | 'accounting'
 
 export interface IntegrationInputField {
   name: string

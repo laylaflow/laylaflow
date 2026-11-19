@@ -20,6 +20,8 @@ import shopifyConnector from './shopify'
 import paystackConnector from './paystack'
 import flutterwaveConnector from './flutterwave'
 import mpesaConnector from './mpesa'
+import quickbooksConnector from './quickbooks'
+import xeroConnector from './xero'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -63,6 +65,8 @@ const connectorList: ConnectorDefinition[] = [
   paystackConnector,
   flutterwaveConnector,
   mpesaConnector,
+  quickbooksConnector,
+  xeroConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
