@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
 import { runRAGPipeline } from '@/services/ai-orchestrator'
+import { buildReadOnlyAgentTools } from '@/services/agent-tool-broker'
 import { createFakeDb, startSessionAuth, type Row, type Tables } from './session-route-fixture'
 import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
 
@@ -15,6 +16,7 @@ const tables: Tables = {}
 let kbRows: Array<Record<string, unknown>> = []
 let rpcCalls: Array<{ name: string; args: Row }> = []
 let providerCalls: Array<{ url: string; body: Record<string, any> }> = []
+let integrationCalls: Array<{ url: string; body: string }> = []
 const fake = createFakeDb(tables, {
   rpc: (name, args) => {
     rpcCalls.push({ name, args })
@@ -41,6 +43,10 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
+    if (url.startsWith('https://api.github.com/repos/')) {
+      integrationCalls.push({ url, body: String(init?.body || '') })
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+    }
     if (!isProviderApiPath(url, '/v1/chat/completions') && !isProviderApiPath(url, '/v1/embeddings')) return original.fetch(input, init)
     const body = JSON.parse(String(init?.body))
     providerCalls.push({ url, body })
@@ -67,9 +73,9 @@ beforeEach(() => {
     projects: [{ id: 'proj-a', org_id: 'org-a' }, { id: 'proj-b', org_id: 'org-b' }],
     workflows: [{ id: 'wf-b', project_id: 'proj-b', name: 'B secret flow', description: 'B', version: 1, is_valid: true, validation_errors: [], definition: { nodes: [{ id: 'n1', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }], edges: [] } }],
     executions: [{ id: 'ex-b', org_id: 'org-b', workflow_id: 'wf-b', project_id: 'proj-b' }],
-    node_executions: [], credentials: [{ id: 'cred-b', project_id: 'proj-b', integration_id: 'openai', auth_type: 'api_key', encrypted_data: 'x' }], knowledge_base: [],
+    node_executions: [], credentials: [{ id: 'cred-b', project_id: 'proj-b', integration_id: 'openai', auth_type: 'api_key', encrypted_data: 'x' }], knowledge_base: [], agent_tool_actions: [],
   })
-  kbRows = []; rpcCalls = []; providerCalls = []
+  kbRows = []; rpcCalls = []; providerCalls = []; integrationCalls = []
 })
 
 let counter = 0
@@ -191,6 +197,36 @@ describe('cross-tenant access through the AI routes (org-a user, org-b resources
     expect(providerCalls).toHaveLength(0)
     expect(tables.ai_budget_reservations).toHaveLength(0)
     expect(tables.knowledge_base).toHaveLength(0)
+  })
+  test('the tool broker rechecks organization ownership at provider dispatch after tool construction', async () => {
+    const project = { id: 'proj-a', org_id: 'org-a' }
+    const credential = { id: 'cred-a', project_id: 'proj-a', integration_id: 'github', name: 'GitHub', is_valid: true, auth_type: 'api_key', encrypted_data: 'not-decrypted-before-scope-check', projects: { org_id: 'org-a' } }
+    tables.projects.push(project)
+    tables.credentials.push(credential)
+    let auditId = 0
+    const originalFrom = (supabaseAdmin as any).from
+    ;(supabaseAdmin as any).from = (table: string) => {
+      const builder = fake.from(table) as any
+      if (table === 'agent_tool_actions') {
+        const insert = builder.insert.bind(builder)
+        builder.insert = (row: Row) => insert({ ...row, id: `tool-audit-${++auditId}` })
+      }
+      return builder
+    }
+    try {
+      const tools = await buildReadOnlyAgentTools({ orgId: 'org-a', userId: 'user-a', projectId: 'proj-a', credentialIds: ['cred-a'], runId: 'run-a' })
+      expect(tools).toHaveLength(1)
+      // Simulate a project ownership transfer after the broker constructed the tool.
+      // The credential row's joined project owner is what the execution manager must recheck.
+      credential.projects.org_id = 'org-b'
+      await expect(tools[0].execute({ owner: 'acme', repo: 'private' })).rejects.toThrow('Credential not found')
+      expect(integrationCalls).toHaveLength(0)
+      expect(providerCalls).toHaveLength(0)
+      expect(tables.agent_tool_actions).toHaveLength(1)
+      expect(tables.agent_tool_actions[0]).toMatchObject({ org_id: 'org-a', status: 'failed', error_code: 'TOOL_EXECUTION_FAILED' })
+    } finally {
+      ;(supabaseAdmin as any).from = originalFrom
+    }
   })
   test('agent tools cannot be pointed at another organization\'s project or credential', async () => {
     const token = await signIn()
