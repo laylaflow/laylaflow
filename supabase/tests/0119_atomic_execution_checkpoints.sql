@@ -114,6 +114,18 @@ begin
   if (select status from public.node_executions where id = success_node_execution_id) <> 'running' then
     raise exception 'wrong lease changed the node checkpoint';
   end if;
+  if public.checkpoint_node_success(success_execution_id, success_node_execution_id, null, '{}'::jsonb, '{}'::jsonb, 1) then
+    raise exception 'null worker lease must be rejected by success checkpoint';
+  end if;
+  if public.fail_node_and_execution(
+    failure_execution_id, failure_node_execution_id, null,
+    '{"code":"NULL_LEASE"}'::jsonb, '{}'::jsonb, 1, '{"code":"NULL_LEASE"}'::jsonb
+  ) then
+    raise exception 'null worker lease must be rejected by failure checkpoint';
+  end if;
+  if (select status from public.node_executions where id = failure_node_execution_id) <> 'running' then
+    raise exception 'null lease changed the failure checkpoint';
+  end if;
 end;
 $$;
 
