@@ -27,7 +27,7 @@ export function formFromPolicy(policy: PolicyShape | null, catalog: CatalogModel
     allowed: allowed.filter(key => known.has(key)),
     extraAllowed: allowed.filter(key => !known.has(key)).join('\n'),
     fallbackEnabled: policy?.fallbackEnabled === true,
-    fallback: policy?.fallbackModels ?? [],
+    fallback: (policy?.fallbackModels ?? []).filter(key => catalog.some(model => modelKey(model) === key && (model.flowPilotCapabilities ?? []).includes('tools'))),
     ceilingUsd: policy?.maxCostPerRequestMicrousd == null ? '' : String(policy.maxCostPerRequestMicrousd / 1_000_000),
     restrictEmbeddings: policy?.allowedEmbeddingModels != null,
     embeddingModels: (policy?.allowedEmbeddingModels ?? []).join('\n'),
@@ -60,6 +60,8 @@ export function payloadFromForm(form: PolicyForm, catalog: CatalogModel[], embed
   const priced = new Set(catalog.map(modelKey))
   const unpriced = fallback.find(key => !priced.has(key))
   if (unpriced) return { error: `${unpriced} has no known price, so it cannot be a fallback.` }
+  const incompatible = fallback.find(key => !catalog.some(model => modelKey(model) === key && (model.flowPilotCapabilities ?? []).includes('tools')))
+  if (incompatible) return { error: `${incompatible} does not support agent tool calling through FlowPilot's current adapter.` }
   const outside = allowed ? fallback.find(key => !allowed.includes(key)) : undefined
   if (outside) return { error: `Fallback model ${outside} must also be allowed.` }
   let ceiling: number | null = null
