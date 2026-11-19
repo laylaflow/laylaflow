@@ -1111,7 +1111,7 @@ export default function ExecutionDetailPage() {
                 Deterministic parallel fan-out · {parallelRunSummary.waves} wave{parallelRunSummary.waves === 1 ? '' : 's'}
               </p>
               <p className="mt-1 text-xs leading-relaxed text-indigo-800">
-                Up to {parallelRunSummary.maxConcurrent} independent pure-transform nodes overlapped. Their results are checkpointed in stable node-ID order; provider writes, waits, approvals and nested workflows remain sequential.
+                Up to {parallelRunSummary.maxConcurrent} independent pure nodes overlapped. Their results are checkpointed in stable node-ID order; provider writes, waits, approvals and nested workflows remain sequential.
               </p>
             </div>
           )}
