@@ -23,6 +23,7 @@
 ### 2.2 Orchestration semantics
 - [x] Define deterministic bounded fan-out/fan-in for independent pure nodes (`formula`, `condition`, `merge`): a contiguous ready wave starts atomically under one worker lease, executes with a configurable concurrency ceiling (default 4, maximum 8), and commits checkpoints in lexical node-ID order. Namespaced outputs are retained; collisions in flattened convenience keys use the same stable order. Context-mutating nodes and every provider/action, wait, approval, loop, and sub-workflow remain sequential.
 - [x] Ensure cancellation and timeout propagate through persisted descendants using an atomic, depth-bounded database tree transition. In-flight nodes are marked outcome-unknown; waiting nodes close as not-started. Worker processes abort local work after the database commit, and periodic reconciliation retries timeout/cancelled roots and catches late child inserts.
+- [x] Extend stale-worker recovery so uncommitted pure-node checkpoints (including sequential context transforms) are safely recomputed under the replacement lease, persisted sub-workflow children are reattached, and any mixed wave containing a provider/action node fails closed as outcome-unknown.
 - [ ] Persist wait states and resume tokens/checkpoints so worker restarts do not lose progress.
 - [ ] Make retries idempotent and prevent duplicate external side effects.
 - [ ] Preserve execution trace, inputs/outputs, branch decisions, and errors for inspection.
