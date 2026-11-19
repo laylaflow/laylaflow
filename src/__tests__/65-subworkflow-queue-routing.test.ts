@@ -70,21 +70,25 @@ describe('depth-isolated sub-workflow queues', () => {
     expect(engine).toContain("code: 'SUBWORKFLOW_FAILED'")
   })
 
-  test('cancellation includes waiting executions at every level', () => {
+  test('cancellation uses an atomic, lease-independent database tree transition', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
-    expect(engine).toContain(".in('status', ['pending', 'running', 'interrupted', 'waiting'])")
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0120_atomic_execution_tree_cancellation.sql'), 'utf8')
+    expect(engine).toContain("rpc('cancel_execution_tree'")
+    expect(engine).toContain('requestExecutionAbort(row.execution_id)')
+    expect(migration).toContain('with recursive tree')
+    expect(migration).toContain('parent.depth < 3')
+    expect(migration).toContain("'pending', 'running', 'interrupted', 'waiting'")
+    expect(migration).toContain('order by id')
+    expect(migration).toContain("'EXECUTION_OUTCOME_UNKNOWN'")
   })
 
-  test('cancelling a parent cascades to pending or running nested children', () => {
-    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
-    expect(engine).toContain('const cancelTree = async (currentId: string, depth: number)')
-    expect(engine).toContain(".contains('trigger_data', { parentExecutionId: currentId })")
-    expect(engine).toContain(".select('status,project_id')")
-    expect(engine).toContain("existing.status !== 'cancelled'")
-    expect(engine).toContain(".in('status', ['pending', 'running', 'interrupted', 'waiting', 'cancelled'])")
-    expect(engine).toContain("if (depth > 3) return")
-    expect(engine).toContain('requestExecutionAbort(currentId)')
+  test('timeout cleanup retries descendant cancellation after transient failure', () => {
+    const cleanup = fs.readFileSync(path.join(root, 'src/services/stuck-execution-cleanup.ts'), 'utf8')
+    expect(cleanup).toContain("rpc('reconcile_timed_out_execution_trees'")
+    expect(cleanup).toContain('await cancelExecution(id)')
+    expect(cleanup).toContain('reconciliation will retry')
   })
+
 
   test('node outputs cannot forge nested depth or replace the original trigger payload', () => {
     const originalTrigger = { external: 'value' }
