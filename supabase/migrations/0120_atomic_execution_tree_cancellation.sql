@@ -61,15 +61,23 @@ begin
   -- never label an interrupted provider operation as a safe retry.
   update public.node_executions
   set status = 'error',
-      error = jsonb_build_object(
-        'code', 'EXECUTION_OUTCOME_UNKNOWN',
-        'outcome', 'unknown',
-        'retryable', false,
-        'message', 'Execution tree was cancelled while this node was running. The external outcome may be committed; reconcile with the provider before retrying.'
-      ),
+      error = case
+        when status = 'running' then jsonb_build_object(
+          'code', 'EXECUTION_OUTCOME_UNKNOWN',
+          'outcome', 'unknown',
+          'retryable', false,
+          'message', 'Execution tree was cancelled while this node was running. The external outcome may be committed; reconcile with the provider before retrying.'
+        )
+        else jsonb_build_object(
+          'code', 'EXECUTION_CANCELLED',
+          'outcome', 'not_started',
+          'retryable', true,
+          'message', 'Execution tree was cancelled while this node was waiting. The node was not resumed.'
+        )
+      end,
       finished_at = now()
   where execution_id = any(coalesce(tree_ids, array[]::text[]))
-    and status = 'running';
+    and status in ('running', 'waiting');
 
   return query
   with prior as (
