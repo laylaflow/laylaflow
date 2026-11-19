@@ -1154,7 +1154,7 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 
 ### Phase 3 implementation update — 2026-11-19 (Slice 56)
 
-- [x] Exposed the existing shared multi-agent task board in Agent Playground run history. The API returns tasks only for root runs already visible to the caller, re-applies the organization scope, caps the result at 30 tasks per root run, and converts internal run identifiers to role labels. The UI renders task title, details, status, owner and result as escaped text in a read-only panel. No second task store or human write path was introduced.
+- [x] Exposed the existing shared multi-agent task board in Agent Playground run history. The API returns tasks only for root runs already visible to the caller, re-applies the organization scope, caps the result at 30 tasks per root run, and converts internal run identifiers to role labels and omits parent run ids from the response. The UI renders task title, details, status, owner and result as escaped text in a read-only panel. No second task store or human write path was introduced.
 - Changed files: src/app/api/v1/ai/agent/runs/route.ts, src/components/agents/agent-playground-page.tsx, src/__tests__/190-agent-task-board-workspace.test.ts.
-- Commits: 34c118b94a1920cbb3b7602be15a71aefd7c304a, 4d7449ba6cdd97ef8ab99c1d708ca1ead6e5f46c, 262ee4416d89f7ac92dcc39df52d82cda6663e43.
+- Commits: 332a24a53025b570c527186e7db2934dc65c51c, ff38e80df7fcf3cad393fabd26beac45bce74e4d, ed50848932b24559d4b6bf4d4d64ceec3b8a9ad2.
 - Verification: all three files were fetched back from main and source-level wiring checks passed. The new source-contract tests have not been executed. No typecheck, lint, build, browser E2E, database test, CI/CD runner, hosted migration or deployment was run. Runtime verification remains required; Phase 3 is not complete.
