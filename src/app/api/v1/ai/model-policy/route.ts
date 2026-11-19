@@ -7,6 +7,7 @@ import {
 } from '@/services/ai-model-policy'
 import { ROUTING_PROVIDERS } from '@/services/ai-routing'
 import { AI_PRICING_CATALOG_VERSION, listPricedChatModels } from '@/services/ai-pricing'
+import { AI_MODEL_CATALOG_VERSION, AI_MODEL_TASK_PROFILES, listAiEmbeddingModels } from '@/services/ai-model-catalog'
 
 // Organization AI model policy: which models may run, which may be used as an
 // automatic fallback, and a per-request cost ceiling. Any member can read it
@@ -18,7 +19,13 @@ export const { GET, PUT, DELETE } = createHandlers({
       const policy = await loadAiModelPolicy(ctx.orgId)
       return ok({
         policy,
-        catalog: { version: AI_PRICING_CATALOG_VERSION, models: listPricedChatModels().filter(model => ROUTING_PROVIDERS.has(model.provider)) },
+        catalog: {
+          version: AI_PRICING_CATALOG_VERSION,
+          metadataVersion: AI_MODEL_CATALOG_VERSION,
+          models: listPricedChatModels().filter(model => ROUTING_PROVIDERS.has(model.provider)),
+          embeddingModels: listAiEmbeddingModels(),
+          tasks: Object.values(AI_MODEL_TASK_PROFILES),
+        },
       })
     } catch (error) {
       if (error instanceof AiModelPolicyUnavailableError) return serviceUnavailable('AI model policy is temporarily unavailable')
