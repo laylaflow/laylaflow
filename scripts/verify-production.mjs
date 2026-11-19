@@ -247,7 +247,7 @@ for (const required of ['cancel_execution_tree', 'reconcile_timed_out_execution_
   if (!cancellationTreeMigration.includes(required)) throw new Error(`Atomic execution-tree cancellation is missing: ${required}`)
 }
 const parallelStartMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0121_atomic_parallel_node_start.sql'), 'utf8')
-for (const required of ['begin_parallel_node_executions', 'item_count > 8', 'for update', "execution_row.worker_lease_id is distinct from p_worker_id", "'formula', 'transform', 'set_variable', 'condition', 'merge'", 'to service_role']) {
+for (const required of ['begin_parallel_node_executions', 'item_count > 8', 'for update', "execution_row.worker_lease_id is distinct from p_worker_id", "'formula', 'condition', 'merge'", 'to service_role']) {
   if (!parallelStartMigration.includes(required)) throw new Error(`Atomic parallel-wave start is missing: ${required}`)
 }
 const parallelPolicy = fs.readFileSync(path.join(root, 'src/services/execution-parallel-policy.ts'), 'utf8')
