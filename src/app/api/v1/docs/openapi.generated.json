@@ -4279,6 +4279,9 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
@@ -4290,6 +4293,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Unique per deliberate replay. Reuse the same value when retrying an ambiguous request.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
             }
           }
         ],
@@ -9716,6 +9729,16 @@
       },
       "ServerError": {
         "description": "Unexpected server error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Replay blocked because the source execution is active, has an unresolved provider outcome, or lacks a valid immutable snapshot.",
         "content": {
           "application/json": {
             "schema": {
