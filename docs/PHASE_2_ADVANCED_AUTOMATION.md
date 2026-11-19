@@ -21,8 +21,8 @@
 - [ ] Record compatibility constraints and affected migrations/API contracts.
 
 ### 2.2 Orchestration semantics
-- [ ] Define deterministic fan-out/fan-in behavior, dependency readiness, branch resolution, bounded loops, and concurrency.
-- [ ] Ensure cancellation and timeout propagate through child workflows and outstanding work.
+- [x] Define deterministic bounded fan-out/fan-in for independent pure nodes (`formula`, `condition`, `merge`): a contiguous ready wave starts atomically under one worker lease, executes with a configurable concurrency ceiling (default 4, maximum 8), and commits checkpoints in lexical node-ID order. Namespaced outputs are retained; collisions in flattened convenience keys use the same stable order. Context-mutating nodes and every provider/action, wait, approval, loop, and sub-workflow remain sequential.
+- [x] Ensure cancellation and timeout propagate through persisted descendants using an atomic, depth-bounded database tree transition. In-flight nodes are marked outcome-unknown; waiting nodes close as not-started. Worker processes abort local work after the database commit, and periodic reconciliation retries timeout/cancelled roots and catches late child inserts.
 - [ ] Persist wait states and resume tokens/checkpoints so worker restarts do not lose progress.
 - [ ] Make retries idempotent and prevent duplicate external side effects.
 - [ ] Preserve execution trace, inputs/outputs, branch decisions, and errors for inspection.
@@ -59,6 +59,7 @@
 - [ ] Provide actionable workflow validation and failure diagnostics linked to execution/node history.
 - [ ] Verify UI state matches persisted backend state through refresh and multi-user access.
 - [ ] Add browser tests for workflow creation, branching, waits, retries, cancellation, and recovery.
+- [x] Add authenticated browser E2E coverage for Canvas-triggered parallel formula fan-out, persisted sibling outputs, the Execution History fan-out summary, and cancellation of a durable waiting node. The browser scenario is committed but has not been executed in this environment.
 - [x] Add a queue/worker health and dead-letter UI surface to the existing Execution History workspace, backed by the existing organization-scoped diagnostics APIs. Source-level tests are authored; test execution and browser verification remain pending.
 
 ## Required verification
