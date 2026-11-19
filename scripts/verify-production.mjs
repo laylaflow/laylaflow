@@ -259,6 +259,11 @@ for (const required of ["rpc('begin_parallel_node_executions'", 'Promise.all(wav
   if (!executionEngineParallel.includes(required)) throw new Error(`Deterministic parallel execution is missing: ${required}`)
 }
 if (!executionEngineParallel.includes("rpc('cancel_execution_tree'")) throw new Error('Execution cancellation does not use the atomic descendant-tree RPC')
+const fencedChildCreationMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0123_fenced_subworkflow_child_creation.sql'), 'utf8')
+for (const required of ['create_subworkflow_execution', 'parent_row.current_node_id is distinct from p_parent_node_id', 'parent_row.worker_lease_id is distinct from p_parent_worker_id', 'for update', 'to service_role']) {
+  if (!fencedChildCreationMigration.includes(required)) throw new Error(`Fenced nested child creation is missing: ${required}`)
+}
+if (!executionEngineParallel.includes("rpc('create_subworkflow_execution'")) throw new Error('Nested child creation is not fenced by the parent worker lease')
 const safeParallelRecoveryMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0122_safe_parallel_checkpoint_recovery.sql'), 'utf8')
 for (const required of ['PARALLEL_WAVE_INTERRUPTED_SAFE', 'WORKER_CRASH_DURING_NODE', "return 'safe_to_resume'", "return 'ambiguous_failed'"]) {
   if (!safeParallelRecoveryMigration.includes(required)) throw new Error(`Safe parallel checkpoint recovery is missing: ${required}`)
@@ -278,7 +283,7 @@ for (const required of ["name: 'Run', exact: true", "name: 'Cancel run', exact: 
   if (!browserExecutionTests.includes(required)) throw new Error(`Browser execution verification is missing: ${required}`)
 }
 const disposableSqlRunner = fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8')
-for (const file of ['supabase/tests/0120_atomic_execution_tree_cancellation.sql', 'supabase/tests/0121_atomic_parallel_node_start.sql', 'supabase/tests/0122_safe_parallel_checkpoint_recovery.sql']) {
+for (const file of ['supabase/tests/0120_atomic_execution_tree_cancellation.sql', 'supabase/tests/0121_atomic_parallel_node_start.sql', 'supabase/tests/0122_safe_parallel_checkpoint_recovery.sql', 'supabase/tests/0123_fenced_subworkflow_child_creation.sql']) {
   if (!disposableSqlRunner.includes(file)) throw new Error(`Disposable DB runner is missing ${file}`)
 }
 
