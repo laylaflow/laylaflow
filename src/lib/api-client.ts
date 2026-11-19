@@ -185,8 +185,8 @@ export async function tryRefreshSession(): Promise<string | null> {
 
 export const api = {
   get: <T = unknown>(path: string) => request<T>(path),
-  post: <T = unknown>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
+  post: <T = unknown>(path: string, body?: unknown, options: Pick<RequestInit, 'headers' | 'signal'> = {}) =>
+    request<T>(path, { ...options, method: 'POST', body: body ? JSON.stringify(body) : undefined }),
   put: <T = unknown>(path: string, body?: unknown) =>
     request<T>(path, { method: 'PUT', body: body ? JSON.stringify(body) : undefined }),
   delete: <T = unknown>(path: string, body?: unknown) =>
