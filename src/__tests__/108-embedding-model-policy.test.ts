@@ -91,6 +91,11 @@ describe('gateEmbeddingModel', () => {
     failTables.add('ai_model_policies')
     expect(await gate()).toMatchObject({ ok: false, status: 503, code: 'AI_MODEL_POLICY_UNAVAILABLE' })
   })
+  test('chat task profiles are enforced even without an organization model policy', async () => {
+    expect(await gateAiModel({ orgId: 'org-a', provider: 'openai', model: 'gpt-6-astra', estimatedInputTokens: 1000, maxOutputTokens: 1000, task: 'agent' })).toMatchObject({ ok: false, status: 403, code: 'AI_MODEL_TOOLS_UNSUPPORTED' })
+    expect(await gateAiModel({ orgId: 'org-a', provider: 'openai', model: 'gpt-4o-mini', estimatedInputTokens: 1000, maxOutputTokens: 1000, task: 'agent' })).toEqual({ ok: true })
+    expect(await gateAiModel({ orgId: 'org-a', provider: 'openai', model: 'gpt-4o-mini', estimatedInputTokens: 16_001, maxOutputTokens: 100, task: 'docs_chat' })).toMatchObject({ ok: false, status: 403, code: 'AI_TASK_INPUT_LIMIT' })
+  })
   test('the chat gate is unaffected by the embedding list', async () => {
     setPolicy({ allowed_embedding_models: [] })
     expect(await gateAiModel({ orgId: 'org-a', provider: 'openai', model: 'gpt-4o', estimatedInputTokens: 0, maxOutputTokens: 100 })).toEqual({ ok: true })
