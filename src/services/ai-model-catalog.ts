@@ -30,6 +30,7 @@ export interface AiEmbeddingMetadata {
 }
 
 export type AiModelTask = 'agent' | 'workflow' | 'rag' | 'workflow_generation' | 'execution_diagnosis' | 'docs_chat' | 'integration'
+export type AiEmbeddingTask = 'knowledge_base' | 'generic'
 
 export interface AiModelTaskProfile {
   task: AiModelTask
