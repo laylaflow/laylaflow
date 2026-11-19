@@ -31,6 +31,9 @@ begin
     (ids[5], workflow_id, project_id, 'running', now(), ids[4], 'child-4'),
     (unrelated_id, workflow_id, project_id, 'running', now(), null, null);
 
+  insert into public.node_executions(id, execution_id, node_id, node_type, status, started_at)
+  values ('test-cancel-running-node-' || suffix, ids[2], 'in-flight-provider', 'gmail_send', 'running', now());
+
   select count(*) into result_count from public.cancel_execution_tree(root_id);
   if result_count <> 4 then
     raise exception 'cancellation must return root plus exactly three nested levels; got %', result_count;
@@ -51,6 +54,16 @@ begin
       and (worker_lease_id is not null or worker_heartbeat_at is not null)
   ) then
     raise exception 'cancelled executions must release worker leases';
+  end if;
+  if not exists (
+    select 1 from public.node_executions
+    where execution_id = ids[2]
+      and node_id = 'in-flight-provider'
+      and status = 'error'
+      and error->>'code' = 'EXECUTION_OUTCOME_UNKNOWN'
+      and error->>'outcome' = 'unknown'
+  ) then
+    raise exception 'in-flight provider node must retain an ambiguous outcome after cancellation';
   end if;
 
   -- Idempotent retry must still enumerate the complete cancelled subtree.
