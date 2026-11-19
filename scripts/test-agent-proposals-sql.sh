@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Real-connection test for the agent action proposal lifecycle (migrations 0035, 0036, 0037, 0085, 0086, 0090):
+# Real-connection test for the agent action proposal lifecycle (migrations 0035, 0036, 0037, 0085, 0086, 0090, 0124):
 # approval, expiry, one-time execution claim, stale-claim reconciliation and the append-only ledger.
 #
 # Needs a DISPOSABLE PostgreSQL database named agent_proposals_test with: roles anon/authenticated/service_role,
 # schema auth with users(id uuid) and auth.role() (reads request.jwt.claim.role), schema extensions with
 # pgcrypto, public.organizations(id), public.projects(id, org_id), public.credentials(id, project_id,
-# integration_id, is_valid), and migrations 0034, 0035, 0036, 0037, 0085, 0086, 0090 applied. It truncates the proposal tables
+# integration_id, is_valid), and migrations 0034, 0035, 0036, 0037, 0085, 0086, 0090, 0124 applied. It truncates the proposal tables
 # (the ledger's truncate guard is lifted for the reset by dropping and recreating that trigger).
 #
 #   PGDATABASE=agent_proposals_test PGHOST=/path/to/socket PGPORT=5544 PGUSER=postgres bash scripts/test-agent-proposals-sql.sh
@@ -53,6 +53,7 @@ propose() { $SVC -c "select public.create_agent_action_proposal('${1:-A}','${2:-
 status() { $SVC -c "select status || ':' || execution_status from public.agent_action_proposals where id='$1'"; }
 resolve() { $SVC -c "select coalesce(r->>'error', r->>'status') from (select public.resolve_agent_action_proposal('$1','${2:-A}','$U2','$3','$(HASH $1)') as r) q"; }
 resolve_as() { $SVC -c "select coalesce(r->>'error', r->>'status') from (select public.resolve_agent_action_proposal('$1','A','$2','$3','$(HASH $1)') as r) q"; }
+revoke() { $SVC -c "select coalesce(r->>'error', r->>'status') from (select public.revoke_agent_action_proposal('$1','${2:-A}','$U2','${3:-$(HASH $1)}') as r) q"; }
 claim() { $SVC -c "select coalesce(r->>'error', 'claimed') from (select public.claim_agent_action_proposal_execution('$1','${2:-A}','${3:-$U2}','${4:-$(HASH $1)}') as r) q"; }
 finish() { $SVC -c "select coalesce(r->>'error', r->>'execution_status') from (select public.finish_agent_action_proposal_execution('$1','A','${2:-$U2}','$3','CODE',5) as r) q"; }
 events() { $SVC -c "select string_agg(event_type, ',' order by created_at, event_type) from public.agent_action_execution_events where proposal_id='$1'"; }
@@ -229,5 +230,51 @@ check "anon cannot call the decision function" "$(PGOPTIONS= $SVC -c "set role a
 check "authenticated cannot claim" "$(PGOPTIONS= $SVC -c "set role authenticated; select public.claim_agent_action_proposal_execution('$P','A','$U2','x')" 2>&1 | grep -c 'permission denied')" 1
 check "authenticated cannot read proposals" "$(PGOPTIONS= $SVC -c "set role authenticated; select count(*) from public.agent_action_proposals" 2>&1 | grep -c 'permission denied')" 1
 check "without the service role claim the functions refuse" "$(PGOPTIONS= $SVC -c "select public.resolve_agent_action_proposal('$P','A','$U2','approved','x')" 2>&1 | grep -c 'service_role required')" 1
+
+# Approved-proposal revocation (0124): revocation is allowed only before the execution claim.
+reset
+P=$(propose); resolve "$P" A approved >/dev/null
+check "revocation rejects a mismatched payload hash" "$(revoke "$P" A "$(printf 'd%.0s' $(seq 1 64))")" "payload_hash_mismatch"
+check "a mismatched hash leaves approval untouched" "$(status "$P")" "approved:not_started"
+check "approved unclaimed proposal can be revoked" "$(revoke "$P")" "cancelled"
+check "revocation changes status without starting execution" "$(status "$P")" "cancelled:not_started"
+check "revocation is appended to the metadata ledger" "$(events "$P")" "revoked"
+check "revoked proposal can no longer be claimed" "$(claim "$P")" "proposal_not_approved"
+check "revocation cannot be repeated" "$(revoke "$P")" "proposal_not_approved"
+
+reset
+P=$(propose); resolve "$P" A approved >/dev/null; PAST "$P"
+check "expired approved proposal is reconciled instead of revoked" "$(revoke "$P")" "proposal_expired"
+check "expired approval is recorded as expired" "$(status "$P")" "expired:not_started"
+
+reset
+P=$(propose); resolve "$P" A approved >/dev/null; claim "$P" >/dev/null
+check "claimed proposal cannot be revoked" "$(revoke "$P")" "execution_already_claimed"
+check "failed revocation leaves claimed execution unchanged" "$(status "$P")" "approved:running"
+check "failed revocation adds no ledger event" "$(events "$P")" "claimed"
+
+# Revoke and claim share the proposal row lock. If revoke wins, the later claim
+# must see cancelled; if claim wins, revoke must see a claimed execution.
+reset
+P=$(propose); resolve "$P" A approved >/dev/null; H=$(HASH "$P")
+slow "public.revoke_agent_action_proposal('$P','A','$U2','$H')" > "$OUT/s1.txt" &
+sleep 0.5
+R2=$($SVC -c "select coalesce(r->>'error', 'claimed') from (select public.claim_agent_action_proposal_execution('$P','A','$U1','$H') as r) q")
+wait
+check "a claim racing a committed revocation is refused" "$(cat "$OUT/s1.txt")/$R2" "cancelled/proposal_not_approved"
+check "revocation race leaves one revoked event and no claim" "$(status "$P")/$(events "$P")" "cancelled:not_started/revoked"
+
+reset
+P=$(propose); resolve "$P" A approved >/dev/null; H=$(HASH "$P")
+slow "public.claim_agent_action_proposal_execution('$P','A','$U2','$H')" > "$OUT/s1.txt" &
+sleep 0.5
+R2=$(revoke "$P")
+wait
+check "revocation racing a committed claim is refused" "$(cat "$OUT/s1.txt")/$R2" "claimed/execution_already_claimed"
+check "claim race leaves approval and claim event intact" "$(status "$P")/$(events "$P")" "approved:running/claimed"
+
+reset
+check "revocation RPC is deployed with the execution fence" "$($SVC -c "select position('execution_status <> ''not_started''' in pg_get_functiondef('public.revoke_agent_action_proposal(uuid,text,uuid,text)'::regprocedure)) > 0")" "t"
+check "revocation is service-role only" "$(PGOPTIONS= $SVC -c "select has_function_privilege('anon','public.revoke_agent_action_proposal(uuid,text,uuid,text)','execute') or has_function_privilege('authenticated','public.revoke_agent_action_proposal(uuid,text,uuid,text)','execute')")" "f"
 reset
 exit $FAILED
