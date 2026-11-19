@@ -123,8 +123,13 @@ revoke all on function public.initialize_execution_ai_incident_outcome() from pu
 revoke all on function public.record_execution_ai_incident_outcome() from public, anon, authenticated;
 
 drop trigger if exists execution_ai_incident_outcome_record on public.executions;
-create trigger execution_ai_incident_outcome_record
-after insert or update on public.executions
+drop trigger if exists execution_ai_incident_outcome_record_insert on public.executions;
+drop trigger if exists execution_ai_incident_outcome_record_update on public.executions;
+create trigger execution_ai_incident_outcome_record_insert
+after insert on public.executions
+for each row execute function public.record_execution_ai_incident_outcome();
+create trigger execution_ai_incident_outcome_record_update
+after update of status on public.executions
 for each row execute function public.record_execution_ai_incident_outcome();
 
 comment on column public.execution_ai_incidents.outcome_status is
