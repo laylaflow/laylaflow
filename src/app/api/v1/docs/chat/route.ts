@@ -111,10 +111,12 @@ export async function POST(req: NextRequest) {
   const config = buildServerAiConfig(apiKey, 'gpt-4o-mini', { temperature: 0.2, maxTokens: 300 })
   const systemPrompt = SYSTEM_PROMPT + getDocsAsContext()
   const budgetRunId = `docs-chat:${crypto.randomUUID()}`
-  const reservedTokens = Math.ceil((systemPrompt.length + question.length) / 3) + 300
+  const estimatedInputTokens = Math.ceil((systemPrompt.length + question.length) / 3)
+  const maxOutputTokens = 300
+  const reservedTokens = estimatedInputTokens + maxOutputTokens
   let finalized = false
   try {
-    const gate = await gateAiModel({ orgId: session.orgId, provider: config.provider, model: config.model, estimatedInputTokens: 0, maxOutputTokens: reservedTokens })
+    const gate = await gateAiModel({ orgId: session.orgId, provider: config.provider, model: config.model, estimatedInputTokens, maxOutputTokens, task: 'docs_chat' })
     if (!gate.ok) return staticAnswer(gate.message)
     const reservation = await reserveAiRunBudget(session.orgId, budgetRunId, reservedTokens, { operation: 'docs_chat', provider: config.provider, model: config.model })
     if (!reservation.allowed) return staticAnswer(reservation.message ?? 'Your organization has reached its AI token budget, so this is the matching help article instead of an AI answer.')
