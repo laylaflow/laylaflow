@@ -33,6 +33,21 @@ async function signInAndOpenOffice(page, email, password) {
   await page.getByTestId('office-connection-status').getByText(/connected/).waitFor({ state: 'visible', timeout: 20000 })
 }
 
+async function verifyAiOperationsWorkspace(page) {
+  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor({ state: 'visible', timeout: 30000 })
+  const navigation = page.getByRole('button', { name: 'AI Operations', exact: true }).first()
+  await navigation.waitFor({ state: 'visible', timeout: 20000 })
+  await navigation.click()
+  await page.getByRole('heading', { name: 'AI Operations', exact: true }).waitFor({ state: 'visible', timeout: 20000 })
+  await page.getByText('Incident and repair queue', { exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+  await page.getByRole('button', { name: 'Refresh', exact: true }).waitFor({ state: 'visible', timeout: 10000 })
+  if (await page.getByRole('alert').count()) {
+    const message = await page.getByRole('alert').first().innerText()
+    throw new Error(`AI Operations workspace could not load its authenticated incident feed: ${message}`)
+  }
+}
+
 async function verifyCanvasEditing(page) {
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
   await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor({ state: 'visible', timeout: 30000 })
@@ -96,8 +111,9 @@ async function main() {
     await waitForCount(pageA.getByTestId('office-member-status').filter({ hasText: /· online$/ }), 2, 15000, 'both members online presence in the first browser')
 
     await verifyCanvasEditing(pageA)
+    await verifyAiOperationsWorkspace(pageA)
     if (pageErrors.length) throw new Error(`Browser runtime errors: ${pageErrors.join('; ')}`)
-    console.log('Browser E2E passed: two authenticated users observed live Virtual Office presence; the owner edited, copied, pasted, undid, redid, auto-laid out, saved and reloaded a workflow canvas.')
+    console.log('Browser E2E passed: two authenticated users observed live Virtual Office presence; the owner edited, copied, pasted, undid, redid, auto-laid out, saved and reloaded a workflow canvas; AI Operations loaded its authenticated incident queue.')
   } finally {
     await Promise.all([contextA.close(), contextB.close()])
     await browser.close()
