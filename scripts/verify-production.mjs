@@ -519,7 +519,7 @@ for (const required of ['execution_ai_incidents', 'execution_ai_incident_events'
   if (!aiIncidentMigration.includes(required)) throw new Error(`AI operations incident migration is missing: ${required}`)
 }
 const aiIncidentOutcomeMigration = read('supabase/migrations/0118_execution_ai_incident_outcomes.sql')
-for (const required of ['outcome_status', 'awaiting_verification', 'outcome_recorded', 'record_execution_ai_incident_outcome', 'limit 1\\n   for update;', 'workflow_version']) {
+for (const required of ['outcome_status', 'awaiting_verification', 'outcome_recorded', 'record_execution_ai_incident_outcome', 'limit 1\n   for update;', 'workflow_version']) {
   if (!aiIncidentOutcomeMigration.includes(required)) throw new Error(`AI repair outcome tracking is missing: ${required}`)
 }
 const aiIncidentList = read('src/app/api/v1/ai/executions/incidents/route.ts')
