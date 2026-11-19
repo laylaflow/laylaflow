@@ -6,7 +6,7 @@ import { createWorker, assertQueueReady, getJobStatus, requeue } from './queue-m
 import { runWorkflowExecution, requestExecutionAbort } from './execution-engine'
 import logger from '@/lib/logger'
 import crypto from 'node:crypto'
-import { startExecution } from './execution-engine'
+import { startExecution, cancelExecution } from './execution-engine'
 import { nextCronOccurrence } from './cron'
 import { executionQueueFor, SUBWORKFLOW_QUEUE_NAMES } from './execution-queue-routing'
 import { getOrgConcurrencyCeilingForProject, noteQueueDeferral, deadLetterExecution, incrementQueueRepublishCount, maxQueueRepublishAttempts, RECENT_QUEUE_DEFER_WINDOW_MS } from './execution-queue-fairness'
@@ -145,7 +145,7 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
   const executionId = job.data.executionId
   const { data: execution, error: executionError } = await supabaseAdmin
     .from(TABLES.executions)
-    .select('id, workflow_id, project_id, workflow_version, workflow_definition, status, trigger_data')
+    .select('id, workflow_id, project_id, workflow_version, workflow_definition, status, trigger_data, parent_execution_id')
     .eq('id', executionId)
     .single()
 
@@ -155,6 +155,27 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
   }
   if (!execution) {
     throw new Error(`Execution ${executionId} not found`)
+  }
+
+  // A nested child is only runnable while its parent is still active. This
+  // guards a late queue delivery after parent cancellation/timeout; the
+  // periodic tree reconciler remains the durable backstop for late inserts.
+  if (typeof execution.parent_execution_id === 'string' && execution.parent_execution_id) {
+    const { data: parent, error: parentError } = await supabaseAdmin
+      .from(TABLES.executions)
+      .select('status')
+      .eq('id', execution.parent_execution_id)
+      .eq('project_id', execution.project_id)
+      .maybeSingle()
+    if (parentError) {
+      logger.error({ executionId, parentExecutionId: execution.parent_execution_id, error: parentError }, 'Could not verify parent state before child claim')
+      throw new Error('Parent execution state is temporarily unavailable')
+    }
+    if (!parent || parent.status !== 'running') {
+      await cancelExecution(executionId)
+      logger.info({ executionId, parentExecutionId: execution.parent_execution_id, parentStatus: parent?.status || 'missing' }, 'Skipped nested child whose parent is no longer running')
+      return
+    }
   }
 
   // Queue payloads are transport data, not authoritative execution scope.
