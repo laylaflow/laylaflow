@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { requiredApiTokenScope, tokenHasScope } from '@/lib/api-token-scopes'
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyResult } from 'jose'
 import logger from '@/lib/logger'
+import { reportError } from '@/lib/error-reporter'
 import { supabaseAdmin, TABLES, type TableName } from './db'
 import { checkUserRateLimit } from '@/services/rate-limiter'
 import { writeAuditLog } from '@/services/audit-log'
@@ -506,7 +507,13 @@ export function createHandlers(config: RouteConfig) {
       }
       return response
     } catch (err) {
-      logger.error({ err, method, path: new URL(req.url).pathname }, 'API Error')
+      const routePath = new URL(req.url).pathname
+      logger.error({ err, method, path: routePath }, 'API Error')
+      // Vendor-neutral error report. The webhook POST is fire-and-forget;
+      // reportError never throws and never blocks. Only allowlisted
+      // context (route, org id) is sent — no request body, headers or
+      // tokens leave the process.
+      reportError(err, { service: `${method} ${routePath}`, orgId: authCtx.orgId })
       return serverError('An unexpected error occurred')
     }
   }

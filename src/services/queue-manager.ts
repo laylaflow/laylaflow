@@ -3,6 +3,7 @@ import crypto from 'node:crypto'
 // Queue manager: BullMQ (Redis) with in-memory fallback
 import { Queue, Worker, Job as BullJob } from 'bullmq'
 import type Redis from 'ioredis'
+import { reportError } from '@/lib/error-reporter'
 
 // ── Types ───────────────────────────────────────────────
 
@@ -265,6 +266,13 @@ function createRedisManager(redisUrl: string): QueueManager {
           error: err.message,
           ts: new Date().toISOString(),
         }) + '\n')
+        // Forward to the vendor-neutral error reporter. Only the
+        // executionId and workflowId are extracted from the job data —
+        // the triggerData payload is never forwarded.
+        const data = (job?.data || {}) as Record<string, unknown>
+        const executionId = typeof data.executionId === 'string' ? data.executionId : undefined
+        const workflowId = typeof data.workflowId === 'string' ? data.workflowId : undefined
+        reportError(err, { service: `worker:job:${queueName}`, executionId, workflowId })
       })
 
       worker.on('error', (err) => {
@@ -275,6 +283,10 @@ function createRedisManager(redisUrl: string): QueueManager {
           error: err.message,
           ts: new Date().toISOString(),
         }) + '\n')
+        // Worker-level errors are not tied to a specific job. Report
+        // them under the worker:queue service so they are distinguishable
+        // from per-job failures in the webhook.
+        reportError(err, { service: `worker:queue:${queueName}` })
       })
 
       bullWorkers.set(queueName, worker)

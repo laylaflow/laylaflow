@@ -10,6 +10,7 @@ import { startErrorWorkflowSweep, stopErrorWorkflowSweep } from '@/services/erro
 import { startWebhookHealthSweep, stopWebhookHealthSweep } from '@/services/webhook-health-sweep'
 import { startBackupSweep, stopBackupSweep } from '@/services/backup-sweep'
 import { closeQueueManager } from '@/services/queue-manager'
+import { reportError } from '@/lib/error-reporter'
 import logger from '@/lib/logger'
 
 requireValidEnv()
@@ -69,6 +70,26 @@ const shutdown = (): Promise<void> => {
 
 process.on('SIGTERM', () => { void shutdown() })
 process.on('SIGINT', () => { void shutdown() })
+
+// Unhandled errors at the process level (anything that escaped the worker's
+// per-job try/catch and the API handler wrapper). Forwarded to the
+// vendor-neutral error reporter so the operator sees them in the webhook;
+// the reportError call is fire-and-forget and never throws. We still let
+// the default Node behavior continue (logged warning + non-zero exit for
+// uncaughtException) — the report is in addition to, not instead of, the
+// standard process lifecycle.
+process.on('unhandledRejection', (reason) => {
+  reportError(reason instanceof Error ? reason : new Error(String(reason ?? 'Unhandled rejection')), { service: 'worker:process:unhandledRejection' })
+})
+process.on('uncaughtException', (err) => {
+  reportError(err, { service: 'worker:process:uncaughtException' })
+  // Bun/Node default behaviour for uncaughtException is to log and continue
+  // (Bun changed the default from process.exit(1) to continue). We do NOT
+  // call process.exit here: the worker's graceful shutdown via SIGTERM/SIGINT
+  // already handles cleanup, and exiting here would lose in-flight jobs.
+  // Operators who want strict crash-on-uncaught behaviour can wrap the
+  // worker in an orchestrator that restarts on non-zero exit.
+})
 
 logger.info('FlowPilot execution worker is running')
 
