@@ -1150,3 +1150,11 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - [x] Extended the disposable SQL regression to assert null-lease rejection for both RPCs, and extended `src/__tests__/184-checkpoint-atomicity.test.ts` to pin the non-null lease invariant.
 - Commits: `ef023fcca3d5496cc07f07ccd6a9c04cb7116149` (migration), `18e571558a259444241e215d6f5f43b27e0a1067` (SQL regression), `de528d3481594979c5050551353a81b92c927d0f` (source contract).
 - Verification: changed files fetched back from `main`; tests remain authored but unexecuted. No local database or browser runtime is available in this session. CI/CD remains untouched.
+
+
+### Phase 3 implementation update — 2026-11-19 (Slice 56)
+
+- [x] Exposed the existing shared multi-agent task board in Agent Playground run history. The API returns tasks only for root runs already visible to the caller, re-applies the organization scope, caps the result at 30 tasks per root run, and converts internal run identifiers to role labels. The UI renders task title, details, status, owner and result as escaped text in a read-only panel. No second task store or human write path was introduced.
+- Changed files: src/app/api/v1/ai/agent/runs/route.ts, src/components/agents/agent-playground-page.tsx, src/__tests__/190-agent-task-board-workspace.test.ts.
+- Commits: 34c118b94a1920cbb3b7602be15a71aefd7c304a, 4d7449ba6cdd97ef8ab99c1d708ca1ead6e5f46c, 262ee4416d89f7ac92dcc39df52d82cda6663e43.
+- Verification: all three files were fetched back from main and source-level wiring checks passed. The new source-contract tests have not been executed. No typecheck, lint, build, browser E2E, database test, CI/CD runner, hosted migration or deployment was run. Runtime verification remains required; Phase 3 is not complete.
