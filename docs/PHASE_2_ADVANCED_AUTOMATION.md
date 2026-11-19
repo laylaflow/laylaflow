@@ -39,7 +39,7 @@
 - [ ] Implement/verify backpressure, queue saturation behavior, poison-job handling, and dead-letter visibility using the existing queue manager.
 - [ ] Verify lease fencing, heartbeat loss, graceful shutdown, restart recovery, and stale-job reclamation.
 - [ ] Verify bounded retry with jitter and explicit terminal failure states.
-- [ ] Expose actionable operational diagnostics without leaking secrets or payloads.
+- [x] Expose actionable operational diagnostics without leaking secrets or payloads through the existing queue-diagnostics and dead-letter APIs; the UI surface is now wired into Execution History. Runtime and browser verification remain pending.
 
 ### 2.5 Reusable workflow components
 - [ ] Define component input/output schemas, validation, versioning, and compatibility rules.
@@ -57,6 +57,7 @@
 - [ ] Provide actionable workflow validation and failure diagnostics linked to execution/node history.
 - [ ] Verify UI state matches persisted backend state through refresh and multi-user access.
 - [ ] Add browser tests for workflow creation, branching, waits, retries, cancellation, and recovery.
+- [x] Add a queue/worker health and dead-letter UI surface to the existing Execution History workspace, backed by the existing organization-scoped diagnostics APIs. Source-level tests are authored; test execution and browser verification remain pending.
 
 ## Required verification
 - [ ] Unit tests for orchestration and scheduling semantics.
