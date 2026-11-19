@@ -19,7 +19,7 @@ export const { GET } = createHandlers({
     if (expiryError) return serverError('Could not reconcile expired repair proposals')
 
     let query = supabaseAdmin.from('execution_ai_incidents')
-      .select('id,project_id,workflow_id,execution_id,diagnosis,proposal_diff,proposal_sha256,base_workflow_version,status,reviewed_by,self_approved,review_note,reviewed_at,applied_by,applied_version,created_at')
+      .select('id,project_id,workflow_id,execution_id,diagnosis,proposal_diff,proposal_sha256,base_workflow_version,status,reviewed_by,self_approved,review_note,reviewed_at,applied_by,applied_version,created_at,outcome_status,outcome_execution_id,outcome_recorded_at')
       .eq('org_id', ctx.orgId).order('created_at', { ascending: false }).limit(executionId ? 20 : 100)
     if (executionId) query = query.eq('execution_id', executionId)
     // Keep the same visibility boundary for execution-scoped history as for
@@ -84,6 +84,9 @@ export const { GET } = createHandlers({
       appliedBy: row.applied_by ? String(row.applied_by) : null,
       reviewedAt: row.reviewed_at ? String(row.reviewed_at) : null,
       appliedVersion: typeof row.applied_version === 'number' ? row.applied_version : null,
+      outcomeStatus: row.outcome_status ? String(row.outcome_status) : null,
+      outcomeExecutionId: row.outcome_execution_id ? String(row.outcome_execution_id) : null,
+      outcomeRecordedAt: row.outcome_recorded_at ? String(row.outcome_recorded_at) : null,
       createdAt: String(row.created_at),
       events: eventsByIncident.get(String(row.id)) || [],
     })))
