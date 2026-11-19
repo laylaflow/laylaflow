@@ -2,6 +2,7 @@
 
 export interface CatalogModel { provider: string; model: string; inputUsdPerMillion: number; outputUsdPerMillion: number; contextWindowTokens?: number | null; maxOutputTokens?: number | null; providerCapabilities?: string[]; flowPilotCapabilities?: string[]; availability?: string; metadataVerified?: boolean; sourceUrl?: string | null; adapterNote?: string | null }
 export interface CatalogEmbeddingModel { provider: string; model: string; maxInputTokens: number; dimensions: number; knowledgeBaseCompatible: boolean; metadataVerified: boolean }
+export interface CatalogTaskProfile { task: string; label: string; requiredCapabilities: string[]; maxInputTokens: number; maxOutputTokens: number; description: string }
 export interface PolicyShape { allowedModels: string[] | null; fallbackEnabled: boolean; fallbackModels: string[]; maxCostPerRequestMicrousd: number | null; allowedEmbeddingModels?: string[] | null }
 export interface PolicyForm {
   restrict: boolean
