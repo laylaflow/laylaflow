@@ -226,6 +226,9 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
                 const option = EVENT_TRIGGER_INTEGRATION_OPTIONS.find(item => item.id === value)
                 update({
                   integration: value,
+                  // A connection belongs to one app; keeping the old one would be a
+                  // guaranteed mismatch the poller disables on.
+                  credentialId: '',
                   event: option ? option.event : '',
                   config: option ? { ...option.defaultConfig } : {},
                 })
@@ -319,19 +322,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           )}
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Poll interval (seconds)</Label>
-            <Input
-              type="number"
-              min={60}
-              max={3600}
-              step={30}
-              value={String(data.pollIntervalSeconds ?? 300)}
-              onChange={e => {
-                const next = Number(e.target.value)
-                update({ pollIntervalSeconds: Number.isSafeInteger(next) && next >= 60 && next <= 3600 ? next : 300 })
-              }}
-              className="h-8 text-xs font-mono"
-              placeholder="300"
-            />
+            <PollIntervalInput value={Number(data.pollIntervalSeconds ?? 300)} onCommit={next => update({ pollIntervalSeconds: next })} />
             <p className="text-[10px] text-slate-500">60 – 3600 seconds.</p>
           </FieldWrapper>
           <FieldWrapper>
@@ -409,6 +400,37 @@ const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'google_sheets', label: 'Google Sheets — new row', event: 'new_row', defaultConfig: { spreadsheetId: '', range: 'A1:Z1000', headerRow: true } },
   { id: 'github', label: 'GitHub — new issue', event: 'new_issue', defaultConfig: { repo: '', labels: '' } },
 ] as const
+
+/**
+ * Poll interval field. Edits stay in local draft text and are clamped only on
+ * blur/Enter — clamping on every keystroke made typing "600" impossible
+ * (the first digit "6" was below the minimum and snapped back to 300).
+ */
+function PollIntervalInput({ value, onCommit }: { value: number; onCommit: (next: number) => void }) {
+  const [draft, setDraft] = useState(String(value))
+  useEffect(() => { setDraft(String(value)) }, [value])
+  const commit = () => {
+    const next = Number(draft)
+    const valid = Number.isSafeInteger(next) && next >= 60 && next <= 3600 ? next : 300
+    setDraft(String(valid))
+    if (valid !== value) onCommit(valid)
+  }
+  return (
+    <Input
+      type="number"
+      min={60}
+      max={3600}
+      step={30}
+      value={draft}
+      onChange={e => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={e => { if (e.key === 'Enter') commit() }}
+      className="h-8 text-xs font-mono"
+      placeholder="300"
+      aria-label="Poll interval in seconds"
+    />
+  )
+}
 
 /**
  * Read-only polling status for the selected event_trigger node, from the
