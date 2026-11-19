@@ -705,6 +705,11 @@ async function executeSubWorkflow(
         timeoutMs: Math.min(timeoutMs, 300000),
         workflowDefinition: childWorkflow.definition as WorkflowDefinition,
         workflowVersion: Number(childWorkflow.version || 1),
+        // A stale parent worker and its recovery replacement may both reach
+        // this point. The DB's unique trigger-idempotency index makes child
+        // creation converge on one durable child even if both lookup queries
+        // observed no row before either insert committed.
+        triggerIdempotencyKey: `subworkflow:${crypto.createHash('sha256').update(JSON.stringify([parentExecutionId, node.id])).digest('hex')}`,
         requireActive: true,
       })
     }
