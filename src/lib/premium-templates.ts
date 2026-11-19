@@ -2668,4 +2668,47 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // Batch 2 spec #11 — Abandoned Cart WhatsApp Recovery, the delayed /
+  // value-gated / unique-code variant. Mechanically distinct from the two
+  // abandoned-cart templates that already existed: starter #31
+  // abandoned-cart-whatsapp-recovery and premium abandoned-cart-recovery
+  // both message immediately using a FIXED code read from the user's Offer
+  // sheet; this one waits 45 minutes first, re-checks the store's
+  // order-status URL and stops when the customer already paid, only fires
+  // above the offer floor (₦50,000 for NGN stores, $50 otherwise), builds
+  // its own unique single-use 10% code per cart, and hands back a 1-click
+  // checkout link with the code applied.
+  {
+    id: 'high-value-cart-rescue',
+    name: 'High-value cart rescue (45-min WhatsApp, unique code)',
+    description: 'Shopify/WooCommerce cart-abandoned webhook → waits 45 minutes → checks your order-status URL and stops if the customer already paid → carts above ₦50,000 (or $50) only → builds a unique single-use 10% code → you approve → sends a WhatsApp with the cart summary, product link and a 1-click checkout URL with the code applied, then logs it. Configure the code as single-use in your store admin.',
+    category: 'E-commerce',
+    premium: true,
+    sampleInput: { email: 'ana@example.com', phone: '+2348012345678', first_name: 'Ana', cart_id: '8F3A91', cart_value: 63500, currency: 'NGN', checkout_url: 'https://store.example.com/cart/8f3a91', order_status_url: 'https://store.example.com/orders/8f3a91/status.json', item_summary: '2 × Trail shoes, 1 × Rain jacket', image_url: 'https://cdn.example.com/trail-shoes.jpg' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Cart abandoned webhook (Shopify / WooCommerce)', method: 'POST', path: 'cart-rescue-45m' }),
+        n('wait', 'delay', 250, 100, { label: 'Wait 45 minutes (recovery window)', seconds: 2700 }),
+        n('order-check', 'http_request', 500, 100, { label: 'Did they pay meanwhile? (order-status check)', method: 'GET', url: '{{ webhook.trigger.order_status_url }}', headers: {}, body: '' }),
+        n('gate', 'condition', 750, 100, { label: 'Still unpaid and above the offer floor?', condition: 'String($["order-check"].data.status || \'\') !== \'completed\' && Number($["webhook"].trigger.cart_value || 0) > (String($["webhook"].trigger.currency || \'NGN\') === \'NGN\' ? 50000 : 50)' }),
+        n('code', 'set_variable', 1000, 100, { label: 'Build the unique 10% code', variableName: 'discount_code', value: 'SAVE10-{{ webhook.trigger.cart_id }}' }),
+        n('compose', 'set_variable', 1250, 100, { label: 'Compose the recovery message', variableName: 'message', value: 'Hi {{ webhook.trigger.first_name }}! Your cart is still saved: {{ webhook.trigger.item_summary }}. A look at what you picked: {{ webhook.trigger.image_url }}. Here is 10% off, single-use, valid for 24 hours: {{ code.value }}. Finish in one click: {{ webhook.trigger.checkout_url }}?discount={{ code.value }}' }),
+        n('approve', 'human_approval', 1500, 100, { label: 'Approve the rescue send', message: 'Send the cart rescue to {{ webhook.trigger.phone }}?\n\nCart: {{ webhook.trigger.item_summary }} ({{ webhook.trigger.currency }} {{ webhook.trigger.cart_value }})\nUnique code: {{ code.value }}\n\n{{ compose.value }}', expiresInMinutes: 60 }),
+        n('send', 'whatsapp_message', 1750, 100, { label: 'Send WhatsApp rescue', to: '{{ webhook.trigger.phone }}', from: '', body: '{{ compose.value }}', credentialId: '' }),
+        sheetAppend('log', 2000, 100, 'Log the rescue', 'Cart rescue!A:E', ['{{ webhook.trigger.email }}', '{{ webhook.trigger.phone }}', '{{ code.value }}', '{{ webhook.trigger.cart_value }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'wait'),
+        e('e2', 'wait', 'order-check'),
+        e('e3', 'order-check', 'gate'),
+        e('e4', 'gate', 'code', 'true'),
+        e('e5', 'code', 'compose'),
+        e('e6', 'compose', 'approve'),
+        e('e7', 'approve', 'send'),
+        e('e8', 'send', 'log'),
+      ],
+      variables: [],
+    },
+  },
 ]

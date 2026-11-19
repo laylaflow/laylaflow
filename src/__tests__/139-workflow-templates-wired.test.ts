@@ -128,6 +128,12 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'exit-interview-access-revocation': [{ ai: { ai: '{"checklist": "1. Disable GitHub account 2. Revoke AWS access 3. Remove from Slack workspace 4. Disable Gmail 5. Revoke VPN credentials 6. Remove Postgres access", "email_subject": "Access revocation: Ana Lopez - last day Dec 15", "email_body": "Please revoke the following access for Ana Lopez (Backend Engineer, last day 2026-12-15): 1. GitHub 2. AWS 3. Slack 4. Gmail 5. VPN 6. Postgres. Complete by end of day on Dec 15.", "slack_message": "Offboarding: Ana Lopez (Backend Engineer) last day Dec 15. IT checklist sent for access revocation: GitHub, AWS, Slack, Gmail, VPN, Postgres."}' } }],
   'lab-result-patient-notification': [{ ai: { ai: '{"email_subject": "Your lab results are ready", "email_body": "Hi Ana, your Complete Blood Count results are ready. Please log in to the patient portal to view them: https://portal.clinic.com/results/abc123. If you have questions, contact Dr. Sam.", "whatsapp_message": "Hi Ana, your lab results (Complete Blood Count) are ready. View them here: https://portal.clinic.com/results/abc123. Contact Dr. Sam with questions."}' } }],
   'restaurant-reservation-preorder': [{ ai: { ai: '{"whatsapp_message": "Hi John! Your table T12 is confirmed for 4 people on Nov 20 at 7PM. Pre-order your food here: https://menu.yoursite.com/preorder. See you then!", "email_subject": "Reservation confirmed: Table T12 for 4 on Nov 20", "email_body": "Hi John, your reservation is confirmed! Table: T12. Party: 4. Time: Nov 20 at 7PM. Pre-order your food: https://menu.yoursite.com/preorder. See you then!"}' } }],
+  // high-value-cart-rescue has no AI steps; the two scenarios cover both
+  // condition branches of the gate (still unpaid + above the offer floor).
+  'high-value-cart-rescue': [
+    {},
+    { input: { email: 'ben@example.com', phone: '+2348012345679', first_name: 'Ben', cart_id: '22BB77', cart_value: 12000, currency: 'NGN', checkout_url: 'https://store.example.com/cart/22bb77', order_status_url: 'https://store.example.com/orders/22bb77/status.json', item_summary: '1 × Socks', image_url: 'https://cdn.example.com/socks.jpg' } },
+  ],
 }
 
 type Result = { visited: Set<string>; resolved: Record<string, Record<string, unknown>>; errors: string[] }

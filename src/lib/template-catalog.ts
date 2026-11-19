@@ -1906,6 +1906,26 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection",
       "Spreadsheet and range"
     ]
+  },
+  {
+    "id": "high-value-cart-rescue",
+    "name": "High-value cart rescue (45-min WhatsApp, unique code)",
+    "description": "Shopify/WooCommerce cart-abandoned webhook → waits 45 minutes → checks your order-status URL and stops if the customer already paid → carts above ₦50,000 (or $50) only → builds a unique single-use 10% code → you approve → sends a WhatsApp with the cart summary, product link and a 1-click checkout URL with the code applied, then logs it. Configure the code as single-use in your store admin.",
+    "category": "E-commerce",
+    "nodeCount": 9,
+    "edgeCount": 8,
+    "nodeTypes": [
+      "webhook_trigger",
+      "delay",
+      "http_request",
+      "condition",
+      "set_variable"
+    ],
+    "needs": [
+      "Twilio (WhatsApp) connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
   }
 ]
 
