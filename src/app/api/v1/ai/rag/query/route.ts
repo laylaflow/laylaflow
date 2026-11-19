@@ -78,7 +78,7 @@ const handlers = createHandlers({
       const estimatedInputTokens = Math.ceil((String(query).length + (typeof systemPrompt === 'string' ? systemPrompt.length : 0) + 32_000) / 3)
       reservedBudgetTokens = Math.min(327680, Math.max(14_000, estimatedInputTokens + 2048))
       // Org model policy (allowlist / cost ceiling), fail closed, before any budget is reserved.
-      const modelGate = await gateAiModel({ orgId: ctx.orgId, provider: config.provider, model: config.model, estimatedInputTokens: 0, maxOutputTokens: reservedBudgetTokens })
+      const modelGate = await gateAiModel({ orgId: ctx.orgId, provider: config.provider, model: config.model, estimatedInputTokens, maxOutputTokens: 2048, task: 'rag' })
       if (!modelGate.ok) return NextResponse.json({ success: false, error: modelGate.message, code: modelGate.code }, { status: modelGate.status })
       const embeddingGate = await gateEmbeddingModel({ orgId: ctx.orgId, provider: config.provider, model: config.embeddingModel || 'text-embedding-3-small', estimatedTokens: Math.ceil(String(query).length * 1.5) })
       if (!embeddingGate.ok) return NextResponse.json({ success: false, error: embeddingGate.message, code: embeddingGate.code }, { status: embeddingGate.status })
