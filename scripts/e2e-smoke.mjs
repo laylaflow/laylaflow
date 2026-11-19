@@ -647,6 +647,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     const rejected = await request('/api/v1/ai/governance/invoices', {
       token: primary.token,
       method: 'POST',
+      expectedStatus: 400,
       body: JSON.stringify({
         format: 'aws_cur_csv',
         invoiceId,
