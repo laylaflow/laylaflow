@@ -3,12 +3,12 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import { estimateAiCostMicrousd, listPricedChatModels } from './ai-pricing'
 import { parsePolicyModelEntry, ROUTING_PROVIDERS, type AiModelPolicy } from './ai-routing'
-import { getAiEmbeddingMetadata, getAiModelMetadata, KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS } from './ai-model-catalog'
+import { getAiEmbeddingMetadata, getAiModelMetadata } from './ai-model-catalog'
 
 function embeddingModelPriced(model: string): boolean {
   const metadata = getAiEmbeddingMetadata('openai', model)
-  return metadata?.knowledgeBaseCompatible === true
-    && metadata.dimensions === KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS
+  return metadata?.metadataVerified === true
+    && Number.isSafeInteger(metadata.dimensions) && metadata.dimensions > 0
     && estimateAiCostMicrousd({ provider: 'openai', model, inputTokens: 1000, outputTokens: 0 }).costMicrousd !== null
 }
 
@@ -101,7 +101,7 @@ export function normalizeAiModelPolicy(input: AiModelPolicyInput): { error: stri
       if (!parsed || parsed.provider !== 'openai' || !parsed.model.startsWith('text-embedding-') || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(parsed.model)) {
         return { error: `Embedding model entry "${entry.slice(0, 60)}" must look like openai:text-embedding-<name>` }
       }
-      if (!embeddingModelPriced(parsed.model)) return { error: `Embedding model ${parsed.key} is unpriced, unverified, or incompatible with FlowPilot's ${KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS}-dimension knowledge-base vectors` }
+      if (!embeddingModelPriced(parsed.model)) return { error: `Embedding model ${parsed.key} is unpriced, unverified, or has unknown vector dimensions` }
       if (!embeddings.includes(parsed.key)) embeddings.push(parsed.key)
     }
   }
