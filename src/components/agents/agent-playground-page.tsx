@@ -17,7 +17,7 @@ type CredentialOption = { id: string; project_id: string; integration_id: string
 type AgentAction = { toolName: string; observation: string }
 type AgentRunHistoryAction = { id: string; tool_name: string; integration_id: string; operation: string; status: 'running' | 'succeeded' | 'failed'; duration_ms: number | null; error_code: string | null; created_at: string }
 type AgentRunHistory = { id: string; provider: string; model: string; status: 'running' | 'completed' | 'failed'; project_name: string | null; tool_count: number; enabled_tool_count: number; prompt_tokens: number; completion_tokens: number; total_tokens: number; error_code: string | null; trace?: unknown; started_at: string; finished_at: string | null; created_at: string; actions: AgentRunHistoryAction[] }
-type AgentProposalEvent = { id: string; event_type: 'claimed' | 'succeeded' | 'failed' | 'unknown' | 'interrupted'; payload_sha256: string | null; result_code: string | null; duration_ms: number | null; created_at: string }
+type AgentProposalEvent = { id: string; event_type: 'claimed' | 'succeeded' | 'failed' | 'unknown' | 'interrupted' | 'revoked'; payload_sha256: string | null; result_code: string | null; duration_ms: number | null; created_at: string }
 type AgentProposal = { id: string; requested_by?: string; self_approved?: boolean; project_id: string; run_id: string; integration_id: string; operation: string; title: string; summary: string; action_preview: unknown; payload_sha256: string; status: 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'; execution_status: 'not_started' | 'running' | 'succeeded' | 'failed' | 'unknown'; execution_result_code: string | null; execution_attempted_at: string | null; expires_at: string; created_at: string; execution_events?: AgentProposalEvent[] }
 type AgentRunResponse = {
   finalAnswer: string
@@ -75,6 +75,7 @@ export default function AgentPlaygroundPage() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [proposals, setProposals] = useState<AgentProposal[]>([])
   const [approvedProposals, setApprovedProposals] = useState<AgentProposal[]>([])
+  const [cancelledProposals, setCancelledProposals] = useState<AgentProposal[]>([])
   const [proposalsLoading, setProposalsLoading] = useState(false)
   const [reviewingProposalId, setReviewingProposalId] = useState<string | null>(null)
 
@@ -163,6 +164,9 @@ export default function AgentPlaygroundPage() {
       const approvedResponse = await api.get<AgentProposal[]>('/api/v1/ai/agent/proposals?status=approved')
       if (!approvedResponse.success) throw new Error(approvedResponse.error || 'Could not load approved proposals')
       setApprovedProposals(approvedResponse.data || [])
+      const cancelledResponse = await api.get<AgentProposal[]>('/api/v1/ai/agent/proposals?status=cancelled')
+      if (!cancelledResponse.success) throw new Error(cancelledResponse.error || 'Could not load revoked proposals')
+      setCancelledProposals(cancelledResponse.data || [])
     } catch (error) {
       if (user?.role === 'owner' || user?.role === 'admin') toast.error(errorMessage(error))
     } finally { setProposalsLoading(false) }
@@ -179,6 +183,18 @@ export default function AgentPlaygroundPage() {
       toast.success(status === 'approved' ? 'Proposal approved. No external action was executed.' : 'Proposal rejected.')
       await loadProposals()
     } catch (error) { toast.error(errorMessage(error)) } finally { setReviewingProposalId(null) }
+  }
+
+  const revokeApprovedProposal = async (proposal: AgentProposal) => {
+    if (reviewingProposalId || proposal.execution_status !== 'not_started') return
+    if (!window.confirm(`Revoke approval for "${proposal.title}"? This prevents execution if it has not already been claimed.`)) return
+    setReviewingProposalId(proposal.id)
+    try {
+      const response = await api.post<{ status: string; executionStarted: false; message: string }>(`/api/v1/ai/agent/proposals/${encodeURIComponent(proposal.id)}/revoke`, { payloadSha256: proposal.payload_sha256 })
+      if (!response.success) throw new Error(response.error || 'Could not revoke approved proposal')
+      toast.success(response.data?.message || 'Approved proposal revoked.')
+      await loadProposals()
+    } catch (error) { toast.error(errorMessage(error)); await loadProposals().catch(() => undefined) } finally { setReviewingProposalId(null) }
   }
 
   const executeApprovedProposal = async (proposal: AgentProposal) => {
@@ -358,11 +374,24 @@ export default function AgentPlaygroundPage() {
             <div className="min-w-0 flex-1"><div className="font-medium">{proposal.title}</div><div className="text-xs text-slate-500">{proposal.integration_id.replaceAll('_', ' ')} · {proposal.operation} · execution: {proposal.execution_status}</div>{user?.id && proposal.requested_by === user.id && proposal.execution_status === 'not_started' && <div className="text-xs text-amber-700" data-testid="own-execute-hint">Your agent run proposed this. Another owner or admin must execute it.</div>}{proposal.self_approved && <div className="text-xs text-amber-700" data-testid="self-approved-note">Approved by the person whose agent proposed it (no other owner or admin was available).</div>}{proposal.execution_result_code && <div className="text-xs text-slate-500">Result code: {proposal.execution_result_code}</div>}
               {proposal.execution_events?.length ? <details className="mt-2 rounded-md bg-slate-50 p-2"><summary className="cursor-pointer text-xs font-medium text-slate-700">Execution audit timeline ({proposal.execution_events.length})</summary><ol className="mt-2 space-y-2">{proposal.execution_events.map(event => <li key={event.id} className="text-xs text-slate-600"><span className="font-medium">{event.event_type.replaceAll('_', ' ')}</span> · {new Date(event.created_at).toLocaleString()}{event.result_code ? ` · ${event.result_code}` : ''}{event.duration_ms !== null ? ` · ${event.duration_ms} ms` : ''}</li>)}</ol><p className="mt-2 text-[11px] text-slate-500">Metadata only; no arguments or provider response bodies are stored.</p></details> : null}
             </div>
-            <Button type="button" size="sm" onClick={() => void executeApprovedProposal(proposal)} disabled={Boolean(reviewingProposalId) || proposal.execution_status !== 'not_started' || new Date(proposal.expires_at).getTime() <= Date.now()}>{reviewingProposalId === proposal.id ? <Loader2 className="mr-2 size-3.5 animate-spin" /> : <Play className="mr-2 size-3.5" />}Execute once</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={() => void executeApprovedProposal(proposal)} disabled={Boolean(reviewingProposalId) || proposal.execution_status !== 'not_started' || new Date(proposal.expires_at).getTime() <= Date.now()}>{reviewingProposalId === proposal.id ? <Loader2 className="mr-2 size-3.5 animate-spin" /> : <Play className="mr-2 size-3.5" />}Execute once</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => void revokeApprovedProposal(proposal)} disabled={Boolean(reviewingProposalId) || proposal.execution_status !== 'not_started' || new Date(proposal.expires_at).getTime() <= Date.now()}>{reviewingProposalId === proposal.id ? <Loader2 className="mr-2 size-3.5 animate-spin" /> : null}Revoke approval</Button>
+            </div>
           </div>)}
         </CardContent>
       </Card>}
 
+      {(user?.role === 'owner' || user?.role === 'admin') && <Card>
+        <CardHeader><CardTitle className="text-base">Revoked action proposals</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          {cancelledProposals.length === 0 ? <p className="text-sm text-slate-500">No approved proposals have been revoked.</p> : cancelledProposals.map(proposal => <div key={proposal.id} className="rounded-lg border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-medium">{proposal.title}</div><Badge variant="secondary">revoked</Badge></div>
+            <div className="mt-1 text-xs text-slate-500">{proposal.integration_id.replaceAll('_', ' ')} · {proposal.operation} · execution: {proposal.execution_status}</div>
+            {proposal.execution_events?.filter(event => event.event_type === 'revoked').map(event => <p key={event.id} className="mt-2 text-xs text-slate-600">Revoked {new Date(event.created_at).toLocaleString()} · {event.result_code || 'PROPOSAL_REVOKED'}</p>)}
+          </div>)}
+        </CardContent>
+      </Card>}
       <Card>
         <CardHeader><CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base"><span className="flex items-center gap-2"><History className="size-4" />Recent agent runs</span><Button type="button" variant="outline" size="sm" onClick={() => void loadRunHistory()} disabled={historyLoading}><RefreshCw className={`mr-2 size-3.5 ${historyLoading ? 'animate-spin' : ''}`} />Refresh history</Button></CardTitle></CardHeader>
         <CardContent className="space-y-3">
