@@ -90,11 +90,13 @@ const handlers = createHandlers({
 
     let raw: unknown
     const budgetRunId = `workflow-generate:${crypto.randomUUID()}`
-    const reservedBudgetTokens = Math.min(327680, Math.ceil(description.length / 3) + 4096)
+    const estimatedInputTokens = Math.ceil((SYSTEM_PROMPT.length + description.length + 128) / 3)
+    const maxOutputTokens = 2048
+    const reservedBudgetTokens = Math.min(327680, estimatedInputTokens + maxOutputTokens)
     let budgetFinalized = false
     try {
       // Org model policy (allowlist / cost ceiling), fail closed, before any budget is reserved.
-      const modelGate = await gateAiModel({ orgId: ctx.orgId, provider: config.provider, model: config.model, estimatedInputTokens: 0, maxOutputTokens: reservedBudgetTokens })
+      const modelGate = await gateAiModel({ orgId: ctx.orgId, provider: config.provider, model: config.model, estimatedInputTokens, maxOutputTokens, task: 'workflow_generation' })
       if (!modelGate.ok) return NextResponse.json({ success: false, error: modelGate.message, code: modelGate.code }, { status: modelGate.status })
       const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'workflow_generation', provider: config.provider, model: config.model })
       if (!reservation.allowed) return forbidden(reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
