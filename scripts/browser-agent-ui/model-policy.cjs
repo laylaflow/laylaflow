@@ -38,7 +38,7 @@ async function open(browser, role) {
   })
   await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: /Model Policy/ }).first().click({ timeout: 30000 })
-  await page.getByRole('heading', { name: 'Model Policy' }).waitFor({ timeout: 30000 })
+  await page.getByRole('heading', { name: 'AI Model Policy' }).waitFor({ timeout: 30000 })
   return { ctx, page, s, errors }
 }
 
