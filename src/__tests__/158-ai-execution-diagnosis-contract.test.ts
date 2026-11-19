@@ -183,7 +183,11 @@ describe('production execution diagnosis contract', () => {
     expect(runtime).toContain('Repeated full replay request did not return the original execution')
     expect(runtime).toContain('expectedStatus: 403')
     expect(runtime).toContain('REPAIR_PROPOSAL_STALE')
-    expect(runtime).toContain('status: \'stale\'')
+    // The e2e-smoke asserts the persisted incident row's status is 'stale' via
+    // `staleIncidentRow?.status !== 'stale'`. Match the actual source shape;
+    // a literal `status: 'stale'` (as would appear in a JSON body) is not
+    // the pattern the runtime uses for stale state.
+    expect(runtime).toContain("status !== 'stale'")
   })
 
 })
