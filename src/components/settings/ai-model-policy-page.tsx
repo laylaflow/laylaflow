@@ -70,6 +70,8 @@ export default function AiModelPolicyPage() {
 
   const locked = !isAdmin || busy || loading
   const unsupportedFallbacks = (policy?.fallbackModels ?? []).filter(key => !catalog.some(model => modelKey(model) === key && model.flowPilotCapabilities?.includes('tools')))
+  const compatibleEmbeddingKeys = new Set(embeddingCatalog.filter(model => model.knowledgeBaseCompatible && model.metadataVerified && model.dimensions === 1536).map(model => `${model.provider}:${model.model}`))
+  const unsupportedEmbeddingModels = (policy?.allowedEmbeddingModels ?? []).filter(key => !compatibleEmbeddingKeys.has(key))
   const formatTokens = (value: number | null | undefined) => value == null ? 'Unknown' : value.toLocaleString()
   const modelRow = (m: CatalogModel, field: 'allowed' | 'fallback', disabled: boolean) => {
     const key = modelKey(m)
@@ -174,6 +176,7 @@ export default function AiModelPolicyPage() {
             <Label htmlFor="policy-restrict-embeddings">Only allow the embedding models I list</Label>
             <Switch id="policy-restrict-embeddings" checked={form.restrictEmbeddings} disabled={locked} onCheckedChange={checked => setForm(current => ({ ...current, restrictEmbeddings: checked }))} />
           </div>
+          {unsupportedEmbeddingModels.length > 0 && <Alert className="border-amber-300 bg-amber-50"><AlertTitle>Incompatible saved embedding models</AlertTitle><AlertDescription>{unsupportedEmbeddingModels.join(', ')} do not match the 1,536-dimension knowledge-base index and are refused at runtime. Remove them before saving this policy.</AlertDescription></Alert>}
           <div className="space-y-2">{embeddingCatalog.map(model => <div key={`${model.provider}:${model.model}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"><span className="font-mono">{model.provider}:{model.model}</span><span>{model.maxInputTokens.toLocaleString()} max input · {model.dimensions.toLocaleString()} dimensions · {model.knowledgeBaseCompatible ? 'knowledge-base compatible' : 'not compatible with current vector index'}</span></div>)}</div>
           {form.restrictEmbeddings && (
             <div className="space-y-1">
