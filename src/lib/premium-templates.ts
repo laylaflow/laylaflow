@@ -1782,4 +1782,217 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── Enterprise tier: High-security, IoT/SLA, DevOps incident (#50, #51,
+  //    #55, #67, #71, #82, #99-#106, #131-#136) ──────────────────────────
+
+  // #50 — High-Value Bank Transfer Fraud & 2FA Approval Alert
+  {
+    id: 'high-value-transfer-fraud-alert',
+    name: 'High-value transfer → fraud + 2FA alert',
+    description: 'High-value bank transfer webhook → AI assesses fraud risk based on amount, recipient, and transfer history → you approve → alerts your finance team in Slack and sends a 2FA confirmation email to the account holder.',
+    category: 'Enterprise',
+    premium: true,
+    sampleInput: { transfer_id: 'TXF-001', amount: '50000', currency: 'USD', from_account: 'Acme Corp Main', to_account: 'Unknown Beneficiary XYZ', to_bank: 'Offshore Bank Ltd', customer_email: 'cfo@acme.com', customer_phone: '+15551234567' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'High-value transfer webhook', method: 'POST', path: 'high-value-transfer' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Assess fraud risk', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a fraud detection assistant. Read the transfer details and assess the fraud risk. High risk indicators: large amount, unknown beneficiary, offshore bank, unusual timing. Reply with ONLY JSON: {"risk_level": "high"|"medium"|"low", "risk_factors": string, "recommended_action": string, "requires_2fa": boolean}.', userMessage: 'Transfer ID: {{ webhook.trigger.transfer_id }}\nAmount: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nFrom: {{ webhook.trigger.from_account }}\nTo: {{ webhook.trigger.to_account }}\nBank: {{ webhook.trigger.to_bank }}\nCustomer: {{ webhook.trigger.customer_email }}', maxTokens: 300, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read risk assessment', input: aiJson('ai'), mapping: '{"risk_level": "risk_level", "risk_factors": "risk_factors", "recommended_action": "recommended_action", "requires_2fa": "requires_2fa"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Requires 2FA?', condition: "String($[\"parse\"].result.requires_2fa) === 'true'" }),
+        n('approval', 'human_approval', 1000, 0, { label: 'Approve fraud alert', message: 'HIGH-VALUE TRANSFER FRAUD CHECK:\n\nTransfer: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} to {{ webhook.trigger.to_account }}\nRisk: {{ parse.result.risk_level }}\nFactors: {{ parse.result.risk_factors }}\nAction: {{ parse.result.recommended_action }}\n\nAlert finance team and send 2FA email?', expiresInMinutes: 15 }),
+        n('slack', 'slack_message', 1250, 0, { label: 'Alert finance team', channel: '#finance-alerts', text: 'FRAUD CHECK: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} to {{ webhook.trigger.to_account }} ({{ webhook.trigger.to_bank }}). Risk: {{ parse.result.risk_level }}. {{ parse.result.recommended_action }}', credentialId: '' }),
+        n('email', 'gmail_send', 1250, 200, { label: 'Send 2FA confirmation email', to: '{{ webhook.trigger.customer_email }}', subject: 'ACTION REQUIRED: Confirm high-value transfer of {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', body: 'A high-value transfer of {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} to {{ webhook.trigger.to_account }} ({{ webhook.trigger.to_bank }}) has been initiated.\n\nRisk assessment: {{ parse.result.risk_level }}\nFactors: {{ parse.result.risk_factors }}\n\nIf you authorized this transfer, please confirm by replying to this email. If you did NOT authorize this transfer, contact your bank immediately.', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log fraud check', 'Fraud checks!A:H', ['{{ webhook.trigger.transfer_id }}', '{{ webhook.trigger.amount }}', '{{ webhook.trigger.currency }}', '{{ webhook.trigger.to_account }}', '{{ parse.result.risk_level }}', '{{ parse.result.risk_factors }}', '{{ parse.result.recommended_action }}', 'Alerted']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approval', 'true'),
+        e('e5', 'approval', 'slack'),
+        e('e6', 'approval', 'email'),
+        e('e7', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #67 — Bug Report to Jira/Linear Ticket Creator with Duplicate Check
+  {
+    id: 'bug-report-jira-creator',
+    name: 'Bug report → Jira ticket (with duplicate check)',
+    description: 'Bug report webhook → AI checks for duplicates against your existing issues sheet → if unique, generates a Jira-formatted bug ticket → you approve → logs the ticket draft in your sheet and alerts the dev team in Slack.',
+    category: 'Enterprise',
+    premium: true,
+    sampleInput: { bug_title: 'Payment fails on Safari with Stripe', bug_description: 'When using Safari 17 and clicking pay, the Stripe checkout modal does not open. Console shows a CSP error.', reporter: 'ana@x.com', severity: 'high', component: 'Payments' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Bug report webhook', method: 'POST', path: 'bug-report' }),
+        sheetRead('existing', 250, 0, 'Read existing bug issues', 'Bugs!A1:D500', 500),
+        n('ai', 'ai_agent', 500, 100, { label: 'Check duplicate + format ticket', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a bug triage assistant. Read the bug report and the list of existing issues. If the bug is a duplicate of an existing issue, set is_duplicate to true and reference the existing issue. Otherwise, format a proper bug ticket with: summary, steps to reproduce, expected behavior, actual behavior, suggested priority. Reply with ONLY JSON: {"is_duplicate": boolean, "duplicate_of": string, "summary": string, "steps_to_reproduce": string, "expected": string, "actual": string, "priority": string}.', userMessage: 'Bug report:\nTitle: {{ webhook.trigger.bug_title }}\nDescription: {{ webhook.trigger.bug_description }}\nReporter: {{ webhook.trigger.reporter }}\nSeverity: {{ webhook.trigger.severity }}\nComponent: {{ webhook.trigger.component }}\n\nExisting issues:\n{{ existing.records }}', maxTokens: 500, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read ticket data', input: aiJson('ai'), mapping: '{"is_duplicate": "is_duplicate", "duplicate_of": "duplicate_of", "summary": "summary", "steps_to_reproduce": "steps_to_reproduce", "expected": "expected", "actual": "actual", "priority": "priority"}' }),
+        n('cond', 'condition', 1000, 100, { label: 'Is duplicate?', condition: "String($[\"parse\"].result.is_duplicate) === 'true'" }),
+        n('approval-new', 'human_approval', 1250, 0, { label: 'Approve new ticket', message: 'New bug ticket:\n\nSummary: {{ parse.result.summary }}\nPriority: {{ parse.result.priority }}\nComponent: {{ webhook.trigger.component }}\n\nSteps to reproduce:\n{{ parse.result.steps_to_reproduce }}\n\nExpected: {{ parse.result.expected }}\nActual: {{ parse.result.actual }}\n\nLog ticket and alert team?', expiresInMinutes: 120 }),
+        n('slack', 'slack_message', 1500, 0, { label: 'Alert dev team in Slack', channel: '#engineering', text: 'New bug: {{ parse.result.summary }} ({{ parse.result.priority }}) in {{ webhook.trigger.component }}. Reported by {{ webhook.trigger.reporter }}.', credentialId: '' }),
+        sheetAppend('log-new', 1750, 0, 'Log new bug ticket', 'Bug tickets!A:G', ['{{ parse.result.summary }}', '{{ webhook.trigger.severity }}', '{{ webhook.trigger.component }}', '{{ webhook.trigger.reporter }}', '{{ parse.result.priority }}', 'New ticket']),
+        n('set-dup', 'set_variable', 1250, 200, { label: 'Mark as duplicate', variableName: 'duplicate_status', value: 'Duplicate of {{ parse.result.duplicate_of }}' }),
+        n('approval-dup', 'human_approval', 1500, 200, { label: 'Approve logging duplicate', message: 'DUPLICATE bug: {{ webhook.trigger.bug_title }}\n\nMatches existing issue: {{ parse.result.duplicate_of }}\n\nLog as duplicate?', expiresInMinutes: 1440 }),
+        sheetAppend('log-dup', 1750, 200, 'Log duplicate bug', 'Bug tickets!A:G', ['{{ webhook.trigger.bug_title }}', '{{ webhook.trigger.severity }}', '{{ webhook.trigger.component }}', '{{ webhook.trigger.reporter }}', 'duplicate', 'Duplicate of {{ parse.result.duplicate_of }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'existing'),
+        e('e2', 'existing', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'cond'),
+        e('e5', 'cond', 'approval-new', 'false'),
+        e('e6', 'approval-new', 'slack'),
+        e('e7', 'approval-new', 'log-new'),
+        e('e8', 'cond', 'set-dup', 'true'),
+        e('e9', 'set-dup', 'approval-dup'),
+        e('e10', 'approval-dup', 'log-dup'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #99 — Signed Waybill Photo OCR to Customer Delivery Portal
+  {
+    id: 'signed-waybill-ocr-delivery',
+    name: 'Signed waybill → OCR delivery confirmation',
+    description: 'Dispatch rider uploads a signed waybill photo URL → AI reads the tracking ID, receiver name, and signature presence → you approve → logs the delivery confirmation and notifies the sender via email.',
+    category: 'Enterprise',
+    premium: true,
+    sampleInput: { photo_url: 'https://example.com/waybill-123.jpg', rider_name: 'Sam', sender_email: 'sender@x.com', tracking_id_hint: 'TRK-789' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Waybill photo webhook', method: 'POST', path: 'waybill' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'OCR waybill details', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a delivery document reader. Read the signed waybill photo and extract: tracking_id, receiver_name, signature_present (true/false), delivery_date. If you cannot read the image, say so. Reply with ONLY JSON: {"tracking_id": string, "receiver_name": string, "signature_present": boolean, "delivery_date": string, "notes": string}.', userMessage: 'Waybill photo: {{ webhook.trigger.photo_url }}\nRider: {{ webhook.trigger.rider_name }}\nTracking ID hint: {{ webhook.trigger.tracking_id_hint }}', maxTokens: 250, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read waybill data', input: aiJson('ai'), mapping: '{"tracking_id": "tracking_id", "receiver_name": "receiver_name", "signature_present": "signature_present", "delivery_date": "delivery_date", "notes": "notes"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve delivery confirmation', message: 'Delivery confirmation:\n\nTracking: {{ parse.result.tracking_id }}\nReceiver: {{ parse.result.receiver_name }}\nSignature: {{ parse.result.signature_present }}\nDate: {{ parse.result.delivery_date }}\nNotes: {{ parse.result.notes }}\n\nLog delivery and notify sender?', expiresInMinutes: 60 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Notify sender', to: '{{ webhook.trigger.sender_email }}', subject: 'Delivery confirmed: {{ parse.result.tracking_id }}', body: 'Your package has been delivered.\n\nTracking: {{ parse.result.tracking_id }}\nReceiver: {{ parse.result.receiver_name }}\nSigned: {{ parse.result.signature_present }}\nDelivered on: {{ parse.result.delivery_date }}\n\nThank you for shipping with us!', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log delivery confirmation', 'Deliveries!A:G', ['{{ parse.result.tracking_id }}', '{{ parse.result.receiver_name }}', '{{ parse.result.signature_present }}', '{{ parse.result.delivery_date }}', '{{ webhook.trigger.rider_name }}', 'Delivered']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #131 — Website/Server Downtime Incident Channel & On-Call Pager
+  {
+    id: 'downtime-incident-pager',
+    name: 'Downtime → incident channel + on-call pager',
+    description: 'Server downtime webhook → AI classifies the incident severity and generates an incident summary → you approve → posts an incident alert in your #incidents Slack channel with the on-call responder tagged.',
+    category: 'Enterprise',
+    premium: true,
+    sampleInput: { service: 'api.yoursite.com', status: 'down', error: '503 Service Unavailable', duration: '5 minutes', region: 'us-east-1', on_call: '@sarah' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Downtime alert webhook', method: 'POST', path: 'downtime' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Classify incident', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an incident response assistant. Read the downtime alert and classify: severity (sev1, sev2, sev3), generate a concise incident summary, and recommend immediate first steps. Reply with ONLY JSON: {"severity": string, "summary": string, "first_steps": string, "slack_message": string}.', userMessage: 'Service: {{ webhook.trigger.service }}\nStatus: {{ webhook.trigger.status }}\nError: {{ webhook.trigger.error }}\nDuration: {{ webhook.trigger.duration }}\nRegion: {{ webhook.trigger.region }}\nOn-call: {{ webhook.trigger.on_call }}', maxTokens: 300, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read incident data', input: aiJson('ai'), mapping: '{"severity": "severity", "summary": "summary", "first_steps": "first_steps", "slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve incident alert', message: 'INCIDENT: {{ webhook.trigger.service }} is {{ webhook.trigger.status }}\n\nSeverity: {{ parse.result.severity }}\nSummary: {{ parse.result.summary }}\nFirst steps: {{ parse.result.first_steps }}\nOn-call: {{ webhook.trigger.on_call }}\n\nPage on-call responder?', expiresInMinutes: 5 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Post incident alert in Slack', channel: '#incidents', text: '{{ webhook.trigger.on_call }} {{ parse.result.slack_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log incident', 'Incidents!A:G', ['{{ webhook.trigger.service }}', '{{ parse.result.severity }}', '{{ webhook.trigger.error }}', '{{ webhook.trigger.duration }}', '{{ webhook.trigger.on_call }}', 'Paged']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #134 — New SaaS Trial User 24-Hour Activation Tracker
+  {
+    id: 'saas-trial-activation-tracker',
+    name: 'SaaS trial → 24h activation tracker',
+    description: 'New trial signup webhook → AI generates a personalized onboarding email with the top 3 features to try → you approve → sends the email and logs the trial. Run again at 24h to check if they activated.',
+    category: 'Enterprise',
+    premium: true,
+    sampleInput: { user_name: 'Ana', user_email: 'ana@x.com', company: 'Acme Corp', plan: 'Pro Trial', signup_source: 'Website', features: 'Workflow builder, AI automation, Slack integration' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Trial signup webhook', method: 'POST', path: 'trial-signup' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate onboarding email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a SaaS onboarding assistant. Read the trial signup data and write a short, actionable onboarding email that recommends the top 3 features to try in the first 24 hours. Reply with ONLY JSON: {"subject": string, "body": string, "top_features": string}.', userMessage: 'User: {{ webhook.trigger.user_name }} ({{ webhook.trigger.user_email }})\nCompany: {{ webhook.trigger.company }}\nPlan: {{ webhook.trigger.plan }}\nSource: {{ webhook.trigger.signup_source }}\nAvailable features: {{ webhook.trigger.features }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read onboarding email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body", "top_features": "top_features"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve onboarding email', message: 'Trial onboarding for {{ webhook.trigger.user_name }} ({{ webhook.trigger.company }}):\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}\n\nTop features: {{ parse.result.top_features }}\n\nSend?', expiresInMinutes: 60 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send onboarding email', to: '{{ webhook.trigger.user_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log trial signup', 'Trials!A:G', ['{{ webhook.trigger.user_name }}', '{{ webhook.trigger.user_email }}', '{{ webhook.trigger.company }}', '{{ webhook.trigger.plan }}', '{{ parse.result.top_features }}', 'Onboarded']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #135 — Automated Database & Workflow JSON Nightly Backup
+  {
+    id: 'nightly-backup-confirmation',
+    name: 'Nightly backup → confirmation alert',
+    description: 'Backup completion webhook → AI verifies the backup status and generates a summary → you approve → posts the backup status in your IT Slack channel and logs it.',
+    category: 'Enterprise',
+    premium: true,
+    sampleInput: { backup_type: 'Database + Workflow JSON', status: 'success', size: '2.4 GB', duration: '12 minutes', destination: 's3://backups/2026-11-19/', timestamp: '2026-11-19T02:00:00Z' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Backup completion webhook', method: 'POST', path: 'backup-done' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Verify backup status', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a backup verification assistant. Read the backup completion data and generate a concise status summary. If the backup failed or is incomplete, flag it as a warning. Reply with ONLY JSON: {"status_summary": string, "is_healthy": boolean, "slack_message": string}.', userMessage: 'Backup type: {{ webhook.trigger.backup_type }}\nStatus: {{ webhook.trigger.status }}\nSize: {{ webhook.trigger.size }}\nDuration: {{ webhook.trigger.duration }}\nDestination: {{ webhook.trigger.destination }}\nTimestamp: {{ webhook.trigger.timestamp }}', maxTokens: 200, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read backup status', input: aiJson('ai'), mapping: '{"status_summary": "status_summary", "is_healthy": "is_healthy", "slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve backup report', message: 'Backup report:\n\n{{ parse.result.status_summary }}\nHealthy: {{ parse.result.is_healthy }}\n\nPost in IT Slack?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Post backup status in Slack', channel: '#it-ops', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log backup', 'Backups!A:F', ['{{ webhook.trigger.backup_type }}', '{{ webhook.trigger.status }}', '{{ webhook.trigger.size }}', '{{ webhook.trigger.destination }}', 'Reported']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #136 — Security Audit Log Anomaly & Failed Login Spike Alert
+  {
+    id: 'security-anomaly-login-spike-alert',
+    name: 'Security anomaly → login spike alert',
+    description: 'Security audit webhook (failed login spike or anomaly) → AI assesses the threat level and recommends a response → you approve → alerts your security team in Slack and logs the incident.',
+    category: 'Enterprise',
+    premium: true,
+    sampleInput: { anomaly_type: 'Failed login spike', count: '145', normal_baseline: '5', time_window: '15 minutes', source_ips: '192.168.1.50, 10.0.0.15, 172.16.0.8', affected_accounts: 'admin@acme.com, dev@acme.com' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Security anomaly webhook', method: 'POST', path: 'security-anomaly' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Assess threat level', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a security incident responder. Read the anomaly data and assess: threat_level (critical, high, medium, low), likely_cause (brute_force, credential_stuffing, misconfigured_app, other), and a 1-sentence recommended response. Reply with ONLY JSON: {"threat_level": string, "likely_cause": string, "recommended_response": string, "slack_message": string}.', userMessage: 'Anomaly: {{ webhook.trigger.anomaly_type }}\nCount: {{ webhook.trigger.count }} (normal: {{ webhook.trigger.normal_baseline }})\nTime window: {{ webhook.trigger.time_window }}\nSource IPs: {{ webhook.trigger.source_ips }}\nAffected accounts: {{ webhook.trigger.affected_accounts }}', maxTokens: 300, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read threat assessment', input: aiJson('ai'), mapping: '{"threat_level": "threat_level", "likely_cause": "likely_cause", "recommended_response": "recommended_response", "slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve security alert', message: 'SECURITY ANOMALY: {{ webhook.trigger.anomaly_type }}\n\nThreat level: {{ parse.result.threat_level }}\nLikely cause: {{ parse.result.likely_cause }}\nCount: {{ webhook.trigger.count }} (baseline: {{ webhook.trigger.normal_baseline }})\nSource IPs: {{ webhook.trigger.source_ips }}\nAffected: {{ webhook.trigger.affected_accounts }}\n\nRecommended: {{ parse.result.recommended_response }}\n\nAlert security team?', expiresInMinutes: 5 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Alert security team', channel: '#security', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log security incident', 'Security incidents!A:G', ['{{ webhook.trigger.anomaly_type }}', '{{ parse.result.threat_level }}', '{{ parse.result.likely_cause }}', '{{ webhook.trigger.count }}', '{{ webhook.trigger.source_ips }}', 'Alerted']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
 ]

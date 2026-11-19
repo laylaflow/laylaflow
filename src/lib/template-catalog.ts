@@ -1272,6 +1272,154 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection",
       "Spreadsheet and range"
     ]
+  },
+  {
+    "id": "high-value-transfer-fraud-alert",
+    "name": "High-value transfer → fraud + 2FA alert",
+    "description": "High-value bank transfer webhook → AI assesses fraud risk based on amount, recipient, and transfer history → you approve → alerts your finance team in Slack and sends a 2FA confirmation email to the account holder.",
+    "category": "Enterprise",
+    "nodeCount": 8,
+    "edgeCount": 7,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "condition",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "bug-report-jira-creator",
+    "name": "Bug report → Jira ticket (with duplicate check)",
+    "description": "Bug report webhook → AI checks for duplicates against your existing issues sheet → if unique, generates a Jira-formatted bug ticket → you approve → logs the ticket draft in your sheet and alerts the dev team in Slack.",
+    "category": "Enterprise",
+    "nodeCount": 11,
+    "edgeCount": 10,
+    "nodeTypes": [
+      "webhook_trigger",
+      "spreadsheet",
+      "ai_agent",
+      "mapper",
+      "condition"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection (3 steps)",
+      "Spreadsheet and range (3 steps)"
+    ]
+  },
+  {
+    "id": "signed-waybill-ocr-delivery",
+    "name": "Signed waybill → OCR delivery confirmation",
+    "description": "Dispatch rider uploads a signed waybill photo URL → AI reads the tracking ID, receiver name, and signature presence → you approve → logs the delivery confirmation and notifies the sender via email.",
+    "category": "Enterprise",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "downtime-incident-pager",
+    "name": "Downtime → incident channel + on-call pager",
+    "description": "Server downtime webhook → AI classifies the incident severity and generates an incident summary → you approve → posts an incident alert in your #incidents Slack channel with the on-call responder tagged.",
+    "category": "Enterprise",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "saas-trial-activation-tracker",
+    "name": "SaaS trial → 24h activation tracker",
+    "description": "New trial signup webhook → AI generates a personalized onboarding email with the top 3 features to try → you approve → sends the email and logs the trial. Run again at 24h to check if they activated.",
+    "category": "Enterprise",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "nightly-backup-confirmation",
+    "name": "Nightly backup → confirmation alert",
+    "description": "Backup completion webhook → AI verifies the backup status and generates a summary → you approve → posts the backup status in your IT Slack channel and logs it.",
+    "category": "Enterprise",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "security-anomaly-login-spike-alert",
+    "name": "Security anomaly → login spike alert",
+    "description": "Security audit webhook (failed login spike or anomaly) → AI assesses the threat level and recommends a response → you approve → alerts your security team in Slack and logs the incident.",
+    "category": "Enterprise",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
   }
 ]
 
