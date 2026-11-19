@@ -18,6 +18,11 @@ const rowsByTable: Record<string, FakeRow[]> = {}
 
 function resetFixtures() {
   for (const key of Object.keys(rowsByTable)) delete rowsByTable[key]
+  // The replay path now validates the execution's own persisted snapshot
+  // (workflow_definition + workflow_version) rather than reading the live
+  // workflow's `definition`. The fixture must therefore persist the same
+  // definition snapshot on the execution row that it persists on the workflow.
+  const workflowDefinition = { nodes: [{ id: 't1', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }], edges: [], variables: [] }
   rowsByTable[TABLES.executions] = [
     {
       id: 'exec-orig-1',
@@ -25,11 +30,13 @@ function resetFixtures() {
       project_id: 'proj-XYZ',
       trigger_data: { amount: 100 },
       status: 'completed',
+      workflow_definition: workflowDefinition,
+      workflow_version: 1,
     },
   ]
   rowsByTable[TABLES.workflows] = [{
     id: 'wf-ABC', project_id: 'proj-XYZ', is_active: true, is_valid: true, version: 1,
-    definition: { nodes: [{ id: 't1', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }], edges: [], variables: [] },
+    definition: workflowDefinition,
   }]
   ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rowsByTable)
 }
