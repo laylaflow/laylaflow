@@ -25,12 +25,13 @@ const handlers = createHandlers({
 
     const { data: rows, error: rowsError } = await supabaseAdmin
       .from(TABLES.node_executions)
-      .select('node_id, node_type, status, error')
+      .select('node_id, node_type, input, status, error')
       .eq('execution_id', id)
     if (rowsError) return serverError('Failed to read the failed run')
     // Node error objects are sealed at rest; decode before the outcome checks.
     const steps = (rows || []).map((row: Record<string, unknown>) => ({
       ...row,
+      input: decodeSensitiveField('node_executions', 'input', row.input),
       error: decodeSensitiveField('node_executions', 'error', row.error),
     }))
 
