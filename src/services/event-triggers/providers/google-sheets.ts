@@ -20,7 +20,7 @@ import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
 import { throwForProviderStatus } from './shared'
 
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets'
-export const SHEETS_RANGE_DEFAULT = 'A1:Z1000'
+export const SHEETS_RANGE_DEFAULT = 'A:Z'
 
 export interface SheetsTriggerConfig {
   spreadsheetId: string

@@ -276,10 +276,10 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
               <FieldWrapper>
                 <Label className="text-xs text-slate-500">Range</Label>
                 <Input
-                  value={String(eventConfig.range ?? 'A1:Z1000')}
+                  value={String(eventConfig.range ?? 'A:Z')}
                   onChange={e => updateConfig({ range: e.target.value })}
                   className="h-8 text-xs font-mono"
-                  placeholder="A1:Z1000"
+                  placeholder="A:Z"
                 />
               </FieldWrapper>
               <FieldWrapper>
@@ -397,7 +397,7 @@ function CredentialSelect({
 // server-only). The event field is fixed per integration.
 const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'gmail', label: 'Gmail — new email', event: 'new_email', defaultConfig: { query: 'is:unread' } },
-  { id: 'google_sheets', label: 'Google Sheets — new row', event: 'new_row', defaultConfig: { spreadsheetId: '', range: 'A1:Z1000', headerRow: true } },
+  { id: 'google_sheets', label: 'Google Sheets — new row', event: 'new_row', defaultConfig: { spreadsheetId: '', range: 'A:Z', headerRow: true } },
   { id: 'github', label: 'GitHub — new issue', event: 'new_issue', defaultConfig: { repo: '', labels: '' } },
 ] as const
 

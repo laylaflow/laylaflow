@@ -24,6 +24,7 @@ import { throwForProviderStatus } from './shared'
 const GMAIL_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me/messages'
 const SCAN_PAGE_SIZE = 100
 const FETCH_CONCURRENCY = 5
+const MAX_LIST_PAGES = 10
 
 export interface GmailTriggerConfig {
   query?: string
@@ -120,15 +121,25 @@ export const gmailEventTriggerProvider: EventTriggerProvider = {
     params.set('q', [query, `after:${afterSeconds}`].filter(Boolean).join(' '))
     if (label) params.set('labelIds', label)
 
-    const listed = await gmailGet(ctx, token, `${GMAIL_BASE}?${params.toString()}`)
-    const listedMessages = Array.isArray((listed as { messages?: unknown })?.messages)
-      ? (listed as { messages: Record<string, unknown>[] }).messages
-      : []
+    // Page the id list to its end (newest first) so a burst bigger than one
+    // page cannot push the OLDEST unseen messages out of view: the oldest
+    // SCAN_PAGE_SIZE unseen ids are the ones fetched and delivered, the rest
+    // are still newer than the cursor and arrive on the following polls.
     const seenIds = new Set(ids)
-    const candidateIds = listedMessages
-      .map(m => (m && typeof m.id === 'string' ? m.id : ''))
-      .filter(id => id && !seenIds.has(id))
-      .slice(0, SCAN_PAGE_SIZE)
+    const unseenIds: string[] = []
+    let pageToken = ''
+    for (let page = 0; page < MAX_LIST_PAGES; page++) {
+      if (pageToken) params.set('pageToken', pageToken)
+      const listed = await gmailGet(ctx, token, `${GMAIL_BASE}?${params.toString()}`) as { messages?: unknown; nextPageToken?: unknown }
+      const listedMessages = Array.isArray(listed?.messages) ? (listed.messages as Record<string, unknown>[]) : []
+      for (const m of listedMessages) {
+        const id = m && typeof m.id === 'string' ? m.id : ''
+        if (id && !seenIds.has(id)) unseenIds.push(id)
+      }
+      pageToken = typeof listed?.nextPageToken === 'string' ? listed.nextPageToken : ''
+      if (!pageToken) break
+    }
+    const candidateIds = unseenIds.slice(-SCAN_PAGE_SIZE)
 
     const detailed: Record<string, unknown>[] = []
     for (let i = 0; i < candidateIds.length; i += FETCH_CONCURRENCY) {

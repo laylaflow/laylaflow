@@ -21,6 +21,7 @@ import { throwForProviderStatus } from './shared'
 
 const GITHUB_BASE = 'https://api.github.com'
 const SCAN_PAGE_SIZE = 100
+const MAX_PAGES = 5
 const MAX_BODY_CHARS = 4_000
 
 export interface GitHubTriggerConfig {
@@ -118,27 +119,39 @@ export const githubEventTriggerProvider: EventTriggerProvider = {
     if (at === null) throw new EventTriggerPollError('permanent', 'Stored GitHub cursor is unreadable; re-save the trigger to reset it')
     const ids = Array.isArray(parsed.ids) ? parsed.ids.filter((id): id is string => typeof id === 'string') : []
 
-    const params = new URLSearchParams({
-      state: 'open',
-      sort: 'created',
-      direction: 'desc',
-      per_page: String(SCAN_PAGE_SIZE),
-      since: new Date(at).toISOString(),
-    })
+    // Oldest-created first, paged: `since` filters on UPDATED time, so old issues
+    // with fresh comments share the list with genuinely new ones. Ascending
+    // creation order means the first new issues found are the oldest new ones,
+    // so stopping early never skips anything.
     const labels = typeof config.labels === 'string' && config.labels.trim() ? config.labels.trim() : ''
-    if (labels) params.set('labels', labels)
-
-    const response = await fetchWithoutRedirects(`${GITHUB_BASE}/repos/${repo}/issues?${params.toString()}`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github.v3+json',
-        'User-Agent': 'FlowPilot',
-      },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('GitHub', response, body, { notFoundIsPermanent: true })
+    const rows: unknown[] = []
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const params = new URLSearchParams({
+        state: 'open',
+        sort: 'created',
+        direction: 'asc',
+        per_page: String(SCAN_PAGE_SIZE),
+        page: String(page),
+        since: new Date(at).toISOString(),
+      })
+      if (labels) params.set('labels', labels)
+      const response = await fetchWithoutRedirects(`${GITHUB_BASE}/repos/${repo}/issues?${params.toString()}`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github.v3+json',
+          'User-Agent': 'FlowPilot',
+        },
+        signal: ctx.signal ?? AbortSignal.timeout(20_000),
+      })
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('GitHub', response, body, { notFoundIsPermanent: true })
+      const pageRows = Array.isArray(body) ? body : []
+      rows.push(...pageRows)
+      if (pageRows.length < SCAN_PAGE_SIZE) break
+      if (parseGitHubIssuesResponse(rows, { at, ids }).events.length >= EVENT_TRIGGER_MAX_EVENTS_PER_POLL) break
+    }
+    const body = rows
 
     const { events } = parseGitHubIssuesResponse(body, { at, ids })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { at, ids }

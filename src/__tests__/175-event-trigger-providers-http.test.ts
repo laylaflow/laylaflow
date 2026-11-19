@@ -61,6 +61,46 @@ describe('gmail provider over the wire', () => {
   })
 })
 
+describe('bursts bigger than one page', () => {
+  it('Gmail pages the id list to its end and fetches the OLDEST unseen ids, so a burst never skips the oldest', async () => {
+    const fetched: string[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/messages?')) {
+        const second = url.includes('pageToken=p2')
+        // newest first: page 1 = m149..m50, page 2 = m49..m0
+        const ids = second ? Array.from({ length: 50 }, (_, i) => 49 - i) : Array.from({ length: 100 }, (_, i) => 149 - i)
+        return json({ messages: ids.map(n => ({ id: `m${n}`, threadId: 't' })), ...(second ? {} : { nextPageToken: 'p2' }) })
+      }
+      const id = /\/messages\/(m\d+)/.exec(url)?.[1] ?? ''
+      fetched.push(id)
+      return json({ id, internalDate: String(1700000000000 + Number(id.slice(1)) * 1000), payload: { headers: [] } })
+    }) as unknown as typeof fetch
+    const result = await gmailEventTriggerProvider.poll(ctx, {}, { at: 1699999999000, ids: [] })
+    expect(fetched).toHaveLength(100)
+    expect(fetched).toContain('m0')
+    expect(fetched).not.toContain('m149')
+    expect(result.events).toHaveLength(25)
+    expect(result.events[0].id).toBe('m0')
+  })
+
+  it('GitHub asks oldest-created first and pages past old issues that were merely updated', async () => {
+    const urls: string[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      urls.push(url)
+      if (url.includes('&page=1&')) {
+        return json(Array.from({ length: 100 }, (_, i) => ({ number: i + 1, title: 'old', created_at: '2020-01-01T00:00:00Z', user: { login: 'u' }, labels: [], html_url: 'x', body: '' })))
+      }
+      return json([{ number: 500, title: 'brand new', created_at: '2026-11-19T07:00:00Z', user: { login: 'u' }, labels: [], html_url: 'x', body: '' }])
+    }) as unknown as typeof fetch
+    const result = await githubEventTriggerProvider.poll(ctx, { repo: 'o/r' }, { at: Date.parse('2026-11-19T00:00:00Z'), ids: [] })
+    expect(urls).toHaveLength(2)
+    expect(urls[0]).toContain('direction=asc')
+    expect(result.events.map(e => e.id)).toEqual(['500'])
+  })
+})
+
 describe('github and sheets status mapping', () => {
   it('GitHub 403 with an exhausted rate limit is rate_limited, not auth', async () => {
     globalThis.fetch = (async () => json({ message: 'API rate limit exceeded' }, 403, { 'x-ratelimit-remaining': '0' })) as unknown as typeof fetch
