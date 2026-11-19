@@ -69,6 +69,7 @@ export default function AiModelPolicyPage() {
   }
 
   const locked = !isAdmin || busy || loading
+  const unsupportedFallbacks = (policy?.fallbackModels ?? []).filter(key => !catalog.some(model => modelKey(model) === key && model.flowPilotCapabilities?.includes('tools')))
   const formatTokens = (value: number | null | undefined) => value == null ? 'Unknown' : value.toLocaleString()
   const modelRow = (m: CatalogModel, field: 'allowed' | 'fallback', disabled: boolean) => {
     const key = modelKey(m)
@@ -151,13 +152,14 @@ export default function AiModelPolicyPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Automatic fallback (agent runs)</CardTitle>
-          <CardDescription>Only priced models can be fallbacks, and they must also be allowed.</CardDescription>
+          <CardDescription>Fallbacks must be priced, globally allowed, and support agent tool calling through the active FlowPilot adapter.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex items-center justify-between gap-4">
             <Label htmlFor="policy-fallback">Try another model after a temporary provider error</Label>
             <Switch id="policy-fallback" checked={form.fallbackEnabled} disabled={locked} onCheckedChange={checked => setForm(current => ({ ...current, fallbackEnabled: checked }))} />
           </div>
+          {unsupportedFallbacks.length > 0 && <Alert className="border-amber-300 bg-amber-50"><AlertTitle>Incompatible saved fallbacks</AlertTitle><AlertDescription>{unsupportedFallbacks.join(', ')} cannot execute agent tools through the current adapter. They are ignored at runtime and will be removed when you save this policy.</AlertDescription></Alert>}
           {form.fallbackEnabled && <div className="space-y-1">{sorted.filter(m => m.flowPilotCapabilities?.includes('tools') && (!form.restrict || form.allowed.includes(modelKey(m)) || form.extraAllowed.toLowerCase().includes(modelKey(m)))).map(m => modelRow(m, 'fallback', locked))}</div>}
         </CardContent>
       </Card>
