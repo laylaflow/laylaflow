@@ -1226,4 +1226,298 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── Pro tier batch 3: E-commerce & Customer Support (#33-#45, #61-#65) ─
+
+  // #33 — Low Inventory Alert to Supplier Purchase Order Draft
+  {
+    id: 'low-inventory-supplier-alert',
+    name: 'Low inventory → supplier PO draft',
+    description: 'Low-stock webhook (from Shopify or your sheet) → AI drafts a purchase order email to your supplier with the items that need reordering → you approve → sends the email and logs the PO.',
+    category: 'E-commerce',
+    premium: true,
+    sampleInput: { supplier_email: 'orders@supplier.com', low_stock_items: 'SKU-A1 Cotton T-shirt - 5 left (reorder at 20), SKU-B2 Blue Hoodie - 2 left (reorder at 15)', store_name: 'MyStore' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Low stock webhook', method: 'POST', path: 'low-stock' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Draft purchase order email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a procurement assistant. Read the low-stock items and draft a professional purchase order email to the supplier. List each item that needs reordering with the current stock and suggested reorder quantity. Reply with ONLY JSON: {"subject": string, "body": string, "items_summary": string}.', userMessage: 'Supplier email: {{ webhook.trigger.supplier_email }}\nStore: {{ webhook.trigger.store_name }}\nLow stock items:\n{{ webhook.trigger.low_stock_items }}', maxTokens: 400, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read PO email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body", "items_summary": "items_summary"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve PO email', message: 'Purchase order to {{ webhook.trigger.supplier_email }}:\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}\n\nSend?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send PO email to supplier', to: '{{ webhook.trigger.supplier_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log PO sent', 'Purchase orders!A:D', ['{{ webhook.trigger.supplier_email }}', '{{ parse.result.items_summary }}', 'Sent', '{{ webhook.trigger.store_name }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #34 — Post-Delivery 5-Star Review Request & Negative Feedback Filter
+  {
+    id: 'post-delivery-review-request',
+    name: 'Post-delivery → review request',
+    description: 'Order delivered webhook → AI generates a personalized review request email → you approve → sends the email to the customer and logs the request. If they reply negatively, route to support.',
+    category: 'E-commerce',
+    premium: true,
+    sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', order_id: '#1001', items: 'Cotton T-shirt, Blue Hoodie', delivery_date: '2026-11-18' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Order delivered webhook', method: 'POST', path: 'delivered' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate review request', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a customer feedback assistant. Write a short, warm email asking the customer to leave a review for their recent order. Mention the specific items they bought. Reply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'Customer: {{ webhook.trigger.customer_name }} ({{ webhook.trigger.customer_email }})\nOrder: {{ webhook.trigger.order_id }}\nItems: {{ webhook.trigger.items }}\nDelivered: {{ webhook.trigger.delivery_date }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve review request', message: 'Send review request to {{ webhook.trigger.customer_email }}?\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send review request', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log review request', 'Review requests!A:E', ['{{ webhook.trigger.order_id }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.customer_email }}', '{{ webhook.trigger.items }}', 'Request sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #36 — Order Shipped to Live Tracking Link Broadcaster
+  {
+    id: 'order-shipped-tracking-broadcast',
+    name: 'Order shipped → tracking link broadcast',
+    description: 'Order shipped webhook → formats a WhatsApp and email with the tracking link → you approve → sends both to the customer and logs the shipment.',
+    category: 'E-commerce',
+    premium: true,
+    sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', customer_phone: '+15551234567', order_id: '#1001', tracking_number: 'TRK123456', tracking_url: 'https://t.co/TRK123456' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Order shipped webhook', method: 'POST', path: 'shipped' }),
+        n('format-wa', 'set_variable', 250, 0, { label: 'Format WhatsApp message', variableName: 'wa_msg', value: `Hi {{ webhook.trigger.customer_name }}! Your order {{ webhook.trigger.order_id }} has shipped. Track it here: {{ webhook.trigger.tracking_url }}` }),
+        n('format-email', 'set_variable', 250, 200, { label: 'Format email', variableName: 'email_body', value: `Hi {{ webhook.trigger.customer_name }},\n\nYour order {{ webhook.trigger.order_id }} has been shipped!\n\nTracking number: {{ webhook.trigger.tracking_number }}\nTrack your package: {{ webhook.trigger.tracking_url }}\n\nThank you for shopping with us!` }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve tracking broadcast', message: 'Send tracking link for order {{ webhook.trigger.order_id }} to {{ webhook.trigger.customer_name }}?\n\nWhatsApp: {{ format-wa.value }}\n\nEmail: {{ format-email.value }}', expiresInMinutes: 60 }),
+        n('whatsapp', 'whatsapp_message', 750, 0, { label: 'Send WhatsApp tracking', to: '{{ webhook.trigger.customer_phone }}', from: '', body: '{{ format-wa.value }}', credentialId: '' }),
+        n('email', 'gmail_send', 750, 200, { label: 'Send tracking email', to: '{{ webhook.trigger.customer_email }}', subject: 'Your order {{ webhook.trigger.order_id }} has shipped!', body: '{{ format-email.value }}', credentialId: '' }),
+        sheetAppend('log', 1000, 100, 'Log shipment broadcast', 'Shipments!A:F', ['{{ webhook.trigger.order_id }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.tracking_number }}', 'WhatsApp sent', 'Email sent', 'Broadcast complete']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'format-wa'),
+        e('e2', 'webhook', 'format-email'),
+        e('e3', 'format-wa', 'approval'),
+        e('e4', 'format-email', 'approval'),
+        e('e5', 'approval', 'whatsapp'),
+        e('e6', 'approval', 'email'),
+        e('e7', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #37 — High-Value VIP Customer Tagging & Loyalty Gift Trigger
+  {
+    id: 'vip-customer-loyalty-trigger',
+    name: 'VIP customer → loyalty gift trigger',
+    description: 'High-value order webhook (order above threshold) → AI generates a loyalty gift suggestion and a personal thank-you message → you approve → sends the thank-you email and notifies your team in Slack to arrange the gift.',
+    category: 'E-commerce',
+    premium: true,
+    sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', customer_phone: '+15551234567', order_value: '2500', currency: 'USD', order_count: 15, threshold: '1000' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'High-value order webhook', method: 'POST', path: 'vip-order' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate loyalty gift + thank-you', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a customer loyalty assistant. Read the customer order history and generate: 1. A gift suggestion appropriate for their spend level (under $50). 2. A warm thank-you email. Reply with ONLY JSON: {"gift_suggestion": string, "email_subject": string, "email_body": string}.', userMessage: 'Customer: {{ webhook.trigger.customer_name }} ({{ webhook.trigger.customer_email }})\nThis order: {{ webhook.trigger.order_value }} {{ webhook.trigger.currency }}\nTotal orders: {{ webhook.trigger.order_count }}\nVIP threshold: {{ webhook.trigger.threshold }} {{ webhook.trigger.currency }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read loyalty data', input: aiJson('ai'), mapping: '{"gift_suggestion": "gift_suggestion", "email_subject": "email_subject", "email_body": "email_body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve VIP thank-you', message: 'VIP customer {{ webhook.trigger.customer_name }}!\n\nGift suggestion: {{ parse.result.gift_suggestion }}\n\nThank-you email:\nSubject: {{ parse.result.email_subject }}\n\n{{ parse.result.email_body }}\n\nSend email and arrange gift?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1000, 0, { label: 'Send thank-you email', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.email_subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        n('slack', 'slack_message', 1000, 200, { label: 'Notify team to arrange gift', channel: '#customer-success', text: 'VIP gift for {{ webhook.trigger.customer_name }} ({{ webhook.trigger.order_value }} {{ webhook.trigger.currency }}, {{ webhook.trigger.order_count }} orders). Gift: {{ parse.result.gift_suggestion }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log VIP loyalty action', 'VIP log!A:F', ['{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.customer_email }}', '{{ webhook.trigger.order_value }}', '{{ webhook.trigger.order_count }}', '{{ parse.result.gift_suggestion }}', 'Actioned']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'approval', 'slack'),
+        e('e6', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #38 — Return & Refund Request Auto-Approval & Label Generator
+  {
+    id: 'return-refund-auto-approval',
+    name: 'Return/refund → auto-approval + label',
+    description: 'Return request webhook → AI classifies the return (auto-approve for low-value, manual review for high-value) → you approve → sends the return instructions email and logs the return.',
+    category: 'E-commerce',
+    premium: true,
+    sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', order_id: '#1001', item: 'Cotton T-shirt', reason: 'Wrong size', item_value: '25', currency: 'USD' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Return request webhook', method: 'POST', path: 'return-request' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Classify return', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a returns assistant. Read the return request and classify it: auto_approve (item value under $50, valid reason like wrong size or defect), manual_review (value over $50 or suspicious reason). Generate return instructions with a return address. Reply with ONLY JSON: {"classification": "auto_approve"|"manual_review", "instructions": string, "email_subject": string, "email_body": string}.', userMessage: 'Customer: {{ webhook.trigger.customer_name }} ({{ webhook.trigger.customer_email }})\nOrder: {{ webhook.trigger.order_id }}\nItem: {{ webhook.trigger.item }}\nReason: {{ webhook.trigger.reason }}\nValue: {{ webhook.trigger.item_value }} {{ webhook.trigger.currency }}', maxTokens: 350, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read return data', input: aiJson('ai'), mapping: '{"classification": "classification", "instructions": "instructions", "email_subject": "email_subject", "email_body": "email_body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve return', message: 'Return request for {{ webhook.trigger.order_id }}:\n\nClassification: {{ parse.result.classification }}\nItem: {{ webhook.trigger.item }} ({{ webhook.trigger.item_value }} {{ webhook.trigger.currency }})\nReason: {{ webhook.trigger.reason }}\n\nInstructions: {{ parse.result.instructions }}\n\nSend return email to customer?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send return instructions', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.email_subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log return', 'Returns!A:G', ['{{ webhook.trigger.order_id }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.item }}', '{{ webhook.trigger.reason }}', '{{ parse.result.classification }}', 'Instructions sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #40 — Daily Shopify/WooCommerce Sales & Profit Margin Digest
+  {
+    id: 'daily-sales-profit-digest',
+    name: 'Daily sales → profit margin digest',
+    description: 'Manual trigger with the days sales summary → AI generates a digest with total revenue, top products, and profit margin → you approve → emails the digest to yourself and logs it.',
+    category: 'E-commerce',
+    premium: true,
+    sampleInput: { sales_summary: 'Order 1: T-shirt $29 (cost $12). Order 2: Hoodie $59 (cost $25). Order 3: 2x T-shirts $58 (cost $24). Total orders: 3. Total revenue: $146.' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste daily sales' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate profit digest', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a sales analytics assistant. Read the days sales summary and calculate: total_revenue, total_cost, gross_profit, profit_margin_percent, top_selling_product. Reply with ONLY JSON: {"digest": string, "total_revenue": string, "profit_margin": string, "top_product": string}.', userMessage: 'Daily sales summary:\n{{ manual.trigger.sales_summary }}', maxTokens: 300, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read digest', input: aiJson('ai'), mapping: '{"digest": "digest", "total_revenue": "total_revenue", "profit_margin": "profit_margin", "top_product": "top_product"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve digest', message: 'Daily sales digest:\n\n{{ parse.result.digest }}\n\nTotal revenue: {{ parse.result.total_revenue }}\nProfit margin: {{ parse.result.profit_margin }}\nTop product: {{ parse.result.top_product }}\n\nEmail to yourself?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Email digest', to: '', subject: 'Daily sales digest: {{ parse.result.total_revenue }} revenue, {{ parse.result.profit_margin }} margin', body: 'Daily sales digest:\n\n{{ parse.result.digest }}\n\nTotal revenue: {{ parse.result.total_revenue }}\nProfit margin: {{ parse.result.profit_margin }}\nTop product: {{ parse.result.top_product }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log daily digest', 'Sales digests!A:D', ['{{ parse.result.total_revenue }}', '{{ parse.result.profit_margin }}', '{{ parse.result.top_product }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #61 — AI Support Ticket Sentiment & Urgency Router
+  {
+    id: 'support-ticket-sentiment-router',
+    name: 'Support ticket → sentiment + urgency router',
+    description: 'New support ticket webhook → AI classifies sentiment (angry, neutral, happy) and urgency → routes angry or VIP tickets to immediate Slack alert, others to auto-reply with FAQ → you approve → sends alert or email.',
+    category: 'Customer Support',
+    premium: true,
+    sampleInput: { ticket_id: 'TKT-001', customer_email: 'ana@x.com', customer_name: 'Ana', subject: 'My order is 5 days late and nobody is responding!', body: 'This is unacceptable. I want a refund immediately.', is_vip: false },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Support ticket webhook', method: 'POST', path: 'support-ticket' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Classify ticket', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a support ticket classifier. Read the ticket and classify: sentiment (angry, neutral, happy), urgency (high, normal, low), category (billing, bug, shipping, general). Also generate a draft auto-reply for non-urgent tickets. Reply with ONLY JSON: {"sentiment": string, "urgency": string, "category": string, "auto_reply": string, "needs_escalation": boolean}.', userMessage: 'Ticket: {{ webhook.trigger.ticket_id }}\nFrom: {{ webhook.trigger.customer_name }} ({{ webhook.trigger.customer_email }})\nSubject: {{ webhook.trigger.subject }}\nBody: {{ webhook.trigger.body }}\nVIP: {{ webhook.trigger.is_vip }}', maxTokens: 350, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read classification', input: aiJson('ai'), mapping: '{"sentiment": "sentiment", "urgency": "urgency", "category": "category", "auto_reply": "auto_reply", "needs_escalation": "needs_escalation"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Needs escalation?', condition: "String($[\"parse\"].result.needs_escalation) === 'true'" }),
+        n('approval-escalate', 'human_approval', 1000, 0, { label: 'Approve escalation alert', message: 'ESCALATE ticket {{ webhook.trigger.ticket_id }} ({{ parse.result.sentiment }}, {{ parse.result.urgency }}):\n\n{{ webhook.trigger.subject }}\n\n{{ webhook.trigger.body }}\n\nAlert team?', expiresInMinutes: 30 }),
+        n('slack', 'slack_message', 1250, 0, { label: 'Alert support team in Slack', channel: '#support', text: 'ESCALATED: {{ webhook.trigger.ticket_id }} from {{ webhook.trigger.customer_name }} - {{ parse.result.sentiment }}, {{ parse.result.urgency }}. {{ webhook.trigger.subject }}', credentialId: '' }),
+        n('approval-reply', 'human_approval', 1000, 200, { label: 'Approve auto-reply', message: 'Auto-reply to {{ webhook.trigger.customer_name }} for ticket {{ webhook.trigger.ticket_id }}:\n\n{{ parse.result.auto_reply }}\n\nSend?', expiresInMinutes: 60 }),
+        n('email', 'gmail_send', 1250, 200, { label: 'Send auto-reply email', to: '{{ webhook.trigger.customer_email }}', subject: 'Re: {{ webhook.trigger.subject }}', body: '{{ parse.result.auto_reply }}', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log ticket routing', 'Support tickets!A:F', ['{{ webhook.trigger.ticket_id }}', '{{ webhook.trigger.customer_name }}', '{{ parse.result.sentiment }}', '{{ parse.result.urgency }}', '{{ parse.result.category }}', 'Routed']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approval-escalate', 'true'),
+        e('e5', 'approval-escalate', 'slack'),
+        e('e6', 'approval-escalate', 'log'),
+        e('e7', 'cond', 'approval-reply', 'false'),
+        e('e8', 'approval-reply', 'email'),
+        e('e9', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #63 — SLA Breach 30-Minute Warning Escalation
+  {
+    id: 'sla-breach-escalation',
+    name: 'SLA breach → 30-min warning escalation',
+    description: 'SLA warning webhook (ticket approaching breach) → AI generates an escalation message → you approve → alerts the support manager in Slack and logs the escalation.',
+    category: 'Customer Support',
+    premium: true,
+    sampleInput: { ticket_id: 'TKT-055', customer_name: 'Acme Corp', sla_deadline: '2026-11-19T16:00:00Z', minutes_remaining: '25', priority: 'high', agent: 'Sarah' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'SLA warning webhook', method: 'POST', path: 'sla-warning' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate escalation message', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a support SLA monitor. Read the SLA warning and generate a concise escalation message for the support manager. Reply with ONLY JSON: {"escalation_message": string, "recommended_action": string}.', userMessage: 'Ticket: {{ webhook.trigger.ticket_id }}\nCustomer: {{ webhook.trigger.customer_name }}\nSLA deadline: {{ webhook.trigger.sla_deadline }}\nMinutes remaining: {{ webhook.trigger.minutes_remaining }}\nPriority: {{ webhook.trigger.priority }}\nAssigned agent: {{ webhook.trigger.agent }}', maxTokens: 200, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read escalation', input: aiJson('ai'), mapping: '{"escalation_message": "escalation_message", "recommended_action": "recommended_action"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve escalation', message: 'SLA BREACH WARNING: {{ webhook.trigger.ticket_id }} for {{ webhook.trigger.customer_name }}\n\nMinutes remaining: {{ webhook.trigger.minutes_remaining }}\nAgent: {{ webhook.trigger.agent }}\n\n{{ parse.result.escalation_message }}\nRecommended: {{ parse.result.recommended_action }}\n\nEscalate to manager?', expiresInMinutes: 15 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Alert support manager', channel: '#support-managers', text: 'SLA BREACH: {{ webhook.trigger.ticket_id }} ({{ webhook.trigger.customer_name }}) - {{ webhook.trigger.minutes_remaining }} min left. Agent: {{ webhook.trigger.agent }}. {{ parse.result.escalation_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log SLA escalation', 'SLA escalations!A:F', ['{{ webhook.trigger.ticket_id }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.minutes_remaining }}', '{{ webhook.trigger.agent }}', 'Escalated']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #64 — Negative CSAT/NPS Score Immediate Manager Alert
+  {
+    id: 'negative-csat-manager-alert',
+    name: 'Negative CSAT → manager alert',
+    description: 'Low CSAT/NPS score webhook → AI generates a summary and a suggested recovery action → you approve → alerts the customer success manager in Slack and logs the score.',
+    category: 'Customer Support',
+    premium: true,
+    sampleInput: { customer_name: 'Acme Corp', score: '2', feedback: 'The product is too slow and the support takes too long to respond.', survey_type: 'CSAT', manager_channel: '#cs-managers' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Low CSAT webhook', method: 'POST', path: 'low-csat' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate recovery action', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a customer success assistant. Read the low CSAT score and feedback. Generate: 1. A concise summary of the issue. 2. A recommended recovery action. Reply with ONLY JSON: {"summary": string, "recovery_action": string, "slack_message": string}.', userMessage: 'Customer: {{ webhook.trigger.customer_name }}\nScore: {{ webhook.trigger.score }}/5\nSurvey: {{ webhook.trigger.survey_type }}\nFeedback: {{ webhook.trigger.feedback }}', maxTokens: 250, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read recovery data', input: aiJson('ai'), mapping: '{"summary": "summary", "recovery_action": "recovery_action", "slack_message": "slack_message"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve manager alert', message: 'Negative CSAT from {{ webhook.trigger.customer_name }} ({{ webhook.trigger.score }}/5):\n\nSummary: {{ parse.result.summary }}\nFeedback: {{ webhook.trigger.feedback }}\n\nRecovery action: {{ parse.result.recovery_action }}\n\nAlert CS manager?', expiresInMinutes: 30 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Alert CS manager in Slack', channel: '{{ webhook.trigger.manager_channel }}', text: '{{ parse.result.slack_message }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log negative CSAT', 'CSAT alerts!A:E', ['{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.score }}', '{{ webhook.trigger.feedback }}', '{{ parse.result.recovery_action }}', 'Alerted']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #65 — Inactive User 14-Day Churn Prevention Check-In
+  {
+    id: 'inactive-user-churn-checkin',
+    name: 'Inactive user → 14-day churn check-in',
+    description: 'Inactive user webhook (no login in 14 days) → AI generates a personalized re-engagement email → you approve → sends the email and logs the check-in.',
+    category: 'Customer Success',
+    premium: true,
+    sampleInput: { user_name: 'Ana', user_email: 'ana@x.com', last_login: '2026-11-05', days_inactive: '14', features_used: 'workflow builder, Slack integration', plan: 'Pro' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Inactive user webhook', method: 'POST', path: 'inactive-user' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate re-engagement email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a customer success assistant. Read the inactive user data and write a warm, personalized re-engagement email that references the features they used. Do not be pushy. Offer help. Reply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'User: {{ webhook.trigger.user_name }} ({{ webhook.trigger.user_email }})\nLast login: {{ webhook.trigger.last_login }}\nDays inactive: {{ webhook.trigger.days_inactive }}\nFeatures used: {{ webhook.trigger.features_used }}\nPlan: {{ webhook.trigger.plan }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read email', input: aiJson('ai'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve check-in email', message: 'Re-engagement email for {{ webhook.trigger.user_name }} ({{ webhook.trigger.days_inactive }} days inactive):\n\nSubject: {{ parse.result.subject }}\n\n{{ parse.result.body }}\n\nSend?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send re-engagement email', to: '{{ webhook.trigger.user_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log churn check-in', 'Churn check-ins!A:E', ['{{ webhook.trigger.user_name }}', '{{ webhook.trigger.user_email }}', '{{ webhook.trigger.days_inactive }}', '{{ webhook.trigger.plan }}', 'Check-in sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
 ]

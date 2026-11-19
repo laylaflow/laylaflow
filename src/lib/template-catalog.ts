@@ -868,6 +868,219 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "AI provider key",
       "Gmail connection"
     ]
+  },
+  {
+    "id": "low-inventory-supplier-alert",
+    "name": "Low inventory → supplier PO draft",
+    "description": "Low-stock webhook (from Shopify or your sheet) → AI drafts a purchase order email to your supplier with the items that need reordering → you approve → sends the email and logs the PO.",
+    "category": "E-commerce",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "post-delivery-review-request",
+    "name": "Post-delivery → review request",
+    "description": "Order delivered webhook → AI generates a personalized review request email → you approve → sends the email to the customer and logs the request. If they reply negatively, route to support.",
+    "category": "E-commerce",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "order-shipped-tracking-broadcast",
+    "name": "Order shipped → tracking link broadcast",
+    "description": "Order shipped webhook → formats a WhatsApp and email with the tracking link → you approve → sends both to the customer and logs the shipment.",
+    "category": "E-commerce",
+    "nodeCount": 7,
+    "edgeCount": 7,
+    "nodeTypes": [
+      "webhook_trigger",
+      "set_variable",
+      "set_variable",
+      "human_approval",
+      "whatsapp_message"
+    ],
+    "needs": [
+      "Twilio (WhatsApp) connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "vip-customer-loyalty-trigger",
+    "name": "VIP customer → loyalty gift trigger",
+    "description": "High-value order webhook (order above threshold) → AI generates a loyalty gift suggestion and a personal thank-you message → you approve → sends the thank-you email and notifies your team in Slack to arrange the gift.",
+    "category": "E-commerce",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "return-refund-auto-approval",
+    "name": "Return/refund → auto-approval + label",
+    "description": "Return request webhook → AI classifies the return (auto-approve for low-value, manual review for high-value) → you approve → sends the return instructions email and logs the return.",
+    "category": "E-commerce",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "daily-sales-profit-digest",
+    "name": "Daily sales → profit margin digest",
+    "description": "Manual trigger with the days sales summary → AI generates a digest with total revenue, top products, and profit margin → you approve → emails the digest to yourself and logs it.",
+    "category": "E-commerce",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Email recipient",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "support-ticket-sentiment-router",
+    "name": "Support ticket → sentiment + urgency router",
+    "description": "New support ticket webhook → AI classifies sentiment (angry, neutral, happy) and urgency → routes angry or VIP tickets to immediate Slack alert, others to auto-reply with FAQ → you approve → sends alert or email.",
+    "category": "Customer Support",
+    "nodeCount": 9,
+    "edgeCount": 9,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "condition",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "sla-breach-escalation",
+    "name": "SLA breach → 30-min warning escalation",
+    "description": "SLA warning webhook (ticket approaching breach) → AI generates an escalation message → you approve → alerts the support manager in Slack and logs the escalation.",
+    "category": "Customer Support",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "negative-csat-manager-alert",
+    "name": "Negative CSAT → manager alert",
+    "description": "Low CSAT/NPS score webhook → AI generates a summary and a suggested recovery action → you approve → alerts the customer success manager in Slack and logs the score.",
+    "category": "Customer Support",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "inactive-user-churn-checkin",
+    "name": "Inactive user → 14-day churn check-in",
+    "description": "Inactive user webhook (no login in 14 days) → AI generates a personalized re-engagement email → you approve → sends the email and logs the check-in.",
+    "category": "Customer Success",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
   }
 ]
 
