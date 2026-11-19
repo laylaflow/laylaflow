@@ -23,6 +23,9 @@ type Incident = {
   diagnosis: { summary?: string; likelyCause?: string; confidence?: string }
   reviewNote: string | null
   appliedVersion: number | null
+  outcomeStatus: 'awaiting_verification' | 'succeeded' | 'failed' | 'timed_out' | 'cancelled' | null
+  outcomeExecutionId: string | null
+  outcomeRecordedAt: string | null
   createdAt: string
 }
 
@@ -191,6 +194,8 @@ export default function AiOperationsPage() {
                         <span>Base workflow v{incident.baseWorkflowVersion}</span>
                         <span>{incident.proposalDiff.length} proposed config change{incident.proposalDiff.length === 1 ? '' : 's'}</span>
                         {incident.appliedVersion && <span className="font-medium text-emerald-700">Applied in workflow v{incident.appliedVersion}</span>}
+                        {incident.outcomeStatus && <span>Repair outcome: {incident.outcomeStatus.replace(/_/g, ' ')}</span>}
+                        {incident.outcomeRecordedAt && <span>Outcome recorded {relativeDate(incident.outcomeRecordedAt)}</span>}
                       </div>
                     </div>
                     <Button size="sm" variant="outline" className="shrink-0" disabled={incident.executionStatus === 'unknown'} onClick={() => openExecution(incident.executionId)}>
