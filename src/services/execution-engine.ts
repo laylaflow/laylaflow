@@ -25,6 +25,7 @@ import { findUnknownOutcomeStep, carriedStepIds, findChangedCarriedSteps } from 
 import { executionGate } from '@/lib/workflow-run-gate'
 import { executionCredentialCache, executionAbortControllers, clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
 import { DEFAULT_TIMEOUT_MS, executeNodeWithSafeRetries } from './execution-node-runner'
+import { isParallelPureNode, pureNodeConcurrency } from './execution-parallel-policy'
 import type { NodeExecutionResult } from './execution-node-runner'
 
 export { clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
@@ -1063,6 +1064,193 @@ export async function runWorkflowExecution(
       if (timeoutPersistError) throw timeoutPersistError
       break
     }
+    // Execute a contiguous ready prefix of independent, deterministic local
+    // transforms as one bounded wave. All other node types retain the original
+    // sequential path so provider side effects, waits, approvals and child
+    // workflows preserve FIFO ordering.
+    const parallelLimit = workerLeaseId
+      ? pureNodeConcurrency(process.env.FLOWPILOT_PURE_NODE_CONCURRENCY)
+      : 1
+    if (parallelLimit > 1) {
+      const wave: Array<{ nodeId: string; node: WorkflowDefinition['nodes'][number]; nodeExecutionId: string; resolvedData: Record<string, unknown>; startedAt: number }> = []
+      let waveCursor = queueHead
+      while (waveCursor < queue.length && wave.length < parallelLimit) {
+        const candidateId = queue[waveCursor]
+        if (completedOrSkipped.has(candidateId)) { waveCursor += 1; continue }
+        const candidate = nodeById.get(candidateId)
+        if (!candidate || !isParallelPureNode(candidate.type, candidate.data) || readForEachSetting(candidate.data, candidate.type)) break
+        wave.push({
+          nodeId: candidateId,
+          node: candidate,
+          nodeExecutionId: `ne-${crypto.randomUUID()}`,
+          resolvedData: resolveWorkflowTemplates(candidate.data, context),
+          startedAt: Date.now(),
+        })
+        waveCursor += 1
+      }
+
+      if (wave.length >= 2) {
+        // Canonical node-id ordering is the fan-in precedence rule. If sibling
+        // transforms publish the same flattened context key, the lexically
+        // greatest node ID wins; each full result also remains namespaced.
+        wave.sort((left, right) => left.nodeId.localeCompare(right.nodeId))
+        const { data: waveStarted, error: waveStartError } = await supabaseAdmin.rpc('begin_parallel_node_executions', {
+          p_execution_id: executionId,
+          p_worker_id: workerLeaseId,
+          p_node_ids: wave.map(item => item.nodeId),
+          p_node_execution_ids: wave.map(item => item.nodeExecutionId),
+          p_node_types: wave.map(item => item.node.type),
+          p_node_inputs: wave.map(item => encodeSensitiveField('node_executions', 'input', item.resolvedData)),
+        })
+        if (waveStartError) throw waveStartError
+        if (waveStarted !== true) { clearExecutionCredentialCache(executionId); return }
+        queueHead = waveCursor
+
+        const waveContext = context
+        const waveResults = await Promise.all(wave.map(async item => {
+          try {
+            const result = await executeNodeWithSafeRetries(
+              { ...item.node, data: item.resolvedData },
+              waveContext,
+              undefined,
+              effectiveTimeoutMs,
+              executionAbortController.signal,
+              executionId,
+              item.nodeExecutionId,
+              executionOrgId,
+              projectId,
+              [...new Set(edges.filter(edge => edge.target === item.nodeId).map(edge => edge.source))],
+            )
+            return result
+          } catch (error) {
+            return {
+              output: {},
+              error: {
+                message: error instanceof Error ? sanitizeErrorMessage(error.message) : 'Parallel pure-node execution failed',
+                code: 'EXECUTION_ERROR',
+                retryable: true,
+              },
+              durationMs: Date.now() - item.startedAt,
+            }
+          }
+        }))
+
+        const markUncommittedWaveNodes = async (fromIndex: number, code: string, message: string): Promise<boolean> => {
+          for (let index = fromIndex; index < wave.length; index += 1) {
+            const item = wave[index]
+            const { data: saved, error: saveError } = await updateNodeExecution(item.nodeExecutionId, {
+              status: 'error',
+              output: {},
+              error: { code, message, retryable: true, outcome: 'not_committed' },
+              finished_at: new Date().toISOString(),
+              duration_ms: Date.now() - item.startedAt,
+            }).eq('status', 'running').select('id').maybeSingle()
+            if (saveError) throw saveError
+            if (!saved && workerLeaseId) return false
+          }
+          return true
+        }
+
+        if (executionAbortController.signal.aborted) {
+          const marked = await markUncommittedWaveNodes(0, 'PARALLEL_WAVE_ABORTED', 'Pure node wave was aborted before checkpoint commit; no external provider writes were started.')
+          if (!marked) { clearExecutionCredentialCache(executionId); return }
+          clearExecutionCredentialCache(executionId)
+          return
+        }
+
+        const firstFailureIndex = waveResults.findIndex(result => Boolean(result.error))
+        for (let index = 0; index < wave.length; index += 1) {
+          const item = wave[index]
+          const result = waveResults[index]
+          if (index > firstFailureIndex && firstFailureIndex >= 0) {
+            const marked = await markUncommittedWaveNodes(index, 'PARALLEL_WAVE_NOT_COMMITTED', 'A sibling pure node failed; this result was not committed and is safe to recompute.')
+            if (!marked) { clearExecutionCredentialCache(executionId); return }
+            break
+          }
+
+          if ((result.retryCount || 0) > 0) {
+            const { data: retrySaved, error: retryError } = await updateNodeExecution(item.nodeExecutionId, {
+              retry_count: result.retryCount,
+            }).eq('status', 'running').select('id').maybeSingle()
+            if (retryError) throw retryError
+            if (!retrySaved) { clearExecutionCredentialCache(executionId); return }
+          }
+
+          if (result.error) {
+            hasError = true
+            const { data: failureCheckpoint, error: failureError } = await supabaseAdmin.rpc('fail_node_and_execution', {
+              p_execution_id: executionId,
+              p_node_execution_id: item.nodeExecutionId,
+              p_worker_id: workerLeaseId,
+              p_node_error: encodeSensitiveField('node_executions', 'error', { ...result.error, message: sanitizeErrorMessage(result.error.message) }),
+              p_output: encodeSensitiveField('node_executions', 'output', result.output || {}),
+              p_duration_ms: result.durationMs,
+              p_execution_error: encodeSensitiveField('executions', 'error', {
+                message: sanitizeErrorMessage(result.error.message),
+                code: result.error.code || 'NODE_EXECUTION_FAILED',
+                retryable: result.error.retryable ?? false,
+              }),
+            })
+            if (failureError) throw failureError
+            if (failureCheckpoint !== true) { clearExecutionCredentialCache(executionId); return }
+            clearExecutionCredentialCache(executionId)
+            break
+          }
+
+          const nextContext = mergeWorkflowNodeOutput(context, item.nodeId, result.output)
+          const contextBytes = Buffer.byteLength(JSON.stringify(nextContext), 'utf8')
+          if (contextBytes > 4 * 1024 * 1024) {
+            hasError = true
+            const { data: sizeFailure, error: sizeError } = await supabaseAdmin.rpc('fail_node_and_execution', {
+              p_execution_id: executionId,
+              p_node_execution_id: item.nodeExecutionId,
+              p_worker_id: workerLeaseId,
+              p_node_error: encodeSensitiveField('node_executions', 'error', { code: 'CONTEXT_TOO_LARGE', message: 'Execution context exceeds the 4 MiB safety limit', retryable: false }),
+              p_output: encodeSensitiveField('node_executions', 'output', {}),
+              p_duration_ms: result.durationMs,
+              p_execution_error: encodeSensitiveField('executions', 'error', { code: 'CONTEXT_TOO_LARGE', message: 'Execution context exceeds the 4 MiB safety limit', retryable: false }),
+            })
+            if (sizeError) throw sizeError
+            if (sizeFailure !== true) { clearExecutionCredentialCache(executionId); return }
+            clearExecutionCredentialCache(executionId)
+            break
+          }
+
+          const { data: successCheckpoint, error: successError } = await supabaseAdmin.rpc('checkpoint_node_success', {
+            p_execution_id: executionId,
+            p_node_execution_id: item.nodeExecutionId,
+            p_worker_id: workerLeaseId,
+            p_output: encodeSensitiveField('node_executions', 'output', result.output),
+            p_context: encodeSensitiveField('executions', 'context', nextContext),
+            p_duration_ms: result.durationMs,
+          })
+          if (successError) throw successError
+          if (successCheckpoint !== true) { clearExecutionCredentialCache(executionId); return }
+          context = nextContext
+          completedOrSkipped.add(item.nodeId)
+
+          if (await getExecutionStatus(executionId) === 'cancelled') {
+            clearExecutionCredentialCache(executionId)
+            return
+          }
+          const selectedBranch = item.node.type === 'condition'
+            ? String(result.output.branch || result.output.route || '')
+            : null
+          for (const edge of adjList.get(item.nodeId) || []) {
+            const edgeIsActive = selectedBranch === null || edge.sourceHandle === selectedBranch
+            await propagateResolution(edge.target, edgeIsActive, edgeIsActive ? undefined : {
+              code: 'BRANCH_NOT_SELECTED',
+              sourceNodeId: item.nodeId,
+              selectedBranch,
+              skippedHandle: edge.sourceHandle ?? null,
+              message: `Branch ${String(edge.sourceHandle ?? '(default)')} was not selected by ${item.nodeId}; selected branch: ${selectedBranch || '(none)'}.`,
+            })
+          }
+        }
+        continue
+      }
+    }
+
     const nodeId = queue[queueHead++]
     if (completedOrSkipped.has(nodeId)) continue
     if (!(await hasWorkerLease())) {
