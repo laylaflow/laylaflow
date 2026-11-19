@@ -1140,8 +1140,8 @@ export async function runWorkflowExecution(
             const item = wave[index]
             const { data: saved, error: saveError } = await updateNodeExecution(item.nodeExecutionId, {
               status: 'error',
-              output: {},
-              error: { code, message, retryable: true, outcome: 'not_committed' },
+              output: encodeSensitiveField('node_executions', 'output', {}),
+              error: encodeSensitiveField('node_executions', 'error', { code, message, retryable: true, outcome: 'not_committed' }),
               finished_at: new Date().toISOString(),
               duration_ms: Date.now() - item.startedAt,
             }).eq('status', 'running').select('id').maybeSingle()
