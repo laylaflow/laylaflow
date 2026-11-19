@@ -142,6 +142,32 @@ function formatDuration(ms: number | null): string {
   return `${minutes.toFixed(1)}m`
 }
 
+function summarizeParallelNodeRuns(rows: readonly import('@/lib/types').NodeExecution[]): { waves: number; maxConcurrent: number } {
+  const intervals = rows.flatMap(row => {
+    const start = Date.parse(row.startedAt || '')
+    const end = row.finishedAt ? Date.parse(row.finishedAt) : Date.now()
+    return Number.isFinite(start) && Number.isFinite(end) && end >= start ? [{ start, end }] : []
+  }).sort((a, b) => a.start - b.start || a.end - b.end)
+
+  let waves = 0
+  let maxConcurrent = 1
+  let groupEnd = Number.NEGATIVE_INFINITY
+  let groupCount = 0
+  for (const interval of intervals) {
+    if (groupCount === 0 || interval.start >= groupEnd) {
+      if (groupCount > 1) waves += 1
+      groupCount = 1
+      groupEnd = interval.end
+      continue
+    }
+    groupCount += 1
+    groupEnd = Math.max(groupEnd, interval.end)
+    maxConcurrent = Math.max(maxConcurrent, groupCount)
+  }
+  if (groupCount > 1) waves += 1
+  return { waves, maxConcurrent }
+}
+
 function formatTime(iso: string | null): string {
   if (!iso) return '—'
   return new Date(iso).toLocaleTimeString(undefined, {
@@ -418,6 +444,7 @@ export default function ExecutionDetailPage() {
     return matchesQuery && (nodeStatusFilter === 'all' || item.status === nodeStatusFilter)
   })
   const replayNode = filteredNodeExecs.length > 0 ? filteredNodeExecs[Math.min(replayIndex, filteredNodeExecs.length - 1)] : null
+  const parallelRunSummary = summarizeParallelNodeRuns(nodeExecs)
   const isLiveExecution = Boolean(execution && ['pending', 'running', 'waiting'].includes(execution.status))
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isReplaying, setIsReplaying] = useState(false)
@@ -1069,6 +1096,16 @@ export default function ExecutionDetailPage() {
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-500">
             Node Execution Timeline
           </h2>
+          {parallelRunSummary.waves > 0 && (
+            <div data-testid="parallel-execution-summary" className="mb-4 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3">
+              <p className="text-sm font-semibold text-indigo-900">
+                Deterministic parallel fan-out · {parallelRunSummary.waves} wave{parallelRunSummary.waves === 1 ? '' : 's'}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-indigo-800">
+                Up to {parallelRunSummary.maxConcurrent} independent pure-transform nodes overlapped. Their results are checkpointed in stable node-ID order; provider writes, waits, approvals and nested workflows remain sequential.
+              </p>
+            </div>
+          )}
 
           {nodeExecs.length > 0 && (
             <div className="mb-4 flex flex-col gap-2 sm:flex-row">
