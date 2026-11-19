@@ -1,6 +1,6 @@
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { requestExecutionAbort } from './execution-engine'
+import { cancelExecution } from './execution-engine'
 
 /**
  * Stuck execution cleanup service.
@@ -29,6 +29,16 @@ async function reconcileWebhookDeliveries(): Promise<void> {
   }
 }
 
+
+async function reconcileTimedOutExecutionTrees(): Promise<void> {
+  try {
+    const { data, error } = await supabaseAdmin.rpc('reconcile_timed_out_execution_trees', { p_limit: 100 })
+    if (error) throw error
+    if (Number(data || 0) > 0) logger.info({ reconciledRoots: Number(data) }, 'Reconciled descendants of timed-out executions')
+  } catch (error) {
+    logger.error({ error }, 'Timed-out execution descendant reconciliation failed')
+  }
+}
 
 async function expireHumanApprovals(): Promise<void> {
   try {
@@ -100,7 +110,13 @@ async function cleanupStuckExecutions(): Promise<{ marked: number }> {
     // Abort only records that actually crossed the terminal-state boundary.
     // Rows whose heartbeat renewed during the scan/update race remain running.
     const timedOutIds = (timedOutExecutions || []).map(execution => String(execution.id))
-    for (const id of timedOutIds) requestExecutionAbort(id)
+    for (const id of timedOutIds) {
+      try {
+        await cancelExecution(id)
+      } catch (cancelError) {
+        logger.error({ executionId: id, error: cancelError }, 'Timed-out execution descendants remain pending cancellation; reconciliation will retry')
+      }
+    }
 
     logger.warn(
       { count: timedOutIds.length, cutoff },
@@ -124,11 +140,13 @@ export function startStuckExecutionCleanup(): void {
   cleanupStuckExecutions()
   reconcileWebhookDeliveries()
   expireHumanApprovals()
+  reconcileTimedOutExecutionTrees()
 
   cleanupTimer = setInterval(() => {
     cleanupStuckExecutions()
     reconcileWebhookDeliveries()
     expireHumanApprovals()
+    reconcileTimedOutExecutionTrees()
   }, CHECK_INTERVAL_MS)
 
   // Allow Node.js to exit even if timer is running
