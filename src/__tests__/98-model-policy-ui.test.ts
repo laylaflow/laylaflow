@@ -28,6 +28,7 @@ describe('model policy form helpers', () => {
   test('fallback must be chosen, priced and allowed', () => {
     expect(payloadFromForm(form({ fallbackEnabled: true }), catalog)).toHaveProperty('error')
     expect(payloadFromForm(form({ fallbackEnabled: true, fallback: ['openai:not-priced-model'] }), catalog)).toHaveProperty('error')
+    expect(payloadFromForm(form({ fallbackEnabled: true, fallback: ['openai:gpt-6-astra'] }), catalog)).toHaveProperty('error')
     expect(payloadFromForm(form({ restrict: true, allowed: [a], fallbackEnabled: true, fallback: [b] }), catalog)).toHaveProperty('error')
     expect(payload(form({ restrict: true, allowed: [a, b], fallbackEnabled: true, fallback: [b] })).fallbackModels).toEqual([b])
   })
