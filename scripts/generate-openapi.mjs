@@ -77,8 +77,8 @@ const spec = {
       ApiSuccess: { type: 'object', description: 'Successful response; exact shape depends on operation.', additionalProperties: true },
       ApiError: { type: 'object', required: ['error'], properties: { error: { type: 'string' }, code: { type: 'string' }, details: { type: 'object', additionalProperties: true } } },
     },
-    responses: Object.fromEntries(['BadRequest', 'Unauthorized', 'Forbidden', 'ServerError'].map((name) => [name, {
-      description: ({ BadRequest: 'Invalid request', Unauthorized: 'Authentication required', Forbidden: 'Insufficient permissions', ServerError: 'Unexpected server error' })[name],
+    responses: Object.fromEntries(['BadRequest', 'Unauthorized', 'Forbidden', 'Conflict', 'ServerError'].map((name) => [name, {
+      description: ({ BadRequest: 'Invalid request', Unauthorized: 'Authentication required', Forbidden: 'Insufficient permissions', Conflict: 'Operation conflicts with the current execution state', ServerError: 'Unexpected server error' })[name],
       content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
     }])),
   },
