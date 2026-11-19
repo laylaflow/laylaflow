@@ -15,10 +15,12 @@
  */
 
 import type { WorkflowDefinition, WorkflowNode } from '@/lib/types'
+import { isSafeNodeToReplay, type PriorNodeExecution } from './execution-retry-policy'
 
 export interface PriorStepRow {
   node_id?: unknown
   node_type?: unknown
+  input?: unknown
   status?: unknown
   error?: unknown
 }
@@ -30,7 +32,17 @@ export function findUnknownOutcomeStep(rows: readonly PriorStepRow[]): PriorStep
   return rows.find(row => {
     if (row.status === 'success' || row.status === 'skipped') return false
     const error = row.error && typeof row.error === 'object' ? row.error as Record<string, unknown> : {}
-    return UNKNOWN_OUTCOME_CODES.has(String(error.code)) || error.outcome === 'unknown'
+    if (UNKNOWN_OUTCOME_CODES.has(String(error.code)) || error.outcome === 'unknown') return true
+    // A timeout/transport failure can happen after a provider accepted a write.
+    // Treat it as ambiguous unless the persisted node type + input prove that
+    // replay is side-effect-free or explicitly read-only.
+    if (error.code === 'TIMEOUT' || error.code === 'EXECUTION_ERROR') {
+      return !isSafeNodeToReplay({
+        node_type: row.node_type,
+        input: row.input,
+      } as PriorNodeExecution)
+    }
+    return false
   })
 }
 
