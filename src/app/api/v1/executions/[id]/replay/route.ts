@@ -2,6 +2,7 @@ import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess,
 import { replayExecution } from '@/services/execution-engine'
 import { TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
+import { readBoundedRequestJson } from '@/services/http-utils'
 
 const handlers = createHandlers({
   async POST(req, ctx, params) {
@@ -11,9 +12,10 @@ const handlers = createHandlers({
     const execution = await verifyOrgAccess(TABLES.executions, id, ctx.orgId)
     if (!execution) return notFound('Execution not found')
 
-    let body: unknown
-    try { body = await req.json() } catch { return badRequest('Replay confirmation is required') }
-    if (!body || typeof body !== 'object' || (body as Record<string, unknown>).confirmSideEffects !== true) {
+    let body: Record<string, unknown>
+    try { body = await readBoundedRequestJson(req, 1024) }
+    catch { return badRequest('Replay confirmation must be a valid JSON object no larger than 1 KB') }
+    if (body.confirmSideEffects !== true) {
       return badRequest('Explicit confirmation is required because replay starts a new run and may repeat external side effects')
     }
 
