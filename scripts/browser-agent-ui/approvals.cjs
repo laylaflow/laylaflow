@@ -1,4 +1,4 @@
-// Agent playground: reviewing and executing agent action proposals (approve, reject, execute once), the "another owner
+// Agent playground: reviewing, executing and revoking agent action proposals, the "another owner
 // or admin must do this" rules, and a hostile proposal. Real page, mocked API (the mock plays the server's side of
 // the rules, so this proves what the page sends and shows, not that the real server enforces them).
 const { chromium } = require('playwright')
@@ -17,7 +17,7 @@ async function open(browser, role, initial) {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 1800 } })).newPage()
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
-  const s = { pending: initial.pending ?? [], approved: initial.approved ?? [], patches: [], executes: [], confirms: [], acceptConfirm: true, patchRefusal: null, executeRefusal: null }
+  const s = { pending: initial.pending ?? [], approved: initial.approved ?? [], cancelled: initial.cancelled ?? [], patches: [], executes: [], revokes: [], confirms: [], acceptConfirm: true, patchRefusal: null, executeRefusal: null, revokeRefusal: null }
   page.on('dialog', d => { s.confirms.push(d.message()); return s.acceptConfirm ? d.accept() : d.dismiss() })
   await install(page, makeState({ role }))
   await page.route('**/api/v1/mcp-servers', r => r.fulfill(ok([])))
@@ -27,10 +27,19 @@ async function open(browser, role, initial) {
     const req = route.request()
     const url = new URL(req.url())
     const body = req.postData() ? JSON.parse(req.postData()) : null
-    const idMatch = url.pathname.match(/^\/api\/v1\/ai\/agent\/proposals\/([^/]+)(\/execute)?$/)
-    if (!idMatch && req.method() === 'GET') return route.fulfill(ok(url.searchParams.get('status') === 'approved' ? s.approved : s.pending))
+    const idMatch = url.pathname.match(/^\/api\/v1\/ai\/agent\/proposals\/([^/]+)(\/execute|\/revoke)?$/)
+    if (!idMatch && req.method() === 'GET') { const status = url.searchParams.get('status'); return route.fulfill(ok(status === 'approved' ? s.approved : status === 'cancelled' ? s.cancelled : s.pending)) }
     const id = decodeURIComponent(idMatch[1])
-    if (idMatch[2] && req.method() === 'POST') {
+    if (idMatch[2] === '/revoke' && req.method() === 'POST') {
+      s.revokes.push({ id, body })
+      if (s.revokeRefusal) return route.fulfill(err(s.revokeRefusal.status, s.revokeRefusal.message))
+      const row = s.approved.find(p => p.id === id)
+      if (!row || row.execution_status !== 'not_started') return route.fulfill(err(400, 'Execution has already been claimed; revocation is no longer safe'))
+      s.approved = s.approved.filter(p => p.id !== id)
+      s.cancelled.push({ ...row, status: 'cancelled', execution_events: [...(row.execution_events || []), { id: 'revoked-' + id, event_type: 'revoked', payload_sha256: row.payload_sha256, result_code: 'PROPOSAL_REVOKED', duration_ms: null, created_at: new Date().toISOString() }] })
+      return route.fulfill(ok({ status: 'cancelled', executionStarted: false, message: 'Approved proposal revoked. It can no longer be executed.' }))
+    }
+    if (idMatch[2] === '/execute' && req.method() === 'POST') {
       s.executes.push({ id, body })
       if (s.executeRefusal) return route.fulfill(err(s.executeRefusal.status, s.executeRefusal.message))
       const row = s.approved.find(p => p.id === id)
@@ -130,6 +139,39 @@ main('agent-approvals', async ({ check }) => {
   }
 
   {
+    const approved = [
+      proposal('revoke-me', { status: 'approved' }),
+      proposal('claimed', { status: 'approved', execution_status: 'running' }),
+    ]
+    const { page, s, errors } = await open(browser, 'owner', { approved })
+    await page.getByText('Create issue revoke-me').waitFor({ timeout: 15000 })
+    const row = card(page, 'Create issue revoke-me')
+    check('revoke: approved unclaimed proposals expose an explicit revoke action', await row.getByRole('button', { name: 'Revoke approval' }).isEnabled())
+    const claimed = card(page, 'Create issue claimed')
+    check('revoke: a proposal whose execution is already claimed cannot be revoked in the UI', await claimed.getByRole('button', { name: 'Revoke approval' }).isDisabled())
+    s.acceptConfirm = false
+    await row.getByRole('button', { name: 'Revoke approval' }).click(); await page.waitForTimeout(300)
+    check('revoke: dismissing confirmation sends no request', s.revokes.length === 0 && s.confirms.length === 1 && /Revoke approval/.test(s.confirms[0]))
+    s.acceptConfirm = true
+    await row.getByRole('button', { name: 'Revoke approval' }).click()
+    await page.getByText('Approved proposal revoked. It can no longer be executed.').waitFor({ timeout: 10000 })
+    check('revoke: sends proposal id and immutable payload hash', s.revokes.length === 1 && s.revokes[0].id === 'revoke-me' && s.revokes[0].body.payloadSha256 === approved[0].payload_sha256)
+    check('revoke: removed from executable approvals and retained in revoked history', await page.getByText('Create issue revoke-me').count() === 1 && await page.getByText('Revoked action proposals').isVisible() && await page.getByText(/revoked · .* · PROPOSAL_REVOKED/).isVisible())
+    check('no page errors (revoke)', errors.length === 0, errors.join(' | ').slice(0, 200))
+    await page.context().close()
+  }
+
+  {
+    const { page, s, errors } = await open(browser, 'admin', { approved: [proposal('revoke-race', { status: 'approved' })] })
+    s.revokeRefusal = { status: 400, message: 'Execution has already been claimed; revocation is no longer safe' }
+    const row = card(page, 'Create issue revoke-race')
+    await row.getByRole('button', { name: 'Revoke approval' }).click()
+    await page.getByText(/Execution has already been claimed/).last().waitFor({ timeout: 10000 })
+    check('revoke: server-side claim race refusal is shown and approval remains visible', s.revokes.length === 1 && await page.getByText('Create issue revoke-race').count() >= 1)
+    check('no page errors (revoke race)', errors.length === 0, errors.join(' | ').slice(0, 200))
+    await page.context().close()
+  }
+  {
     const hostile = proposal('evil', { title: '<img src=x onerror=window.__pwned=1> Create issue evil', summary: '<script>window.__pwned=1</script>Open an issue', action_preview: { note: '<img src=x onerror=window.__pwned=2>' } })
     const { page, errors } = await open(browser, 'owner', { pending: [hostile] })
     await page.getByText(/Create issue evil/).waitFor({ timeout: 15000 })
@@ -145,7 +187,7 @@ main('agent-approvals', async ({ check }) => {
   {
     const { page, s } = await open(browser, 'member', { pending: [proposal('hidden')] })
     await page.waitForTimeout(1500)
-    check('a member sees no proposal cards and the page never asks for proposals', await page.getByText('Pending agent action proposals').count() === 0 && await page.getByText('Approved action proposals').count() === 0 && s.patches.length === 0)
+    check('a member sees no proposal cards and the page never asks for proposals', await page.getByText('Pending agent action proposals').count() === 0 && await page.getByText('Approved action proposals').count() === 0 && await page.getByText('Revoked action proposals').count() === 0 && s.patches.length === 0 && s.revokes.length === 0)
     await page.context().close()
   }
   await browser.close()
