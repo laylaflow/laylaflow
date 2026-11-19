@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   ArrowLeft,
@@ -424,6 +424,7 @@ export default function ExecutionDetailPage() {
   const [isResuming, setIsResuming] = useState(false)
   const [stepReplayNodeId, setStepReplayNodeId] = useState<string | null>(null)
   const [replayError, setReplayError] = useState('')
+  const fullReplayRequestKeyRef = useRef<string | null>(null)
 
   const refreshExecution = async () => {
     if (!selectedExecutionId) return
@@ -703,7 +704,8 @@ export default function ExecutionDetailPage() {
     setIsReplaying(true)
     setReplayError('')
     try {
-      const replayRequestKey = crypto.randomUUID()
+      const replayRequestKey = fullReplayRequestKeyRef.current || crypto.randomUUID()
+      fullReplayRequestKeyRef.current = replayRequestKey
       const response = await api.post<{ executionId: string }>(
         `/api/v1/executions/${encodeURIComponent(execution.id)}/replay`,
         { confirmSideEffects: true },
@@ -715,6 +717,7 @@ export default function ExecutionDetailPage() {
       const replayPayload = response.data
       if (!replayPayload?.executionId) throw new Error('Replay request returned no execution ID')
       const replayedExecutionId = replayPayload.executionId
+      fullReplayRequestKeyRef.current = null
       await fetchExecutions()
       selectExecution(replayedExecutionId)
       await Promise.all([
