@@ -4,7 +4,7 @@
 
 alter table public.execution_ai_incidents
   add column if not exists outcome_status text,
-  add column if not exists outcome_execution_id uuid,
+  add column if not exists outcome_execution_id text,
   add column if not exists outcome_recorded_at timestamptz;
 
 -- Backfill before adding the consistency constraint so upgrades with existing
