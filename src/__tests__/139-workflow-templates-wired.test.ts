@@ -165,7 +165,7 @@ describe('built-in templates are wired', () => {
         if (incoming.length === 0) return true
         return incoming.some(e => !seen.has(e.source) && (seen.add(e.source), unguarded(e.source, seen)))
       }
-      const writes = (n: { type: string; data: Record<string, unknown> }) => ['custom_connector', 'gmail_send', 'slack_message'].includes(n.type) || (n.type === 'spreadsheet' && n.data.operation === 'append_row')
+      const writes = (n: { type: string; data: Record<string, unknown> }) => ['custom_connector', 'gmail_send', 'slack_message', 'whatsapp_message'].includes(n.type) || (n.type === 'spreadsheet' && n.data.operation === 'append_row')
       // The only write that may run without a person: logging a low-risk order as cleared in the user's own sheet.
       const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared'])
       for (const node of nodes.filter(writes).filter(w => !AUTOMATIC_LOG.has(t.id + '/' + w.id))) {

@@ -96,6 +96,110 @@ export const slackMessageExecutor: NodeExecutor = {
   },
 }
 
+export const whatsappMessageExecutor: NodeExecutor = {
+  type: 'whatsapp_message',
+  async execute({ node, credentialVault, signal }) {
+    const { to, from, body: messageBody } = node.data as Record<string, unknown>
+    const start = Date.now()
+
+    // Twilio uses Account SID + Auth Token. The credential vault stores this
+    // as either basic_auth (username/password = SID/Token) or api_key (a single
+    // string shaped "SID:Token", the same shape the connector itself accepts).
+    const credentialSelected = Boolean(node.data.credentialId || node.data.credential_id)
+    const vault = credentialVault as Record<string, unknown> | undefined
+    if (credentialSelected && vault?.__integrationId !== 'twilio') {
+      return { output: {}, error: { message: 'Select a project Twilio credential', code: 'INVALID_TWILIO_CREDENTIAL', retryable: false }, durationMs: 0 }
+    }
+
+    let sid = ''
+    let token = ''
+    if (vault) {
+      if (vault.__authType === 'basic_auth') {
+        sid = String(vault.username || '')
+        token = String(vault.password || '')
+      } else if (vault.__authType === 'api_key') {
+        const raw = String(vault.api_key || vault.apiKey || '')
+        const separator = raw.indexOf(':')
+        if (separator > 0) { sid = raw.slice(0, separator); token = raw.slice(separator + 1) }
+      }
+    }
+    // No platform fallback: Twilio is a paid provider and per-tenant credentials
+    // are the only safe option for a multi-customer deployment.
+    if (!sid || !token) {
+      return {
+        output: {},
+        error: { message: 'Twilio credentials not configured. Attach a Twilio credential (Account SID as username, Auth Token as password) to this node.', code: 'MISSING_CREDENTIALS', retryable: false },
+        durationMs: Date.now() - start,
+      }
+    }
+    if (!to || !from || !messageBody) {
+      return {
+        output: {},
+        error: { message: 'WhatsApp node requires to, from, and body. Set them in the panel or via an upstream step.', code: 'WHATSAPP_CONFIG', retryable: false },
+        durationMs: Date.now() - start,
+      }
+    }
+
+    // Same Twilio WhatsApp API as the connector: the /Messages.json endpoint with
+    // the whatsapp: prefix on To and From. We normalise here so the canvas can
+    // accept either "whatsapp:+1555..." or a bare "+1555...".
+    const normaliseWhatsapp = (value: unknown) => {
+      const s = String(value).trim()
+      return s.startsWith('whatsapp:') ? s : `whatsapp:${s}`
+    }
+    const url = `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`
+    const formBody = new URLSearchParams({
+      To: normaliseWhatsapp(to),
+      From: normaliseWhatsapp(from),
+      Body: String(messageBody),
+    })
+
+    try {
+      const response = await fetchWithoutRedirects(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${btoa(`${sid}:${token}`)}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: formBody.toString(),
+        signal: signal ?? AbortSignal.timeout(30000),
+      })
+      const data = await readBoundedJson(response)
+      if (!response.ok) {
+        const msg = (data as Record<string, unknown>)?.message as string
+        const code = String((data as Record<string, unknown>)?.code || '')
+        // All Twilio API errors are retryable only on 429 / 5xx; auth and content errors are not.
+        return {
+          output: {},
+          error: { message: msg || `Twilio WhatsApp API error ${response.status}`, code: `TWILIO_WHATSAPP_${code || response.status}`, retryable: response.status === 429 || response.status >= 500 },
+          durationMs: Date.now() - start,
+        }
+      }
+      return {
+        output: {
+          messageSid: data.sid,
+          status: data.status,
+          dateCreated: data.date_created,
+          sent: true,
+          to: String(to),
+          from: String(from),
+          body: String(messageBody),
+        },
+        durationMs: Date.now() - start,
+      }
+    } catch {
+      // Twilio is the source of truth: if we never got a response we cannot
+      // know whether the message was sent. Surface outcome-unknown so the
+      // operator reconciles with Twilio's console before retrying.
+      return {
+        output: {},
+        error: { message: 'Twilio did not return a definitive response. The WhatsApp message may have been queued; reconcile with the Twilio console before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false },
+        durationMs: Date.now() - start,
+      }
+    }
+  },
+}
+
 export const gmailSendExecutor: NodeExecutor = {
   type: 'gmail_send',
   async execute({ node, credentialVault, signal, executionId }) {

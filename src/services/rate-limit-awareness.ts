@@ -51,6 +51,7 @@ import { FOR_EACH_ALLOWED_TYPES, readForEachSetting } from './for-each'
 /** Map node types to connector keys (same as circuit-breaker-overlay). */
 const NODE_TYPE_TO_CONNECTOR: Record<string, string> = {
   slack_message: 'slack',
+  whatsapp_message: 'twilio',
   zendesk_ticket: 'zendesk',
   gmail_send: 'gmail',
   http_request: 'http',

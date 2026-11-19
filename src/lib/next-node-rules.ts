@@ -80,6 +80,9 @@ const NEXT_NODE_RULES: Record<string, Array<{ type: string; reason: string; prio
   slack_message: [
     { type: 'set_variable', reason: 'Record the message timestamp', priority: 1 },
   ],
+  whatsapp_message: [
+    { type: 'set_variable', reason: 'Record the message SID', priority: 1 },
+  ],
   custom_connector: [
     { type: 'mapper', reason: 'Map the connector output', priority: 1 },
     { type: 'set_variable', reason: 'Extract a field', priority: 2 },

@@ -6,7 +6,7 @@ import { freeOffset } from '@/lib/snippets'
 
 /** One thing a template needs from the user before it can run, and the steps it applies to. */
 export interface TemplateSetupItem {
-  kind: 'ai_key' | 'tool' | 'slack' | 'gmail' | 'recipient' | 'url' | 'connector' | 'sub_workflow' | 'sheets' | 'spreadsheet' | 'github' | 'calendar' | 'zendesk'
+  kind: 'ai_key' | 'tool' | 'slack' | 'whatsapp' | 'gmail' | 'recipient' | 'url' | 'connector' | 'sub_workflow' | 'sheets' | 'spreadsheet' | 'github' | 'calendar' | 'zendesk'
   label: string
   nodeIds: string[]
 }
@@ -23,6 +23,7 @@ const RULES: Array<{ kind: TemplateSetupItem['kind']; label: string; applies: (n
   { kind: 'ai_key', label: 'AI provider key', applies: (n, plugged) => (n.type === 'ai_agent' && !plugged.has(n.id) && blank(n.data.credentialId)) || (n.type === 'chat_model' && blank(n.data.credentialId)) },
   { kind: 'tool', label: 'App connection for the AI\'s tool', applies: n => n.type === 'tool' && blank(n.data.credentialId) },
   { kind: 'slack', label: 'Slack connection', applies: n => n.type === 'slack_message' && blank(n.data.credentialId) },
+  { kind: 'whatsapp', label: 'Twilio (WhatsApp) connection', applies: n => n.type === 'whatsapp_message' && blank(n.data.credentialId) },
   { kind: 'gmail', label: 'Gmail connection', applies: n => n.type === 'gmail_send' && blank(n.data.credentialId) },
   { kind: 'recipient', label: 'Email recipient', applies: n => n.type === 'gmail_send' && blank(n.data.to) },
   { kind: 'github', label: 'GitHub connection', applies: n => n.type === 'github' && blank(n.data.credentialId) },

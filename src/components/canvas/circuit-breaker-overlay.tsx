@@ -37,6 +37,7 @@ interface CircuitBreakersResponse {
  *  breaker uses. */
 const NODE_TYPE_TO_INTEGRATION: Record<string, string> = {
   slack_message: 'slack',
+  whatsapp_message: 'twilio',
   gmail_send: 'gmail',
   http_request: 'http',
   ai_agent: 'openai',

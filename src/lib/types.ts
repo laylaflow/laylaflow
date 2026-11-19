@@ -80,6 +80,7 @@ export type NodeType =
   | 'chat_model'
   | 'memory'
   | 'tool'
+  | 'whatsapp_message'
 
 export interface WorkflowEdge {
   id: string

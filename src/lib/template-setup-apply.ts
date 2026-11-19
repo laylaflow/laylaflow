@@ -11,6 +11,7 @@ export interface SetupValues {
   /** App ("github", "notion") to the credential id for every Tool plugged into an AI step that is for that app. */
   toolCredentials?: Record<string, string>
   slackCredentialId?: string
+  whatsappCredentialId?: string
   gmailCredentialId?: string
   sheetsCredentialId?: string
   githubCredentialId?: string
@@ -53,6 +54,7 @@ export function setupPatches(definition: Pick<WorkflowDefinition, 'nodes'> & { e
       if (id) patch.credentialId = id
     }
     if (node.type === 'slack_message' && blank(d.credentialId) && values.slackCredentialId) patch.credentialId = values.slackCredentialId
+    if (node.type === 'whatsapp_message' && blank(d.credentialId) && values.whatsappCredentialId) patch.credentialId = values.whatsappCredentialId
     if (node.type === 'gmail_send') {
       if (blank(d.credentialId) && values.gmailCredentialId) patch.credentialId = values.gmailCredentialId
       if (blank(d.to) && text(values.recipient)) patch.to = text(values.recipient)

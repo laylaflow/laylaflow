@@ -94,6 +94,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'http_request': return 'Globe'
     case 'gmail_send': return 'Mail'
     case 'slack_message': return 'MessageSquare'
+    case 'whatsapp_message': return 'MessageSquare'
     case 'openai_completion': return 'Brain'
     case 'rag_query': return 'Search'
     case 'set_variable': return 'Variable'
@@ -150,9 +151,11 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     case 'action':
     case 'http_request':
     case 'gmail_send':
-    case 'slack_message': {
+    case 'slack_message':
+    case 'whatsapp_message': {
       if (nodeType === 'gmail_send') return `To: ${String(data.to || 'recipient')}`
       if (nodeType === 'slack_message') return `#${String(data.channel || 'channel')}`
+      if (nodeType === 'whatsapp_message') return `WA: ${String(data.to || 'recipient')}`
       if (nodeType === 'http_request') return `${String(data.method || 'GET')} ${String(data.url || 'URL not set')}`
       const channel = (data.channel as string) || ''
       const query = (data.query as string) || ''
@@ -573,6 +576,7 @@ const EventTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} t
 const HttpRequestNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="http_request" />)
 const GmailSendNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="gmail_send" />)
 const SlackMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="slack_message" />)
+const WhatsappMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="whatsapp_message" />)
 const OpenAICompletionNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="openai_completion" />)
 const RagQueryNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="rag_query" />)
 const SetVariableNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="set_variable" />)
@@ -597,6 +601,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   schedule_trigger: ScheduleTriggerNode,
   event_trigger: EventTriggerNode,
   slack_message: SlackMessageNode,
+  whatsapp_message: WhatsappMessageNode,
   openai_completion: OpenAICompletionNode,
   rag_query: RagQueryNode,
   gmail_send: GmailSendNode,

@@ -16,7 +16,7 @@ import { webhookTriggerExecutor, manualTriggerExecutor, scheduleTriggerExecutor,
 import { conditionExecutor, setVariableExecutor, codeExecutor, javascriptExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor } from './node-executors/logic'
 import { httpRequestExecutor } from './node-executors/http'
 import { openaiCompletionExecutor, aiAgentExecutor, ragQueryExecutor } from './node-executors/ai'
-import { slackMessageExecutor, gmailSendExecutor, customConnectorExecutor } from './node-executors/integrations'
+import { slackMessageExecutor, whatsappMessageExecutor, gmailSendExecutor, customConnectorExecutor } from './node-executors/integrations'
 
 import type { NodeExecutor } from './node-executors/types'
 
@@ -51,6 +51,7 @@ const builtInExecutors: NodeExecutor[] = [
   javascriptExecutor,
   delayExecutor,
   slackMessageExecutor,
+  whatsappMessageExecutor,
   openaiCompletionExecutor,
   gmailSendExecutor,
   transformExecutor,

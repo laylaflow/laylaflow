@@ -95,6 +95,10 @@ export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortS
     sources: [{ handle: '*', types: ['message'] }],
     targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
   },
+  whatsapp_message: {
+    sources: [{ handle: '*', types: ['message'] }],
+    targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
+  },
   custom_connector: {
     sources: [{ handle: '*', types: ['object', 'any'] }],
     targets: [{ handle: '*', types: ['object', 'any'] }],

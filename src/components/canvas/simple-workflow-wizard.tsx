@@ -35,6 +35,7 @@ const TRIGGER_OPTIONS = [
 
 const ACTION_OPTIONS = [
   { type: 'slack_message', label: 'Send a Slack message', icon: MessageSquare, color: '#3b82f6' },
+  { type: 'whatsapp_message', label: 'Send a WhatsApp message', icon: MessageSquare, color: '#25D366' },
   { type: 'gmail_send', label: 'Send an email', icon: Mail, color: '#3b82f6' },
   { type: 'http_request', label: 'Call an API', icon: Globe, color: '#3b82f6' },
   { type: 'ai_agent', label: 'Use AI to process data', icon: Brain, color: '#8b5cf6' },
@@ -223,6 +224,16 @@ export function SimpleWorkflowWizard({ open, onClose }: { open: boolean; onClose
                       <input type="text" value={String(actionConfig.channel ?? '')} onChange={e => setActionConfig({ ...actionConfig, channel: e.target.value })} placeholder="#general" className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs" />
                       <label className="text-[10px] text-slate-500">Message</label>
                       <textarea value={String(actionConfig.text ?? '')} onChange={e => setActionConfig({ ...actionConfig, text: e.target.value })} placeholder="Hello from FlowPilot!" rows={2} className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs" />
+                    </div>
+                  )}
+                  {actionType === 'whatsapp_message' && (
+                    <div className="space-y-2">
+                      <label className="text-[10px] text-slate-500">To (WhatsApp number, E.164)</label>
+                      <input type="text" value={String(actionConfig.to ?? '')} onChange={e => setActionConfig({ ...actionConfig, to: e.target.value })} placeholder="+15551234567" className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs" />
+                      <label className="text-[10px] text-slate-500">From (your Twilio WhatsApp sender)</label>
+                      <input type="text" value={String(actionConfig.from ?? '')} onChange={e => setActionConfig({ ...actionConfig, from: e.target.value })} placeholder="+15557654321" className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs" />
+                      <label className="text-[10px] text-slate-500">Message</label>
+                      <textarea value={String(actionConfig.body ?? '')} onChange={e => setActionConfig({ ...actionConfig, body: e.target.value })} placeholder="Hello from FlowPilot!" rows={2} className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs" />
                     </div>
                   )}
                   {actionType === 'gmail_send' && (

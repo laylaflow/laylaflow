@@ -486,6 +486,10 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
   const isHttp = nodeType === 'http_request' || (nodeType === 'action' && data.url !== undefined)
   const isEmail = nodeType === 'gmail_send' || (nodeType === 'action' && data.to !== undefined && data.url === undefined)
   const isSlack = nodeType === 'slack_message' || (nodeType === 'action' && data.channel !== undefined && data.url === undefined)
+  const isWhatsapp = nodeType === 'whatsapp_message'
+  const whatsappTo = (data.to as string) || ''
+  const whatsappFrom = (data.from as string) || ''
+  const whatsappBody = (data.body as string) || ''
 
   return (
     <>
@@ -592,8 +596,41 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
         </>
       )}
 
+      {isWhatsapp && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">To (WhatsApp number, E.164)</Label>
+            <Input
+              value={whatsappTo}
+              onChange={e => update({ to: e.target.value })}
+              className="h-8 text-xs font-mono"
+              placeholder="+15551234567"
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">From (your Twilio WhatsApp sender)</Label>
+            <Input
+              value={whatsappFrom}
+              onChange={e => update({ from: e.target.value })}
+              className="h-8 text-xs font-mono"
+              placeholder="+15557654321"
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Message</Label>
+            <Textarea
+              value={whatsappBody}
+              onChange={e => update({ body: e.target.value })}
+              className="text-xs min-h-[80px]"
+              placeholder="Hello from FlowPilot!"
+            />
+          </FieldWrapper>
+        </>
+      )}
+
       {isEmail && <CredentialSelect nodeId={nodeId} data={data} label="Gmail credential" integrationIds={['gmail']} authTypes={['oauth2']} />}
       {isSlack && <CredentialSelect nodeId={nodeId} data={data} label="Slack credential" integrationIds={['slack']} authTypes={['oauth2']} />}
+      {isWhatsapp && <CredentialSelect nodeId={nodeId} data={data} label="Twilio credential (WhatsApp)" integrationIds={['twilio']} authTypes={['api_key', 'basic_auth']} />}
 
     </>
   )

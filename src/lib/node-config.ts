@@ -48,6 +48,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Slack Message', channel: '', text: '', credentialId: '' }, inputs: ['channel', 'text'], outputs: ['messageTs', 'channelId'],
       },
       {
+        type: 'whatsapp_message', editor: 'action', label: 'WhatsApp Message', description: 'Send a WhatsApp message using a connected Twilio credential (WhatsApp Business via Twilio)', icon: 'MessageSquare', color: '#25D366',
+        defaultData: { label: 'WhatsApp Message', to: '', from: '', body: '', credentialId: '' }, inputs: ['to', 'from', 'body'], outputs: ['messageSid', 'status'],
+      },
+      {
         type: 'spreadsheet', editor: 'advanced', label: 'Spreadsheet (Google Sheets)', description: 'Read rows from, or append rows to, a Google Sheet. Appending writes data: put a Human Approval step before it when the rows matter', icon: 'Table2', color: '#16a34a',
         defaultData: { label: 'Spreadsheet', operation: 'read_rows', credentialId: '', spreadsheet: '', range: '', headerRow: true, maxRows: 1000 }, inputs: ['spreadsheet', 'range', 'values'], outputs: ['records', 'rows', 'headers', 'count'],
       },
@@ -214,6 +218,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   http_request: 'executor',
   gmail_send: 'executor',
   slack_message: 'executor',
+  whatsapp_message: 'executor',
   spreadsheet: 'executor',
   github: 'executor',
   calendar_event: 'executor',

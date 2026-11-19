@@ -65,6 +65,66 @@ const twilioConnector: ConnectorDefinition = {
         }
       },
     },
+    send_whatsapp: {
+      name: 'Send WhatsApp message',
+      description: 'Send a WhatsApp message via the Twilio WhatsApp Business API. The To and From numbers must use the whatsapp: prefix (the operation adds it if you pass a bare E.164 number).',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        let { username, password } = ctx.auth
+        if ((!username || !password) && ctx.auth.apiKey) {
+          const raw = String(ctx.auth.apiKey)
+          const separator = raw.indexOf(':')
+          if (separator > 0) { username = raw.slice(0, separator); password = raw.slice(separator + 1) }
+        }
+        if (!username || !password) {
+          return { data: null, error: 'Twilio Account SID and Auth Token are required' }
+        }
+
+        const { to, from, body: messageBody, media_url } = input
+        if (!to || !from || !messageBody) {
+          return { data: null, error: 'to, from, and body are required' }
+        }
+
+        // The Twilio WhatsApp API uses the same /Messages.json endpoint as SMS,
+        // but To and From must be prefixed with "whatsapp:". Templates pass bare
+        // E.164 numbers; we normalise here so the operation is forgiving.
+        const normaliseWhatsapp = (value: unknown) => {
+          const s = String(value).trim()
+          return s.startsWith('whatsapp:') ? s : `whatsapp:${s}`
+        }
+        const url = `https://api.twilio.com/2010-04-01/Accounts/${username}/Messages.json`
+        const formBody = new URLSearchParams({
+          To: normaliseWhatsapp(to),
+          From: normaliseWhatsapp(from),
+          Body: String(messageBody),
+        })
+        if (media_url) {
+          const urls = Array.isArray(media_url) ? media_url : [media_url]
+          for (const u of urls) {
+            formBody.append('MediaUrl', String(u))
+          }
+        }
+
+        try {
+          const response = await fetchWithoutRedirects(url, {
+            method: 'POST',
+            headers: {
+              Authorization: `Basic ${btoa(`${username}:${password}`)}`,
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: formBody.toString(),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) {
+            const msg = (data as Record<string, unknown>)?.message as string
+            return { data, error: msg || `Twilio WhatsApp API error ${response.status}`, code: String((data as Record<string, unknown>)?.code || ''), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          }
+          return { data: { messageSid: data.sid, status: data.status, dateCreated: data.date_created } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Twilio WhatsApp request failed' }
+        }
+      },
+    },
     get_message: {
       name: 'Get Message',
       description: 'Get message details by SID',
