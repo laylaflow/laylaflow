@@ -32,6 +32,13 @@ import todoistConnector from './todoist'
 import dropboxConnector from './dropbox'
 import eventbriteConnector from './eventbrite'
 import lumaConnector from './luma'
+import redditConnector from './reddit'
+import xConnector from './x'
+import linkedinConnector from './linkedin'
+import instagramConnector from './instagram'
+import facebookLeadAdsConnector from './facebook-lead-ads'
+import youtubeConnector from './youtube'
+import tiktokConnector from './tiktok'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -87,6 +94,13 @@ const connectorList: ConnectorDefinition[] = [
   dropboxConnector,
   eventbriteConnector,
   lumaConnector,
+  redditConnector,
+  xConnector,
+  linkedinConnector,
+  instagramConnector,
+  facebookLeadAdsConnector,
+  youtubeConnector,
+  tiktokConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
