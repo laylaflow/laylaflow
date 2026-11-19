@@ -26,6 +26,7 @@
 - [ ] Persist wait states and resume tokens/checkpoints so worker restarts do not lose progress.
 - [ ] Make retries idempotent and prevent duplicate external side effects.
 - [ ] Preserve execution trace, inputs/outputs, branch decisions, and errors for inspection.
+- [x] Make success/failure node checkpoint writes atomic with their parent execution context/status updates; lock and validate the worker lease first, and roll back both writes if the parent update fails. A disposable PostgreSQL rollback regression is registered; execution remains pending.
 
 ### 2.3 Scheduling and triggers
 - [ ] Verify durable schedule persistence and enqueue semantics.
