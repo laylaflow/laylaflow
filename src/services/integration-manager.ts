@@ -238,7 +238,7 @@ export async function executeIntegrationOperation(
     reservedTokens = aiOperation.requestedTokens
     {
       const gate = aiOperation.kind === 'completion'
-        ? await gateAiModel({ orgId: expectedScope!.orgId!, provider: aiOperation.provider, model: aiOperation.model, estimatedInputTokens: 0, maxOutputTokens: reservedTokens })
+        ? await gateAiModel({ orgId: expectedScope!.orgId!, provider: aiOperation.provider, model: aiOperation.model, estimatedInputTokens: 0, maxOutputTokens: reservedTokens, task: 'integration' })
         : await gateEmbeddingModel({ orgId: expectedScope!.orgId!, provider: aiOperation.provider, model: aiOperation.model, estimatedTokens: reservedTokens })
       if (!gate.ok) return { data: null, error: gate.message, code: gate.code, retryable: false }
     }
