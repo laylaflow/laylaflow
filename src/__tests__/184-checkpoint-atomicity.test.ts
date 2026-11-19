@@ -17,6 +17,8 @@ describe('atomic execution checkpoint persistence', () => {
       expect(body.indexOf('for update')).toBeGreaterThan(-1)
       expect(body.indexOf('execution_row.status <> \'running\'')).toBeGreaterThan(-1)
       expect(body.indexOf('execution_row.worker_lease_id is distinct from p_worker_id')).toBeGreaterThan(-1)
+      expect(body).toContain('if p_worker_id is null or execution_row.worker_lease_id is distinct from p_worker_id then')
+      expect(body).not.toContain('(p_worker_id is null or worker_lease_id = p_worker_id)')
       expect(body.indexOf('update public.node_executions')).toBeLessThan(body.indexOf('update public.executions'))
       expect(body).toContain('CHECKPOINT_PARENT_UPDATE_FAILED')
     }
