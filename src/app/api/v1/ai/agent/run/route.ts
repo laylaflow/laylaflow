@@ -259,7 +259,7 @@ const handlers = createHandlers({
       plan = planModelRoute({
         primary: { provider: config.provider, model: config.model },
         estimatedInputTokens,
-        maxOutputTokens: maxTokensValue * maxIterationsValue,
+        maxOutputTokens: maxTokensValue,
         policy,
         task: 'agent',
         // The caller's key is only ever sent to the provider it was issued for; another provider
@@ -281,7 +281,7 @@ const handlers = createHandlers({
       // Sub-agents run on the same model; the policy is re-read before each of their model requests too.
       const delegationTool = buildRunDelegationTool({
         orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: lendableReadTools,
-        beforeModelCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: config.provider, model: primaryModel, estimatedInputTokens, maxOutputTokens: maxTokensValue * maxIterationsValue, task: 'agent' }),
+        beforeModelCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: config.provider, model: primaryModel, estimatedInputTokens, maxOutputTokens: maxTokensValue, task: 'agent' }),
         signal: req.signal, board })
       if (delegationTool) serverTools = [...serverTools, delegationTool, buildRunTaskBoardTool({ orgId: ctx.orgId, runId, store: board })]
     }
@@ -349,7 +349,7 @@ const handlers = createHandlers({
           deadlineAt: runDeadlineAt,
           // The policy is re-read before every later model request, so a change made while the run is
           // working (or a policy that becomes unreadable) stops it before the next provider call.
-          beforeProviderCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: candidate.provider, model: candidate.model, estimatedInputTokens, maxOutputTokens: maxTokensValue * maxIterationsValue, task: 'agent' }),
+          beforeProviderCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: candidate.provider, model: candidate.model, estimatedInputTokens, maxOutputTokens: maxTokensValue, task: 'agent' }),
         }),
       })
       const { result, used, usedIndex, attempts } = routed
