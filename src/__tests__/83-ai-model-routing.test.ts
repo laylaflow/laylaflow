@@ -283,6 +283,7 @@ describe('policy validation (what an admin may save)', () => {
     ['fallback enabled with nothing to fall back to', { allowedModels: null, fallbackEnabled: true, fallbackModels: [] }, /at least one fallback/],
     ['fallback outside the allowlist', { allowedModels: ['openai:gpt-6.1-sol'], fallbackEnabled: true, fallbackModels: ['openai:gpt-6-luna'] }, /must also be in the allowed list/],
     ['unpriced fallback', { allowedModels: null, fallbackEnabled: true, fallbackModels: ['openai:custom-deployment'] }, /no known price/],
+    ['fallback without FlowPilot tool support', { allowedModels: null, fallbackEnabled: true, fallbackModels: ['openai:gpt-6-astra'] }, /cannot run agent tools/],
     ['unknown provider', { allowedModels: ['evil:model'], fallbackEnabled: false, fallbackModels: [] }, /provider:model/],
     ['malformed entry', { allowedModels: ['just-a-name'], fallbackEnabled: false, fallbackModels: [] }, /provider:model/],
     ['control characters in a model id', { allowedModels: ['openai:gpt\n4'], fallbackEnabled: false, fallbackModels: [] }, /invalid characters/],
