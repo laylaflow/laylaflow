@@ -21,6 +21,7 @@ import { SupabaseMemoryStore } from '@/services/agent-memory-supabase-store'
 import { RunExtensionError, settlementUsage, buildRunDelegationTool, buildRunTaskBoardTool, prepareRunMemory } from '@/services/agent-run-extensions'
 import { SupabaseTaskBoardStore } from '@/services/agent-task-board'
 import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
+import { checkAiModelTask } from '@/services/ai-model-catalog'
 import { AiModelPolicyRefusedError, assertModelStillAllowed } from '@/services/ai-model-gate'
 import { loadStoredProviderKeys, type StoredProviderKeys } from '@/services/ai-fallback-credentials'
 import { describeRouteRefusal, planModelRoute, runWithModelRoute, RouteExhaustedError, type RoutePlan } from '@/services/ai-routing'
@@ -250,12 +251,17 @@ const handlers = createHandlers({
     if (policy && config.provider !== 'local' && requireOrgRole(ctx, ['owner', 'admin']) === null) {
       storedKeys = await loadStoredProviderKeys(ctx.orgId, new Set([config.provider]))
     }
-    if (policy) {
+    const taskGate = checkAiModelTask({ provider: config.provider, model: config.model, task: 'agent', estimatedInputTokens, maxOutputTokens: maxTokensValue * maxIterationsValue })
+    if (!taskGate.ok) return NextResponse.json({ success: false, error: taskGate.message, code: taskGate.code }, { status: 403 })
+    if (config.provider === 'local') {
+      plan = { candidates: [{ provider: 'local', model: config.model, role: 'primary', estimatedCostMicrousd: null }], rejected: [] }
+    } else {
       plan = planModelRoute({
         primary: { provider: config.provider, model: config.model },
         estimatedInputTokens,
         maxOutputTokens: maxTokensValue * maxIterationsValue,
         policy,
+        task: 'agent',
         // The caller's key is only ever sent to the provider it was issued for; another provider
         // is a candidate only when the organization has exactly one stored key for it.
         hasCredential: (candidateProvider) => candidateProvider === config.provider || storedKeys.has(candidateProvider),
@@ -275,7 +281,7 @@ const handlers = createHandlers({
       // Sub-agents run on the same model; the policy is re-read before each of their model requests too.
       const delegationTool = buildRunDelegationTool({
         orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: lendableReadTools,
-        beforeModelCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: config.provider, model: primaryModel, estimatedInputTokens, maxOutputTokens: maxTokensValue * maxIterationsValue }),
+        beforeModelCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: config.provider, model: primaryModel, estimatedInputTokens, maxOutputTokens: maxTokensValue * maxIterationsValue, task: 'agent' }),
         signal: req.signal, board })
       if (delegationTool) serverTools = [...serverTools, delegationTool, buildRunTaskBoardTool({ orgId: ctx.orgId, runId, store: board })]
     }
