@@ -187,6 +187,8 @@ export async function startExecution(params: {
   retryRequestKey?: string
   scheduleRunKey?: string
   triggerIdempotencyKey?: string
+  /** Parent worker lease required to fence nested child creation against cancellation. */
+  parentWorkerLeaseId?: string
 }): Promise<string> {
   // C6: Validate and sanitize trigger data to prevent injection
   const { sanitized: validatedTriggerData, errors: validationErrors } = validateTriggerData(params.triggerData)
@@ -282,7 +284,7 @@ export async function startExecution(params: {
   }
 
   // Persist the execution snapshot before publishing any asynchronous work.
-  const { error: insertError } = params.resumeFrom ? { error: null } : await supabaseAdmin.from(TABLES.executions).insert({
+  const executionInsert = {
     id,
     workflow_id: params.workflowId,
     project_id: params.projectId,
@@ -293,17 +295,48 @@ export async function startExecution(params: {
     ...(params.retryRequestKey ? { retry_request_key: params.retryRequestKey } : {}),
     ...(params.scheduleRunKey ? { schedule_run_key: params.scheduleRunKey } : {}),
     ...(triggerIdempotencyKey ? { trigger_idempotency_key: triggerIdempotencyKey, trigger_request_hash: triggerRequestHash } : {}),
-    // Sub-workflow linkage lives in dedicated plaintext columns so child-tree
-    // enumeration/dedup can query it with .eq() even after trigger_data is
-    // sealed at rest (migration 0101). The envelope still carries the same
-    // values for app-level readers.
+    // Sub-workflow linkage remains queryable after trigger_data is sealed.
     ...(isRecord(safeTriggerData) && safeTriggerData.parentExecutionId != null ? { parent_execution_id: String(safeTriggerData.parentExecutionId) } : {}),
     ...(isRecord(safeTriggerData) && safeTriggerData.parentNodeId != null ? { parent_node_id: String(safeTriggerData.parentNodeId) } : {}),
     triggered_by: params.triggeredBy,
     trigger_data: encodeSensitiveField('executions', 'trigger_data', safeTriggerData),
     status: 'pending',
     created_by: params.userId,
-  })
+  }
+
+  let insertError: { code: string; message: string } | null = null
+  if (!params.resumeFrom) {
+    const parentExecutionId = isRecord(safeTriggerData) ? String(safeTriggerData.parentExecutionId || '') : ''
+    const parentNodeId = isRecord(safeTriggerData) ? String(safeTriggerData.parentNodeId || '') : ''
+    if (params.triggeredBy === 'sub_workflow' && parentExecutionId && parentNodeId && params.parentWorkerLeaseId) {
+      // The RPC locks the parent row, validates the current node/lease, and
+      // inserts the child in the same transaction. Parent cancellation takes
+      // the same lock before enumerating descendants, closing the late-child
+      // race left by an application-level preflight check.
+      const { data: childId, error: childCreateError } = await supabaseAdmin.rpc('create_subworkflow_execution', {
+        p_execution_id: id,
+        p_workflow_id: params.workflowId,
+        p_project_id: params.projectId,
+        p_workflow_version: workflowVersion,
+        p_workflow_definition: workflowDefinition,
+        p_timeout_ms: executionTimeoutMs,
+        p_created_by: params.userId || null,
+        p_trigger_data: executionInsert.trigger_data,
+        p_trigger_idempotency_key: triggerIdempotencyKey,
+        p_trigger_request_hash: triggerRequestHash,
+        p_parent_execution_id: parentExecutionId,
+        p_parent_node_id: parentNodeId,
+        p_parent_worker_id: params.parentWorkerLeaseId,
+      })
+      if (childCreateError) throw new Error(`Failed to create fenced sub-workflow execution: ${childCreateError.message}`)
+      if (typeof childId !== 'string' || !childId) throw new Error('Fenced sub-workflow creation returned no execution ID')
+      if (childId !== id) return childId
+    } else {
+      const { error } = await supabaseAdmin.from(TABLES.executions).insert(executionInsert)
+      insertError = error
+    }
+  }
+
   if (insertError) {
     // Concurrent retries with the same idempotency key converge on the first
     // durable execution instead of enqueueing duplicate external side effects.
@@ -613,6 +646,7 @@ async function executeSubWorkflow(
   orgId: string,
   timeoutMs: number,
   signal: AbortSignal,
+  parentWorkerLeaseId?: string,
 ): Promise<{ output: Record<string, unknown>; error?: { message: string; code?: string; retryable?: boolean }; durationMs: number }> {
   const start = Date.now()
   const childWorkflowId = String(node.data.workflowId || '')
@@ -1451,7 +1485,7 @@ export async function runWorkflowExecution(
         } else {
           aiBudgetReserved = true
           result = node.type === 'sub_workflow'
-            ? await executeSubWorkflow(resolvedNode, context, executionId, projectId, executionCreatedById, executionOrgId, effectiveTimeoutMs, executionAbortController.signal)
+            ? await executeSubWorkflow(resolvedNode, context, executionId, projectId, executionCreatedById, executionOrgId, effectiveTimeoutMs, executionAbortController.signal, workerLeaseId)
             : await executeNodeWithSafeRetries(resolvedNode, context, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, [...new Set(edges.filter(edge => edge.target === nodeId).map(edge => edge.source))])
         }
         }
@@ -1467,7 +1501,7 @@ export async function runWorkflowExecution(
         executionAbortController.signal)
     } else {
       result = node.type === 'sub_workflow'
-        ? await executeSubWorkflow(resolvedNode, context, executionId, projectId, executionCreatedById, executionOrgId, effectiveTimeoutMs, executionAbortController.signal)
+        ? await executeSubWorkflow(resolvedNode, context, executionId, projectId, executionCreatedById, executionOrgId, effectiveTimeoutMs, executionAbortController.signal, workerLeaseId)
         : await executeNodeWithSafeRetries(resolvedNode, context, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, [...new Set(edges.filter(edge => edge.target === nodeId).map(edge => edge.source))])
     }
     if ((result.retryCount || 0) > 0) {
