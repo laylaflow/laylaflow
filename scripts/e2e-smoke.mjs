@@ -165,7 +165,7 @@ async function startFakeLocalLlm() {
     }
     let content = 'Local instrumented provider response.'
     if (userText.includes('Return only the JSON workflow definition')) {
-      content = JSON.stringify({ nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} }], edges: [], variables: [] })
+      content = JSON.stringify({ nodes: [{ id: 'manual-start', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }], edges: [], variables: [] })
     } else if (userText.includes('Diagnose this execution')) {
       content = JSON.stringify({ summary: 'Instrumented diagnosis', likelyCause: 'No failing step', confidence: 'high', findings: [], suggestedFixes: [], safeToRetry: false })
     } else if (userText.includes('Explain this workflow')) {
