@@ -36,6 +36,9 @@ const handlers = createHandlers({
       if (message === 'Only terminal executions can be replayed') {
         return NextResponse.json({ success: false, error: message, code: 'REPLAY_SOURCE_NOT_TERMINAL' }, { status: 409 })
       }
+      if (message.includes('no valid workflow snapshot') || message.includes('no valid workflow version snapshot')) {
+        return NextResponse.json({ success: false, error: 'The original execution snapshot is incomplete and cannot be replayed safely.', code: 'REPLAY_SNAPSHOT_INVALID' }, { status: 409 })
+      }
       if (message.includes('unknown provider outcome')) {
         return NextResponse.json({ success: false, error: message, code: 'REPLAY_OUTCOME_UNKNOWN' }, { status: 409 })
       }
