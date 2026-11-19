@@ -15,8 +15,26 @@ describe('parallel DAG orchestration contracts', () => {
     expect(engine).toContain('isParallelPureNode(candidate.type, candidate.data)')
     expect(engine).toContain('Promise.all(wave.map(async item')
     expect(engine).toContain('begin_parallel_node_executions')
-    expect(engine).toContain('provider writes, waits, approvals and nested workflows preserve FIFO ordering')
-    expect(policy).toContain("'formula', 'condition', 'merge'")
+    // Wording as committed in da16840. The sentence wraps across two
+    // comment lines in the source ('...approvals and child' / '//
+    // workflows preserve FIFO ordering.'), so assert each fragment
+    // separately — a single toContain spanning the line break can never
+    // match the raw file text.
+    expect(engine).toContain('provider side effects, waits, approvals and child')
+    expect(engine).toContain('workflows preserve FIFO ordering.')
+    // The pure-node type allowlist ships as a multi-line Set in
+    // execution-parallel-policy.ts. After the later policy tightening,
+    // only {formula, condition, merge} remain pure — context-mutating
+    // set_variable/transform nodes stay sequential (their output is a
+    // whole-context copy). Assert the declaration plus each member and
+    // the rationale comment; a single toContain of the one-line form
+    // never matches.
+    expect(policy).toContain('const PARALLEL_PURE_TYPES = new Set([')
+    expect(policy).toContain("'formula',")
+    expect(policy).toContain("'condition',")
+    expect(policy).toContain("'merge',")
+    expect(policy).toContain('Context-mutating set_variable/transform')
+    expect(policy).toContain('nodes remain sequential')
   })
 
   test('fan-in commits in canonical node ID order and merges against the latest context', () => {

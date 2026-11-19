@@ -692,7 +692,11 @@ export default function ExecutionDetailPage() {
     setReplayError('')
     try {
       const response = await api.post<{ cancelled: boolean }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/cancel`, {})
-      if (!response.success || response.data?.cancelled !== true) throw new Error(response.error || 'Unable to cancel the execution tree')
+      // Two-step narrowing (the file's established pattern at lines 533/555/589):
+      // a compound `!response.success || ...` condition does not narrow the
+      // ApiResponse union to ApiError, so response.error would not type-check.
+      if (!response.success) throw new Error(response.error || 'Unable to cancel the execution tree')
+      if (response.data?.cancelled !== true) throw new Error('Unable to cancel the execution tree')
       await Promise.all([
         fetchExecutionById(execution.id),
         fetchNodeExecutions(execution.id),
