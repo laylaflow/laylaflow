@@ -17,6 +17,7 @@ let kbRows: Array<Record<string, unknown>> = []
 let rpcCalls: Array<{ name: string; args: Row }> = []
 let providerCalls: Array<{ url: string; body: Record<string, any> }> = []
 let integrationCalls: Array<{ url: string; body: string }> = []
+let embeddingDimensions = 1536
 const fake = createFakeDb(tables, {
   rpc: (name, args) => {
     rpcCalls.push({ name, args })
@@ -50,7 +51,7 @@ beforeAll(async () => {
     if (!isProviderApiPath(url, '/v1/chat/completions') && !isProviderApiPath(url, '/v1/embeddings')) return original.fetch(input, init)
     const body = JSON.parse(String(init?.body))
     providerCalls.push({ url, body })
-    if (url.endsWith('/embeddings')) return new Response(JSON.stringify({ data: [{ embedding: Array(1536).fill(0.01) }], usage: { total_tokens: 5 } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url.endsWith('/embeddings')) return new Response(JSON.stringify({ data: [{ embedding: Array(embeddingDimensions).fill(0.01) }], usage: { total_tokens: 5 } }), { status: 200, headers: { 'content-type': 'application/json' } })
     return new Response(JSON.stringify({ id: 'c1', choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }), { status: 200, headers: { 'content-type': 'application/json' } })
   }) as typeof fetch
   RAG = (await import('@/app/api/v1/ai/rag/query/route')).POST as unknown as H
@@ -75,7 +76,7 @@ beforeEach(() => {
     executions: [{ id: 'ex-b', org_id: 'org-b', workflow_id: 'wf-b', project_id: 'proj-b' }],
     node_executions: [], credentials: [{ id: 'cred-b', project_id: 'proj-b', integration_id: 'openai', auth_type: 'api_key', encrypted_data: 'x' }], knowledge_base: [], agent_tool_actions: [],
   })
-  kbRows = []; rpcCalls = []; providerCalls = []; integrationCalls = []
+  kbRows = []; rpcCalls = []; providerCalls = []; integrationCalls = []; embeddingDimensions = 1536
 })
 
 let counter = 0
@@ -146,6 +147,15 @@ describe('retrieval prompt injection (real pipeline, hostile knowledge-base rows
     const big = '\u03a9'.repeat(50_000)
     const { user } = await ask(Array.from({ length: 10 }, (_, i) => ({ content: big, source: `big${i}.md`, score: 0.9 })))
     expect(count(user, '\u03a9')).toBeLessThanOrEqual(32_000)
+  })
+
+  test('knowledge-base ingestion refuses a provider vector with the wrong dimension before persistence', async () => {
+    const token = await signIn('owner')
+    embeddingDimensions = 3072
+    const response = await post(KB.POST, '/api/v1/knowledge-base', token, { projectId: 'proj-a', source: 'text', sourcePath: 'bad-vector.txt', content: 'This document has a deliberately incompatible vector response.' })
+    expect(response.status).not.toBe(201)
+    expect(providerCalls.filter(call => call.url.endsWith('/embeddings'))).toHaveLength(1)
+    expect(tables.knowledge_base).toHaveLength(0)
   })
 
   test('the real ingestion, chunking, embedding and retrieval path keeps a delimiter split at a chunk boundary inside untrusted evidence', async () => {
