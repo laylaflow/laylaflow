@@ -21,7 +21,7 @@ const handlers = createHandlers({
     }
 
     const suppliedKey = req.headers.get('idempotency-key')?.trim()
-    if (suppliedKey && (suppliedKey.length > 200 || /[\\r\\n]/.test(suppliedKey))) {
+    if (suppliedKey && (suppliedKey.length > 200 || /[\r\n]/.test(suppliedKey))) {
       return badRequest('Idempotency-Key must be at most 200 characters and contain no line breaks')
     }
 
