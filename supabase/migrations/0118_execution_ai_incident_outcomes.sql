@@ -65,7 +65,9 @@ declare
   incident_row public.execution_ai_incidents%rowtype;
   outcome text;
 begin
-  if tg_op = 'UPDATE' and old.status is not distinct from new.status then return new; end if;
+  if tg_op = 'UPDATE' then
+    if old.status is not distinct from new.status then return new; end if;
+  end if;
 
   outcome := case new.status
     when 'completed' then 'succeeded'
