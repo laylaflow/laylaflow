@@ -167,7 +167,7 @@ export const AI_MODEL_TASK_PROFILES: Readonly<Record<AiModelTask, AiModelTaskPro
 
 export function getAiModelMetadata(provider: string, model: string): AiModelMetadata {
   const normalizedProvider = provider.trim().toLowerCase()
-  const normalizedModel = normalizeAiModelId(normalizedProvider, model)
+  const normalizedModel = normalizeAiModelId(normalizedProvider, model.trim().toLowerCase())
   const key = `${normalizedProvider}:${normalizedModel}`
   const metadata = VERIFIED_MODELS[key]
   return metadata
@@ -180,9 +180,11 @@ export function getAiModelMetadata(provider: string, model: string): AiModelMeta
 }
 
 export function getAiEmbeddingMetadata(provider: string, model: string): AiEmbeddingMetadata | null {
-  const key = `${provider.trim().toLowerCase()}:${model.trim()}`
+  const normalizedProvider = provider.trim().toLowerCase()
+  const normalizedModel = model.trim().toLowerCase()
+  const key = `${normalizedProvider}:${normalizedModel}`
   const metadata = EMBEDDING_MODELS[key]
-  return metadata ? { provider: provider.trim().toLowerCase(), model: model.trim(), ...metadata } : null
+  return metadata ? { provider: normalizedProvider, model: normalizedModel, ...metadata } : null
 }
 
 export function listAiEmbeddingModels(): AiEmbeddingMetadata[] {
@@ -201,9 +203,9 @@ export function checkAiModelTask(input: {
 }): { ok: true } | { ok: false; code: string; message: string } {
   const profile = AI_MODEL_TASK_PROFILES[input.task]
   if (!profile) return { ok: false, code: 'AI_MODEL_TASK_UNSUPPORTED', message: 'This AI task is not supported by the model policy.' }
-  const estimatedInputTokens = Math.max(0, Math.trunc(input.estimatedInputTokens))
-  const maxOutputTokens = Math.max(0, Math.trunc(input.maxOutputTokens))
-  if (!Number.isSafeInteger(estimatedInputTokens) || !Number.isSafeInteger(maxOutputTokens)) {
+  const estimatedInputTokens = Math.trunc(input.estimatedInputTokens)
+  const maxOutputTokens = Math.trunc(input.maxOutputTokens)
+  if (!Number.isSafeInteger(estimatedInputTokens) || estimatedInputTokens < 0 || !Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 0) {
     return { ok: false, code: 'AI_MODEL_TOKEN_ESTIMATE_INVALID', message: 'The estimated model token budget is invalid.' }
   }
   if (estimatedInputTokens > profile.maxInputTokens) {
