@@ -78,6 +78,23 @@ export class IdempotencyConflictError extends Error {
   }
 }
 
+export type ExecutionReplayErrorCode =
+  | 'confirmation_required'
+  | 'idempotency_key_invalid'
+  | 'source_unavailable'
+  | 'source_not_found'
+  | 'source_not_terminal'
+  | 'preflight_unavailable'
+  | 'outcome_unknown'
+  | 'snapshot_invalid'
+
+export class ExecutionReplayError extends Error {
+  constructor(readonly code: ExecutionReplayErrorCode, message: string) {
+    super(message)
+    this.name = 'ExecutionReplayError'
+  }
+}
+
 async function getExecutionStatus(executionId: string): Promise<ExecutionStatus | null> {
   const { data, error } = await supabaseAdmin
     .from(TABLES.executions)
@@ -205,7 +222,7 @@ export async function startExecution(params: {
   const workflowVersion = params.workflowVersion || Number(workflow.version || 1)
   const triggerIdempotencyKey = params.triggerIdempotencyKey?.trim()
   if (triggerIdempotencyKey && (triggerIdempotencyKey.length > 200 || /[\r\n]/.test(triggerIdempotencyKey))) {
-    throw new Error('Idempotency-Key must be at most 200 characters and contain no line breaks')
+    throw new ExecutionReplayError('idempotency_key_invalid', 'Idempotency-Key must be at most 200 characters and contain no line breaks')
   }
   // The digest binds a key to the semantic request. Reusing a key with a
   // different trigger type or payload is a client conflict, not a replay.
@@ -370,7 +387,7 @@ export async function replayExecution(
   // Enforce this at the service boundary as well as the HTTP route. Replay is
   // a new execution, not inspection, and can repeat external provider actions.
   if (options?.confirmSideEffects !== true) {
-    throw new Error('Explicit confirmation is required before replaying external side effects')
+    throw new ExecutionReplayError('confirmation_required', 'Explicit confirmation is required before replaying external side effects')
   }
   const retryRequestKey = options.retryRequestKey?.trim() || `replay:${executionId}`
   if (retryRequestKey.length > 200 || /[\r\n]/.test(retryRequestKey)) {
@@ -384,14 +401,14 @@ export async function replayExecution(
   )
   if (originalExecutionLookupError) {
     logger.error({ executionId, error: originalExecutionLookupError }, 'Execution replay source lookup failed')
-    throw new Error('Execution replay source is temporarily unavailable')
+    throw new ExecutionReplayError('source_unavailable', 'Execution replay source is temporarily unavailable')
   }
 
-  if (!origExec) throw new Error('Execution not found')
+  if (!origExec) throw new ExecutionReplayError('source_not_found', 'Execution not found')
 
   const exec = origExec as Record<string, unknown>
   if (!['completed', 'failed', 'timeout', 'cancelled'].includes(String(exec.status))) {
-    throw new Error('Only terminal executions can be replayed')
+    throw new ExecutionReplayError('source_not_terminal', 'Only terminal executions can be replayed')
   }
 
   const { data: stepRows, error: stepRowsError } = await supabaseAdmin
@@ -400,23 +417,23 @@ export async function replayExecution(
     .eq('execution_id', executionId)
   if (stepRowsError) {
     logger.error({ executionId, error: stepRowsError }, 'Execution replay preflight failed')
-    throw new Error('Execution replay preflight is temporarily unavailable')
+    throw new ExecutionReplayError('preflight_unavailable', 'Execution replay preflight is temporarily unavailable')
   }
   const steps = (stepRows || []).map((row: Record<string, unknown>) => ({
     ...row,
     error: decodeSensitiveField('node_executions', 'error', row.error),
   }))
   if (findUnknownOutcomeStep(steps)) {
-    throw new Error('A step in this run has an unknown provider outcome. Reconcile that step before replaying the workflow.')
+    throw new ExecutionReplayError('outcome_unknown', 'A step in this run has an unknown provider outcome. Reconcile that step before replaying the workflow.')
   }
 
   const workflowSnapshot = exec.workflow_definition
   if (!isWorkflowDefinition(workflowSnapshot)) {
-    throw new Error('Execution has no valid workflow snapshot and cannot be replayed')
+    throw new ExecutionReplayError('snapshot_invalid', 'Execution has no valid workflow snapshot and cannot be replayed')
   }
   const snapshotVersion = Number(exec.workflow_version)
   if (!Number.isSafeInteger(snapshotVersion) || snapshotVersion < 1) {
-    throw new Error('Execution has no valid workflow version snapshot and cannot be replayed')
+    throw new ExecutionReplayError('snapshot_invalid', 'Execution has no valid workflow version snapshot and cannot be replayed')
   }
 
   const replayTriggerData = decodeSensitiveField('executions', 'trigger_data', exec.trigger_data)
@@ -548,7 +565,7 @@ export async function replayExecutionFromStep(
     replayOf: executionId,
     resumeFrom: executionId,
     resumeNodeFilter: checkpointedCarried,
-    retryRequestKey: `replay-step:${executionId}:${fromNodeId}`,
+    retryRequestKey: `replay-step:${crypto.createHash('sha256').update(`${executionId}\\0${fromNodeId}`).digest('hex')}`,
   })
 }
 
