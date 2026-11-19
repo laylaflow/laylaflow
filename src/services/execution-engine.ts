@@ -410,6 +410,14 @@ export async function replayExecution(
     throw new Error('A step in this run has an unknown provider outcome. Reconcile that step before replaying the workflow.')
   }
 
+  if (!isWorkflowDefinition(exec.workflow_definition)) {
+    throw new Error('Execution has no valid workflow snapshot and cannot be replayed')
+  }
+  const snapshotVersion = Number(exec.workflow_version)
+  if (!Number.isSafeInteger(snapshotVersion) || snapshotVersion < 1) {
+    throw new Error('Execution has no valid workflow version snapshot and cannot be replayed')
+  }
+
   const replayTriggerData = decodeSensitiveField('executions', 'trigger_data', exec.trigger_data)
   return startExecution({
     workflowId: exec.workflow_id as string,
@@ -417,8 +425,8 @@ export async function replayExecution(
     userId,
     triggeredBy: 'replay',
     triggerData: (replayTriggerData && typeof replayTriggerData === 'object' ? replayTriggerData as Record<string, unknown> : {}),
-    workflowDefinition: (exec.workflow_definition as WorkflowDefinition | null) || undefined,
-    workflowVersion: typeof exec.workflow_version === 'number' ? exec.workflow_version : undefined,
+    workflowDefinition: exec.workflow_definition,
+    workflowVersion: snapshotVersion,
     timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
     replayOf: executionId,
     retryRequestKey,
