@@ -420,6 +420,27 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [{ name: 'clientId', type: 'string', label: 'Xero app Client ID', required: true }, { name: 'clientSecret', type: 'string', label: 'Xero app Client Secret', required: true }, { name: 'refreshToken', type: 'string', label: 'Refresh token', required: true }, { name: 'tenantId', type: 'string', label: 'Xero tenant id', required: true }],
   },
   {
+    key: 'calendly',
+    name: 'Calendly',
+    description: 'Read event types, list and get scheduled events, cancel events, and create one-off meeting invites on the customer\'s Calendly account',
+    category: 'utility',
+    logoUrl: '/integrations/calendly.svg',
+    isPremium: false,
+    authTypes: ['api_key'],
+    operations: [
+      { key: 'get_user', name: 'Get User', description: 'Get the Calendly user the access token belongs to (used to fetch the user URI for other calls)', inputs: [], outputs: { user: 'object' } },
+      { key: 'list_event_types', name: 'List Event Types', description: 'List the user\'s Calendly event types', inputs: [{ name: 'user', type: 'string', label: 'User URI' }, { name: 'page_size', type: 'number', label: 'Page size (max 100)' }], outputs: { event_types: 'array' } },
+      { key: 'list_events', name: 'List Scheduled Events', description: 'List the user\'s upcoming Calendly events', inputs: [{ name: 'user', type: 'string', label: 'User URI' }, { name: 'status', type: 'string', label: 'Status filter (active, canceled)' }, { name: 'min_start_time', type: 'string', label: 'Min start time (ISO)' }, { name: 'max_start_time', type: 'string', label: 'Max start time (ISO)' }, { name: 'page_size', type: 'number', label: 'Page size (max 100)' }], outputs: { events: 'array' } },
+      { key: 'get_event', name: 'Get Scheduled Event', description: 'Get a single Calendly scheduled event by URI', inputs: [{ name: 'uri', type: 'string', label: 'Event URI', required: true }], outputs: { event: 'object' } },
+      { key: 'cancel_event', name: 'Cancel Scheduled Event', description: 'Cancel a Calendly scheduled event. Writes data — put a Human Approval step before this.', inputs: [{ name: 'uri', type: 'string', label: 'Event URI', required: true }, { name: 'reason', type: 'string', label: 'Cancellation reason' }], outputs: { event: 'object' } },
+      { key: 'create_one_off_invite', name: 'Create One-Off Meeting Invite', description: 'Create a single-use Calendly invite for a guest. Writes data — put a Human Approval step before this.', inputs: [{ name: 'start_time', type: 'string', label: 'Start time (ISO)', required: true }, { name: 'end_time', type: 'string', label: 'End time (ISO)', required: true }, { name: 'event_type', type: 'string', label: 'Event type URI', required: true }, { name: 'invitees', type: 'array', label: 'Invitee email addresses' }, { name: 'location', type: 'string', label: 'Location' }, { name: 'timezone', type: 'string', label: 'Timezone' }], outputs: { invite: 'object' } },
+    ],
+    triggers: [
+      { key: 'invitee_created', name: 'Invitee Created', description: 'On a new Calendly booking (use a webhook_trigger node pointed at your Calendly webhook)', outputs: { event: 'object', invitee: 'object' } },
+    ],
+    inputFields: [],
+  },
+  {
     key: 'github',
     name: 'GitHub',
     description: 'Manage repos, issues, and pull requests',

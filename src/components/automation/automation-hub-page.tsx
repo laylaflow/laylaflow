@@ -41,6 +41,7 @@ const LEGACY_CATALOG = [
   { key:'mpesa', name:'M-Pesa', category:'Payments', live:true },
   { key:'quickbooks', name:'QuickBooks', category:'Accounting', live:true },
   { key:'xero', name:'Xero', category:'Accounting', live:true },
+  { key:'calendly', name:'Calendly', category:'Productivity', live:true },
   { key:'airtable', name:'Airtable', category:'Data', live:true },
   { key:'notion', name:'Notion', category:'Productivity', live:true },
   { key:'twilio', name:'Twilio', category:'Communication', live:true },

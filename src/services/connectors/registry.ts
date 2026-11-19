@@ -22,6 +22,7 @@ import flutterwaveConnector from './flutterwave'
 import mpesaConnector from './mpesa'
 import quickbooksConnector from './quickbooks'
 import xeroConnector from './xero'
+import calendlyConnector from './calendly'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -67,6 +68,7 @@ const connectorList: ConnectorDefinition[] = [
   mpesaConnector,
   quickbooksConnector,
   xeroConnector,
+  calendlyConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
