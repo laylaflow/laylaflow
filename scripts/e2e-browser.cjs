@@ -170,6 +170,55 @@ async function verifyCanvasEditing(page) {
   await page.getByRole('heading', { name: 'Execution History', exact: true }).waitFor({ state: 'visible', timeout: 15000 })
   await page.getByRole('button', { name: 'View', exact: true }).first().click()
   await page.getByTestId('parallel-execution-summary').waitFor({ state: 'visible', timeout: 20000 })
+
+  // Exercise the real cancellation control against a durable waiting node.
+  await page.evaluate(async (id) => {
+    const definition = {
+      nodes: [
+        { id: 'manual-start', type: 'manual_trigger', position: { x: 0, y: 0 }, data: { label: 'Start' } },
+        { id: 'delay-wait', type: 'delay', position: { x: 280, y: 0 }, data: { label: 'Wait before continuing', seconds: 30 } },
+      ],
+      edges: [{ id: 'edge-start-delay', source: 'manual-start', target: 'delay-wait' }],
+      variables: [],
+    }
+    const response = await fetch(`/api/v1/workflows/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ definition }),
+    })
+    const payload = await response.json()
+    if (!response.ok || !payload.success) throw new Error(payload.error || 'Could not save the cancellation test workflow')
+  }, workflowId)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor({ state: 'visible', timeout: 30000 })
+  await page.getByText(workflowName, { exact: true }).click()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await page.getByText('Run started', { exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+  await page.getByRole('button', { name: 'Executions', exact: true }).click()
+  await page.getByRole('heading', { name: 'Execution History', exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+  await page.getByRole('button', { name: 'View', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Cancel run', exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Cancel run', exact: true }).click()
+  await page.getByRole('button', { name: 'Reconcile descendants', exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+
+  const cancelled = await page.evaluate(async (id) => {
+    const response = await fetch(`/api/v1/executions?workflowId=${encodeURIComponent(id)}&page=1&pageSize=20`, { credentials: 'include' })
+    const payload = await response.json()
+    if (!response.ok || !payload.success) throw new Error(payload.error || 'Could not inspect cancelled execution')
+    const execution = (payload.data?.data || [])[0]
+    if (!execution || execution.status !== 'cancelled') return { status: execution?.status || 'missing' }
+    const logsResponse = await fetch(`/api/v1/executions/${encodeURIComponent(execution.id)}/logs?limit=20&offset=0`, { credentials: 'include' })
+    const logsPayload = await logsResponse.json()
+    if (!logsResponse.ok || !logsPayload.success) throw new Error(logsPayload.error || 'Could not inspect cancelled node history')
+    return { status: execution.status, nodes: logsPayload.data?.data || [] }
+  }, workflowId)
+  if (cancelled.status !== 'cancelled') throw new Error(`Execution cancellation UI did not persist a cancelled run: ${cancelled.status}`)
+  const cancelledDelay = cancelled.nodes.find(node => node.node_id === 'delay-wait')
+  if (!cancelledDelay || cancelledDelay.status !== 'error' || cancelledDelay.error?.code !== 'EXECUTION_CANCELLED') {
+    throw new Error('Cancellation must close the waiting node checkpoint as not started')
+  }
 }
 
 async function main() {
