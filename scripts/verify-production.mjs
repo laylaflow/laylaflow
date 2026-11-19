@@ -522,6 +522,10 @@ const aiIncidentOutcomeMigration = read('supabase/migrations/0118_execution_ai_i
 for (const required of ['outcome_status', 'awaiting_verification', 'outcome_recorded', 'record_execution_ai_incident_outcome', 'after insert on public.executions', 'after update of status on public.executions', 'limit 1\n   for update;', 'workflow_version']) {
   if (!aiIncidentOutcomeMigration.includes(required)) throw new Error(`AI repair outcome tracking is missing: ${required}`)
 }
+if (aiIncidentOutcomeMigration.includes('skip locked') || !aiIncidentOutcomeMigration.includes('set search_path = pg_catalog, public')) throw new Error('Repair outcome trigger must serialize claims and use a hardened search path')
+const apiOpenApi = JSON.parse(read('src/app/api/v1/docs/openapi.generated.json'))
+if (!apiOpenApi.paths['/api/v1/executions/{id}/replay'].post.parameters.some((parameter) => parameter.name === 'Idempotency-Key')) throw new Error('Full replay idempotency key is missing from OpenAPI')
+if (!apiOpenApi.paths['/api/v1/executions/{id}/replay'].post.responses['409']) throw new Error('Full replay conflict response is missing from OpenAPI')
 const aiIncidentList = read('src/app/api/v1/ai/executions/incidents/route.ts')
 const fullReplayRoute = read('src/app/api/v1/executions/[id]/replay/route.ts')
 const executionEngineSource = read('src/services/execution-engine.ts')
@@ -532,6 +536,8 @@ if (!executionEngineSource.includes('retryRequestKey,') || !executionDetailSourc
 if (!executionEngineSource.includes('Only terminal executions can be replayed') || !executionEngineSource.includes('findUnknownOutcomeStep(steps)') || !fullReplayRoute.includes('REPLAY_OUTCOME_UNKNOWN')) throw new Error('Full replay must reject active runs and ambiguous provider outcomes')
 if (!executionEngineSource.includes('export class ExecutionReplayError') || !fullReplayRoute.includes('error instanceof ExecutionReplayError')) throw new Error('Full replay must expose typed failure categories to its API boundary')
 if (!browserE2ESource.includes('verifyAiOperationsWorkspace')) throw new Error('Authenticated browser E2E must exercise the AI Operations workspace')
+const runtimeE2ESource = read('scripts/e2e-smoke.mjs')
+if (!runtimeE2ESource.includes('memberIncidentHistory') || !runtimeE2ESource.includes('appliedIncidentFeed') || !runtimeE2ESource.includes('Repeated full replay request did not return the original execution')) throw new Error('Runtime E2E must verify incident privacy, applied outcome state and replay idempotency')
 for (const required of ['outcome_status', 'outcome_execution_id', 'outcome_recorded_at']) if (!aiIncidentList.includes(required)) throw new Error(`AI incident feed is missing repair outcome field: ${required}`)
 const aiIncidentReview = read('src/app/api/v1/ai/executions/incidents/[id]/route.ts')
 const aiIncidentApply = read('src/app/api/v1/ai/executions/incidents/[id]/apply/route.ts')
