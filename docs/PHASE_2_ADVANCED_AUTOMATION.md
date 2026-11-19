@@ -30,7 +30,7 @@
 ### 2.3 Scheduling and triggers
 - [ ] Verify durable schedule persistence and enqueue semantics.
 - [ ] Handle timezone and daylight-saving transitions explicitly.
-- [x] Correct cron field stepping for numeric-base expressions such as `5/10`; reject malformed slash syntax; apply standard cron OR semantics when both day-of-month and day-of-week are restricted; construct the timezone formatter once per search rather than once per scanned minute. Regression cases are authored in `src/__tests__/166-schedule-policies.test.ts`; execution remains pending.
+- [x] Correct cron field stepping for numeric-base expressions such as `5/10`; reject malformed slash syntax; apply standard cron OR semantics when both day-of-month and day-of-week are restricted; construct the timezone formatter once per search rather than once per scanned minute, and force the `h23` hour cycle so midnight is represented as `00` rather than `24`. Regression cases are authored in `src/__tests__/166-schedule-policies.test.ts`; execution remains pending.
 - [ ] Define missed-run, overlap, catch-up, pause, edit, and deletion policies.
 - [ ] Deduplicate trigger events and prove exactly-once effects are approximated through durable idempotency keys.
 - [ ] Test webhook authentication, replay protection, and invalid payload handling.
