@@ -1066,3 +1066,14 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Commits: 9e429dd41372535d3afd58af6b5dfa13ebdd6848 (policy), 29d822a177960cdc7d20961a3e29fcdaee9101aa (tests).
 - Verification: source/test commit created; read-back pending. Tests have not been executed. No typecheck, lint, build, CI/CD runner, database, or deployment was run.
 - Safety behavior: ambiguous failed writes now return the existing 409 RETRY_MAY_DUPLICATE_SIDE_EFFECT path; operators must reconcile the provider outcome or use checkpoint resume where the execution's persisted outcome permits it. This does not claim exactly-once provider effects.
+
+
+### Phase 2 — Resume/replay ambiguous write outcome consistency (2026-11-19)
+
+- [x] Closed a recovery gap: failed node executions with generic TIMEOUT or EXECUTION_ERROR could previously pass the resume/full-replay/step-replay preflight even when a provider may have accepted a write before the response was lost.
+- [x] Shared the explicit pure/read-only node classifier with resume preflight. Resume and both replay paths now load and decrypt the persisted node input as well as node type/status/error, then block ambiguous timeout/transport failures unless the operation is proven pure/read-only. Existing explicit unknown-outcome codes remain blocked.
+- [x] Added regression coverage for timed-out Gmail writes, HTTP POST, formula timeouts, HTTP GET timeouts, and preflight input decoding in src/__tests__/137-resume-execution.test.ts.
+- Changed files: src/services/execution-retry-policy.ts, src/services/execution-resume.ts, src/app/api/v1/executions/[id]/resume/route.ts, src/services/execution-engine.ts, src/__tests__/137-resume-execution.test.ts.
+- Commits: 3bfe00a0142829a7251eb584503bcb1f753ef892 (shared classifier), 7fef5f50497a3e20c70ed0057f20cc9e4f21128b (resume policy), b04547478206347f1c3a7bdc3ba2c313bec12202 (resume input decode), 945e30c91b1eb5b7a2311220df5722417c3a400a (replay preflight), 4a8b73b827864911822b78c5b3f30c19abd63c52 and 9760fc22d7ba6f9ee5617fcc7736f6f6ef95e384 (tests).
+- Safety behavior: ambiguous failed writes now return the existing 409 resume outcome-unknown path or the replay service's typed outcome-unknown error. Operators must reconcile the provider before continuing. This is at-least-once workflow execution with conservative duplicate-effect prevention, not a claim of exactly-once external provider execution.
+- Verification: source and tests are committed; GitHub read-back pending. Tests have not been executed. No typecheck, lint, build, CI/CD runner, database, or deployment was run.
