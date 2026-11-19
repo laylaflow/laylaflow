@@ -9727,8 +9727,8 @@
           }
         }
       },
-      "ServerError": {
-        "description": "Unexpected server error",
+      "Conflict": {
+        "description": "Replay blocked because the source execution is active, has an unresolved provider outcome, or lacks a valid immutable snapshot.",
         "content": {
           "application/json": {
             "schema": {
@@ -9737,8 +9737,8 @@
           }
         }
       },
-      "Conflict": {
-        "description": "Replay blocked because the source execution is active, has an unresolved provider outcome, or lacks a valid immutable snapshot.",
+      "ServerError": {
+        "description": "Unexpected server error",
         "content": {
           "application/json": {
             "schema": {
