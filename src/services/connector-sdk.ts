@@ -284,18 +284,41 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
   {
     key: 'twilio',
     name: 'Twilio',
-    description: 'Send SMS messages and manage phone calls',
+    description: 'Send SMS and WhatsApp messages and manage phone calls',
     category: 'communication',
     logoUrl: '/integrations/twilio.svg',
     isPremium: false,
     authTypes: ['api_key', 'basic_auth'],
     operations: [
       { key: 'send_sms', name: 'Send SMS', description: 'Send SMS', inputs: [{ name: 'to', type: 'string', label: 'To', required: true }, { name: 'from', type: 'string', label: 'From', required: true }, { name: 'body', type: 'string', label: 'Body', required: true }], outputs: { messageSid: 'string', status: 'string' } },
+      { key: 'send_whatsapp', name: 'Send WhatsApp message', description: 'Send a WhatsApp message via the Twilio WhatsApp Business API. The To and From numbers may be bare E.164 or use the whatsapp: prefix.', inputs: [{ name: 'to', type: 'string', label: 'To (WhatsApp number, E.164)', required: true }, { name: 'from', type: 'string', label: 'From (Twilio WhatsApp sender)', required: true }, { name: 'body', type: 'string', label: 'Message', required: true }], outputs: { messageSid: 'string', status: 'string' } },
     ],
     triggers: [
       { key: 'incoming_sms', name: 'Incoming SMS', description: 'On incoming SMS', outputs: { from: 'string', body: 'string' } },
     ],
     inputFields: [],
+  },
+  {
+    key: 'shopify',
+    name: 'Shopify',
+    description: 'Read and update Shopify orders, products, fulfillments and inventory',
+    category: 'ecommerce',
+    logoUrl: '/integrations/shopify.svg',
+    isPremium: false,
+    authTypes: ['api_key'],
+    operations: [
+      { key: 'get_order', name: 'Get Order', description: 'Get a single Shopify order by id', inputs: [{ name: 'order_id', type: 'string', label: 'Order ID', required: true }], outputs: { order: 'object' } },
+      { key: 'list_orders', name: 'List Orders', description: 'List recent Shopify orders', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 250)' }, { name: 'status', type: 'string', label: 'Status filter' }, { name: 'financial_status', type: 'string', label: 'Financial status filter' }], outputs: { orders: 'array' } },
+      { key: 'update_order_tags', name: 'Update Order Tags', description: 'Replace the tags on a Shopify order. Writes data — put a Human Approval step before this.', inputs: [{ name: 'order_id', type: 'string', label: 'Order ID', required: true }, { name: 'tags', type: 'string', label: 'Tags (comma-separated)', required: true }], outputs: { order: 'object', tags: 'string' } },
+      { key: 'get_product', name: 'Get Product', description: 'Get a single Shopify product with variants and inventory', inputs: [{ name: 'product_id', type: 'string', label: 'Product ID', required: true }], outputs: { product: 'object' } },
+      { key: 'list_products', name: 'List Products', description: 'List recent Shopify products', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 250)' }], outputs: { products: 'array' } },
+      { key: 'update_product_inventory', name: 'Update Product Variant Inventory', description: 'Set the available quantity at a location for a variant. Writes data — put a Human Approval step before this.', inputs: [{ name: 'inventory_item_id', type: 'string', label: 'Inventory Item ID', required: true }, { name: 'location_id', type: 'string', label: 'Location ID', required: true }, { name: 'available', type: 'number', label: 'Available quantity', required: true }], outputs: { inventory_level: 'object' } },
+      { key: 'create_fulfillment', name: 'Create Fulfillment', description: 'Mark line items on a Shopify order as fulfilled with a tracking number. Writes data — put a Human Approval step before this.', inputs: [{ name: 'order_id', type: 'string', label: 'Order ID', required: true }, { name: 'tracking_number', type: 'string', label: 'Tracking number', required: true }, { name: 'tracking_url', type: 'string', label: 'Tracking URL' }, { name: 'tracking_company', type: 'string', label: 'Tracking company' }, { name: 'line_items', type: 'array', label: 'Line items (optional)' }], outputs: { fulfillment: 'object' } },
+    ],
+    triggers: [
+      { key: 'order_created', name: 'Order Created', description: 'On a new Shopify order (use a webhook_trigger node pointed at your Shopify webhook)', outputs: { order: 'object' } },
+    ],
+    inputFields: [{ name: 'shop', type: 'string', label: 'Shop domain (e.g. acme.myshopify.com)', required: true }],
   },
   {
     key: 'github',

@@ -13,6 +13,7 @@ import {
   Wrench,
   Code,
   Phone,
+  ShoppingCart,
   Search,
   X,
   Zap,
@@ -46,6 +47,7 @@ const CATEGORY_ICON_MAP: Record<IntegrationCategory, LucideIcon> = {
   utility: Wrench,
   developer: Code,
   communication: Phone,
+  ecommerce: ShoppingCart,
 }
 
 const CATEGORY_COLORS: Record<IntegrationCategory, string> = {
@@ -59,6 +61,7 @@ const CATEGORY_COLORS: Record<IntegrationCategory, string> = {
   utility: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
   developer: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
   communication: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+  ecommerce: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
 }
 
 const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
@@ -72,6 +75,7 @@ const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
   utility: 'bg-slate-500',
   developer: 'bg-teal-500',
   communication: 'bg-sky-500',
+  ecommerce: 'bg-emerald-600',
 }
 
 const ALL_CATEGORIES: { value: IntegrationCategory | 'all'; label: string }[] = [
@@ -86,6 +90,7 @@ const ALL_CATEGORIES: { value: IntegrationCategory | 'all'; label: string }[] = 
   { value: 'utility', label: 'Utility' },
   { value: 'developer', label: 'Developer' },
   { value: 'communication', label: 'Communication' },
+  { value: 'ecommerce', label: 'E-Commerce' },
 ]
 
 // ===== Detail Dialog =====

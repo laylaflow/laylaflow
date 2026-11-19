@@ -35,6 +35,7 @@ const LEGACY_CATALOG = [
   { key:'salesforce', name:'Salesforce', category:'CRM', live:true },
   { key:'github', name:'GitHub', category:'Developer', live:true },
   { key:'stripe', name:'Stripe', category:'Payments', live:true },
+  { key:'shopify', name:'Shopify', category:'E-Commerce', live:true },
   { key:'airtable', name:'Airtable', category:'Data', live:true },
   { key:'notion', name:'Notion', category:'Productivity', live:true },
   { key:'twilio', name:'Twilio', category:'Communication', live:true },

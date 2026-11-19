@@ -16,6 +16,7 @@ import sendgridConnector from './sendgrid'
 import openaiExtraConnector from './openai-extra'
 import slackExtraConnector from './slack-extra'
 import gmailExtraConnector from './gmail-extra'
+import shopifyConnector from './shopify'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -55,6 +56,7 @@ const connectorList: ConnectorDefinition[] = [
   openaiExtraConnector,
   slackExtraConnector,
   gmailExtraConnector,
+  shopifyConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
