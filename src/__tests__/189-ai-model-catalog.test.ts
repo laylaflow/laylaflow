@@ -9,6 +9,7 @@ import {
   listAiEmbeddingModels,
 } from '@/services/ai-model-catalog'
 import { describeRouteRefusal, planModelRoute } from '@/services/ai-routing'
+import { estimateWorkflowAiNodeTokenEstimate } from '@/services/ai-budget'
 
 describe('verified model capability catalog', () => {
   test('distinguishes provider capabilities from capabilities supported by FlowPilot adapters', () => {
@@ -62,6 +63,12 @@ describe('verified model capability catalog', () => {
     expect(getAiEmbeddingMetadata('openai', 'text-embedding-ada-002')).toMatchObject({ dimensions: 1536, knowledgeBaseCompatible: true })
     expect(getAiEmbeddingMetadata('openai', 'text-embedding-3-large')).toMatchObject({ dimensions: 3072, knowledgeBaseCompatible: false })
     expect(listAiEmbeddingModels()).toHaveLength(3)
+  })
+
+  test('workflow token estimation separates prompt input from total output reservation', () => {
+    const estimate = estimateWorkflowAiNodeTokenEstimate('openai_completion', { prompt: 'p'.repeat(3_000), maxTokens: 4096 }, {})
+    expect(estimate).toMatchObject({ estimatedInputTokens: 1000, maxOutputTokens: 4096, rounds: 1 })
+    expect(estimateWorkflowAiNodeTokenEstimate('sub_workflow', {}, {})).toBeNull()
   })
 
   test('priced model catalogue carries metadata and task profiles are versioned', () => {
