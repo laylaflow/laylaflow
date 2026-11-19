@@ -106,8 +106,7 @@ begin
   end if;
   select w.definition into current_definition from public.workflows w where w.id=workflow_id;
   insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by,started_at)
-    values(outcome_execution_id,workflow_id,project_id,'pending',2,current_definition,owner_id,clock_timestamp());
-  update public.executions set status='completed' where id=outcome_execution_id;
+    values(outcome_execution_id,workflow_id,project_id,'completed',2,current_definition,owner_id,clock_timestamp());
   if (select outcome_status from public.execution_ai_incidents where id=v_incident_id) <> 'succeeded'
     or (select outcome_execution_id from public.execution_ai_incidents where id=v_incident_id) <> outcome_execution_id then
     raise exception 'FAIL: successful post-repair execution was not linked to its incident outcome';
