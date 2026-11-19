@@ -1,0 +1,72 @@
+-- Atomically cancel an execution and its persisted descendant tree.
+-- The tree is bounded to the same three nested sub-workflow levels enforced by
+-- the execution engine. Lock rows in a stable order before changing statuses;
+-- returning the full tree lets the caller abort any in-process workers.
+create or replace function public.cancel_execution_tree(p_execution_id text)
+returns table(execution_id text, previous_status text, changed boolean)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  root_row public.executions%rowtype;
+  tree_ids text[];
+begin
+  select * into root_row
+  from public.executions
+  where id = p_execution_id;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'EXECUTION_NOT_FOUND';
+  end if;
+  if root_row.status not in ('pending', 'running', 'interrupted', 'waiting', 'cancelled', 'timeout') then
+    raise exception using errcode = '55000', message = 'EXECUTION_NOT_CANCELLABLE';
+  end if;
+
+  with recursive tree(id, project_id, depth, path) as (
+    select e.id, e.project_id, 0, array[e.id]::text[]
+    from public.executions e
+    where e.id = p_execution_id
+    union all
+    select child.id, child.project_id, parent.depth + 1, parent.path || child.id
+    from tree parent
+    join public.executions child
+      on child.parent_execution_id = parent.id
+     and child.project_id = parent.project_id
+    where parent.depth < 3
+      and not child.id = any(parent.path)
+  )
+  select array_agg(id order by id) into tree_ids from tree;
+
+  -- Stable lock ordering avoids deadlocks when overlapping cancellation
+  -- requests target a parent and one of its descendants simultaneously.
+  perform 1
+  from public.executions
+  where id = any(coalesce(tree_ids, array[]::text[]))
+  order by id
+  for update;
+
+  return query
+  with prior as (
+    select e.id, e.status
+    from public.executions e
+    where e.id = any(coalesce(tree_ids, array[]::text[]))
+  ), changed_rows as (
+    update public.executions e
+    set status = 'cancelled',
+        finished_at = coalesce(e.finished_at, now()),
+        worker_lease_id = null,
+        worker_heartbeat_at = null,
+        updated_at = now()
+    where e.id = any(coalesce(tree_ids, array[]::text[]))
+      and e.status in ('pending', 'running', 'interrupted', 'waiting')
+    returning e.id
+  )
+  select prior.id, prior.status, exists(select 1 from changed_rows c where c.id = prior.id)
+  from prior
+  order by prior.id;
+end;
+$$;
+
+revoke all on function public.cancel_execution_tree(text) from public, anon, authenticated;
+grant execute on function public.cancel_execution_tree(text) to service_role;
