@@ -762,6 +762,19 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error(`Could not persist the AI Ops repair proposal fixture: ${seededIncident.error?.message || JSON.stringify(repairIncident)}`)
   }
 
+  const memberIncidentHistory = await request(`/api/v1/ai/executions/incidents?executionId=${encodeURIComponent(seededExecution.data.id)}`, {
+    token: secondUser.token,
+  })
+  if ((memberIncidentHistory?.data || []).some(item => item.id === repairIncident.id)) {
+    throw new Error('A member was able to read another user\'s private execution diagnosis by supplying its execution ID')
+  }
+  const ownerIncidentHistory = await request(`/api/v1/ai/executions/incidents?executionId=${encodeURIComponent(seededExecution.data.id)}`, {
+    token: primary.token,
+  })
+  if (!(ownerIncidentHistory?.data || []).some(item => item.id === repairIncident.id)) {
+    throw new Error('Owner incident history did not return the persisted diagnosis for its execution')
+  }
+
   const memberApproval = await request(`/api/v1/ai/executions/incidents/${repairIncident.id}`, {
     token: secondUser.token,
     method: 'PATCH',
