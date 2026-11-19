@@ -54,6 +54,8 @@ describe('production execution diagnosis contract', () => {
     expect(migration).not.toContain('current_timeout := 3000000')
     expect(list).toContain('verifyOrgAccess(TABLES.executions, executionId, ctx.orgId)')
     expect(list).toContain('redactSensitive')
+    expect(list).toContain("query = query.eq('requested_by', ctx.userId)")
+    expect(list.indexOf("if (executionId) query = query.eq('execution_id', executionId)")).toBeLessThan(list.indexOf("query = query.eq('requested_by', ctx.userId)"))
     expect(list).not.toContain('proposed_definition')
     expect(review).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
     expect(review).toContain('p_expected_proposal_sha256')
