@@ -1077,3 +1077,14 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Commits: 3bfe00a0142829a7251eb584503bcb1f753ef892 (shared classifier), 7fef5f50497a3e20c70ed0057f20cc9e4f21128b (resume policy), b04547478206347f1c3a7bdc3ba2c313bec12202 (resume input decode), 945e30c91b1eb5b7a2311220df5722417c3a400a (replay preflight), 4a8b73b827864911822b78c5b3f30c19abd63c52 and 9760fc22d7ba6f9ee5617fcc7736f6f6ef95e384 (tests).
 - Safety behavior: ambiguous failed writes now return the existing 409 resume outcome-unknown path or the replay service's typed outcome-unknown error. Operators must reconcile the provider before continuing. This is at-least-once workflow execution with conservative duplicate-effect prevention, not a claim of exactly-once external provider execution.
 - Verification: source and tests are committed; GitHub read-back pending. Tests have not been executed. No typecheck, lint, build, CI/CD runner, database, or deployment was run.
+
+
+### Phase 2 — Concurrent sub-workflow child creation fencing (2026-11-19)
+
+- [x] Closed a race where overlapping parent workers could both observe no existing child for the same (parent execution, parent node) and each create a nested execution, duplicating downstream side effects.
+- [x] Child creation now supplies a deterministic trigger idempotency key derived from the parent execution ID and node ID. It uses the existing database unique index on (workflow_id, trigger_idempotency_key), request-hash conflict check, and unique-violation recovery path; concurrent attempts converge on the same child execution ID without a new migration.
+- [x] Added regression contract coverage for the deterministic key and database uniqueness contract in src/__tests__/72-subworkflow-lookup-recovery.test.ts.
+- Changed files: src/services/execution-engine.ts, src/__tests__/72-subworkflow-lookup-recovery.test.ts.
+- Commits: c4f13e5e0cb56dc9de9f0e322ad18e5abd4ab4fb (engine), b9732c7be8a7cf65974c85ff12ad9729171d518a (tests).
+- Verification: source/test committed; GitHub read-back pending. Tests have not been executed. No typecheck, lint, build, CI/CD runner, database, or deployment was run.
+- Semantics: at-least-once worker delivery with idempotent child-execution creation. This does not guarantee exactly-once provider effects inside the child workflow.
