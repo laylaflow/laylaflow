@@ -28,7 +28,7 @@ begin
   if not found or execution_row.status <> 'running' then
     return false;
   end if;
-  if p_worker_id is not null and execution_row.worker_lease_id is distinct from p_worker_id then
+  if p_worker_id is null or execution_row.worker_lease_id is distinct from p_worker_id then
     return false;
   end if;
 
@@ -40,7 +40,7 @@ begin
   where id = p_node_execution_id
     and execution_id = p_execution_id
     and status = 'running'
-    and (p_worker_id is null or worker_lease_id = p_worker_id);
+    and worker_lease_id = p_worker_id;
   get diagnostics affected = row_count;
   if affected <> 1 then
     return false;
@@ -52,7 +52,7 @@ begin
       updated_at = now()
   where id = p_execution_id
     and status = 'running'
-    and (p_worker_id is null or worker_lease_id = p_worker_id);
+    and worker_lease_id = p_worker_id;
   get diagnostics affected = row_count;
   if affected <> 1 then
     raise exception using
@@ -90,7 +90,7 @@ begin
   if not found or execution_row.status <> 'running' then
     return false;
   end if;
-  if p_worker_id is not null and execution_row.worker_lease_id is distinct from p_worker_id then
+  if p_worker_id is null or execution_row.worker_lease_id is distinct from p_worker_id then
     return false;
   end if;
 
@@ -103,7 +103,7 @@ begin
   where id = p_node_execution_id
     and execution_id = p_execution_id
     and status = 'running'
-    and (p_worker_id is null or worker_lease_id = p_worker_id);
+    and worker_lease_id = p_worker_id;
   get diagnostics affected = row_count;
   if affected <> 1 then
     return false;
@@ -122,7 +122,7 @@ begin
       )
   where id = p_execution_id
     and status = 'running'
-    and (p_worker_id is null or worker_lease_id = p_worker_id);
+    and worker_lease_id = p_worker_id;
   get diagnostics affected = row_count;
   if affected <> 1 then
     raise exception using
