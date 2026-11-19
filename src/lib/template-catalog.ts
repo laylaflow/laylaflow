@@ -1926,6 +1926,111 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection",
       "Spreadsheet and range"
     ]
+  },
+  {
+    "id": "delivery-rating-router",
+    "name": "Delivery rating → review link or support ticket",
+    "description": "Rating webhook from your post-delivery poll → 4-5 stars: you approve, then a thank-you WhatsApp plus an email with the public Google/Trustpilot review link → 1-3 stars: the review link is withheld — you approve, then an apology WhatsApp, a priority row in your Support tickets sheet and an alert to the support manager in Slack. Both outcomes are logged.",
+    "category": "E-commerce",
+    "nodeCount": 11,
+    "edgeCount": 13,
+    "nodeTypes": [
+      "webhook_trigger",
+      "condition",
+      "human_approval",
+      "whatsapp_message",
+      "gmail_send"
+    ],
+    "needs": [
+      "Slack connection",
+      "Twilio (WhatsApp) connection (2 steps)",
+      "Gmail connection",
+      "Google Sheets connection (3 steps)",
+      "Spreadsheet and range (3 steps)"
+    ]
+  },
+  {
+    "id": "transfer-whitelist-gate",
+    "name": "Payout → whitelist gate (auto-clear or director hold)",
+    "description": "Payout-initiated webhook → checks the recipient account against your pre-approved Vendor whitelist sheet (or a preapproved=true flag your own system computed) → whitelisted: the clearance is written straight to your Transfer ledger sheet, no human ping → new/unrecognized: the payout is held until the finance director approves; on approval an audit row and a #finance-ops Slack notice record who released it, and a rejected approval keeps the hold (the approval record is the audit trail).",
+    "category": "Enterprise",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "spreadsheet",
+      "condition",
+      "spreadsheet",
+      "human_approval"
+    ],
+    "needs": [
+      "Slack connection",
+      "Google Sheets connection (3 steps)",
+      "Spreadsheet and range (3 steps)"
+    ]
+  },
+  {
+    "id": "property-availability-router",
+    "name": "Property inquiry → availability router (brochure or similar)",
+    "description": "Property inquiry webhook → reads your Listings sheet → AI checks whether the requested reference is still Available and, when it is not, picks the two most similar available listings in the same area and price band → available: you approve, then the buyer gets a WhatsApp with the brochure link and your inspection slots → sold/rented: you approve, then the buyer gets the two recommended alternatives instead. Every inquiry is logged.",
+    "category": "Real Estate",
+    "nodeCount": 11,
+    "edgeCount": 10,
+    "nodeTypes": [
+      "webhook_trigger",
+      "spreadsheet",
+      "ai_agent",
+      "mapper",
+      "condition"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection (2 steps)",
+      "Google Sheets connection (3 steps)",
+      "Spreadsheet and range (3 steps)"
+    ]
+  },
+  {
+    "id": "court-milestone-calendar",
+    "name": "Court hearing → 14/7/2-day milestone calendar",
+    "description": "New hearing date webhook → AI computes the filing-preparation milestones at hearing date minus 14, 7 and 2 days, each with a one-line goal → you approve (the card shows all three computed dates to verify) → creates three calendar holds and emails the counsel checklist of required court processes. Schedule a follow-up run of the countdown webhook per case if you also want reminders as each milestone approaches.",
+    "category": "Legal",
+    "nodeCount": 9,
+    "edgeCount": 8,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "calendar_event"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Calendar connection (3 steps)",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "trial-activation-router",
+    "name": "Trial 24h check → pro tips or founder email",
+    "description": "24-hour activation check webhook (schedule it daily, or fire it per user from your app) → users who completed the core activation event get a pro-tip email on advanced features → users who did not get a plain-text founder email offering a free 10-minute setup call or a 1-click starter template. Both sends are approval-gated and logged so you can see activation at a glance.",
+    "category": "SaaS",
+    "nodeCount": 8,
+    "edgeCount": 7,
+    "nodeTypes": [
+      "webhook_trigger",
+      "condition",
+      "human_approval",
+      "gmail_send",
+      "spreadsheet"
+    ],
+    "needs": [
+      "Gmail connection (2 steps)",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
+    ]
   }
 ]
 

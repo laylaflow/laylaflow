@@ -2711,4 +2711,219 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── Batch 2 gap-builds: the five specs whose defining mechanics were NOT
+  //    covered by the templates the earlier library batch skipped as
+  //    "already exist". Each is a spec-faithful variant with a distinct id
+  //    so nothing is duplicated. ──────────────────────────────────────────
+
+  // Batch 2 spec #14 — Post-Delivery 5-Star Review & Negative Feedback Filter.
+  // The skipped post-delivery-review-request only emails a generic review
+  // request: no rating poll, no 4/5 vs 1/2/3 router, no support escalation.
+  // This variant is the routing brain: it starts from the rating your
+  // WhatsApp/SMS poll collected (the poll itself is one WhatsApp node or your
+  // provider's poll feature), then 4-5 stars get the public review link while
+  // 1-3 stars never see it — they get an apology, a priority support ticket
+  // and a manager alert instead.
+  {
+    id: 'delivery-rating-router',
+    name: 'Delivery rating → review link or support ticket',
+    description: 'Rating webhook from your post-delivery poll → 4-5 stars: you approve, then a thank-you WhatsApp plus an email with the public Google/Trustpilot review link → 1-3 stars: the review link is withheld — you approve, then an apology WhatsApp, a priority row in your Support tickets sheet and an alert to the support manager in Slack. Both outcomes are logged.',
+    category: 'E-commerce',
+    premium: true,
+    sampleInput: { order_id: '#2041', customer_name: 'Ana', customer_email: 'ana@x.com', customer_phone: '+2348012345678', items: 'Trail shoes, Rain jacket', rating: '5', review_url: 'https://g.page/r/your-store/review', support_slack: '#customer-support' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Rating received (from your delivery poll)', method: 'POST', path: 'delivery-rating' }),
+        n('cond', 'condition', 250, 100, { label: '4 or 5 stars?', condition: 'Number($["webhook"].trigger.rating || 0) >= 4' }),
+        n('approve-happy', 'human_approval', 500, 0, { label: 'Approve thank-you + public review invite', message: '{{ webhook.trigger.customer_name }} rated order {{ webhook.trigger.order_id }} {{ webhook.trigger.rating }}/5.\n\nSend the thank-you WhatsApp and the public review invitation ({{ webhook.trigger.review_url }})?', expiresInMinutes: 60 }),
+        n('wa-thanks', 'whatsapp_message', 750, 0, { label: 'WhatsApp thank-you', to: '{{ webhook.trigger.customer_phone }}', from: '', body: 'Thank you, {{ webhook.trigger.customer_name }}! We are glad you love your order ({{ webhook.trigger.items }}). Would you share that with other shoppers? It takes one minute: {{ webhook.trigger.review_url }}', credentialId: '' }),
+        n('email-review', 'gmail_send', 750, 200, { label: 'Email the review link', to: '{{ webhook.trigger.customer_email }}', subject: 'Thank you for your {{ webhook.trigger.rating }}-star review!', body: 'Hi {{ webhook.trigger.customer_name }},\n\nThank you for rating your order {{ webhook.trigger.order_id }} {{ webhook.trigger.rating }}/5. If you have one more minute, a public review helps other shoppers a lot: {{ webhook.trigger.review_url }}\n\nThank you for shopping with us!', credentialId: '' }),
+        sheetAppend('log-happy', 1000, 100, 'Log the public review invite', 'Review requests!A:D', ['{{ webhook.trigger.order_id }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.rating }}', 'Public review link sent']),
+        n('approve-fix', 'human_approval', 500, 400, { label: 'Approve recovery outreach', message: '{{ webhook.trigger.customer_name }} rated order {{ webhook.trigger.order_id }} only {{ webhook.trigger.rating }}/5 ({{ webhook.trigger.items }}).\n\nSend the apology WhatsApp, open a priority support ticket and alert {{ webhook.trigger.support_slack }}? The public review link is NOT sent.', expiresInMinutes: 30 }),
+        n('wa-apology', 'whatsapp_message', 750, 400, { label: 'WhatsApp apology', to: '{{ webhook.trigger.customer_phone }}', from: '', body: 'Hi {{ webhook.trigger.customer_name }}, thank you for the honest feedback on order {{ webhook.trigger.order_id }}. We are sorry it was not a {{ webhook.trigger.rating }}/5 experience — our support team will reach out shortly to make it right.', credentialId: '' }),
+        sheetAppend('ticket', 750, 600, 'Open priority support ticket', 'Support tickets!A:E', ['{{ webhook.trigger.order_id }}', '{{ webhook.trigger.customer_name }}', 'Rating {{ webhook.trigger.rating }}/5', '{{ webhook.trigger.items }}', 'Priority — reach out today']),
+        n('slack-alert', 'slack_message', 750, 800, { label: 'Alert the support manager', channel: '{{ webhook.trigger.support_slack }}', text: 'LOW RATING: order {{ webhook.trigger.order_id }} from {{ webhook.trigger.customer_name }} scored {{ webhook.trigger.rating }}/5 ({{ webhook.trigger.items }}). Priority ticket opened; public review link withheld.', credentialId: '' }),
+        sheetAppend('log-fix', 1000, 600, 'Log the support escalation', 'Review requests!A:D', ['{{ webhook.trigger.order_id }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.rating }}', 'Support ticket opened, review link withheld']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond'),
+        e('e2', 'cond', 'approve-happy', 'true'),
+        e('e3', 'approve-happy', 'wa-thanks'),
+        e('e4', 'approve-happy', 'email-review'),
+        e('e5', 'wa-thanks', 'log-happy'),
+        e('e6', 'email-review', 'log-happy'),
+        e('e7', 'cond', 'approve-fix', 'false'),
+        e('e8', 'approve-fix', 'wa-apology'),
+        e('e9', 'approve-fix', 'ticket'),
+        e('e10', 'approve-fix', 'slack-alert'),
+        e('e11', 'wa-apology', 'log-fix'),
+        e('e12', 'ticket', 'log-fix'),
+        e('e13', 'slack-alert', 'log-fix'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 2 spec #15 — High-Value Bank Transfer Fraud & 2FA Approval.
+  // The skipped high-value-transfer-fraud-alert runs EVERY transfer through
+  // AI risk scoring and an alert; it has no whitelist lookup and no
+  // auto-clear path. This variant is the deterministic gate from the spec:
+  // recipients on your pre-approved vendor whitelist are auto-cleared to
+  // your ledger sheet with no human ping, while anything unrecognized is
+  // placed on hold until the finance director approves (a rejection keeps
+  // the payout on hold, and the approval record itself is that audit
+  // trail). FlowPilot never touches the funds — the release happens in your
+  // banking system; this workflow gates and records the decision.
+  {
+    id: 'transfer-whitelist-gate',
+    name: 'Payout → whitelist gate (auto-clear or director hold)',
+    description: 'Payout-initiated webhook → checks the recipient account against your pre-approved Vendor whitelist sheet (or a preapproved=true flag your own system computed) → whitelisted: the clearance is written straight to your Transfer ledger sheet, no human ping → new/unrecognized: the payout is held until the finance director approves; on approval an audit row and a #finance-ops Slack notice record who released it, and a rejected approval keeps the hold (the approval record is the audit trail).',
+    category: 'Enterprise',
+    premium: true,
+    sampleInput: { payout_id: 'PO-2026-118', amount: '12500', currency: 'USD', vendor: 'Acme Logistics Ltd', to_account: '0123456789', to_bank: 'GTBank', declared_by: 'ops-api', finance_slack: '#finance-ops' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Payout initiated webhook', method: 'POST', path: 'payout-initiated' }),
+        sheetRead('whitelist', 250, 100, 'Read the pre-approved vendor whitelist', 'Vendor whitelist!A1:C2000', 2000),
+        n('cond', 'condition', 500, 100, { label: 'Recipient on the whitelist?', condition: '($["whitelist"].records || []).some(r => String(r.account || r.value) === String($["webhook"].trigger.to_account || \'\')) || String($["webhook"].trigger.preapproved) === \'true\'' }),
+        sheetAppend('ledger', 750, 0, 'Log the auto-cleared payout to your ledger', 'Transfer ledger!A:F', ['{{ webhook.trigger.payout_id }}', '{{ webhook.trigger.vendor }}', '{{ webhook.trigger.to_account }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', 'Auto-cleared on whitelist', '{{ webhook.trigger.declared_by }}']),
+        n('approve', 'human_approval', 750, 400, { label: 'Finance director decision — approve or block', message: 'UNRECOGNIZED PAYOUT ON HOLD:\n\n{{ webhook.trigger.payout_id }} — {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nTo: {{ webhook.trigger.vendor }} ({{ webhook.trigger.to_account }}, {{ webhook.trigger.to_bank }})\nDeclared by: {{ webhook.trigger.declared_by }}\n\nApproving releases the payout in your banking system and writes the audit row + Slack notice. Rejecting keeps the payout on hold; the approval record itself is the audit trail.', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 1000, 400, { label: 'Post the release notice in #finance-ops', channel: '{{ webhook.trigger.finance_slack }}', text: 'PAYOUT APPROVED: {{ webhook.trigger.payout_id }} — {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} to {{ webhook.trigger.vendor }} ({{ webhook.trigger.to_account }}) released by the finance director via FlowPilot approval.', credentialId: '' }),
+        sheetAppend('audit', 1000, 600, 'Write the audit row', 'Transfer ledger!A:F', ['{{ webhook.trigger.payout_id }}', '{{ webhook.trigger.vendor }}', '{{ webhook.trigger.to_account }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', 'Director approved via FlowPilot', '{{ webhook.trigger.declared_by }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'whitelist'),
+        e('e2', 'whitelist', 'cond'),
+        e('e3', 'cond', 'ledger', 'true'),
+        e('e4', 'cond', 'approve', 'false'),
+        e('e5', 'approve', 'slack'),
+        e('e6', 'approve', 'audit'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 2 spec #17 — Property Portal Inquiry to 24/7 Viewing Scheduler.
+  // The skipped property-inquiry-viewing-scheduler offers a viewing for
+  // every inquiry: no availability lookup and no sold-branch. This variant
+  // checks your Listings sheet first: an available property gets the
+  // brochure and your inspection slots, while a sold/rented one never gets
+  // a false offer — the buyer gets the two most similar available listings
+  // in the same neighborhood instead.
+  {
+    id: 'property-availability-router',
+    name: 'Property inquiry → availability router (brochure or similar)',
+    description: 'Property inquiry webhook → reads your Listings sheet → AI checks whether the requested reference is still Available and, when it is not, picks the two most similar available listings in the same area and price band → available: you approve, then the buyer gets a WhatsApp with the brochure link and your inspection slots → sold/rented: you approve, then the buyer gets the two recommended alternatives instead. Every inquiry is logged.',
+    category: 'Real Estate',
+    premium: true,
+    sampleInput: { inquirer_name: 'John', inquirer_phone: '+2348012345678', property_ref: 'LKK-102', budget: '2,500,000 NGN / year', brochure_url: 'https://cdn.example.com/brochures/LKK-102.pdf', slots: 'Tue 10am, Wed 2pm, Sat 11am' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Property inquiry webhook', method: 'POST', path: 'property-inquiry-availability' }),
+        sheetRead('listings', 250, 100, 'Read your Listings sheet', 'Listings!A1:H500', 500),
+        n('ai', 'ai_agent', 500, 100, { label: 'Check availability + pick alternatives', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a rental agent\'s assistant. Read the inquiry and the listings rows. EDIT THESE INSTRUCTIONS to match your sheet columns.\n\n- Decide whether the requested property reference is still available: its status column must say Available. If the reference is missing from the rows, treat it as NOT available.\n- If it IS available: message is a short warm WhatsApp text offering the brochure link and the inspection slots, exactly as given. recommendations is the empty string.\n- If it is NOT available: pick the 2 most similar AVAILABLE listings — same neighborhood, price within the stated budget — and message is a short WhatsApp text recommending them by title and price. recommendations names the two picks with their prices.\n- Never invent listings that are not in the rows.\n\nReply with ONLY JSON: {"available": boolean, "recommendations": string, "message": string}.', userMessage: 'Inquiry: {{ webhook.trigger.inquirer_name }} asked about {{ webhook.trigger.property_ref }} (budget {{ webhook.trigger.budget }}).\nBrochure: {{ webhook.trigger.brochure_url }}\nInspection slots: {{ webhook.trigger.slots }}\nListings rows:\n{{ listings.records }}', maxTokens: 300, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read the verdict', input: aiJson('ai'), mapping: '{"available": "available", "recommendations": "recommendations", "message": "message"}' }),
+        n('cond', 'condition', 1000, 100, { label: 'Property still available?', condition: 'String($["parse"].result.available) === \'true\'' }),
+        n('approve-va', 'human_approval', 1250, 0, { label: 'Approve brochure + viewing offer', message: '{{ webhook.trigger.property_ref }} IS available. Send {{ webhook.trigger.inquirer_name }} the brochure and the inspection slots?\n\n{{ parse.result.message }}', expiresInMinutes: 120 }),
+        n('wa-va', 'whatsapp_message', 1500, 0, { label: 'WhatsApp brochure + slots', to: '{{ webhook.trigger.inquirer_phone }}', from: '', body: '{{ parse.result.message }}', credentialId: '' }),
+        sheetAppend('log-va', 1750, 0, 'Log the viewing offer', 'Property inquiries!A:E', ['{{ webhook.trigger.inquirer_name }}', '{{ webhook.trigger.property_ref }}', '{{ webhook.trigger.budget }}', 'Available', 'Brochure + slots sent']),
+        n('approve-alt', 'human_approval', 1250, 400, { label: 'Approve similar-listing recommendations', message: '{{ webhook.trigger.property_ref }} is NOT available. Send {{ webhook.trigger.inquirer_name }} the two alternatives?\n\n{{ parse.result.recommendations }}\n\n{{ parse.result.message }}', expiresInMinutes: 120 }),
+        n('wa-alt', 'whatsapp_message', 1500, 400, { label: 'WhatsApp the alternatives', to: '{{ webhook.trigger.inquirer_phone }}', from: '', body: '{{ parse.result.message }}', credentialId: '' }),
+        sheetAppend('log-alt', 1750, 400, 'Log the alternatives', 'Property inquiries!A:E', ['{{ webhook.trigger.inquirer_name }}', '{{ webhook.trigger.property_ref }}', '{{ webhook.trigger.budget }}', 'Sold/rented', '{{ parse.result.recommendations }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'listings'),
+        e('e2', 'listings', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'cond'),
+        e('e5', 'cond', 'approve-va', 'true'),
+        e('e6', 'approve-va', 'wa-va'),
+        e('e7', 'wa-va', 'log-va'),
+        e('e8', 'cond', 'approve-alt', 'false'),
+        e('e9', 'approve-alt', 'wa-alt'),
+        e('e10', 'wa-alt', 'log-alt'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 2 spec #20 — Court Hearing & Statutory Filing Deadline Countdown.
+  // The skipped court-filing-deadline-countdown assumes the webhook already
+  // supplies days_remaining and only posts an alert: no date arithmetic and
+  // no calendar. This variant computes the 14/7/2-day filing milestones
+  // from the hearing date, creates three calendar holds for counsel, and
+  // emails the court-process checklist. Spot-check the AI-computed dates
+  // on the approval card before sending.
+  {
+    id: 'court-milestone-calendar',
+    name: 'Court hearing → 14/7/2-day milestone calendar',
+    description: 'New hearing date webhook → AI computes the filing-preparation milestones at hearing date minus 14, 7 and 2 days, each with a one-line goal → you approve (the card shows all three computed dates to verify) → creates three calendar holds and emails the counsel checklist of required court processes. Schedule a follow-up run of the countdown webhook per case if you also want reminders as each milestone approaches.',
+    category: 'Legal',
+    premium: true,
+    sampleInput: { case_name: 'Acme Corp v. Beta Inc', hearing_date: '2026-12-15', hearing_time: '09:00', filing_type: 'Respondent Brief', counsel_email: 'jane@lawfirm.com', checklist: 'File respondent brief at the registry; serve copies on all parties; confirm witness availability' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Hearing date webhook (case management)', method: 'POST', path: 'hearing-scheduled' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Compute 14/7/2-day milestones', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a litigation support assistant. Given a hearing date in YYYY-MM-DD, compute three filing-preparation milestone dates: hearing date minus 14 days, minus 7 days and minus 2 days. Return each as YYYY-MM-DD with a one-line goal for that milestone tied to the filing type. Then write email_body: a short plain-text checklist email for the lead counsel listing the three milestone dates with their goals and the required court processes given. Use only the data given; if the hearing date cannot be parsed, say so in every goal field. Reply with ONLY JSON: {"milestone_14": string, "goal_14": string, "milestone_7": string, "goal_7": string, "milestone_2": string, "goal_2": string, "email_body": string}.', userMessage: 'Case: {{ webhook.trigger.case_name }}\nHearing date: {{ webhook.trigger.hearing_date }} at {{ webhook.trigger.hearing_time }}\nFiling type: {{ webhook.trigger.filing_type }}\nRequired processes: {{ webhook.trigger.checklist }}', maxTokens: 400, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the milestones', input: aiJson('ai'), mapping: '{"milestone_14": "milestone_14", "goal_14": "goal_14", "milestone_7": "milestone_7", "goal_7": "goal_7", "milestone_2": "milestone_2", "goal_2": "goal_2", "email_body": "email_body"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Verify the dates, then approve', message: 'Milestones for {{ webhook.trigger.case_name }} (hearing {{ webhook.trigger.hearing_date }}):\n\n−14 days: {{ parse.result.milestone_14 }} — {{ parse.result.goal_14 }}\n−7 days: {{ parse.result.milestone_7 }} — {{ parse.result.goal_7 }}\n−2 days: {{ parse.result.milestone_2 }} — {{ parse.result.goal_2 }}\n\nCheck the computed dates, then create the three calendar holds and email the checklist?', expiresInMinutes: 240 }),
+        n('cal-14', 'calendar_event', 1000, 0, { label: 'Calendar hold: −14 days', credentialId: '', title: '{{ webhook.trigger.case_name }}: {{ parse.result.goal_14 }}', start: '{{ parse.result.milestone_14 }}T09:00:00', end: '{{ parse.result.milestone_14 }}T10:00:00', description: '14 days before the {{ webhook.trigger.filing_type }} hearing on {{ webhook.trigger.hearing_date }}. Attach attendees (lead counsel + paralegal) in Google Calendar.', addMeet: false, sendInvites: false }),
+        n('cal-7', 'calendar_event', 1000, 200, { label: 'Calendar hold: −7 days', credentialId: '', title: '{{ webhook.trigger.case_name }}: {{ parse.result.goal_7 }}', start: '{{ parse.result.milestone_7 }}T09:00:00', end: '{{ parse.result.milestone_7 }}T10:00:00', description: '7 days before the {{ webhook.trigger.filing_type }} hearing on {{ webhook.trigger.hearing_date }}. Attach attendees (lead counsel + paralegal) in Google Calendar.', addMeet: false, sendInvites: false }),
+        n('cal-2', 'calendar_event', 1000, 400, { label: 'Calendar hold: −2 days', credentialId: '', title: '{{ webhook.trigger.case_name }}: {{ parse.result.goal_2 }}', start: '{{ parse.result.milestone_2 }}T09:00:00', end: '{{ parse.result.milestone_2 }}T10:00:00', description: '2 days before the {{ webhook.trigger.filing_type }} hearing on {{ webhook.trigger.hearing_date }}. Attach attendees (lead counsel + paralegal) in Google Calendar.', addMeet: false, sendInvites: false }),
+        n('email', 'gmail_send', 1250, 100, { label: 'Email the checklist to counsel', to: '{{ webhook.trigger.counsel_email }}', subject: 'Filing milestones for {{ webhook.trigger.case_name }} (hearing {{ webhook.trigger.hearing_date }})', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log the milestones', 'Legal milestones!A:E', ['{{ webhook.trigger.case_name }}', '{{ webhook.trigger.hearing_date }}', '{{ webhook.trigger.filing_type }}', '{{ parse.result.milestone_2 }}', 'Calendar + checklist sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'cal-14'),
+        e('e5', 'approve', 'cal-7'),
+        e('e6', 'approve', 'cal-2'),
+        e('e7', 'approve', 'email'),
+        e('e8', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 2 spec #23 — New SaaS Trial User 24-Hour Activation Tracker.
+  // The skipped saas-trial-activation-tracker only sends the day-0
+  // onboarding email; its own description says to "run again at 24h to
+  // check" with no such check. This variant IS the 24-hour step: fire it
+  // from your app's 24h job (or a daily schedule over your signup sheet) —
+  // users who hit the activation event get advanced pro tips, users who
+  // did not get a plain-text founder email offering a 10-minute setup call
+  // or a 1-click starter template.
+  {
+    id: 'trial-activation-router',
+    name: 'Trial 24h check → pro tips or founder email',
+    description: '24-hour activation check webhook (schedule it daily, or fire it per user from your app) → users who completed the core activation event get a pro-tip email on advanced features → users who did not get a plain-text founder email offering a free 10-minute setup call or a 1-click starter template. Both sends are approval-gated and logged so you can see activation at a glance.',
+    category: 'SaaS',
+    premium: true,
+    sampleInput: { user_name: 'Ana', user_email: 'ana@x.com', company: 'Acme Corp', activated: 'true', activation_event: 'created_first_workflow', tip: 'Connect Slack, then run the AI support triage starter — it drafts replies from your knowledge base', starter_link: 'https://app.example.com/templates', booking_link: 'https://cal.com/founder/10min' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: '24-hour activation check webhook', method: 'POST', path: 'trial-24h-check' }),
+        n('cond', 'condition', 250, 100, { label: 'Activated within 24 hours?', condition: 'String($["webhook"].trigger.activated) === \'true\'' }),
+        n('approve-pro', 'human_approval', 500, 0, { label: 'Approve pro-tip email', message: '{{ webhook.trigger.user_name }} ({{ webhook.trigger.company }}) activated ({{ webhook.trigger.activation_event }}).\n\nSend the advanced pro-tip email?\n\nTip: {{ webhook.trigger.tip }}', expiresInMinutes: 60 }),
+        n('email-pro', 'gmail_send', 750, 0, { label: 'Send pro-tip email', to: '{{ webhook.trigger.user_email }}', subject: 'You are off to a great start, {{ webhook.trigger.user_name }} — level these up', body: 'Hi {{ webhook.trigger.user_name }},\n\nYour first workflow ran — nice. Two advanced features most teams miss at this stage: scheduled triggers (run any workflow on a timetable) and human approval steps (park risky sends behind one click).\n\nNext move: {{ webhook.trigger.tip }}\n\n— The team', credentialId: '' }),
+        sheetAppend('log-pro', 1000, 0, 'Log the activation', 'Trials!A:D', ['{{ webhook.trigger.user_name }}', '{{ webhook.trigger.company }}', 'Activated ({{ webhook.trigger.activation_event }})', 'Pro tips sent']),
+        n('approve-founder', 'human_approval', 500, 400, { label: 'Approve founder email', message: '{{ webhook.trigger.user_name }} ({{ webhook.trigger.company }}) has NOT activated after 24 hours.\n\nSend the plain-text founder email (10-minute call or 1-click starter template)?\n\nCall link: {{ webhook.trigger.booking_link }}\nStarter link: {{ webhook.trigger.starter_link }}', expiresInMinutes: 60 }),
+        n('email-founder', 'gmail_send', 750, 400, { label: 'Send founder email', to: '{{ webhook.trigger.user_email }}', subject: 'Quick question about your trial, {{ webhook.trigger.user_name }}', body: 'Hi {{ webhook.trigger.user_name }},\n\nI noticed {{ webhook.trigger.company }} signed up yesterday but has not built a workflow yet. Two ways I can fix that in under 10 minutes: grab a slot on my calendar ({{ webhook.trigger.booking_link }}), or start from a 1-click template and tell me what you needed ({{ webhook.trigger.starter_link }}).\n\nEither works — reply and tell me which.\n\n— Founder', credentialId: '' }),
+        sheetAppend('log-inactive', 1000, 400, 'Log the inactivity', 'Trials!A:D', ['{{ webhook.trigger.user_name }}', '{{ webhook.trigger.company }}', 'Not activated after 24h', 'Founder email sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond'),
+        e('e2', 'cond', 'approve-pro', 'true'),
+        e('e3', 'approve-pro', 'email-pro'),
+        e('e4', 'email-pro', 'log-pro'),
+        e('e5', 'cond', 'approve-founder', 'false'),
+        e('e6', 'approve-founder', 'email-founder'),
+        e('e7', 'email-founder', 'log-inactive'),
+      ],
+      variables: [],
+    },
+  },
 ]

@@ -134,6 +134,31 @@ const SCENARIOS: Record<string, Scenario[]> = {
     {},
     { input: { email: 'ben@example.com', phone: '+2348012345679', first_name: 'Ben', cart_id: '22BB77', cart_value: 12000, currency: 'NGN', checkout_url: 'https://store.example.com/cart/22bb77', order_status_url: 'https://store.example.com/orders/22bb77/status.json', item_summary: '1 × Socks', image_url: 'https://cdn.example.com/socks.jpg' } },
   ],
+  // delivery-rating-router has no AI steps; the two scenarios cover the 4-5
+  // star branch and the 1-3 star escalation branch.
+  'delivery-rating-router': [
+    {},
+    { input: { order_id: '#2042', customer_name: 'Ben', customer_email: 'ben@x.com', customer_phone: '+2348012345679', items: 'Socks', rating: '2', review_url: 'https://g.page/r/your-store/review', support_slack: '#customer-support' } },
+  ],
+  // transfer-whitelist-gate has no AI steps; scenario 2 declares preapproved
+  // so the auto-clear branch is exercised (the sheet stub never matches).
+  'transfer-whitelist-gate': [
+    {},
+    { input: { payout_id: 'PO-2026-119', amount: '8000', currency: 'USD', vendor: 'Trusted Supplier Ltd', to_account: '9876543210', to_bank: 'Access Bank', declared_by: 'ops-api', finance_slack: '#finance-ops', preapproved: 'true' } },
+  ],
+  'property-availability-router': [
+    { ai: { ai: '{"available": true, "recommendations": "", "message": "Hi John! LKK-102 in Lekki Phase 1 is still available at 2,500,000 NGN per year. Brochure: https://cdn.example.com/brochures/LKK-102.pdf. Inspection slots: Tue 10am, Wed 2pm, Sat 11am — reply with your pick."}' } },
+    { ai: { ai: '{"available": false, "recommendations": "LKK-118 (2,450,000 NGN per year) and LKK-121 (2,600,000 NGN per year), both in Lekki Phase 1", "message": "Hi John! LKK-102 was just rented. Two very similar places are still open: LKK-118 at 2,450,000 NGN per year and LKK-121 at 2,600,000 NGN per year, both in Lekki Phase 1. Want inspection slots for either?"}' } },
+  ],
+  'court-milestone-calendar': [
+    { ai: { ai: '{"milestone_14": "2026-12-01", "goal_14": "Draft and circulate the respondent brief", "milestone_7": "2026-12-08", "goal_7": "File the brief at the registry and serve all parties", "milestone_2": "2026-12-13", "goal_2": "Final check: witnesses confirmed, copies printed", "email_body": "Dear Jane, the hearing in Acme Corp v. Beta Inc is on 2026-12-15 at 09:00. Milestones: Dec 1 draft and circulate the respondent brief; Dec 8 file and serve; Dec 13 final check with witnesses confirmed and copies printed. Processes required: File respondent brief at the registry; serve copies on all parties; confirm witness availability."}' } },
+  ],
+  // trial-activation-router has no AI steps; the two scenarios cover the
+  // activated branch (pro tips) and the inactive branch (founder email).
+  'trial-activation-router': [
+    {},
+    { input: { user_name: 'Ben', user_email: 'ben@x.com', company: 'Beta Ltd', activated: 'false', activation_event: 'created_first_workflow', tip: 'Connect Slack, then run the AI support triage starter', starter_link: 'https://app.example.com/templates', booking_link: 'https://cal.com/founder/10min' } },
+  ],
 }
 
 type Result = { visited: Set<string>; resolved: Record<string, Record<string, unknown>>; errors: string[] }
@@ -261,8 +286,11 @@ describe('built-in templates are wired', () => {
         return incoming.some(e => !seen.has(e.source) && (seen.add(e.source), unguarded(e.source, seen)))
       }
       const writes = (n: { type: string; data: Record<string, unknown> }) => ['custom_connector', 'gmail_send', 'slack_message', 'whatsapp_message'].includes(n.type) || (n.type === 'spreadsheet' && n.data.operation === 'append_row')
-      // The only write that may run without a person: logging a low-risk order as cleared in the user's own sheet.
-      const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared'])
+      // The only writes that may run without a person: logging a low-risk order
+      // as cleared in the user's own sheet, and writing the whitelist
+      // auto-clearance row for a payout whose recipient is on the user's own
+      // pre-approved vendor sheet (deterministic sheet lookup, no AI, no send).
+      const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared', 'transfer-whitelist-gate/ledger'])
       for (const node of nodes.filter(writes).filter(w => !AUTOMATIC_LOG.has(t.id + '/' + w.id))) {
         expect(unguarded(node.id), `${t.id}/${node.id} can run without approval`).toBe(false)
       }
