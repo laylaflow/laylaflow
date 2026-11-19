@@ -4,7 +4,7 @@
  * the server loads.
  */
 
-import { n, e, labelIn, aiLabel, aiSays, plug, chatModel, memoryNode, toolNode, type WorkflowTemplate } from '@/lib/template-helpers'
+import { n, e, labelIn, aiLabel, aiSays, aiJson, plug, chatModel, memoryNode, toolNode, sheetRead, sheetAppend, type WorkflowTemplate } from '@/lib/template-helpers'
 
 export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
@@ -486,6 +486,158 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
         plug('p2', 'memory', 'ai', 'memory'),
         plug('p3', 'sheets-tool', 'ai', 'tools'),
         plug('p4', 'notion-tool', 'ai', 'tools'),
+      ],
+      variables: [],
+    },
+  },
+
+  // ── Template library expansion: Starter tier ──────────────────────────
+  // Each template is production-ready: real triggers, real executors, real
+  // connectors. Every write (WhatsApp, Slack, email, sheet append) is gated
+  // by a human_approval step. Every template has a sampleInput the wiring
+  // test runs against. Templates that branch on AI output have scenarios
+  // in the wiring test so every branch is reached.
+
+  // #1 — Website Form to Instant WhatsApp & Email Lead Reply
+  {
+    id: 'instant-lead-responder-whatsapp',
+    name: 'Instant lead reply (WhatsApp + Email)',
+    description: 'Website form or Facebook Lead Ad webhook → AI extracts name, budget and service → routes high-intent leads to WhatsApp + email within 30 seconds, logs to your Leads sheet.',
+    category: 'Sales',
+    sampleInput: { name: 'Ana Lopez', email: 'ana@x.com', phone: '+15551234567', message: 'I need a quote for 50 licenses of your team plan', source: 'website_form' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Lead form webhook', method: 'POST', path: 'lead' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Extract intent + details', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a sales assistant. Read the incoming lead and reply with ONLY JSON: {"intent": "high" | "general", "name": string, "budget": string, "service": string, "reply": string}. The reply should be a warm 1-2 sentence message acknowledging their request. For high-intent leads (specific pricing, ready to buy, named a product) set intent to "high"; otherwise "general".', userMessage: 'Lead:\n{{ webhook.trigger }}', maxTokens: 300, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read AI output', input: aiJson('ai'), mapping: '{"intent": "intent", "name": "name", "budget": "budget", "service": "service", "reply": "reply"}' }),
+        n('router', 'router', 750, 100, { label: 'Route by intent', expression: labelIn(`String($["parse"].result.intent)`, ['high', 'general'], 'general'), defaultRoute: 'general', routes: 'high,general' }),
+        n('approval-high', 'human_approval', 1000, 0, { label: 'Approve high-intent reply', message: 'High-intent lead from {{ webhook.trigger.name }} ({{ webhook.trigger.email }}).\n\nService: {{ parse.result.service }}\nBudget: {{ parse.result.budget }}\n\nAI reply: {{ parse.result.reply }}', expiresInMinutes: 60 }),
+        n('whatsapp', 'whatsapp_message', 1250, 0, { label: 'Send WhatsApp reply', to: '{{ webhook.trigger.phone }}', from: '', body: 'Hi {{ parse.result.name }}! {{ parse.result.reply }}', credentialId: '' }),
+        n('email', 'gmail_send', 1250, 150, { label: 'Send email reply', to: '{{ webhook.trigger.email }}', subject: 'Re: Your enquiry about {{ parse.result.service }}', body: 'Hi {{ parse.result.name }},\n\n{{ parse.result.reply }}\n\nBest regards,\nThe Team', credentialId: '' }),
+        sheetAppend('log', 1500, 0, 'Log lead in sheet', 'Leads!A:G', ['{{ webhook.trigger.name }}', '{{ webhook.trigger.email }}', '{{ webhook.trigger.phone }}', '{{ parse.result.service }}', '{{ parse.result.budget }}', '{{ parse.result.intent }}', 'Contacted']),
+        n('set-general', 'set_variable', 1000, 250, { label: 'Mark as general', variableName: 'lead_status', value: 'general_follow_up' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'router'),
+        e('e4', 'router', 'approval-high', 'high'),
+        e('e5', 'approval-high', 'whatsapp'),
+        e('e6', 'approval-high', 'email'),
+        e('e7', 'whatsapp', 'log'),
+        e('e8', 'router', 'set-general', 'general'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #4 — Missed Sales Call to Instant SMS/WhatsApp Booking Link
+  {
+    id: 'missed-call-whatsapp-booking',
+    name: 'Missed call → WhatsApp booking link',
+    description: 'Missed-call webhook (with caller phone number) → formats a friendly message with your booking link → sends via WhatsApp (with approval) → logs the follow-up.',
+    category: 'Sales',
+    sampleInput: { caller: '+15551234567', name: 'John Doe', called_at: '2026-11-19T10:30:00Z' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Missed call webhook', method: 'POST', path: 'missed-call' }),
+        n('format', 'set_variable', 250, 100, { label: 'Format follow-up message', variableName: 'message', value: `Hi {{ webhook.trigger.name || 'there' }}! Sorry we missed your call. Book a time that works for you here: https://calendly.com/your-team/30min` }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve WhatsApp send', message: 'Send this WhatsApp message to {{ webhook.trigger.caller }}?\n\n{{ format.value }}', expiresInMinutes: 120 }),
+        n('whatsapp', 'whatsapp_message', 750, 100, { label: 'Send WhatsApp booking link', to: '{{ webhook.trigger.caller }}', from: '', body: '{{ format.value }}', credentialId: '' }),
+        sheetAppend('log', 1000, 100, 'Log follow-up', 'Call log!A:C', ['{{ webhook.trigger.caller }}', '{{ webhook.trigger.name }}', 'WhatsApp sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'format'),
+        e('e2', 'format', 'approval'),
+        e('e3', 'approval', 'whatsapp'),
+        e('e4', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #16 — YouTube Video to LinkedIn, X, and Blog Post Repurposer
+  {
+    id: 'youtube-repurpose-multi-channel',
+    name: 'YouTube video → LinkedIn, X & blog repurposer',
+    description: 'Paste a YouTube video URL → AI generates a LinkedIn post, an X thread, and a blog outline → you approve → sends drafts to your email and notifies your team in Slack.',
+    category: 'Marketing',
+    sampleInput: { video_url: 'https://youtube.com/watch?v=dQw4w9WgXcQ', video_title: 'How to automate your sales follow-up', duration: '12:34' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste YouTube URL' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Repurpose for 3 channels', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a content repurposer. Read the YouTube video title and URL and generate three outputs:\n1. A LinkedIn post (professional, 150 words, one hook + three takeaways + CTA)\n2. An X thread (5 tweets, each under 280 chars, first tweet is the hook)\n3. A blog outline (title + 5 H2 headings + 1-sentence summary each)\n\nReply with ONLY JSON: {"linkedin": string, "x_thread": string, "blog_outline": string}', userMessage: 'YouTube video:\nTitle: {{ manual.trigger.video_title }}\nURL: {{ manual.trigger.video_url }}\nDuration: {{ manual.trigger.duration }}', maxTokens: 800, temperature: 0.5, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read content', input: aiJson('ai'), mapping: '{"linkedin": "linkedin", "x_thread": "x_thread", "blog_outline": "blog_outline"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve content', message: 'Review the repurposed content for:\n\nYouTube: {{ manual.trigger.video_title }}\n\nLinkedIn post:\n{{ parse.result.linkedin }}\n\nX thread:\n{{ parse.result.x_thread }}\n\nBlog outline:\n{{ parse.result.blog_outline }}', expiresInMinutes: 1440 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Email drafts to self', to: '', subject: 'Repurposed content: {{ manual.trigger.video_title }}', body: 'LinkedIn post:\n{{ parse.result.linkedin }}\n\n---\n\nX thread:\n{{ parse.result.x_thread }}\n\n---\n\nBlog outline:\n{{ parse.result.blog_outline }}', credentialId: '' }),
+        n('slack', 'slack_message', 1000, 250, { label: 'Notify team in Slack', channel: '#content', text: 'New repurposed content from "{{ manual.trigger.video_title }}" — check your email for the drafts.', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'approval', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #17 — Instagram Comment Keyword to Automated DM Funnel
+  {
+    id: 'instagram-comment-keyword-dm',
+    name: 'Instagram comment keyword → WhatsApp DM',
+    description: 'Instagram comment webhook → checks for your trigger keyword (e.g. "DM me") → sends a WhatsApp message with your lead magnet link (with approval) → logs the interaction.',
+    category: 'Marketing',
+    sampleInput: { comment: 'DM me the free guide!', username: '@jane_doe', media_id: '1789', timestamp: '2026-11-19T10:00:00Z' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Instagram comment webhook', method: 'POST', path: 'ig-comment' }),
+        n('cond', 'condition', 250, 100, { label: 'Keyword found?', condition: "String($[\"webhook\"].trigger.comment).toLowerCase().includes('dm me')" }),
+        n('format', 'set_variable', 500, 100, { label: 'Format DM message', variableName: 'dm_message', value: 'Hi! Thanks for your interest. Here is your free guide: https://your-site.com/free-guide — enjoy!' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve DM send', message: 'Send this WhatsApp message to {{ webhook.trigger.username }}?\n\n{{ format.value }}', expiresInMinutes: 120 }),
+        n('whatsapp', 'whatsapp_message', 1000, 100, { label: 'Send WhatsApp DM', to: '', from: '', body: '{{ format.value }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log interaction', 'Instagram DMs!A:D', ['{{ webhook.trigger.username }}', '{{ webhook.trigger.comment }}', 'Guide sent', '{{ webhook.trigger.timestamp }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond'),
+        e('e2', 'cond', 'format', 'true'),
+        e('e3', 'format', 'approval'),
+        e('e4', 'approval', 'whatsapp'),
+        e('e5', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #31 — Abandoned Cart WhatsApp Recovery with Discount Code
+  {
+    id: 'abandoned-cart-whatsapp-recovery',
+    name: 'Abandoned cart → WhatsApp recovery',
+    description: 'Cart-abandoned webhook → reads your Offer sheet and Do-not-email list → AI writes a personalized WhatsApp recovery message using your real discount code, skips suppressed contacts → you approve → sends via WhatsApp and logs it.',
+    category: 'E-commerce',
+    sampleInput: { email: 'ana@example.com', name: 'Ana', phone: '+15551234567', items: [{ title: 'Trail shoes', price: 89 }] },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Cart abandoned webhook', method: 'POST', path: 'cart-whatsapp' }),
+        sheetRead('offer', 250, 0, 'Read your current offer', 'Offer!A1:C10', 10),
+        sheetRead('suppress', 250, 200, 'Read your Do-not-contact list', 'Do not contact!A1:A5000', 5000),
+        n('ai', 'ai_agent', 500, 100, { label: 'Write WhatsApp recovery message', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You write cart-recovery WhatsApp messages for an online store. EDIT THESE INSTRUCTIONS to match your brand voice.\n\n- If the customer\'s email is on the Do-not-contact list, reply with send set to false and empty message.\n- Otherwise write a warm, short WhatsApp message (80 words at most) that names the specific items left in the cart.\n- Use ONLY the discount code and terms from the Offer sheet, exactly as written. If the sheet has no offer, do not mention a discount. Never invent a code.\n- Plain text, no placeholders, no emojis unless your brand uses them.\n\nReply with ONLY JSON: {"send": true | false, "message": string}', userMessage: 'Abandoned cart:\n{{ webhook.trigger }}\n\nOffer (from the spreadsheet):\n{{ offer.records }}\n\nDo-not-contact list (from the spreadsheet):\n{{ suppress.records }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read AI output', input: aiJson('ai'), mapping: '{"send": "send", "message": "message"}' }),
+        n('cond', 'condition', 1000, 100, { label: 'Okay to message?', condition: "String($[\"parse\"].result.send) === 'true'" }),
+        n('approval', 'human_approval', 1250, 100, { label: 'Approve WhatsApp send', message: 'Approve sending this cart-recovery WhatsApp to {{ webhook.trigger.phone }}?\n\n{{ parse.result.message }}', expiresInMinutes: 240 }),
+        n('whatsapp', 'whatsapp_message', 1500, 100, { label: 'Send WhatsApp recovery', to: '{{ webhook.trigger.phone }}', from: '', body: '{{ parse.result.message }}', credentialId: '' }),
+        sheetAppend('log', 1750, 100, 'Log in Recovery log sheet', 'WhatsApp recovery!A:C', ['{{ webhook.trigger.email }}', '{{ webhook.trigger.phone }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'offer'),
+        e('e2', 'offer', 'suppress'),
+        e('e3', 'suppress', 'ai'),
+        e('e4', 'ai', 'parse'),
+        e('e5', 'parse', 'cond'),
+        e('e6', 'cond', 'approval', 'true'),
+        e('e7', 'approval', 'whatsapp'),
+        e('e8', 'whatsapp', 'log'),
       ],
       variables: [],
     },

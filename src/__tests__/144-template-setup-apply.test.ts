@@ -9,7 +9,7 @@ const template = (id: string) => WORKFLOW_TEMPLATES.find(t => t.id === id)!
 const all: SetupValues = {
   aiCredentials: { openai: 'ai1', anthropic: 'ai2', gemini: 'ai3' },
   toolCredentials: { github: 'gh1', google_sheets: 'sh1', notion: 'nt1' },
-  slackCredentialId: 'sl1', gmailCredentialId: 'gm1', sheetsCredentialId: 'sh1', githubCredentialId: 'gh1', calendarCredentialId: 'ca1', zendeskCredentialId: 'zd1', zendeskSubdomain: 'acme.zendesk.com',
+  slackCredentialId: 'sl1', whatsappCredentialId: 'wa1', gmailCredentialId: 'gm1', sheetsCredentialId: 'sh1', githubCredentialId: 'gh1', calendarCredentialId: 'ca1', zendeskCredentialId: 'zd1', zendeskSubdomain: 'acme.zendesk.com',
   spreadsheet: `https://docs.google.com/spreadsheets/d/${SHEET}/edit`, recipient: 'boss@example.com',
 }
 
