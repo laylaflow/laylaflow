@@ -15,6 +15,17 @@ begin
     or has_table_privilege('authenticated','public.execution_ai_incident_events','select') then
     raise exception 'FAIL: browser roles must not read private incident tables';
   end if;
+  if not exists (select 1 from pg_trigger where tgname='execution_ai_incident_outcome_record_insert' and not tgisinternal)
+    or not exists (select 1 from pg_trigger where tgname='execution_ai_incident_outcome_record_update' and not tgisinternal) then
+    raise exception 'FAIL: post-repair outcome triggers are not installed for inserts and status changes';
+  end if;
+  if not exists (select 1 from pg_constraint where conrelid='public.execution_ai_incidents'::regclass and conname='execution_ai_incidents_outcome_consistency_check') then
+    raise exception 'FAIL: incident outcome consistency constraint is missing';
+  end if;
+  if has_function_privilege('anon','public.record_execution_ai_incident_outcome()','execute')
+    or has_function_privilege('authenticated','public.record_execution_ai_incident_outcome()','execute') then
+    raise exception 'FAIL: browser roles must not execute the security-definer outcome trigger function';
+  end if;
 end $$;
 
 do $$
