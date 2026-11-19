@@ -664,6 +664,210 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection (2 steps)",
       "Spreadsheet and range (2 steps)"
     ]
+  },
+  {
+    "id": "tiktok-trend-daily-digest",
+    "name": "TikTok trend → daily digest email",
+    "description": "Manual trigger with trending hashtags and video titles → AI generates a trend digest with 3 actionable insights → you approve → emails the digest to your marketing team and logs it.",
+    "category": "Marketing",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "blog-to-newsletter-draft",
+    "name": "Blog post → newsletter draft",
+    "description": "Paste a blog post URL or text → AI generates a newsletter draft with subject line, preview text, and body → you approve → emails the draft to yourself for review.",
+    "category": "Marketing",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Email recipient"
+    ]
+  },
+  {
+    "id": "ad-spend-spike-auto-pauser",
+    "name": "Ad spend spike → auto-pauser alert",
+    "description": "Ad spend webhook (daily spend report) → AI analyzes if spend spiked beyond normal → you approve → alerts your team in Slack with a recommendation to pause or adjust budgets.",
+    "category": "Marketing",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "condition",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "brand-mention-alert",
+    "name": "Brand mention → alert (Reddit + X)",
+    "description": "Social mention webhook (from Reddit search or X search) → AI classifies the mention as positive, negative, or neutral and assesses urgency → you approve → alerts your team in Slack with the classification and link.",
+    "category": "Marketing",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "webinar-registration-reminders",
+    "name": "Webinar registration → reminder sequence",
+    "description": "Webinar registration webhook → sends an immediate WhatsApp confirmation → waits 24 hours → sends an email reminder with the webinar link → logs both. Run this on each new registration.",
+    "category": "Marketing",
+    "nodeCount": 9,
+    "edgeCount": 8,
+    "nodeTypes": [
+      "webhook_trigger",
+      "set_variable",
+      "human_approval",
+      "whatsapp_message",
+      "delay"
+    ],
+    "needs": [
+      "Twilio (WhatsApp) connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "podcast-to-show-notes",
+    "name": "Podcast → show notes + script",
+    "description": "Paste a podcast transcript → AI generates show notes (summary, key takeaways, timestamps) and a short audiogram script → you approve → emails the show notes to yourself for posting.",
+    "category": "Marketing",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Email recipient"
+    ]
+  },
+  {
+    "id": "competitor-social-analyzer",
+    "name": "Competitor social post → analyzer",
+    "description": "Paste a competitor social media post → AI analyzes the content strategy, tone, and engagement tactics → you approve → sends the analysis to your marketing team in Slack.",
+    "category": "Marketing",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection"
+    ]
+  },
+  {
+    "id": "utm-link-generator",
+    "name": "UTM link generator + campaign log",
+    "description": "Manual trigger with campaign details → AI generates a properly formatted UTM link → you approve → logs the campaign in your tracking sheet and emails the link to your team.",
+    "category": "Marketing",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "manual_trigger",
+      "set_variable",
+      "human_approval",
+      "spreadsheet",
+      "gmail_send"
+    ],
+    "needs": [
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "content-calendar-deadline-reminder",
+    "name": "Content calendar → deadline reminder",
+    "description": "Manual trigger with upcoming content deadlines → AI generates a reminder message for each writer/designer → you approve → sends reminders via email and logs the notification.",
+    "category": "Marketing",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Email recipient",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "seo-keyword-brief-generator",
+    "name": "SEO keyword → content brief",
+    "description": "Manual trigger with target keywords and search intent → AI generates a content brief with title, H2 headings, word count, and related keywords → you approve → emails the brief to your content team.",
+    "category": "Marketing",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection"
+    ]
   }
 ]
 

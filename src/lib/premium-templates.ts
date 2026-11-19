@@ -946,4 +946,284 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── Pro tier batch 2: Marketing & E-commerce (#18-#27) ──────────────
+
+  // #18 — TikTok/Reels Trend & Hashtag Daily Digest
+  {
+    id: 'tiktok-trend-daily-digest',
+    name: 'TikTok trend → daily digest email',
+    description: 'Manual trigger with trending hashtags and video titles → AI generates a trend digest with 3 actionable insights → you approve → emails the digest to your marketing team and logs it.',
+    category: 'Marketing',
+    premium: true,
+    sampleInput: { trends: '#automation #ai #workflow - 2.5M views; #nocode - 1.8M views; #productivity - 1.2M views', team_email: 'marketing@team.com' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste TikTok trends' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate trend digest', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a social media trend analyst. Read the trending hashtags and video data and generate a daily digest with 3 actionable insights for a marketing team. Reply with ONLY JSON: {"digest": string, "top_hashtag": string, "recommended_action": string}.', userMessage: 'TikTok trends:\n{{ manual.trigger.trends }}', maxTokens: 400, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read digest', input: aiJson('ai'), mapping: '{"digest": "digest", "top_hashtag": "top_hashtag", "recommended_action": "recommended_action"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve digest', message: 'TikTok trend digest:\n\nTop hashtag: {{ parse.result.top_hashtag }}\n\n{{ parse.result.digest }}\n\nRecommended action: {{ parse.result.recommended_action }}\n\nSend to marketing team?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send digest to team', to: '{{ manual.trigger.team_email }}', subject: 'TikTok trend digest: {{ parse.result.top_hashtag }}', body: 'Daily TikTok trend digest:\n\n{{ parse.result.digest }}\n\nRecommended action: {{ parse.result.recommended_action }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log trend digest', 'Trend digests!A:C', ['{{ parse.result.top_hashtag }}', '{{ parse.result.digest }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #19 — Blog Post to AI Newsletter Draft Generator
+  {
+    id: 'blog-to-newsletter-draft',
+    name: 'Blog post → newsletter draft',
+    description: 'Paste a blog post URL or text → AI generates a newsletter draft with subject line, preview text, and body → you approve → emails the draft to yourself for review.',
+    category: 'Marketing',
+    premium: true,
+    sampleInput: { blog_title: 'How we automated our sales pipeline', blog_text: 'We started by mapping our manual follow-up process. Then we built a 5-step automated workflow...' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste blog post' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate newsletter draft', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a newsletter writer. Read the blog post and generate a newsletter draft with a catchy subject line, a 1-line preview, and a 200-word body that summarizes the key points and links to the full post. Reply with ONLY JSON: {"subject": string, "preview": string, "body": string}.', userMessage: 'Blog title: {{ manual.trigger.blog_title }}\nBlog text: {{ manual.trigger.blog_text }}', maxTokens: 500, temperature: 0.5, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read newsletter', input: aiJson('ai'), mapping: '{"subject": "subject", "preview": "preview", "body": "body"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve newsletter draft', message: 'Newsletter draft:\n\nSubject: {{ parse.result.subject }}\nPreview: {{ parse.result.preview }}\n\n{{ parse.result.body }}\n\nEmail draft to yourself for review?', expiresInMinutes: 1440 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Email newsletter draft', to: '', subject: 'Newsletter draft: {{ parse.result.subject }}', body: 'Subject: {{ parse.result.subject }}\nPreview: {{ parse.result.preview }}\n\n---\n\n{{ parse.result.body }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #20 — Google/Meta Ad Spend Spike Auto-Pauser
+  {
+    id: 'ad-spend-spike-auto-pauser',
+    name: 'Ad spend spike → auto-pauser alert',
+    description: 'Ad spend webhook (daily spend report) → AI analyzes if spend spiked beyond normal → you approve → alerts your team in Slack with a recommendation to pause or adjust budgets.',
+    category: 'Marketing',
+    premium: true,
+    sampleInput: { campaign: 'Black Friday - Search', today_spend: '850', average_daily_spend: '200', currency: 'USD' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Daily ad spend webhook', method: 'POST', path: 'ad-spend' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Analyze spend spike', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an ad spend monitor. Read the daily spend and compare to the average. If the spend is more than 3x the average, flag it as a spike. Reply with ONLY JSON: {"is_spike": boolean, "spike_ratio": string, "recommendation": string}.', userMessage: 'Campaign: {{ webhook.trigger.campaign }}\nToday spend: {{ webhook.trigger.today_spend }} {{ webhook.trigger.currency }}\nAverage daily: {{ webhook.trigger.average_daily_spend }} {{ webhook.trigger.currency }}', maxTokens: 200, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read analysis', input: aiJson('ai'), mapping: '{"is_spike": "is_spike", "spike_ratio": "spike_ratio", "recommendation": "recommendation"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Is spike?', condition: "String($[\"parse\"].result.is_spike) === 'true'" }),
+        n('approval', 'human_approval', 1000, 100, { label: 'Approve alert', message: 'AD SPEND SPIKE on {{ webhook.trigger.campaign }}!\n\nToday: {{ webhook.trigger.today_spend }} {{ webhook.trigger.currency }}\nAverage: {{ webhook.trigger.average_daily_spend }} {{ webhook.trigger.currency }}\nSpike ratio: {{ parse.result.spike_ratio }}\n\nRecommendation: {{ parse.result.recommendation }}\n\nAlert team?', expiresInMinutes: 30 }),
+        n('slack', 'slack_message', 1250, 100, { label: 'Alert team in Slack', channel: '#marketing', text: 'AD SPEND SPIKE on {{ webhook.trigger.campaign }}: {{ webhook.trigger.today_spend }} {{ webhook.trigger.currency }} (avg {{ webhook.trigger.average_daily_spend }}). {{ parse.result.recommendation }}', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log spike', 'Ad spend!A:F', ['{{ webhook.trigger.campaign }}', '{{ webhook.trigger.today_spend }}', '{{ webhook.trigger.average_daily_spend }}', '{{ parse.result.spike_ratio }}', '{{ parse.result.recommendation }}', 'Alerted']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approval', 'true'),
+        e('e5', 'approval', 'slack'),
+        e('e6', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #21 — Brand Mention Alert across Reddit and X
+  {
+    id: 'brand-mention-alert',
+    name: 'Brand mention → alert (Reddit + X)',
+    description: 'Social mention webhook (from Reddit search or X search) → AI classifies the mention as positive, negative, or neutral and assesses urgency → you approve → alerts your team in Slack with the classification and link.',
+    category: 'Marketing',
+    premium: true,
+    sampleInput: { source: 'reddit', text: 'Has anyone tried FlowPilot? The automation features look really good for our team.', url: 'https://reddit.com/r/productivity/comments/abc123', author: 'u/jane_doe' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Social mention webhook', method: 'POST', path: 'brand-mention' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Classify mention', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a brand monitoring assistant. Read the social mention and classify the sentiment (positive, negative, neutral) and assess urgency (high, normal, low). High urgency = negative mention that could escalate. Reply with ONLY JSON: {"sentiment": string, "urgency": string, "summary": string, "suggested_response": string}.', userMessage: 'Source: {{ webhook.trigger.source }}\nAuthor: {{ webhook.trigger.author }}\nURL: {{ webhook.trigger.url }}\nText: {{ webhook.trigger.text }}', maxTokens: 250, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read classification', input: aiJson('ai'), mapping: '{"sentiment": "sentiment", "urgency": "urgency", "summary": "summary", "suggested_response": "suggested_response"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve alert', message: 'Brand mention on {{ webhook.trigger.source }}:\n\nSentiment: {{ parse.result.sentiment }}\nUrgency: {{ parse.result.urgency }}\nSummary: {{ parse.result.summary }}\nSuggested response: {{ parse.result.suggested_response }}\n\nURL: {{ webhook.trigger.url }}\n\nAlert team?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Alert team in Slack', channel: '#brand-monitoring', text: 'Brand mention ({{ parse.result.sentiment }}, {{ parse.result.urgency }}): {{ parse.result.summary }} - {{ webhook.trigger.url }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log mention', 'Brand mentions!A:F', ['{{ webhook.trigger.source }}', '{{ webhook.trigger.author }}', '{{ parse.result.sentiment }}', '{{ parse.result.urgency }}', '{{ webhook.trigger.url }}', 'Alerted']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+        e('e5', 'approval', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #22 — Webinar Registration to WhatsApp & Calendar Reminder Sequence
+  {
+    id: 'webinar-registration-reminders',
+    name: 'Webinar registration → reminder sequence',
+    description: 'Webinar registration webhook → sends an immediate WhatsApp confirmation → waits 24 hours → sends an email reminder with the webinar link → logs both. Run this on each new registration.',
+    category: 'Marketing',
+    premium: true,
+    sampleInput: { registrant_name: 'Ana', registrant_email: 'ana@x.com', registrant_phone: '+15551234567', webinar_title: 'Scaling your sales pipeline', webinar_date: '2026-11-25T15:00:00Z', webinar_link: 'https://zoom.us/j/123' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Webinar registration webhook', method: 'POST', path: 'webinar-reg' }),
+        n('format-wa', 'set_variable', 250, 0, { label: 'Format WhatsApp confirmation', variableName: 'wa_msg', value: `Hi {{ webhook.trigger.registrant_name }}! You are registered for "{{ webhook.trigger.webinar_title }}" on {{ webhook.trigger.webinar_date }}. We will send a reminder before it starts. See you there!` }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve confirmation + reminder', message: 'Webinar registration for {{ webhook.trigger.registrant_name }}:\n\nWhatsApp: {{ format-wa.value }}\n\nEmail reminder will follow in 24h with the link.', expiresInMinutes: 60 }),
+        n('whatsapp', 'whatsapp_message', 750, 0, { label: 'Send WhatsApp confirmation', to: '{{ webhook.trigger.registrant_phone }}', from: '', body: '{{ format-wa.value }}', credentialId: '' }),
+        n('delay', 'delay', 1000, 0, { label: 'Wait 24 hours', seconds: 86400 }),
+        n('format-email', 'set_variable', 1250, 100, { label: 'Format email reminder', variableName: 'email_body', value: `Hi {{ webhook.trigger.registrant_name }},\n\nYour webinar "{{ webhook.trigger.webinar_title }}" starts soon. Here is your link:\n\n{{ webhook.trigger.webinar_link }}\n\nJoin 5 minutes early to check your audio. See you there!` }),
+        n('approval-2', 'human_approval', 1500, 100, { label: 'Approve email reminder', message: 'Send the webinar reminder email to {{ webhook.trigger.registrant_email }}?\n\n{{ format-email.value }}', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1750, 100, { label: 'Send email reminder', to: '{{ webhook.trigger.registrant_email }}', subject: 'Reminder: {{ webhook.trigger.webinar_title }} starts soon', body: '{{ format-email.value }}', credentialId: '' }),
+        sheetAppend('log', 2000, 100, 'Log registration', 'Webinar!A:G', ['{{ webhook.trigger.registrant_name }}', '{{ webhook.trigger.registrant_email }}', '{{ webhook.trigger.registrant_phone }}', '{{ webhook.trigger.webinar_title }}', '{{ webhook.trigger.webinar_date }}', 'Confirmed + reminded']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'format-wa'),
+        e('e2', 'format-wa', 'approval'),
+        e('e3', 'approval', 'whatsapp'),
+        e('e4', 'whatsapp', 'delay'),
+        e('e5', 'delay', 'format-email'),
+        e('e6', 'format-email', 'approval-2'),
+        e('e7', 'approval-2', 'email'),
+        e('e8', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #23 — Podcast Episode to Show Notes & Audiogram Script Generator
+  {
+    id: 'podcast-to-show-notes',
+    name: 'Podcast → show notes + script',
+    description: 'Paste a podcast transcript → AI generates show notes (summary, key takeaways, timestamps) and a short audiogram script → you approve → emails the show notes to yourself for posting.',
+    category: 'Marketing',
+    premium: true,
+    sampleInput: { episode_title: 'Episode 42: The future of AI automation', transcript: 'Welcome to the show. Today we are talking about how AI is changing the way we automate our work. My first guest is Sarah from TechCorp...' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste podcast transcript' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate show notes', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a podcast assistant. Read the transcript and generate show notes with: a 2-sentence summary, 3 key takeaways, 3 timestamps with topic labels, and a 2-sentence audiogram script for social media. Reply with ONLY JSON: {"summary": string, "takeaways": string, "timestamps": string, "audiogram_script": string}.', userMessage: 'Episode: {{ manual.trigger.episode_title }}\nTranscript:\n{{ manual.trigger.transcript }}', maxTokens: 600, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read show notes', input: aiJson('ai'), mapping: '{"summary": "summary", "takeaways": "takeaways", "timestamps": "timestamps", "audiogram_script": "audiogram_script"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve show notes', message: 'Show notes for {{ manual.trigger.episode_title }}:\n\nSummary: {{ parse.result.summary }}\nKey takeaways: {{ parse.result.takeaways }}\nTimestamps: {{ parse.result.timestamps }}\nAudiogram script: {{ parse.result.audiogram_script }}\n\nEmail to yourself for posting?', expiresInMinutes: 1440 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Email show notes', to: '', subject: 'Show notes: {{ manual.trigger.episode_title }}', body: 'Episode: {{ manual.trigger.episode_title }}\n\nSummary: {{ parse.result.summary }}\n\nKey takeaways: {{ parse.result.takeaways }}\n\nTimestamps: {{ parse.result.timestamps }}\n\nAudiogram script: {{ parse.result.audiogram_script }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #24 — Competitor Social Media Post Analyzer
+  {
+    id: 'competitor-social-analyzer',
+    name: 'Competitor social post → analyzer',
+    description: 'Paste a competitor social media post → AI analyzes the content strategy, tone, and engagement tactics → you approve → sends the analysis to your marketing team in Slack.',
+    category: 'Marketing',
+    premium: true,
+    sampleInput: { competitor: 'AcmeTools', platform: 'LinkedIn', post_text: 'We just launched our new automation builder! Here are 3 things you can do with it: 1. Drag-and-drop workflows 2. AI-powered suggestions 3. One-click deploy. Try it free today!', likes: 450, comments: 82 },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste competitor post' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Analyze competitor post', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a social media competitive analyst. Read the competitor post and analyze: content strategy (what hooks they use), tone (professional, casual, urgent), engagement tactics (CTAs, questions, emojis), and a 1-sentence takeaway for our team. Reply with ONLY JSON: {"strategy": string, "tone": string, "tactics": string, "takeaway": string}.', userMessage: 'Competitor: {{ manual.trigger.competitor }}\nPlatform: {{ manual.trigger.platform }}\nPost: {{ manual.trigger.post_text }}\nLikes: {{ manual.trigger.likes }}\nComments: {{ manual.trigger.comments }}', maxTokens: 350, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read analysis', input: aiJson('ai'), mapping: '{"strategy": "strategy", "tone": "tone", "tactics": "tactics", "takeaway": "takeaway"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve analysis', message: 'Competitor post analysis for {{ manual.trigger.competitor }} on {{ manual.trigger.platform }}:\n\nStrategy: {{ parse.result.strategy }}\nTone: {{ parse.result.tone }}\nTactics: {{ parse.result.tactics }}\nTakeaway: {{ parse.result.takeaway }}\n\nShare with marketing team?', expiresInMinutes: 240 }),
+        n('slack', 'slack_message', 1000, 100, { label: 'Share analysis in Slack', channel: '#marketing', text: 'Competitor analysis: {{ manual.trigger.competitor }} on {{ manual.trigger.platform }} - Strategy: {{ parse.result.strategy }}. Takeaway: {{ parse.result.takeaway }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'slack'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #25 — UTM Link Generator & Campaign Tracker Logger
+  {
+    id: 'utm-link-generator',
+    name: 'UTM link generator + campaign log',
+    description: 'Manual trigger with campaign details → AI generates a properly formatted UTM link → you approve → logs the campaign in your tracking sheet and emails the link to your team.',
+    category: 'Marketing',
+    premium: true,
+    sampleInput: { base_url: 'https://your-site.com/landing', source: 'newsletter', medium: 'email', campaign: 'black_friday_2026', team_email: 'marketing@team.com' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Enter campaign details' }),
+        n('set-utm', 'set_variable', 250, 100, { label: 'Generate UTM link', variableName: 'utm_link', value: '{{ manual.trigger.base_url }}?utm_source={{ manual.trigger.source }}&utm_medium={{ manual.trigger.medium }}&utm_campaign={{ manual.trigger.campaign }}' }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve UTM link', message: 'Generated UTM link:\n\n{{ set-utm.value }}\n\nLog this campaign and email to your team?', expiresInMinutes: 120 }),
+        sheetAppend('log', 750, 0, 'Log campaign in tracking sheet', 'Campaigns!A:E', ['{{ manual.trigger.campaign }}', '{{ manual.trigger.source }}', '{{ manual.trigger.medium }}', '{{ set-utm.value }}', 'Active']),
+        n('email', 'gmail_send', 750, 200, { label: 'Email UTM link to team', to: '{{ manual.trigger.team_email }}', subject: 'UTM link for {{ manual.trigger.campaign }}', body: 'Here is your UTM link for the {{ manual.trigger.campaign }} campaign:\n\n{{ set-utm.value }}\n\nUse this in your {{ manual.trigger.source }} {{ manual.trigger.medium }} posts.', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'set-utm'),
+        e('e2', 'set-utm', 'approval'),
+        e('e3', 'approval', 'log'),
+        e('e4', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #26 — Content Calendar Deadline Reminder to Writers/Designers
+  {
+    id: 'content-calendar-deadline-reminder',
+    name: 'Content calendar → deadline reminder',
+    description: 'Manual trigger with upcoming content deadlines → AI generates a reminder message for each writer/designer → you approve → sends reminders via email and logs the notification.',
+    category: 'Marketing',
+    premium: true,
+    sampleInput: { deadlines: '1. Blog post on AI trends - due Friday - assigned to Ana (ana@x.com). 2. Social graphics for launch - due Wednesday - assigned to Ben (ben@y.com).' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste upcoming deadlines' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate deadline reminders', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a content project manager. Read the upcoming deadlines and generate a friendly but firm reminder for each person. Reply with ONLY JSON: {"reminders": string, "summary": string}. The reminders should be formatted as a single text block, one reminder per person.', userMessage: 'Content calendar deadlines:\n{{ manual.trigger.deadlines }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read reminders', input: aiJson('ai'), mapping: '{"reminders": "reminders", "summary": "summary"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve reminders', message: 'Content deadline reminders:\n\n{{ parse.result.reminders }}\n\nSummary: {{ parse.result.summary }}\n\nSend reminders?', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send reminder email', to: '', subject: 'Content deadline reminder', body: 'Hi team,\n\nHere are the upcoming content deadlines:\n\n{{ parse.result.reminders }}\n\nPlease reach out if you need support.\n\nThe Team', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log reminders sent', 'Content reminders!A:B', ['{{ parse.result.summary }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #27 — AI SEO Keyword Brief Generator from Search Queries
+  {
+    id: 'seo-keyword-brief-generator',
+    name: 'SEO keyword → content brief',
+    description: 'Manual trigger with target keywords and search intent → AI generates a content brief with title, H2 headings, word count, and related keywords → you approve → emails the brief to your content team.',
+    category: 'Marketing',
+    premium: true,
+    sampleInput: { keywords: 'sales automation, workflow automation, CRM automation', intent: 'informational', target_audience: 'B2B sales managers', team_email: 'content@team.com' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Enter SEO keywords' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate content brief', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an SEO content strategist. Read the keywords and generate a content brief with: a suggested title, 5 H2 headings, a recommended word count, 5 related keywords, and a 1-sentence meta description. Reply with ONLY JSON: {"title": string, "headings": string, "word_count": string, "related_keywords": string, "meta_description": string}.', userMessage: 'Keywords: {{ manual.trigger.keywords }}\nIntent: {{ manual.trigger.intent }}\nTarget audience: {{ manual.trigger.target_audience }}', maxTokens: 400, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read brief', input: aiJson('ai'), mapping: '{"title": "title", "headings": "headings", "word_count": "word_count", "related_keywords": "related_keywords", "meta_description": "meta_description"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve content brief', message: 'SEO content brief:\n\nTitle: {{ parse.result.title }}\nWord count: {{ parse.result.word_count }}\nHeadings: {{ parse.result.headings }}\nRelated keywords: {{ parse.result.related_keywords }}\nMeta: {{ parse.result.meta_description }}\n\nEmail to content team?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Email brief to content team', to: '{{ manual.trigger.team_email }}', subject: 'Content brief: {{ parse.result.title }}', body: 'Content brief:\n\nTitle: {{ parse.result.title }}\nWord count: {{ parse.result.word_count }}\n\nHeadings:\n{{ parse.result.headings }}\n\nRelated keywords: {{ parse.result.related_keywords }}\nMeta description: {{ parse.result.meta_description }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
 ]
