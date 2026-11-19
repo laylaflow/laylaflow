@@ -9740,7 +9740,7 @@
         }
       },
       "Conflict": {
-        "description": "Replay blocked because the source execution is active, has an unresolved provider outcome, or lacks a valid immutable snapshot.",
+        "description": "Operation conflicts with the current execution state",
         "content": {
           "application/json": {
             "schema": {
