@@ -19,13 +19,21 @@ describe('stuck execution terminal cleanup', () => {
   })
 
   test('workers are aborted only after the conditional timeout update succeeds', () => {
+    // After commit a783ad1, cancellation is performed by cancelExecution
+    // (which atomically cancels the whole tree via the
+    // cancel_execution_tree RPC and aborts each cancelled worker).
+    // The stuck-execution-cleanup loop therefore no longer calls
+    // requestExecutionAbort directly; it calls cancelExecution, which
+    // owns the abort. This source-contract test pins the new ordering:
+    // the conditional UPDATE runs first, the returned timed-out ids
+    // are extracted, and each one is then cancelled via cancelExecution.
     const cleanup = fs.readFileSync(path.join(root, 'src/services/stuck-execution-cleanup.ts'), 'utf8')
     const updateAt = cleanup.indexOf(".update({\n        status: 'timeout'")
     const selectedIdsAt = cleanup.indexOf(".select('id')", updateAt)
-    const abortAt = cleanup.indexOf('requestExecutionAbort(id)', selectedIdsAt)
+    const cancelAt = cleanup.indexOf('await cancelExecution(id)', selectedIdsAt)
     expect(updateAt).toBeGreaterThan(-1)
     expect(selectedIdsAt).toBeGreaterThan(updateAt)
-    expect(abortAt).toBeGreaterThan(selectedIdsAt)
+    expect(cancelAt).toBeGreaterThan(selectedIdsAt)
     expect(cleanup).toContain('const timedOutIds = (timedOutExecutions || []).map')
     expect(cleanup).toContain('return { marked: timedOutIds.length }')
     expect(cleanup).toContain('if (ids.length === 0) return { marked: 0 }')

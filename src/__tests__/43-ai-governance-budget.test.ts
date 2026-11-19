@@ -117,9 +117,16 @@ describe('workflow AI node budget coverage', () => {
   test('AI ledger finalization failure cannot discard a completed provider result before checkpointing', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
     const finalization = engine.indexOf('Workflow AI usage finalization failed; preserving node outcome')
-    const checkpoint = engine.indexOf("rpc('checkpoint_node_success'")
+    // After commit c8d2b53 ('execute deterministic pure DAG fan-out waves'),
+    // there are TWO checkpoint_node_success call sites: one in the wave
+    // (parallel fan-out) path and one in the sequential per-node path that
+    // carries the AI budget finalization. Anchor the checkpoint search to
+    // the one AFTER the finalization block — that is the checkpoint this
+    // invariant guards (the wave checkpoint belongs to a different code
+    // path with no AI budget finalization).
+    const checkpoint = engine.indexOf("rpc('checkpoint_node_success'", finalization)
     expect(finalization).toBeGreaterThan(-1)
-    expect(finalization).toBeLessThan(checkpoint)
+    expect(checkpoint).toBeGreaterThan(finalization)
     expect(engine.slice(engine.indexOf('if (aiBudgetReserved)'), checkpoint)).toContain('catch (error)')
     expect(engine.slice(engine.indexOf('if (aiBudgetReserved)'), checkpoint)).toContain('logger.error')
     expect(engine.slice(engine.indexOf('if (aiBudgetReserved)'), checkpoint)).toContain('reserved budget for reconciliation')
