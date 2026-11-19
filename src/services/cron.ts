@@ -47,7 +47,7 @@ export function nextCronOccurrence(expr:string,timeZone='UTC',from=new Date()):D
   if (!Intl.DateTimeFormat.supportedLocalesOf('en-US').length) throw new Error('Intl unavailable')
   let formatter: Intl.DateTimeFormat
   try {
-    formatter = new Intl.DateTimeFormat('en-US',{timeZone,hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',weekday:'short'})
+    formatter = new Intl.DateTimeFormat('en-US',{timeZone,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',weekday:'short'})
     formatter.format(from)
   } catch { throw new Error('Invalid timezone') }
   let candidate = new Date(from.getTime()+60_000)
