@@ -76,7 +76,7 @@ export function payloadFromForm(form: PolicyForm, catalog: CatalogModel[], embed
 }
 
 export const describePolicy = (policy: PolicyShape | null): string => {
-  if (!policy) return 'No policy: any model may be used, and there is no automatic fallback.'
+  if (!policy) return 'No organization allowlist or cost ceiling; server-enforced task capabilities and token limits still apply, and there is no automatic fallback.'
   const parts = [policy.allowedModels ? `${policy.allowedModels.length} model${policy.allowedModels.length === 1 ? '' : 's'} allowed` : 'any model allowed']
   parts.push(policy.fallbackEnabled ? `fallback to ${policy.fallbackModels.length} model${policy.fallbackModels.length === 1 ? '' : 's'}` : 'no fallback')
   parts.push(policy.allowedEmbeddingModels != null ? `${policy.allowedEmbeddingModels.length} embedding model${policy.allowedEmbeddingModels.length === 1 ? '' : 's'} allowed` : 'any embedding model')
