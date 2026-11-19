@@ -157,6 +157,9 @@ async function verifyCanvasEditing(page) {
   if (!formulaA || !formulaB || formulaA.status !== 'success' || formulaB.status !== 'success') {
     throw new Error('Both parallel formula nodes must persist successful checkpoints')
   }
+  if (formulaA.output?.result !== 2 || formulaB.output?.result !== 4) {
+    throw new Error('Parallel fan-in must preserve each namespaced formula result')
+  }
   const aStart = Date.parse(formulaA.started_at)
   const bStart = Date.parse(formulaB.started_at)
   const aEnd = Date.parse(formulaA.finished_at)
