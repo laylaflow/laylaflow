@@ -518,6 +518,10 @@ const aiIncidentMigration = read('supabase/migrations/0117_execution_ai_incident
 for (const required of ['execution_ai_incidents', 'execution_ai_incident_events', 'create_execution_ai_incident', 'resolve_execution_ai_incident', 'apply_execution_ai_incident_repair', 'expire_execution_ai_incidents', 'base_workflow_sha256', 'unsafe_timeout_change', 'unsafe_retry_change', 'data.timeout', 'current_timeout := 300000', 'for update', 'append-only']) {
   if (!aiIncidentMigration.includes(required)) throw new Error(`AI operations incident migration is missing: ${required}`)
 }
+const aiIncidentOutcomeMigration = read('supabase/migrations/0118_execution_ai_incident_outcomes.sql')
+for (const required of ['outcome_status', 'awaiting_verification', 'outcome_recorded', 'record_execution_ai_incident_outcome', 'for update skip locked', 'workflow_version']) {
+  if (!aiIncidentOutcomeMigration.includes(required)) throw new Error(`AI repair outcome tracking is missing: ${required}`)
+}
 const aiIncidentList = read('src/app/api/v1/ai/executions/incidents/route.ts')
 const aiIncidentReview = read('src/app/api/v1/ai/executions/incidents/[id]/route.ts')
 const aiIncidentApply = read('src/app/api/v1/ai/executions/incidents/[id]/apply/route.ts')
