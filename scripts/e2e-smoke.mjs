@@ -1883,12 +1883,22 @@ try {
     body: JSON.stringify({}),
   })
   if (replayWithoutConfirmation?.success !== false) throw new Error('Replay started without explicit side-effect acknowledgement')
+  const replayRequestKey = `e2e-replay-${crypto.randomUUID()}`
   const replayWithConfirmation = await request(`/api/v1/executions/${branchExecutionId}/replay`, {
     method: 'POST',
+    headers: { 'Idempotency-Key': replayRequestKey },
     body: JSON.stringify({ confirmSideEffects: true }),
   })
   const replayExecutionId = replayWithConfirmation?.data?.executionId
   if (!replayExecutionId || replayExecutionId === branchExecutionId) throw new Error('Confirmed replay did not create a distinct execution')
+  const repeatedReplay = await request(`/api/v1/executions/${branchExecutionId}/replay`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': replayRequestKey },
+    body: JSON.stringify({ confirmSideEffects: true }),
+  })
+  if (repeatedReplay?.data?.executionId !== replayExecutionId) {
+    throw new Error('Repeated full replay request did not return the original execution')
+  }
   let replayStatus = null
   for (let i = 0; i < 40; i += 1) {
     const detail = await request(`/api/v1/executions/${replayExecutionId}`)
