@@ -236,6 +236,12 @@ if (!loggerSourceV9.includes("from 'node:crypto'")) throw new Error('Logger must
 const migration17 = fs.readFileSync(path.join(root, 'supabase/migrations/0017_execution_checkpoint_and_webhook_fix.sql'), 'utf8')
 if (!migration17.includes('attach_webhook_delivery')) throw new Error('Webhook idempotency attachment migration missing')
 if (!migration17.includes('checkpoint_node_success')) throw new Error('Execution checkpoint migration missing')
+const atomicCheckpointMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0119_atomic_execution_checkpoints.sql'), 'utf8')
+for (const required of ['for update', 'CHECKPOINT_PARENT_UPDATE_FAILED', "errcode = '40001'", 'revoke all on function public.fail_node_and_execution']) {
+  if (!atomicCheckpointMigration.includes(required)) throw new Error(`Atomic execution checkpoint migration is missing: ${required}`)
+}
+if (!fs.existsSync(path.join(root, 'supabase/tests/0119_atomic_execution_checkpoints.sql'))) throw new Error('Atomic execution checkpoint rollback test is missing')
+if (!fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8').includes('supabase/tests/0119_atomic_execution_checkpoints.sql')) throw new Error('Disposable DB runner does not execute atomic checkpoint rollback test')
 
 const workerRecoverySource = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
 for (const required of ['recoverPendingExecutions', 'PENDING_EXECUTION_RECOVERY_INTERVAL_MS', 'requeue']) {
