@@ -1444,7 +1444,7 @@ export async function runWorkflowExecution(
         const model = normalizeAiModelId(provider, String(stepNode.data.model || defaultAiModelId(provider)))
         const reservationId = `${executionId}:${nodeExecId}:${String(stepContext.index)}`
         try {
-          const gate = await gateAiModel({ orgId: executionOrgId, provider, model, estimatedInputTokens: 0, maxOutputTokens: tokens })
+          const gate = await gateAiModel({ orgId: executionOrgId, provider, model, estimatedInputTokens: 0, maxOutputTokens: tokens, task: type === 'ai_agent' ? 'agent' : 'workflow' })
           if (!gate.ok) return { output: {}, error: { message: gate.message, code: gate.code, retryable: false }, durationMs: 0 }
           const reservation = await reserveAiRunBudget(executionOrgId, reservationId, tokens, { operation: `workflow_node:${type}`, provider, model })
           if (!reservation.allowed) return { output: {}, error: { message: reservation.message ?? `Organization daily AI token budget exceeded (${reservation.used_tokens}/${reservation.daily_limit} tokens used or reserved).`, code: reservation.reason === 'monthly_plan' ? 'AI_PLAN_LIMIT_REACHED' : 'AI_DAILY_BUDGET_EXCEEDED', retryable: false }, durationMs: 0 }
@@ -1476,7 +1476,7 @@ export async function runWorkflowExecution(
     } else if (aiReservationTokens > 0 && !forEachBlocked) {
       try {
         // Org model policy (allowlist / cost ceiling), fail closed, checked before any budget is reserved.
-        const gate = await gateAiModel({ orgId: executionOrgId, provider: aiReservationProvider || 'openai', model: aiReservationModel, estimatedInputTokens: 0, maxOutputTokens: aiReservationTokens })
+        const gate = await gateAiModel({ orgId: executionOrgId, provider: aiReservationProvider || 'openai', model: aiReservationModel, estimatedInputTokens: 0, maxOutputTokens: aiReservationTokens, task: aiReservationType === 'ai_agent' ? 'agent' : 'workflow' })
         if (!gate.ok) {
           result = { output: {}, error: { message: gate.message, code: gate.code, retryable: false }, durationMs: 0 }
         } else {
