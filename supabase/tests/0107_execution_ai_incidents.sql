@@ -1,4 +1,4 @@
--- AI execution incident and repair proposal lifecycle (migration 0117).
+-- AI execution incident, repair, and post-apply outcome lifecycle (migrations 0117-0118).
 -- Runs only after all migrations against the disposable local database.
 begin;
 select set_config('request.jwt.claim.role', 'service_role', true);
