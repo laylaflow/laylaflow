@@ -738,6 +738,19 @@ const agentExecutionUi = read('src/components/agents/agent-playground-page.tsx')
 for (const required of ['Approved action proposals', 'Execute once', "execution_status !== 'not_started'", 'ambiguous outcomes are never retried automatically']) if (!agentExecutionUi.includes(required)) throw new Error(`Agent action execution UI is missing ${required}`)
 if (!fs.existsSync(path.join(root, 'src/__tests__/40-agent-action-execution.test.ts'))) throw new Error('Agent action execution regression tests are missing')
 console.log('One-time approved agent action execution invariants passed.')
+const proposalRevocationMigration = read('supabase/migrations/0124_agent_action_proposal_revocation.sql')
+for (const required of ['revoke_agent_action_proposal', 'for update', "proposal_row.status <> 'approved'", "proposal_row.execution_status <> 'not_started'", "set status = 'cancelled'", "'revoked'", 'PROPOSAL_REVOKED', 'to service_role']) {
+  if (!proposalRevocationMigration.includes(required)) throw new Error(`Agent proposal revocation invariant is missing ${required}`)
+}
+const proposalRevocationRoute = read('src/app/api/v1/ai/agent/proposals/[id]/revoke/route.ts')
+if (!proposalRevocationRoute.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !proposalRevocationRoute.includes("rpc('revoke_agent_action_proposal'") || !proposalRevocationRoute.includes('p_expected_payload_sha256: input.payloadSha256')) throw new Error('Agent proposal revocation route must enforce reviewer role and payload hash')
+const proposalRevocationUi = read('src/components/agents/agent-playground-page.tsx')
+for (const required of ['Revoke approval', 'Revoked action proposals', "event.event_type === 'revoked'", '/revoke']) if (!proposalRevocationUi.includes(required)) throw new Error(`Agent proposal revocation UI is missing ${required}`)
+const proposalRevocationOpenApi = JSON.parse(read('src/app/api/v1/docs/openapi.generated.json'))
+if (!proposalRevocationOpenApi.paths['/api/v1/ai/agent/proposals/{id}/revoke']?.post) throw new Error('Agent proposal revocation endpoint is missing from OpenAPI')
+if (!fs.existsSync(path.join(root, 'supabase/tests/0124_agent_action_proposal_revocation.sql'))) throw new Error('Agent proposal revocation SQL contract test is missing')
+if (!fs.existsSync(path.join(root, 'src/__tests__/115-agent-proposal-second-reviewer.test.ts'))) throw new Error('Agent proposal route regression tests are missing')
+console.log('Atomic agent proposal revocation invariants passed.')
 
 const agentExecutionLedger = read('supabase/migrations/0037_agent_action_execution_ledger.sql')
 for (const required of ['agent_action_execution_events', 'create or replace function public.claim_agent_action_proposal_execution', 'create or replace function public.finish_agent_action_proposal_execution', 'create or replace function public.reconcile_stale_agent_action_proposal_executions', 'revoke all on public.agent_action_execution_events from public, anon, authenticated', 'EXECUTION_INTERRUPTED_OUTCOME_UNKNOWN', 'agent_action_execution_events_append_only', 'agent_action_execution_events_no_truncate', 'before truncate on public.agent_action_execution_events', 'agent action execution events are append-only']) {
