@@ -7,7 +7,7 @@ import { describeRouteRefusal, parsePolicyModelEntry, planModelRoute } from './a
  * Policy gate for AI paths that call exactly one model with the organization's
  * own stored credentials (workflow AI nodes, RAG, generate/explain/debug).
  *
- * - No policy: allowed, model unchanged (legacy behaviour).
+ * - No organization policy: task capability and token limits still apply; otherwise the model is unchanged.
  * - Policy present: the model must be allowed, priced when a ceiling is set and
  *   under the ceiling. It is refused, never rerouted: these paths have no
  *   automatic fallback, so a policy can only narrow what runs.
