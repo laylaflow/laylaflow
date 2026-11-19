@@ -1,6 +1,7 @@
 import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
 import { replayExecutionFromStep } from '@/services/execution-engine'
 import { TABLES } from '@/lib/db'
+import { readBoundedRequestJson } from '@/services/http-utils'
 
 /**
  * POST /api/v1/executions/:id/replay-step
@@ -25,9 +26,9 @@ const handlers = createHandlers({
     const execution = await verifyOrgAccess(TABLES.executions, id, ctx.orgId)
     if (!execution) return notFound('Execution not found')
 
-    let body: unknown
-    try { body = await req.json() } catch { return badRequest('A JSON body with the step to run from is required') }
-    const record = (body && typeof body === 'object') ? body as Record<string, unknown> : {}
+    let record: Record<string, unknown>
+    try { record = await readBoundedRequestJson(req, 4096) }
+    catch { return badRequest('Replay-step request must be a valid JSON object no larger than 4 KB') }
     const fromNodeId = typeof record.fromNodeId === 'string' ? record.fromNodeId.trim() : ''
     if (!fromNodeId) return badRequest('fromNodeId is required')
     if (fromNodeId.length > 200) return badRequest('fromNodeId is too long')
