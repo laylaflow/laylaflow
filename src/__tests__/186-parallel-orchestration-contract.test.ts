@@ -31,8 +31,15 @@ describe('parallel DAG orchestration contracts', () => {
     expect(startMigration).toContain('for update')
     expect(startMigration).toContain("execution_row.status <> 'running'")
     expect(startMigration).toContain('execution_row.worker_lease_id is distinct from p_worker_id')
-    expect(startMigration).toContain("'formula', 'transform', 'set_variable', 'condition', 'merge'")
+    expect(startMigration).toContain("'formula', 'condition', 'merge'")
     expect(startMigration).toContain('to service_role')
+  })
+
+  test('browser E2E exercises the real Canvas Run button and execution detail fan-out panel', () => {
+    const browser = fs.readFileSync(path.join(root, 'scripts/e2e-browser.cjs'), 'utf8')
+    expect(browser).toContain("getByRole('button', { name: 'Run', exact: true }).click()")
+    expect(browser).toContain('Both parallel formula nodes must persist successful checkpoints')
+    expect(browser).toContain("getByTestId('parallel-execution-summary')")
   })
 
   test('execution history exposes overlapping fan-out and the deterministic merge contract', () => {
@@ -44,11 +51,13 @@ describe('parallel DAG orchestration contracts', () => {
   test('cancellation and timeout recovery are durable and preserve ambiguous provider outcomes', () => {
     expect(cancellationMigration).toContain('cancel_execution_tree')
     expect(cancellationMigration).toContain('reconcile_timed_out_execution_trees')
+    expect(cancellationMigration).toContain('reconcile_cancelled_execution_trees')
     expect(cancellationMigration).toContain("'EXECUTION_OUTCOME_UNKNOWN'")
     expect(cancellationMigration).toContain('order by id')
     expect(engine).toContain("rpc('cancel_execution_tree'")
     const cleanup = fs.readFileSync(path.join(root, 'src/services/stuck-execution-cleanup.ts'), 'utf8')
     expect(cleanup).toContain("rpc('reconcile_timed_out_execution_trees'")
+    expect(cleanup).toContain("rpc('reconcile_cancelled_execution_trees'")
     expect(cleanup).toContain('await cancelExecution(id)')
   })
 })
