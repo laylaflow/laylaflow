@@ -73,6 +73,13 @@ export function createFakeSupabaseFrom(rowsByTable: Record<string, FakeRow[]>) {
       range() {
         return builder
       },
+      // .limit(n) is a no-op here: the mock's .single()/.maybeSingle()
+      // already return the first matching row, and the array form
+      // returns every match. Real Supabase uses .limit() for
+      // performance; tests just need the call to not throw.
+      limit() {
+        return builder
+      },
       in(field: string, values: unknown[]) {
         eqFilters.push([`__in__${field}`, values])
         return builder
