@@ -85,6 +85,88 @@ async function verifyCanvasEditing(page) {
   await workflowRow.waitFor({ state: 'visible', timeout: 20000 })
   await workflowRow.click()
   await waitForCount(page.locator('.react-flow__node'), 4, 15000, 'saved canvas graph after reload')
+
+  // Replace the draft graph with one trigger and two independent pure formula
+  // nodes. Running from the real Canvas Run button must create one parallel
+  // wave, persist both results, and expose the wave in Execution History.
+  const workflowId = await page.evaluate(async (name) => {
+    const response = await fetch(`/api/v1/workflows?search=${encodeURIComponent(name)}&limit=50`, { credentials: 'include' })
+    const payload = await response.json()
+    if (!response.ok || !payload.success) throw new Error(payload.error || 'Could not load the saved workflow')
+    const rows = payload.data?.data || []
+    const workflow = rows.find(row => row.name === name)
+    if (!workflow?.id) throw new Error('Saved workflow was not found in the authenticated workflow list')
+    const definition = {
+      nodes: [
+        { id: 'manual-start', type: 'manual_trigger', position: { x: 0, y: 0 }, data: { label: 'Start' } },
+        { id: 'formula-a', type: 'formula', position: { x: 280, y: -100 }, data: { label: 'Formula A', expression: '1 + 1' } },
+        { id: 'formula-b', type: 'formula', position: { x: 280, y: 100 }, data: { label: 'Formula B', expression: '2 + 2' } },
+      ],
+      edges: [
+        { id: 'edge-start-a', source: 'manual-start', target: 'formula-a' },
+        { id: 'edge-start-b', source: 'manual-start', target: 'formula-b' },
+      ],
+      variables: [],
+    }
+    const saved = await fetch(`/api/v1/workflows/${encodeURIComponent(workflow.id)}`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ definition }),
+    })
+    const savedPayload = await saved.json()
+    if (!saved.ok || !savedPayload.success) throw new Error(savedPayload.error || 'Could not save the parallel test workflow')
+    return workflow.id
+  }, workflowName)
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor({ state: 'visible', timeout: 30000 })
+  await page.getByText(workflowName, { exact: true }).click()
+  await page.getByRole('button', { name: 'Run', exact: true }).click()
+  await page.getByText('Run started', { exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+
+  let executionId = null
+  let executionLogs = null
+  const runDeadline = Date.now() + 45000
+  while (Date.now() < runDeadline) {
+    const observed = await page.evaluate(async (id) => {
+      const response = await fetch(`/api/v1/executions?workflowId=${encodeURIComponent(id)}&page=1&pageSize=20`, { credentials: 'include' })
+      const payload = await response.json()
+      if (!response.ok || !payload.success) throw new Error(payload.error || 'Could not inspect workflow executions')
+      const execution = (payload.data?.data || [])[0]
+      if (!execution) return null
+      if (execution.status !== 'completed' && execution.status !== 'failed' && execution.status !== 'timeout') return { id: execution.id, status: execution.status }
+      const logsResponse = await fetch(`/api/v1/executions/${encodeURIComponent(execution.id)}/logs?limit=20&offset=0`, { credentials: 'include' })
+      const logsPayload = await logsResponse.json()
+      if (!logsResponse.ok || !logsPayload.success) throw new Error(logsPayload.error || 'Could not inspect node execution logs')
+      return { id: execution.id, status: execution.status, nodes: logsPayload.data?.data || [] }
+    }, workflowId)
+    if (observed) {
+      executionId = observed.id
+      if (observed.status === 'failed' || observed.status === 'timeout') throw new Error(`Parallel workflow ended ${observed.status}: ${JSON.stringify(observed.nodes || [])}`)
+      if (observed.status === 'completed') {
+        executionLogs = observed.nodes
+        break
+      }
+    }
+    await page.waitForTimeout(500)
+  }
+  if (!executionId || !executionLogs) throw new Error('Parallel workflow did not complete within 45 seconds')
+  const formulaA = executionLogs.find(node => node.node_id === 'formula-a')
+  const formulaB = executionLogs.find(node => node.node_id === 'formula-b')
+  if (!formulaA || !formulaB || formulaA.status !== 'success' || formulaB.status !== 'success') {
+    throw new Error('Both parallel formula nodes must persist successful checkpoints')
+  }
+  const aStart = Date.parse(formulaA.started_at)
+  const bStart = Date.parse(formulaB.started_at)
+  const aEnd = Date.parse(formulaA.finished_at)
+  const bEnd = Date.parse(formulaB.finished_at)
+  if (!(aStart <= bEnd && bStart <= aEnd)) throw new Error('Formula sibling checkpoints did not overlap in time')
+
+  await page.getByRole('button', { name: 'Executions', exact: true }).click()
+  await page.getByRole('heading', { name: 'Execution History', exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+  await page.getByRole('button', { name: 'View', exact: true }).first().click()
+  await page.getByTestId('parallel-execution-summary').waitFor({ state: 'visible', timeout: 20000 })
 }
 
 async function main() {
