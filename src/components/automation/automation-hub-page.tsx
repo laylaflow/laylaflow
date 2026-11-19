@@ -47,6 +47,8 @@ const LEGACY_CATALOG = [
   { key:'zoom', name:'Zoom', category:'Meetings', live:true },
   { key:'jira', name:'Jira', category:'Developer', live:true },
   { key:'linear', name:'Linear', category:'Developer', live:true },
+  { key:'todoist', name:'Todoist', category:'Productivity', live:true },
+  { key:'dropbox', name:'Dropbox', category:'Storage', live:true },
   { key:'airtable', name:'Airtable', category:'Data', live:true },
   { key:'notion', name:'Notion', category:'Productivity', live:true },
   { key:'twilio', name:'Twilio', category:'Communication', live:true },

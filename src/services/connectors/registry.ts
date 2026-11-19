@@ -28,6 +28,8 @@ import zoomConnector from './zoom'
 import googleFormsConnector from './google-forms'
 import jiraConnector from './jira'
 import linearConnector from './linear'
+import todoistConnector from './todoist'
+import dropboxConnector from './dropbox'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -79,6 +81,8 @@ const connectorList: ConnectorDefinition[] = [
   googleFormsConnector,
   jiraConnector,
   linearConnector,
+  todoistConnector,
+  dropboxConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
