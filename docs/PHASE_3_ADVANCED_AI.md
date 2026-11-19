@@ -1,6 +1,6 @@
 # Phase 3 — Advanced AI expansion
 
-**Status:** In progress, not complete. Started 2026-11-07 at the owner's direction with the Phase 1 and Phase 2 exit gates still open (the roadmap order was deliberately overridden). Slices 1-52 below are built and tested locally; the checklist items are deliberately left unticked until the exit criteria have real evidence (see the readiness review). FlowPilot is not live.  
+**Status:** In progress, not complete. Started 2026-11-07 at the owner's direction with the Phase 1 and Phase 2 exit gates still open (the roadmap order was deliberately overridden). Slices 1-52 were built and tested locally; slices 53-54 add implementation and regression coverage whose tests are authored but not yet executed. The checklist items remain unticked until the exit criteria have real evidence (see the readiness review). FlowPilot is not live.  
 **Scope:** Extend the existing agent, orchestrator, tool broker, model/provider, RAG, memory, and budget services. No parallel agent or accounting system.
 
 ## Readiness review (2026-11-14)
@@ -35,12 +35,12 @@ Verdicts: **Built** = code and local tests exist, nothing known missing. **Partl
 | 3.3 Allowed tools, scopes, actions, budgets, approval checkpoints per agent or task | Built | Slices 22 to 24, 38, 43. Limits are per integration and MCP server, not per tool argument. The policy is read at run start (model policy: before each model call). |
 | 3.3 Server-side enforcement before every tool call | Built | Slices 23, 27, 43; red-team tests 101, 116, 117. |
 | 3.3 Human approval for high-impact actions | Built | Proposals and second-person rules (migrations 0086, 0090). |
-| 3.3 Approvals expire, **revoke cleanly**, resist concurrent or replayed execution | **Partly** | Expiry (slice 33, migration 0085), hash-bound decisions, and one-time execution are built and tested. **Revoke is missing**: the proposal table allows a `cancelled` status and the page's type lists it, but no route or function sets it. A person cannot withdraw an approved proposal before it runs; it can only expire or be executed. Found in this review and not yet fixed. |
+| 3.3 Approvals expire, **revoke cleanly**, resist concurrent or replayed execution | **Partly** | Expiry (slice 33, migration 0085), hash-bound decisions, one-time execution and atomic revocation (slice 53, migration 0124) are implemented. The revoke/claim functions share the proposal row lock and the route/UI are wired. SQL race, API and browser tests are authored but not executed here. |
 | 3.3 Record plans, decisions, tool calls, outcomes, uncertainty without secrets | Built | Decision trail (slices 34, 35, 44), shapes only, never argument values or results. |
 | 3.4 Ownership, provenance, retention, correction, deletion, export | Built | Slices 4a to 10, 41, 42, 52. |
 | 3.4 Authorization at retrieval time | Built | Tests 89, 90, 101. |
 | 3.4 Trusted instructions separate from retrieved content | Built | Memory system note and untrusted-data wrapping. Whether a real model obeys that is unmeasured (no real recordings). |
-| 3.4 Prompt injection tests across documents, web, tool output, agent messages | Partly | Stub-provider tests and red-team scenarios cover memory, tool output and child answers. RAG injection through the real chunking and embedding path is not red-teamed. |
+| 3.4 Prompt injection tests across documents, web, tool output, agent messages | Partly | Stub-provider tests and red-team scenarios cover memory, tool output and child answers. Slice 54 adds an end-to-end hostile-document scenario through knowledge-base ingestion, chunking, embeddings and retrieval; its test is authored but not executed, and real-model resistance remains unmeasured. |
 | 3.4 Deletion and retention across indexes, caches, derived summaries, logs | Partly | No derived summaries exist; run records, traces and audit logs were checked to hold no note text. A model provider that already received a note keeps its own copy. Memory has no embedding index. |
 | 3.5 Capability, availability, context-window, policy metadata | **Partly** | Policy and availability yes. Capability and context-window metadata and per-task constraints are not modelled. |
 | 3.5 Route only to allowed models | Built | Slices 1, 11, 12; `ai-routing.ts`. |
@@ -50,7 +50,7 @@ Verdicts: **Built** = code and local tests exist, nothing known missing. **Partl
 | 3.5 Separate estimates from invoice-confirmed cost, show unknown charges honestly | Built | Phase 2 reconciliation code and tests, with agent use of it checked only through the settlement path. |
 | 3.6 Reproducible fixtures for plan quality, tool selection, completion, groundedness, policy | Partly | Deterministic fixtures and graders exist with a stub provider. No real-model recordings. |
 | 3.6 Regression thresholds, retain failed examples | Built | Slices 14, 29, 39. |
-| 3.6 Red-team injection, tool misuse, exfiltration, cross-tenant retrieval, runaway loops, budget exhaustion | Partly | Covered with stubs. Not covered: cross-tenant retrieval through the tool broker's own queries; RAG injection through the real embedding path. |
+| 3.6 Red-team injection, tool misuse, exfiltration, cross-tenant retrieval, runaway loops, budget exhaustion | Partly | Slice 54 adds tests for the broker's initial project boundary and dispatch-time organization revalidation, plus the real RAG ingestion/chunking/embedding path. These new tests are authored but not executed; live-model resistance and real database enforcement remain open. |
 | 3.6 Provider outages, malformed outputs, timeouts, cancellation, partial multi-agent failure | Built | Test 118 and slices 44, 45, 50, 51. |
 | Verify: unit and integration tests for delegation, permissions, budgets, cancellation | Built | 1,900+ local tests. |
 | Verify: adversarial tests, tenant isolation | Built with stubs | Tests 101, 116, 117; see red-team gaps above. |
@@ -59,7 +59,7 @@ Verdicts: **Built** = code and local tests exist, nothing known missing. **Partl
 | Verify: invoice reconciliation proves all request ids and usage paths | Partly | Settlement carries ids for main runs, fallbacks and sub-agents (49 to 51); the database match was tested on its own (0063). Not run end to end in one real database. |
 | Exit: CI commit evidence, exact fixtures and test results | **Not met** | GitHub CI blocked by billing. |
 
-Gaps identified by the 2026-11-15 review: (1) withdraw an approved but unexecuted proposal (the `cancelled` state), (2) red-team cross-tenant retrieval through the tool broker's own queries, (3) red-team RAG injection through the real chunking and embedding path, (4) capability and context-window metadata in the model catalog. Slice 53 closes item 1; items 2–4 remain open.
+Historical gaps from the 2026-11-15 review: proposal revocation, tool-broker tenant-dispatch red-teaming, RAG ingestion/chunking red-teaming, and model capability/context metadata. Slices 53 and 54 add implementation or regression coverage for the first three (tests remain unexecuted); model capability, context-window metadata and per-task constraints remain open.
 
 **What blocks go-live, in order**
 1. Fix GitHub billing so CI runs, then run the database job (`scripts/test-sql-ci.sh` and the migration suite) on a fully migrated Supabase database. Until then every SQL result here comes from a hand-built stand-in, and two older memory SQL tests (0069, 0072) did not run there.
