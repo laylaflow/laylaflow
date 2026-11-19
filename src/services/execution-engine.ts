@@ -222,7 +222,7 @@ export async function startExecution(params: {
   const workflowVersion = params.workflowVersion || Number(workflow.version || 1)
   const triggerIdempotencyKey = params.triggerIdempotencyKey?.trim()
   if (triggerIdempotencyKey && (triggerIdempotencyKey.length > 200 || /[\r\n]/.test(triggerIdempotencyKey))) {
-    throw new ExecutionReplayError('idempotency_key_invalid', 'Idempotency-Key must be at most 200 characters and contain no line breaks')
+    throw new Error('Idempotency-Key must be at most 200 characters and contain no line breaks')
   }
   // The digest binds a key to the semantic request. Reusing a key with a
   // different trigger type or payload is a client conflict, not a replay.
@@ -391,7 +391,7 @@ export async function replayExecution(
   }
   const retryRequestKey = options.retryRequestKey?.trim() || `replay:${executionId}`
   if (retryRequestKey.length > 200 || /[\r\n]/.test(retryRequestKey)) {
-    throw new Error('Idempotency-Key must be at most 200 characters and contain no line breaks')
+    throw new ExecutionReplayError('idempotency_key_invalid', 'Idempotency-Key must be at most 200 characters and contain no line breaks')
   }
   const { data: origExec, error: originalExecutionLookupError } = await safeSingle(
     supabaseAdmin
@@ -565,7 +565,7 @@ export async function replayExecutionFromStep(
     replayOf: executionId,
     resumeFrom: executionId,
     resumeNodeFilter: checkpointedCarried,
-    retryRequestKey: `replay-step:${crypto.createHash('sha256').update(`${executionId}\\0${fromNodeId}`).digest('hex')}`,
+    retryRequestKey: `replay-step:${crypto.createHash('sha256').update(JSON.stringify([executionId, fromNodeId])).digest('hex')}`,
   })
 }
 
