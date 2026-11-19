@@ -1,3 +1,4 @@
+import { getAiModelMetadata, type AiModelMetadata } from './ai-model-catalog'
 /**
  * Versioned first-party USD token price catalog.
  *
@@ -132,12 +133,14 @@ function exactCostMicrousd(terms: Array<{ tokens: number; rate: number }>): numb
 }
 
 /** Priced chat/completion models (embedding models excluded), for policy validation and UI pickers. */
-export function listPricedChatModels(): Array<{ provider: string; model: string; inputUsdPerMillion: number; outputUsdPerMillion: number }> {
+export function listPricedChatModels(): Array<{ provider: string; model: string; inputUsdPerMillion: number; outputUsdPerMillion: number } & AiModelMetadata> {
   return Object.entries(TOKEN_PRICES)
     .filter(([key]) => !/:text-embedding-/.test(key))
     .map(([key, price]) => {
       const index = key.indexOf(':')
-      return { provider: key.slice(0, index), model: key.slice(index + 1), inputUsdPerMillion: price.inputUsdPerMillion, outputUsdPerMillion: price.outputUsdPerMillion }
+      const provider = key.slice(0, index)
+      const model = key.slice(index + 1)
+      return { provider, model, inputUsdPerMillion: price.inputUsdPerMillion, outputUsdPerMillion: price.outputUsdPerMillion, ...getAiModelMetadata(provider, model) }
     })
 }
 
