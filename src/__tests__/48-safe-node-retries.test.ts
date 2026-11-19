@@ -37,6 +37,18 @@ describe('safe full-workflow retry policy', () => {
       expect(findUnsafeWorkflowRetryNode([unknown])).toBe(unknown)
     }
   })
+  test('blocks full-workflow retry after an ambiguous timeout on a failed external write', () => {
+    const emailTimeout = { node_type: 'gmail_send', status: 'timeout', error: { code: 'TIMEOUT' } }
+    expect(findUnsafeWorkflowRetryNode([emailTimeout])).toBe(emailTimeout)
+
+    const httpWriteTimeout = { node_type: 'http_request', status: 'error', input: { method: 'POST' }, error: { code: 'EXECUTION_ERROR' } }
+    expect(findUnsafeWorkflowRetryNode([httpWriteTimeout])).toBe(httpWriteTimeout)
+  })
+
+  test('allows failed pure nodes and explicitly read-only requests to be retried', () => {
+    expect(findUnsafeWorkflowRetryNode([{ node_type: 'formula', status: 'timeout', error: { code: 'TIMEOUT' } }])).toBeUndefined()
+    expect(findUnsafeWorkflowRetryNode([{ node_type: 'http_request', status: 'timeout', input: { method: 'GET' }, error: { code: 'TIMEOUT' } }])).toBeUndefined()
+  })
 })
 
 describe('safe workflow node retry policy', () => {
