@@ -23,11 +23,11 @@ export const { POST } = createHandlers({
     }
 
     const { data: incident, error: incidentError } = await supabaseAdmin.from('execution_ai_incidents')
-      .select('id,org_id,project_id,workflow_id,status,proposal_sha256,proposal_diff,base_workflow_version')
+      .select('id,org_id,project_id,workflow_id,status,proposal_sha256,proposal_diff,base_workflow_version,applied_version')
       .eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
     if (incidentError) return serverError('Could not load the approved repair proposal')
     if (!incident) return notFound('Execution incident not found')
-    if (incident.status === 'applied') return ok({ incidentId: incident.id, status: 'applied', version: null, alreadyApplied: true })
+    if (incident.status === 'applied') return ok({ incidentId: incident.id, status: 'applied', version: typeof incident.applied_version === 'number' ? incident.applied_version : null, alreadyApplied: true })
     if (incident.status !== 'approved') return badRequest('The repair proposal must be approved before it can be applied')
     if (incident.proposal_sha256 !== body.proposalSha256) return badRequest('Proposal integrity check failed; refresh the incident')
     if (!Array.isArray(incident.proposal_diff) || incident.proposal_diff.length < 1 || incident.proposal_diff.length > 5) {
