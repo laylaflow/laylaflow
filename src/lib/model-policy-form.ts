@@ -1,6 +1,7 @@
 /** Form helpers for the AI model policy page. Pure, so they can be unit tested. The server re-validates everything. */
 
-export interface CatalogModel { provider: string; model: string; inputUsdPerMillion: number; outputUsdPerMillion: number }
+export interface CatalogModel { provider: string; model: string; inputUsdPerMillion: number; outputUsdPerMillion: number; contextWindowTokens?: number | null; maxOutputTokens?: number | null; providerCapabilities?: string[]; flowPilotCapabilities?: string[]; availability?: string; metadataVerified?: boolean; sourceUrl?: string | null; adapterNote?: string | null }
+export interface CatalogEmbeddingModel { provider: string; model: string; maxInputTokens: number; dimensions: number; knowledgeBaseCompatible: boolean; metadataVerified: boolean }
 export interface PolicyShape { allowedModels: string[] | null; fallbackEnabled: boolean; fallbackModels: string[]; maxCostPerRequestMicrousd: number | null; allowedEmbeddingModels?: string[] | null }
 export interface PolicyForm {
   restrict: boolean
@@ -39,7 +40,7 @@ export function allowedList(form: PolicyForm): string[] | null {
 }
 
 /** Returns an error message, or the payload for PUT /api/v1/ai/model-policy. */
-export function payloadFromForm(form: PolicyForm, catalog: CatalogModel[]): { error: string } | { payload: PolicyShape } {
+export function payloadFromForm(form: PolicyForm, catalog: CatalogModel[], embeddingCatalog?: CatalogEmbeddingModel[]): { error: string } | { payload: PolicyShape } {
   const allowed = allowedList(form)
   if (allowed && allowed.length === 0) return { error: 'Pick at least one allowed model, or turn the restriction off.' }
   const bad = (allowed ?? []).find(entry => !/^(openai|anthropic):[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(entry))
@@ -48,6 +49,11 @@ export function payloadFromForm(form: PolicyForm, catalog: CatalogModel[]): { er
   if (embeddings && embeddings.length === 0) return { error: 'List at least one embedding model, or turn the embedding restriction off.' }
   const badEmbedding = (embeddings ?? []).find(entry => !/^openai:text-embedding-[A-Za-z0-9._-]{1,100}$/.test(entry))
   if (badEmbedding) return { error: `"${badEmbedding.slice(0, 60)}" must look like openai:text-embedding-3-small.` }
+  if (embeddingCatalog) {
+    const compatible = new Set(embeddingCatalog.filter(model => model.knowledgeBaseCompatible && model.metadataVerified && model.dimensions === 1536).map(model => `${model.provider}:${model.model}`))
+    const unsupported = (embeddings ?? []).find(entry => !compatible.has(entry))
+    if (unsupported) return { error: `${unsupported} is not compatible with the 1,536-dimension knowledge-base vector index.` }
+  }
   const fallback = form.fallbackEnabled ? form.fallback : []
   if (form.fallbackEnabled && fallback.length === 0) return { error: 'Choose at least one fallback model or turn fallback off.' }
   const priced = new Set(catalog.map(modelKey))
