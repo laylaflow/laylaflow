@@ -79,7 +79,7 @@ export const describePolicy = (policy: PolicyShape | null): string => {
   if (!policy) return 'No organization allowlist or cost ceiling; server-enforced task capabilities and token limits still apply, and there is no automatic fallback.'
   const parts = [policy.allowedModels ? `${policy.allowedModels.length} model${policy.allowedModels.length === 1 ? '' : 's'} allowed` : 'any model allowed']
   parts.push(policy.fallbackEnabled ? `fallback to ${policy.fallbackModels.length} model${policy.fallbackModels.length === 1 ? '' : 's'}` : 'no fallback')
-  parts.push(policy.allowedEmbeddingModels != null ? `${policy.allowedEmbeddingModels.length} embedding model${policy.allowedEmbeddingModels.length === 1 ? '' : 's'} allowed` : 'any embedding model')
+  parts.push(policy.allowedEmbeddingModels != null ? `${policy.allowedEmbeddingModels.length} embedding model${policy.allowedEmbeddingModels.length === 1 ? '' : 's'} allowed` : 'any verified 1,536-dimensional embedding model')
   parts.push(policy.maxCostPerRequestMicrousd == null ? 'no cost ceiling' : `ceiling $${policy.maxCostPerRequestMicrousd / 1_000_000} per request`)
   return parts.join(' · ')
 }
