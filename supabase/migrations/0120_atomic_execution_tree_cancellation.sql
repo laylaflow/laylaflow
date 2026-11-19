@@ -1,7 +1,7 @@
 -- Atomically cancel an execution and its persisted descendant tree.
--- The tree is bounded to the same three nested sub-workflow levels enforced by
--- the execution engine. Lock rows in a stable order before changing statuses;
--- returning the full tree lets the caller abort any in-process workers.
+-- The root is locked before enumerating descendants. Child creation takes the
+-- same parent lock, so a late child cannot commit between tree discovery and
+-- cancellation. Descendants are then locked in stable ID order.
 create or replace function public.cancel_execution_tree(p_execution_id text)
 returns table(execution_id text, previous_status text, changed boolean)
 language plpgsql
@@ -12,9 +12,11 @@ declare
   root_row public.executions%rowtype;
   tree_ids text[];
 begin
+  -- Serialize against child creation before reading the descendant set.
   select * into root_row
   from public.executions
-  where id = p_execution_id;
+  where id = p_execution_id
+  for update;
 
   if not found then
     raise exception using errcode = 'P0002', message = 'EXECUTION_NOT_FOUND';
@@ -38,16 +40,16 @@ begin
   )
   select array_agg(id order by id) into tree_ids from tree;
 
-  -- Stable lock ordering avoids deadlocks when overlapping cancellation
-  -- requests target a parent and one of its descendants simultaneously.
+  -- Root is already locked. Lock descendants in stable order; all tree
+  -- cancellation paths use this root-first ordering.
   perform 1
   from public.executions
   where id = any(coalesce(tree_ids, array[]::text[]))
+    and id <> p_execution_id
   order by id
   for update;
 
-  -- Revalidate after acquiring the lock: completion/failure may have won the
-  -- race while the descendant IDs were being collected.
+  -- Revalidate the root while retaining its lock.
   select * into root_row
   from public.executions
   where id = p_execution_id
