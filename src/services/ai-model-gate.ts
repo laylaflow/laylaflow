@@ -16,7 +16,7 @@ import { describeRouteRefusal, parsePolicyModelEntry, planModelRoute } from './a
  */
 export type AiModelGateResult =
   | { ok: true }
-  | { ok: false; status: 400 | 403 | 503; code: string; message: string }
+  | { ok: false; status: 403 | 503; code: string; message: string }
 
 export async function gateAiModel(input: {
   orgId: string
@@ -58,7 +58,7 @@ export async function gateAiModel(input: {
  * workflow RAG nodes, the openai-extra embedding operation and AI custom
  * connectors). Same rules as chat models, against the separate
  * allowedEmbeddingModels list:
- * - no policy, or no embedding list: allowed (any embedding model),
+ * - no policy, or no embedding list: allowed only for verified models compatible with the 1,536-dimensional vector index,
  * - a list: the model must be on it (the local provider can never be listed),
  * - a cost ceiling: the model must be priced and the worst-case estimate under it,
  * - unreadable policy: refused (fail closed).
@@ -72,7 +72,7 @@ export async function gateEmbeddingModel(input: {
   const provider = input.provider.trim().toLowerCase()
   const model = input.model.trim().toLowerCase()
   const estimatedTokens = Math.trunc(input.estimatedTokens)
-  if (!Number.isSafeInteger(estimatedTokens) || estimatedTokens < 0) return { ok: false, status: 400, code: 'AI_EMBEDDING_TOKEN_ESTIMATE_INVALID', message: 'The estimated embedding token count is invalid.' }
+  if (!Number.isSafeInteger(estimatedTokens) || estimatedTokens < 0) return { ok: false, status: 403, code: 'AI_EMBEDDING_TOKEN_ESTIMATE_INVALID', message: 'The estimated embedding token count is invalid.' }
   if (provider !== 'local') {
     const metadata = getAiEmbeddingMetadata(provider, model)
     if (!metadata) return { ok: false, status: 403, code: 'AI_EMBEDDING_MODEL_UNVERIFIED', message: 'This embedding model has no verified input-limit and vector-dimension metadata.' }
