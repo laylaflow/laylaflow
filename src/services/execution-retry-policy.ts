@@ -1,4 +1,4 @@
-type PriorNodeExecution = {
+export interface PriorNodeExecution {
   node_type?: unknown
   status?: unknown
   input?: unknown
@@ -10,7 +10,7 @@ const SAFE_COMPLETED_NODE_TYPES = new Set([
   'filter', 'delay', 'merge', 'split', 'loop', 'wait', 'transform', 'trigger',
 ])
 
-function isSafeNodeToReplay(node: PriorNodeExecution): boolean {
+export function isSafeNodeToReplay(node: PriorNodeExecution): boolean {
   const nodeType = String(node.node_type || '')
   const input = node.input && typeof node.input === 'object' && !Array.isArray(node.input)
     ? node.input as Record<string, unknown>
