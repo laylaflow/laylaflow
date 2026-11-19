@@ -1506,3 +1506,15 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - Commits: 387dc738705fc3dbfc905a36fbdd32217562e372 (engine), bf053d61302d0354c328395faa6b5165ba5e4de6 (tests).
 - Verification: both files were fetched back from main after commit. Tests are authored but not executed. No typecheck, lint, build, CI/CD runner, local/disposable database, hosted Supabase, migration, or deployment was run.
 - Remaining: runtime proof of cancellation under child/descendant database failure, worker loss, and concurrent parent cancellation is still required. This is a targeted failure-visibility improvement, not completion of orchestration cancellation/timeout propagation or Phase 2.
+
+
+### Phase 2 — DAG traversal cost under wide fan-out (2026-11-19)
+
+- [x] Replaced repeated linear node searches in runtime scheduling/skip propagation with one node-ID map, giving constant-time node lookup after the index is built.
+- [x] Replaced Array.shift() in both topological replay traversal and the live ready-node queue with advancing cursors. Newly-ready nodes continue to append to the same FIFO queue, preserving the existing deterministic order and fan-in readiness behavior while avoiding repeated array reindexing.
+- [x] Added source-contract regression coverage in src/__tests__/182-dag-scheduler-complexity.test.ts.
+- Changed files: src/services/execution-engine.ts, src/__tests__/182-dag-scheduler-complexity.test.ts.
+- Commits: 79a7175afc8160cbb6689f33abdd65db287d69ad (engine), ccbfb4f8185af51930fcf58ba765dfb820625c7a (tests).
+- Complexity: queue traversal and node lookup are now O(V + E) for the scheduler bookkeeping, excluding node execution/database work; previously repeated Array.shift() and nodes.find() could add quadratic behavior for wide graphs.
+- Verification: changed source and test were committed; GitHub read-back is pending. Tests are authored but not executed. No build, typecheck, lint, CI/CD runner, database, or deployment was run.
+- Scope boundary: this preserves FIFO sequential execution; it does not introduce parallel node execution. Parallel fan-out remains blocked on explicit context merge/conflict and side-effect ordering semantics.
