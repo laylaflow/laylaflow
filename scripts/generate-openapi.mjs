@@ -45,6 +45,19 @@ for (const file of uniqueRoutes) {
         '500': { $ref: '#/components/responses/ServerError' },
       },
     }
+    if (route === '/api/v1/executions/{id}/replay' && method === 'POST') {
+      operation.parameters = [
+        ...(operation.parameters || []),
+        {
+          name: 'Idempotency-Key',
+          in: 'header',
+          required: false,
+          description: 'Unique per deliberate replay. Reuse the same value when retrying an ambiguous request.',
+          schema: { type: 'string', maxLength: 200 },
+        },
+      ]
+      operation.responses['409'] = { $ref: '#/components/responses/Conflict' }
+    }
     const params = [...route.matchAll(/\{([^}]+)\}/g)].map((m) => m[1])
     if (params.length) operation.parameters = params.map((name) => ({ name, in: 'path', required: true, schema: { type: 'string' } }))
     if (['POST', 'PUT', 'PATCH'].includes(method) && !route.startsWith('/api/webhooks/')) {
