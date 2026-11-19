@@ -523,6 +523,7 @@ for (const required of ['outcome_status', 'awaiting_verification', 'outcome_reco
   if (!aiIncidentOutcomeMigration.includes(required)) throw new Error(`AI repair outcome tracking is missing: ${required}`)
 }
 const aiIncidentList = read('src/app/api/v1/ai/executions/incidents/route.ts')
+for (const required of ['outcome_status', 'outcome_execution_id', 'outcome_recorded_at']) if (!aiIncidentList.includes(required)) throw new Error(`AI incident feed is missing repair outcome field: ${required}`)
 const aiIncidentReview = read('src/app/api/v1/ai/executions/incidents/[id]/route.ts')
 const aiIncidentApply = read('src/app/api/v1/ai/executions/incidents/[id]/apply/route.ts')
 for (const required of ['verifyOrgAccess(TABLES.executions', 'redactSensitive', 'execution_ai_incident_events']) {
@@ -532,6 +533,8 @@ if (!aiIncidentReview.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !ai
 if (!aiIncidentApply.includes('WorkflowDefinitionSchema.safeParse') || !aiIncidentApply.includes('apply_execution_ai_incident_repair')) throw new Error('AI repair application must validate the workflow and use the transactional RPC')
 const aiOperationsUi = read('src/components/ai-ops/ai-operations-page.tsx')
 if (!aiOperationsUi.includes("'/api/v1/ai/executions/incidents'") || !aiOperationsUi.includes("navigate('execution-detail')")) throw new Error('AI Operations workspace is not connected to incident history and execution details')
+if (!aiOperationsUi.includes('Repair outcome')) throw new Error('AI Operations queue must display repair outcomes')
+if (!executionDetailUi.includes('Open verification execution')) throw new Error('Execution detail must link to the repair verification run')
 if (!read('src/components/layout/sidebar.tsx').includes("page: 'ai-operations'")) throw new Error('AI Operations workspace is not reachable from the sidebar')
 if (!read('src/components/layout/app-shell.tsx').includes("case 'ai-operations': return <AiOperationsPage />")) throw new Error('AI Operations workspace is not mounted in the app shell')
 const aiOperationsOpenApi = JSON.parse(read('src/app/api/v1/docs/openapi.generated.json'))
