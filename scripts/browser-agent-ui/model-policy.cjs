@@ -64,9 +64,15 @@ main('model-policy', async ({ check }) => {
     await ctx.close()
   }
   {
-    const { ctx, page, s, errors } = await open(browser, 'member')
-    check('member can inspect capability and task metadata', await page.getByText('Verified model capability catalog').isVisible() && await page.getByText('Enforced per-task constraints').isVisible())
-    check('member cannot write or clear model policy', await page.getByRole('button', { name: 'Save policy' }).count() === 0 && await page.getByRole('button', { name: 'Remove policy' }).count() === 0 && s.puts.length === 0 && s.deletes === 0)
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } })
+    const page = await ctx.newPage()
+    const errors = []; page.on('pageerror', error => errors.push(error.message))
+    let policyReads = 0
+    await install(page, makeState({ role: 'member' }))
+    await page.route('**/api/v1/ai/model-policy', async route => { policyReads++; return route.fulfill(ok({ policy: null, catalog: { models: MODELS, embeddingModels: EMBEDDINGS, tasks: TASKS, metadataVersion: 'flowpilot-model-capabilities-2026-11-19-v1' } })) })
+    await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
+    check('non-reviewer cannot see the organization Model Policy navigation item', await page.getByRole('button', { name: /AI Model Policy/ }).count() === 0)
+    check('non-reviewer cannot fetch or mutate model policy', policyReads === 0)
     check('no page errors (member)', errors.length === 0, errors.join(' | '))
     await ctx.close()
   }
