@@ -3121,4 +3121,464 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // ── Batch 5 gap-builds (specs #76-#100) ─────────────────────────────
+  // Audit verdict: 13 of the 25 are already covered by existing templates
+  // whose mechanics match the spec within platform limits —
+  // ai-lead-enrichment-scorer (#76/#3), cold-outreach-sentiment-classifier
+  // (#77/#12), daily-pipeline-summary-executive (#78/#13),
+  // tiktok-trend-daily-digest (#79/#18), competitor-social-analyzer
+  // (#80/#24), utm-link-generator (#81/#25), return-refund-auto-approval
+  // (#82/#38), vendor-bank-detail-verification (#89/#55),
+  // negative-csat-manager-alert (#90/#64), cancellation-survey-winback
+  // (#92/#69), new-employee-30-60-90-checkin (#94/#77),
+  // contract-probation-expiry-reminder (#95/#81), and the starter
+  // voice-note-to-todo-list (#100/#137) — skipped to avoid duplicates.
+  //
+  // The 12 specs below had their defining mechanics genuinely missing.
+
+  // Batch 5 spec #83 (library #39) — Chargeback & Dispute Evidence Compiler.
+  // Nothing in the library compiles dispute evidence or drafts a rebuttal.
+  // Platform notes: the gateway's evidence arrives via your own endpoints
+  // (the signed proof-of-delivery is fetched over HTTP from a URL the
+  // trigger carries); the 48-hour-before-deadline alert becomes the
+  // approval's 48h expiry window; the evidence bundle is the dispute row.
+  {
+    id: 'chargeback-dispute-evidence-compiler',
+    name: 'Chargeback → evidence + rebuttal compiler',
+    description: 'charge.dispute.created webhook → fetches the signed courier proof-of-delivery from your own endpoint → AI drafts a factual rebuttal citing the delivery confirmation and your terms (never inventing facts) → you approve within the 48-hour window → finance is alerted in Slack and the evidence bundle is logged for the dispute folder.',
+    category: 'E-Commerce',
+    premium: true,
+    sampleInput: { dispute_id: 'DP-2026-014', charge_ref: 'TXN-88213', customer_name: 'Ana Lopez', amount: '82500', currency: 'NGN', reason: 'fraudulent', deadline_date: '2026-11-26', pod_url: 'https://courier.example.com/pod/TXN-88213' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Dispute created webhook', method: 'POST', path: 'dispute-created' }),
+        n('pod', 'http_request', 250, 100, { label: 'Fetch signed proof-of-delivery', method: 'GET', url: '{{ webhook.trigger.pod_url }}', headers: {}, body: '' }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Draft the rebuttal letter', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a payments disputes assistant. Using ONLY the dispute data and the proof-of-delivery document provided, draft a clear, factual rebuttal letter for the card network. Cite the delivery confirmation (waybill reference, delivery timestamp, signed-by when present) and the store terms of service the customer accepted. Never invent facts that are not in the data; if a detail is missing from the proof of delivery, say it is pending rather than guessing.\n\nReply with ONLY JSON: {"rebuttal_letter": string, "evidence_summary": string}. evidence_summary is a 2-sentence plain-text recap of what evidence exists.', userMessage: 'Dispute: {{ webhook.trigger.dispute_id }}\nCharge: {{ webhook.trigger.charge_ref }}\nCustomer: {{ webhook.trigger.customer_name }}\nAmount: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nClaimed reason: {{ webhook.trigger.reason }}\nDispute deadline: {{ webhook.trigger.deadline_date }}\n\nProof-of-delivery document:\n{{ pod.data }}', maxTokens: 500, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read the rebuttal', input: aiJson('ai'), mapping: '{"rebuttal_letter": "rebuttal_letter", "evidence_summary": "evidence_summary"}' }),
+        n('approve', 'human_approval', 1000, 100, { label: 'Approve the evidence bundle (48h to deadline)', message: 'Dispute {{ webhook.trigger.dispute_id }} on charge {{ webhook.trigger.charge_ref }} — {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} ({{ webhook.trigger.reason }}).\nDeadline: {{ webhook.trigger.deadline_date }}.\n\nEvidence: {{ parse.result.evidence_summary }}\n\nRebuttal letter:\n{{ parse.result.rebuttal_letter }}\n\nAlert finance and log the bundle?', expiresInMinutes: 2880 }),
+        n('slack', 'slack_message', 1250, 100, { label: 'Alert finance in Slack', channel: '#finance-disputes', text: 'Dispute {{ webhook.trigger.dispute_id }} ({{ webhook.trigger.amount }} {{ webhook.trigger.currency }}, reason: {{ webhook.trigger.reason }}) — evidence compiled: {{ parse.result.evidence_summary }} Deadline: {{ webhook.trigger.deadline_date }}.', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log the evidence bundle', 'Dispute evidence!A:G', ['{{ webhook.trigger.dispute_id }}', '{{ webhook.trigger.charge_ref }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', '{{ webhook.trigger.reason }}', '{{ parse.result.evidence_summary }}', 'Rebuttal drafted — pending submission']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'pod'),
+        e('e2', 'pod', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approve'),
+        e('e5', 'approve', 'slack'),
+        e('e6', 'slack', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 5 spec #84 (library #41) — Bundle & Upsell Post-Purchase Sequence.
+  // No library template sends a complementary add-on offer after delivery.
+  // Platform notes: the recommendation engine is your catalog mapping (the
+  // trigger carries the complementary add-on for the purchased SKU) with AI
+  // composing the offer; the delay node declares the real 5-day wait.
+  {
+    id: 'bundle-upsell-post-purchase',
+    name: 'Order delivered → 5-day complementary upsell',
+    description: 'Order-delivered webhook → waits 5 days → AI matches the purchased product to its complementary add-on and writes the cross-sell message ("Loving your X? Complete your setup with Y at 15% off") → you approve → the offer goes out on WhatsApp and email and the send is logged.',
+    category: 'E-Commerce',
+    premium: true,
+    sampleInput: { customer_name: 'Ana Lopez', customer_phone: '+2348022223333', customer_email: 'ana@x.com', product_name: 'Aurora Espresso Machine', add_on_name: 'Descaler kit + 200 filters', offer_text: '15% off with code SETUP15', offer_link: 'https://store.example.com/addons/descaler' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Order delivered webhook', method: 'POST', path: 'order-delivered' }),
+        n('wait', 'delay', 250, 100, { label: 'Wait 5 days after delivery', seconds: 432000 }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Match add-on + write the offer', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an e-commerce retention copywriter. Write ONE short, friendly cross-sell message that references the product the customer just received and presents its complementary add-on with the offer details. Plain text, at most 90 words, no emojis. Format: one WhatsApp-length paragraph, then a one-line call to action with the offer link.\n\nReply with ONLY JSON: {"wa_message": string, "subject": string, "email_body": string}.', userMessage: 'Customer: {{ webhook.trigger.customer_name }}\nPurchased: {{ webhook.trigger.product_name }}\nComplementary add-on: {{ webhook.trigger.add_on_name }}\nOffer: {{ webhook.trigger.offer_text }}\nOffer link: {{ webhook.trigger.offer_link }}', maxTokens: 300, temperature: 0.5, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read the offer', input: aiJson('ai'), mapping: '{"wa_message": "wa_message", "subject": "subject", "email_body": "email_body"}' }),
+        n('approve', 'human_approval', 1000, 100, { label: 'Approve the upsell send', message: 'Post-purchase upsell for {{ webhook.trigger.customer_name }} (bought {{ webhook.trigger.product_name }}):\n\n{{ parse.result.wa_message }}\n\nSend on WhatsApp + email?', expiresInMinutes: 120 }),
+        n('wa', 'whatsapp_message', 1250, 0, { label: 'WhatsApp the offer', to: '{{ webhook.trigger.customer_phone }}', body: 'Hi {{ webhook.trigger.customer_name }}! {{ parse.result.wa_message }}', credentialId: '' }),
+        n('email', 'gmail_send', 1250, 200, { label: 'Email the offer', to: '{{ webhook.trigger.customer_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log the upsell send', 'Upsell sends!A:F', ['{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.product_name }}', '{{ webhook.trigger.add_on_name }}', '{{ webhook.trigger.offer_text }}', '{{ webhook.trigger.offer_link }}', 'Offer sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'wait'),
+        e('e2', 'wait', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approve'),
+        e('e5', 'approve', 'wa'),
+        e('e6', 'wa', 'log'),
+        e('e7', 'approve', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 5 spec #85 (library #42) — Out-of-Stock Product Auto-Hider.
+  // low-inventory-alert / low-inventory-supplier-alert / back-in-stock-blast
+  // only alert or announce; nothing hides a storefront product or pauses its
+  // ads. The spec's backorder check is the condition; hide + ad-pause are two
+  // HTTP calls to YOUR storefront/ads endpoints (URLs ride on the trigger).
+  // Products that allow backorders exit quietly — nothing hidden, no writes.
+  {
+    id: 'outofstock-storefront-hider',
+    name: 'Stock zero → hide product + pause its ads',
+    description: 'Inventory-zero webhook → if the product does not allow backorders, your storefront API sets it to hidden and your ads API pauses its active product ads so budget is not wasted → you confirm → the inventory manager is alerted in Slack and the change is logged. Backorder-enabled products are left visible with no writes.',
+    category: 'E-Commerce',
+    premium: true,
+    sampleInput: { sku: 'AUR-ESP-001', product_name: 'Aurora Espresso Machine', backorder_allowed: 'false', storefront_hide_url: 'https://api.store.example.com/products/AUR-ESP-001/visibility', ads_pause_url: 'https://ads-api.example.com/campaigns/pause-by-sku' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Inventory zero webhook', method: 'POST', path: 'inventory-zero' }),
+        n('cond', 'condition', 250, 100, { label: 'No backorders allowed?', condition: 'String($["webhook"].trigger.backorder_allowed) !== \'true\'' }),
+        n('hide', 'http_request', 500, 0, { label: 'Hide the product on the storefront', method: 'POST', url: '{{ webhook.trigger.storefront_hide_url }}', headers: {}, body: '{"visibility": "hidden", "reason": "out_of_stock"}' }),
+        n('pause', 'http_request', 750, 0, { label: 'Pause the product ads', method: 'POST', url: '{{ webhook.trigger.ads_pause_url }}', headers: {}, body: '{"sku": "{{ webhook.trigger.sku }}", "action": "pause"}' }),
+        n('approve', 'human_approval', 1000, 0, { label: 'Confirm the hide + ad pause', message: '{{ webhook.trigger.product_name }} ({{ webhook.trigger.sku }}) hit zero stock and was hidden on the storefront; its product ads were paused.\n\nAlert the inventory manager and log the change?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 1250, 0, { label: 'Alert the inventory manager', channel: '#inventory', text: 'OUT OF STOCK: {{ webhook.trigger.product_name }} ({{ webhook.trigger.sku }}) — product hidden on the storefront, product ads paused. Restock needed.', credentialId: '' }),
+        sheetAppend('log', 1500, 0, 'Log the storefront change', 'Storefront changes!A:F', ['{{ webhook.trigger.sku }}', '{{ webhook.trigger.product_name }}', 'Hidden', 'Ads paused', 'Restock alert sent', 'Manager confirmed']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond'),
+        e('e2', 'cond', 'hide', 'true'),
+        e('e3', 'hide', 'pause'),
+        e('e4', 'pause', 'approve'),
+        e('e5', 'approve', 'slack'),
+        e('e6', 'slack', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 5 spec #86 (library #43) — Wholesale Inquiry → B2B Price List.
+  // No wholesale/distributor template exists. Platform notes: the business
+  // verification is AI over the registration fields you collect (no registry
+  // API in the platform); the tiered price sheet PDF becomes your hosted
+  // price-sheet link plus inline tiers in the email; the CRM record is the
+  // Wholesale leads sheet row.
+  {
+    id: 'wholesale-b2b-price-list-sender',
+    name: 'B2B application → verify + wholesale pack',
+    description: 'B2B/distributor application webhook → AI verifies the business registration details and estimates the order-volume tier → you approve → the wholesale price sheet link, the MOQ guide and your B2B manager\'s direct WhatsApp line go to the applicant by email, and the lead is logged in your Wholesale leads sheet.',
+    category: 'Sales',
+    premium: true,
+    sampleInput: { company: 'Kaduna Fresh Mart', contact_name: 'Bala Musa', email: 'bala@kadunafresh.ng', reg_number: 'RC-482911', monthly_volume: '350 units', city: 'Kaduna', price_sheet_link: 'https://sales.example.com/wholesale-prices-2026', manager_name: 'Ngozi', manager_whatsapp: '+2348011112222' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'B2B application webhook', method: 'POST', path: 'b2b-application' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Verify + tier the applicant', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a wholesale sales qualifier. Read the distributor application and judge whether the business looks legitimate (registration number format, complete fields) and which tier its estimated monthly order volume fits: Starter (10-50 units), Growth (51-200 units), or Wholesale (200+ units). Write the MOQ guidance line for that tier. Be conservative: if the application is incomplete or looks fake, say so in qualifies.\n\nReply with ONLY JSON: {"qualifies": string ("true" or "false"), "tier": string, "moq_guide": string, "subject": string, "email_body": string}. email_body is a short plain-text email to the applicant: thank them, state the tier, include the price sheet link, the MOQ guide, and the B2B manager\'s name + WhatsApp line.', userMessage: 'Company: {{ webhook.trigger.company }}\nContact: {{ webhook.trigger.contact_name }}\nEmail: {{ webhook.trigger.email }}\nRegistration number: {{ webhook.trigger.reg_number }}\nCity: {{ webhook.trigger.city }}\nEstimated monthly volume: {{ webhook.trigger.monthly_volume }}\nPrice sheet link: {{ webhook.trigger.price_sheet_link }}\nB2B manager: {{ webhook.trigger.manager_name }} (WhatsApp {{ webhook.trigger.manager_whatsapp }})', maxTokens: 400, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the qualification', input: aiJson('ai'), mapping: '{"qualifies": "qualifies", "tier": "tier", "moq_guide": "moq_guide", "subject": "subject", "email_body": "email_body"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Approve the wholesale pack', message: 'B2B application from {{ webhook.trigger.company }} ({{ webhook.trigger.contact_name }}, {{ webhook.trigger.city }}):\n\nQualifies: {{ parse.result.qualifies }} — tier {{ parse.result.tier }}\nMOQ: {{ parse.result.moq_guide }}\n\n{{ parse.result.email_body }}\n\nSend the pack and log the lead?', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Email the wholesale pack', to: '{{ webhook.trigger.email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.email_body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log the wholesale lead', 'Wholesale leads!A:G', ['{{ webhook.trigger.company }}', '{{ webhook.trigger.contact_name }}', '{{ webhook.trigger.email }}', '{{ webhook.trigger.reg_number }}', '{{ webhook.trigger.monthly_volume }}', '{{ parse.result.tier }}', 'Pack sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'email'),
+        e('e5', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 5 spec #87 (library #49) — Instant Payment → Branded PDF Receipt.
+  // The starter payment-confirmation-email sends a plain formatted email
+  // only: no sequential receipt number, no amount-in-words, no WhatsApp
+  // copy, no archive. Platform notes: the platform has no PDF generator, so
+  // the branded receipt ships as formatted text on WhatsApp + email and the
+  // Receipts sheet row is the archive (point a Drive custom connector at it
+  // if you want PDF storage); the sequential number is minted by AI from
+  // the transaction reference and year.
+  {
+    id: 'branded-receipt-whatsapp-email',
+    name: 'Payment success → branded receipt on WhatsApp + email',
+    description: 'Payment-success webhook → AI mints the sequential receipt number (RCP-YYYY-XXXX), writes the amount in words and figures and formats the branded receipt → you approve → the receipt goes instantly to the customer on WhatsApp and email, and a copy is archived in your Receipts sheet.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { reference: 'TXN-88213', amount: '82500', currency: 'NGN', customer_name: 'Ana Lopez', customer_email: 'ana@x.com', customer_phone: '+2348022223333', business_name: 'Aurora Stores', receipt_year: '2026' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Payment success webhook', method: 'POST', path: 'payment-success' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Mint receipt number + format the receipt', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a receipts clerk for {{ webhook.trigger.business_name }}.\n\n- receipt_number: "RCP-" + the receipt year + "-" + the last four digits of the transaction reference, zero-padded (e.g. RCP-2026-8213). If the reference is shorter than four digits, use the full reference.\n- amount_words: the amount spelled out in words followed by the currency in uppercase (e.g. "Eighty-Two Thousand, Five Hundred Naira only").\n- receipt_body: a clean plain-text receipt: business name on top, then RECEIPT, the receipt number, amount in figures and in words, the transaction reference, the customer name, a thank-you line, and a signature line for the business. No emojis, no markdown.\n\nReply with ONLY JSON: {"receipt_number": string, "amount_words": string, "receipt_body": string}.', userMessage: 'Business: {{ webhook.trigger.business_name }}\nReceipt year: {{ webhook.trigger.receipt_year }}\nReference: {{ webhook.trigger.reference }}\nAmount: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nCustomer: {{ webhook.trigger.customer_name }}', maxTokens: 400, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the receipt', input: aiJson('ai'), mapping: '{"receipt_number": "receipt_number", "amount_words": "amount_words", "receipt_body": "receipt_body"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Approve the receipt', message: 'Receipt {{ parse.result.receipt_number }} for {{ webhook.trigger.customer_name }} — {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} ({{ parse.result.amount_words }}).\n\n{{ parse.result.receipt_body }}\n\nSend on WhatsApp + email?', expiresInMinutes: 60 }),
+        n('wa', 'whatsapp_message', 1000, 0, { label: 'WhatsApp the receipt', to: '{{ webhook.trigger.customer_phone }}', body: '{{ parse.result.receipt_body }}', credentialId: '' }),
+        n('email', 'gmail_send', 1000, 200, { label: 'Email the receipt', to: '{{ webhook.trigger.customer_email }}', subject: 'Receipt {{ parse.result.receipt_number }} — {{ webhook.trigger.business_name }}', body: '{{ parse.result.receipt_body }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Archive the receipt copy', 'Receipts!A:G', ['{{ parse.result.receipt_number }}', '{{ webhook.trigger.reference }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', '{{ parse.result.amount_words }}', '{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.business_name }}', 'Sent via WhatsApp + email']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'wa'),
+        e('e5', 'wa', 'log'),
+        e('e6', 'approve', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 5 spec #88 (library #51) — Daily Multi-Currency FX Rate Updater.
+  // No FX template exists. Platform notes: rates come from your FX provider
+  // over HTTP (the trigger carries the endpoint); the buy/sell spread rules
+  // ride on the trigger; the "master pricing table update" is the FX rates
+  // sheet row; schedules are fired outside templates (library convention).
+  {
+    id: 'daily-fx-rate-card',
+    name: 'Weekday 8am → FX rate card + pricing update',
+    description: 'Manual weekday 8:00 run (schedule it daily) → fetches live rates from your FX provider endpoint → AI formats the morning rate card for your currency pairs with your buy/sell spreads and a pricing note → you approve → the card is posted to the finance channel and the conversion rates are logged in your FX rates sheet.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { pairs: 'NGN, GBP, EUR, GHS, KES', buy_spread: '1.5%', sell_spread: '2%', rates_url: 'https://open.er-api.com/v6/latest/USD', team_channel: '#finance' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Weekday 8:00 FX run (schedule it daily)' }),
+        n('fx', 'http_request', 250, 100, { label: 'Fetch live FX rates', method: 'GET', url: '{{ manual.trigger.rates_url }}', headers: {}, body: '' }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Format the morning rate card', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a treasury assistant. From the live rates document and the buy/sell spreads, format the morning rate card: one line per currency pair in the requested list, showing the mid rate, the buy rate (mid minus buy spread) and the sell rate (mid plus sell spread), rounded to 2 decimals. Then one short pricing_note line telling procurement which rate to use today for international invoices. Use ONLY the rates in the document; if a pair is missing from it, write "n/a" for its line instead of guessing.\n\nReply with ONLY JSON: {"rate_card": string, "pricing_note": string, "slack_message": string}. slack_message is a 2-sentence finance-channel summary.', userMessage: 'Currency pairs needed: {{ manual.trigger.pairs }}\nBuy spread: {{ manual.trigger.buy_spread }}\nSell spread: {{ manual.trigger.sell_spread }}\n\nLive rates document:\n{{ fx.data }}', maxTokens: 450, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read the rate card', input: aiJson('ai'), mapping: '{"rate_card": "rate_card", "pricing_note": "pricing_note", "slack_message": "slack_message"}' }),
+        n('approve', 'human_approval', 1000, 100, { label: 'Approve the rate card', message: 'Morning FX card for {{ manual.trigger.pairs }} (buy {{ manual.trigger.buy_spread }} / sell {{ manual.trigger.sell_spread }}):\n\n{{ parse.result.rate_card }}\n\n{{ parse.result.pricing_note }}\n\nPost to {{ manual.trigger.team_channel }} and log the rates?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 1250, 100, { label: 'Post the rate card', channel: '{{ manual.trigger.team_channel }}', text: '{{ parse.result.slack_message }}\n\n{{ parse.result.rate_card }}', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log the FX rates', 'FX rates!A:E', ['{{ manual.trigger.pairs }}', '{{ manual.trigger.buy_spread }}', '{{ manual.trigger.sell_spread }}', '{{ parse.result.pricing_note }}', 'Rate card posted']),
+      ],
+      edges: [
+        e('e1', 'manual', 'fx'),
+        e('e2', 'fx', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approve'),
+        e('e5', 'approve', 'slack'),
+        e('e6', 'slack', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 5 spec #91 (library #65) — Onboarding Milestone & Adoption Tracker.
+  // saas-trial-activation-tracker is a signup email; trial-activation-router
+  // is a binary 24h activated/not check. Neither tracks multi-step
+  // milestones with stuck-detection. Platform notes: your product fires the
+  // webhook per milestone with the progress step and how long the user has
+  // been stuck; the progress-percentage write happens in your analytics DB
+  // (this flow handles the coaching sends); bonus credits unlock via the
+  // link in the congrats email.
+  {
+    id: 'onboarding-milestone-adoption-router',
+    name: 'Onboarding milestones → congrats or 48h rescue',
+    description: 'Product-event webhook per onboarding step → completed all steps: AI writes the congratulatory email with the bonus-credits unlock → approved, sent and logged → stuck 48h+ on an early step: AI writes the walkthrough rescue email with the step video link → approved, sent and logged → progressing normally: quiet exit, nothing sent.',
+    category: 'SaaS',
+    premium: true,
+    sampleInput: { user_name: 'Ana', user_email: 'ana@x.com', step: '1', stuck_hours: '52', walkthrough_link: 'https://app.example.com/walkthrough/step2', credits_link: 'https://app.example.com/rewards' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Onboarding step webhook', method: 'POST', path: 'onboarding-step' }),
+        n('cond-done', 'condition', 250, 100, { label: 'Completed all milestones?', condition: 'Number($["webhook"].trigger.step || 0) >= 3' }),
+        n('ai-congrats', 'ai_agent', 500, 0, { label: 'Write the congrats + bonus email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a customer success writer. Write a short congratulatory email for a user who finished every onboarding milestone: celebrate the achievement in one line, explain the bonus credits reward, and give the unlock link. Plain text, at most 90 words.\n\nReply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'User: {{ webhook.trigger.user_name }}\nAll onboarding milestones completed.\nBonus credits unlock link: {{ webhook.trigger.credits_link }}', maxTokens: 250, temperature: 0.5, credentialId: '' }),
+        n('parse-congrats', 'mapper', 750, 0, { label: 'Read the congrats email', input: aiJson('ai-congrats'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approve-congrats', 'human_approval', 1000, 0, { label: 'Approve the congrats email', message: '{{ webhook.trigger.user_name }} completed 100% of onboarding.\n\nSubject: {{ parse-congrats.result.subject }}\n\n{{ parse-congrats.result.body }}\n\nSend and log the bonus unlock?', expiresInMinutes: 120 }),
+        n('email-congrats', 'gmail_send', 1250, 0, { label: 'Email the congrats', to: '{{ webhook.trigger.user_email }}', subject: '{{ parse-congrats.result.subject }}', body: '{{ parse-congrats.result.body }}', credentialId: '' }),
+        sheetAppend('log-congrats', 1500, 0, 'Log the 100% milestone', 'Onboarding!A:E', ['{{ webhook.trigger.user_name }}', '{{ webhook.trigger.user_email }}', '100%', 'Bonus credits unlock sent', '{{ webhook.trigger.credits_link }}']),
+        n('cond-stuck', 'condition', 500, 300, { label: 'Stuck for 48h+?', condition: 'Number($["webhook"].trigger.stuck_hours || 0) >= 48' }),
+        n('ai-nudge', 'ai_agent', 750, 300, { label: 'Write the walkthrough rescue email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a customer success writer. A user has been stuck on an early onboarding step for 48 hours or more. Write a short, kind rescue email: acknowledge they may be busy, give them the one-step walkthrough video link, and promise the payoff of finishing setup. Plain text, at most 90 words.\n\nReply with ONLY JSON: {"subject": string, "body": string}.', userMessage: 'User: {{ webhook.trigger.user_name }}\nStuck at step {{ webhook.trigger.step }} for {{ webhook.trigger.stuck_hours }} hours.\nWalkthrough link: {{ webhook.trigger.walkthrough_link }}', maxTokens: 250, temperature: 0.5, credentialId: '' }),
+        n('parse-nudge', 'mapper', 1000, 300, { label: 'Read the rescue email', input: aiJson('ai-nudge'), mapping: '{"subject": "subject", "body": "body"}' }),
+        n('approve-nudge', 'human_approval', 1250, 300, { label: 'Approve the rescue email', message: '{{ webhook.trigger.user_name }} stuck at step {{ webhook.trigger.step }} for {{ webhook.trigger.stuck_hours }}h.\n\nSubject: {{ parse-nudge.result.subject }}\n\n{{ parse-nudge.result.body }}\n\nSend and log?', expiresInMinutes: 120 }),
+        n('email-nudge', 'gmail_send', 1500, 300, { label: 'Email the walkthrough', to: '{{ webhook.trigger.user_email }}', subject: '{{ parse-nudge.result.subject }}', body: '{{ parse-nudge.result.body }}', credentialId: '' }),
+        sheetAppend('log-nudge', 1750, 300, 'Log the rescue send', 'Onboarding!A:E', ['{{ webhook.trigger.user_name }}', '{{ webhook.trigger.user_email }}', 'Stuck at step {{ webhook.trigger.step }} ({{ webhook.trigger.stuck_hours }}h)', 'Walkthrough email sent', '{{ webhook.trigger.walkthrough_link }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond-done'),
+        e('e2', 'cond-done', 'ai-congrats', 'true'),
+        e('e3', 'ai-congrats', 'parse-congrats'),
+        e('e4', 'parse-congrats', 'approve-congrats'),
+        e('e5', 'approve-congrats', 'email-congrats'),
+        e('e6', 'email-congrats', 'log-congrats'),
+        e('e7', 'cond-done', 'cond-stuck', 'false'),
+        e('e8', 'cond-stuck', 'ai-nudge', 'true'),
+        e('e9', 'ai-nudge', 'parse-nudge'),
+        e('e10', 'parse-nudge', 'approve-nudge'),
+        e('e11', 'approve-nudge', 'email-nudge'),
+        e('e12', 'email-nudge', 'log-nudge'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 5 spec #93 (library #75) — Interviewer Feedback Scorecard Collector.
+  // interview-scheduling-automation books interviews; nothing collects the
+  // post-interview scorecard. Platform notes: the rating/notes write-back
+  // happens when the interviewer replies (your reply webhook updates the
+  // same ATS sheet) — this flow is the 30-minute-fresh collection step.
+  {
+    id: 'interviewer-feedback-scorecard-collector',
+    name: 'Interview ended → 30-min scorecard prompt',
+    description: 'Interview-ended webhook → waits 30 minutes → AI writes the scorecard prompt for the interviewer while impressions are fresh → you approve → the scorecard goes to the interviewer\'s channel in Slack and the collection is logged in your ATS feedback sheet (the rating and notes are written back when the interviewer responds).',
+    category: 'HR',
+    premium: true,
+    sampleInput: { candidate_name: 'Chidi Okafor', role: 'Senior Backend Engineer', interviewer_name: 'Tolu', interviewer_channel: '#interview-panel', scorecard_url: 'https://ats.example.com/scorecards/CHD-2026-11', interview_date: '2026-11-19' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Interview ended webhook', method: 'POST', path: 'interview-ended' }),
+        n('wait', 'delay', 250, 100, { label: 'Wait 30 minutes', seconds: 1800 }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Write the scorecard prompt', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a recruiting coordinator. Write a short Slack message prompting an interviewer to fill the scorecard right after an interview: greet them by name, name the candidate and role, one line on why freshness matters, then the scorecard link and the rating scale to pick from (Strong Hire / Hire / No Hire). Plain text, at most 80 words.\n\nReply with ONLY JSON: {"slack_text": string}.', userMessage: 'Interviewer: {{ webhook.trigger.interviewer_name }}\nCandidate: {{ webhook.trigger.candidate_name }}\nRole: {{ webhook.trigger.role }}\nInterview date: {{ webhook.trigger.interview_date }}\nScorecard link: {{ webhook.trigger.scorecard_url }}', maxTokens: 200, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read the prompt', input: aiJson('ai'), mapping: '{"slack_text": "slack_text"}' }),
+        n('approve', 'human_approval', 1000, 100, { label: 'Approve the scorecard prompt', message: 'Scorecard prompt for {{ webhook.trigger.interviewer_name }} ({{ webhook.trigger.candidate_name }} — {{ webhook.trigger.role }}):\n\n{{ parse.result.slack_text }}\n\nPost it?', expiresInMinutes: 60 }),
+        n('slack', 'slack_message', 1250, 100, { label: 'DM the interviewer', channel: '{{ webhook.trigger.interviewer_channel }}', text: '{{ parse.result.slack_text }}', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log the collection in the ATS sheet', 'ATS feedback!A:F', ['{{ webhook.trigger.candidate_name }}', '{{ webhook.trigger.role }}', '{{ webhook.trigger.interviewer_name }}', '{{ webhook.trigger.interview_date }}', 'Scorecard sent — awaiting rating', '{{ webhook.trigger.scorecard_url }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'wait'),
+        e('e2', 'wait', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approve'),
+        e('e5', 'approve', 'slack'),
+        e('e6', 'slack', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 5 spec #96 (library #86) — Lease Expiry 60-Day Renewal & Notice.
+  // The property templates cover viewings, maintenance, availability and
+  // investor broadcasts; nothing runs the lease-expiry renewal conversation.
+  // Platform notes: the two decision buttons become plain-text keywords
+  // (RENEW / VACATE — the WhatsApp connector is text-only); the vacate
+  // reply routing (relist + move-out inspection) fires from your reply
+  // webhook, same pattern as hotel-prearrival-upsell. Your daily schedule
+  // fires the webhook for leases exactly 60 days from expiry.
+  {
+    id: 'lease-expiry-renewal-router',
+    name: 'Lease expiry 60-day → renewal notice',
+    description: 'Lease-check webhook (fire it daily for leases 60 days from expiry) → AI drafts the formal renewal notice with the updated rent terms and the two reply options (RENEW or VACATE) → you approve → the notice goes to the tenant on WhatsApp and email and the outreach is logged in your Lease renewals sheet. Tenant replies come back via your own reply webhook to trigger the vacate relist + inspection flow.',
+    category: 'Real Estate',
+    premium: true,
+    sampleInput: { tenant_name: 'Mrs. Bello', tenant_phone: '+2348033334444', tenant_email: 'bello@x.com', property_address: '12B Admiralty Way, Lekki', lease_end_date: '2027-01-18', old_rent: '2500000', new_rent: '2750000', agency_name: 'Lekki Lettings' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Lease expiry check webhook', method: 'POST', path: 'lease-expiry-check' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Draft the renewal notice', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a property management assistant. Draft the formal 60-day renewal notice for a tenant: state the property, the current lease end date, the expiring rent and the new rent plainly, then present exactly two reply options — reply RENEW to confirm renewal, or reply VACATE to confirm they are leaving at lease end. Keep it firm, polite and short. Plain text, no markdown, no emojis.\n\nReply with ONLY JSON: {"subject": string, "notice_text": string, "wa_text": string}. wa_text is a 2-sentence WhatsApp version pointing at the full notice.', userMessage: 'Agency: {{ webhook.trigger.agency_name }}\nTenant: {{ webhook.trigger.tenant_name }}\nProperty: {{ webhook.trigger.property_address }}\nLease ends: {{ webhook.trigger.lease_end_date }}\nCurrent rent: {{ webhook.trigger.old_rent }}\nRenewal rent: {{ webhook.trigger.new_rent }}', maxTokens: 400, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the notice', input: aiJson('ai'), mapping: '{"subject": "subject", "notice_text": "notice_text", "wa_text": "wa_text"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Approve the renewal notice', message: '60-day renewal notice for {{ webhook.trigger.tenant_name }} ({{ webhook.trigger.property_address }}, lease ends {{ webhook.trigger.lease_end_date }}):\n\n{{ parse.result.notice_text }}\n\nSend on WhatsApp + email?', expiresInMinutes: 240 }),
+        n('wa', 'whatsapp_message', 1000, 0, { label: 'WhatsApp the tenant', to: '{{ webhook.trigger.tenant_phone }}', body: 'Hello {{ webhook.trigger.tenant_name }} — {{ parse.result.wa_text }}', credentialId: '' }),
+        n('email', 'gmail_send', 1000, 200, { label: 'Email the formal notice', to: '{{ webhook.trigger.tenant_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.notice_text }}\n\n— {{ webhook.trigger.agency_name }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log the renewal outreach', 'Lease renewals!A:G', ['{{ webhook.trigger.tenant_name }}', '{{ webhook.trigger.property_address }}', '{{ webhook.trigger.lease_end_date }}', '{{ webhook.trigger.old_rent }}', '{{ webhook.trigger.new_rent }}', 'Notice sent (RENEW / VACATE)', 'Awaiting tenant reply']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'wa'),
+        e('e5', 'wa', 'log'),
+        e('e6', 'approve', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 5 spec #97 (library #92) — Patient Intake Form → Clinic EHR Sync.
+  // lab-result-patient-notification handles outgoing results; nothing
+  // structures INCOMING intake data for doctors. Platform notes: the clinic
+  // EHR is your appointment sheet (the row carries the SOAP summary + the
+  // insurance card URL); the AI structurer never invents clinical facts.
+  {
+    id: 'patient-intake-ehr-sync',
+    name: 'Patient intake → SOAP summary → EHR row',
+    description: 'Pre-arrival intake webhook → AI structures the patient\'s answers into a clean clinical SOAP-note summary (working strictly from the submitted answers, never inventing findings) → clinic staff approve → the structured summary, allergies and insurance card image link attach to the patient\'s appointment row in your EHR sheet, saving the doctor minutes per consultation.',
+    category: 'Healthcare',
+    premium: true,
+    sampleInput: { patient_name: 'Ana Lopez', appointment_id: 'APT-2026-0142', allergies: 'Penicillin', symptoms: 'Persistent dry cough for 10 days, mild fever at night', history: 'Asthma since childhood; uses an inhaler occasionally', insurance_card_url: 'https://intake.example.com/cards/APT-2026-0142.jpg', clinic_email: 'records@clinic.ng' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Intake submitted webhook', method: 'POST', path: 'intake-submitted' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Structure the SOAP summary', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a medical scribe. Structure the patient\'s pre-arrival intake answers into a clean SOAP-note summary. Use ONLY the information provided — never invent findings, vitals or diagnoses. Format: S (subjective: reported symptoms in the patient\'s words, condensed), O (objective: only what was submitted, e.g. insurance/HMO details — write "none submitted" if absent), A (assessment: the patient\'s stated concerns only, clearly labelled as self-reported), P (plan: what the doctor should confirm at the visit).\n\nReply with ONLY JSON: {"soap_summary": string}.', userMessage: 'Patient: {{ webhook.trigger.patient_name }}\nAppointment: {{ webhook.trigger.appointment_id }}\nAllergies: {{ webhook.trigger.allergies }}\nSymptoms: {{ webhook.trigger.symptoms }}\nMedical history: {{ webhook.trigger.history }}\nInsurance card image: {{ webhook.trigger.insurance_card_url }}', maxTokens: 450, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the SOAP summary', input: aiJson('ai'), mapping: '{"soap_summary": "soap_summary"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Approve the EHR attachment', message: 'Intake for {{ webhook.trigger.patient_name }} ({{ webhook.trigger.appointment_id }}):\n\n{{ parse.result.soap_summary }}\n\nAllergies on file: {{ webhook.trigger.allergies }}\nInsurance card: {{ webhook.trigger.insurance_card_url }}\n\nAttach to the appointment record?', expiresInMinutes: 120 }),
+        sheetAppend('log', 1000, 100, 'Attach to the EHR appointment row', 'EHR intake!A:G', ['{{ webhook.trigger.appointment_id }}', '{{ webhook.trigger.patient_name }}', '{{ webhook.trigger.allergies }}', '{{ webhook.trigger.symptoms }}', '{{ parse.result.soap_summary }}', '{{ webhook.trigger.insurance_card_url }}', 'Attached — ready for doctor']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 5 spec #98 (library #94) — Prescription Refill & Pharmacy Routing.
+  // No prescription/pharmacy template exists. Platform notes: refill validity
+  // is checked from the fields your clinic system sends (refills remaining +
+  // checkup overdue); the partner pharmacy is reached on WhatsApp; the
+  // mandatory-checkup branch routes to your telehealth booking link.
+  {
+    id: 'prescription-refill-pharmacy-router',
+    name: 'Refill request → pharmacy or checkup router',
+    description: 'Clinic refill-request webhook → valid refills left and no overdue checkup: AI writes the pharmacy order and the patient confirmation → you approve → the order goes to the partner pharmacy on WhatsApp with the patient address and payment link, the patient gets the confirmation, and the fulfilment is logged → otherwise: the patient gets the telehealth renewal booking link after approval, and the renewal prompt is logged.',
+    category: 'Healthcare',
+    premium: true,
+    sampleInput: { patient_name: 'Ana Lopez', patient_phone: '+2348022223333', prescription_id: 'RX-2026-0417', medication: 'Salbutamol inhaler 100mcg', refills_remaining: '2', checkup_overdue: 'false', mode: 'Delivery', address: '12B Admiralty Way, Lekki', pharmacy_phone: '+2348044445555', payment_link: 'https://pay.example.com/rx-0417', telehealth_link: 'https://clinic.example.com/telehealth' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Refill request webhook', method: 'POST', path: 'refill-request' }),
+        n('cond', 'condition', 250, 100, { label: 'Valid refill and no overdue checkup?', condition: 'Number($["webhook"].trigger.refills_remaining || 0) > 0 && String($["webhook"].trigger.checkup_overdue) !== \'true\'' }),
+        n('ai', 'ai_agent', 500, 0, { label: 'Write the pharmacy order', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a clinic pharmacy coordinator. Write a short pharmacy order message: prescription ID, medication, patient name, delivery or pickup mode, the delivery address when the mode is delivery, and the payment link. Plain text, factual, no medical advice.\n\nReply with ONLY JSON: {"order_text": string}.', userMessage: 'Prescription: {{ webhook.trigger.prescription_id }}\nMedication: {{ webhook.trigger.medication }}\nPatient: {{ webhook.trigger.patient_name }}\nMode: {{ webhook.trigger.mode }}\nAddress: {{ webhook.trigger.address }}\nPayment link: {{ webhook.trigger.payment_link }}', maxTokens: 250, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 750, 0, { label: 'Read the order', input: aiJson('ai'), mapping: '{"order_text": "order_text"}' }),
+        n('approve', 'human_approval', 1000, 0, { label: 'Approve the pharmacy order', message: 'Refill {{ webhook.trigger.prescription_id }} for {{ webhook.trigger.patient_name }} ({{ webhook.trigger.refills_remaining }} refills left):\n\n{{ parse.result.order_text }}\n\nSend to the pharmacy and confirm to the patient?', expiresInMinutes: 120 }),
+        n('wa-pharmacy', 'whatsapp_message', 1250, 0, { label: 'WhatsApp the pharmacy', to: '{{ webhook.trigger.pharmacy_phone }}', body: '{{ parse.result.order_text }}', credentialId: '' }),
+        n('wa-patient', 'whatsapp_message', 1250, 200, { label: 'Confirm to the patient', to: '{{ webhook.trigger.patient_phone }}', body: 'Hi {{ webhook.trigger.patient_name }}, your refill for {{ webhook.trigger.medication }} ({{ webhook.trigger.prescription_id }}) is being prepared — pay here: {{ webhook.trigger.payment_link }}. You chose {{ webhook.trigger.mode }}.', credentialId: '' }),
+        sheetAppend('log', 1500, 0, 'Log the fulfilment', 'Refills!A:F', ['{{ webhook.trigger.prescription_id }}', '{{ webhook.trigger.patient_name }}', '{{ webhook.trigger.medication }}', '{{ webhook.trigger.mode }}', '{{ webhook.trigger.refills_remaining }} refills left', 'Routed to pharmacy']),
+        n('approve-renew', 'human_approval', 750, 300, { label: 'Approve the renewal prompt', message: '{{ webhook.trigger.patient_name }} has {{ webhook.trigger.refills_remaining }} refills left (checkup overdue: {{ webhook.trigger.checkup_overdue }}).\n\nSend the telehealth renewal booking link?', expiresInMinutes: 120 }),
+        n('wa-renew', 'whatsapp_message', 1000, 300, { label: 'WhatsApp the booking link', to: '{{ webhook.trigger.patient_phone }}', body: 'Hi {{ webhook.trigger.patient_name }}, your prescription {{ webhook.trigger.prescription_id }} needs a quick doctor renewal before we can refill {{ webhook.trigger.medication }}. Book a telehealth slot here: {{ webhook.trigger.telehealth_link }}', credentialId: '' }),
+        sheetAppend('log-renew', 1250, 300, 'Log the renewal prompt', 'Refills!A:F', ['{{ webhook.trigger.prescription_id }}', '{{ webhook.trigger.patient_name }}', '{{ webhook.trigger.medication }}', '{{ webhook.trigger.mode }}', 'Checkup required', 'Telehealth link sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond'),
+        e('e2', 'cond', 'ai', 'true'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approve'),
+        e('e5', 'approve', 'wa-pharmacy'),
+        e('e6', 'wa-pharmacy', 'log'),
+        e('e7', 'approve', 'wa-patient'),
+        e('e8', 'cond', 'approve-renew', 'false'),
+        e('e9', 'approve-renew', 'wa-renew'),
+        e('e10', 'wa-renew', 'log-renew'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 5 spec #99 (library #104) — Customs & Import Clearance Checklist.
+  // signed-waybill-ocr-delivery is proof-of-delivery OCR; nothing tracks
+  // import clearance documents. Platform notes: the daily escalation is
+  // your schedule re-firing this webhook each morning until the AI verdict
+  // is 100% complete (schedules fire outside templates); the missing-doc
+  // chase goes to the forwarder on WhatsApp and the supplier on email.
+  {
+    id: 'customs-clearance-doc-checklist',
+    name: 'Shipment logged → clearance doc checklist',
+    description: 'New-shipment webhook (re-fire it daily until complete) → AI checks the uploaded documents against the mandatory clearance set (Bill of Lading, Commercial Invoice, Packing List, Form M/PAAR) and writes the chase checklist → complete: you approve the clearance confirmation to the forwarder and the verified row is logged → incomplete: you approve the chase, the forwarder gets the WhatsApp checklist and the supplier gets the email, and the chase is logged — before vessel arrival, preventing demurrage.',
+    category: 'Supply Chain',
+    premium: true,
+    sampleInput: { shipment_ref: 'IMP-2026-118', port: 'Apapa', vessel_eta: '2026-11-30', docs_uploaded: 'Bill of Lading, Commercial Invoice', forwarder_name: 'Emeka', forwarder_phone: '+2348055556666', supplier_email: 'export@supplier.cn' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Shipment logged webhook', method: 'POST', path: 'shipment-logged' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Check the mandatory documents', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a customs clearance coordinator for Nigerian imports. The mandatory clearance document set is exactly: Bill of Lading, Commercial Invoice, Packing List, Form M/PAAR. Compare the uploaded documents list against it (match loosely — "PAAR" covers "Form M/PAAR"). List every missing document plainly. Write the chase checklist message for the forwarder: shipment reference, port, vessel ETA, the missing documents as a numbered list, and a line that demurrage risk starts at vessel arrival.\n\nReply with ONLY JSON: {"complete": string ("true" or "false"), "missing_docs": string, "checklist_message": string}. missing_docs is a plain-text comma list (empty string when nothing is missing).', userMessage: 'Shipment: {{ webhook.trigger.shipment_ref }}\nPort: {{ webhook.trigger.port }}\nVessel ETA: {{ webhook.trigger.vessel_eta }}\nUploaded documents: {{ webhook.trigger.docs_uploaded }}', maxTokens: 350, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the checklist verdict', input: aiJson('ai'), mapping: '{"complete": "complete", "missing_docs": "missing_docs", "checklist_message": "checklist_message"}' }),
+        n('cond', 'condition', 750, 100, { label: 'All mandatory docs verified?', condition: 'String($["parse"].result.complete) === \'true\'' }),
+        n('approve-clear', 'human_approval', 1000, 0, { label: 'Approve the clearance confirmation', message: 'Shipment {{ webhook.trigger.shipment_ref }} ({{ webhook.trigger.port }}, ETA {{ webhook.trigger.vessel_eta }}) has ALL mandatory clearance documents verified.\n\nConfirm to the forwarder and log the clearance?', expiresInMinutes: 240 }),
+        n('wa-clear', 'whatsapp_message', 1250, 0, { label: 'Confirm clearance to the forwarder', to: '{{ webhook.trigger.forwarder_phone }}', body: 'Hi {{ webhook.trigger.forwarder_name }}, shipment {{ webhook.trigger.shipment_ref }} has all mandatory clearance documents verified (Bill of Lading, Commercial Invoice, Packing List, Form M/PAAR). Clear it for vessel arrival on {{ webhook.trigger.vessel_eta }}.', credentialId: '' }),
+        sheetAppend('log-clear', 1500, 0, 'Log the verified clearance', 'Customs docs!A:G', ['{{ webhook.trigger.shipment_ref }}', '{{ webhook.trigger.port }}', '{{ webhook.trigger.vessel_eta }}', '{{ webhook.trigger.docs_uploaded }}', 'Complete', 'Clearance confirmed', 'Verified']),
+        n('approve-chase', 'human_approval', 1000, 300, { label: 'Approve the daily chase', message: 'Shipment {{ webhook.trigger.shipment_ref }} is MISSING: {{ parse.result.missing_docs }}\n\n{{ parse.result.checklist_message }}\n\nSend the chase to the forwarder (WhatsApp) and the supplier (email)?', expiresInMinutes: 240 }),
+        n('wa-chase', 'whatsapp_message', 1250, 300, { label: 'WhatsApp the forwarder checklist', to: '{{ webhook.trigger.forwarder_phone }}', body: '{{ parse.result.checklist_message }}', credentialId: '' }),
+        n('email-supplier', 'gmail_send', 1250, 500, { label: 'Email the supplier the missing list', to: '{{ webhook.trigger.supplier_email }}', subject: 'Shipment {{ webhook.trigger.shipment_ref }} — missing clearance documents: {{ parse.result.missing_docs }}', body: '{{ parse.result.checklist_message }}\n\nPlease send the missing documents before vessel arrival ({{ webhook.trigger.vessel_eta }}).', credentialId: '' }),
+        sheetAppend('log-chase', 1500, 300, 'Log the chase', 'Customs docs!A:G', ['{{ webhook.trigger.shipment_ref }}', '{{ webhook.trigger.port }}', '{{ webhook.trigger.vessel_eta }}', '{{ webhook.trigger.docs_uploaded }}', 'Missing: {{ parse.result.missing_docs }}', 'Chase sent', 'Open']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'approve-clear', 'true'),
+        e('e5', 'approve-clear', 'wa-clear'),
+        e('e6', 'wa-clear', 'log-clear'),
+        e('e7', 'cond', 'approve-chase', 'false'),
+        e('e8', 'approve-chase', 'wa-chase'),
+        e('e9', 'wa-chase', 'log-chase'),
+        e('e10', 'approve-chase', 'email-supplier'),
+      ],
+      variables: [],
+    },
+  },
 ]

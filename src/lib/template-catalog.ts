@@ -2137,6 +2137,260 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection (2 steps)",
       "Spreadsheet and range (2 steps)"
     ]
+  },
+  {
+    "id": "chargeback-dispute-evidence-compiler",
+    "name": "Chargeback → evidence + rebuttal compiler",
+    "description": "charge.dispute.created webhook → fetches the signed courier proof-of-delivery from your own endpoint → AI drafts a factual rebuttal citing the delivery confirmation and your terms (never inventing facts) → you approve within the 48-hour window → finance is alerted in Slack and the evidence bundle is logged for the dispute folder.",
+    "category": "E-Commerce",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "http_request",
+      "ai_agent",
+      "mapper",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "bundle-upsell-post-purchase",
+    "name": "Order delivered → 5-day complementary upsell",
+    "description": "Order-delivered webhook → waits 5 days → AI matches the purchased product to its complementary add-on and writes the cross-sell message (\"Loving your X? Complete your setup with Y at 15% off\") → you approve → the offer goes out on WhatsApp and email and the send is logged.",
+    "category": "E-Commerce",
+    "nodeCount": 8,
+    "edgeCount": 7,
+    "nodeTypes": [
+      "webhook_trigger",
+      "delay",
+      "ai_agent",
+      "mapper",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "outofstock-storefront-hider",
+    "name": "Stock zero → hide product + pause its ads",
+    "description": "Inventory-zero webhook → if the product does not allow backorders, your storefront API sets it to hidden and your ads API pauses its active product ads so budget is not wasted → you confirm → the inventory manager is alerted in Slack and the change is logged. Backorder-enabled products are left visible with no writes.",
+    "category": "E-Commerce",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "condition",
+      "http_request",
+      "http_request",
+      "human_approval"
+    ],
+    "needs": [
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "wholesale-b2b-price-list-sender",
+    "name": "B2B application → verify + wholesale pack",
+    "description": "B2B/distributor application webhook → AI verifies the business registration details and estimates the order-volume tier → you approve → the wholesale price sheet link, the MOQ guide and your B2B manager's direct WhatsApp line go to the applicant by email, and the lead is logged in your Wholesale leads sheet.",
+    "category": "Sales",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "branded-receipt-whatsapp-email",
+    "name": "Payment success → branded receipt on WhatsApp + email",
+    "description": "Payment-success webhook → AI mints the sequential receipt number (RCP-YYYY-XXXX), writes the amount in words and figures and formats the branded receipt → you approve → the receipt goes instantly to the customer on WhatsApp and email, and a copy is archived in your Receipts sheet.",
+    "category": "Finance",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "whatsapp_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "daily-fx-rate-card",
+    "name": "Weekday 8am → FX rate card + pricing update",
+    "description": "Manual weekday 8:00 run (schedule it daily) → fetches live rates from your FX provider endpoint → AI formats the morning rate card for your currency pairs with your buy/sell spreads and a pricing note → you approve → the card is posted to the finance channel and the conversion rates are logged in your FX rates sheet.",
+    "category": "Finance",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "manual_trigger",
+      "http_request",
+      "ai_agent",
+      "mapper",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "onboarding-milestone-adoption-router",
+    "name": "Onboarding milestones → congrats or 48h rescue",
+    "description": "Product-event webhook per onboarding step → completed all steps: AI writes the congratulatory email with the bonus-credits unlock → approved, sent and logged → stuck 48h+ on an early step: AI writes the walkthrough rescue email with the step video link → approved, sent and logged → progressing normally: quiet exit, nothing sent.",
+    "category": "SaaS",
+    "nodeCount": 13,
+    "edgeCount": 12,
+    "nodeTypes": [
+      "webhook_trigger",
+      "condition",
+      "ai_agent",
+      "mapper",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key (2 steps)",
+      "Gmail connection (2 steps)",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
+    ]
+  },
+  {
+    "id": "interviewer-feedback-scorecard-collector",
+    "name": "Interview ended → 30-min scorecard prompt",
+    "description": "Interview-ended webhook → waits 30 minutes → AI writes the scorecard prompt for the interviewer while impressions are fresh → you approve → the scorecard goes to the interviewer's channel in Slack and the collection is logged in your ATS feedback sheet (the rating and notes are written back when the interviewer responds).",
+    "category": "HR",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "delay",
+      "ai_agent",
+      "mapper",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "lease-expiry-renewal-router",
+    "name": "Lease expiry 60-day → renewal notice",
+    "description": "Lease-check webhook (fire it daily for leases 60 days from expiry) → AI drafts the formal renewal notice with the updated rent terms and the two reply options (RENEW or VACATE) → you approve → the notice goes to the tenant on WhatsApp and email and the outreach is logged in your Lease renewals sheet. Tenant replies come back via your own reply webhook to trigger the vacate relist + inspection flow.",
+    "category": "Real Estate",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "whatsapp_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "patient-intake-ehr-sync",
+    "name": "Patient intake → SOAP summary → EHR row",
+    "description": "Pre-arrival intake webhook → AI structures the patient's answers into a clean clinical SOAP-note summary (working strictly from the submitted answers, never inventing findings) → clinic staff approve → the structured summary, allergies and insurance card image link attach to the patient's appointment row in your EHR sheet, saving the doctor minutes per consultation.",
+    "category": "Healthcare",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "prescription-refill-pharmacy-router",
+    "name": "Refill request → pharmacy or checkup router",
+    "description": "Clinic refill-request webhook → valid refills left and no overdue checkup: AI writes the pharmacy order and the patient confirmation → you approve → the order goes to the partner pharmacy on WhatsApp with the patient address and payment link, the patient gets the confirmation, and the fulfilment is logged → otherwise: the patient gets the telehealth renewal booking link after approval, and the renewal prompt is logged.",
+    "category": "Healthcare",
+    "nodeCount": 11,
+    "edgeCount": 10,
+    "nodeTypes": [
+      "webhook_trigger",
+      "condition",
+      "ai_agent",
+      "mapper",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection (3 steps)",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
+    ]
+  },
+  {
+    "id": "customs-clearance-doc-checklist",
+    "name": "Shipment logged → clearance doc checklist",
+    "description": "New-shipment webhook (re-fire it daily until complete) → AI checks the uploaded documents against the mandatory clearance set (Bill of Lading, Commercial Invoice, Packing List, Form M/PAAR) and writes the chase checklist → complete: you approve the clearance confirmation to the forwarder and the verified row is logged → incomplete: you approve the chase, the forwarder gets the WhatsApp checklist and the supplier gets the email, and the chase is logged — before vessel arrival, preventing demurrage.",
+    "category": "Supply Chain",
+    "nodeCount": 11,
+    "edgeCount": 10,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "condition",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection (2 steps)",
+      "Gmail connection",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
+    ]
   }
 ]
 

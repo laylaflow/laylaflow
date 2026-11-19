@@ -180,6 +180,58 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'timesheet-monthly-invoice': [
     { ai: { ai: '{"period": "November 2026", "total_hours": 42, "total_amount": 2940, "lines": "- Discovery workshop: 6 h x $70 = $420.00\\n- Landing page build: 36 h x $70 = $2,520.00", "subject": "Invoice — November 2026 (Acme Ltd)", "invoice_body": "Hi,\\n\\nPlease find the November 2026 invoice for Acme Ltd below.\\n\\n- Discovery workshop: 6 h x $70 = $420.00\\n- Landing page build: 36 h x $70 = $2,520.00\\n\\nTotal: 42 hours — $2,940.00\\n\\nPayment details are in the payment link below."}' } },
   ],
+  // Batch 5 gap-builds: every condition walks both branches across scenarios.
+  'chargeback-dispute-evidence-compiler': [
+    { ai: { ai: '{"rebuttal_letter": "Dear Disputes Team,\\n\\nWe are responding to dispute DP-2026-014 on charge TXN-88213 (NGN 82,500). Our records show the order was delivered and signed for on 2026-11-18, as evidenced by the attached signed courier proof-of-delivery. The cardholder accepted our terms of service at checkout, which state that deliveries confirmed by signed proof are final. We request the dispute be resolved in our favour.\\n\\nSincerely,\\nAurora Stores", "evidence_summary": "Signed courier proof-of-delivery for TXN-88213 exists and shows delivery on 2026-11-18. Store terms of service acceptance is on file."}' } },
+  ],
+  'bundle-upsell-post-purchase': [
+    { ai: { ai: '{"wa_message": "Loving your Aurora Espresso Machine? Complete your setup with the Descaler kit + 200 filters at 15% off with code SETUP15: https://store.example.com/addons/descaler", "subject": "Complete your Aurora setup — 15% off today", "email_body": "Hi Ana,\\n\\nYour Aurora Espresso Machine has been with you for a few days now — hopefully the first cups were great. One thing most owners add within the first month: the Descaler kit + 200 filters, which keeps the machine in warranty shape. It is 15% off with code SETUP15: https://store.example.com/addons/descaler\\n\\n— Aurora Stores"}' } },
+  ],
+  // outofstock-storefront-hider has no AI steps; scenario 2 flips the
+  // backorder flag so the quiet no-write branch is exercised.
+  'outofstock-storefront-hider': [
+    {},
+    { input: { sku: 'AUR-ESP-001', product_name: 'Aurora Espresso Machine', backorder_allowed: 'true', storefront_hide_url: 'https://api.store.example.com/products/AUR-ESP-001/visibility', ads_pause_url: 'https://ads-api.example.com/campaigns/pause-by-sku' } },
+  ],
+  'wholesale-b2b-price-list-sender': [
+    { ai: { ai: '{"qualifies": "true", "tier": "Wholesale (200+ units)", "moq_guide": "Wholesale tier MOQ: 200 units per order, mixed SKUs allowed.", "subject": "Your FlowPilot wholesale application — approved at the Wholesale tier", "email_body": "Hi Bala,\\n\\nThank you for applying to stock Kaduna Fresh Mart as a distributor. Your application checks out (RC-482911) and your estimated 350 units per month places you at the Wholesale tier. Here is the tiered price sheet: https://sales.example.com/wholesale-prices-2026. Wholesale tier MOQ: 200 units per order, mixed SKUs allowed. Your B2B manager is Ngozi — reach her directly on WhatsApp at +2348011112222.\\n\\n— Sales Team"}' } },
+  ],
+  'branded-receipt-whatsapp-email': [
+    { ai: { ai: '{"receipt_number": "RCP-2026-8213", "amount_words": "Eighty-Two Thousand, Five Hundred Naira only", "receipt_body": "AURORA STORES\\nRECEIPT\\n\\nReceipt no: RCP-2026-8213\\nReference: TXN-88213\\nAmount: NGN 82,500.00 (Eighty-Two Thousand, Five Hundred Naira only)\\nCustomer: Ana Lopez\\n\\nThank you for your payment.\\n\\nSigned,\\nAurora Stores"}' } },
+  ],
+  'daily-fx-rate-card': [
+    { ai: { ai: '{"rate_card": "NGN: mid 1480.00 — buy 1457.80 / sell 1509.60\\nGBP: mid 0.79 — buy 0.78 / sell 0.81\\nEUR: mid 0.92 — buy 0.91 / sell 0.94\\nGHS: mid 15.30 — buy 15.07 / sell 15.61\\nKES: mid 129.00 — buy 127.07 / sell 131.58", "pricing_note": "Procurement: use the sell rate for today\'s international invoices.", "slack_message": "Morning FX card is ready for NGN, GBP, EUR, GHS and KES with the standard 1.5% buy / 2% sell spreads."}' } },
+  ],
+  // onboarding-milestone-adoption-router: scenario 1 completes all
+  // milestones (congrats branch), scenario 2 is stuck 48h+ (rescue branch),
+  // scenario 3 is progressing normally (quiet exit).
+  'onboarding-milestone-adoption-router': [
+    { input: { user_name: 'Ana', user_email: 'ana@x.com', step: '3', stuck_hours: '0', walkthrough_link: 'https://app.example.com/walkthrough/step2', credits_link: 'https://app.example.com/rewards' }, ai: { 'ai-congrats': '{"subject": "You finished setup, Ana — bonus credits unlocked", "body": "Hi Ana,\\n\\nEvery onboarding milestone done — nice work. Your bonus credits are unlocked and waiting: https://app.example.com/rewards. Go build something great.\\n\\n— The team"}' } },
+    { input: { user_name: 'Ben', user_email: 'ben@x.com', step: '1', stuck_hours: '52', walkthrough_link: 'https://app.example.com/walkthrough/step2', credits_link: 'https://app.example.com/rewards' }, ai: { 'ai-nudge': '{"subject": "The 60-second step you are missing, Ben", "body": "Hi Ben,\\n\\nSetup is one short step from done — here is a 60-second walkthrough to finish it: https://app.example.com/walkthrough/step2. Once it clicks, your first workflow runs itself.\\n\\n— The team"}' } },
+    { input: { user_name: 'Chidi', user_email: 'chidi@x.com', step: '2', stuck_hours: '6', walkthrough_link: 'https://app.example.com/walkthrough/step3', credits_link: 'https://app.example.com/rewards' } },
+  ],
+  'interviewer-feedback-scorecard-collector': [
+    { ai: { ai: '{"slack_text": "Hi Tolu — you just wrapped the Senior Backend Engineer interview with Chidi Okafor. While it is fresh, please fill the scorecard: https://ats.example.com/scorecards/CHD-2026-11. Pick one: Strong Hire / Hire / No Hire."}' } },
+  ],
+  'lease-expiry-renewal-router': [
+    { ai: { ai: '{"subject": "60-Day Renewal Notice — 12B Admiralty Way, Lekki", "notice_text": "Dear Mrs. Bello,\\n\\nThis is the formal 60-day notice for 12B Admiralty Way, Lekki. Your lease ends on 2027-01-18 at the current rent of NGN 2,500,000; the renewal rent is NGN 2,750,000 on the same terms. Please reply RENEW to confirm renewal, or reply VACATE to confirm you are leaving at lease end, within 14 days.\\n\\n— Lekki Lettings", "wa_text": "your lease at 12B Admiralty Way ends on 2027-01-18. Reply RENEW to renew at NGN 2,750,000 or VACATE to confirm you are leaving — the full formal notice is in your email."}' } },
+  ],
+  'patient-intake-ehr-sync': [
+    { ai: { ai: '{"soap_summary": "S: Patient reports a persistent dry cough for 10 days with mild fever at night. Self-reported history of childhood asthma with occasional inhaler use.\\nO: No vitals submitted. HMO/insurance card image on file: https://intake.example.com/cards/APT-2026-0142.jpg\\nA: Self-reported persistent cough; asthma history noted for the doctor to review.\\nP: Doctor to confirm diagnosis at visit; review asthma history and allergy to penicillin before prescribing."}' } },
+  ],
+  // prescription-refill-pharmacy-router: scenario 1 has refills left and no
+  // overdue checkup (pharmacy branch), scenario 2 has zero refills
+  // (telehealth renewal branch).
+  'prescription-refill-pharmacy-router': [
+    { ai: { ai: '{"order_text": "Pharmacy order: RX-2026-0417, Salbutamol inhaler 100mcg for Ana Lopez. Mode: Delivery to 12B Admiralty Way, Lekki. Payment link: https://pay.example.com/rx-0417"}' } },
+    { input: { patient_name: 'Ben Adisa', patient_phone: '+2348055557777', prescription_id: 'RX-2026-0418', medication: 'Amlodipine 5mg', refills_remaining: '0', checkup_overdue: 'false', mode: 'Pickup', address: '', pharmacy_phone: '+2348044445555', payment_link: 'https://pay.example.com/rx-0418', telehealth_link: 'https://clinic.example.com/telehealth' } },
+  ],
+  // customs-clearance-doc-checklist: scenario 1 is complete (confirmation
+  // branch), scenario 2 is missing docs (chase branch).
+  'customs-clearance-doc-checklist': [
+    { input: { shipment_ref: 'IMP-2026-118', port: 'Apapa', vessel_eta: '2026-11-30', docs_uploaded: 'Bill of Lading, Commercial Invoice, Packing List, PAAR', forwarder_name: 'Emeka', forwarder_phone: '+2348055556666', supplier_email: 'export@supplier.cn' }, ai: { ai: '{"complete": "true", "missing_docs": "", "checklist_message": ""}' } },
+    { input: { shipment_ref: 'IMP-2026-119', port: 'Tin Can', vessel_eta: '2026-12-02', docs_uploaded: 'Bill of Lading, Commercial Invoice', forwarder_name: 'Emeka', forwarder_phone: '+2348055556666', supplier_email: 'export@supplier.cn' }, ai: { ai: '{"complete": "false", "missing_docs": "Packing List, Form M/PAAR", "checklist_message": "Shipment IMP-2026-119 (Tin Can, ETA 2026-12-02): mandatory clearance documents missing:\\n1. Packing List\\n2. Form M/PAAR\\nDemurrage risk starts at vessel arrival — please send these before 2026-12-02."}' } },
+  ],
 }
 
 type Result = { visited: Set<string>; resolved: Record<string, Record<string, unknown>>; errors: string[] }
