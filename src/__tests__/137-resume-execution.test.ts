@@ -88,6 +88,9 @@ describe('resume wiring', () => {
     expect(engine).toContain("'resume_execution_from_node_checkpoints'")
     expect(engine).toContain('resumeNodeFilter')
     expect(engine).toContain('resumeFrom')
+    expect(engine).toContain(".select('node_id,node_type,input,status,error')")
+    expect(engine).toContain(".select('node_id, node_type, input, status, error')")
+    expect(engine.match(/input: decodeSensitiveField\('node_executions', 'input', row\.input\)/g)?.length).toBe(2)
   })
   it('the migration copies checkpoints and the run in one function and is service-role only', () => {
     const sql = fs.readFileSync('supabase/migrations/0088_resume_execution_from_checkpoints.sql', 'utf8')
