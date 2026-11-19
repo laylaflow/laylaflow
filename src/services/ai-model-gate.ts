@@ -16,7 +16,7 @@ import { describeRouteRefusal, parsePolicyModelEntry, planModelRoute } from './a
  */
 export type AiModelGateResult =
   | { ok: true }
-  | { ok: false; status: 403 | 503; code: string; message: string }
+  | { ok: false; status: 400 | 403 | 503; code: string; message: string }
 
 export async function gateAiModel(input: {
   orgId: string
@@ -28,14 +28,6 @@ export async function gateAiModel(input: {
 }): Promise<AiModelGateResult> {
   const provider = input.provider.trim().toLowerCase()
   const model = input.model.trim().toLowerCase()
-  const estimatedTokens = Math.trunc(input.estimatedTokens)
-  if (!Number.isSafeInteger(estimatedTokens) || estimatedTokens < 0) return { ok: false, status: 400, code: 'AI_EMBEDDING_TOKEN_ESTIMATE_INVALID', message: 'The estimated embedding token count is invalid.' }
-  if (provider !== 'local') {
-    const metadata = getAiEmbeddingMetadata(provider, model)
-    if (!metadata) return { ok: false, status: 403, code: 'AI_EMBEDDING_MODEL_UNVERIFIED', message: 'This embedding model has no verified input-limit and vector-dimension metadata.' }
-    if (!metadata.knowledgeBaseCompatible || metadata.dimensions !== KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS) return { ok: false, status: 403, code: 'AI_EMBEDDING_DIMENSION_UNSUPPORTED', message: `This embedding model returns ${metadata.dimensions.toLocaleString()} dimensions; FlowPilot knowledge-base vectors require ${KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS.toLocaleString()}.` }
-    if (estimatedTokens > metadata.maxInputTokens) return { ok: false, status: 403, code: 'AI_EMBEDDING_INPUT_LIMIT', message: `This embedding input exceeds the model limit of ${metadata.maxInputTokens.toLocaleString()} tokens.` }
-  }
   let policy
   try {
     policy = await loadAiModelPolicy(input.orgId)
@@ -77,6 +69,16 @@ export async function gateEmbeddingModel(input: {
   model: string
   estimatedTokens: number
 }): Promise<AiModelGateResult> {
+  const provider = input.provider.trim().toLowerCase()
+  const model = input.model.trim().toLowerCase()
+  const estimatedTokens = Math.trunc(input.estimatedTokens)
+  if (!Number.isSafeInteger(estimatedTokens) || estimatedTokens < 0) return { ok: false, status: 400, code: 'AI_EMBEDDING_TOKEN_ESTIMATE_INVALID', message: 'The estimated embedding token count is invalid.' }
+  if (provider !== 'local') {
+    const metadata = getAiEmbeddingMetadata(provider, model)
+    if (!metadata) return { ok: false, status: 403, code: 'AI_EMBEDDING_MODEL_UNVERIFIED', message: 'This embedding model has no verified input-limit and vector-dimension metadata.' }
+    if (!metadata.knowledgeBaseCompatible || metadata.dimensions !== KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS) return { ok: false, status: 403, code: 'AI_EMBEDDING_DIMENSION_UNSUPPORTED', message: `This embedding model returns ${metadata.dimensions.toLocaleString()} dimensions; FlowPilot knowledge-base vectors require ${KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS.toLocaleString()}.` }
+    if (estimatedTokens > metadata.maxInputTokens) return { ok: false, status: 403, code: 'AI_EMBEDDING_INPUT_LIMIT', message: `This embedding input exceeds the model limit of ${metadata.maxInputTokens.toLocaleString()} tokens.` }
+  }
   let policy
   try {
     policy = await loadAiModelPolicy(input.orgId)
@@ -90,8 +92,7 @@ export async function gateEmbeddingModel(input: {
     if (!allowed.has(`${provider}:${model}`)) return { ok: false, status: 403, code: 'AI_MODEL_NOT_ALLOWED', message: 'This embedding model is not allowed by your organization\'s AI model policy.' }
   }
   if (policy.maxCostPerRequestMicrousd != null) {
-    const tokens = Math.max(0, Math.trunc(input.estimatedTokens))
-    const cost = provider === 'local' ? null : estimateAiCostMicrousd({ provider, model, inputTokens: tokens, outputTokens: 0 }).costMicrousd
+    const cost = provider === 'local' ? null : estimateAiCostMicrousd({ provider, model, inputTokens: estimatedTokens, outputTokens: 0 }).costMicrousd
     if (cost === null) return { ok: false, status: 403, code: 'AI_MODEL_UNPRICED', message: 'This embedding model has no known price, so it cannot be used while a per-request cost ceiling is set.' }
     if (cost > policy.maxCostPerRequestMicrousd) return { ok: false, status: 403, code: 'AI_MODEL_OVER_COST_CEILING', message: 'This request\'s estimated cost exceeds your organization\'s per-request ceiling. Use a cheaper model or a smaller request.' }
   }
