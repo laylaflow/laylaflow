@@ -20,7 +20,7 @@ main('agent-run-trail', async ({ check }) => {
   await page.route('**/api/v1/mcp-servers', route => route.fulfill(ok([])))
   await page.route('**/api/v1/credentials**', route => route.fulfill(ok([])))
   await page.route('**/api/v1/ai/agent/runs', route => route.fulfill(ok(RUNS)))
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+  await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: /^AI Agent/ }).first().click({ timeout: 30000 })
   await page.waitForSelector('text=Recent agent runs', { timeout: 30000 })
   const entries = page.locator('details')

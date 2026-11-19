@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
     // Redirect to frontend credentials page with success
     const frontendUrl = process.env.NEXT_PUBLIC_APP_URL || ''
     return clearStateCookie(NextResponse.redirect(
-      `${frontendUrl}/credentials?oauth=success&integration=${integrationKey}&credential_id=${credentialId}`,
+      `${frontendUrl}/app?oauth=success&integration=${integrationKey}&credential_id=${credentialId}`,
     ))
   } catch (err) {
     logger.error({ err }, 'OAuth token exchange failed')
@@ -132,7 +132,7 @@ function clearStateCookie(response: NextResponse): NextResponse {
 function redirectWithError(error: string) {
   const frontendUrl = process.env.NEXT_PUBLIC_APP_URL || ''
   return clearStateCookie(NextResponse.redirect(
-    `${frontendUrl}/credentials?oauth=error&message=${encodeURIComponent(error)}`,
+    `${frontendUrl}/app?oauth=error&message=${encodeURIComponent(error)}`,
   ))
 }
 

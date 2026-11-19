@@ -32,7 +32,7 @@ function done(request: NextRequest, status: 'success' | 'error', message?: strin
   const query = new URLSearchParams({ mcp_oauth: status })
   if (message) query.set('message', message.slice(0, 200))
   if (serverId) query.set('server', serverId)
-  const response = NextResponse.redirect(`${base}/?${query.toString()}`)
+  const response = NextResponse.redirect(`${base}/app?${query.toString()}`)
   response.cookies.set({ ...mcpOAuthCookieOptions(0), value: '' })
   return response
 }

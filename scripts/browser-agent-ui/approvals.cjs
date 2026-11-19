@@ -47,7 +47,7 @@ async function open(browser, role, initial) {
     }
     return route.fulfill(err(404, 'not found'))
   })
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+  await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: /^AI Agent/ }).first().click({ timeout: 30000 })
   await page.waitForSelector('text=Recent agent runs', { timeout: 30000 })
   return { page, s, errors }

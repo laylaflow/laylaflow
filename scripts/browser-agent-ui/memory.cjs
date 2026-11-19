@@ -54,7 +54,7 @@ async function open(browser, role) {
     if (req.method() === 'PUT') { s.settings = JSON.parse(req.postData()); return route.fulfill(ok({ settings: s.settings })) }
     return route.fulfill(ok({ settings: s.settings }))
   })
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+  await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: /Agent Memory/ }).first().click({ timeout: 30000 })
   await page.getByRole('heading', { name: 'Agent Memory' }).waitFor({ timeout: 30000 })
   return { ctx, page, s, errors }

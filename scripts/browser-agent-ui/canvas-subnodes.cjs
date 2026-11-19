@@ -25,7 +25,7 @@ main('canvas-subnodes', async r => {
     if (u.pathname === '/api/v1/workflows') return route.fulfill(ok({ data: [{ id: 'w1', name: 'Demo flow', description: '', project_id: 'p-1', is_active: false, is_valid: true, version: 1, updated_at: '2026-11-10T10:00:00Z' }] }))
     return route.fulfill(ok({ id: 'w1', name: 'Demo flow', project_id: 'p-1', definition: DEF, version: 1, is_active: false, is_valid: true }))
   })
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+  await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
   await page.getByText('Demo flow').first().click()
   await page.locator('.react-flow__node').first().waitFor({ timeout: 15000 })
   await page.keyboard.press('Escape')

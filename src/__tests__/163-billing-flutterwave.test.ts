@@ -149,7 +149,7 @@ describe('initializePayment (injected fetch)', () => {
       amount: 2600,
       currency: 'KES',
       email: 'owner@org.com',
-      redirectUrl: 'https://app.example/?billing=return',
+      redirectUrl: 'https://app.example/app?billing=return',
       meta: { org_id: 'org1', plan: 'pro' },
     }, fakeFetch)
 

@@ -19,7 +19,7 @@ async function open(browser, role, initial = DEFAULT) {
     if (r.method() === 'PUT') { s.policy = body; return route.fulfill(ok({ policy: body })) }
     return route.fulfill(ok({ policy: s.policy }))
   })
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+  await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: /Agent Tool Policy/ }).first().click({ timeout: 30000 })
   await page.getByRole('heading', { name: 'Agent Tool Policy' }).waitFor({ timeout: 30000 })
   return { page, s, errors }
@@ -88,7 +88,7 @@ main('agent-tool-policy', async ({ check }) => {
   {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 1100 } })).newPage()
     await install(page, makeState({ role: 'member' }))
-    await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+    await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
     await page.getByRole('button', { name: /Agent Memory/ }).first().waitFor({ timeout: 30000 })
     check('a member does not see the Agent Tool Policy entry', await page.getByRole('button', { name: /Agent Tool Policy/ }).count() === 0)
     await page.context().close()

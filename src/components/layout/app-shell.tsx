@@ -93,6 +93,18 @@ function McpOAuthReturn() {
   return null
 }
 
+/** Back from a provider's OAuth sign-in: open Credentials, where the new connection appears. */
+function OAuthReturn() {
+  const isAuthenticated = useAppStore(st => st.isAuthenticated)
+  const navigate = useAppStore(st => st.navigate)
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === 'undefined') return
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('oauth') === 'success' || q.get('oauth') === 'error') navigate('credentials')
+  }, [isAuthenticated, navigate])
+  return null
+}
+
 /** Back from Paystack after paying: open the Billing page, which confirms the new plan. */
 function BillingReturn() {
   const isAuthenticated = useAppStore(st => st.isAuthenticated)
@@ -213,6 +225,7 @@ export default function AppShell() {
     <div className="min-h-screen bg-slate-50 flex">
       <McpOAuthReturn />
       <BillingReturn />
+      <OAuthReturn />
       <Sidebar />
       <div className={cn(
         'flex-1 flex flex-col min-h-screen transition-all duration-300',

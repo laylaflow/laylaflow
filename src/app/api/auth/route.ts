@@ -4,8 +4,9 @@ import logger from '@/lib/logger'
 import { signInWithEmail, signUp } from '@/lib/supabase-service'
 import { supabase, supabaseAdmin } from '@/lib/db'
 import { ok, badRequest, forbidden, serviceUnavailable } from '@/lib/api-handler'
-import { LoginSchema, RegisterSchema } from '@/lib/validations'
+import { LoginSchema, RegisterSchema, ChangePasswordSchema } from '@/lib/validations'
 import { checkAuthRateLimit } from '@/services/rate-limiter'
+import { tokenCameFromOneTimeLink } from '@/lib/auth-links'
 
 // AUDIT-FOLLOWUP fix: this endpoint is unauthenticated by nature (it's how
 // a user gets a session in the first place), which meant it was the one
@@ -63,7 +64,7 @@ export async function POST(req: NextRequest) {
     // Refresh/logout use a server-held HttpOnly token and should not consume
     // the credential-stuffing budget. Login, registration and password reset
     // remain IP-rate-limited.
-    if (action === 'login' || action === 'register' || action === 'forgot-password') {
+    if (action === 'login' || action === 'register' || action === 'forgot-password' || action === 'exchange-session' || action === 'reset-password') {
       const ip = getClientIp(req)
       let rateLimit
       try {
@@ -117,6 +118,44 @@ export async function POST(req: NextRequest) {
       const response = ok({ session: sessionPayload(data.session), user: data.user }) as NextResponse
       response.headers.set('Cache-Control', 'no-store, private')
       setRefreshCookie(response, data.session.refresh_token)
+      return response
+    }
+
+    // Back from a magic link or "Sign in with Google/GitHub": the browser holds Supabase tokens from the link.
+    // Trade the refresh token for a fresh session so the browser gets FlowPilot's own HttpOnly cookie. The
+    // refresh token is validated by Supabase itself, and the access token in the link is never trusted.
+    if (action === 'exchange-session') {
+      const refreshToken = typeof body.refreshToken === 'string' ? body.refreshToken.trim() : ''
+      if (!refreshToken || refreshToken.length > 2048) return badRequest('This sign-in link is not valid')
+      const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
+      if (error || !data.session?.access_token || !data.session.refresh_token) return forbidden('This sign-in link has expired. Please sign in again.')
+      const response = ok({ session: sessionPayload(data.session), user: data.user }) as NextResponse
+      response.headers.set('Cache-Control', 'no-store, private')
+      setRefreshCookie(response, data.session.refresh_token)
+      return response
+    }
+
+    // Set a new password from a reset email. Only a token minted by the reset (one-time code) flow is
+    // accepted: an ordinary password or OAuth session token cannot be used to change the password without
+    // knowing the current one. Every other session of the account is signed out afterwards.
+    if (action === 'reset-password') {
+      const accessToken = typeof body.accessToken === 'string' ? body.accessToken.trim() : ''
+      const password = ChangePasswordSchema.shape.newPassword.safeParse(body.newPassword)
+      if (!accessToken) return badRequest('This reset link is not valid')
+      if (!password.success) return badRequest(password.error.issues[0]?.message || 'Invalid password')
+      if (!tokenCameFromOneTimeLink(accessToken)) return forbidden('This reset link is not valid. Please request a new one.')
+      const { data: userData, error: userError } = await supabase.auth.getUser(accessToken)
+      if (userError || !userData.user) return forbidden('This reset link has expired. Please request a new one.')
+      const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userData.user.id, { password: password.data })
+      if (updateError) {
+        logger.error({ err: updateError }, 'Password reset could not be saved')
+        return badRequest('Password could not be updated. Please try again.')
+      }
+      const { error: signOutError } = await supabaseAdmin.auth.admin.signOut(accessToken, 'global')
+      if (signOutError) logger.warn({ err: signOutError }, 'Could not sign out other sessions after a password reset')
+      const response = ok({ reset: true }) as NextResponse
+      response.headers.set('Cache-Control', 'no-store, private')
+      clearRefreshCookie(response)
       return response
     }
 

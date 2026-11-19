@@ -13,7 +13,7 @@ async function scenario(role, code, message, status) {
   await page.route('**/api/v1/ai/agent/runs', r => r.fulfill(ok([run('r1', { error_code: 'AI_DAILY_BUDGET_EXCEEDED' }), run('r2', { error_code: 'SOME_PROVIDER_ERROR' })])))
   let calls = 0
   await page.route('**/api/v1/ai/agent/run', r => { calls++; r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ success: false, error: message, code }) }) })
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+  await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: /^AI Agent/ }).first().click({ timeout: 30000 })
   await page.waitForSelector('text=Recent agent runs', { timeout: 30000 })
   await page.locator('textarea').last().fill('hello')

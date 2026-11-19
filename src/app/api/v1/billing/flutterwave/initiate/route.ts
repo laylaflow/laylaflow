@@ -55,7 +55,7 @@ const handlers = createHandlers({
     }
 
     const txRef = `fp_${ctx.orgId}_${plan}_flw_${Date.now()}`
-    const redirectUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ''}/?billing=return&ref=${encodeURIComponent(txRef)}`
+    const redirectUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ''}/app?billing=return&ref=${encodeURIComponent(txRef)}`
 
     try {
       const result = await initializePayment({

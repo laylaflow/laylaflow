@@ -110,7 +110,7 @@ describe('coming back from Paystack', () => {
   const read = (p: string) => fs.readFileSync(p, 'utf8')
   it('the return address exists in this app, and opens the Billing page', () => {
     const initiate = read('src/app/api/v1/billing/paystack/initiate/route.ts')
-    expect(initiate).toContain('/?billing=return&ref=')
+    expect(initiate).toContain('/app?billing=return&ref=')
     expect(initiate).not.toContain('/settings/billing')
     const shell = read('src/components/layout/app-shell.tsx')
     expect(shell).toContain("get('billing') === 'return'")

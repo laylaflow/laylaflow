@@ -387,7 +387,7 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
 
   const handleShare = async () => {
     if (!selectedWorkflowId) return
-    const url = `${window.location.origin}/?workflow=${encodeURIComponent(selectedWorkflowId)}`
+    const url = `${window.location.origin}/app?workflow=${encodeURIComponent(selectedWorkflowId)}`
     try {
       await navigator.clipboard.writeText(url)
       toast.success('Workflow link copied')
