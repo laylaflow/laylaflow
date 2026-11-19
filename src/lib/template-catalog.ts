@@ -1839,6 +1839,73 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection",
       "Spreadsheet and range"
     ]
+  },
+  {
+    "id": "construction-daily-progress-report",
+    "name": "Construction site → daily progress report",
+    "description": "Site bot webhook (photos + the engineer's notes) → AI structures the day into Work completed, Materials used and Blockers → you approve → emails the report to stakeholders, WhatsApps the summary to the project owner and logs the day. Have the bot upload before 6 PM so the report lands the same evening; connect a document connector to the email step if you also need a branded PDF.",
+    "category": "Construction",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "gmail_send"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection",
+      "Email recipient",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "weekly-client-ads-kpi-report",
+    "name": "Weekly client → ads KPI report",
+    "description": "Friday manual run (schedule the workflow for 4 PM) → reads your ads sheet (one row per channel and campaign for this week and last) → AI compares week over week, names the top campaign and writes a 3-sentence executive summary → you approve → emails the report to the client, posts the summary in their Slack channel and logs the send.",
+    "category": "Marketing",
+    "nodeCount": 8,
+    "edgeCount": 7,
+    "nodeTypes": [
+      "manual_trigger",
+      "spreadsheet",
+      "ai_agent",
+      "mapper",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Gmail connection",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
+    ]
+  },
+  {
+    "id": "cold-chain-temperature-breach-escalation",
+    "name": "Cold-chain breach → supervisor alert + escalation",
+    "description": "IoT temperature webhook (over the limit for 10+ minutes) → urgent WhatsApp alert to the supervisor → 5-minute delay → the sensor API is re-checked over HTTP → AI judges whether the breach persists → if it does, you approve escalating to the operations director (WhatsApp + Slack); either way the outcome is logged in your sheet.",
+    "category": "Logistics",
+    "nodeCount": 14,
+    "edgeCount": 14,
+    "nodeTypes": [
+      "webhook_trigger",
+      "set_variable",
+      "human_approval",
+      "whatsapp_message",
+      "delay"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Twilio (WhatsApp) connection (2 steps)",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
   }
 ]
 
