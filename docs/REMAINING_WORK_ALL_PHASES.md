@@ -1035,3 +1035,11 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Both persisted Flight Path edges and the live drag-connection line use the same obstacle-aware helper, keeping the interaction preview consistent with the saved edge style.
 - Contract assertions cover obstacle projection, bounded clearance, and both canvas integrations. Commits: `0635db91`, `71853aed`, `a3ef0cac`, `476304e4`.
 - This is obstruction-aware clearance selection, not a full orthogonal path solver or global edge-crossing optimizer. Runtime tests/build/browser verification have not yet been run.
+
+
+### 2026-11-19 — Sub-workflow cancellation failure visibility
+
+- [x] Child cancellation on parent abort and child timeout now uses a shared idempotent helper; cancellation failures are no longer swallowed. Structured error logs retain parent ID, child ID, and reason.
+- [x] Incomplete cancellation preserves the child execution ID and cancellation_pending status with retryable SUBWORKFLOW_CANCELLATION_INCOMPLETE diagnostics. Focused source-contract tests were added.
+- Commits: 387dc738705fc3dbfc905a36fbdd32217562e372 (engine), bf053d61302d0354c328395faa6b5165ba5e4de6 (tests).
+- Tests have not been executed. Runtime verification for database failures, worker loss, and concurrent cancellation remains open; Phase 2 cancellation/timeout propagation is not marked complete.
