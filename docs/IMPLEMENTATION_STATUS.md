@@ -1551,3 +1551,14 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - Commits: c4f13e5e0cb56dc9de9f0e322ad18e5abd4ab4fb (engine), b9732c7be8a7cf65974c85ff12ad9729171d518a (tests).
 - Verification: source/test committed; GitHub read-back pending. Tests have not been executed. No typecheck, lint, build, CI/CD runner, database, or deployment was run.
 - Semantics: at-least-once worker delivery with idempotent child-execution creation. This does not guarantee exactly-once provider effects inside the child workflow.
+
+
+### Phase 2 — Atomic node outcome and parent execution checkpoints (2026-11-19)
+
+- [x] Fixed a partial-commit defect in both `checkpoint_node_success` and `fail_node_and_execution`: each RPC now locks and validates the parent execution row before touching the node row, preserving lease fencing through the transition.
+- [x] If the parent state update unexpectedly affects no row after the node update, the RPC raises a serialization failure (`40001`) so PostgreSQL rolls back the entire function statement. Stale/wrong leases still return `false` before either row is modified.
+- [x] Added disposable PostgreSQL regression coverage that deliberately rejects the parent update and asserts both success and failure node writes roll back; registered it in `scripts/test-disposable-db.mjs` and added static production-verifier guards.
+- Changed files: `supabase/migrations/0119_atomic_execution_checkpoints.sql`, `supabase/tests/0119_atomic_execution_checkpoints.sql`, `scripts/test-disposable-db.mjs`, `scripts/verify-production.mjs`, `src/__tests__/184-checkpoint-atomicity.test.ts`.
+- Commits: `71fc185c6e8dcaac46535a90d2fda3a2ecc21782` (migration), `1b6908ac8258552a8b054d8ac95ae0f5940ce210` (SQL regression), `02accfd26923264501d005af516fd2a87645862b` (disposable runner), `1c05af3fed4f80f93571fa3faf67297eed6b4372` (source-contract tests), `0cc3b7ee98c244052d92cf3f857aee65d352ad67` (production verifier).
+- Verification: changed files fetched back from `main`; tests are authored but not executed. Migration has not been applied to a local or hosted database. No typecheck, lint, build, CI/CD runner, or deployment was run.
+- Remaining: execute the registered disposable PostgreSQL regression and prove lease-reclaim concurrency against the actual database before marking checkpoint/recovery consistency complete.
