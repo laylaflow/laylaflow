@@ -133,3 +133,42 @@ $$;
 
 revoke all on function public.reconcile_timed_out_execution_trees(integer) from public, anon, authenticated;
 grant execute on function public.reconcile_timed_out_execution_trees(integer) to service_role;
+
+
+-- Catch a child that was inserted after its parent cancellation committed
+-- (for example, a stale parent worker racing child creation). The worker's
+-- claim path also checks parent state; this sweep is the durable backstop.
+create or replace function public.reconcile_cancelled_execution_trees(p_limit integer default 100)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  root_row record;
+  reconciled integer := 0;
+begin
+  if p_limit is null or p_limit < 1 or p_limit > 500 then
+    raise exception using errcode = '22023', message = 'INVALID_RECONCILIATION_LIMIT';
+  end if;
+
+  for root_row in
+    select distinct parent.id
+    from public.executions parent
+    join public.executions child
+      on child.parent_execution_id = parent.id
+     and child.project_id = parent.project_id
+    where parent.status = 'cancelled'
+      and child.status in ('pending', 'running', 'interrupted', 'waiting')
+    order by parent.id
+    limit p_limit
+  loop
+    perform public.cancel_execution_tree(root_row.id);
+    reconciled := reconciled + 1;
+  end loop;
+  return reconciled;
+end;
+$$;
+
+revoke all on function public.reconcile_cancelled_execution_trees(integer) from public, anon, authenticated;
+grant execute on function public.reconcile_cancelled_execution_trees(integer) to service_role;
