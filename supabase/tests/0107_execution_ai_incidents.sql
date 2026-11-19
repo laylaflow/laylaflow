@@ -28,7 +28,7 @@ declare
   expiring_execution_id text := 'aiops-expiring-execution-' || replace(gen_random_uuid()::text,'-','');
   timeout_execution_id text := 'aiops-timeout-execution-' || replace(gen_random_uuid()::text,'-','');
   unsafe_timeout_execution_id text := 'aiops-unsafe-timeout-execution-' || replace(gen_random_uuid()::text,'-','');
-  definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"GET","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
+  base_definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"GET","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
   read_only_definition jsonb;
   diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":3,"after":1,"rationale":"Reduce duplicate side-effect risk"}]'::jsonb;
   stale_diff jsonb := '[{"nodeId":"http-1","path":"data.maxRetries","before":1,"after":0,"rationale":"Disable automatic retry"}]'::jsonb;
@@ -61,9 +61,9 @@ begin
 
   insert into public.projects(id,name,org_id) values(project_id,'AI Ops lifecycle test',test_org);
   insert into public.workflows(id,name,project_id,definition,version,is_valid,is_active)
-    values(workflow_id,'AI Ops workflow',project_id,definition,1,true,true);
+    values(workflow_id,'AI Ops workflow',project_id,base_definition,1,true,true);
   insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
-    values(execution_id,workflow_id,project_id,'failed',1,definition,owner_id);
+    values(execution_id,workflow_id,project_id,'failed',1,base_definition,owner_id);
 
   created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,execution_id,owner_id,repeat('a',64),
@@ -96,7 +96,7 @@ begin
   if applied->>'status' <> 'applied' or (applied->>'version')::integer <> 2 then
     raise exception 'FAIL: approved repair was not applied as workflow version 2: %',applied;
   end if;
-  if (select (definition #>> '{nodes,0,data,maxRetries}')::integer from public.workflows where id=workflow_id) <> 1 then
+  if (select (w.definition #>> '{nodes,0,data,maxRetries}')::integer from public.workflows w where w.id=workflow_id) <> 1 then
     raise exception 'FAIL: applied workflow definition does not contain the reviewed retry reduction';
   end if;
 
@@ -107,7 +107,7 @@ begin
 
   -- A proposal cannot overwrite a workflow changed after its base version was captured.
   insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
-    values(stale_execution_id,workflow_id,project_id,'failed',2,jsonb_set(definition,'{nodes,0,data,maxRetries}','1'::jsonb),owner_id);
+    values(stale_execution_id,workflow_id,project_id,'failed',2,jsonb_set(base_definition,'{nodes,0,data,maxRetries}','1'::jsonb),owner_id);
   stale_created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,stale_execution_id,owner_id,repeat('b',64),
     '{"summary":"Second diagnosis","findings":[]}'::jsonb,
@@ -119,12 +119,12 @@ begin
   if stale_resolved->>'status' <> 'approved' then raise exception 'FAIL: second proposal approval failed: %',stale_resolved; end if;
 
   update public.workflows set version=3,
-    definition=jsonb_set(jsonb_set(definition,'{nodes,0,data,maxRetries}','2'::jsonb),'{nodes,0,data,method}','"POST"'::jsonb)
+    definition=jsonb_set(jsonb_set(base_definition,'{nodes,0,data,maxRetries}','2'::jsonb),'{nodes,0,data,method}','"POST"'::jsonb)
     where id=workflow_id;
 
   insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
     values(unsafe_timeout_execution_id,workflow_id,project_id,'failed',3,
-      (select definition from public.workflows where id=workflow_id),owner_id);
+      (select w.definition from public.workflows w where w.id=workflow_id),owner_id);
   created := public.create_execution_ai_incident(
     test_org,project_id,workflow_id,unsafe_timeout_execution_id,owner_id,repeat('e',64),
     '{"summary":"Write request timeout test","findings":[]}'::jsonb,
@@ -149,7 +149,7 @@ begin
 
   -- Only read-only HTTP requests may receive a bounded timeout increase.
   read_only_definition := jsonb_set(
-    jsonb_set((select definition from public.workflows where id=workflow_id),'{nodes,0,data,method}','"GET"'::jsonb),
+    jsonb_set((select w.definition from public.workflows w where w.id=workflow_id),'{nodes,0,data,method}','"GET"'::jsonb),
     '{nodes,0,data,timeout}','30000'::jsonb
   );
   update public.workflows set version=4,definition=read_only_definition where id=workflow_id;
@@ -168,12 +168,12 @@ begin
   if timeout_applied->>'status' <> 'applied' or (timeout_applied->>'version')::integer <> 5 then
     raise exception 'FAIL: read-only timeout repair was not applied as workflow version 5: %',timeout_applied;
   end if;
-  if (select (definition #>> '{nodes,0,data,timeout}')::integer from public.workflows where id=workflow_id) <> 60000 then
+  if (select (w.definition #>> '{nodes,0,data,timeout}')::integer from public.workflows w where w.id=workflow_id) <> 60000 then
     raise exception 'FAIL: applied timeout repair was not persisted';
   end if;
 
   -- Approved proposals expire durably and produce an audit event.
-  select definition into current_definition from public.workflows where id=workflow_id;
+  select w.definition into current_definition from public.workflows w where w.id=workflow_id;
   insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by)
     values(expiring_execution_id,workflow_id,project_id,'failed',5,current_definition,owner_id);
   expiring_created := public.create_execution_ai_incident(
