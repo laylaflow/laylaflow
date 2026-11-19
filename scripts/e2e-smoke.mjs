@@ -762,6 +762,15 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error(`Could not persist the AI Ops repair proposal fixture: ${seededIncident.error?.message || JSON.stringify(repairIncident)}`)
   }
 
+  const memberApproval = await request(`/api/v1/ai/executions/incidents/${repairIncident.id}`, {
+    token: secondUser.token,
+    method: 'PATCH',
+    expectedStatus: 403,
+    body: JSON.stringify({ status: 'approved', proposalSha256: repairIncident.proposal_sha256 }),
+  })
+  if (memberApproval?.success !== false) {
+    throw new Error('A member role was able to approve an AI Ops repair proposal')
+  }
   const approval = await request(`/api/v1/ai/executions/incidents/${repairIncident.id}`, {
     token: primary.token,
     method: 'PATCH',
@@ -769,6 +778,14 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   })
   if (!approval?.success || approval?.data?.status !== 'approved') {
     throw new Error('Owner could not approve the persisted AI Ops repair through the authenticated API')
+  }
+  const repeatedApproval = await request(`/api/v1/ai/executions/incidents/${repairIncident.id}`, {
+    token: primary.token,
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'approved', proposalSha256: repairIncident.proposal_sha256, note: 'Idempotent approval replay' }),
+  })
+  if (!repeatedApproval?.success || repeatedApproval?.data?.already_resolved !== true) {
+    throw new Error('Repeated AI Ops approval did not return the original review decision idempotently')
   }
   const appliedRepair = await request(`/api/v1/ai/executions/incidents/${repairIncident.id}/apply`, {
     token: primary.token,
@@ -792,6 +809,77 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   if (!repeatedApply?.success || repeatedApply?.data?.alreadyApplied !== true
     || Number(repeatedApply?.data?.version) !== repairBaseVersion + 1) {
     throw new Error('Repeated AI Ops apply did not return the original applied workflow version idempotently')
+  }
+
+  // A proposal approved against an earlier workflow revision must be rejected
+  // at the transactional apply boundary after a concurrent workflow edit.
+  const staleWorkflowId = await createActiveWorkflow(`E2E AI Ops Stale Repair ${Date.now()}`, {
+    nodes: [
+      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'read-http', type: 'http_request', position: { x: 300, y: 0 }, data: {
+        method: 'GET', url: 'https://example.com/health', maxRetries: 2, timeout: 30000,
+      } },
+    ],
+    edges: [{ id: 'trigger-read-http', source: 'trigger', target: 'read-http' }],
+    variables: [],
+  })
+  const staleWorkflowResponse = await request(`/api/v1/workflows/${staleWorkflowId}`, { token: primary.token })
+  const staleDefinition = staleWorkflowResponse?.data?.definition
+  const staleBaseVersion = Number(staleWorkflowResponse?.data?.version)
+  if (!staleDefinition || !Number.isInteger(staleBaseVersion)) throw new Error('Stale repair fixture could not load its workflow snapshot')
+  const staleExecution = await localAdmin.from('executions').insert({
+    workflow_id: staleWorkflowId,
+    project_id: projectId,
+    status: 'failed',
+    workflow_version: staleBaseVersion,
+    workflow_definition: staleDefinition,
+    created_by: primary.user.id,
+  }).select('id').single()
+  if (staleExecution.error || !staleExecution.data?.id) throw new Error('Could not seed the stale repair execution')
+  const staleIncidentResult = await localAdmin.rpc('create_execution_ai_incident', {
+    p_org_id: localOrgId,
+    p_project_id: projectId,
+    p_workflow_id: staleWorkflowId,
+    p_execution_id: staleExecution.data.id,
+    p_actor_id: primary.user.id,
+    p_evidence_sha256: 'd'.repeat(64),
+    p_diagnosis: { summary: 'Stale repair proposal fixture', likelyCause: 'Workflow revision changed', confidence: 'high', findings: [], suggestedFixes: [], safeToRetry: false },
+    p_proposal_diff: [{ nodeId: 'read-http', path: 'data.maxRetries', before: 2, after: 1, rationale: 'Bound read-only retries.' }],
+    p_base_workflow_version: staleBaseVersion,
+  })
+  const staleIncident = staleIncidentResult.data
+  if (staleIncidentResult.error || !staleIncident?.id || !staleIncident?.proposal_sha256) {
+    throw new Error('Could not persist the stale repair proposal fixture')
+  }
+  const staleApproval = await request(`/api/v1/ai/executions/incidents/${staleIncident.id}`, {
+    token: primary.token,
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'approved', proposalSha256: staleIncident.proposal_sha256 }),
+  })
+  if (!staleApproval?.success || staleApproval?.data?.status !== 'approved') throw new Error('Stale repair fixture could not be approved')
+  const changedStaleDefinition = structuredClone(staleDefinition)
+  changedStaleDefinition.nodes.find(node => node.id === 'read-http').data.timeout = 45000
+  const changedStaleWorkflow = await request(`/api/v1/workflows/${staleWorkflowId}`, {
+    token: primary.token,
+    method: 'PUT',
+    body: JSON.stringify({ name: staleWorkflowResponse.data.name, definition: changedStaleDefinition, isActive: true }),
+  })
+  if (!changedStaleWorkflow?.success || Number(changedStaleWorkflow?.data?.version) <= staleBaseVersion) {
+    throw new Error('Concurrent workflow edit did not advance the stale repair fixture version')
+  }
+  const staleApply = await request(`/api/v1/ai/executions/incidents/${staleIncident.id}/apply`, {
+    token: primary.token,
+    method: 'POST',
+    expectedStatus: 409,
+    body: JSON.stringify({ proposalSha256: staleIncident.proposal_sha256 }),
+  })
+  if (staleApply?.code !== 'REPAIR_PROPOSAL_STALE' || staleApply?.success !== false) {
+    throw new Error('AI Ops applied a repair proposal after its base workflow revision changed')
+  }
+  const { data: staleIncidentRow, error: staleIncidentReadError } = await localAdmin.from('execution_ai_incidents')
+    .select('status').eq('id', staleIncident.id).single()
+  if (staleIncidentReadError || staleIncidentRow?.status !== 'stale') {
+    throw new Error('Stale AI Ops proposal status was not persisted by the apply transaction')
   }
   const { data: repairEvents, error: repairEventsError } = await localAdmin.from('execution_ai_incident_events')
     .select('event_type').eq('incident_id', repairIncident.id)
