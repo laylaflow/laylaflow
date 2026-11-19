@@ -297,7 +297,7 @@ export const customConnectorExecutor: NodeExecutor = {
   },
 }
 
-interface CustomConnectorAiSpec { provider: 'openai' | 'anthropic' | 'gemini' | 'custom' | 'local'; format: 'openai' | 'anthropic' | 'gemini'; model: string; kind: 'completion' | 'embedding'; requestedTokens: number }
+interface CustomConnectorAiSpec { provider: 'openai' | 'anthropic' | 'gemini' | 'custom' | 'local'; format: 'openai' | 'anthropic' | 'gemini'; model: string; kind: 'completion' | 'embedding'; requestedTokens: number; estimatedInputTokens: number; maxOutputTokens: number }
 
 async function executeCustomConnectorAiAware(target: string, requestInit: RequestInit, requestBody: string, orgId: string, credentialConfig: Record<string, unknown> = {}): Promise<NodeExecutorOutput> {
   let spec: CustomConnectorAiSpec | null = null
@@ -322,7 +322,8 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
       const provider: CustomConnectorAiSpec['provider'] = localTarget ? 'local' : url.hostname === 'api.openai.com' ? 'openai' : 'custom'
       if (openAiEmbedding) {
         const chars = JSON.stringify(body.input ?? '').length
-        spec = { provider, format: 'openai', model: String(body.model || 'text-embedding-3-small'), kind: 'embedding', requestedTokens: Math.max(1, Math.ceil(chars * 1.5)) }
+        const estimatedInputTokens = Math.max(1, Math.ceil(chars * 1.5))
+        spec = { provider, format: 'openai', model: String(body.model || 'text-embedding-3-small'), kind: 'embedding', requestedTokens: estimatedInputTokens, estimatedInputTokens, maxOutputTokens: 0 }
       } else {
         const chars = JSON.stringify(body.messages ?? []).length
         const tokenField = body.max_completion_tokens !== undefined ? 'max_completion_tokens' : 'max_tokens'
@@ -331,7 +332,8 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
         if (body.max_tokens === undefined && body.max_completion_tokens === undefined) { body.max_tokens = maxTokens; requestBody = JSON.stringify(body); requestInit.body = requestBody }
         const normalizedModel = provider === 'openai' ? normalizeAiModelId('openai', String(body.model || 'gpt-4o')) : String(body.model)
         if (normalizedModel !== body.model) { body.model = normalizedModel; requestBody = JSON.stringify(body); requestInit.body = requestBody }
-        spec = { provider, format: 'openai', model: normalizedModel, kind: 'completion', requestedTokens: Math.max(1, Math.ceil(chars / 3) + maxTokens) }
+        const estimatedInputTokens = Math.max(1, Math.ceil(chars / 3))
+        spec = { provider, format: 'openai', model: normalizedModel, kind: 'completion', requestedTokens: estimatedInputTokens + maxTokens, estimatedInputTokens, maxOutputTokens: maxTokens }
       }
     } else if (url.hostname === 'generativelanguage.googleapis.com'
       && /\/models\/[^/]+:generateContent$/.test(url.pathname)
@@ -348,7 +350,8 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
       requestBody = JSON.stringify(body)
       requestInit.body = requestBody
       const chars = JSON.stringify({ systemInstruction: body.systemInstruction ?? '', contents: body.contents }).length
-      spec = { provider: 'gemini', format: 'gemini', model, kind: 'completion', requestedTokens: Math.max(1, Math.ceil(chars / 3) + maxTokens) }
+      const estimatedInputTokens = Math.max(1, Math.ceil(chars / 3))
+      spec = { provider: 'gemini', format: 'gemini', model, kind: 'completion', requestedTokens: estimatedInputTokens + maxTokens, estimatedInputTokens, maxOutputTokens: maxTokens }
     } else if (url.hostname === 'api.anthropic.com' && /\/messages\/?$/.test(url.pathname)) {
       const chars = JSON.stringify({ system: body.system ?? '', messages: body.messages ?? [] }).length
       const maxTokens = body.max_tokens === undefined ? 2048 : Number(body.max_tokens)
@@ -363,7 +366,8 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
       delete body.top_k
       requestBody = JSON.stringify(body)
       requestInit.body = requestBody
-      spec = { provider: 'anthropic', format: 'anthropic', model: normalizedModel, kind: 'completion', requestedTokens: Math.max(1, Math.ceil(chars / 3) + maxTokens) }
+      const estimatedInputTokens = Math.max(1, Math.ceil(chars / 3))
+      spec = { provider: 'anthropic', format: 'anthropic', model: normalizedModel, kind: 'completion', requestedTokens: estimatedInputTokens + maxTokens, estimatedInputTokens, maxOutputTokens: maxTokens }
     }
   } catch {
     // The normal bounded HTTP response path will report malformed request data.
@@ -376,7 +380,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   // Org model policy. A 'custom' provider cannot be allowlisted or priced, so a policy refuses it.
   {
     const gate = spec.kind === 'completion'
-      ? await gateAiModel({ orgId, provider: spec.provider, model: spec.model, estimatedInputTokens: 0, maxOutputTokens: spec.requestedTokens, task: 'workflow' })
+      ? await gateAiModel({ orgId, provider: spec.provider, model: spec.model, estimatedInputTokens: spec.estimatedInputTokens, maxOutputTokens: spec.maxOutputTokens, task: 'workflow' })
       : await gateEmbeddingModel({ orgId, provider: spec.provider, model: spec.model, estimatedTokens: spec.requestedTokens })
     if (!gate.ok) return { output: {}, error: { message: gate.message, code: gate.code, retryable: false }, durationMs: 0 }
   }
