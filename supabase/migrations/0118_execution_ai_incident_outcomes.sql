@@ -91,7 +91,7 @@ begin
      and coalesce(new.started_at, new.created_at) > applied_at
    order by applied_at asc
    limit 1
-   for update skip locked;
+   for update;
 
   if not found then return new; end if;
 
@@ -124,7 +124,7 @@ revoke all on function public.record_execution_ai_incident_outcome() from public
 
 drop trigger if exists execution_ai_incident_outcome_record on public.executions;
 create trigger execution_ai_incident_outcome_record
-after insert or update of status on public.executions
+after insert or update on public.executions
 for each row execute function public.record_execution_ai_incident_outcome();
 
 comment on column public.execution_ai_incidents.outcome_status is
