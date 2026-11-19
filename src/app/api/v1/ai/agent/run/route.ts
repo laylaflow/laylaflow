@@ -253,7 +253,7 @@ const handlers = createHandlers({
     }
     const taskGate = checkAiModelTask({ provider: config.provider, model: config.model, task: 'agent', estimatedInputTokens, maxOutputTokens: maxTokensValue * maxIterationsValue })
     if (!taskGate.ok) return NextResponse.json({ success: false, error: taskGate.message, code: taskGate.code }, { status: 403 })
-    if (config.provider === 'local') {
+    if (config.provider === 'local' && !policy) {
       plan = { candidates: [{ provider: 'local', model: config.model, role: 'primary', estimatedCostMicrousd: null }], rejected: [] }
     } else {
       plan = planModelRoute({
