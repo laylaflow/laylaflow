@@ -19,6 +19,7 @@ export interface AiBudgetReservationResult {
 export interface WorkflowAiNodeTokenEstimate {
   estimatedInputTokens: number
   maxOutputTokens: number
+  maxOutputTokensPerCall: number
   rounds: number
 }
 
@@ -44,7 +45,7 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
     inputChars = 327_680 * 3
   }
   const estimatedInputTokens = Math.max(1, Math.ceil(inputChars / 3))
-  return { estimatedInputTokens, maxOutputTokens: Math.min(327_680, rounds * maxOutputPerRound), rounds }
+  return { estimatedInputTokens, maxOutputTokens: Math.min(327_680, rounds * maxOutputPerRound), maxOutputTokensPerCall: maxOutputPerRound, rounds }
 }
 
 /** Estimate a conservative reservation for AI nodes running inside a workflow. */
