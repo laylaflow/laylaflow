@@ -288,6 +288,14 @@ describe('cron stepped single-value fields', () => {
     expect(() => nextCronOccurrence('*/2 * * * *', 'UTC', new Date('2026-01-01T00:00:00.000Z'))).not.toThrow()
   })
 
+
+  test('restricted day-of-month and day-of-week fields use cron OR semantics', () => {
+    const next = nextCronOccurrence('0 9 2 * 1', 'UTC', new Date('2026-01-01T00:00:00.000Z'))
+    // Jan 2 is the requested day-of-month; Monday Jan 5 is the requested weekday.
+    // Standard cron semantics run on either match when both fields are restricted.
+    expect(next.toISOString()).toBe('2026-01-02T09:00:00.000Z')
+  })
+
   test('the timezone formatter is constructed once per occurrence search', () => {
     const cronSource = fs.readFileSync(path.join(root, 'src/services/cron.ts'), 'utf8')
     expect(cronSource).toContain('formatter = new Intl.DateTimeFormat')
