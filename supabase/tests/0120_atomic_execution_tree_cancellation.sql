@@ -1,0 +1,73 @@
+-- Atomic cancellation tree regression. All fixtures are rolled back.
+begin;
+do $$
+declare
+  suffix text := replace(gen_random_uuid()::text, '-', '');
+  org_id text := 'test-cancel-tree-org-' || suffix;
+  project_id text := 'test-cancel-tree-project-' || suffix;
+  workflow_id text := 'test-cancel-tree-workflow-' || suffix;
+  root_id text := 'test-cancel-tree-root-' || suffix;
+  ids text[] := array[
+    'test-cancel-tree-root-' || suffix,
+    'test-cancel-tree-1-' || suffix,
+    'test-cancel-tree-2-' || suffix,
+    'test-cancel-tree-3-' || suffix,
+    'test-cancel-tree-4-' || suffix
+  ];
+  unrelated_id text := 'test-cancel-tree-unrelated-' || suffix;
+  cancelled_count integer;
+  result_count integer;
+begin
+  insert into public.organizations(id, name, slug) values (org_id, 'Cancel tree test', org_id);
+  insert into public.projects(id, name, org_id) values (project_id, 'Cancel tree project', org_id);
+  insert into public.workflows(id, name, project_id, definition) values (workflow_id, 'Cancel tree workflow', project_id, '{"nodes":[],"edges":[]}'::jsonb);
+
+  insert into public.executions(id, workflow_id, project_id, status, started_at, parent_execution_id, parent_node_id)
+  values
+    (ids[1], workflow_id, project_id, 'running', now(), null, null),
+    (ids[2], workflow_id, project_id, 'running', now(), ids[1], 'child-1'),
+    (ids[3], workflow_id, project_id, 'waiting', now(), ids[2], 'child-2'),
+    (ids[4], workflow_id, project_id, 'pending', now(), ids[3], 'child-3'),
+    (ids[5], workflow_id, project_id, 'running', now(), ids[4], 'child-4'),
+    (unrelated_id, workflow_id, project_id, 'running', now(), null, null);
+
+  select count(*) into result_count from public.cancel_execution_tree(root_id);
+  if result_count <> 4 then
+    raise exception 'cancellation must return root plus exactly three nested levels; got %', result_count;
+  end if;
+  select count(*) into cancelled_count from public.executions where id = any(ids[1:4]) and status = 'cancelled';
+  if cancelled_count <> 4 then
+    raise exception 'root and descendants through depth three must be cancelled; got %', cancelled_count;
+  end if;
+  if (select status from public.executions where id = ids[5]) <> 'running' then
+    raise exception 'cancellation exceeded the enforced nesting depth';
+  end if;
+  if (select status from public.executions where id = unrelated_id) <> 'running' then
+    raise exception 'cancellation crossed into an unrelated execution';
+  end if;
+  if exists (
+    select 1 from public.executions
+    where id = any(ids[1:4])
+      and (worker_lease_id is not null or worker_heartbeat_at is not null)
+  ) then
+    raise exception 'cancelled executions must release worker leases';
+  end if;
+
+  -- Idempotent retry must still enumerate the complete cancelled subtree.
+  select count(*) into result_count from public.cancel_execution_tree(root_id);
+  if result_count <> 4 then
+    raise exception 'repeated cancellation must return the already-cancelled subtree';
+  end if;
+
+  -- A timed-out parent is not rewritten, but its still-active descendants
+  -- are cancelled through the same tree operation.
+  update public.executions set status = 'timeout' where id = ids[1];
+  update public.executions set status = 'running' where id = ids[2];
+  select count(*) into result_count from public.cancel_execution_tree(root_id);
+  if (select status from public.executions where id = ids[1]) <> 'timeout'
+     or (select status from public.executions where id = ids[2]) <> 'cancelled' then
+    raise exception 'timeout reconciliation must preserve root timeout and cancel descendants';
+  end if;
+end;
+$$;
+rollback;
