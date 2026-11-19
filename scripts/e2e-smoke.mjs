@@ -824,6 +824,13 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error('Repeated AI Ops apply did not return the original applied workflow version idempotently')
   }
 
+  const appliedIncidentFeed = await request('/api/v1/ai/executions/incidents', { token: primary.token })
+  const appliedIncidentView = (appliedIncidentFeed?.data || []).find(item => item.id === repairIncident.id)
+  if (appliedIncidentView?.outcomeStatus !== 'awaiting_verification'
+    || appliedIncidentView?.appliedVersion !== repairBaseVersion + 1) {
+    throw new Error('AI Operations incident feed did not expose the applied version and pending verification outcome')
+  }
+
   // A proposal approved against an earlier workflow revision must be rejected
   // at the transactional apply boundary after a concurrent workflow edit.
   const staleWorkflowId = await createActiveWorkflow(`E2E AI Ops Stale Repair ${Date.now()}`, {
