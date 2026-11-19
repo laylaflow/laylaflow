@@ -17,6 +17,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
+import { throwForProviderStatus } from './shared'
 
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets'
 export const SHEETS_RANGE_DEFAULT = 'A1:Z1000'
@@ -91,28 +92,8 @@ export const googleSheetsEventTriggerProvider: EventTriggerProvider = {
     if (rowsSeen === null) throw new EventTriggerPollError('permanent', 'Stored Sheets cursor is unreadable; re-save the trigger to reset it')
 
     const values = await fetchSheetValues(ctx, token, spreadsheetId, range)
-    const headerOffset = headerRow ? 1 : 0
-    const dataRows = Math.max(0, values.length - headerOffset)
-
-    if (dataRows < rowsSeen) {
-      return {
-        events: [],
-        nextCursor: { rowsSeen: dataRows },
-        notice: `Sheet shrank from ${rowsSeen} to ${dataRows} data rows; cursor reset, nothing fired.`,
-      }
-    }
-
-    const batchEnd = Math.min(dataRows, rowsSeen + EVENT_TRIGGER_MAX_EVENTS_PER_POLL)
-    const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
-    for (let index = rowsSeen; index < batchEnd; index++) {
-      const rowNumber = index + headerOffset + 1
-      events.push({
-        id: `row-${rowNumber}`,
-        payload: { rowNumber, values: Array.isArray(values[index + headerOffset]) ? values[index + headerOffset] : [] },
-        cursor: { rowsSeen: index + 1 },
-      })
-    }
-    return { events, nextCursor: { rowsSeen: batchEnd } }
+    const parsed = parseSheetsValuesResponse({ values }, { rowsSeen }, headerRow)
+    return { events: parsed.events, nextCursor: parsed.nextCursor, ...(parsed.notice ? { notice: parsed.notice } : {}) }
   },
 }
 
@@ -129,23 +110,7 @@ async function fetchSheetValues(
     signal: ctx.signal ?? AbortSignal.timeout(20_000),
   })
   const body = await readBoundedJson<unknown>(response)
-  if (response.status === 401 || response.status === 403) {
-    throw new EventTriggerPollError('auth', `Google Sheets rejected the credential (HTTP ${response.status})`, response.status)
-  }
-  if (response.status === 429) {
-    const retryAfter = response.headers.get('retry-after')
-    const wait = retryAfter ? ` Retry after ${retryAfter}s.` : ''
-    throw new EventTriggerPollError('rate_limited', `Google Sheets rate limited the poll (HTTP 429).${wait}`, 429)
-  }
-  if (response.status === 404) {
-    throw new EventTriggerPollError('permanent', 'Google Sheets could not find the spreadsheet or range (HTTP 404)', 404)
-  }
-  if (response.status >= 500) {
-    throw new EventTriggerPollError('server', `Google Sheets server error (HTTP ${response.status})`, response.status)
-  }
-  if (!response.ok) {
-    throw new EventTriggerPollError('permanent', `Google Sheets read failed (HTTP ${response.status})`, response.status)
-  }
+  throwForProviderStatus('Google Sheets', response, body, { notFoundIsPermanent: true })
   const values = (body as { values?: unknown })?.values
   return Array.isArray(values) ? (values as unknown[][]) : []
 }

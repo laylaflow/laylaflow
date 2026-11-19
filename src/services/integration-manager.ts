@@ -16,6 +16,124 @@ import { normalizeAiModelId } from './ai-models'
 import { readBoundedJson } from '@/services/http-utils'
 import { assertLoopbackHttpUrl } from '@/lib/url-safety'
 /**
+ * Decrypt a stored credential and, for OAuth2, refresh it when it is expiring
+ * (lock-guarded so two workers never rotate the same refresh token). Shared by
+ * executeIntegrationOperation and the event-trigger poller so every path that
+ * spends a credential refreshes it the same way.
+ */
+export type FreshCredentialResult =
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; error: string; code?: string; retryable?: boolean }
+
+export async function loadFreshCredentialData(
+  cred: { id: unknown; auth_type: unknown; encrypted_data: unknown },
+  providerKey: string,
+): Promise<FreshCredentialResult> {
+  let decryptedData: Record<string, unknown>
+  try {
+    decryptedData = await decryptCredentialAsync(cred.encrypted_data as string)
+  } catch {
+    return { ok: false, error: 'Failed to decrypt credential', code: 'CREDENTIAL_DECRYPT_FAILED', retryable: false }
+  }
+
+  // Auto-refresh OAuth2 tokens before execution
+  if (cred.auth_type === 'oauth2') {
+    const expiresAt = decryptedData.expires_at ? Number(decryptedData.expires_at) : null
+    if (isTokenExpiringSoon(expiresAt, 300)) {
+      const provider = getOAuthProvider(providerKey)
+      if (!provider) {
+        return { ok: false, error: 'OAuth provider cannot refresh this credential; reconnect it before execution', code: 'OAUTH_REFRESH_UNSUPPORTED', retryable: false }
+      }
+      if (!decryptedData.refresh_token || typeof decryptedData.refresh_token !== 'string' || !decryptedData.refresh_token.trim()) {
+        return { ok: false, error: 'OAuth credential is expired or expiring and has no refresh token; reconnect it before execution', code: 'OAUTH_REFRESH_REQUIRED', retryable: false }
+      }
+      {
+        const ownerId = crypto.randomUUID()
+        let acquired = false
+        try {
+          const { data: lockAcquired } = await supabaseAdmin.rpc('try_acquire_credential_refresh_lock', {
+            p_credential_id: String(cred.id),
+            p_owner_id: ownerId,
+            p_ttl_seconds: 90,
+          })
+          acquired = Boolean(lockAcquired)
+          if (!acquired) {
+            // Another worker owns the provider refresh. Poll briefly until the
+            // durable credential reflects the rotated token; never send a
+            // known-expiring token merely because another worker is slow.
+            let refreshedByPeer = false
+            for (let attempt = 0; attempt < 12; attempt++) {
+              await new Promise(resolve => setTimeout(resolve, 250))
+              const { data: current } = await supabaseAdmin
+                .from(TABLES.credentials)
+                .select('encrypted_data')
+                .eq('id', cred.id)
+                .single()
+              if (!current?.encrypted_data) continue
+              decryptedData = await decryptCredentialAsync(String(current.encrypted_data))
+              const peerExpiry = Number(decryptedData.expires_at)
+              if (!isTokenExpiringSoon(Number.isFinite(peerExpiry) ? peerExpiry : null, 300)) {
+                refreshedByPeer = true
+                break
+              }
+            }
+            if (!refreshedByPeer) return { ok: false, error: 'Token refresh is already in progress', code: 'REFRESH_IN_PROGRESS', retryable: true }
+          } else {
+            const { data: current } = await supabaseAdmin
+              .from(TABLES.credentials)
+              .select('encrypted_data')
+              .eq('id', cred.id)
+              .single()
+            if (current?.encrypted_data) decryptedData = await decryptCredentialAsync(String(current.encrypted_data))
+
+            const latestExpiresAt = Number(decryptedData.expires_at)
+            if (isTokenExpiringSoon(Number.isFinite(latestExpiresAt) ? latestExpiresAt : null, 300)) {
+              const result = await ensureValidToken(
+                provider,
+                String(decryptedData.access_token || decryptedData.token || ''),
+                typeof decryptedData.refresh_token === 'string' ? decryptedData.refresh_token : null,
+                Number.isFinite(latestExpiresAt) ? latestExpiresAt : null,
+              )
+              decryptedData.access_token = result.accessToken
+              decryptedData.token = result.accessToken
+              decryptedData.refresh_token = result.refreshToken || decryptedData.refresh_token
+              decryptedData.expires_at = Date.now() + result.expiresIn * 1000
+
+              const encrypted = encryptCredential(decryptedData)
+              const { error: persistError } = await supabaseAdmin
+                .from(TABLES.credentials)
+                .update({ encrypted_data: encrypted, is_valid: true, last_tested_at: new Date().toISOString(), last_error: null })
+                .eq('id', cred.id)
+              if (persistError) throw persistError
+            }
+          }
+        } catch (err) {
+          if (err instanceof OAuthProviderError && err.providerCode === 'invalid_grant') {
+            const reconnectMessage = 'OAuth refresh token was rejected or revoked; reconnect this integration'
+            const { error: invalidationError } = await supabaseAdmin
+              .from(TABLES.credentials)
+              .update({ is_valid: false, last_error: reconnectMessage })
+              .eq('id', cred.id)
+            if (invalidationError) {
+              logger.error({ credentialId: cred.id, error: invalidationError }, 'Failed to persist revoked OAuth credential state')
+              return { ok: false, error: 'OAuth refresh token was rejected; credential state could not be updated', code: 'OAUTH_CREDENTIAL_STATE_UPDATE_FAILED', retryable: false }
+            }
+            return { ok: false, error: reconnectMessage, code: 'OAUTH_REAUTH_REQUIRED', retryable: false }
+          }
+          logger.warn({ credentialId: cred.id, provider: providerKey, error: err }, 'OAuth token refresh failed')
+          return { ok: false, error: 'Token refresh failed', code: 'OAUTH_REFRESH_FAILED', retryable: false }
+        } finally {
+          if (acquired) {
+            await supabaseAdmin.rpc('release_credential_refresh_lock', { p_credential_id: String(cred.id), p_owner_id: ownerId })
+          }
+        }
+      }
+    }
+  }
+  return { ok: true, data: decryptedData }
+}
+
+/**
  * Unified integration execution manager.
  * 
  * Flow:
@@ -84,107 +202,12 @@ export async function executeIntegrationOperation(
     }
   }
 
-  let decryptedData: Record<string, unknown>
-  try {
-    decryptedData = await decryptCredentialAsync(cred.encrypted_data as string)
-  } catch {
-    return { data: null, error: 'Failed to decrypt credential' }
+  const fresh = await loadFreshCredentialData(cred as { id: unknown; auth_type: unknown; encrypted_data: unknown }, manifest.key)
+  if (!fresh.ok) {
+    const { ok: _ok, ...failure } = fresh
+    return { data: null, ...failure }
   }
-
-  // Auto-refresh OAuth2 tokens before execution
-  if (cred.auth_type === 'oauth2') {
-    const expiresAt = decryptedData.expires_at ? Number(decryptedData.expires_at) : null
-    if (isTokenExpiringSoon(expiresAt, 300)) {
-      const provider = getOAuthProvider(manifest.key)
-      if (!provider) {
-        return { data: null, error: 'OAuth provider cannot refresh this credential; reconnect it before execution', code: 'OAUTH_REFRESH_UNSUPPORTED', retryable: false }
-      }
-      if (!decryptedData.refresh_token || typeof decryptedData.refresh_token !== 'string' || !decryptedData.refresh_token.trim()) {
-        return { data: null, error: 'OAuth credential is expired or expiring and has no refresh token; reconnect it before execution', code: 'OAUTH_REFRESH_REQUIRED', retryable: false }
-      }
-      {
-        const ownerId = crypto.randomUUID()
-        let acquired = false
-        try {
-          const { data: lockAcquired } = await supabaseAdmin.rpc('try_acquire_credential_refresh_lock', {
-            p_credential_id: String(cred.id),
-            p_owner_id: ownerId,
-            p_ttl_seconds: 90,
-          })
-          acquired = Boolean(lockAcquired)
-          if (!acquired) {
-            // Another worker owns the provider refresh. Poll briefly until the
-            // durable credential reflects the rotated token; never send a
-            // known-expiring token merely because another worker is slow.
-            let refreshedByPeer = false
-            for (let attempt = 0; attempt < 12; attempt++) {
-              await new Promise(resolve => setTimeout(resolve, 250))
-              const { data: current } = await supabaseAdmin
-                .from(TABLES.credentials)
-                .select('encrypted_data')
-                .eq('id', cred.id)
-                .single()
-              if (!current?.encrypted_data) continue
-              decryptedData = await decryptCredentialAsync(String(current.encrypted_data))
-              const peerExpiry = Number(decryptedData.expires_at)
-              if (!isTokenExpiringSoon(Number.isFinite(peerExpiry) ? peerExpiry : null, 300)) {
-                refreshedByPeer = true
-                break
-              }
-            }
-            if (!refreshedByPeer) return { data: null, error: 'Token refresh is already in progress', code: 'REFRESH_IN_PROGRESS', retryable: true }
-          } else {
-            const { data: current } = await supabaseAdmin
-              .from(TABLES.credentials)
-              .select('encrypted_data')
-              .eq('id', cred.id)
-              .single()
-            if (current?.encrypted_data) decryptedData = await decryptCredentialAsync(String(current.encrypted_data))
-
-            const latestExpiresAt = Number(decryptedData.expires_at)
-            if (isTokenExpiringSoon(Number.isFinite(latestExpiresAt) ? latestExpiresAt : null, 300)) {
-              const result = await ensureValidToken(
-                provider,
-                String(decryptedData.access_token || decryptedData.token || ''),
-                typeof decryptedData.refresh_token === 'string' ? decryptedData.refresh_token : null,
-                Number.isFinite(latestExpiresAt) ? latestExpiresAt : null,
-              )
-              decryptedData.access_token = result.accessToken
-              decryptedData.token = result.accessToken
-              decryptedData.refresh_token = result.refreshToken || decryptedData.refresh_token
-              decryptedData.expires_at = Date.now() + result.expiresIn * 1000
-
-              const encrypted = encryptCredential(decryptedData)
-              const { error: persistError } = await supabaseAdmin
-                .from(TABLES.credentials)
-                .update({ encrypted_data: encrypted, is_valid: true, last_tested_at: new Date().toISOString(), last_error: null })
-                .eq('id', cred.id)
-              if (persistError) throw persistError
-            }
-          }
-        } catch (err) {
-          if (err instanceof OAuthProviderError && err.providerCode === 'invalid_grant') {
-            const reconnectMessage = 'OAuth refresh token was rejected or revoked; reconnect this integration'
-            const { error: invalidationError } = await supabaseAdmin
-              .from(TABLES.credentials)
-              .update({ is_valid: false, last_error: reconnectMessage })
-              .eq('id', cred.id)
-            if (invalidationError) {
-              logger.error({ credentialId: cred.id, error: invalidationError }, 'Failed to persist revoked OAuth credential state')
-              return { data: null, error: 'OAuth refresh token was rejected; credential state could not be updated', code: 'OAUTH_CREDENTIAL_STATE_UPDATE_FAILED', retryable: false }
-            }
-            return { data: null, error: reconnectMessage, code: 'OAUTH_REAUTH_REQUIRED', retryable: false }
-          }
-          logger.warn({ credentialId: cred.id, provider: manifest.key, error: err }, 'OAuth token refresh failed')
-          return { data: null, error: 'Token refresh failed', code: 'OAUTH_REFRESH_FAILED', retryable: false }
-        } finally {
-          if (acquired) {
-            await supabaseAdmin.rpc('release_credential_refresh_lock', { p_credential_id: String(cred.id), p_owner_id: ownerId })
-          }
-        }
-      }
-    }
-  }
+  const decryptedData = fresh.data
 
   // Build connector context
   const ctx: ConnectorContext = {

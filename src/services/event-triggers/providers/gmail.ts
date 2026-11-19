@@ -1,7 +1,8 @@
 // Gmail "new email" event trigger provider.
 //
-// users.messages.list with the node's q/labelIds, newest first (the API's only
-// ordering). The scan window is one bounded page (100); new events are the
+// users.messages.list (ids only) narrowed by `after:` to the cursor, then
+// users.messages.get?format=metadata per candidate for date/headers/snippet.
+// The scan window is one bounded page (100); new events are the
 // entries after the cursor; at most 25 (the framework cap) are delivered,
 // oldest first, so the cursor always advances over exactly the delivered
 // prefix. Cursor = { at: last-seen internalDate (ms), ids: ids delivered at
@@ -18,9 +19,11 @@ import { readBoundedJson } from '@/services/http-utils'
 import { clampPageSize } from '@/services/connectors/pagination'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
+import { throwForProviderStatus } from './shared'
 
 const GMAIL_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me/messages'
 const SCAN_PAGE_SIZE = 100
+const FETCH_CONCURRENCY = 5
 
 export interface GmailTriggerConfig {
   query?: string
@@ -106,35 +109,59 @@ export const gmailEventTriggerProvider: EventTriggerProvider = {
     if (at === null) throw new EventTriggerPollError('permanent', 'Stored Gmail cursor is unreadable; re-save the trigger to reset it')
     const ids = Array.isArray(parsed.ids) ? parsed.ids.filter((id): id is string => typeof id === 'string') : []
 
+    // messages.list returns ONLY { id, threadId } — no date, headers or snippet.
+    // So: list ids (narrowed with `after:` to the cursor's second so the list
+    // stays small), then fetch metadata for each candidate id. Ids already
+    // delivered at the cursor millisecond are not fetched again.
     const params = new URLSearchParams({ maxResults: String(clampPageSize(SCAN_PAGE_SIZE, { fallback: 100, max: 500 })) })
     const query = typeof config.query === 'string' && config.query.trim() ? config.query.trim() : ''
     const label = typeof config.label === 'string' && config.label.trim() ? config.label.trim() : ''
-    if (query) params.set('q', query)
+    const afterSeconds = Math.max(0, Math.floor(at / 1000))
+    params.set('q', [query, `after:${afterSeconds}`].filter(Boolean).join(' '))
     if (label) params.set('labelIds', label)
 
-    const response = await fetchWithoutRedirects(`${GMAIL_BASE}?${params.toString()}`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    if (response.status === 401 || response.status === 403) {
-      throw new EventTriggerPollError('auth', `Gmail rejected the credential (HTTP ${response.status})`, response.status)
+    const listed = await gmailGet(ctx, token, `${GMAIL_BASE}?${params.toString()}`)
+    const listedMessages = Array.isArray((listed as { messages?: unknown })?.messages)
+      ? (listed as { messages: Record<string, unknown>[] }).messages
+      : []
+    const seenIds = new Set(ids)
+    const candidateIds = listedMessages
+      .map(m => (m && typeof m.id === 'string' ? m.id : ''))
+      .filter(id => id && !seenIds.has(id))
+      .slice(0, SCAN_PAGE_SIZE)
+
+    const detailed: Record<string, unknown>[] = []
+    for (let i = 0; i < candidateIds.length; i += FETCH_CONCURRENCY) {
+      const chunk = candidateIds.slice(i, i + FETCH_CONCURRENCY)
+      const results = await Promise.all(chunk.map(async id => {
+        const detailParams = new URLSearchParams({ format: 'metadata' })
+        for (const header of ['From', 'To', 'Subject']) detailParams.append('metadataHeaders', header)
+        try {
+          return await gmailGet(ctx, token, `${GMAIL_BASE}/${encodeURIComponent(id)}?${detailParams.toString()}`, true)
+        } catch (error) {
+          // A message deleted between list and get is simply gone — never a failed poll.
+          if (error instanceof EventTriggerPollError && error.status === 404) return null
+          throw error
+        }
+      }))
+      for (const message of results) if (message && typeof message === 'object') detailed.push(message as Record<string, unknown>)
     }
-    if (response.status === 429) {
-      const retryAfter = response.headers.get('retry-after')
-      const wait = retryAfter ? ` Retry after ${retryAfter}s.` : ''
-      throw new EventTriggerPollError('rate_limited', `Gmail rate limited the poll (HTTP 429).${wait}`, 429)
-    }
-    if (response.status >= 500) {
-      throw new EventTriggerPollError('server', `Gmail server error (HTTP ${response.status})`, response.status)
-    }
-    if (!response.ok) {
-      throw new EventTriggerPollError('permanent', `Gmail list failed (HTTP ${response.status})`, response.status)
-    }
+    const body = { messages: detailed }
 
     const { events, notice } = parseGmailListResponse(body, { at, ids })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { at, ids }
     return { events, nextCursor, ...(notice ? { notice } : {}) }
   },
+}
+
+async function gmailGet(ctx: { signal?: AbortSignal }, token: string, url: string, tolerate404 = false): Promise<unknown> {
+  const response = await fetchWithoutRedirects(url, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    signal: ctx.signal ?? AbortSignal.timeout(20_000),
+  })
+  const body = await readBoundedJson<unknown>(response)
+  if (tolerate404 && response.status === 404) throw new EventTriggerPollError('permanent', 'Gmail message no longer exists (HTTP 404)', 404)
+  throwForProviderStatus('Gmail', response, body)
+  return body
 }

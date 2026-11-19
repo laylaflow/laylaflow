@@ -43,6 +43,7 @@ import { parseSheetsValuesResponse } from '@/services/event-triggers/providers/g
 import { parseGitHubIssuesResponse, parseRepoName } from '@/services/event-triggers/providers/github'
 import { extractEventTriggerNode, syncEventTriggerForWorkflow } from '@/services/event-trigger-sync'
 import { runDueEventTriggers } from '@/services/event-trigger-poller'
+import { IdempotencyConflictError } from '@/services/execution-engine'
 import { listEventTriggerStatus } from '@/services/event-trigger-status'
 import type { WorkflowDefinition } from '@/lib/types'
 
@@ -377,6 +378,17 @@ describe('event trigger sync', () => {
     expect(tables[TABLES.workflow_event_triggers][0].cursor).toEqual({ at: 123, ids: ['a'] })
   })
 
+  it('a config whose keys come back in a different order (jsonb) is NOT a change and keeps the cursor', async () => {
+    const tables = installFakeDb()
+    const data = eventTriggerNodeData({ config: { query: 'is:unread', label: 'INBOX' } })
+    await syncEventTriggerForWorkflow({ workflowId: WORKFLOW, orgId: ORG, definition: definitionWithNode(data) })
+    const row = tables[TABLES.workflow_event_triggers][0]
+    row.cursor = { at: 123, ids: [] }
+    row.config = Object.fromEntries(Object.entries(row.config as Record<string, unknown>).reverse())
+    await syncEventTriggerForWorkflow({ workflowId: WORKFLOW, orgId: ORG, definition: definitionWithNode(data) })
+    expect(tables[TABLES.workflow_event_triggers][0].cursor).toEqual({ at: 123, ids: [] })
+  })
+
   it('resets to a baseline when integration, event, credential or config changed', async () => {
     await syncEventTriggerForWorkflow({ workflowId: WORKFLOW, orgId: ORG, definition: definitionWithNode(eventTriggerNodeData()) })
     tables[TABLES.workflow_event_triggers][0].cursor = { at: 123, ids: ['a'] }
@@ -482,7 +494,7 @@ function installPollerHarness(options: { credentialProjectId?: string; credentia
   const tables = installFakeDb({
     [TABLES.credentials]: [{
       id: 'cred-1', project_id: options.credentialProjectId ?? PROJECT, integration_id: options.credentialIntegration ?? 'gmail',
-      encrypted_data: encryptCredential({ access_token: 'test-token-123' }), auth_type: 'oauth2', is_valid: true,
+      encrypted_data: encryptCredential({ access_token: 'test-token-123', refresh_token: 'rt-1', expires_at: Date.now() + 3_600_000 }), auth_type: 'oauth2', is_valid: true,
     }],
     [TABLES.executions]: executionRows,
     [TABLES.organizations]: [{
@@ -595,8 +607,11 @@ describe('event trigger poller', () => {
     expect(harness.executions.eventIds).toEqual(['msg-1'])
     // The cursor sits exactly at the delivered event.
     expect(row.cursor).toEqual({ at: 10, ids: ['msg-1'] })
-    // The claim is preserved so the recovery path re-claims after five minutes.
-    expect(row.claim_token).toBe(TOKEN)
+    // The failure is RECORDED (not silent), counted, and backed off; the claim is released.
+    expect(String(row.last_error)).toContain('msg-2')
+    expect(row.consecutive_failures).toBe(1)
+    expect(row.claim_token).toBeNull()
+    expect(new Date(String(row.next_poll_at)).getTime()).toBeGreaterThan(Date.now())
   })
 
   it('a crash mid-batch re-delivers nothing twice and loses nothing on recovery', async () => {
@@ -713,12 +728,17 @@ describe('event trigger poller', () => {
     expect(row.last_error).toContain('not a gmail credential')
   })
 
-  it('an inactive workflow skips and disables; a deleted workflow disables', async () => {
+  it('a paused (inactive) workflow defers and stays enabled with its cursor; a deleted workflow disables', async () => {
+    harness.seedTrigger({ cursor: { at: 5, ids: [] } })
     harness.tables[TABLES.workflows][0].is_active = false
     await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
     let row = harness.tables[TABLES.workflow_event_triggers][0]
-    expect(row.enabled).toBe(false)
-    expect(row.last_error).toContain('inactive or invalid')
+    expect(row.enabled).toBe(true)
+    expect(row.cursor).toEqual({ at: 5, ids: [] })
+    expect(row.claim_token).toBeNull()
+    expect(String(row.last_error)).toContain('inactive or invalid')
+    expect(new Date(String(row.next_poll_at)).getTime()).toBeGreaterThan(Date.now() + 200_000)
+    expect(harness.providerCalls).toHaveLength(0)
 
     harness.seedTrigger({ enabled: true, claim_token: TOKEN, claimed_at: new Date().toISOString() })
     harness.tables[TABLES.workflows].splice(0, 1)
@@ -736,27 +756,88 @@ describe('event trigger poller', () => {
     expect(row.last_error).toContain('no longer in the workflow')
   })
 
-  it('the org execution kill switch skips and disables', async () => {
+  it('the org execution kill switch defers: enabled, cursor kept, nothing delivered', async () => {
     harness.tables[TABLES.organizations][0].settings = { feature_flags: { execution_enabled: false } }
     clearFeatureFlagCache()
     harness.seedTrigger({ cursor: { at: 1, ids: [] } })
     await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
 
     const row = harness.tables[TABLES.workflow_event_triggers][0]
-    expect(row.enabled).toBe(false)
-    expect(row.last_error).toContain('switched off')
+    expect(row.enabled).toBe(true)
+    expect(row.cursor).toEqual({ at: 1, ids: [] })
+    expect(String(row.last_error)).toContain('switched off')
+    expect(row.claim_token).toBeNull()
     expect(harness.executions.eventIds).toHaveLength(0)
   })
 
-  it('an org over its plan run limit skips and disables (same check as runDueSchedules)', async () => {
+  it('an org over its plan run limit defers instead of disabling (same check as runDueSchedules)', async () => {
     restoreAllFakes()
     const overLimit = installPollerHarness({ orgPlan: 'free', executionsThisMonth: 100 })
     overLimit.seedTrigger({ cursor: { at: 1, ids: [] } })
     await runDueEventTriggers({ providers: overLimit.providers, startExecutionFn: overLimit.startExecutionFn })
     const row = overLimit.tables[TABLES.workflow_event_triggers][0]
-    expect(row.enabled).toBe(false)
-    expect(row.last_error).toContain('plan limit')
+    expect(row.enabled).toBe(true)
+    expect(row.cursor).toEqual({ at: 1, ids: [] })
+    expect(String(row.last_error)).toContain('plan limit')
     expect(overLimit.executions.eventIds).toHaveLength(0)
+  })
+
+  it('an expired OAuth token is refreshed before polling and the provider gets the NEW token', async () => {
+    process.env.GOOGLE_CLIENT_ID = 'cid'
+    process.env.GOOGLE_CLIENT_SECRET = 'csecret'
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async () => new Response(JSON.stringify({ access_token: 'fresh-token', expires_in: 3600 }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch
+    const patchable = supabaseAdmin as unknown as { rpc: (name: string) => Promise<unknown> }
+    const originalRpc = patchable.rpc
+    patchable.rpc = async (name: string) => (name === 'try_acquire_credential_refresh_lock' ? { data: true, error: null } : originalRpc(name))
+    try {
+      harness.tables[TABLES.credentials][0].encrypted_data = encryptCredential({ access_token: 'stale-token', refresh_token: 'rt-1', expires_at: Date.now() - 60_000 })
+      harness.setProviderResult({ events: [], nextCursor: { at: 1, ids: [] } })
+      await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
+      expect(harness.providerCalls).toHaveLength(1)
+      expect(harness.providerCalls[0].ctx.auth.accessToken).toBe('fresh-token')
+    } finally {
+      globalThis.fetch = realFetch
+      patchable.rpc = originalRpc
+    }
+  })
+
+  it('an expired token with no refresh token disables with a reconnect message and never calls the provider', async () => {
+    harness.tables[TABLES.credentials][0].encrypted_data = encryptCredential({ access_token: 'stale-token', expires_at: Date.now() - 60_000 })
+    await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
+    const row = harness.tables[TABLES.workflow_event_triggers][0]
+    expect(row.enabled).toBe(false)
+    expect(String(row.last_error)).toContain('reconnect')
+    expect(harness.providerCalls).toHaveLength(0)
+  })
+
+  it('a credential marked invalid disables the trigger before any provider call', async () => {
+    harness.tables[TABLES.credentials][0].is_valid = false
+    await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
+    const row = harness.tables[TABLES.workflow_event_triggers][0]
+    expect(row.enabled).toBe(false)
+    expect(String(row.last_error)).toContain('invalid')
+    expect(harness.providerCalls).toHaveLength(0)
+  })
+
+  it('a redelivered event whose payload changed (idempotency conflict) counts as delivered and the cursor advances', async () => {
+    harness.seedTrigger({ cursor: { at: 1, ids: [] } })
+    harness.setProviderResult({ events: [{ id: 'edited', payload: { title: 'v2' }, cursor: { at: 2, ids: ['edited'] } }], nextCursor: { at: 2, ids: ['edited'] } })
+    await runDueEventTriggers({ providers: harness.providers, startExecutionFn: async () => { throw new IdempotencyConflictError() } })
+    const row = harness.tables[TABLES.workflow_event_triggers][0]
+    expect(row.cursor).toEqual({ at: 2, ids: ['edited'] })
+    expect(row.enabled).toBe(true)
+    expect(row.consecutive_failures).toBe(0)
+  })
+
+  it('a failing startExecution ten times in a row disables the trigger instead of failing silently forever', async () => {
+    harness.seedTrigger({ cursor: { at: 1, ids: [] }, consecutive_failures: 9 })
+    harness.setProviderResult({ events: [{ id: 'poison', payload: {}, cursor: { at: 2, ids: ['poison'] } }], nextCursor: { at: 2, ids: ['poison'] } })
+    await runDueEventTriggers({ providers: harness.providers, startExecutionFn: async () => { throw new Error('engine exploded') } })
+    const row = harness.tables[TABLES.workflow_event_triggers][0]
+    expect(row.enabled).toBe(false)
+    expect(row.cursor).toEqual({ at: 1, ids: [] })
+    expect(String(row.last_error)).toContain('poison')
   })
 
   it('payloads are truncated before becoming triggerData and the executor gets clean fields', async () => {

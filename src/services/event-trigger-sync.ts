@@ -79,6 +79,21 @@ export function extractEventTriggerNode(definition: unknown): ExtractedEventTrig
   return null
 }
 
+/**
+ * Key-order-independent JSON. Postgres jsonb re-orders object keys on read, so
+ * comparing a stored config with the node's config via plain JSON.stringify
+ * reports a change on every re-validation and would reset the cursor to a new
+ * baseline each time — silently dropping every event that arrived in between.
+ */
+export function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'null'
+}
+
 /** Count enabled event trigger rows for an org, optionally excluding one row (it does not count against itself). */
 async function countEnabledTriggers(orgId: string, excludeTriggerId?: string): Promise<number | null> {
   const { data, error } = await supabaseAdmin
@@ -155,7 +170,7 @@ export async function syncEventTriggerForWorkflow(params: {
     || existingRow.integration !== node.integration
     || existingRow.event !== node.event
     || existingRow.credential_id !== node.credentialId
-    || JSON.stringify(existingRow.config ?? {}) !== JSON.stringify(node.config)
+    || stableStringify(existingRow.config ?? {}) !== stableStringify(node.config)
 
   // Plan cap on ENABLED triggers. Over the cap the row is still written —
   // config and intent are preserved — but kept disabled, with a warning.

@@ -23,9 +23,13 @@
 //   credentials disable immediately; 10 consecutive failures disable with a
 //   clear last_error.
 // - Tenant safety: the workflow, project and credential are re-verified on
-//   EVERY poll — credential must belong to the trigger's project and org, and
-//   match the trigger's integration. Inactive/invalid/deleted workflows and
-//   org kill-switch/plan-limit states skip and disable.
+//   EVERY poll — credential must belong to the trigger's project and org, be
+//   valid, and match the trigger's integration. OAuth tokens are refreshed
+//   through the shared loadFreshCredentialData. A deleted workflow, foreign
+//   org or dead credential disables; TEMPORARY states (kill switch, plan run
+//   limit, paused workflow) defer — the trigger stays enabled, cursor intact.
+// - A failing startExecution is recorded (last_error, backoff, 10-strike
+//   disable); the cursor never moves past an undelivered event.
 // - Secrets never enter payloads, cursors, last_error or logs: providers emit
 //   whitelisted fields only, payloads are truncated before becoming
 //   triggerData, and last_error is sanitized.
@@ -34,8 +38,8 @@ import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { isFeatureEnabled, FEATURE_FLAGS } from '@/lib/feature-flags'
 import { checkPlanLimit } from '@/lib/plan-limits'
-import { decryptCredentialAsync } from './credential-vault'
-import { startExecution } from './execution-engine'
+import { loadFreshCredentialData } from './integration-manager'
+import { startExecution, IdempotencyConflictError } from './execution-engine'
 import type { WorkflowDefinition } from '@/lib/types'
 import type { ConnectorContext } from './connectors/types'
 import { EVENT_TRIGGER_PROVIDERS, validateEventTriggerConfig } from './event-triggers'
@@ -154,6 +158,24 @@ async function disableTrigger(trigger: ClaimedTrigger, reason: string): Promise<
   if (committed) logger.warn({ triggerId: trigger.id, reason: sanitizeLastError(reason) }, 'Event trigger disabled automatically')
 }
 
+/**
+ * Transient org/workflow state (kill switch on, run limit reached, workflow
+ * paused): the trigger stays ENABLED with its cursor intact, the claim is
+ * released and the next poll is pushed out. Polling resumes by itself when the
+ * state clears — nothing is permanently switched off by a temporary condition.
+ */
+async function deferTrigger(trigger: ClaimedTrigger, reason: string): Promise<void> {
+  const delaySeconds = Math.max(300, Number(trigger.poll_interval_seconds) || 300)
+  const committed = await commitTrigger(trigger, {
+    next_poll_at: new Date(Date.now() + delaySeconds * 1000).toISOString(),
+    last_error: sanitizeLastError(reason),
+    claimed_at: null,
+    claimed_for: null,
+    claim_token: null,
+  })
+  if (committed) logger.info({ triggerId: trigger.id, reason: sanitizeLastError(reason) }, 'Event trigger poll deferred')
+}
+
 async function processClaimedTrigger(
   trigger: ClaimedTrigger,
   providers: EventTriggerProviderMap,
@@ -181,7 +203,7 @@ async function processClaimedTrigger(
     return
   }
   if (wf.is_active !== true || wf.is_valid !== true) {
-    await disableTrigger(trigger, 'Disabled automatically: the workflow is inactive or invalid. Validate and activate it, then re-save this node to re-enable polling.')
+    await deferTrigger(trigger, 'Paused: the workflow is inactive or invalid. Polling resumes on its own once it is validated and active.')
     return
   }
 
@@ -194,7 +216,7 @@ async function processClaimedTrigger(
     logger.warn({ triggerId: trigger.id, error: flagError }, 'Execution kill-switch lookup failed; continuing the poll')
   }
   if (!executionEnabled) {
-    await disableTrigger(trigger, 'Disabled automatically: executions are switched off for this organization.')
+    await deferTrigger(trigger, 'Paused: executions are switched off for this organization. Polling resumes when they are switched back on.')
     return
   }
 
@@ -207,7 +229,7 @@ async function processClaimedTrigger(
     logger.error({ triggerId: trigger.id, error: planError }, 'Plan limit check failed; continuing the poll')
   }
   if (planReason) {
-    await disableTrigger(trigger, `Disabled automatically: ${planReason}`)
+    await deferTrigger(trigger, `Paused: ${planReason}. Polling resumes when the limit clears.`)
     return
   }
 
@@ -229,7 +251,7 @@ async function processClaimedTrigger(
   }
   const { data: credential, error: credentialError } = await supabaseAdmin
     .from(TABLES.credentials)
-    .select('id, encrypted_data, integration_id, auth_type')
+    .select('id, encrypted_data, integration_id, auth_type, is_valid')
     .eq('id', credentialId)
     .eq('project_id', String(wf.project_id))
     .maybeSingle()
@@ -243,18 +265,30 @@ async function processClaimedTrigger(
     await disableTrigger(trigger, `Disabled automatically: the selected credential is not a ${trigger.integration} credential.`)
     return
   }
-  let decrypted: Record<string, unknown>
-  try {
-    decrypted = await decryptCredentialAsync(credentialRow.encrypted_data as string)
-  } catch {
-    await disableTrigger(trigger, 'Disabled automatically: the credential could not be decrypted.')
+  if (credentialRow.is_valid !== true) {
+    await disableTrigger(trigger, 'Disabled automatically: the credential is marked invalid. Reconnect it, then re-save this node.')
     return
   }
-  const accessToken = typeof decrypted.access_token === 'string'
+  // Same decrypt + OAuth refresh path every other credential spend uses — an
+  // expired Google token is refreshed here, not sent and rejected.
+  const fresh = await loadFreshCredentialData(credentialRow as { id: unknown; auth_type: unknown; encrypted_data: unknown }, trigger.integration)
+  if (!fresh.ok) {
+    if (fresh.code === 'REFRESH_IN_PROGRESS' || fresh.code === 'OAUTH_REFRESH_FAILED' || fresh.code === 'OAUTH_CREDENTIAL_STATE_UPDATE_FAILED') {
+      // Transient: back off and count toward the auto-disable like any failed poll.
+      await handlePollFailure(trigger, new EventTriggerPollError('server', fresh.error))
+      return
+    }
+    await disableTrigger(trigger, `Disabled automatically: ${fresh.error}.`)
+    return
+  }
+  const decrypted = fresh.data
+  const accessToken = typeof decrypted.access_token === 'string' && decrypted.access_token
     ? decrypted.access_token
-    : typeof decrypted.accessToken === 'string'
-      ? decrypted.accessToken
-      : ''
+    : typeof decrypted.token === 'string' && decrypted.token
+      ? decrypted.token
+      : typeof decrypted.accessToken === 'string'
+        ? decrypted.accessToken
+        : ''
   if (!accessToken) {
     await disableTrigger(trigger, 'Disabled automatically: the credential has no access token.')
     return
@@ -328,17 +362,37 @@ async function processClaimedTrigger(
       eventId: event.id,
       data: payload,
     }
-    const executionId = await startExecutionFn({
-      workflowId: String(wf.id),
-      projectId: String(wf.project_id),
-      triggeredBy: 'event',
-      triggerData,
-      background: true,
-      workflowDefinition: definition ?? undefined,
-      workflowVersion: Number(wf.version || 1),
-      requireActive: true,
-      triggerIdempotencyKey: eventTriggerIdempotencyKey(trigger.id, event.id),
-    })
+    let executionId: string
+    try {
+      executionId = await startExecutionFn({
+        workflowId: String(wf.id),
+        projectId: String(wf.project_id),
+        triggeredBy: 'event',
+        triggerData,
+        background: true,
+        workflowDefinition: definition ?? undefined,
+        workflowVersion: Number(wf.version || 1),
+        requireActive: true,
+        triggerIdempotencyKey: eventTriggerIdempotencyKey(trigger.id, event.id),
+      })
+    } catch (startError) {
+      // Same event, same key, but the payload changed since the first delivery
+      // (an issue edited between a crash and the re-poll). An execution for this
+      // exact key already exists, so the event WAS delivered: advance, never wedge.
+      if (startError instanceof IdempotencyConflictError) {
+        executionId = 'deduplicated'
+      } else {
+      // A poison event (or a failing engine) must be visible and bounded: the
+      // cursor stays BEFORE this event, the failure is recorded, backoff and the
+      // 10-strike auto-disable apply. It can never fail silently forever.
+      await handlePollFailure(
+        trigger,
+        new EventTriggerPollError('server', `Could not start the workflow for event ${event.id}: ${startError instanceof Error ? startError.message : 'unknown error'}`),
+        events.indexOf(event),
+      )
+      return
+      }
+    }
     // The execution exists durably now (created or deduplicated) — the cursor
     // may safely advance past this event.
     const committed = await commitTrigger(trigger, {

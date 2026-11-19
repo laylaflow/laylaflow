@@ -17,6 +17,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
+import { throwForProviderStatus } from './shared'
 
 const GITHUB_BASE = 'https://api.github.com'
 const SCAN_PAGE_SIZE = 100
@@ -137,23 +138,7 @@ export const githubEventTriggerProvider: EventTriggerProvider = {
       signal: ctx.signal ?? AbortSignal.timeout(20_000),
     })
     const body = await readBoundedJson<unknown>(response)
-    if (response.status === 401 || response.status === 403) {
-      throw new EventTriggerPollError('auth', `GitHub rejected the credential (HTTP ${response.status})`, response.status)
-    }
-    if (response.status === 429) {
-      const retryAfter = response.headers.get('retry-after')
-      const wait = retryAfter ? ` Retry after ${retryAfter}s.` : ''
-      throw new EventTriggerPollError('rate_limited', `GitHub rate limited the poll (HTTP 429).${wait}`, 429)
-    }
-    if (response.status === 404) {
-      throw new EventTriggerPollError('permanent', `GitHub could not find ${repo} (HTTP 404)`, 404)
-    }
-    if (response.status >= 500) {
-      throw new EventTriggerPollError('server', `GitHub server error (HTTP ${response.status})`, response.status)
-    }
-    if (!response.ok) {
-      throw new EventTriggerPollError('permanent', `GitHub issues list failed (HTTP ${response.status})`, response.status)
-    }
+    throwForProviderStatus('GitHub', response, body, { notFoundIsPermanent: true })
 
     const { events } = parseGitHubIssuesResponse(body, { at, ids })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { at, ids }
