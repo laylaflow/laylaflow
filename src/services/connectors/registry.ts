@@ -30,6 +30,8 @@ import jiraConnector from './jira'
 import linearConnector from './linear'
 import todoistConnector from './todoist'
 import dropboxConnector from './dropbox'
+import eventbriteConnector from './eventbrite'
+import lumaConnector from './luma'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -83,6 +85,8 @@ const connectorList: ConnectorDefinition[] = [
   linearConnector,
   todoistConnector,
   dropboxConnector,
+  eventbriteConnector,
+  lumaConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {

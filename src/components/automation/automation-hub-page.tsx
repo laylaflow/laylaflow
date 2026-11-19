@@ -49,6 +49,8 @@ const LEGACY_CATALOG = [
   { key:'linear', name:'Linear', category:'Developer', live:true },
   { key:'todoist', name:'Todoist', category:'Productivity', live:true },
   { key:'dropbox', name:'Dropbox', category:'Storage', live:true },
+  { key:'eventbrite', name:'Eventbrite', category:'Events', live:true },
+  { key:'luma', name:'Luma', category:'Events', live:true },
   { key:'airtable', name:'Airtable', category:'Data', live:true },
   { key:'notion', name:'Notion', category:'Productivity', live:true },
   { key:'twilio', name:'Twilio', category:'Communication', live:true },
