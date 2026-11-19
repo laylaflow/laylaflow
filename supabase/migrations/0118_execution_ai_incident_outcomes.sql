@@ -65,7 +65,7 @@ declare
   incident_row public.execution_ai_incidents%rowtype;
   outcome text;
 begin
-  if old.status is not distinct from new.status then return new; end if;
+  if tg_op = 'UPDATE' and old.status is not distinct from new.status then return new; end if;
 
   outcome := case new.status
     when 'completed' then 'succeeded'
@@ -122,7 +122,7 @@ revoke all on function public.record_execution_ai_incident_outcome() from public
 
 drop trigger if exists execution_ai_incident_outcome_record on public.executions;
 create trigger execution_ai_incident_outcome_record
-after update of status on public.executions
+after insert or update of status on public.executions
 for each row execute function public.record_execution_ai_incident_outcome();
 
 comment on column public.execution_ai_incidents.outcome_status is
