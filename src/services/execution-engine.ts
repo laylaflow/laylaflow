@@ -711,6 +711,7 @@ async function executeSubWorkflow(
         // observed no row before either insert committed.
         triggerIdempotencyKey: `subworkflow:${crypto.createHash('sha256').update(JSON.stringify([parentExecutionId, node.id])).digest('hex')}`,
         requireActive: true,
+        parentWorkerLeaseId,
       })
     }
   } catch (error) {
