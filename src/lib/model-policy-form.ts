@@ -52,9 +52,9 @@ export function payloadFromForm(form: PolicyForm, catalog: CatalogModel[], embed
   const badEmbedding = (embeddings ?? []).find(entry => !/^openai:text-embedding-[A-Za-z0-9._-]{1,100}$/.test(entry))
   if (badEmbedding) return { error: `"${badEmbedding.slice(0, 60)}" must look like openai:text-embedding-3-small.` }
   if (embeddingCatalog) {
-    const compatible = new Set(embeddingCatalog.filter(model => model.knowledgeBaseCompatible && model.metadataVerified && model.dimensions === 1536).map(model => `${model.provider}:${model.model}`))
-    const unsupported = (embeddings ?? []).find(entry => !compatible.has(entry))
-    if (unsupported) return { error: `${unsupported} is not compatible with the 1,536-dimension knowledge-base vector index.` }
+    const verified = new Set(embeddingCatalog.filter(model => model.metadataVerified && Number.isSafeInteger(model.dimensions) && model.dimensions > 0).map(model => `${model.provider}:${model.model}`))
+    const unsupported = (embeddings ?? []).find(entry => !verified.has(entry))
+    if (unsupported) return { error: `${unsupported} has no verified embedding metadata and cannot be added to the model policy.` }
   }
   const fallback = form.fallbackEnabled ? form.fallback : []
   if (form.fallbackEnabled && fallback.length === 0) return { error: 'Choose at least one fallback model or turn fallback off.' }
@@ -79,7 +79,7 @@ export const describePolicy = (policy: PolicyShape | null): string => {
   if (!policy) return 'No organization allowlist or cost ceiling; server-enforced task capabilities and token limits still apply, and there is no automatic fallback.'
   const parts = [policy.allowedModels ? `${policy.allowedModels.length} model${policy.allowedModels.length === 1 ? '' : 's'} allowed` : 'any model allowed']
   parts.push(policy.fallbackEnabled ? `fallback to ${policy.fallbackModels.length} model${policy.fallbackModels.length === 1 ? '' : 's'}` : 'no fallback')
-  parts.push(policy.allowedEmbeddingModels != null ? `${policy.allowedEmbeddingModels.length} embedding model${policy.allowedEmbeddingModels.length === 1 ? '' : 's'} allowed` : 'any verified 1,536-dimensional embedding model')
+  parts.push(policy.allowedEmbeddingModels != null ? `${policy.allowedEmbeddingModels.length} embedding model${policy.allowedEmbeddingModels.length === 1 ? '' : 's'} allowed` : 'any verified embedding model; knowledge-base tasks additionally require 1,536 dimensions')
   parts.push(policy.maxCostPerRequestMicrousd == null ? 'no cost ceiling' : `ceiling $${policy.maxCostPerRequestMicrousd / 1_000_000} per request`)
   return parts.join(' · ')
 }
