@@ -28,6 +28,8 @@ declare
   expiring_execution_id text := 'aiops-expiring-execution-' || replace(gen_random_uuid()::text,'-','');
   timeout_execution_id text := 'aiops-timeout-execution-' || replace(gen_random_uuid()::text,'-','');
   outcome_execution_id text := 'aiops-outcome-execution-' || replace(gen_random_uuid()::text,'-','');
+  outcome_wrong_version_id text := 'aiops-outcome-wrong-version-' || replace(gen_random_uuid()::text,'-','');
+  outcome_pre_repair_id text := 'aiops-outcome-pre-repair-' || replace(gen_random_uuid()::text,'-','');
   unsafe_timeout_execution_id text := 'aiops-unsafe-timeout-execution-' || replace(gen_random_uuid()::text,'-','');
   base_definition jsonb := '{"nodes":[{"id":"http-1","type":"http_request","position":{"x":0,"y":0},"data":{"method":"GET","maxRetries":3}}],"edges":[],"variables":[]}'::jsonb;
   read_only_definition jsonb;
@@ -105,6 +107,16 @@ begin
     raise exception 'FAIL: applied repair did not enter awaiting-verification state';
   end if;
   select w.definition into current_definition from public.workflows w where w.id=workflow_id;
+  -- A terminal run on a different workflow version cannot verify this repair.
+  insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by,started_at)
+    values(outcome_wrong_version_id,workflow_id,project_id,'completed',1,base_definition,owner_id,clock_timestamp());
+  -- A run that started before application cannot verify the new configuration,
+  -- even if its terminal transition happens after the repair.
+  insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by,started_at)
+    values(outcome_pre_repair_id,workflow_id,project_id,'completed',2,current_definition,owner_id,clock_timestamp()-interval '1 hour');
+  if (select outcome_status from public.execution_ai_incidents where id=v_incident_id) <> 'awaiting_verification' then
+    raise exception 'FAIL: pre-repair or wrong-version execution incorrectly verified the repair';
+  end if;
   insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by,started_at)
     values(outcome_execution_id,workflow_id,project_id,'completed',2,current_definition,owner_id,clock_timestamp());
   if (select outcome_status from public.execution_ai_incidents where id=v_incident_id) <> 'succeeded'
