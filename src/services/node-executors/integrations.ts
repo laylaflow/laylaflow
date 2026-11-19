@@ -376,7 +376,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   // Org model policy. A 'custom' provider cannot be allowlisted or priced, so a policy refuses it.
   {
     const gate = spec.kind === 'completion'
-      ? await gateAiModel({ orgId, provider: spec.provider, model: spec.model, estimatedInputTokens: 0, maxOutputTokens: spec.requestedTokens })
+      ? await gateAiModel({ orgId, provider: spec.provider, model: spec.model, estimatedInputTokens: 0, maxOutputTokens: spec.requestedTokens, task: 'workflow' })
       : await gateEmbeddingModel({ orgId, provider: spec.provider, model: spec.model, estimatedTokens: spec.requestedTokens })
     if (!gate.ok) return { output: {}, error: { message: gate.message, code: gate.code, retryable: false }, durationMs: 0 }
   }
