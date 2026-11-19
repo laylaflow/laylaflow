@@ -149,8 +149,18 @@ function summarizeParallelNodeRuns(rows: readonly import('@/lib/types').NodeExec
     return Number.isFinite(start) && Number.isFinite(end) && end >= start ? [{ start, end }] : []
   }).sort((a, b) => a.start - b.start || a.end - b.end)
 
-  let waves = 0
+  const events = intervals.flatMap(interval => [
+    { at: interval.start, delta: 1 },
+    { at: interval.end, delta: -1 },
+  ]).sort((a, b) => a.at - b.at || a.delta - b.delta)
+  let active = 0
   let maxConcurrent = 1
+  for (const event of events) {
+    active += event.delta
+    maxConcurrent = Math.max(maxConcurrent, active)
+  }
+
+  let waves = 0
   let groupEnd = Number.NEGATIVE_INFINITY
   let groupCount = 0
   for (const interval of intervals) {
@@ -162,7 +172,6 @@ function summarizeParallelNodeRuns(rows: readonly import('@/lib/types').NodeExec
     }
     groupCount += 1
     groupEnd = Math.max(groupEnd, interval.end)
-    maxConcurrent = Math.max(maxConcurrent, groupCount)
   }
   if (groupCount > 1) waves += 1
   return { waves, maxConcurrent }
