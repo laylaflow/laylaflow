@@ -519,10 +519,15 @@ for (const required of ['execution_ai_incidents', 'execution_ai_incident_events'
   if (!aiIncidentMigration.includes(required)) throw new Error(`AI operations incident migration is missing: ${required}`)
 }
 const aiIncidentOutcomeMigration = read('supabase/migrations/0118_execution_ai_incident_outcomes.sql')
-for (const required of ['outcome_status', 'awaiting_verification', 'outcome_recorded', 'record_execution_ai_incident_outcome', 'for update skip locked', 'workflow_version']) {
+for (const required of ['outcome_status', 'awaiting_verification', 'outcome_recorded', 'record_execution_ai_incident_outcome', 'limit 1\\n   for update;', 'workflow_version']) {
   if (!aiIncidentOutcomeMigration.includes(required)) throw new Error(`AI repair outcome tracking is missing: ${required}`)
 }
 const aiIncidentList = read('src/app/api/v1/ai/executions/incidents/route.ts')
+const fullReplayRoute = read('src/app/api/v1/executions/[id]/replay/route.ts')
+const executionEngineSource = read('src/services/execution-engine.ts')
+const executionDetailSource = read('src/components/executions/execution-detail-page.tsx')
+if (!fullReplayRoute.includes("req.headers.get('idempotency-key')") || !fullReplayRoute.includes("requireOrgRole(ctx, ['owner', 'admin', 'member'])")) throw new Error('Full replay must be authorized and accept an idempotency key')
+if (!executionEngineSource.includes('retryRequestKey,') || !executionDetailSource.includes("'Idempotency-Key': replayRequestKey")) throw new Error('Full replay must propagate the UI idempotency key to durable execution creation')
 for (const required of ['outcome_status', 'outcome_execution_id', 'outcome_recorded_at']) if (!aiIncidentList.includes(required)) throw new Error(`AI incident feed is missing repair outcome field: ${required}`)
 const aiIncidentReview = read('src/app/api/v1/ai/executions/incidents/[id]/route.ts')
 const aiIncidentApply = read('src/app/api/v1/ai/executions/incidents/[id]/apply/route.ts')
