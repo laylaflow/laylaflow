@@ -66,13 +66,14 @@ const handlers = createHandlers({
         items.push(action as Record<string, unknown>)
         actionsByRun.set(runId, items)
       }
-      return ok(runs.map((run) => ({
+      return ok(runs.map(({ parent_run_id: parentRunId, ...run }) => ({
         ...run,
+        is_root_run: !parentRunId,
         project_name: run.project_id ? projectNames.get(String(run.project_id)) || 'Unavailable project' : null,
         actions: actionsByRun.get(String(run.id)) || [],
         // Model-authored task text is returned as plain data for React text
         // rendering; run ids are deliberately translated to roles, not exposed.
-        task_board: !run.parent_run_id ? (tasksByRoot.get(String(run.id)) || []).map((task) => ({
+        task_board: !parentRunId ? (tasksByRoot.get(String(run.id)) || []).map((task) => ({
           seq: Number(task.seq),
           title: String(task.title),
           details: task.details === null ? null : String(task.details),
