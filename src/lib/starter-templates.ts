@@ -776,4 +776,269 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // #111 — Agency Client Paid Invoice to Drive Folder & Kickoff Flow
+  {
+    id: 'client-paid-invoice-kickoff',
+    name: 'Client paid invoice → kickoff flow',
+    description: 'Invoice-paid webhook (Stripe/Paystack) → formats a welcome message → you approve → sends Slack notification to create a client channel, email to the client with onboarding questionnaire, and logs the kickoff.',
+    category: 'Agencies',
+    sampleInput: { client_name: 'Acme Corp', client_email: 'contact@acme.com', amount: '5000', currency: 'USD', invoice_id: 'INV-2026-001' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Invoice paid webhook', method: 'POST', path: 'invoice-paid' }),
+        n('format-email', 'set_variable', 250, 0, { label: 'Format welcome email', variableName: 'welcome_email', value: `Welcome to the team, {{ webhook.trigger.client_name }}!\n\nWe have received your payment of {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} (Invoice {{ webhook.trigger.invoice_id }}).\n\nNext steps:\n1. Complete the onboarding questionnaire (link below)\n2. We will set up your project folder and Slack channel within 24 hours\n3. Your kickoff call is scheduled for next week\n\nOnboarding questionnaire: https://your-site.com/onboarding\n\nLooking forward to working with you!\n\nThe Team` }),
+        n('format-slack', 'set_variable', 250, 200, { label: 'Format Slack notification', variableName: 'slack_msg', value: `New client kickoff: {{ webhook.trigger.client_name }} ({{ webhook.trigger.amount }} {{ webhook.trigger.currency }}). Please create a #client-{{ webhook.trigger.client_name }} channel and share the Drive folder.` }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve kickoff', message: 'Start the client kickoff for {{ webhook.trigger.client_name }}?\n\nEmail: {{ format-email.value }}\n\nSlack: {{ format-slack.value }}', expiresInMinutes: 240 }),
+        n('email', 'gmail_send', 750, 0, { label: 'Send welcome email', to: '{{ webhook.trigger.client_email }}', subject: 'Welcome to the team, {{ webhook.trigger.client_name }}!', body: '{{ format-email.value }}', credentialId: '' }),
+        n('slack', 'slack_message', 750, 200, { label: 'Notify team in Slack', channel: '#general', text: '{{ format-slack.value }}', credentialId: '' }),
+        sheetAppend('log', 1000, 100, 'Log kickoff', 'Client kickoffs!A:E', ['{{ webhook.trigger.client_name }}', '{{ webhook.trigger.client_email }}', '{{ webhook.trigger.amount }}', '{{ webhook.trigger.invoice_id }}', 'Kickoff sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'format-email'),
+        e('e2', 'webhook', 'format-slack'),
+        e('e3', 'format-email', 'approval'),
+        e('e4', 'format-slack', 'approval'),
+        e('e5', 'approval', 'email'),
+        e('e6', 'approval', 'slack'),
+        e('e7', 'email', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #137 — WhatsApp/Telegram Voice Note to Categorized To-Do List
+  {
+    id: 'voice-note-to-todo-list',
+    name: 'Voice note → categorized to-do list',
+    description: 'Voice note webhook (audio URL) → AI transcribes and extracts tasks with deadlines and categories → you approve → sends the task list back via WhatsApp and logs each task to your Tasks sheet.',
+    category: 'Productivity',
+    sampleInput: { audio_url: 'https://example.com/voice.ogg', phone: '+15551234567', from: 'Ana' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Voice note webhook', method: 'POST', path: 'voice-note' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Transcribe + extract tasks', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a task extractor. Read the voice note transcription and extract individual tasks. For each task, detect a deadline (if mentioned) and a category (work, personal, finance, other). Reply with ONLY JSON: {"tasks": [{"task": string, "deadline": string, "category": string}], "summary": string}. If no tasks are found, reply with {"tasks": [], "summary": "No tasks found in the voice note."}.', userMessage: 'Voice note from {{ webhook.trigger.from }} (audio URL: {{ webhook.trigger.audio_url }}):\n\nTranscribe the audio and extract tasks. If you cannot access the audio URL, say so in the summary.', maxTokens: 500, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read tasks', input: aiJson('ai'), mapping: '{"tasks": "tasks", "summary": "summary"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve task list', message: 'Tasks extracted from the voice note:\n\n{{ parse.result.summary }}\n\nSend the task list back via WhatsApp to {{ webhook.trigger.phone }}?', expiresInMinutes: 120 }),
+        n('format-wa', 'set_variable', 1000, 100, { label: 'Format WhatsApp reply', variableName: 'reply', value: 'Here are your tasks:\n{{ parse.result.summary }}' }),
+        n('whatsapp', 'whatsapp_message', 1250, 100, { label: 'Send task list via WhatsApp', to: '{{ webhook.trigger.phone }}', from: '', body: '{{ format-wa.value }}', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log tasks', 'Tasks!A:D', ['{{ webhook.trigger.from }}', '{{ webhook.trigger.phone }}', '{{ parse.result.summary }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'format-wa'),
+        e('e5', 'format-wa', 'whatsapp'),
+        e('e6', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #139 — Flight & Hotel Email Confirmation to Calendar & Itinerary
+  {
+    id: 'flight-hotel-to-calendar',
+    name: 'Flight/hotel email → calendar + itinerary',
+    description: 'Forward a flight or hotel confirmation email to a webhook → AI extracts the booking details → you approve → creates a Google Calendar event and sends a formatted itinerary email to yourself.',
+    category: 'Productivity',
+    sampleInput: { subject: 'Flight confirmation: LH 401 NYC→LON', body: 'Your flight LH 401 departs JFK on 2026-12-01 at 18:00 and arrives at LHR on 2026-12-02 at 06:00. Confirmation: ABC123.', from: 'ana@x.com' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Flight/hotel email webhook', method: 'POST', path: 'booking' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Extract booking details', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a travel assistant. Read the flight or hotel confirmation email and extract the booking details. Reply with ONLY JSON: {"type": "flight" | "hotel", "title": string, "start_datetime": string (ISO), "end_datetime": string (ISO), "location": string, "confirmation": string, "summary": string}.', userMessage: 'Subject: {{ webhook.trigger.subject }}\nFrom: {{ webhook.trigger.from }}\nBody: {{ webhook.trigger.body }}', maxTokens: 300, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read booking data', input: aiJson('ai'), mapping: '{"type": "type", "title": "title", "start_datetime": "start_datetime", "end_datetime": "end_datetime", "location": "location", "confirmation": "confirmation", "summary": "summary"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve calendar event', message: 'Create a calendar event for:\n\n{{ parse.result.title }}\nStart: {{ parse.result.start_datetime }}\nEnd: {{ parse.result.end_datetime }}\nLocation: {{ parse.result.location }}\nConfirmation: {{ parse.result.confirmation }}', expiresInMinutes: 1440 }),
+        n('calendar', 'calendar_event', 1000, 0, { label: 'Create calendar event', credentialId: '', title: '{{ parse.result.title }}', start: '{{ parse.result.start_datetime }}', end: '{{ parse.result.end_datetime }}', description: '{{ parse.result.summary }}', location: '{{ parse.result.location }}', addMeet: false, sendInvites: false }),
+        n('email', 'gmail_send', 1000, 200, { label: 'Send itinerary email', to: '{{ webhook.trigger.from }}', subject: 'Itinerary: {{ parse.result.title }}', body: 'Your travel itinerary:\n\n{{ parse.result.summary }}\n\nConfirmation: {{ parse.result.confirmation }}\n\nCalendar event created.', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'calendar'),
+        e('e5', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #141 — Morning VIP Inbox Summary & Drafted Replies
+  {
+    id: 'morning-inbox-summary',
+    name: 'Morning inbox summary + draft replies',
+    description: 'Manual trigger with the emails you received overnight → AI generates a 3-bullet summary and drafts a reply for the most important one → you approve → sends the summary and draft to your email.',
+    category: 'Productivity',
+    sampleInput: { emails: 'From Boss: Q4 targets need updating by Friday. From Client: Can we move the call to 3pm? From HR: Please review the updated policy.', important_from: 'Boss' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste overnight emails' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Summarize + draft reply', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an inbox assistant. Read the overnight emails and:\n1. Summarize in 3 bullets what needs attention.\n2. For the most important email (from the "important_from" field), draft a professional reply.\nReply with ONLY JSON: {"summary": string, "draft_reply": string, "important_subject": string}.', userMessage: 'Emails:\n{{ manual.trigger.emails }}\n\nMost important sender: {{ manual.trigger.important_from }}', maxTokens: 500, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read summary + draft', input: aiJson('ai'), mapping: '{"summary": "summary", "draft_reply": "draft_reply", "important_subject": "important_subject"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve summary + draft', message: 'Morning inbox summary:\n\n{{ parse.result.summary }}\n\nDraft reply to {{ manual.trigger.important_from }}:\n\n{{ parse.result.draft_reply }}', expiresInMinutes: 120 }),
+        n('email', 'gmail_send', 1000, 100, { label: 'Send summary to self', to: '', subject: 'Morning inbox summary', body: 'Summary:\n{{ parse.result.summary }}\n\n---\n\nDraft reply to {{ manual.trigger.important_from }}:\n\n{{ parse.result.draft_reply }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'email'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #143 — Daily News & RSS Feed AI Briefing to WhatsApp
+  {
+    id: 'daily-news-briefing-whatsapp',
+    name: 'Daily news briefing → WhatsApp',
+    description: 'Manual trigger with RSS feed items → AI generates a 5-bullet daily briefing → you approve → sends the briefing via WhatsApp and logs it.',
+    category: 'Productivity',
+    sampleInput: { feed_items: 'Tech: OpenAI releases new model. Finance: Bitcoin hits 100k. Sports: Lakers win. Weather: Rain expected tomorrow.', phone: '+15551234567' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Paste RSS feed items' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate daily briefing', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a news briefing assistant. Read the RSS feed items and generate a concise 5-bullet daily briefing. Each bullet is one sentence. Prioritize by relevance. Reply with ONLY JSON: {"briefing": string}.', userMessage: 'Feed items:\n{{ manual.trigger.feed_items }}', maxTokens: 300, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read briefing', input: aiJson('ai'), mapping: '{"briefing": "briefing"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve briefing', message: 'Daily briefing:\n\n{{ parse.result.briefing }}\n\nSend to {{ manual.trigger.phone }}?', expiresInMinutes: 60 }),
+        n('whatsapp', 'whatsapp_message', 1000, 100, { label: 'Send WhatsApp briefing', to: '{{ manual.trigger.phone }}', from: '', body: 'Your daily briefing:\n\n{{ parse.result.briefing }}', credentialId: '' }),
+        sheetAppend('log', 1250, 100, 'Log briefing', 'Briefings!A:B', ['{{ parse.result.briefing }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'whatsapp'),
+        e('e5', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #144 — Personal Bank Alert SMS/Email to Monthly Expense Sheet
+  {
+    id: 'bank-alert-to-expense-sheet',
+    name: 'Bank alert → expense sheet',
+    description: 'Bank transaction alert webhook → AI extracts amount, merchant, and category → you approve → appends the expense to your Monthly Expenses sheet and sends a WhatsApp confirmation.',
+    category: 'Finance',
+    sampleInput: { alert_text: 'Debit: 1,200.00 NGN from GTBank. Merchant: UBER. Date: 2026-11-19. Available balance: 45,000.', phone: '+15551234567' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Bank alert webhook', method: 'POST', path: 'bank-alert' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Extract expense details', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an expense tracker. Read the bank alert and extract: amount, currency, merchant, date (YYYY-MM-DD), category (one of: food, transport, shopping, bills, entertainment, other). Reply with ONLY JSON: {"amount": string, "currency": string, "merchant": string, "date": string, "category": string}.', userMessage: 'Bank alert:\n{{ webhook.trigger.alert_text }}', maxTokens: 200, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read expense data', input: aiJson('ai'), mapping: '{"amount": "amount", "currency": "currency", "merchant": "merchant", "date": "date", "category": "category"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve expense entry', message: 'New expense:\n\nAmount: {{ parse.result.amount }} {{ parse.result.currency }}\nMerchant: {{ parse.result.merchant }}\nDate: {{ parse.result.date }}\nCategory: {{ parse.result.category }}\n\nAppend to your Monthly Expenses sheet?', expiresInMinutes: 120 }),
+        sheetAppend('log', 1000, 0, 'Append to Monthly Expenses', 'Monthly Expenses!A:E', ['{{ parse.result.date }}', '{{ parse.result.merchant }}', '{{ parse.result.amount }}', '{{ parse.result.currency }}', '{{ parse.result.category }}']),
+        n('whatsapp', 'whatsapp_message', 1000, 200, { label: 'Send WhatsApp confirmation', to: '{{ webhook.trigger.phone }}', from: '', body: 'Expense logged: {{ parse.result.amount }} {{ parse.result.currency }} at {{ parse.result.merchant }} ({{ parse.result.category }})', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'log'),
+        e('e5', 'approval', 'whatsapp'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #146 — Weather & Traffic Commute Morning Alert
+  {
+    id: 'weather-traffic-alert',
+    name: 'Weather & traffic morning alert',
+    description: 'Manual trigger with weather and traffic data (from an earlier HTTP fetch step) → AI generates a commute recommendation → you approve → sends via WhatsApp.',
+    category: 'Productivity',
+    sampleInput: { weather: 'Rain, 18C, 80% humidity', traffic: 'Heavy traffic on I-95, 45 min delay', phone: '+15551234567', commute_time: '08:30' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Enter weather + traffic' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Generate commute advice', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a commute assistant. Read the weather and traffic conditions and generate a 2-sentence commute recommendation: should the user leave earlier, take a different route, or work from home? Reply with ONLY JSON: {"advice": string}.', userMessage: 'Weather: {{ manual.trigger.weather }}\nTraffic: {{ manual.trigger.traffic }}\nCommute time: {{ manual.trigger.commute_time }}', maxTokens: 150, temperature: 0.3, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read advice', input: aiJson('ai'), mapping: '{"advice": "advice"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve alert', message: 'Commute advice:\n\n{{ parse.result.advice }}\n\nSend to {{ manual.trigger.phone }}?', expiresInMinutes: 30 }),
+        n('whatsapp', 'whatsapp_message', 1000, 100, { label: 'Send WhatsApp alert', to: '{{ manual.trigger.phone }}', from: '', body: 'Good morning! {{ parse.result.advice }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'whatsapp'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #147 — Gift & Special Occasion 7-Day Reminder Bot
+  {
+    id: 'gift-reminder-bot',
+    name: 'Gift & occasion 7-day reminder',
+    description: 'Manual trigger with the occasion, date, and recipient → formats a reminder message → you approve → sends a WhatsApp reminder 7 days before and logs the occasion.',
+    category: 'Productivity',
+    sampleInput: { occasion: 'Birthday', person: 'Mom', date: '2026-12-25', phone: '+15551234567' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Enter occasion' }),
+        n('format', 'set_variable', 250, 100, { label: 'Format reminder', variableName: 'reminder', value: `Reminder: {{ manual.trigger.occasion }} for {{ manual.trigger.person }} on {{ manual.trigger.date }}. Dont forget to buy a gift and send a message!` }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve reminder', message: 'Send this reminder to {{ manual.trigger.phone }}?\n\n{{ format.value }}', expiresInMinutes: 1440 }),
+        n('whatsapp', 'whatsapp_message', 750, 100, { label: 'Send WhatsApp reminder', to: '{{ manual.trigger.phone }}', from: '', body: '{{ format.value }}', credentialId: '' }),
+        sheetAppend('log', 1000, 100, 'Log occasion', 'Occasions!A:D', ['{{ manual.trigger.occasion }}', '{{ manual.trigger.person }}', '{{ manual.trigger.date }}', 'Reminder sent']),
+      ],
+      edges: [
+        e('e1', 'manual', 'format'),
+        e('e2', 'format', 'approval'),
+        e('e3', 'approval', 'whatsapp'),
+        e('e4', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #148 — Utility Bill & Airtime/Data Low-Balance Auto-Alert
+  {
+    id: 'utility-bill-alert',
+    name: 'Utility bill / low-balance alert',
+    description: 'Utility or airtime balance alert webhook → AI classifies the alert type and urgency → you approve → sends a WhatsApp alert with the details.',
+    category: 'Productivity',
+    sampleInput: { alert_text: 'Your electricity bill for November is 15,000 NGN. Due date: 2026-12-05. Pay now to avoid disconnection.', phone: '+15551234567' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Utility/balance alert webhook', method: 'POST', path: 'utility-alert' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Classify alert', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a utility alert classifier. Read the alert text and extract: alert_type (electricity, water, gas, internet, airtime, data), amount (if mentioned), due_date (if mentioned), urgency (high, normal, low). Reply with ONLY JSON: {"alert_type": string, "amount": string, "due_date": string, "urgency": string, "summary": string}.', userMessage: 'Alert:\n{{ webhook.trigger.alert_text }}', maxTokens: 200, temperature: 0.1, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read alert data', input: aiJson('ai'), mapping: '{"alert_type": "alert_type", "amount": "amount", "due_date": "due_date", "urgency": "urgency", "summary": "summary"}' }),
+        n('approval', 'human_approval', 750, 100, { label: 'Approve alert', message: 'Alert details:\n\nType: {{ parse.result.alert_type }}\nAmount: {{ parse.result.amount }}\nDue: {{ parse.result.due_date }}\nUrgency: {{ parse.result.urgency }}\n\n{{ parse.result.summary }}\n\nSend WhatsApp alert to {{ webhook.trigger.phone }}?', expiresInMinutes: 60 }),
+        n('whatsapp', 'whatsapp_message', 1000, 100, { label: 'Send WhatsApp alert', to: '{{ webhook.trigger.phone }}', from: '', body: 'Alert: {{ parse.result.alert_type }} - {{ parse.result.summary }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approval'),
+        e('e4', 'approval', 'whatsapp'),
+      ],
+      variables: [],
+    },
+  },
+
+  // #150 — Daily Habit & Goal Check-In Accountability Bot
+  {
+    id: 'habit-checkin-bot',
+    name: 'Daily habit check-in bot',
+    description: 'Manual trigger with your daily habit goals → formats a check-in message → you approve → sends a WhatsApp check-in and logs the response. Run this workflow every morning.',
+    category: 'Productivity',
+    sampleInput: { habits: '1. Exercise 30 min 2. Read 20 pages 3. Drink 2L water 4. Meditate 10 min', phone: '+15551234567', name: 'Ana' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Enter today habits' }),
+        n('format', 'set_variable', 250, 100, { label: 'Format check-in', variableName: 'checkin', value: `Hi {{ manual.trigger.name }}! Time for your daily habit check-in:\n\n{{ manual.trigger.habits }}\n\nReply with YES/NO for each habit. Youve got this!` }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve check-in', message: 'Send daily habit check-in to {{ manual.trigger.name }} ({{ manual.trigger.phone }})?\n\n{{ format.value }}', expiresInMinutes: 120 }),
+        n('whatsapp', 'whatsapp_message', 750, 100, { label: 'Send WhatsApp check-in', to: '{{ manual.trigger.phone }}', from: '', body: '{{ format.value }}', credentialId: '' }),
+        sheetAppend('log', 1000, 100, 'Log check-in', 'Habit log!A:C', ['{{ manual.trigger.name }}', '{{ manual.trigger.habits }}', 'Sent']),
+      ],
+      edges: [
+        e('e1', 'manual', 'format'),
+        e('e2', 'format', 'approval'),
+        e('e3', 'approval', 'whatsapp'),
+        e('e4', 'whatsapp', 'log'),
+      ],
+      variables: [],
+    },
+  },
 ]
