@@ -7,6 +7,12 @@ alter table public.execution_ai_incidents
   add column if not exists outcome_execution_id uuid,
   add column if not exists outcome_recorded_at timestamptz;
 
+-- Backfill before adding the consistency constraint so upgrades with existing
+-- applied incidents remain valid.
+update public.execution_ai_incidents
+set outcome_status = 'awaiting_verification'
+where status = 'applied' and outcome_status is null;
+
 alter table public.execution_ai_incidents
   drop constraint if exists execution_ai_incidents_outcome_status_check;
 alter table public.execution_ai_incidents
@@ -23,10 +29,6 @@ alter table public.execution_ai_incidents
     or (status = 'applied' and outcome_status in ('succeeded','failed','timed_out','cancelled')
       and outcome_execution_id is not null and outcome_recorded_at is not null)
   );
-
-update public.execution_ai_incidents
-set outcome_status = 'awaiting_verification'
-where status = 'applied' and outcome_status is null;
 
 create index if not exists idx_execution_ai_incidents_outcome_pending
   on public.execution_ai_incidents(workflow_id, applied_version, applied_at)
