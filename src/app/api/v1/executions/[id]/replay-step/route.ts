@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server'
 import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
 import { replayExecutionFromStep } from '@/services/execution-engine'
 import { TABLES } from '@/lib/db'
@@ -44,6 +45,15 @@ const handlers = createHandlers({
       // server-side and give the client a fixed message (info-leak allowlist
       // pattern, see workflows/[id]/resume/route.ts).
       const message = error instanceof Error ? error.message : ''
+      if (message.includes('outcome is unknown')) {
+        return NextResponse.json({ success: false, error: message, code: 'REPLAY_OUTCOME_UNKNOWN' }, { status: 409 })
+      }
+      if (message.includes('carried steps have since changed')) {
+        return NextResponse.json({ success: false, error: message, code: 'REPLAY_CARRIED_STEPS_CHANGED' }, { status: 409 })
+      }
+      if (message.includes('Only failed or timed-out executions')) {
+        return NextResponse.json({ success: false, error: message, code: 'REPLAY_SOURCE_NOT_FAILED' }, { status: 409 })
+      }
       const known = [
         'Execution not found',
         'Only failed or timed-out executions',
