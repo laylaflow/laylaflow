@@ -413,7 +413,7 @@ export async function replayExecution(
 
   const { data: stepRows, error: stepRowsError } = await supabaseAdmin
     .from(TABLES.node_executions)
-    .select('node_id,node_type,status,error')
+    .select('node_id,node_type,input,status,error')
     .eq('execution_id', executionId)
   if (stepRowsError) {
     logger.error({ executionId, error: stepRowsError }, 'Execution replay preflight failed')
@@ -421,6 +421,7 @@ export async function replayExecution(
   }
   const steps = (stepRows || []).map((row: Record<string, unknown>) => ({
     ...row,
+    input: decodeSensitiveField('node_executions', 'input', row.input),
     error: decodeSensitiveField('node_executions', 'error', row.error),
   }))
   if (findUnknownOutcomeStep(steps)) {
@@ -530,7 +531,7 @@ export async function replayExecutionFromStep(
   const upstreamIds = computeUpstreamNodeIds(snapshot, fromNodeId)
   const { data: stepRows, error: stepRowsError } = await supabaseAdmin
     .from(TABLES.node_executions)
-    .select('node_id, node_type, status, error')
+    .select('node_id, node_type, input, status, error')
     .eq('execution_id', executionId)
   if (stepRowsError) {
     logger.error({ executionId, error: stepRowsError }, 'Step replay prior-steps lookup failed')
@@ -538,6 +539,7 @@ export async function replayExecutionFromStep(
   }
   const steps = (stepRows || []).map((row: Record<string, unknown>) => ({
     ...row,
+    input: decodeSensitiveField('node_executions', 'input', row.input),
     error: decodeSensitiveField('node_executions', 'error', row.error),
   }))
   if (findUnknownOutcomeStep(steps)) {
