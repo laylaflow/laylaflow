@@ -349,7 +349,7 @@ const handlers = createHandlers({
           deadlineAt: runDeadlineAt,
           // The policy is re-read before every later model request, so a change made while the run is
           // working (or a policy that becomes unreadable) stops it before the next provider call.
-          beforeProviderCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: candidate.provider, model: candidate.model, estimatedInputTokens, maxOutputTokens: maxTokensValue * maxIterationsValue }),
+          beforeProviderCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: candidate.provider, model: candidate.model, estimatedInputTokens, maxOutputTokens: maxTokensValue * maxIterationsValue, task: 'agent' }),
         }),
       })
       const { result, used, usedIndex, attempts } = routed
