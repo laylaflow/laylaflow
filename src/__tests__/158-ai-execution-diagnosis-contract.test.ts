@@ -122,6 +122,10 @@ describe('production execution diagnosis contract', () => {
     expect(runtime).toContain('incidents/${repairIncident.id}/apply')
     expect(runtime).toContain('alreadyApplied')
     expect(runtime).toContain("from('execution_ai_incident_events')")
+    expect(runtime).toContain('memberApproval')
+    expect(runtime).toContain('expectedStatus: 403')
+    expect(runtime).toContain('REPAIR_PROPOSAL_STALE')
+    expect(runtime).toContain('status: \'stale\'')
   })
 
 })
