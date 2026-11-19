@@ -156,7 +156,7 @@ main('agent-approvals', async ({ check }) => {
     await row.getByRole('button', { name: 'Revoke approval' }).click()
     await page.getByText('Approved proposal revoked. It can no longer be executed.').waitFor({ timeout: 10000 })
     check('revoke: sends proposal id and immutable payload hash', s.revokes.length === 1 && s.revokes[0].id === 'revoke-me' && s.revokes[0].body.payloadSha256 === approved[0].payload_sha256)
-    check('revoke: removed from executable approvals and retained in revoked history', await page.getByText('Create issue revoke-me').count() === 1 && await page.getByText('Revoked action proposals').isVisible() && await page.getByText(/revoked · .* · PROPOSAL_REVOKED/).isVisible())
+    check('revoke: removed from executable approvals and retained in revoked history', await page.getByText('Create issue revoke-me').count() === 1 && await page.getByText('Revoked action proposals').isVisible() && await page.getByText(/Revoked .* · PROPOSAL_REVOKED/).isVisible())
     check('no page errors (revoke)', errors.length === 0, errors.join(' | ').slice(0, 200))
     await page.context().close()
   }
