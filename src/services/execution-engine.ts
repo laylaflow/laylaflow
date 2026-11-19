@@ -379,7 +379,7 @@ export async function replayExecution(
   const { data: origExec, error: originalExecutionLookupError } = await safeSingle(
     supabaseAdmin
       .from(TABLES.executions)
-      .select('id, workflow_id, project_id, trigger_data, workflow_definition, workflow_version, timeout_ms')
+      .select('id, workflow_id, project_id, trigger_data, workflow_definition, workflow_version, timeout_ms, status')
       .eq('id', executionId),
   )
   if (originalExecutionLookupError) {
@@ -390,6 +390,26 @@ export async function replayExecution(
   if (!origExec) throw new Error('Execution not found')
 
   const exec = origExec as Record<string, unknown>
+  if (!['completed', 'failed', 'timeout', 'cancelled'].includes(String(exec.status))) {
+    throw new Error('Only terminal executions can be replayed')
+  }
+
+  const { data: stepRows, error: stepRowsError } = await supabaseAdmin
+    .from(TABLES.node_executions)
+    .select('node_id,node_type,status,error')
+    .eq('execution_id', executionId)
+  if (stepRowsError) {
+    logger.error({ executionId, error: stepRowsError }, 'Execution replay preflight failed')
+    throw new Error('Execution replay preflight is temporarily unavailable')
+  }
+  const steps = (stepRows || []).map((row: Record<string, unknown>) => ({
+    ...row,
+    error: decodeSensitiveField('node_executions', 'error', row.error),
+  }))
+  if (findUnknownOutcomeStep(steps)) {
+    throw new Error('A step in this run has an unknown provider outcome. Reconcile that step before replaying the workflow.')
+  }
+
   const replayTriggerData = decodeSensitiveField('executions', 'trigger_data', exec.trigger_data)
   return startExecution({
     workflowId: exec.workflow_id as string,
