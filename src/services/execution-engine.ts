@@ -897,6 +897,7 @@ export async function runWorkflowExecution(
   const executionOrgId = String(projectRecord.org_id)
 
   const { nodes, edges } = definition
+  const nodeById = new Map(nodes.map(node => [node.id, node] as const))
   const adjList: Map<string, WorkflowDefinition['edges']> = new Map()
   const remainingPredecessors = new Map<string, number>()
   const activePredecessors = new Map<string, number>()
@@ -977,8 +978,9 @@ export async function runWorkflowExecution(
   const topological: string[] = []
   const topoIn = new Map<string, number>(remainingPredecessors)
   const topoQueue = [...nodes.filter(n => (topoIn.get(n.id) || 0) === 0).map(n => n.id)]
-  while (topoQueue.length) {
-    const current = topoQueue.shift()!
+  let topoHead = 0
+  while (topoHead < topoQueue.length) {
+    const current = topoQueue[topoHead++]
     topological.push(current)
     for (const edge of adjList.get(current) || []) {
       const next = (topoIn.get(edge.target) || 0) - 1
@@ -993,7 +995,7 @@ export async function runWorkflowExecution(
   for (const nodeId of topological) {
     const state = persistedByNode.get(nodeId)
     if (!state) continue
-    const node = nodes.find(n => n.id === nodeId)
+    const node = nodeById.get(nodeId)
     const selectedBranch = (node?.type === 'condition' || node?.type === 'router') && state.status === 'success'
       ? String(state.output.branch || state.output.route || '')
       : null
@@ -1023,7 +1025,7 @@ export async function runWorkflowExecution(
       return
     }
     const skippedExecId = `ne-${crypto.randomUUID()}`
-    const skippedNodeType = nodes.find(n => n.id === nodeId)?.type || 'unknown'
+    const skippedNodeType = nodeById.get(nodeId)?.type || 'unknown'
     // p_skip_reason persists into node_executions.error, so it is sealed at rest
     // like every other sensitive column (plaintext passes through without a key).
     const skipReason = encodeSensitiveField('node_executions', 'error', rawSkipReason || { code: 'UPSTREAM_NODE_SKIPPED', message: 'An upstream branch was not selected.' })
@@ -1059,7 +1061,8 @@ export async function runWorkflowExecution(
     }
   }
 
-  while (queue.length > 0 && !hasError) {
+  let queueHead = 0
+  while (queueHead < queue.length && !hasError) {
     // Stop between nodes as soon as cancellation or lease-loss is signalled.
     // Checking only the status column is insufficient when a heartbeat RPC
     // fails but the database still temporarily reports this worker as owner.
@@ -1088,13 +1091,13 @@ export async function runWorkflowExecution(
       if (timeoutPersistError) throw timeoutPersistError
       break
     }
-    const nodeId = queue.shift()!
+    const nodeId = queue[queueHead++]
     if (completedOrSkipped.has(nodeId)) continue
     if (!(await hasWorkerLease())) {
       clearExecutionCredentialCache(executionId)
       return
     }
-    const node = nodes.find(n => n.id === nodeId)
+    const node = nodeById.get(nodeId)
     if (!node) continue
     // A step set to run once per item is resolved per item (so {{ item.x }} works), not once here.
     const forEachSetting = readForEachSetting(node.data, node.type)
