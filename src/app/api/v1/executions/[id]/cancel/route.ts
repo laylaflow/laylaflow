@@ -8,8 +8,8 @@ const handlers = createHandlers({
     const resource = await verifyOrgAccess(TABLES.executions, id, ctx.orgId)
     if (!resource) return notFound('Execution not found')
 
-    if (!['pending', 'running', 'interrupted', 'waiting'].includes(String(resource.status))) {
-      return badRequest('Only pending, running, interrupted, or waiting executions can be cancelled')
+    if (!['pending', 'running', 'interrupted', 'waiting', 'cancelled', 'timeout'].includes(String(resource.status))) {
+      return badRequest('Only active, cancelled, or timed-out executions can have their descendant tree reconciled')
     }
 
     await cancelExecution(id)
