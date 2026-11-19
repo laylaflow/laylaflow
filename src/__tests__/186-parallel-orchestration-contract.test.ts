@@ -16,7 +16,7 @@ describe('parallel DAG orchestration contracts', () => {
     expect(engine).toContain('Promise.all(wave.map(async item')
     expect(engine).toContain('begin_parallel_node_executions')
     expect(engine).toContain('provider writes, waits, approvals and nested workflows preserve FIFO ordering')
-    expect(policy).toContain("'formula', 'transform', 'set_variable', 'condition', 'merge'")
+    expect(policy).toContain("'formula', 'condition', 'merge'")
   })
 
   test('fan-in commits in canonical node ID order and merges against the latest context', () => {
