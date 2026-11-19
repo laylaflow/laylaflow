@@ -27,7 +27,7 @@ begin
   insert into public.node_executions(id, execution_id, node_id, node_type, status, started_at, worker_lease_id)
   values
     ('safe-formula-' || suffix, safe_exec, 'formula-a', 'formula', 'running', now() - interval '2 minutes', old_worker),
-    ('safe-transform-' || suffix, safe_exec, 'transform-b', 'transform', 'running', now() - interval '2 minutes', old_worker),
+    ('safe-transform-' || suffix, safe_exec, 'condition-b', 'condition', 'running', now() - interval '2 minutes', old_worker),
     ('mixed-formula-' || suffix, mixed_exec, 'formula-a', 'formula', 'running', now() - interval '2 minutes', old_worker),
     ('mixed-email-' || suffix, mixed_exec, 'send-email', 'gmail_send', 'running', now() - interval '2 minutes', old_worker);
 
