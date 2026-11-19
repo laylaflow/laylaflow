@@ -159,6 +159,27 @@ const SCENARIOS: Record<string, Scenario[]> = {
     {},
     { input: { user_name: 'Ben', user_email: 'ben@x.com', company: 'Beta Ltd', activated: 'false', activation_event: 'created_first_workflow', tip: 'Connect Slack, then run the AI support triage starter', starter_link: 'https://app.example.com/templates', booking_link: 'https://cal.com/founder/10min' } },
   ],
+  // faq-confidence-router: scenario 1 clears the 85% confidence bar (auto
+  // answer branch), scenario 2 scores low (agent handoff branch).
+  'faq-confidence-router': [
+    { ai: { ai: '{"answer": "Yes — items can be returned within 30 days of delivery; opened items are only returnable if they are faulty.", "confidence": 92}' } },
+    { ai: { ai: '{"answer": "Returns depend on the product category; a specialist should confirm this one for you.", "confidence": 40}' } },
+  ],
+  // odometer-maintenance-alert has no AI steps; scenario 2 reads under the
+  // service interval so the quiet no-write branch is exercised.
+  'odometer-maintenance-alert': [
+    {},
+    { input: { plate: 'LAG-472-KJA', driver_name: 'Ben', odometer_km: '41000', last_service_km: '40000', service_interval_km: '5000', fleet_phone: '+2348030001111', workshop_link: 'https://garage.example.com/book' } },
+  ],
+  'visitor-welcome-zone-router': [
+    { ai: { ai: '{"leader_name": "Mrs. Ade", "leader_phone": "+2348055552222", "welcome_message": "Hi Tunde! Thank you for joining Grace Chapel today — we are truly glad you came. Catch the service again any time here: https://youtube.com/live/replay. Someone from our Yaba fellowship will say hello this week!"}' } },
+  ],
+  'hotel-prearrival-upsell': [
+    { ai: { ai: '{"message": "Dear Mrs. Bello, we look forward to welcoming you to Lagoon Suites on 2026-12-01! Finish your check-in before you arrive and skip the front-desk queue: https://forms.example.com/checkin/402\\n\\nReply PICKUP to book an airport pickup.\\nReply EARLY to request early check-in.\\nReply BASKET to order the welcome fruit basket.", "concierge_note": "Pre-arrival message sent with the check-in form and add-on options."}' } },
+  ],
+  'timesheet-monthly-invoice': [
+    { ai: { ai: '{"period": "November 2026", "total_hours": 42, "total_amount": 2940, "lines": "- Discovery workshop: 6 h x $70 = $420.00\\n- Landing page build: 36 h x $70 = $2,520.00", "subject": "Invoice — November 2026 (Acme Ltd)", "invoice_body": "Hi,\\n\\nPlease find the November 2026 invoice for Acme Ltd below.\\n\\n- Discovery workshop: 6 h x $70 = $420.00\\n- Landing page build: 36 h x $70 = $2,520.00\\n\\nTotal: 42 hours — $2,940.00\\n\\nPayment details are in the payment link below."}' } },
+  ],
 }
 
 type Result = { visited: Set<string>; resolved: Record<string, Record<string, unknown>>; errors: string[] }

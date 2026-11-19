@@ -2926,4 +2926,199 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       variables: [],
     },
   },
+
+  // Batch 3 spec #38 — Common FAQ Auto-Responder via Knowledge Base AI (library #62).
+  // The skipped rag-knowledge-lookup only stores an answer; nothing routes on
+  // confidence. This variant is the spec's full loop: KB search → answer +
+  // 0-100 confidence → 85%+ goes to the customer, below goes to a human
+  // agent with the draft. Platform notes: the spec's "send automatically" is
+  // approval-gated like every outbound send in this library, and the reply
+  // goes out over WhatsApp (the built-in messaging connector).
+  {
+    id: 'faq-confidence-router',
+    name: 'FAQ → KB AI confidence router',
+    description: 'Inbound support message → searches your knowledge base → AI answers strictly from the KB text and scores its own confidence 0-100 → at 85% or higher you approve, then the answer goes to the customer on WhatsApp; below 85% the answer is withheld — you approve, then the draft goes to your support Slack with the question, and the ask is queued in your sheet. Both outcomes are logged.',
+    category: 'Customer Support',
+    premium: true,
+    sampleInput: { customer_name: 'Ana', customer_phone: '+2348012345678', question: 'Can I return an opened item within 30 days?', support_slack: '#customer-support' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Inbound support message (live chat / WhatsApp / email relay)', method: 'POST', path: 'support-inbox-message' }),
+        n('kb', 'rag_query', 250, 100, { label: 'Search the knowledge base', query: '{{ webhook.trigger.question }}', topK: 5, minScore: 0.5, model: 'gpt-4o-mini' }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Answer + score confidence', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You answer customer questions using ONLY the knowledge base context given.\n\n- If the context contains the answer, write a short friendly reply (under 120 words, no markdown).\n- If the context does not fully cover the question, still draft the best reply you can, but score confidence below 50.\n- confidence is 0-100: how sure you are that the draft is correct and complete per the docs.\n- Never invent policy, prices or dates that are not in the context.\n\nReply with ONLY JSON: {"answer": string, "confidence": number}.', userMessage: 'Customer: {{ webhook.trigger.customer_name }}\nQuestion: {{ webhook.trigger.question }}\n\nKnowledge base context:\n{{ kb.answer }}', maxTokens: 300, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read answer + confidence', input: aiJson('ai'), mapping: '{"answer": "answer", "confidence": "confidence"}' }),
+        n('cond', 'condition', 1000, 100, { label: 'Confidence >= 85%?', condition: 'Number($["parse"].result.confidence || 0) >= 85' }),
+        n('approve-auto', 'human_approval', 1250, 0, { label: 'Approve the auto-reply', message: 'KB answer for {{ webhook.trigger.customer_name }} (confidence {{ parse.result.confidence }}/100):\n\n{{ parse.result.answer }}\n\nSend to {{ webhook.trigger.customer_phone }} on WhatsApp?', expiresInMinutes: 60 }),
+        n('wa-answer', 'whatsapp_message', 1500, 0, { label: 'WhatsApp the answer', to: '{{ webhook.trigger.customer_phone }}', from: '', body: 'Hi {{ webhook.trigger.customer_name }}! You asked: {{ webhook.trigger.question }}\n\n{{ parse.result.answer }}', credentialId: '' }),
+        sheetAppend('log-auto', 1750, 0, 'Log the auto-answer', 'Support answers!A:E', ['{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.question }}', '{{ parse.result.confidence }}', '{{ parse.result.answer }}', 'Answered from KB']),
+        n('approve-handoff', 'human_approval', 1250, 400, { label: 'Approve the agent handoff', message: 'LOW CONFIDENCE ({{ parse.result.confidence }}/100) for {{ webhook.trigger.customer_name }}:\n\nQ: {{ webhook.trigger.question }}\nDraft: {{ parse.result.answer }}\n\nForward the draft to {{ webhook.trigger.support_slack }} and queue it? The customer has NOT been answered yet.', expiresInMinutes: 30 }),
+        n('slack-handoff', 'slack_message', 1500, 400, { label: 'Draft to the support agent', channel: '{{ webhook.trigger.support_slack }}', text: 'Needs a human (confidence {{ parse.result.confidence }}/100): {{ webhook.trigger.customer_name }} asked: "{{ webhook.trigger.question }}"\nAI draft: {{ parse.result.answer }}\nReply to {{ webhook.trigger.customer_phone }} once confirmed.', credentialId: '' }),
+        sheetAppend('queue', 1750, 400, 'Queue the ask', 'Support answers!A:E', ['{{ webhook.trigger.customer_name }}', '{{ webhook.trigger.question }}', '{{ parse.result.confidence }}', '{{ parse.result.answer }}', 'Queued for agent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'kb'),
+        e('e2', 'kb', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'cond'),
+        e('e5', 'cond', 'approve-auto', 'true'),
+        e('e6', 'approve-auto', 'wa-answer'),
+        e('e7', 'wa-answer', 'log-auto'),
+        e('e8', 'cond', 'approve-handoff', 'false'),
+        e('e9', 'approve-handoff', 'slack-handoff'),
+        e('e10', 'slack-handoff', 'queue'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 3 spec #44 — Vehicle Odometer Log to Preventative Maintenance Alert (library #101).
+  // Nothing in the library touches vehicles (tenant-maintenance-dispatcher
+  // is property upkeep). This is the spec's deterministic gate: end-of-shift
+  // odometer webhook → kilometres since last service computed in the
+  // condition → at or past the interval the fleet manager approves a
+  // WhatsApp service alert and the booking link goes out; under the
+  // interval nothing is written, so the maintenance sheet only holds real
+  // due items. The spec's SMS alert maps to the WhatsApp connector.
+  {
+    id: 'odometer-maintenance-alert',
+    name: 'Odometer log → service due alert',
+    description: 'Driver end-of-shift odometer webhook → the condition computes kilometres since last service and compares them to the vehicle interval (default 5,000 km) → due: you approve, then a WhatsApp goes to the fleet manager with the plate, readings and workshop booking link, and the vehicle is logged for servicing; not due: the run ends quietly with nothing written.',
+    category: 'Logistics',
+    premium: true,
+    sampleInput: { plate: 'LAG-472-KJA', driver_name: 'Ben', odometer_km: '45200', last_service_km: '40000', service_interval_km: '5000', fleet_phone: '+2348030001111', workshop_link: 'https://garage.example.com/book' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'End-of-shift odometer reading (form / WhatsApp bot)', method: 'POST', path: 'odometer-reading' }),
+        n('cond', 'condition', 250, 100, { label: 'Service interval reached?', condition: 'Number($["webhook"].trigger.odometer_km || 0) - Number($["webhook"].trigger.last_service_km || 0) >= Number($["webhook"].trigger.service_interval_km || 5000)' }),
+        n('approve', 'human_approval', 500, 0, { label: 'Approve the service alert', message: '{{ webhook.trigger.plate }} (driver {{ webhook.trigger.driver_name }}) is at {{ webhook.trigger.odometer_km }} km — last service {{ webhook.trigger.last_service_km }} km, interval {{ webhook.trigger.service_interval_km }} km.\n\nSend the service-due WhatsApp to the fleet manager?', expiresInMinutes: 120 }),
+        n('wa-fleet', 'whatsapp_message', 750, 0, { label: 'WhatsApp the fleet manager', to: '{{ webhook.trigger.fleet_phone }}', from: '', body: 'SERVICE DUE: {{ webhook.trigger.plate }} (driver {{ webhook.trigger.driver_name }}) at {{ webhook.trigger.odometer_km }} km — {{ webhook.trigger.service_interval_km }} km since the last service at {{ webhook.trigger.last_service_km }} km. Book the slot: {{ webhook.trigger.workshop_link }}', credentialId: '' }),
+        sheetAppend('log', 1000, 0, 'Log the vehicle for servicing', 'Fleet maintenance!A:E', ['{{ webhook.trigger.plate }}', '{{ webhook.trigger.driver_name }}', '{{ webhook.trigger.odometer_km }}', '{{ webhook.trigger.last_service_km }}', 'Service alert sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'cond'),
+        e('e2', 'cond', 'approve', 'true'),
+        e('e3', 'approve', 'wa-fleet'),
+        e('e4', 'wa-fleet', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 3 spec #47 — First-Time Church/Community Visitor Welcome & Leader Assignment (library #119).
+  // Nothing in the library covers weekend visitors. Spec mapping: the QR
+  // connect card is the webhook; the "location router" becomes your
+  // Fellowship leaders sheet (zone, leader, phone) read live, with the AI
+  // matching the visitor's zone and drafting the welcome — no hardcoded
+  // leader list inside the workflow. The 2-hour delay lands after service;
+  // welcome WhatsApp + leader handoff share one approval, per library law.
+  {
+    id: 'visitor-welcome-zone-router',
+    name: 'First-time visitor → welcome + leader handoff',
+    description: 'QR connect-card webhook → reads your Fellowship leaders sheet (zone, leader name, WhatsApp) → waits 2 hours so the message lands after service → AI matches the visitor\'s zone to the closest leader and drafts the welcome (replay link included) → you approve, then the visitor gets the welcome WhatsApp, the matched leader gets the contact for a personal check-in, and the visit is logged.',
+    category: 'Community',
+    premium: true,
+    sampleInput: { church_name: 'Grace Chapel', visitor_name: 'Tunde', visitor_phone: '+2348012345678', zone: 'Yaba', service_replay_link: 'https://youtube.com/live/replay' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Connect card webhook (QR form)', method: 'POST', path: 'connect-card' }),
+        sheetRead('leaders', 250, 100, 'Read the Fellowship leaders roster', 'Fellowship leaders!A1:C100'),
+        n('wait', 'delay', 500, 100, { label: 'Wait 2 hours (service ends)', seconds: 7200 }),
+        n('ai', 'ai_agent', 750, 100, { label: 'Match zone + draft the welcome', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You help a church welcome first-time visitors.\n\n- The roster lists fellowship zones with a leader name and WhatsApp number.\n- Match the visitor\'s zone to the closest roster zone (same name, or the nearest area). If nothing is close, pick the leader whose zone covers it and say so in the handoff.\n- welcome_message: warm, short (under 90 words), from the host team, greets the visitor by name and mentions the replay link.\n- leader_phone must be copied EXACTLY from the roster.\n\nReply with ONLY JSON: {"leader_name": string, "leader_phone": string, "welcome_message": string}.', userMessage: 'Church: {{ webhook.trigger.church_name }}\nVisitor: {{ webhook.trigger.visitor_name }} ({{ webhook.trigger.visitor_phone }}), zone: {{ webhook.trigger.zone }}\nReplay link: {{ webhook.trigger.service_replay_link }}\n\nLeader roster:\n{{ leaders.records }}', maxTokens: 250, temperature: 0.2, credentialId: '' }),
+        n('parse', 'mapper', 1000, 100, { label: 'Read the match', input: aiJson('ai'), mapping: '{"leader_name": "leader_name", "leader_phone": "leader_phone", "welcome_message": "welcome_message"}' }),
+        n('approve', 'human_approval', 1250, 100, { label: 'Approve welcome + handoff', message: 'Visitor {{ webhook.trigger.visitor_name }} (zone {{ webhook.trigger.zone }}) matched to {{ parse.result.leader_name }}.\n\nWelcome: {{ parse.result.welcome_message }}\n\nSend the welcome to the visitor and the handoff to {{ parse.result.leader_name }}?', expiresInMinutes: 240 }),
+        n('wa-welcome', 'whatsapp_message', 1500, 0, { label: 'WhatsApp the visitor', to: '{{ webhook.trigger.visitor_phone }}', from: '', body: '{{ parse.result.welcome_message }}', credentialId: '' }),
+        n('wa-leader', 'whatsapp_message', 1500, 200, { label: 'WhatsApp the zone leader', to: '{{ parse.result.leader_phone }}', from: '', body: 'Hi {{ parse.result.leader_name }} — new visitor {{ webhook.trigger.visitor_name }} ({{ webhook.trigger.visitor_phone }}) from your zone ({{ webhook.trigger.zone }}) joined {{ webhook.trigger.church_name }} today. A personal check-in this week would mean a lot.', credentialId: '' }),
+        sheetAppend('log', 1750, 100, 'Log the visit', 'Visitor welcome!A:E', ['{{ webhook.trigger.visitor_name }}', '{{ webhook.trigger.visitor_phone }}', '{{ webhook.trigger.zone }}', '{{ parse.result.leader_name }}', 'Welcome + handoff sent']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'leaders'),
+        e('e2', 'leaders', 'wait'),
+        e('e3', 'wait', 'ai'),
+        e('e4', 'ai', 'parse'),
+        e('e5', 'parse', 'approve'),
+        e('e6', 'approve', 'wa-welcome'),
+        e('e7', 'approve', 'wa-leader'),
+        e('e8', 'wa-welcome', 'log'),
+        e('e9', 'wa-leader', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 3 spec #48 — Hotel Pre-Arrival Digital Check-In & Airport Pickup Upsell (library #123).
+  // No hotel template exists. Spec mapping: the PMS "48 hours before
+  // check-in" job fires the webhook; the interactive upsell buttons become
+  // plain-text reply keywords (PICKUP / EARLY / BASKET) because the built-in
+  // WhatsApp connector sends text only — guest replies are handled by your
+  // front-desk flow posting them back as a webhook. The concierge alert and
+  // the guest-services log are approval-gated per library law.
+  {
+    id: 'hotel-prearrival-upsell',
+    name: 'Hotel pre-arrival → check-in link + add-ons',
+    description: 'PMS pre-arrival webhook (48 hours before check-in) → AI composes the guest WhatsApp: the digital registration form link (skip the front-desk queue) plus three add-ons as reply keywords — PICKUP for airport transfer, EARLY for early check-in, BASKET for the welcome fruit basket → you approve, then the guest gets the message, the concierge team gets the summary in Slack, and the touchpoint is logged in your Guest services sheet.',
+    category: 'Hospitality',
+    premium: true,
+    sampleInput: { hotel_name: 'Lagoon Suites', guest_name: 'Mrs. Bello', guest_phone: '+2348012345678', room: 'Deluxe 402', check_in_date: '2026-12-01', reg_form_link: 'https://forms.example.com/checkin/402', pickup_link: 'https://pay.example.com/pickup', early_checkin_link: 'https://forms.example.com/early', concierge_slack: '#concierge' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Pre-arrival webhook (PMS, 48h before check-in)', method: 'POST', path: 'prearrival-48h' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Compose the pre-arrival message', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You write hotel guest messages. EDIT THESE INSTRUCTIONS to match your property.\n\n- Compose one warm WhatsApp message (under 150 words) for the guest checking in on the date given.\n- Include the digital registration form link (finish check-in before arrival, skip the queue), then the three add-ons as reply keywords on separate lines:\n  Reply PICKUP to book an airport pickup.\n  Reply EARLY to request early check-in.\n  Reply BASKET to order the welcome fruit basket.\n- Keep prices out unless they are in the input.\n- concierge_note: one line for the concierge team summarizing this touchpoint.\n\nReply with ONLY JSON: {"message": string, "concierge_note": string}.', userMessage: 'Hotel: {{ webhook.trigger.hotel_name }}\nGuest: {{ webhook.trigger.guest_name }} ({{ webhook.trigger.guest_phone }})\nRoom: {{ webhook.trigger.room }}\nCheck-in: {{ webhook.trigger.check_in_date }}\nRegistration form: {{ webhook.trigger.reg_form_link }}\nAirport pickup: {{ webhook.trigger.pickup_link }}\nEarly check-in: {{ webhook.trigger.early_checkin_link }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
+        n('parse', 'mapper', 500, 100, { label: 'Read the message', input: aiJson('ai'), mapping: '{"message": "message", "concierge_note": "concierge_note"}' }),
+        n('approve', 'human_approval', 750, 100, { label: 'Approve guest send + concierge note', message: 'Pre-arrival for {{ webhook.trigger.guest_name }} ({{ webhook.trigger.room }}, check-in {{ webhook.trigger.check_in_date }}):\n\n{{ parse.result.message }}\n\nSend to the guest and post the summary to {{ webhook.trigger.concierge_slack }}?', expiresInMinutes: 120 }),
+        n('wa-guest', 'whatsapp_message', 1000, 100, { label: 'WhatsApp the guest', to: '{{ webhook.trigger.guest_phone }}', from: '', body: '{{ parse.result.message }}', credentialId: '' }),
+        n('slack-concierge', 'slack_message', 1000, 300, { label: 'Notify the concierge team', channel: '{{ webhook.trigger.concierge_slack }}', text: '{{ parse.result.concierge_note }} ({{ webhook.trigger.guest_name }}, {{ webhook.trigger.room }}, arrives {{ webhook.trigger.check_in_date }})', credentialId: '' }),
+        sheetAppend('log', 1250, 200, 'Log the touchpoint', 'Guest services!A:F', ['{{ webhook.trigger.guest_name }}', '{{ webhook.trigger.room }}', '{{ webhook.trigger.check_in_date }}', 'Pre-arrival sent', 'Add-ons pending guest reply', '{{ webhook.trigger.guest_phone }}']),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'approve'),
+        e('e4', 'approve', 'wa-guest'),
+        e('e5', 'approve', 'slack-concierge'),
+        e('e6', 'wa-guest', 'log'),
+        e('e7', 'slack-concierge', 'log'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Batch 3 spec #50 — Freelancer Time-Tracker to Monthly Client Invoice Builder (library #149).
+  // The library chases invoices (overdue-invoice-chaser) and kicks off work
+  // on payment (client-paid-invoice-kickoff) but nothing BUILDS an invoice
+  // from hours. Spec mapping: the "last day of month, 5pm" schedule becomes
+  // the library's manual monthly trigger (fire it from your calendar or a
+  // cron outside — templates never hardcode schedules); the time-tracker
+  // API becomes the Billable hours sheet (export from Toggl/Clockify, or
+  // let the tracker's integration write it). One run builds one client's
+  // invoice — run per client. The freelancer approves the draft before it
+  // goes out (library law), and the Paystack/Stripe link is your own link
+  // passed in the input.
+  {
+    id: 'timesheet-monthly-invoice',
+    name: 'Monthly timesheet → client invoice draft',
+    description: 'Monthly manual run → reads your Billable hours sheet (client, date, task, hours, rate — export from Toggl/Clockify) → AI groups the month\'s rows for the client you name, builds itemized lines and totals hours × rate → you approve the draft, then the invoice email goes to the client with your payment link, and the send is logged in your Invoices sent sheet.',
+    category: 'Finance',
+    premium: true,
+    sampleInput: { client_name: 'Acme Ltd', client_email: 'accounts@acme.com', freelancer_name: 'Ada', payment_link: 'https://paystack.com/pay/ada-acme-nov' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Monthly invoice run (last day of the month)' }),
+        sheetRead('hours', 250, 100, 'Read billable hours', 'Billable hours!A1:E600', 600),
+        n('ai', 'ai_agent', 500, 100, { label: 'Build the invoice draft', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You build a monthly freelance invoice.\n\n- The rows are billable hours: client, date, task, hours, rate. Work ONLY with rows whose client matches the client named in the input (case-insensitive).\n- Group the rows by task, total the hours per task, multiply by that row\'s rate, and round money to 2 decimals.\n- lines: one bullet per task in plain text, like "- Landing page build: 36 h x $70 = $2,520.00".\n- total_hours is the summed hours; total_amount is the summed money.\n- period: the month most rows fall in, as "Month YYYY".\n- subject: "Invoice — <period> (<client>)".\n- invoice_body: a short plain-text email: greeting, the itemized lines, a total line ("Total: 42 hours — $2,940.00"), and "Payment details are in the payment link below."\n- If no rows match the client, set total_amount to 0 and say so in invoice_body.\n\nReply with ONLY JSON: {"period": string, "total_hours": number, "total_amount": number, "lines": string, "subject": string, "invoice_body": string}.', userMessage: 'Freelancer: {{ manual.trigger.freelancer_name }}\nClient to invoice: {{ manual.trigger.client_name }}\n\nBillable rows:\n{{ hours.records }}', maxTokens: 500, temperature: 0, credentialId: '' }),
+        n('parse', 'mapper', 750, 100, { label: 'Read the invoice', input: aiJson('ai'), mapping: '{"period": "period", "total_hours": "total_hours", "total_amount": "total_amount", "lines": "lines", "subject": "subject", "invoice_body": "invoice_body"}' }),
+        n('approve', 'human_approval', 1000, 100, { label: 'Approve the invoice draft', message: 'Draft invoice for {{ manual.trigger.client_name }} ({{ parse.result.period }}):\n\n{{ parse.result.lines }}\n\nTotal: {{ parse.result.total_hours }} hours — ${{ parse.result.total_amount }}\n\nSend to {{ manual.trigger.client_email }} with payment link {{ manual.trigger.payment_link }}?', expiresInMinutes: 240 }),
+        n('email-client', 'gmail_send', 1250, 100, { label: 'Email the invoice', to: '{{ manual.trigger.client_email }}', subject: '{{ parse.result.subject }}', body: '{{ parse.result.invoice_body }}\n\nPay here: {{ manual.trigger.payment_link }}\n\n— {{ manual.trigger.freelancer_name }}', credentialId: '' }),
+        sheetAppend('log', 1500, 100, 'Log the invoice send', 'Invoices sent!A:F', ['{{ manual.trigger.client_name }}', '{{ parse.result.period }}', '{{ parse.result.total_hours }}', '{{ parse.result.total_amount }}', '{{ manual.trigger.payment_link }}', 'Invoice emailed']),
+      ],
+      edges: [
+        e('e1', 'manual', 'hours'),
+        e('e2', 'hours', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'approve'),
+        e('e5', 'approve', 'email-client'),
+        e('e6', 'email-client', 'log'),
+      ],
+      variables: [],
+    },
+  },
 ]

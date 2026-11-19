@@ -2031,6 +2031,112 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection (2 steps)",
       "Spreadsheet and range (2 steps)"
     ]
+  },
+  {
+    "id": "faq-confidence-router",
+    "name": "FAQ → KB AI confidence router",
+    "description": "Inbound support message → searches your knowledge base → AI answers strictly from the KB text and scores its own confidence 0-100 → at 85% or higher you approve, then the answer goes to the customer on WhatsApp; below 85% the answer is withheld — you approve, then the draft goes to your support Slack with the question, and the ask is queued in your sheet. Both outcomes are logged.",
+    "category": "Customer Support",
+    "nodeCount": 11,
+    "edgeCount": 10,
+    "nodeTypes": [
+      "webhook_trigger",
+      "rag_query",
+      "ai_agent",
+      "mapper",
+      "condition"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
+    ]
+  },
+  {
+    "id": "odometer-maintenance-alert",
+    "name": "Odometer log → service due alert",
+    "description": "Driver end-of-shift odometer webhook → the condition computes kilometres since last service and compares them to the vehicle interval (default 5,000 km) → due: you approve, then a WhatsApp goes to the fleet manager with the plate, readings and workshop booking link, and the vehicle is logged for servicing; not due: the run ends quietly with nothing written.",
+    "category": "Logistics",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "condition",
+      "human_approval",
+      "whatsapp_message",
+      "spreadsheet"
+    ],
+    "needs": [
+      "Twilio (WhatsApp) connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "visitor-welcome-zone-router",
+    "name": "First-time visitor → welcome + leader handoff",
+    "description": "QR connect-card webhook → reads your Fellowship leaders sheet (zone, leader name, WhatsApp) → waits 2 hours so the message lands after service → AI matches the visitor's zone to the closest leader and drafts the welcome (replay link included) → you approve, then the visitor gets the welcome WhatsApp, the matched leader gets the contact for a personal check-in, and the visit is logged.",
+    "category": "Community",
+    "nodeCount": 9,
+    "edgeCount": 9,
+    "nodeTypes": [
+      "webhook_trigger",
+      "spreadsheet",
+      "delay",
+      "ai_agent",
+      "mapper"
+    ],
+    "needs": [
+      "AI provider key",
+      "Twilio (WhatsApp) connection (2 steps)",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
+    ]
+  },
+  {
+    "id": "hotel-prearrival-upsell",
+    "name": "Hotel pre-arrival → check-in link + add-ons",
+    "description": "PMS pre-arrival webhook (48 hours before check-in) → AI composes the guest WhatsApp: the digital registration form link (skip the front-desk queue) plus three add-ons as reply keywords — PICKUP for airport transfer, EARLY for early check-in, BASKET for the welcome fruit basket → you approve, then the guest gets the message, the concierge team gets the summary in Slack, and the touchpoint is logged in your Guest services sheet.",
+    "category": "Hospitality",
+    "nodeCount": 7,
+    "edgeCount": 7,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "mapper",
+      "human_approval",
+      "whatsapp_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "timesheet-monthly-invoice",
+    "name": "Monthly timesheet → client invoice draft",
+    "description": "Monthly manual run → reads your Billable hours sheet (client, date, task, hours, rate — export from Toggl/Clockify) → AI groups the month's rows for the client you name, builds itemized lines and totals hours × rate → you approve the draft, then the invoice email goes to the client with your payment link, and the send is logged in your Invoices sent sheet.",
+    "category": "Finance",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "manual_trigger",
+      "spreadsheet",
+      "ai_agent",
+      "mapper",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "Gmail connection",
+      "Google Sheets connection (2 steps)",
+      "Spreadsheet and range (2 steps)"
+    ]
   }
 ]
 
