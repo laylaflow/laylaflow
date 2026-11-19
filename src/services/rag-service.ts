@@ -1,3 +1,4 @@
+import { KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS } from './ai-model-catalog'
 import logger from '@/lib/logger'
 import { supabaseAdmin } from '@/lib/db'
 import { safeFetch } from '@/lib/safe-fetch'
@@ -44,6 +45,20 @@ function readEmbeddingPricingDimension(...values: unknown[]): string | null | un
   return normalized[0]??null
 }
 
+export class InvalidEmbeddingVectorError extends Error {
+  readonly code = 'AI_EMBEDDING_VECTOR_INVALID'
+  constructor() {
+    super(`Embedding provider must return exactly ${KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS} finite vector dimensions`)
+    this.name = 'InvalidEmbeddingVectorError'
+  }
+}
+
+function assertKnowledgeBaseEmbedding(value: unknown): asserts value is number[] {
+  if (!Array.isArray(value) || value.length !== KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS || value.some(item => typeof item !== 'number' || !Number.isFinite(item))) {
+    throw new InvalidEmbeddingVectorError()
+  }
+}
+
 export async function embedTextWithUsage(text: string, config: LLMConfig): Promise<{ embedding: number[]; usageTokens: number | null; providerRequestIds: string[]; pricingRegion: string | null; pricingTier: string | null; pricingRateType: string | null }> {
   const provider = config.provider
 
@@ -76,7 +91,9 @@ export async function embedTextWithUsage(text: string, config: LLMConfig): Promi
     const pricingScopeValid = pricingRegion !== undefined && pricingTier !== undefined && pricingRateType !== undefined
     const usageTokens = pricingScopeValid ? rawUsageTokens : null
     const requestIds = [data.id, data.responseId, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')].filter((value): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value))
-    return { embedding: (item?.embedding as number[]) || [], usageTokens, providerRequestIds: [...new Set(requestIds)].slice(0, 5), pricingRegion:pricingRegion ?? null, pricingTier:pricingTier ?? null, pricingRateType:pricingRateType ?? null }
+    const embedding = item?.embedding
+    assertKnowledgeBaseEmbedding(embedding)
+    return { embedding, usageTokens, providerRequestIds: [...new Set(requestIds)].slice(0, 5), pricingRegion:pricingRegion ?? null, pricingTier:pricingTier ?? null, pricingRateType:pricingRateType ?? null }
   }
 
   throw new Error(`Embeddings are not supported for provider: ${provider}`)
@@ -102,9 +119,7 @@ export async function vectorSearch(
   minScore = 0.5,
 ): Promise<Array<{ content: string; source: string; score: number }>> {
   if (queryEmbedding.length === 0) return []
-  if (queryEmbedding.length !== 1536 || queryEmbedding.some(v => !Number.isFinite(v))) {
-    throw new Error('Embedding vector has an invalid dimension or contains non-finite values')
-  }
+  assertKnowledgeBaseEmbedding(queryEmbedding)
   topK = Math.max(1, Math.min(50, Math.floor(topK)))
   minScore = Math.max(0, Math.min(1, minScore))
 
