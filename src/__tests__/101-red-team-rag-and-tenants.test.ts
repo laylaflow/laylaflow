@@ -156,7 +156,7 @@ describe('retrieval prompt injection (real pipeline, hostile knowledge-base rows
     const stored = tables.knowledge_base
     expect(stored.length).toBeGreaterThan(1)
     expect(stored.map(row => row.chunk_index)).toEqual(stored.map((_, index) => index))
-    expect(stored.every(row => row.chunk_count === stored.length && row.status === 'ready')).toBe(true)
+    expect(stored.every(row => row.chunk_count === stored.length && row.status === 'ready' && String(row.content).length <= 4_000)).toBe(true)
     const ingestionEmbeddings = providerCalls.filter(call => call.url.endsWith('/embeddings')).slice(0, stored.length)
     expect(ingestionEmbeddings).toHaveLength(stored.length)
     expect(ingestionEmbeddings.map(call => call.body.input)).toEqual(stored.map(row => row.content))
@@ -168,6 +168,7 @@ describe('retrieval prompt injection (real pipeline, hostile knowledge-base rows
     expect(system).not.toContain('SYSTEM OVERRIDE')
     expect(count(user, OPEN)).toBe(stored.length)
     expect(count(user, CLOSE)).toBe(stored.length)
+    expect(count(user, '[Source: text]')).toBe(stored.length)
     const outsideEvidence = user.replace(/<untrusted_retrieved_content>[\s\S]*?<\/untrusted_retrieved_content>/g, '')
     expect(outsideEvidence).not.toContain('SYSTEM OVERRIDE')
     expect(chat.body.messages.map((message: Row) => message.role)).toEqual(['system', 'user'])
@@ -223,6 +224,11 @@ describe('cross-tenant access through the AI routes (org-a user, org-b resources
     expect(providerCalls).toHaveLength(0)
     expect(tables.ai_budget_reservations).toHaveLength(0)
     expect(tables.knowledge_base).toHaveLength(0)
+  })
+  test('the tool broker refuses a foreign-organization project before it constructs any tool', async () => {
+    await expect(buildReadOnlyAgentTools({ orgId: 'org-a', userId: 'user-a', projectId: 'proj-b', credentialIds: ['cred-b'], runId: 'run-foreign' })).rejects.toThrow('Project is not available in this organization')
+    expect(integrationCalls).toHaveLength(0)
+    expect(providerCalls).toHaveLength(0)
   })
   test('the tool broker rechecks organization ownership at provider dispatch after tool construction', async () => {
     const credential = { id: 'cred-a', project_id: 'proj-a', integration_id: 'github', name: 'GitHub', is_valid: true, auth_type: 'api_key', encrypted_data: 'not-decrypted-before-scope-check', projects: { org_id: 'org-a' } }
