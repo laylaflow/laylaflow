@@ -16,7 +16,8 @@ import { Input } from '@/components/ui/input'
 type CredentialOption = { id: string; project_id: string; integration_id: string; name: string; is_valid: boolean }
 type AgentAction = { toolName: string; observation: string }
 type AgentRunHistoryAction = { id: string; tool_name: string; integration_id: string; operation: string; status: 'running' | 'succeeded' | 'failed'; duration_ms: number | null; error_code: string | null; created_at: string }
-type AgentRunHistory = { id: string; provider: string; model: string; status: 'running' | 'completed' | 'failed'; project_name: string | null; tool_count: number; enabled_tool_count: number; prompt_tokens: number; completion_tokens: number; total_tokens: number; error_code: string | null; trace?: unknown; started_at: string; finished_at: string | null; created_at: string; actions: AgentRunHistoryAction[] }
+type AgentBoardTask = { seq: number; title: string; details: string | null; status: 'todo' | 'in_progress' | 'done' | 'blocked'; created_by: 'Root agent' | 'Sub-agent'; owner: 'Root agent' | 'Sub-agent' | null; result: string | null }
+type AgentRunHistory = { id: string; parent_run_id: string | null; provider: string; model: string; status: 'running' | 'completed' | 'failed'; project_name: string | null; tool_count: number; enabled_tool_count: number; prompt_tokens: number; completion_tokens: number; total_tokens: number; error_code: string | null; trace?: unknown; task_board?: AgentBoardTask[]; started_at: string; finished_at: string | null; created_at: string; actions: AgentRunHistoryAction[] }
 type AgentProposalEvent = { id: string; event_type: 'claimed' | 'succeeded' | 'failed' | 'unknown' | 'interrupted' | 'revoked'; payload_sha256: string | null; result_code: string | null; duration_ms: number | null; created_at: string }
 type AgentProposal = { id: string; requested_by?: string; self_approved?: boolean; project_id: string; run_id: string; integration_id: string; operation: string; title: string; summary: string; action_preview: unknown; payload_sha256: string; status: 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'; execution_status: 'not_started' | 'running' | 'succeeded' | 'failed' | 'unknown'; execution_result_code: string | null; execution_attempted_at: string | null; expires_at: string; created_at: string; execution_events?: AgentProposalEvent[] }
 type AgentRunResponse = {
@@ -406,6 +407,24 @@ export default function AgentPlaygroundPage() {
                 <div className="mt-3 space-y-2 border-t pt-3">
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span className="flex items-center gap-1"><Clock3 className="size-3" />Started {new Date(run.started_at).toLocaleTimeString()}</span><span>{run.tool_count} tool calls</span><span>{run.enabled_tool_count} tools enabled</span><span>{run.prompt_tokens} prompt / {run.completion_tokens} completion tokens</span>{run.error_code && <span className="text-rose-600" title={run.error_code}>{refusalLabel(run.error_code)}</span>}</div>
                   <RunTrail trace={run.trace} />
+                  {run.parent_run_id === null && (run.task_board?.length ?? 0) > 0 && <section className="space-y-3 rounded-md border p-3" data-testid="agent-task-board">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-sm font-semibold text-slate-800">Shared multi-agent task board</h4>
+                      <Badge variant="outline">{run.task_board!.length} / 30 tasks</Badge>
+                    </div>
+                    <p className="text-xs text-slate-500">Tasks created by this run and its sub-agents. Agent-authored text is shown as data only; this workspace is read-only.</p>
+                    <ol className="space-y-2">
+                      {run.task_board!.map(task => <li key={task.seq} className="rounded-md bg-slate-50 p-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <span className="text-sm font-medium text-slate-800">{task.seq}. {task.title}</span>
+                          <Badge variant={task.status === 'done' ? 'default' : task.status === 'blocked' ? 'destructive' : 'secondary'}>{task.status.replaceAll('_', ' ')}</Badge>
+                        </div>
+                        {task.details && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-600">{task.details}</p>}
+                        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500"><span>Created by {task.created_by}</span><span>{task.owner ? `Owned by ${task.owner}` : 'Unassigned'}</span></div>
+                        {task.result && <p className="mt-2 whitespace-pre-wrap break-words border-t pt-2 text-xs text-slate-700"><span className="font-medium">Result: </span>{task.result}</p>}
+                      </li>)}
+                    </ol>
+                  </section>}
                   {run.actions.length > 0 ? <div className="space-y-2">{run.actions.map((action) => <div key={action.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-slate-50 p-2 text-xs"><span className="font-medium text-slate-700">{action.integration_id.replaceAll('_', ' ')} · {action.operation}</span><span className="flex items-center gap-2"><Badge variant={action.status === 'succeeded' ? 'outline' : action.status === 'failed' ? 'destructive' : 'secondary'}>{action.status}</Badge>{action.duration_ms !== null && <span className="text-slate-500">{action.duration_ms} ms</span>}</span></div>)}</div> : <p className="text-xs text-slate-500">No integration tool calls recorded for this run.</p>}
                 </div>
               </details>)}
