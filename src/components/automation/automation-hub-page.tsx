@@ -45,6 +45,8 @@ const LEGACY_CATALOG = [
   { key:'typeform', name:'Typeform', category:'Forms', live:true },
   { key:'google_forms', name:'Google Forms', category:'Forms', live:true },
   { key:'zoom', name:'Zoom', category:'Meetings', live:true },
+  { key:'jira', name:'Jira', category:'Developer', live:true },
+  { key:'linear', name:'Linear', category:'Developer', live:true },
   { key:'airtable', name:'Airtable', category:'Data', live:true },
   { key:'notion', name:'Notion', category:'Productivity', live:true },
   { key:'twilio', name:'Twilio', category:'Communication', live:true },

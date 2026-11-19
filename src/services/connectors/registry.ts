@@ -26,6 +26,8 @@ import calendlyConnector from './calendly'
 import typeformConnector from './typeform'
 import zoomConnector from './zoom'
 import googleFormsConnector from './google-forms'
+import jiraConnector from './jira'
+import linearConnector from './linear'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -75,6 +77,8 @@ const connectorList: ConnectorDefinition[] = [
   typeformConnector,
   zoomConnector,
   googleFormsConnector,
+  jiraConnector,
+  linearConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
