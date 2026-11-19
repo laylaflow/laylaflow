@@ -215,8 +215,13 @@ export function checkAiModelTask(input: {
     return { ok: false, code: 'AI_TASK_OUTPUT_LIMIT', message: `This ${profile.label.toLowerCase()} request exceeds the ${profile.maxOutputTokens.toLocaleString()} output-token task limit.` }
   }
   const metadata = getAiModelMetadata(input.provider, input.model)
-  if (input.task === 'agent' && (!metadata.metadataVerified || !metadata.flowPilotCapabilities.includes('tools'))) {
-    return { ok: false, code: 'AI_MODEL_TOOLS_UNSUPPORTED', message: metadata.adapterNote || 'This model is not verified for FlowPilot agent tool calling.' }
+  const missingCapabilities = profile.requiredCapabilities.filter(capability => {
+    if (capability === 'chat' && !metadata.metadataVerified) return false
+    return !metadata.flowPilotCapabilities.includes(capability)
+  })
+  if (missingCapabilities.length > 0) {
+    const toolsRequired = missingCapabilities.includes('tools')
+    return { ok: false, code: toolsRequired ? 'AI_MODEL_TOOLS_UNSUPPORTED' : 'AI_MODEL_CAPABILITY_UNSUPPORTED', message: metadata.adapterNote || `This model does not provide the required FlowPilot capabilities: ${missingCapabilities.join(', ')}.` }
   }
   if (metadata.contextWindowTokens !== null && estimatedInputTokens + maxOutputTokens > metadata.contextWindowTokens) {
     return { ok: false, code: 'AI_MODEL_CONTEXT_WINDOW_EXCEEDED', message: 'The estimated input and output exceed this model’s context window.' }
