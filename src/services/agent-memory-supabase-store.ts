@@ -76,6 +76,7 @@ export class SupabaseMemoryStore implements MemoryStore {
   async update(orgId: string, id: string, patch: Partial<MemoryRecord>): Promise<boolean> {
     const row: Row = {}
     for (const [key, column] of Object.entries(PATCHABLE)) if (key in patch) row[column] = (patch as Record<string, unknown>)[key]
+    if ('content' in patch) { row.embedding = null; row.embedding_model = null }
     if (Object.keys(row).length === 0) return false
     const { data, error } = await supabaseAdmin.from(TABLES.agent_memories).update(row).eq('org_id', orgId).eq('id', id).select('id')
     if (error) throw new MemoryStoreError('Failed to update memory')
