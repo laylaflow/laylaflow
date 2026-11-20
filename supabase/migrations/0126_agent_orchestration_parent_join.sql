@@ -437,6 +437,7 @@ BEGIN
    WHERE run_id = p_root_run_id AND root_run_id = p_root_run_id
      AND depth = 0 AND org_id = p_org_id AND user_id = p_user_id
      AND state IN ('running','waiting_for_children')
+     AND deadline_at > clock_timestamp()
      AND cancel_requested_at IS NULL
    FOR UPDATE;
   IF NOT FOUND THEN
@@ -452,6 +453,7 @@ BEGIN
        AND node.lease_token = p_lease_token
        AND node.lease_generation = p_lease_generation
        AND node.lease_expires_at > clock_timestamp()
+       AND node.deadline_at > clock_timestamp()
        AND node.cancel_requested_at IS NULL
   ) THEN
     RAISE EXCEPTION 'LEASE_FENCED' USING ERRCODE = '40001';
