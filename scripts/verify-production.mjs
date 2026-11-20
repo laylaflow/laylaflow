@@ -728,6 +728,37 @@ const githubWebhookValidation = read('src/lib/validations.ts')
 if (!githubWebhookValidation.includes('no more than 20 GitHub events per endpoint') || !githubWebhookValidation.includes('GitHub webhook events must be explicit event names')) {
   throw new Error('GitHub webhook event validation must enforce bounded explicit events')
 }
+const telegramWebhookService = read('src/services/telegram-webhook-subscriptions.ts')
+for (const required of ['setWebhook', 'getWebhookInfo', 'deleteWebhook', 'secret_token', 'drop_pending_updates: false']) {
+  if (!telegramWebhookService.includes(required)) throw new Error(`Telegram managed webhook service is missing ${required}`)
+}
+const telegramWebhookApi = read('src/app/api/v1/webhooks/route.ts')
+if (!telegramWebhookApi.includes("eq('integration_id', 'telegram')") || !telegramWebhookApi.includes('getTelegramWebhookSubscription') || !telegramWebhookApi.includes('createTelegramWebhookSubscription')) {
+  throw new Error('Telegram webhook registration must be project-credential-scoped and protect external bot webhooks')
+}
+const telegramWebhookDelete = read('src/app/api/v1/webhooks/[id]/route.ts')
+if (!telegramWebhookDelete.includes('deleteTelegramWebhookSubscription') || !telegramWebhookDelete.includes('getTelegramWebhookSubscription')) {
+  throw new Error('Telegram webhook deletion must preserve externally changed bot URLs')
+}
+const telegramWebhookSync = read('src/app/api/v1/webhooks/[id]/sync/route.ts')
+if (!telegramWebhookSync.includes('TELEGRAM_WEBHOOK_RECONCILIATION_RESTORED') || !telegramWebhookSync.includes('createTelegramWebhookSubscription')) {
+  throw new Error('Telegram webhook workspace must check and restore bot webhook state')
+}
+const telegramWebhookHandler = read('src/services/webhook-handler.ts')
+if (!telegramWebhookHandler.includes('verifyTelegramWebhookSecretToken') || !telegramWebhookHandler.includes('telegram:${payloadRecord.update_id}')) {
+  throw new Error('Telegram webhook signature verification and update_id idempotency are required')
+}
+const telegramEventTypes = read('src/services/webhook-event-type.ts')
+if (!telegramEventTypes.includes("provider === 'telegram'")) throw new Error('Telegram update-type filtering is missing')
+const telegramCredentialDelete = read('src/app/api/v1/credentials/[id]/route.ts')
+if (!telegramCredentialDelete.includes('linkedTelegramWebhooks')) throw new Error('Telegram bot credentials must be protected while managed webhooks depend on them')
+const telegramWebhookMigration = read('supabase/migrations/0131_telegram_managed_webhook_credentials.sql')
+if (!telegramWebhookMigration.includes('telegram_credential_id') || !telegramWebhookMigration.includes('unique index')) throw new Error('Telegram managed webhook migration is incomplete')
+const telegramWebhookUi = read('src/components/webhooks/webhooks-page.tsx')
+if (!telegramWebhookUi.includes('Telegram bot credential') || !telegramWebhookUi.includes('Check Telegram') || !telegramWebhookUi.includes('Restore Telegram webhook')) {
+  throw new Error('Webhook Triggers workspace must expose Telegram bot webhook management')
+}
+console.log('Telegram managed webhook lifecycle invariants passed.')
 console.log('GitHub managed webhook lifecycle invariants passed.')
 console.log('Shopify managed webhook lifecycle invariants passed.')
 console.log('Provider delivery identity and cancellation lease invariants passed.')
