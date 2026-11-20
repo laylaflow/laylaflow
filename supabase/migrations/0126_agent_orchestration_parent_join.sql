@@ -387,8 +387,4 @@ GRANT EXECUTE ON FUNCTION public.consume_agent_orchestration_tool_call(text,text
 
 
 ALTER TABLE public.agent_orchestration_nodes
-  ADD COLUMN IF NOT EXISTS provider_unknown_reconciled_at timestamptz;
-
-
-ALTER TABLE public.agent_orchestration_nodes
   ADD COLUMN IF NOT EXISTS audit_finalized_at timestamptz;
