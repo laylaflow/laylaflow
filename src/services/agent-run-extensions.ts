@@ -127,7 +127,12 @@ export function buildRunDelegationTool(input: {
     onChildFinished: async (record, outcome, trace) => {
       const { error } = await supabaseAdmin.from(TABLES.agent_delegation_runs).update({
         status: outcome.status, error_code: outcome.code ? outcome.code.slice(0, 80) : null, total_tokens: outcome.totalTokens ?? null, tool_calls: outcome.toolCalls ?? null, ...(trace ? { trace } : {}), finished_at: new Date().toISOString(),
-      }).eq('org_id', orgId).eq('child_run_id', record.childRunId)
+      // The recovery sweep may have closed this child while its original request was
+      // still unwinding. Only a currently-running row may be finalized by that worker;
+      // the status predicate is part of the UPDATE, so the check and write are atomic.
+      // In particular, a late provider response cannot replace RUN_INTERRUPTED with
+      // completed (or overwrite a cancellation/recovery decision).
+      }).eq('org_id', orgId).eq('child_run_id', record.childRunId).eq('status', 'running')
       if (error) logger.error({ orgId, runId, childRunId: record.childRunId, error }, 'Delegation outcome could not be recorded')
     },
   })
