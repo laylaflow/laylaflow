@@ -54,6 +54,7 @@ async function ensureRunAudit(lease: AgentOrchestrationLease, snapshot: Awaited<
     orgId: lease.orgId,
     userId: lease.userId,
     projectId: snapshot.projectId || undefined,
+    parentRunId: snapshot.parentRunId || undefined,
     provider: snapshot.provider,
     model: snapshot.model,
     enabledToolCount,
