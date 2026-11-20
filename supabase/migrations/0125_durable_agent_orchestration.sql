@@ -321,10 +321,11 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-DECLARE v_parent public.agent_orchestration_nodes%ROWTYPE;
-DECLARE v_root public.agent_orchestration_nodes%ROWTYPE;
-DECLARE v_child_count integer;
-DECLARE v_descendant_count integer;
+DECLARE
+  v_parent public.agent_orchestration_nodes%ROWTYPE;
+  v_root public.agent_orchestration_nodes%ROWTYPE;
+  v_child_count integer;
+  v_descendant_count integer;
 BEGIN
   IF NEW.depth = 0 THEN
     IF NEW.parent_run_id IS NOT NULL OR NEW.root_run_id <> NEW.run_id THEN
@@ -407,11 +408,12 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-DECLARE v_now timestamptz := clock_timestamp();
-DECLARE v_requeued integer := 0;
-DECLARE v_unknown integer := 0;
-DECLARE v_cancelled integer := 0;
-DECLARE v_failed integer := 0;
+DECLARE
+  v_now timestamptz := clock_timestamp();
+  v_requeued integer := 0;
+  v_unknown integer := 0;
+  v_cancelled integer := 0;
+  v_failed integer := 0;
 BEGIN
   IF p_limit IS NULL OR p_limit < 1 OR p_limit > 1000 THEN
     RAISE EXCEPTION 'INVALID_RECONCILIATION_LIMIT' USING ERRCODE = '22023';
