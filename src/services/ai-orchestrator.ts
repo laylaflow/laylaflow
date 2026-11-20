@@ -481,29 +481,106 @@ export async function runReActLoop(params: {
    * did reach the provider (the result is lost on a throw).
    */
   usageSink?: (usage: ReActResult['totalTokens']) => void
+  /** Resume from an encrypted, validated conversation checkpoint. */
+  initialMessages?: ChatMessage[]
+  /** Awaited at safe boundaries; persistence failure stops execution before continuing. */
+  onCheckpoint?: (checkpoint: {
+    messages: ChatMessage[]
+    checkpointKind: 'before_provider_call' | 'after_provider_response' | 'after_tool_result'
+    providerCallState: 'in_flight' | 'succeeded'
+    usage: ReActResult['totalTokens']
+  }) => Promise<void>
+  initialUsage?: ReActResult['totalTokens']
 }): Promise<ReActResult> {
-  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [], signal, deadlineAt, tokenCeiling, onStep, beforeProviderCall, usageSink } = params
+  const { config, systemPrompt, userMessage, maxIterations = 10, context, tools = [], signal, deadlineAt, tokenCeiling, onStep, beforeProviderCall, usageSink, initialMessages, onCheckpoint, initialUsage } = params
   const report = (event: LoopStepEvent) => { try { onStep?.(event) } catch { /* observability must not change the run */ } }
   if (userMessage.length > 200_000 || systemPrompt.length > 200_000) throw new Error('Agent prompt exceeds the 200 KB limit')
   const contextJson = context ? JSON.stringify(context) : ''
   if (contextJson.length > 300_000) throw new Error('Agent context exceeds the 300 KB limit')
 
-  const messages: ChatMessage[] = [
-    { role: 'system', content: systemPrompt },
-    { role: 'user', content: context ? `${userMessage}\n\nContext: ${contextJson}` : userMessage },
-  ]
+  const messages: ChatMessage[] = initialMessages
+    ? initialMessages.map(message => ({ ...message, ...(message.tool_calls ? { tool_calls: message.tool_calls.map(call => ({ ...call, function: { ...call.function } })) } : {}) }))
+    : [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: context ? `${userMessage}\n\nContext: ${contextJson}` : userMessage },
+    ]
+
+  if (messages.length > 64 || messages.some(message => typeof message.content !== 'string')) {
+    throw codedError('Agent checkpoint conversation is invalid', 'AGENT_CHECKPOINT_INVALID')
+  }
 
   const iterations: ReActResult['iterations'] = []
-  const allToolCalls: ToolCall[] = []
-  const totalTokens = { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, cacheWrite30mInputTokens: 0, cacheWrite12hInputTokens: 0, usageReported: true, providerRequestIds: [] as string[], pricingRegion: null as string | null, pricingTier: null as string | null, pricingRateType: null as string | null }
+  const allToolCalls: ToolCall[] = messages.flatMap(message => message.role === 'assistant' ? (message.tool_calls || []) : [])
+  const totalTokens = initialUsage ? { ...initialUsage, providerRequestIds: [...initialUsage.providerRequestIds] } : { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, cacheWrite30mInputTokens: 0, cacheWrite12hInputTokens: 0, usageReported: true, providerRequestIds: [] as string[], pricingRegion: null as string | null, pricingTier: null as string | null, pricingRateType: null as string | null }
   try { usageSink?.(totalTokens) } catch { /* observability must not change the run */ }
-  let pricingScopeInitialized = false
+  let pricingScopeInitialized = Boolean(initialUsage)
   let pricingScopeConsistent = true
+
+  const persistCheckpoint = async (
+    checkpointKind: 'before_provider_call' | 'after_provider_response' | 'after_tool_result',
+    providerCallState: 'in_flight' | 'succeeded',
+  ) => {
+    if (!onCheckpoint) return
+    await onCheckpoint({
+      messages: messages.map(message => ({ ...message, ...(message.tool_calls ? { tool_calls: message.tool_calls.map(call => ({ ...call, function: { ...call.function } })) } : {}) })),
+      checkpointKind,
+      providerCallState,
+      usage: { ...totalTokens, providerRequestIds: [...totalTokens.providerRequestIds] },
+    })
+  }
 
   const toolsChars = tools.length > 0 ? JSON.stringify(tools.map(tool => ({ name: tool.name, description: tool.description, parameters: tool.parameters }))).length : 0
   let estimatedSpent = 0
 
-  for (let i = 0; i < maxIterations; i++) {
+  // A persisted assistant tool-call message is a safe resume boundary. Execute
+  // only calls without a persisted tool observation. Durable callers expose only
+  // idempotent read tools, so a crash during a read may safely repeat that read.
+  const lastAssistant = [...messages].reverse().find(message => message.role === 'assistant')
+  if (lastAssistant?.tool_calls?.length) {
+    const completedIds = new Set(messages.filter(message => message.role === 'tool' && message.tool_call_id).map(message => message.tool_call_id as string))
+    const pending = lastAssistant.tool_calls.filter(call => !completedIds.has(call.id))
+    if (pending.length) {
+      const observations: Array<{ toolCall: ToolCall; observation: string }> = []
+      for (const tc of pending) {
+        allToolCalls.push(tc)
+        const tool = tools.find(candidate => candidate.name === tc.function.name)
+        let observation: string
+        let outcome: TraceOutcome = 'ok'
+        let parsed = false
+        let argKeys: string[] = []
+        if (!tool) {
+          outcome = 'unknown_tool'
+          observation = `Error: Unknown tool '${tc.function.name}'`
+        } else {
+          try {
+            if (typeof tc.function.arguments !== 'string' || Buffer.byteLength(tc.function.arguments, 'utf8') > MAX_TOOL_ARGUMENT_BYTES) throw new Error('Tool arguments exceed the 32 KiB limit')
+            const args = JSON.parse(tc.function.arguments)
+            if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be a JSON object')
+            parsed = true
+            argKeys = Object.keys(args as Record<string, unknown>)
+            const result = await tool.execute(args as Record<string, unknown>)
+            observation = JSON.stringify(result)
+            if (observation.length > MAX_TOOL_OBSERVATION_CHARS) observation = observation.slice(0, MAX_TOOL_OBSERVATION_CHARS)
+          } catch (error) {
+            outcome = parsed ? 'error' : 'invalid_arguments'
+            observation = `Error: ${sanitizeErrorMessage(error instanceof Error ? error.message : 'Tool execution failed')}`
+          }
+        }
+        report({ kind: 'tool', tool: tc.function.name, argKeys, outcome, resultChars: observation.length, truncated: false, reasoningChars: lastAssistant.content.length })
+        messages.push({ role: 'tool', tool_call_id: tc.id, content: observation })
+        iterations.push({ thought: lastAssistant.content, action: `${tc.function.name}(${tc.function.arguments})`, observation })
+        await persistCheckpoint('after_tool_result', 'succeeded')
+      }
+    }
+  } else if (initialMessages) {
+    const finalMessage = lastAssistant?.content
+    if (typeof finalMessage === 'string' && finalMessage.length > 0) {
+      return { finalAnswer: finalMessage, iterations, toolCalls: allToolCalls, totalTokens }
+    }
+  }
+
+  const completedModelTurns = messages.filter(message => message.role === 'assistant').length
+  for (let i = completedModelTurns; i < maxIterations; i++) {
     if (signal?.aborted) throw codedError('Agent run was cancelled', AGENT_CANCELLED_ERROR)
     if (deadlineAt !== undefined && Date.now() >= deadlineAt) throw codedError('Agent run exceeded its time limit', AGENT_DEADLINE_ERROR)
     if (tokenCeiling !== undefined) {
@@ -520,6 +597,7 @@ export async function runReActLoop(params: {
     // after it returns so a slow authorization read cannot start a late request.
     if (signal?.aborted) throw codedError('Agent run was cancelled', AGENT_CANCELLED_ERROR)
     if (deadlineAt !== undefined && Date.now() >= deadlineAt) throw codedError('Agent run exceeded its time limit', AGENT_DEADLINE_ERROR)
+    await persistCheckpoint('before_provider_call', 'in_flight')
     let response: LLMResponse
     try {
       response = await callLLM(config, messages, tools, signal, deadlineAt)
@@ -560,6 +638,13 @@ export async function runReActLoop(params: {
       cacheReadTotal !== null && cacheWrite5mTotal !== null && cacheWrite1hTotal !== null && cacheWrite30mTotal !== null && cacheWrite12hTotal !== null
     totalTokens.providerRequestIds = [...new Set([...totalTokens.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100)
 
+    if (response.toolCalls.length > MAX_TOOL_CALLS_PER_STEP || allToolCalls.length + response.toolCalls.length > MAX_TOOL_CALLS_PER_RUN) {
+      throw new Error('Agent exceeded the maximum tool-call limit')
+    }
+
+    messages.push({ role: 'assistant', content: response.content, ...(response.toolCalls.length ? { tool_calls: response.toolCalls } : {}) })
+    await persistCheckpoint('after_provider_response', 'succeeded')
+
     if (response.toolCalls.length === 0) {
       report({ kind: 'answer', answerChars: response.content.length })
       iterations.push({ thought: response.content })
@@ -569,10 +654,6 @@ export async function runReActLoop(params: {
         toolCalls: allToolCalls,
         totalTokens,
       }
-    }
-
-    if (response.toolCalls.length > MAX_TOOL_CALLS_PER_STEP || allToolCalls.length + response.toolCalls.length > MAX_TOOL_CALLS_PER_RUN) {
-      throw new Error('Agent exceeded the maximum tool-call limit')
     }
 
     const observations: Array<{ toolCall: ToolCall; observation: string }> = []
@@ -619,14 +700,11 @@ export async function runReActLoop(params: {
       observations.push({ toolCall: tc, observation })
     }
 
-    // Emit one assistant tool-use message followed by the corresponding tool
-    // results. This is valid for both OpenAI-compatible APIs and Anthropic's
-    // role/content-block protocol; emitting one assistant message per tool
-    // call would create an invalid conversation when multiple tools are used
-    // in the same model response.
-    messages.push({ role: 'assistant', content: response.content, tool_calls: response.toolCalls })
+    // Persist each completed read-tool observation independently. If the worker
+    // dies between tools, the next lease executes only the remaining calls.
     for (const { toolCall, observation } of observations) {
       messages.push({ role: 'tool', tool_call_id: toolCall.id, content: observation })
+      await persistCheckpoint('after_tool_result', 'succeeded')
     }
   }
 
