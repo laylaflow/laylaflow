@@ -103,7 +103,7 @@ const handlers = createHandlers({
     if (mcpServerIds.length > 0 && !toolPolicy.mcpEnabled) return forbidden('MCP tools are disabled for agents in this organization')
     if (toolPolicy.maxIterations !== null && maxIterations > toolPolicy.maxIterations) return forbidden(`Your organization limits agent runs to ${toolPolicy.maxIterations} iterations`)
 
-    const estimatedInputTokens = Math.ceil((systemPrompt.length + userMessage.length + (body.context === undefined ? 0 : JSON.stringify(body.context).length) + 3000) / 3)
+    const estimatedInputTokens = Math.ceil((systemPrompt.length + userMessage.length + (body.context === undefined ? 0 : JSON.stringify(body.context).length) + 24_000) / 3)
     const taskGate = checkAiModelTask({ provider: provider as 'openai' | 'anthropic' | 'local', model, task: 'agent', estimatedInputTokens, maxOutputTokens: maxTokens })
     if (!taskGate.ok) return NextResponse.json({ success: false, error: taskGate.message, code: taskGate.code }, { status: 403 })
     const modelGate = await gateAiModel({ orgId: ctx.orgId, provider: provider as 'openai' | 'anthropic' | 'local', model, estimatedInputTokens, maxOutputTokens: maxTokens, task: 'agent' })
