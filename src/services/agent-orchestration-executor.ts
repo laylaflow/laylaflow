@@ -87,6 +87,11 @@ function withRootToolCallBudget(
     ...tool,
     execute: async (args, context) => {
       if (!context?.toolCallId) throw Object.assign(new Error('Stable provider tool-call identity is required'), { code: 'AGENT_TOOL_CALL_ID_MISSING' })
+      const leaseActive = await heartbeatAgentOrchestrationLease({
+        runId: lease.runId, workerId: worker, leaseToken: lease.leaseToken,
+        leaseGeneration: lease.leaseGeneration, leaseSeconds: LEASE_SECONDS,
+      })
+      if (!leaseActive) throw new AgentOrchestrationError('LEASE_FENCED')
       let currentPolicy: AgentToolPolicy
       try { currentPolicy = await loadAgentToolPolicy(lease.orgId) }
       catch { throw Object.assign(new Error('Agent tool policy is unavailable'), { code: 'PERSISTENCE_UNAVAILABLE' }) }
