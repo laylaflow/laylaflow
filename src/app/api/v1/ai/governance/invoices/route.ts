@@ -15,13 +15,27 @@ export const { GET, POST } = createHandlers({
       .eq('org_id', ctx.orgId).eq('status', 'reserved').eq('provider_outcome', 'unknown')
       .order('provider_outcome_unknown_at', { ascending: false }).limit(100)
     if (unknownError) return serverError('Could not load unresolved provider outcomes')
-    const unknownOutcomes = (unknownRows ?? []).map((row: Record<string, unknown>) => ({
+    const { data: reviewRows, error: reviewError } = await supabaseAdmin.from('ai_provider_outcome_reviews')
+      .select('run_id,disposition,evidence_type,evidence_reference,note,reviewed_at,reviewed_by')
+      .eq('org_id', ctx.orgId).order('reviewed_at', { ascending: false }).limit(100)
+    if (reviewError) return serverError('Could not load provider outcome review history')
+    const reviewedIds = new Set((reviewRows ?? []).map((row: Record<string, unknown>) => String(row.run_id)))
+    const unknownOutcomes = (unknownRows ?? []).filter((row: Record<string, unknown>) => !reviewedIds.has(String(row.run_id))).map((row: Record<string, unknown>) => ({
       runId: String(row.run_id),
       provider: String(row.provider ?? 'unknown'),
       model: String(row.model ?? 'unknown'),
       reservedTokens: Number(row.reserved_tokens ?? 0),
       createdAt: String(row.created_at),
       unknownAt: String(row.provider_outcome_unknown_at),
+    }))
+    const reviewedOutcomes = (reviewRows ?? []).map((row: Record<string, unknown>) => ({
+      runId: String(row.run_id),
+      disposition: String(row.disposition),
+      evidenceType: String(row.evidence_type),
+      evidenceReference: String(row.evidence_reference),
+      note: String(row.note),
+      reviewedAt: String(row.reviewed_at),
+      reviewedBy: String(row.reviewed_by),
     }))
     const rows = (Array.isArray(data) ? data : []).map((row: Record<string, unknown>) => ({
       provider: String(row.provider),
@@ -44,7 +58,7 @@ export const { GET, POST } = createHandlers({
       matchedEstimatedMicrousd: String(row.matched_estimated_microusd ?? '0'),
       unmatchedEstimatedMicrousd: String(row.unmatched_estimated_microusd ?? row.estimated_cost_microusd ?? '0'),
     }))
-    return ok({ rows, unknownOutcomes })
+    return ok({ rows, unknownOutcomes, reviewedOutcomes })
   },
   async POST(req, ctx) {
     const denied = requireOrgRole(ctx, ['owner', 'admin'])
