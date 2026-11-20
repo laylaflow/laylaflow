@@ -252,3 +252,44 @@ $$;
 
 REVOKE ALL ON FUNCTION public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,text,uuid,bigint) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,text,uuid,bigint) TO service_role;
+
+
+-- Also wake parents when a child becomes terminal through lease reconciliation
+-- or tree cancellation (not only through the worker's normal transition RPC).
+CREATE OR REPLACE FUNCTION public.wake_agent_orchestration_parent_after_child_terminal()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF NEW.parent_run_id IS NULL OR NEW.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')
+     OR OLD.state = NEW.state THEN
+    RETURN NEW;
+  END IF;
+
+  UPDATE public.agent_orchestration_nodes parent
+     SET state = 'queued',
+         finished_at = NULL,
+         last_error_code = NULL,
+         lease_generation = parent.lease_generation + 1,
+         updated_at = clock_timestamp()
+   WHERE parent.run_id = NEW.parent_run_id
+     AND parent.state = 'waiting_for_children'
+     AND NOT EXISTS (
+       SELECT 1 FROM public.agent_orchestration_nodes child
+        WHERE child.parent_run_id = parent.run_id
+          AND child.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')
+     );
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS agent_orchestration_child_terminal_wakeup ON public.agent_orchestration_nodes;
+CREATE TRIGGER agent_orchestration_child_terminal_wakeup
+  AFTER UPDATE OF state ON public.agent_orchestration_nodes
+  FOR EACH ROW
+  WHEN (OLD.state IS DISTINCT FROM NEW.state)
+  EXECUTE FUNCTION public.wake_agent_orchestration_parent_after_child_terminal();
+
+REVOKE ALL ON FUNCTION public.wake_agent_orchestration_parent_after_child_terminal() FROM PUBLIC, anon, authenticated;
