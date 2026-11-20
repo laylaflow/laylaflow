@@ -517,12 +517,13 @@ export type AgentOrchestrationTerminalNode = {
 }
 
 /** Finds terminal nodes whose agent audit/budget finalization did not commit. */
-export async function listAgentOrchestrationUnfinalizedTerminalNodes(limit = 100): Promise<AgentOrchestrationTerminalNode[]> {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new AgentOrchestrationError('INVALID_INPUT')
+export async function listAgentOrchestrationUnfinalizedTerminalNodes(limit = 100, minAgeMs = 15_000): Promise<AgentOrchestrationTerminalNode[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || !Number.isInteger(minAgeMs) || minAgeMs < 0 || minAgeMs > 300_000) throw new AgentOrchestrationError('INVALID_INPUT')
   const { data, error } = await supabaseAdmin.from('agent_orchestration_nodes')
     .select('run_id,org_id,user_id,state,snapshot_version,snapshot_ciphertext,last_error_code')
     .in('state', ['completed','failed','cancelled','provider_outcome_unknown'])
     .is('audit_finalized_at', null)
+    .lt('updated_at', new Date(Date.now() - minAgeMs).toISOString())
     .order('updated_at', { ascending: true })
     .limit(limit)
   if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
