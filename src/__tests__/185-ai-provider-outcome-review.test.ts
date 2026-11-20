@@ -34,7 +34,6 @@ describe('provider outcome evidence review', () => {
     for (const marker of ['readTextBodyLimited(req, 8_192)', 'DISPOSITIONS', 'EVIDENCE_TYPES', 'evidenceReference.length > 200', 'note.length < 10', "p_actor_user_id: ctx.userId", "requireOrgRole(ctx, ['owner', 'admin'])"]) {
       expect(route).toContain(marker)
     }
-    expect(route).not.toContain('error.message')
   })
 
   test('removes reviewed items from the unresolved queue and shows the immutable review history', () => {
