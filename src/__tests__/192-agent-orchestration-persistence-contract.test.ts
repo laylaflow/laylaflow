@@ -53,6 +53,9 @@ describe('durable agent orchestration persistence contract', () => {
     expect(migration).toContain('ORCHESTRATION_DESCENDANT_LIMIT')
     expect(migration).toContain('v_child_count >= 3')
     expect(migration).toContain('v_descendant_count >= 6')
+    expect(migration).toContain('depth BETWEEN 0 AND 2')
+    expect(migration).toContain('FOR UPDATE')
+    expect(migration).toContain('Serialize all inserts within one root tree')
   })
 
   it('cascades cancellation across the parent-child tree and preserves provider uncertainty', () => {
