@@ -82,11 +82,11 @@ export class SupabaseMemoryStore implements MemoryStore {
     return Array.isArray(data) && data.length > 0
   }
 
-  async getEmbeddings(orgId: string, ids: string[]): Promise<Array<{ id: string; embedding: number[] }>> {
+  async getEmbeddings(orgId: string, ids: string[], model: string): Promise<Array<{ id: string; embedding: number[] }>> {
     const boundedIds = [...new Set(ids)].slice(0, 40)
     if (!boundedIds.length) return []
     const { data, error } = await supabaseAdmin.from(TABLES.agent_memories).select('id,embedding')
-      .eq('org_id', orgId).eq('status', 'active').in('id', boundedIds)
+      .eq('org_id', orgId).eq('status', 'active').eq('embedding_model', model).in('id', boundedIds)
     if (error) throw new MemoryStoreError('Failed to load memory embeddings')
     return ((data ?? []) as Row[]).flatMap(row => {
       const embedding = parseEmbedding(row.embedding)
@@ -94,10 +94,10 @@ export class SupabaseMemoryStore implements MemoryStore {
     })
   }
 
-  async setEmbedding(orgId: string, id: string, expectedContent: string, embedding: number[]): Promise<boolean> {
+  async setEmbedding(orgId: string, id: string, expectedContent: string, embedding: number[], model: string): Promise<boolean> {
     if (embedding.length !== EMBEDDING_DIMENSIONS || embedding.some(value => !Number.isFinite(value))) throw new MemoryStoreError('Invalid memory embedding')
     const vector = `[${embedding.join(',')}]`
-    const { data, error } = await supabaseAdmin.from(TABLES.agent_memories).update({ embedding: vector })
+    const { data, error } = await supabaseAdmin.from(TABLES.agent_memories).update({ embedding: vector, embedding_model: model })
       .eq('org_id', orgId).eq('id', id).eq('status', 'active').eq('content', expectedContent).is('embedding', null)
       .select('id').maybeSingle()
     if (error) throw new MemoryStoreError('Failed to persist memory embedding')
