@@ -16,7 +16,9 @@ describe('Stripe webhook event selection during setup', () => {
   test('Stripe event filters are sent with the endpoint registration request', () => {
     const route = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/route.ts'), 'utf8')
     const service = fs.readFileSync(path.join(ROOT, 'src/services/stripe-webhook-endpoints.ts'), 'utf8')
-    expect(route).toContain('createStripeWebhookEndpoint(apiKey, endpointUrl, eventTypes)')
+    expect(route).toContain('const normalizedEventTypes = [...new Set(eventTypes)]')
+    expect(route).toContain('createStripeWebhookEndpoint(apiKey, endpointUrl, normalizedEventTypes)')
+    expect(route).toContain('event_types: normalizedEventTypes')
     expect(service).toContain("params.append('enabled_events[]', eventType)")
     expect(service).toContain("eventTypes.length ? eventTypes : ['*']")
   })
