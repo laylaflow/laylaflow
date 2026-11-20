@@ -1,4 +1,8 @@
+import crypto from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { getOrgProjectIds } from '@/lib/api-handler'
+import { canRead, MEMORY_LIMITS, scopeKey, type MemoryActor } from '@/services/agent-memory'
+import { SupabaseMemoryStore } from '@/services/agent-memory-supabase-store'
 import { gateAiModel } from '@/services/ai-model-gate'
 import { loadAgentSettings, AgentSettingsUnavailableError } from '@/services/agent-settings'
 import { loadAgentToolPolicy, AgentToolPolicyUnavailableError, integrationAllowed } from '@/services/agent-tool-policy'
@@ -16,6 +20,9 @@ export class AgentResumeAuthorizationError extends Error {
       | 'AGENT_RESUME_MCP_SERVER_REVOKED'
       | 'AGENT_RESUME_MCP_GRANT_REVOKED'
       | 'AGENT_RESUME_MEMORY_DISABLED'
+      | 'AGENT_RESUME_MEMORY_SNAPSHOT_UNSAFE'
+      | 'AGENT_RESUME_MEMORY_REVOKED'
+      | 'AGENT_RESUME_MEMORY_CHANGED'
       | 'AGENT_RESUME_DELEGATION_DISABLED'
       | 'AGENT_RESUME_TOOL_POLICY_DENIED'
       | 'AGENT_RESUME_MODEL_POLICY_DENIED'
@@ -32,6 +39,8 @@ export type AgentResumeAuthorization = {
   projectId: string | null
   credentialIds: string[]
   mcpServerIds: string[]
+  /** Current, authorized memory data for this worker only; never serialized. */
+  memoryContext: Record<string, unknown> | null
 }
 
 /**
@@ -135,6 +144,47 @@ export async function revalidateAgentResumeAuthorization(
     if (snapshot.useMemory && !settings.memoryEnabled) throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_DISABLED')
     if (snapshot.delegation && !settings.delegationEnabled) throw new AgentResumeAuthorizationError('AGENT_RESUME_DELEGATION_DISABLED')
 
+    // Memory content is deliberately not stored in durable snapshots. Re-read the
+    // exact approved rows under current scope authorization before every resume,
+    // tool call and subsequent provider request. A correction/deletion/expiry
+    // invalidates the queued context instead of replaying stale private text.
+    let memoryContext: Record<string, unknown> | null = null
+    if (snapshot.useMemory) {
+      if (!Array.isArray(snapshot.memoryIds) || !snapshot.memoryContentHash) {
+        throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_SNAPSHOT_UNSAFE')
+      }
+      const actor: MemoryActor = {
+        orgId: snapshot.orgId,
+        userId: snapshot.userId,
+        role: role === 'owner' || role === 'admin' ? role : 'member',
+        accessibleProjectIds: await getOrgProjectIds(snapshot.orgId),
+      }
+      const memoryStore = new SupabaseMemoryStore()
+      const records = await Promise.all(snapshot.memoryIds.map(id => memoryStore.get(snapshot.orgId, id)))
+      if (records.some(record => !record || record.orgId !== snapshot.orgId || record.status !== 'active' ||
+        record.content === null || !canRead(actor, record) ||
+        (record.expiresAt !== null && Date.parse(record.expiresAt) <= Date.now()))) {
+        throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_REVOKED')
+      }
+      const retrievedMemory = (records as NonNullable<(typeof records)[number]>[]).map(record => ({
+        id: record.id,
+        scope: scopeKey(record.scope),
+        kind: record.kind,
+        content: record.content as string,
+        source: record.source,
+        saved_at: record.createdAt,
+      }))
+      const totalMemoryChars = retrievedMemory.reduce((total, entry) => total + entry.content.length, 0)
+      if (retrievedMemory.length > MEMORY_LIMITS.maxRetrieveLimit || totalMemoryChars > MEMORY_LIMITS.maxRetrieveChars) {
+        throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_SNAPSHOT_UNSAFE')
+      }
+      const memoryHash = crypto.createHash('sha256').update(JSON.stringify(retrievedMemory)).digest('hex')
+      if (memoryHash !== snapshot.memoryContentHash) {
+        throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_CHANGED')
+      }
+      if (retrievedMemory.length > 0) memoryContext = { retrieved_memory: retrievedMemory }
+    }
+
     const estimatedInputTokens = Math.max(1, Math.ceil(snapshot.messages.reduce((sum, message) => sum + message.content.length, 0) / 4))
     const modelGate = await gateAiModel({
       orgId: snapshot.orgId,
@@ -152,6 +202,7 @@ export async function revalidateAgentResumeAuthorization(
       projectId: snapshot.projectId,
       credentialIds: [...snapshot.credentialIds],
       mcpServerIds: [...snapshot.mcpServerIds],
+      memoryContext,
     }
   } catch (error) {
     if (error instanceof AgentResumeAuthorizationError) throw error
