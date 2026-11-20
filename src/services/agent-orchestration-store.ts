@@ -479,33 +479,6 @@ export async function getAgentOrchestrationResult(input: {
   }
 }
 
-export type AgentOrchestrationUnknownOutcome = { runId: string; orgId: string; userId: string }
-
-/** Lists bounded provider-uncertain nodes so billing/audit finalization survives worker loss. */
-export async function listAgentOrchestrationUnknownOutcomes(limit = 100): Promise<AgentOrchestrationUnknownOutcome[]> {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new AgentOrchestrationError('INVALID_INPUT')
-  const { data, error } = await supabaseAdmin.from('agent_orchestration_nodes')
-    .select('run_id,org_id,user_id')
-    .eq('state', 'provider_outcome_unknown')
-    .eq('last_error_code', 'PROVIDER_OUTCOME_UNKNOWN')
-    .is('provider_unknown_reconciled_at', null)
-    .order('updated_at', { ascending: true })
-    .limit(limit)
-  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
-  return (data || []).map(row => ({
-    runId: String(row.run_id), orgId: String(row.org_id), userId: String(row.user_id),
-  }))
-}
-
-export async function markAgentOrchestrationUnknownOutcomeReconciled(input: { runId: string; orgId: string }): Promise<void> {
-  const { error } = await supabaseAdmin.from('agent_orchestration_nodes')
-    .update({ provider_unknown_reconciled_at: new Date().toISOString() })
-    .eq('run_id', input.runId).eq('org_id', input.orgId)
-    .eq('state', 'provider_outcome_unknown')
-    .is('provider_unknown_reconciled_at', null)
-  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
-}
-
 export type AgentOrchestrationTerminalNode = {
   runId: string
   orgId: string
