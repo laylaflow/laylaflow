@@ -264,6 +264,12 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
           totalTokens: result.totalTokens.totalTokens,
         }
       } catch (error) {
+        // Provenance must be committed before a child can run. If that start
+        // operation fails, no child execution was launched and its reserved
+        // in-memory fan-out slots must be returned for a later valid attempt.
+        // Once provenance exists, keep the slots consumed even when execution
+        // fails: that child did start and counts against the run's fan-out cap.
+        if (!childProvenanceStarted) releaseUnstartedSlot()
         // A child that failed part-way still sent requests to the provider. Their request ids go with the settlement so
         // the spend can be matched to the invoice. Tokens stay as they were: a failed run keeps its full reservation.
         if (liveUsage && liveUsage.providerRequestIds.length > 0) settledUsage = liveUsage
