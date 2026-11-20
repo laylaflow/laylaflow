@@ -9,7 +9,6 @@ import { loadStoredProviderCredential } from '@/services/ai-fallback-credentials
 import { assertAgentRunActive, finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { assertModelStillAllowed } from '@/services/ai-model-gate'
 import { providerErrorCode } from '@/services/llm-provider-error'
-import { markAiRunProviderOutcomeUnknown } from '@/services/ai-budget'
 import { createTraceRecorder } from '@/services/agent-run-trace'
 import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 import { AgentChildPendingError, createDurableAgentDelegationTool } from '@/services/agent-orchestration-delegation'
@@ -228,15 +227,11 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
     const code = providerErrorCode(error) || errorCode(error)
     try {
       if (code === 'PROVIDER_OUTCOME_UNKNOWN') {
-        await markAiRunProviderOutcomeUnknown(lease.orgId, lease.runId)
+        // The lease reconciler finalizes the held budget and audit record exactly
+        // once, including after process loss or cancellation during a provider call.
         await transitionAgentOrchestrationNode({
           runId: lease.runId, workerId: id, leaseToken: lease.leaseToken,
           leaseGeneration: lease.leaseGeneration, state: 'provider_outcome_unknown', errorCode: code,
-        })
-        await finishAgentRunAudit({
-          runId: lease.runId, orgId: lease.orgId, userId: lease.userId,
-          status: 'failed', errorCode: code, budgetReserved: false,
-          ...(liveUsage ? { promptTokens: liveUsage.promptTokens, completionTokens: liveUsage.completionTokens, totalTokens: liveUsage.totalTokens, providerRequestIds: liveUsage.providerRequestIds, usageReported: liveUsage.usageReported } : {}),
         })
       } else {
         await transitionAgentOrchestrationNode({
