@@ -35,7 +35,6 @@ type StripeSyncResult = { drift: boolean; remoteMissing: boolean; differences: s
 type ShopifySyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string; subscriptionIds?: string[] }; remote?: Array<{ id: string; topic: string; uri: string } | null> }
 type GitHubSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { isActive: boolean; eventTypes: string[]; destinationUrl: string }; remote?: { id: number; isActive: boolean; eventTypes: string[]; destinationUrl: string } | null }
 type TelegramSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string }; remote?: { destinationUrl: string; allowedUpdates: string[]; pendingUpdateCount: number; lastErrorDate: number | null } }
-type TelegramSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string }; remote?: { destinationUrl: string; allowedUpdates: string[]; pendingUpdateCount: number; lastErrorDate: number | null } }
 type WebhookListResponse = { data?: WebhookRecord[] }
 type CreateWebhookResponse = WebhookRecord & { secret?: string; secretConfigured?: boolean }
 
@@ -70,7 +69,6 @@ export default function WebhooksPage() {
   const [stripeSyncByWebhook, setStripeSyncByWebhook] = useState<Record<string, StripeSyncResult>>({})
   const [shopifySyncByWebhook, setShopifySyncByWebhook] = useState<Record<string, ShopifySyncResult>>({})
   const [githubSyncByWebhook, setGithubSyncByWebhook] = useState<Record<string, GitHubSyncResult>>({})
-  const [telegramSyncByWebhook, setTelegramSyncByWebhook] = useState<Record<string, TelegramSyncResult>>({})
   const [telegramSyncByWebhook, setTelegramSyncByWebhook] = useState<Record<string, TelegramSyncResult>>({})
   const [webhooks, setWebhooks] = useState<WebhookRecord[]>([])
   const [loading, setLoading] = useState(true)
