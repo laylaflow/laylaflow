@@ -97,6 +97,8 @@ export function buildRunDelegationTool(input: {
   config: LLMConfig
   readTools: ToolDef[]
   signal?: AbortSignal
+  /** Absolute root-run deadline; child and grandchild calls inherit this cap. */
+  deadlineAt?: number
   /** Shared task board. When given, every child gets its own board tool bound to its own run id. */
   board?: TaskBoardStore
   /** Re-checks policy before each sub-agent model request; may throw to stop the child. */
@@ -110,6 +112,7 @@ export function buildRunDelegationTool(input: {
     config,
     grantableTools: input.readTools,
     signal: input.signal,
+    deadlineAt: input.deadlineAt,
     beforeModelCall: input.beforeModelCall,
     reserveBudget: async (childRunId, tokens) => {
       try {
