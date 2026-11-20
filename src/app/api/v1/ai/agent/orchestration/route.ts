@@ -129,13 +129,15 @@ const handlers = createHandlers({
         return serviceUnavailable('Stored provider credential is temporarily unavailable')
       }
     }
-    let runContext = body.context as Record<string, unknown> | undefined
-    let effectiveSystemPrompt = systemPrompt
+    const runContext = body.context as Record<string, unknown> | undefined
+    let memoryIds: string[] = []
+    let memoryContentHash: string | undefined
     if (useMemory) {
       try {
         const memory = await prepareRunMemory({ ctx, query: userMessage, context: body.context, config, runId })
-        runContext = memory.context
-        if (memory.systemNote) effectiveSystemPrompt = `${systemPrompt}\n\n${memory.systemNote}`
+        memoryIds = memory.memoryIds
+        const retrievedMemory = memory.context && Array.isArray(memory.context.retrieved_memory) ? memory.context.retrieved_memory : []
+        memoryContentHash = crypto.createHash('sha256').update(JSON.stringify(retrievedMemory)).digest('hex')
       } catch (error) {
         if (error instanceof RunExtensionError) return error.code === 'MEMORY_UNAVAILABLE' ? serviceUnavailable(error.message) : badRequest(error.message)
         return serverError('Unable to prepare agent memory')
@@ -159,6 +161,8 @@ const handlers = createHandlers({
       credentialIds: credentialIds as string[],
       mcpServerIds: mcpServerIds as string[],
       useMemory,
+      memoryIds,
+      ...(memoryContentHash ? { memoryContentHash } : {}),
       delegation,
       model,
       temperature,
@@ -169,7 +173,7 @@ const handlers = createHandlers({
       rootDeadlineAt,
       deadlineAt: rootDeadlineAt,
       messages: [
-        { role: 'system', content: effectiveSystemPrompt },
+        { role: 'system', content: systemPrompt },
         { role: 'user', content: serializedContext },
       ],
       completedToolCallIds: [],
