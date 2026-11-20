@@ -49,19 +49,26 @@ async function telegramRequest<T>(
   body?: Record<string, unknown>,
 ): Promise<T> {
   const botToken = validateToken(token)
-  const response = await fetchWithoutRedirects(`${API_ROOT}/bot${botToken}/${method}`, {
-    method: body ? 'POST' : 'GET',
-    headers: {
-      Accept: 'application/json',
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(15_000),
-  })
+  let response: Response
+  try {
+    response = await fetchWithoutRedirects(`${API_ROOT}/bot${botToken}/${method}`, {
+      method: body ? 'POST' : 'GET',
+      headers: {
+        Accept: 'application/json',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(15_000),
+    })
+  } catch {
+    // Never propagate a fetch error containing the Bot API URL: it embeds the
+    // credential token in its path and could otherwise reach application logs.
+    throw new Error('Telegram Bot API network or TLS request failed')
+  }
   const payload = await readBoundedJson<TelegramApiResponse<T>>(response, 256 * 1024).catch(() => null)
   if (!response.ok || !payload?.ok) {
-    const message = typeof payload?.description === 'string' ? payload.description.slice(0, 250) : `Telegram Bot API request failed (${response.status})`
-    throw new Error(message)
+    const rawMessage = typeof payload?.description === 'string' ? payload.description.slice(0, 250) : `Telegram Bot API request failed (${response.status})`
+    throw new Error(rawMessage.replaceAll(botToken, '[redacted]'))
   }
   return payload.result as T
 }
