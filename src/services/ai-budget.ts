@@ -532,6 +532,22 @@ export async function finalizeAiRunBudget(
   }
 }
 
+/**
+ * Marks a reservation whose provider request received no response. This is
+ * deliberately separate from settlement: the worker must not release it
+ * until an operator checks the provider's usage/billing evidence.
+ */
+export async function markAiRunProviderOutcomeUnknown(orgId: string, runId: string): Promise<void> {
+  const { data, error } = await supabaseAdmin.from('ai_budget_reservations')
+    .update({ provider_outcome: 'unknown', provider_outcome_unknown_at: new Date().toISOString() })
+    .eq('org_id', orgId).eq('run_id', runId).eq('status', 'reserved')
+    .select('run_id').maybeSingle()
+  if (error || !data?.run_id) {
+    logger.error({ orgId, runId, error }, 'Could not mark provider outcome as unknown; reservation remains retained')
+    throw new Error('Could not record the unknown provider outcome')
+  }
+}
+
 export interface AiBudgetReconciliationSummary {
   scanned: number
   reconciled: number
