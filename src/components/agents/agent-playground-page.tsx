@@ -110,6 +110,7 @@ export default function AgentPlaygroundPage() {
       toast.error(errorMessage(error))
       setCredentials([])
       setCredentialIds([])
+      setProviderCredentials([])
     } finally {
       setCredentialsLoading(false)
     }
