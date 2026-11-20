@@ -733,11 +733,11 @@ for (const required of ['setWebhook', 'getWebhookInfo', 'deleteWebhook', 'secret
   if (!telegramWebhookService.includes(required)) throw new Error(`Telegram managed webhook service is missing ${required}`)
 }
 const telegramWebhookApi = read('src/app/api/v1/webhooks/route.ts')
-if (!telegramWebhookApi.includes("eq('integration_id', 'telegram')") || !telegramWebhookApi.includes('getTelegramWebhookSubscription') || !telegramWebhookApi.includes('createTelegramWebhookSubscription')) {
+if (!telegramWebhookApi.includes("eq('integration_id', 'telegram')") || !telegramWebhookApi.includes('getTelegramWebhookSubscription') || !telegramWebhookApi.includes('createTelegramWebhookSubscription') || !telegramWebhookApi.includes('signingSecret?.trim() || generateWebhookSecret()') || !telegramWebhookApi.includes('existingRemote.url !== endpointUrl')) {
   throw new Error('Telegram webhook registration must be project-credential-scoped and protect external bot webhooks')
 }
 const telegramWebhookDelete = read('src/app/api/v1/webhooks/[id]/route.ts')
-if (!telegramWebhookDelete.includes('deleteTelegramWebhookSubscription') || !telegramWebhookDelete.includes('getTelegramWebhookSubscription')) {
+if (!telegramWebhookDelete.includes('deleteTelegramWebhookSubscription') || !telegramWebhookDelete.includes('getTelegramWebhookSubscription') || !telegramWebhookDelete.includes('remote.url !== expectedUrl')) {
   throw new Error('Telegram webhook deletion must preserve externally changed bot URLs')
 }
 const telegramWebhookSync = read('src/app/api/v1/webhooks/[id]/sync/route.ts')
@@ -755,7 +755,7 @@ if (!telegramCredentialDelete.includes('linkedTelegramWebhooks')) throw new Erro
 const telegramWebhookMigration = read('supabase/migrations/0131_telegram_managed_webhook_credentials.sql')
 if (!telegramWebhookMigration.includes('telegram_credential_id') || !telegramWebhookMigration.includes('unique index')) throw new Error('Telegram managed webhook migration is incomplete')
 const telegramWebhookUi = read('src/components/webhooks/webhooks-page.tsx')
-if (!telegramWebhookUi.includes('Telegram bot credential') || !telegramWebhookUi.includes('Check Telegram') || !telegramWebhookUi.includes('Restore Telegram webhook')) {
+if (!telegramWebhookUi.includes('Telegram bot credential') || !telegramWebhookUi.includes('Check Telegram') || !telegramWebhookUi.includes('Restore Telegram webhook') || !telegramWebhookUi.includes('FlowPilot generates a random Telegram secret token')) {
   throw new Error('Webhook Triggers workspace must expose Telegram bot webhook management')
 }
 console.log('Telegram managed webhook lifecycle invariants passed.')
