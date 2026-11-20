@@ -163,7 +163,10 @@ for (const required of ['timingSafeEqual', 'createHash']) if (!cryptoCompareSour
 const webhookUpdateRouteV12 = fs.readFileSync(path.join(root, 'src/app/api/v1/webhooks/[id]/route.ts'), 'utf8')
 for (const required of ['async PATCH', 'verifyOrgAccess', 'encryptCredential', 'signingSecret']) if (!webhookUpdateRouteV12.includes(required)) throw new Error(`Provider webhook secret update contract missing ${required}`)
 const webhookUiSourceV11 = read('src/components/webhooks/webhooks-page.tsx')
-for (const required of ['Create endpoint', 'Stripe endpoint signing secret', 'GitHub webhook secret', 'Shopify webhook secret', 'Update secret', 'Rotate secret', '/api/v1/webhooks', 'owner/admin']) if (!webhookUiSourceV11.includes(required)) throw new Error(`Webhook management UI missing ${required}`)
+// AUDIT fix context: Stripe endpoints are now registered via a saved Stripe API
+// credential (the signing secret is fetched from Stripe at registration), so
+// the UI marker is the credential picker rather than a manual secret field.
+for (const required of ['Create endpoint', 'Stripe API credential', 'GitHub webhook secret', 'Shopify webhook secret', 'Update secret', 'Rotate secret', '/api/v1/webhooks', 'owner/admin']) if (!webhookUiSourceV11.includes(required)) throw new Error(`Webhook management UI missing ${required}`)
 if (!read('src/components/layout/app-shell.tsx').includes("case 'webhooks': return <WebhooksPage />")) throw new Error('Webhook management page is not routed in the app shell')
 if (!read('src/components/layout/sidebar.tsx').includes("label: 'Webhook Triggers'")) throw new Error('Webhook management page is not reachable from navigation')
 if (!fs.existsSync(path.join(root, 'src/app/api/webhooks/[path]/route.ts'))) throw new Error('Dynamic webhook endpoint route is missing')
