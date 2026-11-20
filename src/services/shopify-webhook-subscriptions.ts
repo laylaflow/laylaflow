@@ -1,3 +1,5 @@
+import logger from '@/lib/logger'
+
 type ShopifyGraphqlError = { message?: string; extensions?: { code?: string } }
 type ShopifyMutationResult = {
   data?: Record<string, {
@@ -113,7 +115,11 @@ export async function createShopifyWebhookSubscription(
     // A later topic can fail after earlier subscriptions were committed remotely.
     // Compensate all known subscriptions before returning the original failure.
     for (const id of [...created].reverse()) {
-      try { await deleteShopifyWebhookSubscription(accessToken, shopDomain, id) } catch { /* orphan remains visible in Shopify admin for manual cleanup */ }
+      try {
+        await deleteShopifyWebhookSubscription(accessToken, shopDomain, id)
+      } catch (rollbackError) {
+        logger.error({ rollbackError, shopDomain, subscriptionId: id }, 'Shopify webhook subscription rollback failed; reconcile the orphan in Shopify admin')
+      }
     }
     throw error
   }
