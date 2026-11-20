@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { formatEvalReport, runEvalSuite } from '@/services/agent-eval'
 import { AGENT_MEMORY_SCENARIOS } from '@/services/agent-eval-memory-scenarios'
 import {
-  MEMORY_LIMITS, approveMemory, createMemory, deleteMemory, exportMemories, purgeExpiredMemories,
+  MEMORY_LIMITS, approveMemory, createMemory, cosineSimilarity, deleteMemory, exportMemories, purgeExpiredMemories,
   retrieveMemories, supersedeMemory, type MemoryActor, type MemoryDeps,
 } from '@/services/agent-memory'
 import { InMemoryMemoryStore } from '@/services/agent-memory-store'
@@ -130,6 +130,63 @@ describe('agent memory lifecycle', () => {
 })
 
 describe('agent memory retrieval', () => {
+
+  test('semantic retrieval finds meaning beyond keyword overlap and bills the embedding batch', async () => {
+    const { deps } = setup()
+    const s = { kind: 'user', userId: 'u1' } as const
+    const relevant = await rec(createMemory(deps, member, { scope: s, content: 'The supplier contract renews on the first business day of March.', source: 'user' }))
+    await rec(createMemory(deps, member, { scope: s, content: 'The office plants need watering every Friday.', source: 'user' }))
+    const base = deps.store
+    const vectors = new Map<string, number[]>()
+    const calls: string[][] = []
+    const store = {
+      insert: base.insert.bind(base),
+      get: base.get.bind(base),
+      update: base.update.bind(base),
+      list: base.list.bind(base),
+      getEmbeddings: async (_orgId: string, ids: string[], _model: string) => ids.flatMap(id => vectors.has(id) ? [{ id, embedding: vectors.get(id)! }] : []),
+      setEmbedding: async (_orgId: string, id: string, _content: string, embedding: number[], _model: string) => { vectors.set(id, embedding); return true },
+    }
+    const queryVector = new Array(1536).fill(0); queryVector[0] = 1
+    const matchVector = new Array(1536).fill(0); matchVector[0] = 1
+    const unrelatedVector = new Array(1536).fill(0); unrelatedVector[1] = 1
+    let reserved = 0
+    let settled: Record<string, unknown> | undefined
+    const result = await retrieveMemories({ ...deps, store }, member, {
+      query: 'When is our renewal date?',
+      semantic: {
+        runId: 'semantic-run',
+        config: { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'test-key' },
+        reserve: async (_orgId, _runId, tokens) => { reserved = tokens; return { allowed: true } },
+        settle: async (_orgId, _runId, _tokens, status, usage) => { settled = { status, ...usage } },
+        embedBatch: async texts => {
+          calls.push(texts)
+          return {
+            embeddings: [queryVector, matchVector, unrelatedVector],
+            usageTokens: 12,
+            providerRequestIds: ['emb-req-1'],
+            pricingRegion: null, pricingTier: null, pricingRateType: null,
+          }
+        },
+      },
+    })
+    expect(result.entries.map(entry => entry.id)).toContain(relevant.id)
+    expect(result.entries.map(entry => entry.content)).not.toContain('The office plants need watering every Friday.')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toHaveLength(3)
+    expect(reserved).toBeGreaterThan(0)
+    expect(settled).toMatchObject({ status: 'completed', embeddingTokens: 12, usageReported: true, providerRequestIds: ['emb-req-1'] })
+    expect(vectors.has(relevant.id)).toBe(true)
+  })
+
+  test('cosine similarity rejects malformed vectors and handles zero vectors', () => {
+    expect(cosineSimilarity([1], [1])).toBe(-1)
+    expect(cosineSimilarity(new Array(1536).fill(0), new Array(1536).fill(0))).toBe(-1)
+    const a = new Array(1536).fill(0); a[0] = 1
+    const b = new Array(1536).fill(0); b[0] = 1
+    expect(cosineSimilarity(a, b)).toBe(1)
+  })
+
   test('ranks by overlap then recency, honors limit and character budget, is deterministic', async () => {
     const { deps } = setup()
     const s = { kind: 'user', userId: 'u1' } as const
