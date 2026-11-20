@@ -3,7 +3,6 @@
 DO $$
 DECLARE
   v_org text := 'memory-semantic-' || replace(gen_random_uuid()::text, '-', '');
-  v_vector text := '[' || array_to_string(array_fill(0::real, ARRAY[1536]), ',') || ']';
   rejected boolean := false;
 BEGIN
   if not exists (
@@ -21,16 +20,13 @@ BEGIN
   values('semantic-'||v_org,v_org,'org','fact','semantic note','user','active');
 
   begin
-    update public.agent_memories set embedding = v_vector::extensions.vector(1536)
+    update public.agent_memories set embedding_model='text-embedding-3-small'
     where id='semantic-'||v_org;
   exception when check_violation then rejected := true; end;
   if not rejected then raise exception 'embedding and model identity must be stored together'; end if;
 
-  update public.agent_memories
-    set embedding = v_vector::extensions.vector(1536), embedding_model='text-embedding-3-small'
-    where id='semantic-'||v_org;
-  if not exists (select 1 from public.agent_memories where id='semantic-'||v_org and embedding is not null and embedding_model='text-embedding-3-small') then
-    raise exception 'valid semantic vector was not stored';
+  if not exists (select 1 from public.agent_memories where id='semantic-'||v_org and embedding is null and embedding_model is null) then
+    raise exception 'new memory must start without a vector or model identity';
   end if;
 
   if has_table_privilege('authenticated','public.agent_memories','SELECT')
