@@ -182,7 +182,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       workerId: id, parentLease: lease, parentSnapshot: snapshot, grantableTools: tools,
     })
     if (delegationTool) tools.push(delegationTool)
-    const effectiveToolLimit = Math.min(snapshot.maxToolCalls ?? 100, toolPolicy.maxToolCalls ?? 100)
+    const effectiveToolLimit = Math.min(snapshot.maxToolCalls ?? 140, toolPolicy.maxToolCalls ?? 140)
     const budgetedTools = withRootToolCallBudget(tools, lease, id, toolPolicy, snapshot, effectiveToolLimit)
     snapshot.enabledToolCount = budgetedTools.length
 
