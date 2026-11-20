@@ -3,6 +3,7 @@ import { gateAiModel } from '@/services/ai-model-gate'
 import { loadAgentSettings, AgentSettingsUnavailableError } from '@/services/agent-settings'
 import { loadAgentToolPolicy, AgentToolPolicyUnavailableError, integrationAllowed } from '@/services/agent-tool-policy'
 import type { AgentExecutionSnapshotV1 } from '@/services/agent-orchestration-snapshot'
+import { openAgentOrchestrationLeaseSnapshot, type AgentOrchestrationLease } from '@/services/agent-orchestration-store'
 
 export class AgentResumeAuthorizationError extends Error {
   constructor(
@@ -159,4 +160,15 @@ export async function revalidateAgentResumeAuthorization(
     }
     throw new AgentResumeAuthorizationError('AGENT_RESUME_AUTHORIZATION_UNAVAILABLE')
   }
+}
+
+
+/** The only supported resume preflight: decrypt the fenced lease, then revalidate live authorization. */
+export async function prepareAgentOrchestrationLeaseForResume(lease: AgentOrchestrationLease): Promise<{
+  snapshot: AgentExecutionSnapshotV1
+  authorization: AgentResumeAuthorization
+}> {
+  const snapshot = openAgentOrchestrationLeaseSnapshot(lease)
+  const authorization = await revalidateAgentResumeAuthorization(snapshot)
+  return { snapshot, authorization }
 }
