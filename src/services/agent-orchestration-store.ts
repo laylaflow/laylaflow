@@ -55,7 +55,7 @@ export async function enqueueAgentOrchestrationNode(input: {
   const snapshot = input.snapshot
   if (!validId(snapshot.runId) || !validId(snapshot.orgId) || !validId(snapshot.userId) ||
       !validId(input.rootRunId) || (input.parentRunId !== null && !validId(input.parentRunId)) ||
-      snapshot.depth < 0 || snapshot.depth > 8 ||
+      snapshot.depth < 0 || snapshot.depth > 2 ||
       (snapshot.depth === 0 ? snapshot.runId !== input.rootRunId || input.parentRunId !== null
         : snapshot.parentRunId !== input.parentRunId || snapshot.runId === input.rootRunId)) {
     throw new AgentOrchestrationError('INVALID_INPUT')
