@@ -98,7 +98,7 @@ export interface DelegationEnv {
    * the child (for example when the organization's model policy changed after the run started); the child
    * then fails with the error's code and its reservation is settled as failed.
    */
-  beforeModelCall?: () => Promise<void>
+  beforeModelCall?: (record: ChildRunRecord) => Promise<void>
   /** Overrides the child loop; tests only. */
   runChild?: typeof runReActLoop
   /** @internal shared by the whole tree; do not pass from outside. */
@@ -210,6 +210,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
       if (!reserved) return { status: 'refused', summary: 'Daily AI token budget reached; the sub-agent was not started', code: 'AI_DAILY_BUDGET_EXCEEDED' }
 
       let outcome: DelegationOutcome
+      let childProvenanceStarted = false
       const recorder = createTraceRecorder()
       let trace: AgentRunTrace | undefined
       let settledTokens = 0
@@ -218,13 +219,14 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
       let settledStatus: 'completed' | 'failed' = 'failed'
       try {
         await env.onChildStarted?.(record)
+        childProvenanceStarted = true
         // What this child may lend onward is what THIS child holds, not what its parent held.
         const nestedTool = createDelegationTool({ ...env, depth: env.depth + 1, parentRunId: childRunId, rootRunId, tree, grantableTools: childTools, newChildId: undefined })
         const autoTools = env.childTools ? env.childTools({ childRunId, rootRunId, depth: env.depth + 1 }) : []
         const autoNames = new Set(autoTools.map(tool => tool.name))
         // An automatic tool wins over a lent tool of the same name, so a parent cannot hand down a look-alike.
         const lent = childTools.filter(tool => !autoNames.has(tool.name))
-        await env.beforeModelCall?.()
+        await env.beforeModelCall?.(record)
         const result: ReActResult = await runChild({
           config: { ...env.config, maxTokens: Math.min(env.config.maxTokens ?? limits.childMaxTokens, limits.childMaxTokens) },
           systemPrompt: CHILD_SYSTEM_PROMPT,
@@ -235,7 +237,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
           signal: env.signal,
           deadlineAt: Date.now() + limits.childTimeoutMs,
           tokenCeiling: estimatedTokens + 256,
-          beforeProviderCall: env.beforeModelCall ? () => env.beforeModelCall!() : undefined,
+          beforeProviderCall: env.beforeModelCall ? () => env.beforeModelCall!(record) : undefined,
           onStep: recorder.onStep,
           usageSink: usage => { liveUsage = usage },
         })
@@ -269,7 +271,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
       // If the durable row is no longer running, the child result is not authoritative
       // and must not be presented to the parent as a successful completion.
       try {
-        const persisted = await env.onChildFinished?.(record, outcome, trace)
+        const persisted = childProvenanceStarted ? await env.onChildFinished?.(record, outcome, trace) : false
         if (persisted === false) {
           outcome = { status: 'failed', summary: 'The delegated run was interrupted before its result could be committed', code: 'RUN_INTERRUPTED', childRunId }
           settledStatus = 'failed'
