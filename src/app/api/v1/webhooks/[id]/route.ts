@@ -25,7 +25,10 @@ const handlers = createHandlers({
       if (eventTypes !== undefined && (!Array.isArray(eventTypes) || eventTypes.length > 100 || eventTypes.some((value) => typeof value !== 'string' || !value.trim() || value.length > 200))) {
         return badRequest('eventTypes must be an array of at most 100 non-empty event names')
       }
-      if (Array.isArray(eventTypes) && eventTypes.includes('*') && eventTypes.length > 1) {
+      const normalizedEventTypes = Array.isArray(eventTypes)
+        ? [...new Set(eventTypes.map((value) => (value as string).trim()))]
+        : undefined
+      if (normalizedEventTypes?.includes('*') && normalizedEventTypes.length > 1) {
         return badRequest('The wildcard event subscription cannot be combined with specific event names')
       }
       if (isActive !== undefined && typeof isActive !== 'boolean') return badRequest('isActive must be a boolean')
@@ -40,7 +43,7 @@ const handlers = createHandlers({
         stripeApiKey = typeof credentialData.apiKey === 'string' ? credentialData.apiKey : typeof credentialData.api_key === 'string' ? credentialData.api_key : ''
         if (!/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/.test(stripeApiKey)) return serverError('Stored Stripe API credential is invalid')
         await updateStripeWebhookEndpoint(stripeApiKey, String(resource.stripe_endpoint_id), {
-          ...(Array.isArray(eventTypes) ? { eventTypes: eventTypes as string[] } : {}),
+          ...(normalizedEventTypes ? { eventTypes: normalizedEventTypes } : {}),
           ...(typeof isActive === 'boolean' ? { isActive } : {}),
         })
       } catch (error) {
@@ -48,7 +51,7 @@ const handlers = createHandlers({
         return serverError('Stripe could not update the remote endpoint; FlowPilot settings were not changed')
       }
       const updates: Record<string, unknown> = {}
-      if (Array.isArray(eventTypes)) updates.event_types = eventTypes
+      if (normalizedEventTypes) updates.event_types = normalizedEventTypes
       if (typeof isActive === 'boolean') updates.is_active = isActive
       const { data: persisted, error } = await supabaseAdmin.from(TABLES.webhooks).update(updates)
         .eq('id', id).eq('project_id', String(resource.project_id)).select('id').maybeSingle()
