@@ -1435,7 +1435,7 @@ const semanticMemoryRouteV58 = read('src/app/api/v1/ai/agent/run/route.ts')
 for (const marker of ['semanticScores', 'reserveAiRunBudget', 'finalizeAiRunBudget', 'cosineSimilarity', 'maxSemanticCandidates', 'maxSemanticInputChars', 'canRead(actor, record)']) {
   if (!semanticMemoryServiceV58.includes(marker)) throw new Error(`Semantic memory service is missing ${marker}`)
 }
-for (const marker of ['getEmbeddings', 'setEmbedding', "eq('org_id', orgId)", "eq('status', 'active')", "eq('embedding_model', model)"]) {
+for (const marker of ['getEmbeddings', 'setEmbedding', "eq('org_id', orgId)", "eq('status', 'active')", "eq('embedding_model', model)", 'row.embedding = null; row.embedding_model = null']) {
   if (!semanticMemoryStoreV58.includes(marker)) throw new Error(`Semantic memory store is missing ${marker}`)
 }
 if (!semanticMemoryMigrationV58.includes('extensions.vector(1536)') || !semanticMemoryMigrationV58.includes('agent_memories_embedding_pair_valid')) throw new Error('Semantic memory vector migration is incomplete')
