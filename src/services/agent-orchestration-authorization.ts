@@ -45,8 +45,9 @@ export type AgentResumeAuthorization = {
 
 /**
  * Revalidates every durable reference against live tenant state before any
- * resumed provider or tool call. This returns identifiers only; credential
- * decryption and tool construction remain separate server-only operations.
+ * resumed provider or tool call. Returns identifiers plus memory context held
+ * only in worker memory; credential decryption and tool construction remain
+ * separate server-only operations.
  */
 export async function revalidateAgentResumeAuthorization(
   snapshot: AgentExecutionSnapshotV1,
