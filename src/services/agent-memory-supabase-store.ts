@@ -82,26 +82,6 @@ export class SupabaseMemoryStore implements MemoryStore {
     return Array.isArray(data) && data.length > 0
   }
 
-  async listRecent(orgId: string, filter: { scopeKeys: string[] | 'all'; statuses: MemoryStatus[] }): Promise<MemoryRecord[]> {
-    const base = () => supabaseAdmin.from(TABLES.agent_memories).select(COLUMNS).eq('org_id', orgId)
-      .in('status', filter.statuses).order('created_at', { ascending: false }).limit(40)
-    const run = async (query: PromiseLike<{ data: unknown; error: unknown }>) => {
-      const { data, error } = await query
-      if (error) throw new MemoryStoreError('Failed to list recent memory')
-      return ((data as Row[] | null) ?? []).map(rowToMemory)
-    }
-    if (filter.scopeKeys === 'all') return run(base())
-    const keys = filter.scopeKeys
-    const projectIds = keys.filter(key => key.startsWith('project:')).map(key => key.slice('project:'.length))
-    const userIds = keys.filter(key => key.startsWith('user:')).map(key => key.slice('user:'.length))
-    const queries: Array<PromiseLike<{ data: unknown; error: unknown }>> = []
-    if (keys.includes('org')) queries.push(base().eq('scope_kind', 'org'))
-    if (projectIds.length) queries.push(base().eq('scope_kind', 'project').in('project_id', projectIds))
-    if (userIds.length) queries.push(base().eq('scope_kind', 'user').in('user_id', userIds))
-    return (await Promise.all(queries.map(run))).flat()
-      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id)).slice(0, 40)
-  }
-
   async getEmbeddings(orgId: string, ids: string[], model: string): Promise<Array<{ id: string; embedding: number[] }>> {
     const boundedIds = [...new Set(ids)].slice(0, 40)
     if (!boundedIds.length) return []
