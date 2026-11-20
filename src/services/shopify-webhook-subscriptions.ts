@@ -105,10 +105,15 @@ export async function createShopifyWebhookSubscription(
         throw new Error(message || 'Shopify rejected a webhook topic')
       }
       const subscription = payload?.webhookSubscription
-      if (!subscription?.id || subscription.uri !== parsedUrl.toString()) {
-        throw new Error('Shopify did not confirm the requested webhook subscription')
+      if (!subscription?.id) {
+        throw new Error('Shopify did not return a webhook subscription ID')
       }
+      // Track the remote ID before validating the rest of the response so a
+      // malformed/mismatched response can still be compensated in the catch.
       created.push(subscription.id)
+      if (subscription.uri !== parsedUrl.toString()) {
+        throw new Error('Shopify did not confirm the requested webhook destination')
+      }
       storedTopics.push(item.deliveryTopic)
     }
   } catch (error) {
