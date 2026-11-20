@@ -641,6 +641,16 @@ export async function runReActLoop(params: {
     if (response.toolCalls.length > MAX_TOOL_CALLS_PER_STEP || allToolCalls.length + response.toolCalls.length > MAX_TOOL_CALLS_PER_RUN) {
       throw new Error('Agent exceeded the maximum tool-call limit')
     }
+    const knownCallIds = new Set(allToolCalls.map(call => call.id))
+    for (const call of response.toolCalls) {
+      if (!call || call.type !== 'function' || typeof call.id !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(call.id) ||
+          knownCallIds.has(call.id) || !call.function || typeof call.function.name !== 'string' ||
+          !/^[A-Za-z0-9_.-]{1,128}$/.test(call.function.name) || typeof call.function.arguments !== 'string' ||
+          Buffer.byteLength(call.function.arguments, 'utf8') > MAX_TOOL_ARGUMENT_BYTES) {
+        throw codedError('Agent provider returned an invalid or duplicate tool-call identity', 'AGENT_TOOL_CALL_INVALID')
+      }
+      knownCallIds.add(call.id)
+    }
 
     messages.push({ role: 'assistant', content: response.content, ...(response.toolCalls.length ? { tool_calls: response.toolCalls } : {}) })
     await persistCheckpoint('after_provider_response', 'succeeded')
