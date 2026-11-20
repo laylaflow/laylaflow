@@ -57,7 +57,11 @@ function assertNoSecretFields(value: unknown, depth = 0): void {
   }
   if (!value || typeof value !== 'object') return
   for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if (/(?:api.?key|token|secret|password|authorization|credential|cookie|session)/i.test(key)) {
+    // These fields are opaque database identifiers, not credential material.
+    // They are required to revalidate access after a worker restart. Every
+    // credential value, token, secret or session-bearing field remains denied.
+    const isSafeCredentialReference = key === 'providerCredentialId' || key === 'credentialIds'
+    if (!isSafeCredentialReference && /(?:api.?key|token|secret|password|authorization|credential|cookie|session)/i.test(key)) {
       throw new AgentSnapshotError('SNAPSHOT_INVALID')
     }
     assertNoSecretFields(child, depth + 1)
