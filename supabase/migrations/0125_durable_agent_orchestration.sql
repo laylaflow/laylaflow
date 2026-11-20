@@ -82,33 +82,8 @@ BEGIN
     RAISE EXCEPTION 'INVALID_LEASE_REQUEST' USING ERRCODE = '22023';
   END IF;
 
-  -- A cancellation request fences a live worker immediately. If the worker
-  -- has not entered a provider call, close the node as cancelled; if it has,
-  -- the caller below already classified the ambiguous provider outcome.
-  UPDATE public.agent_orchestration_nodes n
-     SET state = 'cancelled',
-         last_error_code = 'AGENT_CANCELLED',
-         finished_at = v_now,
-         lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
-         lease_generation = lease_generation + 1,
-         updated_at = v_now
-   WHERE n.state = 'running'
-     AND n.cancel_requested_at IS NOT NULL
-     AND n.provider_call_state <> 'in_flight';
-
-  -- Expired in-flight provider calls cannot be replayed safely. Mark unknown
-  -- before selecting recoverable work; retain the budget reservation for review.
-  UPDATE public.agent_orchestration_nodes n
-     SET state = 'provider_outcome_unknown',
-         provider_call_state = 'unknown',
-         last_error_code = 'PROVIDER_OUTCOME_UNKNOWN',
-         finished_at = v_now,
-         lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
-         lease_generation = lease_generation + 1,
-         updated_at = v_now
-   WHERE n.state = 'running'
-     AND n.lease_expires_at <= v_now
-     AND n.provider_call_state = 'in_flight';
+  -- Cancellation and expired in-flight provider outcomes are reconciled by
+  -- the root-ordered worker sweeper. Claim never mutates unrelated tree rows.
 
   SELECT * INTO v_node
     FROM public.agent_orchestration_nodes n
