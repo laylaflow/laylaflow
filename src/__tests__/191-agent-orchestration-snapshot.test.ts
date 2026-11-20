@@ -106,6 +106,24 @@ describe('encrypted durable agent execution snapshots', () => {
     expect(() => sealAgentExecutionSnapshot(value)).toThrow('SNAPSHOT_INVALID')
   })
 
+  it('rejects credential-shaped fields nested inside persisted tool arguments and observations', () => {
+    const argumentsSnapshot = snapshot()
+    argumentsSnapshot.messages.push({
+      role: 'assistant', content: 'reading',
+      toolCalls: [{ id: 'call_1', type: 'function', function: { name: 'read_records', arguments: '{"api_key":"must-not-persist"}' } }],
+    })
+    expect(() => sealAgentExecutionSnapshot(argumentsSnapshot)).toThrow('SNAPSHOT_INVALID')
+
+    const observationSnapshot = snapshot()
+    observationSnapshot.messages.push({
+      role: 'assistant', content: 'reading',
+      toolCalls: [{ id: 'call_2', type: 'function', function: { name: 'read_records', arguments: '{}' } }],
+    })
+    observationSnapshot.messages.push({ role: 'tool', content: '{"access_token":"must-not-persist"}', toolCallId: 'call_2' })
+    observationSnapshot.completedToolCallIds = ['call_2']
+    expect(() => sealAgentExecutionSnapshot(observationSnapshot)).toThrow('SNAPSHOT_INVALID')
+  })
+
   it('binds the encrypted snapshot to its organization and run identity', () => {
     const ciphertext = sealAgentExecutionSnapshot(snapshot())
     expect(() => openAgentExecutionSnapshot(ciphertext, { orgId: 'org-other', runId: 'run-root-1', version: 1 })).toThrow(AgentSnapshotError)
