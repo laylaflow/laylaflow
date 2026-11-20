@@ -350,13 +350,35 @@ const handlers = createHandlers({
           const { data: credential } = await safeSingle<Record<string, unknown>>(
             supabaseAdmin.from(TABLES.credentials).select('encrypted_data').eq('id', telegramCredentialIdToStore).eq('project_id', projectId),
           )
+          const { data: winningEndpoint } = await safeSingle<Record<string, unknown>>(
+            supabaseAdmin.from(TABLES.webhooks).select('path, secret_encrypted, event_types')
+              .eq('telegram_credential_id', telegramCredentialIdToStore),
+          )
           if (typeof credential?.encrypted_data === 'string') {
             const data = await decryptCredentialAsync(String(credential.encrypted_data))
             const token = typeof data.botToken === 'string' ? data.botToken : typeof data.apiKey === 'string' ? data.apiKey : ''
-            if (token) await deleteTelegramWebhookSubscription(token)
+            if (token && winningEndpoint && typeof winningEndpoint.path === 'string' && typeof winningEndpoint.secret_encrypted === 'string') {
+              // A concurrent create may have won the unique bot-credential index
+              // after this request changed Telegram's single webhook URL. Restore
+              // that persisted endpoint instead of deleting the winning webhook.
+              const storedSecret = await decryptCredentialAsync(String(winningEndpoint.secret_encrypted))
+              const winningSecret = typeof storedSecret.value === 'string' ? storedSecret.value : ''
+              const winningEvents = Array.isArray(winningEndpoint.event_types)
+                ? winningEndpoint.event_types.filter((value): value is string => typeof value === 'string')
+                : []
+              const appUrl = process.env.NEXT_PUBLIC_APP_URL
+              if (winningSecret && winningEvents.length && appUrl) {
+                const winningUrl = new URL(`/api/webhooks/${encodeURIComponent(winningEndpoint.path)}`, appUrl).toString()
+                await createTelegramWebhookSubscription(token, winningUrl, winningSecret, winningEvents)
+              } else {
+                throw new Error('Winning Telegram webhook record is incomplete')
+              }
+            } else if (token) {
+              await deleteTelegramWebhookSubscription(token)
+            }
           }
         } catch (rollbackError) {
-          log.error({ rollbackError, telegramCredentialId: telegramCredentialIdToStore }, 'Failed to roll back Telegram webhook after local persistence failure')
+          log.error({ rollbackError, telegramCredentialId: telegramCredentialIdToStore }, 'Failed to reconcile Telegram webhook after local persistence failure')
         }
       }
       if (githubHookId && githubCredentialIdToStore && githubOwnerToStore && githubRepoToStore) {
