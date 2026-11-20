@@ -142,7 +142,7 @@ export interface ToolDef {
   name: string
   description: string
   parameters: Record<string, unknown>
-  execute: (args: Record<string, unknown>) => Promise<unknown>
+  execute: (args: Record<string, unknown>, context?: { toolCallId: string }) => Promise<unknown>
 }
 
 // ─── Tool Definitions ────────────────────────────────────
@@ -557,7 +557,7 @@ export async function runReActLoop(params: {
             if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be a JSON object')
             parsed = true
             argKeys = Object.keys(args as Record<string, unknown>)
-            const result = await tool.execute(args as Record<string, unknown>)
+            const result = await tool.execute(args as Record<string, unknown>, { toolCallId: tc.id })
             observation = JSON.stringify(result)
             if (observation.length > MAX_TOOL_OBSERVATION_CHARS) observation = observation.slice(0, MAX_TOOL_OBSERVATION_CHARS)
           } catch (error) {
@@ -674,7 +674,7 @@ export async function runReActLoop(params: {
           if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be a JSON object')
           parsed = true
           argKeys = Object.keys(args as Record<string, unknown>)
-          const result = await tool.execute(args as Record<string, unknown>)
+          const result = await tool.execute(args as Record<string, unknown>, { toolCallId: tc.id })
           observation = JSON.stringify(result)
           if (typeof observation === 'string' && observation.length > MAX_TOOL_OBSERVATION_CHARS) {
             const marker = `… [truncated: the tool result exceeded ${MAX_TOOL_OBSERVATION_CHARS} characters]`
