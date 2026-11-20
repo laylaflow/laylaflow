@@ -86,6 +86,8 @@ export interface DelegationEnv {
   /** `trace` is the child's secret-free decision trail (tool names, argument names, outcomes; see agent-run-trace.ts). It is never part of the outcome the parent model sees. */
   onChildFinished?: (record: ChildRunRecord, outcome: DelegationOutcome, trace?: AgentRunTrace) => Promise<boolean | void> | boolean | void
   signal?: AbortSignal
+  /** Absolute deadline inherited from the root run; descendants may never outlive it. */
+  deadlineAt?: number
   /**
    * Server-built tools every child receives automatically (for example its own task-board tool, bound to that
    * child's identity). The model cannot request or alter them, and they are not recorded as lent tools.
@@ -191,6 +193,7 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
       }
 
       if (env.signal?.aborted) return refused('The run was cancelled', 'AGENT_CANCELLED')
+      if (env.deadlineAt !== undefined && Date.now() >= env.deadlineAt) return refused('The parent run reached its time limit', 'AGENT_DEADLINE')
       if (startedByThisAgent >= limits.maxChildrenPerAgent) return refused(`This agent may start at most ${limits.maxChildrenPerAgent} sub-agents`, 'DELEGATION_FANOUT_LIMIT')
       if (tree.started >= limits.maxTotalDescendants) return refused(`At most ${limits.maxTotalDescendants} sub-agents may run in one request`, 'DELEGATION_TOTAL_LIMIT')
 
@@ -246,7 +249,9 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
           maxIterations: limits.childMaxIterations,
           tools: nestedTool ? [...lent, ...autoTools, nestedTool] : [...lent, ...autoTools],
           signal: env.signal,
-          deadlineAt: Date.now() + limits.childTimeoutMs,
+          // A child gets its own shorter cap, but the root deadline is a hard
+          // upper bound for every descendant, including nested delegations.
+          deadlineAt: Math.min(Date.now() + limits.childTimeoutMs, env.deadlineAt ?? Number.POSITIVE_INFINITY),
           tokenCeiling: estimatedTokens + 256,
           beforeProviderCall: env.beforeModelCall ? () => env.beforeModelCall!(record) : undefined,
           onStep: recorder.onStep,
