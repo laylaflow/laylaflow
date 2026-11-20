@@ -340,6 +340,8 @@ BEGIN
     FROM public.agent_orchestration_nodes
    WHERE run_id = p_root_run_id AND root_run_id = p_root_run_id
      AND depth = 0 AND org_id = p_org_id AND user_id = p_user_id
+     AND state IN ('running','waiting_for_children')
+     AND cancel_requested_at IS NULL
    FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'ORCHESTRATION_ROOT_SCOPE_MISMATCH' USING ERRCODE = '23514';
