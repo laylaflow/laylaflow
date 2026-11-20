@@ -412,7 +412,7 @@ export default function AgentPlaygroundPage() {
                   </select>
                 </label>
                 <label className="flex items-center gap-2 text-sm sm:col-span-2">
-                  <input type="checkbox" checked={durableMode} onChange={(event) => { setDurableMode(event.target.checked); setResult(null); setDurableRunId(null); setDurableState(null) }} className="size-4 accent-emerald-600" />
+                  <input type="checkbox" checked={durableMode} disabled={running || Boolean(durableRunId)} onChange={(event) => { setDurableMode(event.target.checked); setResult(null); setDurableState(null) }} className="size-4 accent-emerald-600" />
                   <span className="font-medium">Durable execution with parent/child recovery</span>
                 </label>
                 {durableMode && <>
