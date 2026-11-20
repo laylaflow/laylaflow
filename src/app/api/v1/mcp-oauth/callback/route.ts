@@ -28,7 +28,21 @@ export async function GET(request: NextRequest) {
 }
 
 function done(request: NextRequest, status: 'success' | 'error', message?: string, serverId?: string) {
-  const base = (process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/+$/, '')
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, '')
+  // Fail closed: falling back to the request URL's origin derives the redirect
+  // base from the Host header, which is attacker-controllable on misconfigured
+  // deployments. Production must configure NEXT_PUBLIC_APP_URL; development
+  // keeps the request-origin fallback so the local stack still works.
+  if (!configured && process.env.NODE_ENV === 'production') {
+    logger.error('NEXT_PUBLIC_APP_URL is not configured; refusing to build the MCP OAuth redirect from the request URL')
+    const response = NextResponse.json(
+      { success: false, error: 'Server redirect URL is not configured' },
+      { status: 500 },
+    )
+    response.cookies.set({ ...mcpOAuthCookieOptions(0), value: '' })
+    return response
+  }
+  const base = (configured || new URL(request.url).origin)
   const query = new URLSearchParams({ mcp_oauth: status })
   if (message) query.set('message', message.slice(0, 200))
   if (serverId) query.set('server', serverId)

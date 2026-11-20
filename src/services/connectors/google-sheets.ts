@@ -3,10 +3,25 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { parseSpreadsheetId } from '@/lib/spreadsheet-id'
 /**
  * Google Sheets connector — OAuth2 required.
  * Sheets API v4: https://developers.google.com/sheets/api/reference/rest
  */
+
+/**
+ * AUDIT fix (L-4): the spreadsheet id is interpolated into the API path, so
+ * it must be the plain id (or a docs.google.com link containing one) —
+ * `parseSpreadsheetId` enforces the same grammar the Spreadsheet step uses
+ * and prevents `?`/`/` from injecting path or query segments into the
+ * request URL that carries the user's bearer token.
+ */
+function requireSpreadsheetId(raw: unknown): { id?: string; error?: string } {
+  const id = parseSpreadsheetId(raw)
+  if (!id) return { error: 'spreadsheet_id must be a valid Google Sheets spreadsheet id or a docs.google.com/spreadsheets link' }
+  return { id }
+}
+
 const googleSheetsConnector: ConnectorDefinition = {
   key: 'google_sheets',
   name: 'Google Sheets',
@@ -20,13 +35,15 @@ const googleSheetsConnector: ConnectorDefinition = {
 
         const { spreadsheet_id, range, major_dimension } = input
         if (!spreadsheet_id || !range) return { data: null, error: 'spreadsheet_id and range are required' }
+        const sheet = requireSpreadsheetId(spreadsheet_id)
+        if (sheet.error) return { data: null, error: sheet.error }
 
         const params = new URLSearchParams({ range: String(range) })
         if (major_dimension) params.set('majorDimension', String(major_dimension))
 
         try {
           const response = await fetchWithoutRedirects(
-            `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheet_id}/values/${encodeURIComponent(String(range))}?${params.toString()}`,
+            `https://sheets.googleapis.com/v4/spreadsheets/${sheet.id}/values/${encodeURIComponent(String(range))}?${params.toString()}`,
             {
               method: 'GET',
               headers: { Authorization: `Bearer ${token}` },
@@ -54,6 +71,8 @@ const googleSheetsConnector: ConnectorDefinition = {
 
         const { spreadsheet_id, range, values, insert_data_option } = input
         if (!spreadsheet_id || !range) return { data: null, error: 'spreadsheet_id and range are required' }
+        const sheet = requireSpreadsheetId(spreadsheet_id)
+        if (sheet.error) return { data: null, error: sheet.error }
         if (!values || !Array.isArray(values)) return { data: null, error: 'values array is required' }
 
         const params = new URLSearchParams({
@@ -64,7 +83,7 @@ const googleSheetsConnector: ConnectorDefinition = {
 
         try {
           const response = await fetchWithoutRedirects(
-            `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheet_id}/values/${encodeURIComponent(String(range))}:append?${params.toString()}`,
+            `https://sheets.googleapis.com/v4/spreadsheets/${sheet.id}/values/${encodeURIComponent(String(range))}:append?${params.toString()}`,
             {
               method: 'POST',
               headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -93,10 +112,12 @@ const googleSheetsConnector: ConnectorDefinition = {
 
         const { spreadsheet_id, range, values } = input
         if (!spreadsheet_id || !range) return { data: null, error: 'spreadsheet_id and range are required' }
+        const sheet = requireSpreadsheetId(spreadsheet_id)
+        if (sheet.error) return { data: null, error: sheet.error }
 
         try {
           const response = await fetchWithoutRedirects(
-            `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheet_id}/values/${encodeURIComponent(String(range))}?valueInputOption=USER_ENTERED`,
+            `https://sheets.googleapis.com/v4/spreadsheets/${sheet.id}/values/${encodeURIComponent(String(range))}?valueInputOption=USER_ENTERED`,
             {
               method: 'PUT',
               headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -125,10 +146,12 @@ const googleSheetsConnector: ConnectorDefinition = {
 
         const { spreadsheet_id } = input
         if (!spreadsheet_id) return { data: null, error: 'spreadsheet_id is required' }
+        const sheet = requireSpreadsheetId(spreadsheet_id)
+        if (sheet.error) return { data: null, error: sheet.error }
 
         try {
           const response = await fetchWithoutRedirects(
-            `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheet_id}`,
+            `https://sheets.googleapis.com/v4/spreadsheets/${sheet.id}`,
             {
               method: 'GET',
               headers: { Authorization: `Bearer ${token}` },

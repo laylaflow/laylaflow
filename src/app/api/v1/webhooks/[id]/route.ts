@@ -15,7 +15,9 @@ const handlers = createHandlers({
     if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('Invalid JSON body')
     const signingSecret = (body as Record<string, unknown>).signingSecret
     if (typeof signingSecret !== 'string' || !signingSecret.trim() || signingSecret.length > 500) return badRequest('signingSecret must be a non-empty string of at most 500 characters')
-    const { error } = await supabaseAdmin.from(TABLES.webhooks).update({ secret: null, secret_encrypted: encryptCredential({ value: signingSecret }) }).eq('id', id)
+    const { error } = await supabaseAdmin.from(TABLES.webhooks).update({ secret: null, secret_encrypted: encryptCredential({ value: signingSecret }) })
+      .eq('id', id)
+      .eq('project_id', resource.project_id as string)
     if (error) return serverError('Failed to update provider webhook secret')
     return ok({ updated: true })
   },
@@ -26,7 +28,9 @@ const handlers = createHandlers({
     const resource = await verifyOrgAccess(TABLES.webhooks, id, ctx.orgId)
     if (!resource) return notFound('Webhook not found')
 
-    const { error } = await supabaseAdmin.from(TABLES.webhooks).delete().eq('id', id)
+    const { error } = await supabaseAdmin.from(TABLES.webhooks).delete()
+      .eq('id', id)
+      .eq('project_id', resource.project_id as string)
     if (error) return serverError('Failed to delete webhook')
     return ok({ deleted: true })
   },

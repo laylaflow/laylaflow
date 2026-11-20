@@ -1,6 +1,7 @@
 import { createHandlers, badRequest, serverError, ok, forbidden } from '@/lib/api-handler'
 import { initializeTransaction, PAYSTACK_PLAN_AMOUNTS, PAYSTACK_CURRENCY } from '@/services/billing-paystack'
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { sanitizeErrorMessage } from '@/lib/redaction'
 import { NextResponse } from 'next/server'
 
 /**
@@ -73,12 +74,14 @@ const handlers = createHandlers({
       })
 
       if (!result.status) {
-        return serverError(result.message || 'Paystack initialization failed')
+        // Sanitize: upstream Paystack/transport error text may carry URLs and
+        // account hints and must not reach the browser verbatim.
+        return serverError(sanitizeErrorMessage(result.message) || 'Paystack initialization failed')
       }
 
       return ok({ authorizationUrl: result.data.authorization_url, reference })
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Paystack initialization failed'
+      const message = error instanceof Error ? sanitizeErrorMessage(error.message) : 'Paystack initialization failed'
       return NextResponse.json({ success: false, error: message }, { status: 502 })
     }
   },

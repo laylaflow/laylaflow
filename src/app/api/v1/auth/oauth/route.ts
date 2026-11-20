@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { signInWithOAuthProvider, SUPPORTED_OAUTH_PROVIDERS } from '@/services/sso-service'
 import { validateInput } from '@/lib/validations'
 import { z } from 'zod'
+import { checkRateLimit } from '@/services/rate-limiter'
+import { rateLimited, serviceUnavailable } from '@/lib/api-handler'
+import { getClientIp } from '@/lib/client-ip'
+import logger from '@/lib/logger'
 
 /**
  * POST /api/v1/auth/oauth
@@ -9,6 +13,10 @@ import { z } from 'zod'
  * Initiates OAuth login with a provider (Google, GitHub, Microsoft, etc.).
  * Returns the OAuth provider's consent URL that the browser should
  * redirect to.
+ *
+ * AUDIT fix (L-5): rate-limited per caller IP like every sibling auth
+ * route — it builds consent URLs and hits the provider, so an unthrottled
+ * loop is an abuse vector. Fail closed when the limiter is unavailable.
  *
  * Strictly additive: a new route. No existing route is modified.
  *
@@ -20,7 +28,22 @@ const OAuthSchema = z.object({
   provider: z.enum(['google', 'github', 'azure', 'gitlab', 'bitbucket']),
 })
 
+const OAUTH_INITIATE_LIMIT = 30
+const OAUTH_INITIATE_WINDOW_MS = 60_000
+
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req.headers)
+  let rate
+  try {
+    rate = await checkRateLimit(`auth-oauth:${ip}`, OAUTH_INITIATE_LIMIT, OAUTH_INITIATE_WINDOW_MS)
+  } catch (err) {
+    logger.error({ err, ip }, 'OAuth initiate rate limiter unavailable')
+    return serviceUnavailable('Authentication service temporarily unavailable')
+  }
+  if (!rate.allowed) {
+    return rateLimited(Math.ceil((rate.resetAt - Date.now()) / 1000))
+  }
+
   let body: unknown
   try { body = await req.json() } catch {
     return NextResponse.json({ success: false, error: 'Invalid JSON body' }, { status: 400 })

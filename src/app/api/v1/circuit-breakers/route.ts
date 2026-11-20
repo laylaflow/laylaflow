@@ -1,4 +1,4 @@
-import { createHandlers, ok } from '@/lib/api-handler'
+import { createHandlers, ok, requireOrgRole } from '@/lib/api-handler'
 import { getAllCircuitBreakerStats } from '@/services/circuit-breaker'
 
 /**
@@ -15,10 +15,16 @@ import { getAllCircuitBreakerStats } from '@/services/circuit-breaker'
  * worker process. For multi-process setups, the canvas overlay
  * would need to poll both — but for the common single-process or
  * single-replica case, this is sufficient.
+ *
+ * AUDIT fix (L-3): breaker keys are integration identities and the state is
+ * deployment-wide, not org-scoped. Restrict to owner/admin so a plain member
+ * cannot map which integrations are failing across the deployment.
  */
 
 const handlers = createHandlers({
-  async GET() {
+  async GET(_req, ctx) {
+    const denial = requireOrgRole(ctx, ['owner', 'admin'])
+    if (denial) return denial
     const stats = getAllCircuitBreakerStats()
     // Filter to only OPEN and HALF_OPEN (CLOSED = normal, no badge).
     const openBreakers: Record<string, { state: string; failures: number; lastFailure: string | null; openedAt: string | null }> = {}

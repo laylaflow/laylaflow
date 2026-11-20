@@ -142,4 +142,23 @@ describe('MCP OAuth callback', () => {
     const r = await cb(`code=abc&state=${state}`, state)
     expect(r.location).toContain('mcp_oauth=error'); expect(t.mcp_oauth_connections).toHaveLength(0)
   })
+  test('in production with NEXT_PUBLIC_APP_URL unset, the redirect fails closed (no Host-derived base)', async () => {
+    // AUDIT fix (M-3): the redirect base must never come from the request URL's
+    // origin (Host header) in production — a misconfigured deployment would
+    // otherwise bounce the post-OAuth redirect to an attacker-chosen origin.
+    const savedUrl = process.env.NEXT_PUBLIC_APP_URL
+    const env = process.env as { NODE_ENV?: string }
+    const savedNodeEnv = env.NODE_ENV
+    delete process.env.NEXT_PUBLIC_APP_URL
+    env.NODE_ENV = 'production'
+    try {
+      const r = await cb('code=abc&state=x')
+      expect(r.status).toBe(500)
+      expect(r.location).toBe('')
+    } finally {
+      env.NODE_ENV = savedNodeEnv
+      if (savedUrl === undefined) delete process.env.NEXT_PUBLIC_APP_URL
+      else process.env.NEXT_PUBLIC_APP_URL = savedUrl
+    }
+  })
 })

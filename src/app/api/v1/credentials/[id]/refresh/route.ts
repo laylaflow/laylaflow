@@ -12,13 +12,23 @@ const handlers = createHandlers({
     const credential = await verifyOrgAccess(TABLES.credentials, id, ctx.orgId)
     if (!credential) return notFound('Credential not found')
     if (credential.auth_type !== 'oauth2') return badRequest('Only OAuth2 credentials can be refreshed')
+    const projectScope = { id, project_id: credential.project_id as string }
 
     try {
       const integrationId = String(credential.integration_id || '')
       const provider = getOAuthProvider(integrationId)
       if (!provider) return badRequest('OAuth provider is not configured for this integration')
 
-      const decrypted = await decryptCredentialAsync(String(credential.encrypted_data || ''))
+      // The org-access gate intentionally never hydrates credential secrets;
+      // fetch the ciphertext separately, scoped to the gated resource.
+      const { data: secretRow, error: secretError } = await supabaseAdmin
+        .from(TABLES.credentials)
+        .select('encrypted_data')
+        .eq('id', projectScope.id)
+        .eq('project_id', projectScope.project_id)
+        .maybeSingle()
+      if (secretError || !secretRow?.encrypted_data) return badRequest('Credential has no stored secret')
+      const decrypted = await decryptCredentialAsync(String(secretRow.encrypted_data))
       const refreshToken = String(decrypted.refresh_token || '')
             const expiresAtRaw = decrypted.expires_at
       const expiresAt = typeof expiresAtRaw === 'number' ? expiresAtRaw : Number(expiresAtRaw)
@@ -42,6 +52,7 @@ const handlers = createHandlers({
             .from(TABLES.credentials)
             .select('encrypted_data')
             .eq('id', id)
+            .eq('project_id', projectScope.project_id)
             .single()
           if (!latest?.encrypted_data) continue
           const latestData = await decryptCredentialAsync(String(latest.encrypted_data))
@@ -60,6 +71,7 @@ const handlers = createHandlers({
           .from(TABLES.credentials)
           .select('encrypted_data')
           .eq('id', id)
+          .eq('project_id', projectScope.project_id)
           .single()
         if (readError || !current) throw new Error('Credential could not be reloaded')
         const currentData = await decryptCredentialAsync(String(current.encrypted_data))
@@ -88,6 +100,7 @@ const handlers = createHandlers({
           .from(TABLES.credentials)
           .update({ encrypted_data: newEncrypted, is_valid: true, last_tested_at: new Date().toISOString(), last_error: null })
           .eq('id', id)
+          .eq('project_id', projectScope.project_id)
         if (persistError) throw persistError
         return ok({ refreshed: true, expiresAt: updatedData.expires_at })
       } finally {
