@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import logger from '@/lib/logger'
 import type { ToolDef } from '@/services/ai-orchestrator'
 import {
   enqueueAgentOrchestrationChildNode,
@@ -184,7 +185,9 @@ export function createDurableAgentDelegationTool(input: {
         existing = await readExisting()
         if (!existing) {
           try { await finalizeAiRunBudget(parentSnapshot.orgId, runId, 0, 'failed') }
-          catch { /* settlement remains retryable in the AI budget ledger */ }
+          catch (settlementError) {
+            logger.error({ runId, orgId: parentSnapshot.orgId, settlementError }, 'Could not release child budget after enqueue conflict')
+          }
           throw error
         }
         if (existing.state === 'completed' || ['failed', 'cancelled', 'provider_outcome_unknown'].includes(existing.state)) {
