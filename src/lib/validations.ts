@@ -222,7 +222,7 @@ export const CreateWebhookSchema = z.object({
   if (value.provider === 'telegram' && value.eventTypes.some((event) => event === '*' || !/^[a-z][a-z0-9_]*$/.test(event))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Telegram update types must be explicit names such as message or callback_query' })
   }
-  if (value.provider === 'telegram' && (!value.signingSecret || !/^[A-Za-z0-9_-]{1,256}$/.test(value.signingSecret))) {
+  if (value.provider === 'telegram' && value.signingSecret && !/^[A-Za-z0-9_-]{1,256}$/.test(value.signingSecret)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['signingSecret'], message: 'Telegram secret token must contain 1–256 letters, numbers, underscores, or hyphens' })
   }
   if (value.provider !== 'telegram' && value.telegramCredentialId) {
