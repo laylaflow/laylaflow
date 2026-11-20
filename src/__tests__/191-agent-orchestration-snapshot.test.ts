@@ -11,6 +11,7 @@ const snapshot = (): AgentExecutionSnapshotV1 => ({
   runId: 'run-root-1',
   orgId: 'org-1',
   userId: 'user-1',
+  rootRunId: 'run-root-1',
   parentRunId: null,
   depth: 0,
   provider: 'openai',
