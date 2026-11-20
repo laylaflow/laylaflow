@@ -229,3 +229,64 @@ GRANT EXECUTE ON FUNCTION public.claim_agent_orchestration_node(text, integer) T
 GRANT EXECUTE ON FUNCTION public.heartbeat_agent_orchestration_lease(text, text, uuid, bigint, integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.checkpoint_agent_orchestration_node(text, text, uuid, bigint, integer, text, text, text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.transition_agent_orchestration_node(text, text, uuid, bigint, text, text) TO service_role;
+
+
+-- Cancellation is tree-scoped. Queued/waiting descendants are cancelled atomically;
+-- in-flight provider calls become unknown because the remote provider may have
+-- accepted and billed them even though the local worker is being stopped.
+CREATE OR REPLACE FUNCTION public.request_agent_orchestration_cancel(
+  p_run_id text, p_org_id text, p_user_id uuid
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE v_count integer;
+BEGIN
+  WITH RECURSIVE tree AS (
+    SELECT n.run_id
+      FROM public.agent_orchestration_nodes n
+     WHERE n.run_id = p_run_id AND n.org_id = p_org_id AND n.user_id = p_user_id
+    UNION
+    SELECT child.run_id
+      FROM public.agent_orchestration_nodes child
+      JOIN tree parent ON child.parent_run_id = parent.run_id
+     WHERE child.org_id = p_org_id
+  )
+  UPDATE public.agent_orchestration_nodes n
+     SET cancel_requested_at = clock_timestamp(),
+         state = CASE
+           WHEN n.state = 'running' AND n.provider_call_state = 'in_flight' THEN 'provider_outcome_unknown'
+           WHEN n.state <> 'running' THEN 'cancelled'
+           ELSE n.state
+         END,
+         provider_call_state = CASE
+           WHEN n.state = 'running' AND n.provider_call_state = 'in_flight' THEN 'unknown'
+           ELSE n.provider_call_state
+         END,
+         last_error_code = CASE
+           WHEN n.state = 'running' AND n.provider_call_state = 'in_flight' THEN 'PROVIDER_OUTCOME_UNKNOWN'
+           ELSE 'AGENT_CANCELLED'
+         END,
+         finished_at = CASE
+           WHEN n.state = 'running' AND n.provider_call_state <> 'in_flight' THEN NULL
+           WHEN n.state <> 'running' THEN clock_timestamp()
+           WHEN n.provider_call_state = 'in_flight' THEN clock_timestamp()
+           ELSE n.finished_at
+         END,
+         lease_owner = CASE WHEN n.state = 'running' AND n.provider_call_state <> 'in_flight' THEN n.lease_owner ELSE NULL END,
+         lease_token = CASE WHEN n.state = 'running' AND n.provider_call_state <> 'in_flight' THEN n.lease_token ELSE NULL END,
+         lease_expires_at = CASE WHEN n.state = 'running' AND n.provider_call_state <> 'in_flight' THEN n.lease_expires_at ELSE NULL END,
+         lease_generation = CASE WHEN n.state = 'running' AND n.provider_call_state <> 'in_flight' THEN n.lease_generation ELSE n.lease_generation + 1 END,
+         updated_at = clock_timestamp()
+    FROM tree
+   WHERE n.run_id = tree.run_id
+     AND n.state IN ('queued','running','waiting_for_credentials','waiting_for_review');
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.request_agent_orchestration_cancel(text, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.request_agent_orchestration_cancel(text, text, uuid) TO service_role;
