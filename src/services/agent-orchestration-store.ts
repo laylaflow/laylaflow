@@ -567,16 +567,23 @@ export type AgentOrchestrationReconciliation = {
 /** Reconciles expired leases in bounded batches; safe checkpoints are requeued, never replaying in-flight calls. */
 export async function reconcileAgentOrchestrationLeases(limit = 100): Promise<AgentOrchestrationReconciliation> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new AgentOrchestrationError('INVALID_INPUT')
-  const { data, error } = await supabaseAdmin.rpc('reconcile_agent_orchestration_leases', { p_limit: limit })
-  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
-  const row = Array.isArray(data) ? data[0] : data
-  if (!row || !Number.isFinite(Number(row.requeued)) || !Number.isFinite(Number(row.unknown_outcomes)) || !Number.isFinite(Number(row.cancelled)) || !Number.isFinite(Number(row.failed))) {
-    throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  const { data: leaseData, error: leaseError } = await supabaseAdmin.rpc('reconcile_agent_orchestration_leases', { p_limit: limit })
+  if (leaseError) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  const leaseRow = Array.isArray(leaseData) ? leaseData[0] : leaseData
+  if (!leaseRow || typeof leaseRow !== 'object') throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  const { data: deadlineData, error: deadlineError } = await supabaseAdmin.rpc('expire_agent_orchestration_deadlines', { p_batch: limit })
+  if (deadlineError) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  const deadlineRow = Array.isArray(deadlineData) ? deadlineData[0] : deadlineData
+  if (!deadlineRow || typeof deadlineRow !== 'object') throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  const count = (value: unknown) => {
+    const number = Number(value)
+    if (!Number.isSafeInteger(number) || number < 0) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+    return number
   }
   return {
-    requeued: Number(row.requeued),
-    unknownOutcomes: Number(row.unknown_outcomes),
-    cancelled: Number(row.cancelled),
-    failed: Number(row.failed),
+    requeued: count(leaseRow.requeued),
+    unknownOutcomes: count(leaseRow.unknown_outcomes) + count(deadlineRow.unknown_outcomes),
+    cancelled: count(leaseRow.cancelled) + count(deadlineRow.cancelled),
+    failed: count(leaseRow.failed) + count(deadlineRow.failed),
   }
 }
