@@ -21,8 +21,9 @@ function graphqlResponse(data: Record<string, unknown>) {
 describe('Shopify managed webhook subscriptions', () => {
   test('normalizes delivery topics to Shopify Admin GraphQL enums', () => {
     expect(normalizeShopifyWebhookTopic('orders/create')).toEqual({ topic: 'ORDERS_CREATE', deliveryTopic: 'orders/create' })
-    expect(normalizeShopifyWebhookTopic('PRODUCTS_UPDATE')).toEqual({ topic: 'PRODUCTS_UPDATE', deliveryTopic: 'products/update' })
+    expect(normalizeShopifyWebhookTopic('customers/email_marketing_consent/update')).toEqual({ topic: 'CUSTOMERS_EMAIL_MARKETING_CONSENT_UPDATE', deliveryTopic: 'customers/email_marketing_consent/update' })
     expect(() => normalizeShopifyWebhookTopic('*')).toThrow()
+    expect(() => normalizeShopifyWebhookTopic('PRODUCTS_UPDATE')).toThrow()
   })
 
   test('creates one HTTPS JSON subscription per topic and stores Shopify delivery header topics', async () => {
