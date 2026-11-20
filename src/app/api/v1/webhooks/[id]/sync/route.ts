@@ -5,6 +5,7 @@ import { decryptCredentialAsync } from '@/services/credential-vault'
 import { getStripeWebhookEndpoint, updateStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
 import { createShopifyWebhookSubscription, deleteShopifyWebhookSubscription, getShopifyWebhookSubscription, normalizeShopifyWebhookTopic } from '@/services/shopify-webhook-subscriptions'
 import { createGitHubWebhookSubscription, deleteGitHubWebhookSubscription, getGitHubWebhookSubscription, updateGitHubWebhookSubscription } from '@/services/github-webhook-subscriptions'
+import { createTelegramWebhookSubscription, getTelegramWebhookSubscription } from '@/services/telegram-webhook-subscriptions'
 import logger from '@/lib/logger'
 import { AUDIT_ACTIONS, writeDomainAuditEvent } from '@/services/audit-domain-events'
 
@@ -24,13 +25,97 @@ const handlers = createHandlers({
     const webhook = await verifyOrgAccess(TABLES.webhooks, params.id, ctx.orgId)
     if (!webhook) return notFound('Webhook not found')
     const provider = String(webhook.signature_type || webhook.integration_id || '')
-    if (!['stripe', 'shopify', 'github'].includes(provider)) return badRequest('Only Stripe-, Shopify-, or GitHub-managed webhook endpoints can be synchronized')
+    if (!['stripe', 'shopify', 'github', 'telegram'].includes(provider)) return badRequest('Only Stripe-, Shopify-, GitHub-, or Telegram-managed webhook endpoints can be synchronized')
 
     let body: unknown
     try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('Invalid JSON body')
     const action = ((body as Record<string, unknown>).action ?? 'check') as ReconcileAction
     if (!['check', 'import', 'restore'].includes(action)) return badRequest('action must be check, import, or restore')
+
+    if (provider === 'telegram') {
+      if (action === 'import') return badRequest('Telegram webhook settings cannot be imported; the FlowPilot endpoint is canonical')
+      const credentialId = String(webhook.telegram_credential_id || '')
+      if (!credentialId) return serverError('Telegram bot credential metadata is missing')
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials).select('encrypted_data')
+          .eq('id', credentialId).eq('project_id', String(webhook.project_id)),
+      )
+      if (credentialError || typeof credential?.encrypted_data !== 'string') {
+        return serverError('Telegram bot credential is unavailable; reconnect it before checking webhook state')
+      }
+      const { data: secretRecord, error: secretError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.webhooks).select('secret_encrypted')
+          .eq('id', params.id).eq('project_id', String(webhook.project_id)),
+      )
+      if (secretError || typeof secretRecord?.secret_encrypted !== 'string') return serverError('Telegram webhook secret token is unavailable')
+      try {
+        const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        const token = typeof credentialData.botToken === 'string' ? credentialData.botToken : typeof credentialData.apiKey === 'string' ? credentialData.apiKey : ''
+        const secretData = await decryptCredentialAsync(String(secretRecord.secret_encrypted))
+        const secretToken = typeof secretData.value === 'string' ? secretData.value : ''
+        if (!token || !secretToken) return serverError('Stored Telegram bot token or webhook secret token is invalid')
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL
+        if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL is not configured')
+        const baseUrl = new URL(appUrl)
+        if (baseUrl.protocol !== 'https:') return serverError('Telegram webhook reconciliation requires an HTTPS NEXT_PUBLIC_APP_URL')
+        const expectedUrl = new URL(`/api/webhooks/${encodeURIComponent(String(webhook.path))}`, baseUrl).toString()
+        const eventTypes = Array.isArray(webhook.event_types)
+          ? webhook.event_types.filter((value): value is string => typeof value === 'string')
+          : []
+        if (!eventTypes.length || eventTypes.length > 20) return serverError('FlowPilot Telegram update metadata is invalid')
+        let remote = await getTelegramWebhookSubscription(token)
+        let restored = false
+        const differences: string[] = []
+        if (!remote.url) differences.push('webhook_not_set')
+        else if (remote.url !== expectedUrl) differences.push('destination_url')
+        if (JSON.stringify([...(remote.allowed_updates || [])].sort()) !== JSON.stringify([...eventTypes].sort())) differences.push('allowed_updates')
+        if (action === 'restore' && differences.length) {
+          await createTelegramWebhookSubscription(token, expectedUrl, secretToken, eventTypes)
+          restored = true
+          remote = await getTelegramWebhookSubscription(token)
+        }
+        const remoteMissing = !remote.url
+        const finalDifferences: string[] = []
+        if (remoteMissing) finalDifferences.push('webhook_not_set')
+        else if (remote.url !== expectedUrl) finalDifferences.push('destination_url')
+        if (JSON.stringify([...(remote.allowed_updates || [])].sort()) !== JSON.stringify([...eventTypes].sort())) finalDifferences.push('allowed_updates')
+        await writeDomainAuditEvent(req, ctx, remoteMissing
+          ? AUDIT_ACTIONS.TELEGRAM_WEBHOOK_RECONCILIATION_MISSING
+          : restored
+            ? AUDIT_ACTIONS.TELEGRAM_WEBHOOK_RECONCILIATION_RESTORED
+            : AUDIT_ACTIONS.TELEGRAM_WEBHOOK_RECONCILIATION_CHECKED,
+          'webhook', params.id, {
+            provider: 'telegram',
+            action,
+            remoteMissing,
+            drift: finalDifferences.length > 0,
+            differences: finalDifferences,
+            pendingUpdateCount: remote.pending_update_count,
+          })
+        return ok({
+          action,
+          remoteMissing,
+          drift: finalDifferences.length > 0,
+          local: { eventTypes, destinationUrl: expectedUrl },
+          remote: { destinationUrl: remote.url, allowedUpdates: remote.allowed_updates || [], pendingUpdateCount: remote.pending_update_count, lastErrorDate: remote.last_error_date ?? null },
+          differences: finalDifferences,
+          checkedAt: new Date().toISOString(),
+          message: remoteMissing
+            ? 'The Telegram bot has no active webhook URL. Restore the webhook after confirming the bot token.'
+            : finalDifferences.length
+              ? 'Telegram webhook settings differ from FlowPilot.'
+              : restored
+                ? 'Telegram webhook settings were restored and verified.'
+                : 'Telegram webhook settings match FlowPilot.',
+        })
+      } catch (error) {
+        logger.error({ error, webhookId: params.id, action }, 'Telegram webhook reconciliation failed')
+        return serverError(action === 'restore'
+          ? 'Unable to restore the Telegram bot webhook. Check the live state before retrying.'
+          : 'Unable to check the live Telegram webhook. No provider settings were changed.')
+      }
+    }
 
     if (provider === 'github') {
       if (action === 'import') return badRequest('GitHub hook settings cannot be imported; the FlowPilot configuration is canonical')
