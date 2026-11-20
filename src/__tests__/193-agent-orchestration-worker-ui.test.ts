@@ -89,7 +89,7 @@ describe('durable agent orchestration worker and workspace integration', () => {
     expect(delegation).toContain('openAgentExecutionSnapshot')
     expect(parentJoinMigration).toContain('enqueue_agent_orchestration_child')
     expect(parentJoinMigration).toContain('read_agent_orchestration_child_node')
-    expect(parentJoinMigration).toContain('wake_agent_orchestration_parent_after_child_terminal')
+    expect(parentJoinMigration).toContain('wake_waiting_agent_orchestration_parents')
   })
 
   it('reconciles uncertain provider billing and audit state after a worker is lost', () => {
