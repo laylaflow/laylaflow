@@ -82,12 +82,14 @@ function withRootToolCallBudget(
   expectedPolicy: AgentToolPolicy,
   snapshot: Awaited<ReturnType<typeof prepareAgentOrchestrationLeaseForResume>>['snapshot'],
   maxToolCalls: number,
+  deadlineAt: number,
 ): ToolDef[] {
   const expectedPolicyJson = JSON.stringify(expectedPolicy)
   return tools.map(tool => ({
     ...tool,
     execute: async (args, context) => {
       if (!context?.toolCallId) throw Object.assign(new Error('Stable provider tool-call identity is required'), { code: 'AGENT_TOOL_CALL_ID_MISSING' })
+      if (Date.now() >= deadlineAt) throw Object.assign(new Error('Agent run deadline exceeded'), { code: 'AGENT_DEADLINE' })
       const leaseActive = await heartbeatAgentOrchestrationLease({
         runId: lease.runId, workerId: worker, leaseToken: lease.leaseToken,
         leaseGeneration: lease.leaseGeneration, leaseSeconds: LEASE_SECONDS,
@@ -126,8 +128,15 @@ function errorCode(error: unknown): string {
 export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLease, id: string): Promise<void> {
   const controller = new AbortController()
   let heartbeatBusy = false
+  let deadlineAt: number | undefined
+  let deadlineExceeded = false
   const heartbeat = setInterval(() => {
     if (heartbeatBusy || controller.signal.aborted) return
+    if (deadlineAt !== undefined && Date.now() >= deadlineAt) {
+      deadlineExceeded = true
+      controller.abort(Object.assign(new Error('Agent run deadline exceeded'), { code: 'AGENT_DEADLINE' }))
+      return
+    }
     heartbeatBusy = true
     void heartbeatAgentOrchestrationLease({
       runId: lease.runId, workerId: id, leaseToken: lease.leaseToken,
@@ -154,7 +163,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
     }
     const now = Date.now()
     const createdAt = Date.parse(snapshot.createdAt)
-    const deadlineAt = snapshot.deadlineAt ?? snapshot.rootDeadlineAt ?? (createdAt + AGENT_RUN_DEADLINE_MS)
+    deadlineAt = snapshot.deadlineAt ?? snapshot.rootDeadlineAt ?? (createdAt + AGENT_RUN_DEADLINE_MS)
     if (!Number.isFinite(createdAt) || !Number.isSafeInteger(deadlineAt) || deadlineAt <= now) {
       throw Object.assign(new Error('Agent run deadline expired before execution resumed'), { code: 'AGENT_DEADLINE' })
     }
@@ -192,7 +201,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
     })
     if (delegationTool) tools.push(delegationTool)
     const effectiveToolLimit = Math.min(snapshot.maxToolCalls ?? 140, toolPolicy.maxToolCalls ?? 140)
-    const budgetedTools = withRootToolCallBudget(tools, lease, id, toolPolicy, snapshot, effectiveToolLimit)
+    const budgetedTools = withRootToolCallBudget(tools, lease, id, toolPolicy, snapshot, effectiveToolLimit, deadlineAt)
     snapshot.enabledToolCount = budgetedTools.length
 
     await ensureRunAudit(lease, snapshot, tools.length)
@@ -273,8 +282,9 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       })
       return
     }
-    if ((error as { code?: unknown } | null)?.code === 'LEASE_FENCED' || controller.signal.aborted) return
-    const code = providerErrorCode(error) || errorCode(error)
+    if ((error as { code?: unknown } | null)?.code === 'LEASE_FENCED') return
+    if (controller.signal.aborted && !deadlineExceeded) return
+    const code = deadlineExceeded ? 'AGENT_DEADLINE' : (providerErrorCode(error) || errorCode(error))
     try {
       if (code === 'PROVIDER_OUTCOME_UNKNOWN') {
         // The lease reconciler finalizes the held budget and audit record exactly
