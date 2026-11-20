@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
 
 const migration = readFileSync('supabase/migrations/0125_durable_agent_orchestration.sql', 'utf8')
+const parentJoinMigration = readFileSync('supabase/migrations/0126_agent_orchestration_parent_join.sql', 'utf8')
 const store = readFileSync('src/services/agent-orchestration-store.ts', 'utf8')
 const snapshots = readFileSync('src/services/agent-orchestration-snapshot.ts', 'utf8')
 
@@ -64,6 +65,17 @@ describe('durable agent orchestration persistence contract', () => {
     expect(migration).toContain("THEN 'provider_outcome_unknown'")
     expect(migration).toContain("ELSE 'cancelled'")
     expect(store).toContain("rpc('request_agent_orchestration_cancel'")
+  })
+
+  it('wakes a parent only after all direct children are terminal and fences child result reads', () => {
+    expect(parentJoinMigration).toContain("'waiting_for_children'")
+    expect(parentJoinMigration).toContain("parent.state = 'waiting_for_children'")
+    expect(parentJoinMigration).toContain("child.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')")
+    expect(parentJoinMigration).toContain('read_agent_orchestration_child_node')
+    expect(parentJoinMigration).toContain('parent.lease_token = p_lease_token')
+    expect(parentJoinMigration).toContain('parent.lease_generation = p_lease_generation')
+    expect(parentJoinMigration).toContain('parent.lease_expires_at > clock_timestamp()')
+    expect(parentJoinMigration).toContain('JOIN public.agent_orchestration_nodes parent')
   })
 
   it('encrypts tenant/run-bound snapshots and rejects credential-shaped fields', () => {
