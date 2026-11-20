@@ -212,8 +212,9 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-DECLARE v_finished timestamptz;
-DECLARE v_count integer;
+DECLARE
+  v_finished timestamptz;
+  v_count integer;
 BEGIN
   IF p_next_state NOT IN ('queued','waiting_for_credentials','waiting_for_review','completed','failed','cancelled','provider_outcome_unknown') THEN
     RAISE EXCEPTION 'INVALID_ORCHESTRATION_STATE' USING ERRCODE = '22023';
