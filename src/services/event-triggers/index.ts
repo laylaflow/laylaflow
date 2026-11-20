@@ -29,6 +29,12 @@ import { klaviyoEventTriggerProvider } from './providers/klaviyo'
 import { convertkitEventTriggerProvider } from './providers/convertkit'
 import { intercomEventTriggerProvider } from './providers/intercom'
 import { boxEventTriggerProvider } from './providers/box'
+import { todoistEventTriggerProvider } from './providers/todoist'
+import { basecampEventTriggerProvider } from './providers/basecamp'
+import { greenhouseEventTriggerProvider } from './providers/greenhouse'
+import { leverEventTriggerProvider } from './providers/lever'
+import { bambooHrEventTriggerProvider } from './providers/bamboohr'
+import { calendlyEventTriggerProvider } from './providers/calendly'
 
 export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   gmail: gmailEventTriggerProvider,
@@ -52,6 +58,12 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   convertkit: convertkitEventTriggerProvider,
   intercom: intercomEventTriggerProvider,
   box: boxEventTriggerProvider,
+  todoist: todoistEventTriggerProvider,
+  basecamp: basecampEventTriggerProvider,
+  greenhouse: greenhouseEventTriggerProvider,
+  lever: leverEventTriggerProvider,
+  bamboohr: bambooHrEventTriggerProvider,
+  calendly: calendlyEventTriggerProvider,
 }
 
 const MAX_CONFIG_STRING = 500
@@ -242,6 +254,43 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
+  if (integration === 'todoist') {
+    const projectId = data.projectId
+    if (projectId !== undefined && typeof projectId !== 'string') warnings.push('Todoist projectId filter must be text.')
+    else if (badString(projectId)) warnings.push('Todoist projectId filter is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'basecamp') {
+    const accountId = data.accountId
+    if (typeof accountId !== 'string' || !accountId.trim()) warnings.push('Basecamp trigger needs an accountId.')
+    const projectId = data.projectId
+    if (typeof projectId !== 'string' || !projectId.trim()) warnings.push('Basecamp trigger needs a projectId.')
+    const todolistId = data.todolistId
+    if (typeof todolistId !== 'string' || !todolistId.trim()) warnings.push('Basecamp trigger needs a todolistId.')
+    return warnings
+  }
+
+  if (integration === 'greenhouse') {
+    // Greenhouse polls all candidates the credential can see; no extra config required.
+    return warnings
+  }
+
+  if (integration === 'lever') {
+    // Lever polls all candidates the credential can see; no extra config required.
+    return warnings
+  }
+
+  if (integration === 'bamboohr') {
+    // BambooHR reads the subdomain from the credential's `site` field; no extra config required.
+    return warnings
+  }
+
+  if (integration === 'calendly') {
+    // Calendly polls all invitees for the authenticated user; no extra config required.
+    return warnings
+  }
+
   return warnings
 }
 
@@ -273,6 +322,12 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'convertkit') return {}
   if (integration === 'intercom') return {}
   if (integration === 'box') return { folderId: '0' }
+  if (integration === 'todoist') return { projectId: '' }
+  if (integration === 'basecamp') return { accountId: '', projectId: '', todolistId: '' }
+  if (integration === 'greenhouse') return {}
+  if (integration === 'lever') return {}
+  if (integration === 'bamboohr') return {}
+  if (integration === 'calendly') return {}
   return {}
 }
 

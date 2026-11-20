@@ -36,6 +36,12 @@ export type EventTriggerIntegration =
   | 'convertkit'
   | 'intercom'
   | 'box'
+  | 'todoist'
+  | 'basecamp'
+  | 'greenhouse'
+  | 'lever'
+  | 'bamboohr'
+  | 'calendly'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -54,6 +60,10 @@ export type EventTriggerEvent =
   | 'new_profile'
   | 'new_conversation'
   | 'new_file'
+  | 'new_todo'
+  | 'new_candidate'
+  | 'new_employee'
+  | 'new_invitee'
 
 /** One new provider event. `cursor` is the trigger's resume position AFTER this event, used for one-at-a-time advancement. */
 export interface EventTriggerPollEvent {
@@ -118,6 +128,12 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'convertkit',
   'intercom',
   'box',
+  'todoist',
+  'basecamp',
+  'greenhouse',
+  'lever',
+  'bamboohr',
+  'calendly',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -143,6 +159,10 @@ const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
   'new_profile',
   'new_conversation',
   'new_file',
+  'new_todo',
+  'new_candidate',
+  'new_employee',
+  'new_invitee',
 ])
 
 export function isEventTriggerEvent(value: unknown): value is EventTriggerEvent {
@@ -172,4 +192,10 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   convertkit: 'new_subscriber',
   intercom: 'new_conversation',
   box: 'new_file',
+  todoist: 'new_task',
+  basecamp: 'new_todo',
+  greenhouse: 'new_candidate',
+  lever: 'new_candidate',
+  bamboohr: 'new_employee',
+  calendly: 'new_invitee',
 }

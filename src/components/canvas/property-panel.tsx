@@ -417,6 +417,12 @@ const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'convertkit', label: 'ConvertKit — new subscriber', event: 'new_subscriber', defaultConfig: {} },
   { id: 'intercom', label: 'Intercom — new conversation', event: 'new_conversation', defaultConfig: {} },
   { id: 'box', label: 'Box — new file in folder', event: 'new_file', defaultConfig: { folderId: '0' } },
+  { id: 'todoist', label: 'Todoist — new task', event: 'new_task', defaultConfig: { projectId: '' } },
+  { id: 'basecamp', label: 'Basecamp — new to-do', event: 'new_todo', defaultConfig: { accountId: '', projectId: '', todolistId: '' } },
+  { id: 'greenhouse', label: 'Greenhouse — new candidate', event: 'new_candidate', defaultConfig: {} },
+  { id: 'lever', label: 'Lever — new candidate', event: 'new_candidate', defaultConfig: {} },
+  { id: 'bamboohr', label: 'BambooHR — new employee', event: 'new_employee', defaultConfig: {} },
+  { id: 'calendly', label: 'Calendly — new invitee', event: 'new_invitee', defaultConfig: {} },
 ] as const
 
 /**
