@@ -59,44 +59,90 @@ function assertKnowledgeBaseEmbedding(value: unknown): asserts value is number[]
   }
 }
 
-export async function embedTextWithUsage(text: string, config: LLMConfig): Promise<{ embedding: number[]; usageTokens: number | null; providerRequestIds: string[]; pricingRegion: string | null; pricingTier: string | null; pricingRateType: string | null }> {
-  const provider = config.provider
+export interface EmbeddingBatchResult {
+  embeddings: number[][]
+  usageTokens: number | null
+  providerRequestIds: string[]
+  pricingRegion: string | null
+  pricingTier: string | null
+  pricingRateType: string | null
+}
 
-  if (provider === 'openai' || provider === 'local') {
-    // Public OpenAI destinations remain fixed. A custom URL is accepted only
-    // for the explicitly configured local provider and is still URL-pinned.
-    const url = provider === 'local'
-      ? `${assertLoopbackHttpUrl(String(config.baseUrl || '')).toString().replace(/\/+$/, '')}/embeddings`
-      : 'https://api.openai.com/v1/embeddings'
-    assertSafeOutboundUrl(url, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
-    // safeFetch resolves the provider host once, validates every DNS answer and connects to
-    // that exact IP (DNS-rebinding closed). The standalone assert above is kept as defense in depth.
-    const response = await safeFetch(url, {
+/** Batch embeddings in one provider request; indices are validated to prevent reordered or missing vectors. */
+export async function embedTextsWithUsage(texts: string[], config: LLMConfig): Promise<EmbeddingBatchResult> {
+  if (!Array.isArray(texts) || texts.length < 1 || texts.length > 101 || texts.some(text => typeof text !== 'string' || text.length > 2_000)) {
+    throw new Error('Embedding batch must contain 1–101 texts, each at most 2,000 characters')
+  }
+  const provider = config.provider
+  if (provider !== 'openai' && provider !== 'local') throw new Error(`Embeddings are not supported for provider: ${provider}`)
+  const url = provider === 'local'
+    ? `${assertLoopbackHttpUrl(String(config.baseUrl || '')).toString().replace(/\/+$/, '')}/embeddings`
+    : 'https://api.openai.com/v1/embeddings'
+  assertSafeOutboundUrl(url, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
+  let response: Response
+  try {
+    response = await safeFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
-      body: JSON.stringify({ input: text, model: config.embeddingModel || 'text-embedding-3-small' }),
-      signal: AbortSignal.timeout(30000),
+      body: JSON.stringify({ input: texts, model: config.embeddingModel || 'text-embedding-3-small' }),
+      signal: AbortSignal.timeout(30_000),
       redirect: 'manual',
     }, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
-    if (response.status >= 300 && response.status < 400) throw new Error('Embedding provider redirects are not followed for authenticated requests')
-    if (!response.ok) throw new Error(`Embedding provider returned HTTP ${response.status}`)
-    const data = await readBoundedJson(response)
-    const item = ((data.data as unknown[]) || [])[0] as Record<string, unknown> | undefined
-    const usage = data.usage && typeof data.usage === 'object' ? data.usage as Record<string, unknown> : {}
-    const rawTokens = Number(usage.total_tokens ?? usage.prompt_tokens)
-    const rawUsageTokens = Number.isSafeInteger(rawTokens) && rawTokens >= 0 ? rawTokens : null
-    const pricingRegion = readEmbeddingPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo, config.trustedPricingRegion)
-    const pricingTier = readEmbeddingPricingDimension(usage.pricingTier, usage.service_tier, data.pricingTier, data.service_tier, config.trustedPricingTier)
-    const pricingRateType = readEmbeddingPricingDimension(usage.pricingRateType, usage.rate_type, data.pricingRateType, data.rate_type, config.trustedPricingRateType)
-    const pricingScopeValid = pricingRegion !== undefined && pricingTier !== undefined && pricingRateType !== undefined
-    const usageTokens = pricingScopeValid ? rawUsageTokens : null
-    const requestIds = [data.id, data.responseId, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')].filter((value): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value))
-    const embedding = item?.embedding
-    assertKnowledgeBaseEmbedding(embedding)
-    return { embedding, usageTokens, providerRequestIds: [...new Set(requestIds)].slice(0, 5), pricingRegion:pricingRegion ?? null, pricingTier:pricingTier ?? null, pricingRateType:pricingRateType ?? null }
+  } catch (error) {
+    const failure = new Error('Embedding provider response was not received') as Error & { status: null; outcomeUnknown: true }
+    failure.name = 'EmbeddingProviderOutcomeUnknownError'
+    failure.status = null
+    failure.outcomeUnknown = true
+    throw failure
   }
+  if (response.status >= 300 && response.status < 400) throw new Error('Embedding provider redirects are not followed for authenticated requests')
+  if (!response.ok) {
+    const failure = new Error(`Embedding provider returned HTTP ${response.status}`) as Error & { status: number; outcomeUnknown: boolean }
+    failure.name = 'EmbeddingProviderError'
+    failure.status = response.status
+    failure.outcomeUnknown = response.status >= 500 || response.status === 408
+    throw failure
+  }
+  let data: Record<string, unknown>
+  try { data = await readBoundedJson(response) } catch {
+    const failure = new Error('Embedding provider responded but its usage/vector payload could not be read') as Error & { status: number; outcomeUnknown: true }
+    failure.name = 'EmbeddingProviderOutcomeUnknownError'
+    failure.status = response.status
+    failure.outcomeUnknown = true
+    throw failure
+  }
+  const rawItems = Array.isArray(data.data) ? data.data as Array<Record<string, unknown>> : []
+  if (rawItems.length !== texts.length) throw new InvalidEmbeddingVectorError()
+  const embeddings = new Array<number[]>(texts.length)
+  for (const item of rawItems) {
+    const index = item.index
+    if (!Number.isInteger(index) || Number(index) < 0 || Number(index) >= texts.length || embeddings[Number(index)]) throw new InvalidEmbeddingVectorError()
+    assertKnowledgeBaseEmbedding(item.embedding)
+    embeddings[Number(index)] = item.embedding
+  }
+  if (embeddings.some(value => !value)) throw new InvalidEmbeddingVectorError()
+  const usage = data.usage && typeof data.usage === 'object' ? data.usage as Record<string, unknown> : {}
+  const rawTokens = Number(usage.total_tokens ?? usage.prompt_tokens)
+  const rawUsageTokens = Number.isSafeInteger(rawTokens) && rawTokens >= 0 ? rawTokens : null
+  const pricingRegion = readEmbeddingPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo, config.trustedPricingRegion)
+  const pricingTier = readEmbeddingPricingDimension(usage.pricingTier, usage.service_tier, data.pricingTier, data.service_tier, config.trustedPricingTier)
+  const pricingRateType = readEmbeddingPricingDimension(usage.pricingRateType, usage.rate_type, data.pricingRateType, data.rate_type, config.trustedPricingRateType)
+  const pricingScopeValid = pricingRegion !== undefined && pricingTier !== undefined && pricingRateType !== undefined
+  const requestIds = [data.id, data.responseId, response.headers.get('x-request-id'), response.headers.get('request-id'), response.headers.get('x-goog-request-id')]
+    .filter((value): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value))
+  return {
+    embeddings,
+    usageTokens: pricingScopeValid ? rawUsageTokens : null,
+    providerRequestIds: [...new Set(requestIds)].slice(0, 5),
+    pricingRegion: pricingRegion ?? null,
+    pricingTier: pricingTier ?? null,
+    pricingRateType: pricingRateType ?? null,
+  }
+}
 
-  throw new Error(`Embeddings are not supported for provider: ${provider}`)
+export async function embedTextWithUsage(text: string, config: LLMConfig): Promise<{ embedding: number[]; usageTokens: number | null; providerRequestIds: string[]; pricingRegion: string | null; pricingTier: string | null; pricingRateType: string | null }> {
+  const result = await embedTextsWithUsage([text], config)
+  return { embedding: result.embeddings[0], usageTokens: result.usageTokens, providerRequestIds: result.providerRequestIds, pricingRegion: result.pricingRegion, pricingTier: result.pricingTier, pricingRateType: result.pricingRateType }
 }
 
 /** Backwards-compatible vector-only helper for ingestion and retrieval callers. */
