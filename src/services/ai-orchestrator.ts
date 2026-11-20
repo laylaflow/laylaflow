@@ -561,7 +561,7 @@ export async function runReActLoop(params: {
             observation = JSON.stringify(result)
             if (observation.length > MAX_TOOL_OBSERVATION_CHARS) observation = observation.slice(0, MAX_TOOL_OBSERVATION_CHARS)
           } catch (error) {
-            if (['AGENT_CHILD_PENDING', 'LEASE_FENCED', 'PERSISTENCE_UNAVAILABLE'].includes(String((error as { code?: unknown } | null)?.code || ''))) throw error
+            if (['AGENT_CHILD_PENDING', 'LEASE_FENCED', 'PERSISTENCE_UNAVAILABLE', 'AGENT_RESUME_TOOL_POLICY_CHANGED'].includes(String((error as { code?: unknown } | null)?.code || ''))) throw error
             outcome = parsed ? 'error' : 'invalid_arguments'
             observation = `Error: ${sanitizeErrorMessage(error instanceof Error ? error.message : 'Tool execution failed')}`
           }
