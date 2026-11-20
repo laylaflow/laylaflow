@@ -11,7 +11,7 @@ describe('Stripe webhook reconciliation audit trail', () => {
     expect(audit).toContain("STRIPE_WEBHOOK_RECONCILIATION_MISSING: 'stripe_webhook.reconciliation_missing'")
     expect(audit).toContain("STRIPE_WEBHOOK_RECONCILIATION_IMPORTED: 'stripe_webhook.reconciliation_imported'")
     expect(audit).toContain("STRIPE_WEBHOOK_RECONCILIATION_RESTORED: 'stripe_webhook.reconciliation_restored'")
-    expect(audit).toContain("/^\\/api\\/v1\\/webhooks\\/[^/]+\\/sync$/")
+    expect(audit).toContain("/^\/api\/v1\/webhooks\/[^/]+\/sync$/")
   })
 
   test('successful checks and reconciliation mutations record resource-scoped outcome metadata', () => {
