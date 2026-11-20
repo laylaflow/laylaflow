@@ -14,7 +14,7 @@ import type { RouteAttempt } from './ai-routing'
 
 export type TraceOutcome = 'ok' | 'error' | 'unknown_tool' | 'invalid_arguments'
 export type TraceStopReason = 'answered' | 'max_iterations' | 'tool_limit' | 'token_budget' | 'deadline' | 'cancelled' | 'budget_refused' | 'policy_refused' | 'interrupted' | 'error'
-export type TraceUncertainty = 'usage_not_reported' | 'tool_error' | 'unknown_tool' | 'truncated_result' | 'fallback_model_used' | 'answered_after_tool_error' | 'no_answer' | 'steps_lost'
+export type TraceUncertainty = 'usage_not_reported' | 'tool_error' | 'unknown_tool' | 'truncated_result' | 'fallback_model_used' | 'answered_after_tool_error' | 'no_answer' | 'steps_lost' | 'provider_outcome_unknown'
 
 export interface TraceStep {
   step: number
@@ -108,6 +108,7 @@ export function createTraceRecorder() {
       if (sawUnknownTool) uncertainty.push('unknown_tool')
       if (sawTruncation) uncertainty.push('truncated_result')
       if (params.attempts && params.attempts.some(attempt => attempt.role === 'fallback' && attempt.outcome === 'succeeded')) uncertainty.push('fallback_model_used')
+      if (params.attempts && params.attempts.some(attempt => attempt.code === 'PROVIDER_OUTCOME_UNKNOWN')) uncertainty.push('provider_outcome_unknown')
       if (params.stopReason === 'answered' && (sawToolError || sawUnknownTool)) uncertainty.push('answered_after_tool_error')
       if (params.stopReason !== 'answered' || !answered) uncertainty.push('no_answer')
       return { version: 1, steps: steps.slice(), droppedSteps: dropped, stopReason: params.stopReason, uncertainty: [...new Set(uncertainty)] }
