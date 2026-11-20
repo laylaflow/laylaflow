@@ -247,9 +247,16 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
             orgId: lease.orgId, credentialId: refreshed.authorization.providerCredentialId, provider: snapshot.provider,
           })
         }
+        const toolSchemaChars = JSON.stringify(budgetedTools.map(tool => ({
+          name: tool.name, description: tool.description, parameters: tool.parameters,
+        }))).length
         await assertModelStillAllowed({
           orgId: lease.orgId, provider: snapshot.provider, model: snapshot.model,
-          estimatedInputTokens: Math.max(1, Math.ceil((snapshot.messages.reduce((sum, message) => sum + message.content.length, 0) + (refreshed.authorization.memoryContext ? JSON.stringify(refreshed.authorization.memoryContext).length : 0)) / 3)),
+          estimatedInputTokens: Math.max(1, Math.ceil((
+            snapshot.messages.reduce((sum, message) => sum + message.content.length, 0) +
+            (refreshed.authorization.memoryContext ? JSON.stringify(refreshed.authorization.memoryContext).length : 0) +
+            toolSchemaChars
+          ) / 3)),
           maxOutputTokens: snapshot.maxTokens, task: 'agent',
         })
       },
