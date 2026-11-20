@@ -111,7 +111,7 @@ const handlers = createHandlers({
           ? credentialData.token
           : typeof credentialData.access_token === 'string'
             ? credentialData.access_token
-            : typeof credentialData.accessToken === 'string' ? credentialData.accessToken : ''
+            : typeof credentialData.accessToken === 'string' ? credentialData.accessToken : typeof credentialData.botToken === 'string' ? credentialData.botToken : ''
         const secretData = await decryptCredentialAsync(String(currentWebhook.secret_encrypted))
         previousSecret = typeof secretData.value === 'string' ? secretData.value : ''
         if (!token || !previousSecret) return serverError('Stored GitHub credential or webhook secret is invalid')
