@@ -1,5 +1,7 @@
 import logger from '@/lib/logger'
-import { reconcileAgentOrchestrationLeases } from '@/services/agent-orchestration-store'
+import { listAgentOrchestrationUnknownOutcomes, reconcileAgentOrchestrationLeases } from '@/services/agent-orchestration-store'
+import { markAiRunProviderOutcomeUnknown } from '@/services/ai-budget'
+import { finishAgentRunAudit } from '@/services/agent-run-audit'
 
 export const AGENT_ORCHESTRATION_RECONCILIATION_INTERVAL_MS = 15_000
 export const AGENT_ORCHESTRATION_RECONCILIATION_BATCH = 100
@@ -18,12 +20,25 @@ export async function reconcileExpiredAgentOrchestrationLeases(): Promise<void> 
   inFlight = (async () => {
     try {
       const result = await reconcileAgentOrchestrationLeases(AGENT_ORCHESTRATION_RECONCILIATION_BATCH)
-      if (result.requeued + result.unknownOutcomes + result.cancelled + result.failed > 0) {
+      const unknownRuns = await listAgentOrchestrationUnknownOutcomes(AGENT_ORCHESTRATION_RECONCILIATION_BATCH)
+      for (const run of unknownRuns) {
+        try {
+          await markAiRunProviderOutcomeUnknown(run.orgId, run.runId)
+          await finishAgentRunAudit({
+            runId: run.runId, orgId: run.orgId, userId: run.userId,
+            status: 'failed', errorCode: 'PROVIDER_OUTCOME_UNKNOWN', budgetReserved: false,
+          })
+        } catch (error) {
+          logger.error({ runId: run.runId, orgId: run.orgId, error }, 'Provider-unknown durable agent billing reconciliation failed')
+        }
+      }
+      if (result.requeued + result.unknownOutcomes + result.cancelled + result.failed > 0 || unknownRuns.length > 0) {
         logger.info({
           requeued: result.requeued,
           unknownOutcomes: result.unknownOutcomes,
           cancelled: result.cancelled,
           failed: result.failed,
+          providerUnknownAuditsReconciled: unknownRuns.length,
         }, 'Reconciled expired durable agent orchestration leases')
       }
     } catch (error) {
