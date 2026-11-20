@@ -426,7 +426,7 @@ export async function getAgentOrchestrationResult(input: {
     finalAnswer = final?.content ?? null
     totalTokens = snapshot.usage ?? null
     toolCount = snapshot.messages.reduce((count, message) => count + (message.toolCalls?.length ?? 0), 0)
-    enabledToolCount = snapshot.allowedToolNames?.length ?? (snapshot.credentialIds.length + snapshot.mcpServerIds.length)
+    enabledToolCount = snapshot.enabledToolCount ?? 0
   }
   return {
     runId: String(data.run_id),
