@@ -26,7 +26,7 @@ BEGIN
     RAISE EXCEPTION 'The node state contract must include waiting_for_children';
   END IF;
 
-  IF to_regprocedure('public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,timestamptz,text,uuid,bigint)') IS NULL
+  IF to_regprocedure('public.enqueue_agent_orchestration_child(text,text,text,text,uuid,integer,integer,text,timestamptz,text,uuid,bigint)') IS NULL
      OR to_regprocedure('public.read_agent_orchestration_child_node(text,text,text,uuid,text,uuid,bigint)') IS NULL
      OR to_regprocedure('public.consume_agent_orchestration_tool_call(text,text,text,uuid,text,text,uuid,bigint,integer)') IS NULL
      OR to_regprocedure('public.expire_agent_orchestration_deadlines(integer)') IS NULL
@@ -34,9 +34,9 @@ BEGIN
     RAISE EXCEPTION 'A durable child, tool-ledger, deadline, or parent-wake RPC is missing';
   END IF;
 
-  IF has_function_privilege('anon', 'public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,timestamptz,text,uuid,bigint)', 'execute')
-     OR has_function_privilege('authenticated', 'public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,timestamptz,text,uuid,bigint)', 'execute')
-     OR NOT has_function_privilege('service_role', 'public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,timestamptz,text,uuid,bigint)', 'execute') THEN
+  IF has_function_privilege('anon', 'public.enqueue_agent_orchestration_child(text,text,text,text,uuid,integer,integer,text,timestamptz,text,uuid,bigint)', 'execute')
+     OR has_function_privilege('authenticated', 'public.enqueue_agent_orchestration_child(text,text,text,text,uuid,integer,integer,text,timestamptz,text,uuid,bigint)', 'execute')
+     OR NOT has_function_privilege('service_role', 'public.enqueue_agent_orchestration_child(text,text,text,text,uuid,integer,integer,text,timestamptz,text,uuid,bigint)', 'execute') THEN
     RAISE EXCEPTION 'Child enqueue must be service-role only';
   END IF;
 
@@ -65,7 +65,7 @@ BEGIN
     RAISE EXCEPTION 'Tree cancellation must lock the root before enumerating descendants and preserve provider uncertainty';
   END IF;
 
-  child_enqueue_def := pg_get_functiondef('public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,timestamptz,text,uuid,bigint)'::regprocedure);
+  child_enqueue_def := pg_get_functiondef('public.enqueue_agent_orchestration_child(text,text,text,text,uuid,integer,integer,text,timestamptz,text,uuid,bigint)'::regprocedure);
   IF position('WHERE root.run_id = p_root_run_id' in child_enqueue_def) = 0
      OR position('FOR UPDATE' in child_enqueue_def) = 0
      OR position('WHERE parent.run_id = p_parent_run_id' in child_enqueue_def) = 0
