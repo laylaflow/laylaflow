@@ -164,6 +164,9 @@ export const CreateWebhookSchema = z.object({
   if (value.provider === 'shopify' && value.eventTypes.length === 0) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Select at least one Shopify topic (for example orders/create)' })
   }
+  if (value.provider === 'shopify' && value.eventTypes.length > 20) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Select no more than 20 Shopify topics per endpoint' })
+  }
   if (value.provider === 'shopify' && value.eventTypes.some((topic) => topic.includes('*'))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Shopify does not support wildcard topic subscriptions; select explicit topics' })
   }
