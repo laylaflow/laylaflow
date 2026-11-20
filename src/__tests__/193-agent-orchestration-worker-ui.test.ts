@@ -13,7 +13,9 @@ describe('durable agent orchestration worker and workspace integration', () => {
     expect(migration).toContain('FUNCTION public.reconcile_agent_orchestration_leases')
     expect(migration).toContain("WHEN n.provider_call_state = 'in_flight' THEN 'provider_outcome_unknown'")
     expect(migration).toContain("WHEN n.cancel_requested_at IS NOT NULL THEN 'cancelled'")
+    expect(migration).toContain("WHEN n.attempt >= 5 THEN 'failed'")
     expect(migration).toContain("ELSE 'queued'")
+    expect(migration).toContain('n.attempt < 5')
     expect(migration).toContain('FOR UPDATE SKIP LOCKED')
   })
 
@@ -21,6 +23,7 @@ describe('durable agent orchestration worker and workspace integration', () => {
     expect(reconciler).toContain('AGENT_ORCHESTRATION_RECONCILIATION_BATCH')
     expect(reconciler).toContain('if (inFlight) return inFlight')
     expect(reconciler).toContain('stopAgentOrchestrationReconciliation')
+    expect(reconciler).toContain('result.failed')
     expect(worker).toContain('startAgentOrchestrationReconciliation()')
     expect(worker).toContain('await stopAgentOrchestrationReconciliation()')
   })
