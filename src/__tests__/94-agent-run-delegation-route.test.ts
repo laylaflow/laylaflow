@@ -193,6 +193,10 @@ describe('delegation through the real run route and real tool broker', () => {
     expect(tables.agent_delegation_runs).toHaveLength(1)
     expect(tables.agent_delegation_runs[0]).toMatchObject({ status: 'failed', error_code: 'RUN_INTERRUPTED' })
     expect(tables.agent_delegation_runs[0].finished_at).toBeTruthy()
+    // The fenced result is returned as a failure to the parent, and the child
+    // reservation is settled as failed (retaining its reserved budget).
+    expect(JSON.stringify(providerBodies[2].messages)).toContain('RUN_INTERRUPTED')
+    expect(settled().some(item => item.args.p_run_id === tables.agent_delegation_runs[0].child_run_id && item.args.p_status === 'failed')).toBe(true)
   })
 
   test('an approval-proposal tool cannot be lent to a child, so no child runs and nothing is proposed', async () => {
