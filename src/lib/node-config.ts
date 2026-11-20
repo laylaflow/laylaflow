@@ -52,6 +52,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'WhatsApp Message', to: '', from: '', body: '', credentialId: '' }, inputs: ['to', 'from', 'body'], outputs: ['messageSid', 'status'],
       },
       {
+        type: 'integration_action', editor: 'integration', label: 'App Action', description: 'Call any connected app (Shopify, Linear, Jira, Dropbox, QuickBooks, ...). Pick the app and operation, then connect a credential.', icon: 'Puzzle', color: '#6366f1',
+        defaultData: { label: 'App Action', integration: '', operation: '', credentialId: '', input: {} }, inputs: [], outputs: ['data'],
+      },
+      {
         type: 'spreadsheet', editor: 'advanced', label: 'Spreadsheet (Google Sheets)', description: 'Read rows from, or append rows to, a Google Sheet. Appending writes data: put a Human Approval step before it when the rows matter', icon: 'Table2', color: '#16a34a',
         defaultData: { label: 'Spreadsheet', operation: 'read_rows', credentialId: '', spreadsheet: '', range: '', headerRow: true, maxRows: 1000 }, inputs: ['spreadsheet', 'range', 'values'], outputs: ['records', 'rows', 'headers', 'count'],
       },
@@ -219,6 +223,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   gmail_send: 'executor',
   slack_message: 'executor',
   whatsapp_message: 'executor',
+  integration_action: 'executor',
   spreadsheet: 'executor',
   github: 'executor',
   calendar_event: 'executor',

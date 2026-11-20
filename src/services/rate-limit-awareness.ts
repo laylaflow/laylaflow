@@ -52,6 +52,7 @@ import { FOR_EACH_ALLOWED_TYPES, readForEachSetting } from './for-each'
 const NODE_TYPE_TO_CONNECTOR: Record<string, string> = {
   slack_message: 'slack',
   whatsapp_message: 'twilio',
+  integration_action: 'connector',
   zendesk_ticket: 'zendesk',
   gmail_send: 'gmail',
   http_request: 'http',

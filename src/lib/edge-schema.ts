@@ -120,6 +120,9 @@ const NODE_OUTPUT_SHAPES: Record<string, (sourceHandle?: string) => SchemaField[
   gmail_send: () => DOMAIN_TYPE_DESCRIPTIONS.email.fields,
   slack_message: () => DOMAIN_TYPE_DESCRIPTIONS.message.fields,
   whatsapp_message: () => DOMAIN_TYPE_DESCRIPTIONS.message.fields,
+  integration_action: () => [
+    { name: 'data', type: 'object', sample: { result: '...' }, description: 'Full connector response data' },
+  ],
   custom_connector: () => [
     { name: 'data', type: 'object', sample: { result: '...' }, description: 'Connector response data' },
     { name: 'status', type: 'number', sample: 200, description: 'HTTP status code' },
@@ -207,6 +210,7 @@ const TYPED_PORTS_SOURCE_TYPES: Record<string, string[]> = {
   gmail_send: ['email'],
   slack_message: ['message'],
   whatsapp_message: ['message'],
+  integration_action: ['object', 'any'],
   custom_connector: ['object', 'any'],
   mcp_tool: ['string', 'object', 'any'],
   ai_agent: ['ai_response', 'object'],

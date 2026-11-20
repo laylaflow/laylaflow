@@ -34,7 +34,7 @@ export function forEachLimits(nodeType?: string): { defaultMax: number; hardMax:
  * per item makes no sense), triggers, sub-workflows and branching steps.
  */
 export const FOR_EACH_ALLOWED_TYPES: ReadonlySet<string> = new Set([
-  'spreadsheet', 'http_request', 'slack_message', 'whatsapp_message', 'gmail_send', 'set_variable', 'formula', 'code', 'javascript', 'custom_connector',
+  'spreadsheet', 'http_request', 'slack_message', 'whatsapp_message', 'gmail_send', 'set_variable', 'formula', 'code', 'javascript', 'custom_connector', 'integration_action',
   ...FOR_EACH_AI_TYPES,
 ])
 

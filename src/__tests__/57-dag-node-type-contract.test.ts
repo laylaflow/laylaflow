@@ -49,7 +49,7 @@ describe('workflow node type contract', () => {
   it('requires every catalogued node to declare a property editor in the canonical definition', () => {
     const supportedEditors = new Set([
       'trigger', 'action', 'condition', 'ai', 'transform', 'code',
-      'loop', 'wait', 'merge', 'delay', 'advanced',
+      'loop', 'wait', 'merge', 'delay', 'advanced', 'memory', 'tool', 'integration',
     ])
     const seen = new Set<string>()
     for (const category of NODE_CATEGORIES) {

@@ -117,6 +117,11 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     if (node.type === 'gmail_send' && !hasText('to')) addConfigIssue(`Email node '${node.id}' requires a recipient.`)
     if (node.type === 'slack_message' && (!hasText('channel') || !hasText('text'))) addConfigIssue(`Slack node '${node.id}' requires a channel and message.`)
     if (node.type === 'whatsapp_message' && (!hasText('to') || !hasText('from') || !hasText('body'))) addConfigIssue(`WhatsApp node '${node.id}' requires a recipient (to), sender (from) and message body.`)
+    if (node.type === 'integration_action') {
+      if (!hasText('integration')) addConfigIssue(`App Action node '${node.id}' requires an app.`)
+      if (!hasText('operation')) addConfigIssue(`App Action node '${node.id}' requires an operation.`)
+      if (!hasText('credentialId')) addConfigIssue(`App Action node '${node.id}' requires a connection.`)
+    }
     if (node.type === 'mcp_tool' && (!hasText('serverId') || !hasText('operation'))) addConfigIssue(`MCP Tool node '${node.id}' requires an MCP server and a tool.`)
     if (node.type === 'spreadsheet') {
       const operation = typeof data.operation === 'string' && data.operation ? data.operation : 'read_rows'

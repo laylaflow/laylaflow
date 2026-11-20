@@ -45,7 +45,7 @@ export const WorkflowNodeSchema: z.ZodTypeAny = z.lazy(() => z.object({
     'trigger', 'action', 'condition', 'loop', 'ai_agent',
     'wait', 'merge', 'sub_workflow', 'transform', 'set_variable', 'http_request', 'code', 'javascript', 'delay',
     'webhook_trigger', 'manual_trigger', 'schedule_trigger', 'event_trigger', 'slack_message', 'openai_completion', 'rag_query',
-    'gmail_send', 'router', 'iterator', 'aggregator', 'formula', 'mapper', 'human_approval', 'custom_connector', 'mcp_tool', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'chat_model', 'memory', 'whatsapp_message', 'tool', 'data_store',
+    'gmail_send', 'router', 'iterator', 'aggregator', 'formula', 'mapper', 'human_approval', 'custom_connector', 'mcp_tool', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'chat_model', 'memory', 'whatsapp_message', 'tool', 'data_store', 'integration_action',
   ]),
   position: z.object({ x: z.number().finite(), y: z.number().finite() }),
   data: z.record(z.string(), z.unknown()).default({}).refine((value) => JSON.stringify(value).length <= 200_000, { message: 'Node data exceeds 200 KB' }),

@@ -12,6 +12,7 @@ export interface SetupValues {
   toolCredentials?: Record<string, string>
   slackCredentialId?: string
   whatsappCredentialId?: string
+  integrationCredentialIds?: Record<string, string>
   gmailCredentialId?: string
   sheetsCredentialId?: string
   githubCredentialId?: string
@@ -55,6 +56,11 @@ export function setupPatches(definition: Pick<WorkflowDefinition, 'nodes'> & { e
     }
     if (node.type === 'slack_message' && blank(d.credentialId) && values.slackCredentialId) patch.credentialId = values.slackCredentialId
     if (node.type === 'whatsapp_message' && blank(d.credentialId) && values.whatsappCredentialId) patch.credentialId = values.whatsappCredentialId
+    if (node.type === 'integration_action' && blank(d.credentialId)) {
+      const integration = String(d.integration || '')
+      const id = values.integrationCredentialIds?.[integration]
+      if (id) patch.credentialId = id
+    }
     if (node.type === 'gmail_send') {
       if (blank(d.credentialId) && values.gmailCredentialId) patch.credentialId = values.gmailCredentialId
       if (blank(d.to) && text(values.recipient)) patch.to = text(values.recipient)

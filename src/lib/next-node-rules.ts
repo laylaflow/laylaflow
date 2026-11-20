@@ -83,6 +83,10 @@ const NEXT_NODE_RULES: Record<string, Array<{ type: string; reason: string; prio
   whatsapp_message: [
     { type: 'set_variable', reason: 'Record the message SID', priority: 1 },
   ],
+  integration_action: [
+    { type: 'set_variable', reason: 'Extract a field from the result', priority: 1 },
+    { type: 'condition', reason: 'Branch on the result', priority: 2 },
+  ],
   custom_connector: [
     { type: 'mapper', reason: 'Map the connector output', priority: 1 },
     { type: 'set_variable', reason: 'Extract a field', priority: 2 },

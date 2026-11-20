@@ -81,6 +81,7 @@ export type NodeType =
   | 'memory'
   | 'tool'
   | 'whatsapp_message'
+  | 'integration_action'
 
 export interface WorkflowEdge {
   id: string
@@ -303,7 +304,7 @@ export interface NodeTypeConfig {
   inputs?: string[]
   outputs?: string[]
   /** Selects the shared property editor used by this canonical node definition. */
-  editor: 'trigger' | 'action' | 'condition' | 'ai' | 'memory' | 'tool' | 'transform' | 'code' | 'loop' | 'wait' | 'merge' | 'delay' | 'advanced'
+  editor: 'trigger' | 'action' | 'condition' | 'ai' | 'memory' | 'tool' | 'transform' | 'code' | 'loop' | 'wait' | 'merge' | 'delay' | 'advanced' | 'integration'
   /** Hidden from the palette while retained for legacy workflow compatibility. */
   hidden?: boolean
 }

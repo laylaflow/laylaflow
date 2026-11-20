@@ -1592,6 +1592,138 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
   </>
 }
 
+// ── App Action (integration_action) ──────────────────────────────────
+// Generic node for calling any connector operation. The user picks an
+// app, then an operation, then fills the operation's input fields, then
+// selects a credential for that app. Changing the app clears everything.
+
+const WRITE_PREFIXES = ['create_', 'update_', 'delete_', 'send_', 'post_', 'add_', 'complete_', 'upload_', 'charge_', 'refund_', 'pay_', 'transfer_']
+const isWriteOp = (op: string) => WRITE_PREFIXES.some(p => op.startsWith(p))
+
+function normalizeInputs(inputs: unknown): Array<{ name: string; type: string; label: string; required?: boolean; options?: string[]; placeholder?: string; description?: string }> {
+  if (Array.isArray(inputs)) return inputs.map(f => ({ name: String(f.name || ''), type: String(f.type || 'string'), label: String(f.label || f.name || ''), required: Boolean(f.required), options: Array.isArray(f.options) ? f.options : undefined, placeholder: f.placeholder ? String(f.placeholder) : undefined, description: f.description ? String(f.description) : undefined }))
+  if (inputs && typeof inputs === 'object') return Object.entries(inputs as Record<string, string>).map(([name, type]) => ({ name, type, label: name, required: false }))
+  return []
+}
+
+function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const integrations = useAppStore(s => s.integrations)
+  const update = useCallback((patch: Record<string, unknown>) => updateNodeData(nodeId, patch), [nodeId, updateNodeData])
+
+  const selectedIntegration = String(data.integration || '')
+  const selectedOperation = String(data.operation || '')
+
+  // Only show integrations that have operations.
+  const availableIntegrations = useMemo(() => integrations.filter(i => i.operations && i.operations.length > 0), [integrations])
+
+  // Group by category for the dropdown.
+  const grouped = useMemo(() => {
+    const map = new Map<string, typeof availableIntegrations>()
+    for (const int of availableIntegrations) {
+      const cat = int.category || 'Other'
+      if (!map.has(cat)) map.set(cat, [])
+      map.get(cat)!.push(int)
+    }
+    return Array.from(map.entries())
+  }, [availableIntegrations])
+
+  // Get the selected integration's operations.
+  const integrationObj = availableIntegrations.find(i => i.key === selectedIntegration)
+  const operations = integrationObj?.operations || []
+  const opDef = operations.find(op => op.key === selectedOperation)
+  const opInputs = normalizeInputs(opDef?.inputs)
+  const opIsWrite = isWriteOp(selectedOperation)
+
+  // When the app changes, clear operation, inputs, and connection.
+  const handleIntegrationChange = (key: string) => {
+    update({ integration: key, operation: '', credentialId: '', input: {} })
+  }
+  const handleOperationChange = (op: string) => {
+    update({ operation: op, input: {} })
+  }
+  const setInputField = (name: string, value: unknown) => {
+    const current = (data.input && typeof data.input === 'object' && !Array.isArray(data.input) ? data.input : {}) as Record<string, unknown>
+    update({ input: { ...current, [name]: value } })
+  }
+
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Label</Label>
+        <Input value={String(data.label || '')} onChange={e => update({ label: e.target.value })} className="h-8 text-xs" placeholder="Node label" />
+      </FieldWrapper>
+
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">App</Label>
+        <Select value={selectedIntegration} onValueChange={handleIntegrationChange}>
+          <SelectTrigger className="w-full text-xs"><SelectValue placeholder="Select an app" /></SelectTrigger>
+          <SelectContent>
+            {grouped.map(([category, items]) => (
+              <div key={category}>
+                <p className="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase">{category}</p>
+                {items.map(int => <SelectItem key={int.key} value={int.key}>{int.name}</SelectItem>)}
+              </div>
+            ))}
+          </SelectContent>
+        </Select>
+      </FieldWrapper>
+
+      {selectedIntegration && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Operation</Label>
+          <Select value={selectedOperation} onValueChange={handleOperationChange}>
+            <SelectTrigger className="w-full text-xs"><SelectValue placeholder="Select an operation" /></SelectTrigger>
+            <SelectContent>
+              {operations.map(op => <SelectItem key={op.key} value={op.key}>{op.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {opDef?.description && <p className="text-[10px] text-slate-400 mt-1">{opDef.description}</p>}
+        </FieldWrapper>
+      )}
+
+      {opIsWrite && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40 p-2">
+          <p className="text-[10px] text-amber-700 dark:text-amber-300">This step changes data in the app. Put a Human Approval step before it.</p>
+        </div>
+      )}
+
+      {opInputs.length > 0 && opInputs.map(field => (
+        <FieldWrapper key={field.name}>
+          <Label className="text-xs text-slate-500">{field.label}{field.required && <span className="ml-1 text-rose-500">*</span>}</Label>
+          {field.type === 'select' && field.options ? (
+            <Select value={String((data.input as Record<string, unknown>)?.[field.name] || '')} onValueChange={v => setInputField(field.name, v)}>
+              <SelectTrigger className="w-full text-xs"><SelectValue placeholder={field.placeholder || 'Select...'} /></SelectTrigger>
+              <SelectContent>
+                {field.options.map(opt => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          ) : field.type === 'boolean' ? (
+            <Select value={String((data.input as Record<string, unknown>)?.[field.name] || 'false')} onValueChange={v => setInputField(field.name, v === 'true')}>
+              <SelectTrigger className="w-full text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="true">True</SelectItem>
+                <SelectItem value="false">False</SelectItem>
+              </SelectContent>
+            </Select>
+          ) : field.type === 'number' ? (
+            <Input type="number" value={String((data.input as Record<string, unknown>)?.[field.name] ?? '')} onChange={e => setInputField(field.name, e.target.value === '' ? '' : Number(e.target.value))} className="h-8 text-xs" placeholder={field.placeholder || field.label} />
+          ) : field.type === 'object' || field.type === 'array' ? (
+            <Textarea value={typeof (data.input as Record<string, unknown>)?.[field.name] === 'string' ? String((data.input as Record<string, unknown>)[field.name]) : JSON.stringify((data.input as Record<string, unknown>)?.[field.name] ?? '', null, 2)} onChange={e => setInputField(field.name, e.target.value)} className="text-xs font-mono min-h-[60px]" placeholder={field.placeholder || `JSON ${field.type}`} />
+          ) : (
+            <Input type="text" value={String((data.input as Record<string, unknown>)?.[field.name] ?? '')} onChange={e => setInputField(field.name, e.target.value)} className="h-8 text-xs" placeholder={field.placeholder || field.label} />
+          )}
+          {field.description && <p className="text-[10px] text-slate-400 mt-0.5">{field.description}</p>}
+        </FieldWrapper>
+      ))}
+
+      {selectedIntegration && (
+        <CredentialSelect nodeId={nodeId} data={data} label="Connection" integrationIds={[selectedIntegration]} />
+      )}
+    </>
+  )
+}
+
 function RepeatFields({ nodeId, nodeType, data }: { nodeId: string; nodeType: string; data: Record<string, unknown> }) {
   const limits = forEachLimits(nodeType)
   const updateNodeData = useAppStore(s => s.updateNodeData)
@@ -1644,7 +1776,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
     )
   }
 
-  const fieldsByEditor: Record<NonNullable<typeof config>['editor'], React.ComponentType<{ nodeId: string; data: Record<string, unknown> }>> = {
+  const fieldsByEditor: Record<string, React.ComponentType<{ nodeId: string; data: Record<string, unknown> }>> = {
     trigger: TriggerFields,
     action: ActionFields,
     condition: ConditionFields,
@@ -1658,6 +1790,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
     merge: MergeFields,
     delay: DelayFields,
     advanced: AdvancedFields,
+    integration: IntegrationActionFields,
   }
 
   const FieldsComponent = fieldsByEditor[config.editor]

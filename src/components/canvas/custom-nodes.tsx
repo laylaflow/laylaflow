@@ -95,6 +95,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'gmail_send': return 'Mail'
     case 'slack_message': return 'MessageSquare'
     case 'whatsapp_message': return 'MessageSquare'
+    case 'integration_action': return 'Puzzle'
     case 'openai_completion': return 'Brain'
     case 'rag_query': return 'Search'
     case 'set_variable': return 'Variable'
@@ -152,10 +153,12 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     case 'http_request':
     case 'gmail_send':
     case 'slack_message':
-    case 'whatsapp_message': {
+    case 'whatsapp_message':
+    case 'integration_action': {
       if (nodeType === 'gmail_send') return `To: ${String(data.to || 'recipient')}`
       if (nodeType === 'slack_message') return `#${String(data.channel || 'channel')}`
       if (nodeType === 'whatsapp_message') return `WA: ${String(data.to || 'recipient')}`
+      if (nodeType === 'integration_action') return `${String(data.integration || 'app')} > ${String(data.operation || 'op')}`
       if (nodeType === 'http_request') return `${String(data.method || 'GET')} ${String(data.url || 'URL not set')}`
       const channel = (data.channel as string) || ''
       const query = (data.query as string) || ''
@@ -577,6 +580,7 @@ const HttpRequestNode = memo((props: NodeProps) => <BaseCustomNode {...props} ty
 const GmailSendNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="gmail_send" />)
 const SlackMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="slack_message" />)
 const WhatsappMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="whatsapp_message" />)
+const IntegrationActionNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="integration_action" />)
 const OpenAICompletionNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="openai_completion" />)
 const RagQueryNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="rag_query" />)
 const SetVariableNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="set_variable" />)
@@ -602,6 +606,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   event_trigger: EventTriggerNode,
   slack_message: SlackMessageNode,
   whatsapp_message: WhatsappMessageNode,
+  integration_action: IntegrationActionNode,
   openai_completion: OpenAICompletionNode,
   rag_query: RagQueryNode,
   gmail_send: GmailSendNode,

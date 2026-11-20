@@ -147,7 +147,7 @@ export function runDoctorChecks(definition: WorkflowDefinition): DoctorFinding[]
   }
 
   // ── Security heuristic: side-effect nodes missing approval ───────────
-  const SIDE_EFFECT_TYPES = new Set(['http_request', 'gmail_send', 'slack_message', 'whatsapp_message', 'custom_connector', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation'])
+  const SIDE_EFFECT_TYPES = new Set(['http_request', 'gmail_send', 'slack_message', 'whatsapp_message', 'integration_action', 'custom_connector', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation'])
   for (const node of definition.nodes) {
     if (!SIDE_EFFECT_TYPES.has(node.type)) continue
     // Find incoming edges.
@@ -160,7 +160,7 @@ export function runDoctorChecks(definition: WorkflowDefinition): DoctorFinding[]
     })
     if (!hasApprovalBefore) {
       // Only flag write side-effects; http_request might be a read.
-      if (node.type === 'slack_message' || node.type === 'whatsapp_message' || node.type === 'gmail_send' || node.type === 'custom_connector' || (node.type === 'spreadsheet' && node.data?.operation === 'append_row') || (node.type === 'github' && node.data?.operation === 'comment_pr') || node.type === 'calendar_event' || ((node.type === 'zendesk_ticket' || node.type === 'freshdesk_ticket') && String(node.data?.operation || 'read_ticket') !== 'read_ticket') || (node.type === 'helpscout_conversation' && String(node.data?.operation || 'read_conversation') !== 'read_conversation')) {
+      if (node.type === 'slack_message' || node.type === 'whatsapp_message' || node.type === 'integration_action' || node.type === 'gmail_send' || node.type === 'custom_connector' || (node.type === 'spreadsheet' && node.data?.operation === 'append_row') || (node.type === 'github' && node.data?.operation === 'comment_pr') || node.type === 'calendar_event' || ((node.type === 'zendesk_ticket' || node.type === 'freshdesk_ticket') && String(node.data?.operation || 'read_ticket') !== 'read_ticket') || (node.type === 'helpscout_conversation' && String(node.data?.operation || 'read_conversation') !== 'read_conversation')) {
         findings.push({
           id: `missing-approval-${node.id}`,
           severity: 'warning',

@@ -70,7 +70,7 @@ export function buildAiNextNodePrompt(
     edgesSummary || '(none)',
     ``,
     `Rules:`,
-    `- Only use these node types: manual_trigger, webhook_trigger, http_request, condition, set_variable, code, delay, slack_message, whatsapp_message, openai_completion, gmail_send, ai_agent, sub_workflow, router, iterator, aggregator, formula, mapper, rag_query, custom_connector, human_approval.`,
+    `- Only use these node types: manual_trigger, webhook_trigger, http_request, condition, set_variable, code, delay, slack_message, whatsapp_message, openai_completion, gmail_send, ai_agent, sub_workflow, router, iterator, aggregator, formula, mapper, rag_query, custom_connector, integration_action, human_approval.`,
     `- The first node in your output MUST be the selected node (id "${selectedNode.id}", type "${selectedNode.type}") verbatim, so the existing canvas can wire to your suggestions.`,
     `- Keep it to 1-3 NEW nodes after the selected one.`,
     `- Use real configuration keys for each node type.`,

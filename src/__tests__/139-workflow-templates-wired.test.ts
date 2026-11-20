@@ -453,7 +453,7 @@ describe('built-in templates are wired', () => {
         if (incoming.length === 0) return true
         return incoming.some(e => !seen.has(e.source) && (seen.add(e.source), unguarded(e.source, seen)))
       }
-      const writes = (n: { type: string; data: Record<string, unknown> }) => ['custom_connector', 'gmail_send', 'slack_message', 'whatsapp_message'].includes(n.type) || (n.type === 'spreadsheet' && n.data.operation === 'append_row')
+      const writes = (n: { type: string; data: Record<string, unknown> }) => ['custom_connector', 'gmail_send', 'slack_message', 'whatsapp_message', 'integration_action'].includes(n.type) || (n.type === 'spreadsheet' && n.data.operation === 'append_row')
       // The only writes that may run without a person: logging a low-risk order
       // as cleared in the user's own sheet, and writing the whitelist
       // auto-clearance row for a payout whose recipient is on the user's own
