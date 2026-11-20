@@ -144,7 +144,7 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(attaches).toBe(1)
   })
 
-  it('does not let the unsigned Shopify topic header discard a valid signed delivery', async () => {
+  it('does not trust the unsigned Shopify delivery header for replay identity', async () => {
     rows[TABLES.webhooks][0].signature_type = 'shopify'
     rows[TABLES.webhooks][0].event_types = ['orders/create']
     const sig = crypto.createHmac('sha256', secret).update(body).digest('base64')
