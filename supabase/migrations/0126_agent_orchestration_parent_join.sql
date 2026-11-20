@@ -261,28 +261,43 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-DECLARE v_count integer;
+DECLARE
+  v_count integer;
+  v_root public.agent_orchestration_nodes%ROWTYPE;
+  v_parent public.agent_orchestration_nodes%ROWTYPE;
 BEGIN
   IF p_depth NOT BETWEEN 1 AND 2 OR p_snapshot_version <> 1
      OR p_snapshot_ciphertext IS NULL OR octet_length(p_snapshot_ciphertext) > 2200000
-     OR p_deadline_at IS NULL OR p_deadline_at <= clock_timestamp() THEN
+     OR p_deadline_at IS NULL OR p_deadline_at <= clock_timestamp()
+     OR p_worker_id IS NULL OR length(trim(p_worker_id)) = 0
+     OR p_lease_token IS NULL OR p_lease_generation IS NULL THEN
     RAISE EXCEPTION 'INVALID_ORCHESTRATION_CHILD' USING ERRCODE = '22023';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM public.agent_orchestration_nodes parent
-     WHERE parent.run_id = p_parent_run_id
-       AND parent.root_run_id = p_root_run_id
-       AND parent.org_id = p_org_id AND parent.user_id = p_user_id
-       AND parent.depth = p_depth - 1
-       AND p_deadline_at <= parent.deadline_at
-       AND parent.state = 'running'
-       AND parent.lease_owner = p_worker_id
-       AND parent.lease_token = p_lease_token
-       AND parent.lease_generation = p_lease_generation
-       AND parent.lease_expires_at > clock_timestamp()
-       AND parent.cancel_requested_at IS NULL
-  ) THEN
+  -- Same root-first lock order as cancellation and transitions. The lease is
+  -- revalidated while holding the parent row lock, not before the INSERT.
+  SELECT * INTO v_root
+    FROM public.agent_orchestration_nodes root
+   WHERE root.run_id = p_root_run_id
+   FOR UPDATE;
+  IF NOT FOUND OR v_root.org_id <> p_org_id OR v_root.user_id <> p_user_id
+     OR v_root.depth <> 0 OR v_root.state NOT IN ('running','waiting_for_children')
+     OR v_root.cancel_requested_at IS NOT NULL OR v_root.deadline_at <= clock_timestamp() THEN
+    RAISE EXCEPTION 'LEASE_FENCED' USING ERRCODE = '40001';
+  END IF;
+
+  SELECT * INTO v_parent
+    FROM public.agent_orchestration_nodes parent
+   WHERE parent.run_id = p_parent_run_id
+   FOR UPDATE;
+  IF NOT FOUND OR v_parent.root_run_id <> p_root_run_id
+     OR v_parent.org_id <> p_org_id OR v_parent.user_id <> p_user_id
+     OR v_parent.depth <> p_depth - 1 OR p_deadline_at > v_parent.deadline_at
+     OR v_parent.state <> 'running' OR v_parent.lease_owner <> p_worker_id
+     OR v_parent.lease_token <> p_lease_token
+     OR v_parent.lease_generation <> p_lease_generation
+     OR v_parent.lease_expires_at <= clock_timestamp()
+     OR v_parent.cancel_requested_at IS NOT NULL THEN
     RAISE EXCEPTION 'LEASE_FENCED' USING ERRCODE = '40001';
   END IF;
 
@@ -302,8 +317,8 @@ REVOKE ALL ON FUNCTION public.enqueue_agent_orchestration_child(text,text,uuid,t
 GRANT EXECUTE ON FUNCTION public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,timestamptz,text,uuid,bigint) TO service_role;
 
 
--- Also wake parents when a child becomes terminal through lease reconciliation
--- or tree cancellation (not only through the worker's normal transition RPC).
+-- Reconciliation wakes parents in a separate root-ordered RPC after its
+-- terminal-node updates have committed.
 CREATE OR REPLACE FUNCTION public.validate_agent_orchestration_tree()
 RETURNS trigger
 LANGUAGE plpgsql
