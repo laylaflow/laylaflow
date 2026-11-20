@@ -87,6 +87,40 @@ describe('delegation capacity is returned when a child never starts', () => {
     expect(reservations).toBe(2)
     expect(starts).toBe(1)
   })
+  test('a failed durable child-start record returns fan-out capacity but still settles its reservation', async () => {
+    let starts = 0
+    let reservations = 0
+    let settlements = 0
+    let childRuns = 0
+    const tool = createDelegationTool({
+      parentRunId: 'root',
+      depth: 0,
+      config,
+      grantableTools: [lent],
+      limits: { maxChildrenPerAgent: 1, maxTotalDescendants: 1 },
+      reserveBudget: async () => { reservations++; return true },
+      settleBudget: async () => { settlements++ },
+      onChildStarted: async () => {
+        starts++
+        if (starts === 1) throw new Error('provenance storage unavailable')
+      },
+      onChildFinished: async () => true,
+      runChild: async () => {
+        childRuns++
+        return {
+          finalAnswer: 'completed after provenance recovery',
+          iterations: [],
+          toolCalls: [],
+          totalTokens: { promptTokens: 1, completionTokens: 1, totalTokens: 2, usageReported: true, providerRequestIds: [] },
+        } as never
+      },
+    })!
+    const unavailable = await tool.execute({ task: 'first attempt' }) as DelegationOutcome
+    const recovered = await tool.execute({ task: 'second attempt' }) as DelegationOutcome
+    expect(unavailable.status).toBe('failed')
+    expect(recovered.status).toBe('completed')
+    expect({ reservations, settlements, starts, childRuns }).toEqual({ reservations: 2, settlements: 2, starts: 2, childRuns: 1 })
+  })
   test('a denied budget reservation does not consume per-agent or tree fan-out capacity', async () => {
     let reservations = 0
     let starts = 0
