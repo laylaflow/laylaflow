@@ -30,7 +30,7 @@ export type AgentExecutionSnapshotV1 = {
 
 export class AgentSnapshotError extends Error {
   constructor(
-    public readonly code: 'SNAPSHOT_INVALID' | 'SNAPSHOT_TOO_LARGE' | 'SNAPSHOT_DECRYPT_FAILED' | 'SNAPSHOT_VERSION_UNSUPPORTED',
+    public readonly code: 'SNAPSHOT_INVALID' | 'SNAPSHOT_TOO_LARGE' | 'SNAPSHOT_ENCRYPTION_UNAVAILABLE' | 'SNAPSHOT_VERSION_UNSUPPORTED',
   ) {
     super(code)
     this.name = 'AgentSnapshotError'
@@ -100,7 +100,7 @@ export function sealAgentExecutionSnapshot(snapshot: AgentExecutionSnapshotV1): 
     return encryptJson(validated, snapshotContext(snapshot.orgId, snapshot.runId, snapshot.version))
   } catch {
     // Missing/invalid encryption configuration is a hard failure: never fall back to plaintext.
-    throw new AgentSnapshotError('SNAPSHOT_DECRYPT_FAILED')
+    throw new AgentSnapshotError('SNAPSHOT_ENCRYPTION_UNAVAILABLE')
   }
 }
 
@@ -124,6 +124,6 @@ export function openAgentExecutionSnapshot(
     return snapshot
   } catch (error) {
     if (error instanceof AgentSnapshotError) throw error
-    throw new AgentSnapshotError('SNAPSHOT_DECRYPT_FAILED')
+    throw new AgentSnapshotError('SNAPSHOT_ENCRYPTION_UNAVAILABLE')
   }
 }
