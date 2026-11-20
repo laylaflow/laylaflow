@@ -82,6 +82,43 @@ export async function enqueueAgentOrchestrationNode(input: {
   }
 }
 
+/** Inserts a child only while its parent lease is current; duplicate deterministic IDs are surfaced. */
+export async function enqueueAgentOrchestrationChildNode(input: {
+  snapshot: AgentExecutionSnapshotV1
+  rootRunId: string
+  parentLease: AgentOrchestrationLease
+  workerId: string
+}): Promise<void> {
+  const snapshot = input.snapshot
+  if (!validId(snapshot.runId) || snapshot.parentRunId !== input.parentLease.runId ||
+      snapshot.orgId !== input.parentLease.orgId || snapshot.userId !== input.parentLease.userId ||
+      snapshot.depth !== input.parentLease.depth + 1 || snapshot.depth > 2 ||
+      input.rootRunId !== input.parentLease.rootRunId || !validId(input.workerId)) {
+    throw new AgentOrchestrationError('INVALID_INPUT')
+  }
+  const ciphertext = sealAgentExecutionSnapshot(snapshot)
+  const { error } = await supabaseAdmin.rpc('enqueue_agent_orchestration_child', {
+    p_run_id: snapshot.runId,
+    p_org_id: snapshot.orgId,
+    p_user_id: snapshot.userId,
+    p_root_run_id: input.rootRunId,
+    p_parent_run_id: input.parentLease.runId,
+    p_depth: snapshot.depth,
+    p_snapshot_version: snapshot.version,
+    p_snapshot_ciphertext: ciphertext,
+    p_worker_id: input.workerId,
+    p_lease_token: input.parentLease.leaseToken,
+    p_lease_generation: input.parentLease.leaseGeneration,
+  })
+  if (error) {
+    if (error.code === '23505') throw new AgentOrchestrationError('NODE_CONFLICT')
+    if (error.code === '40001' || String(error.message || '').includes('LEASE_FENCED')) {
+      throw new AgentOrchestrationError('LEASE_FENCED')
+    }
+    throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  }
+}
+
 export async function claimAgentOrchestrationNode(workerId: string, leaseSeconds = 60): Promise<AgentOrchestrationLease | null> {
   if (!validId(workerId) || leaseSeconds < 10 || leaseSeconds > 300 || !Number.isInteger(leaseSeconds)) {
     throw new AgentOrchestrationError('INVALID_INPUT')
