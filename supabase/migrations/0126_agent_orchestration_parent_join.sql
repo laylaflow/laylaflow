@@ -750,14 +750,43 @@ BEGIN
            updated_at = v_now
       FROM stale
      WHERE node.run_id = stale.run_id
-     RETURNING node.state
+     RETURNING node.run_id, node.state
+  ), terminal_parents AS (
+    SELECT run_id FROM changed
+     WHERE state IN ('failed','cancelled','provider_outcome_unknown')
+  ), descendants(run_id) AS (
+    SELECT child.run_id
+      FROM public.agent_orchestration_nodes child
+      JOIN terminal_parents parent ON child.parent_run_id = parent.run_id
+    UNION
+    SELECT child.run_id
+      FROM public.agent_orchestration_nodes child
+      JOIN descendants parent ON child.parent_run_id = parent.run_id
+  ), descendant_changed AS (
+    UPDATE public.agent_orchestration_nodes node
+       SET state = CASE WHEN node.provider_call_state = 'in_flight' THEN 'provider_outcome_unknown' ELSE 'cancelled' END,
+           provider_call_state = CASE WHEN node.provider_call_state = 'in_flight' THEN 'unknown' ELSE node.provider_call_state END,
+           last_error_code = CASE WHEN node.provider_call_state = 'in_flight' THEN 'PROVIDER_OUTCOME_UNKNOWN' ELSE 'AGENT_PARENT_TERMINAL' END,
+           cancel_requested_at = COALESCE(node.cancel_requested_at, v_now),
+           finished_at = v_now,
+           lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
+           lease_generation = node.lease_generation + 1,
+           updated_at = v_now
+      FROM descendants
+     WHERE node.run_id = descendants.run_id
+       AND node.state IN ('queued','running','waiting_for_credentials','waiting_for_review','waiting_for_children')
+    RETURNING node.state
+  ), all_changed AS (
+    SELECT state FROM changed
+    UNION ALL
+    SELECT state FROM descendant_changed
   )
   SELECT count(*) FILTER (WHERE state = 'queued')::integer,
          count(*) FILTER (WHERE state = 'provider_outcome_unknown')::integer,
          count(*) FILTER (WHERE state = 'cancelled')::integer,
          count(*) FILTER (WHERE state = 'failed')::integer
     INTO v_requeued, v_unknown, v_cancelled, v_failed
-    FROM changed;
+    FROM all_changed;
 
   RETURN QUERY SELECT v_requeued, v_unknown, v_cancelled, v_failed;
 END;
