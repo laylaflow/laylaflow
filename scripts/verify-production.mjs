@@ -689,7 +689,7 @@ if (!shopifyWebhookApi.includes("eq('integration_id', 'shopify')") || !shopifyWe
 const shopifyWebhookDelete = read('src/app/api/v1/webhooks/[id]/route.ts')
 if (!shopifyWebhookDelete.includes('deleteShopifyWebhookSubscription')) throw new Error('Deleting a Shopify webhook must remove its remote subscriptions first')
 const shopifyWebhookSync = read('src/app/api/v1/webhooks/[id]/sync/route.ts')
-if (!shopifyWebhookSync.includes('getShopifyWebhookSubscription') || !shopifyWebhookSync.includes('SHOPIFY_WEBHOOK_RECONCILIATION_MISSING') || !shopifyWebhookSync.includes("action === 'restore'")) {
+if (!shopifyWebhookSync.includes('getShopifyWebhookSubscription') || !shopifyWebhookSync.includes('SHOPIFY_WEBHOOK_RECONCILIATION_MISSING') || !shopifyWebhookSync.includes('SHOPIFY_WEBHOOK_RECONCILIATION_RESTORED') || !shopifyWebhookSync.includes("action === 'restore'")) {
   throw new Error('Shopify webhook workspace must detect subscriptions removed by Shopify')
 }
 const shopifyCredentialDelete = read('src/app/api/v1/credentials/[id]/route.ts')
