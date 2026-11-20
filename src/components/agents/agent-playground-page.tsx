@@ -175,6 +175,11 @@ export default function AgentPlaygroundPage() {
 
   useEffect(() => { void loadOrchestration() }, [loadOrchestration])
 
+  useEffect(() => {
+    const timer = window.setInterval(() => { void loadOrchestration() }, 15_000)
+    return () => window.clearInterval(timer)
+  }, [loadOrchestration])
+
   const cancelOrchestration = async (runId: string) => {
     if (cancellingOrchestrationId) return
     setCancellingOrchestrationId(runId)
