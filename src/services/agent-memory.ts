@@ -70,8 +70,8 @@ export interface MemoryStore {
   update(orgId: string, id: string, patch: Partial<MemoryRecord>): Promise<boolean>
   /** Records of one organization whose scope key is in `scopeKeys` (or any scope, for the system retention sweep) and whose status is in `statuses`. */
   list(orgId: string, filter: { scopeKeys: string[] | 'all'; statuses: MemoryStatus[] }): Promise<MemoryRecord[]>
-  getEmbeddings?(orgId: string, ids: string[]): Promise<Array<{ id: string; embedding: number[] }>>
-  setEmbedding?(orgId: string, id: string, expectedContent: string, embedding: number[]): Promise<boolean>
+  getEmbeddings?(orgId: string, ids: string[], model: string): Promise<Array<{ id: string; embedding: number[] }>>
+  setEmbedding?(orgId: string, id: string, expectedContent: string, embedding: number[], model: string): Promise<boolean>
 }
 
 export interface MemoryDeps {
@@ -319,7 +319,7 @@ async function semanticScores(
   if (!deps.store.getEmbeddings || !deps.store.setEmbedding || !['openai', 'local'].includes(semantic.config.provider)) return null
   const selected = candidates.slice().sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id)).slice(0, 40)
   if (!selected.length) return new Map()
-  const cached = await deps.store.getEmbeddings(actor.orgId, selected.map(record => record.id))
+  const cached = await deps.store.getEmbeddings(actor.orgId, selected.map(record => record.id), semantic.config.embeddingModel || 'text-embedding-3-small')
   const vectors = new Map(cached.map(item => [item.id, item.embedding]))
   const missing = selected.filter(record => !vectors.has(record.id) && record.content !== null)
   const texts = [query, ...missing.map(record => record.content as string)]
@@ -362,7 +362,7 @@ async function semanticScores(
     const record = missing[index]
     const vector = embedded.embeddings[index + 1]
     vectors.set(record.id, vector)
-    try { await deps.store.setEmbedding(actor.orgId, record.id, record.content as string, vector) } catch (error) {
+    try { await deps.store.setEmbedding(actor.orgId, record.id, record.content as string, vector, semantic.config.embeddingModel || 'text-embedding-3-small') } catch (error) {
       logger.warn({ orgId: actor.orgId, memoryId: record.id, error }, 'Could not cache memory embedding; current retrieval can still use its vector')
     }
   }
