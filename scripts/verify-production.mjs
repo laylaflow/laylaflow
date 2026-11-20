@@ -1441,3 +1441,20 @@ for (const marker of ['getEmbeddings', 'setEmbedding', "eq('org_id', orgId)", "e
 if (!semanticMemoryMigrationV58.includes('extensions.vector(1536)') || !semanticMemoryMigrationV58.includes('agent_memories_embedding_pair_valid')) throw new Error('Semantic memory vector migration is incomplete')
 if (!semanticMemoryRouteV58.includes('prepareRunMemory({ ctx, query: userMessage, context, config, runId })')) throw new Error('Agent route is not passing governed provider config into semantic memory retrieval')
 console.log('Phase 3 semantic-memory retrieval invariants passed')
+
+
+// Phase 3 provider ambiguity: a no-response timeout must remain a held,
+// explicitly operator-visible reservation, not be silently released.
+const unknownOutcomeMigrationV58 = read('supabase/migrations/0118_ai_provider_unknown_outcome_tracking.sql')
+const unknownOutcomeBudgetV58 = read('src/services/ai-budget.ts')
+const unknownOutcomeRouteV58 = read('src/app/api/v1/ai/agent/run/route.ts')
+const unknownOutcomeApiV58 = read('src/app/api/v1/ai/governance/invoices/route.ts')
+const unknownOutcomeUiV58 = read('src/components/settings/ai-governance-page.tsx')
+for (const marker of ['provider_outcome text', 'provider_outcome_unknown_at', 'ai_budget_provider_outcome_unknown_idx']) {
+  if (!unknownOutcomeMigrationV58.includes(marker)) throw new Error(`Unknown provider outcome migration is missing ${marker}`)
+}
+if (!unknownOutcomeBudgetV58.includes('markAiRunProviderOutcomeUnknown')) throw new Error('Unknown provider outcome marker service is missing')
+if (!unknownOutcomeRouteV58.includes('markAiRunProviderOutcomeUnknown(ctx.orgId, budgetRunIdFor(attemptIndex))')) throw new Error('Agent route does not mark unknown provider reservations')
+if (!unknownOutcomeApiV58.includes("eq('provider_outcome', 'unknown')") || !unknownOutcomeApiV58.includes('unknownOutcomes')) throw new Error('Unknown provider outcomes are not exposed to governance admins')
+if (!unknownOutcomeUiV58.includes('Unresolved provider outcomes') || !unknownOutcomeUiV58.includes('Check the provider usage dashboard')) throw new Error('Unknown provider outcome admin UI is missing')
+console.log('Phase 3 unknown-provider-outcome reconciliation visibility invariants passed')
