@@ -28,6 +28,16 @@ const handlers = createHandlers({
     const resource = await verifyOrgAccess(TABLES.credentials, id, ctx.orgId)
     if (!resource) return notFound('Credential not found')
 
+    const { count: linkedStripeEndpoints, error: linkedError } = await supabaseAdmin
+      .from(TABLES.webhooks)
+      .select('id', { count: 'exact', head: true })
+      .eq('stripe_credential_id', id)
+      .not('stripe_endpoint_id', 'is', null)
+    if (linkedError) return serverError('Could not verify whether this credential manages Stripe endpoints')
+    if ((linkedStripeEndpoints ?? 0) > 0) {
+      return badRequest('This Stripe credential manages active or paused webhook endpoints. Delete those endpoints before removing the credential.')
+    }
+
     const { error } = await supabaseAdmin.from(TABLES.credentials).delete()
       .eq('id', id)
       .eq('project_id', resource.project_id as string)

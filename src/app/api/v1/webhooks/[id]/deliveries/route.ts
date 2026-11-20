@@ -1,5 +1,5 @@
 import { createHandlers, ok, notFound, serverError, verifyOrgAccess } from '@/lib/api-handler'
-import { supabaseAdmin } from '@/lib/db'
+import { supabaseAdmin, TABLES } from '@/lib/db'
 
 const handlers = createHandlers({
   async GET(_req, ctx, params) {
@@ -15,7 +15,18 @@ const handlers = createHandlers({
       .limit(50)
 
     if (error) return serverError('Failed to load webhook delivery history')
-    const response = ok({ data: data || [], total: count ?? 0, limit: 50 })
+    const executionIds = (data || []).map((row) => String(row.execution_id))
+    const { data: executions, error: executionsError } = executionIds.length
+      ? await supabaseAdmin.from(TABLES.executions).select('id, status, finished_at').in('id', executionIds)
+      : { data: [], error: null }
+    if (executionsError) return serverError('Failed to load workflow execution status')
+    const executionById = new Map((executions || []).map((execution) => [String(execution.id), execution]))
+    const enriched = (data || []).map((delivery) => ({
+      ...delivery,
+      execution_status: executionById.get(String(delivery.execution_id))?.status ?? 'unknown',
+      execution_finished_at: executionById.get(String(delivery.execution_id))?.finished_at ?? null,
+    }))
+    const response = ok({ data: enriched, total: count ?? 0, limit: 50 })
     response.headers.set('Cache-Control', 'no-store, private')
     return response
   },
