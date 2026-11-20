@@ -13,7 +13,7 @@ describe('Stripe wildcard event subscription validation', () => {
 
   test('subscription updates reject wildcard mixed with named events before Stripe API calls', () => {
     const route = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/route.ts'), 'utf8')
-    const validation = route.indexOf("eventTypes.includes('*') && eventTypes.length > 1")
+    const validation = route.indexOf("normalizedEventTypes?.includes('*') && normalizedEventTypes.length > 1")
     const stripeCall = route.indexOf('await updateStripeWebhookEndpoint(')
     expect(validation).toBeGreaterThan(-1)
     expect(stripeCall).toBeGreaterThan(validation)
