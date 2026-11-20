@@ -1,0 +1,68 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import {
+  AgentSnapshotError,
+  openAgentExecutionSnapshot,
+  sealAgentExecutionSnapshot,
+  type AgentExecutionSnapshotV1,
+} from '@/services/agent-orchestration-snapshot'
+
+const snapshot = (): AgentExecutionSnapshotV1 => ({
+  version: 1,
+  runId: 'run-root-1',
+  orgId: 'org-1',
+  userId: 'user-1',
+  parentRunId: null,
+  depth: 0,
+  provider: 'openai',
+  model: 'gpt-4o-mini',
+  temperature: 0.2,
+  maxTokens: 1024,
+  maxIterations: 4,
+  messages: [
+    { role: 'system', content: 'Be safe.' },
+    { role: 'user', content: 'Summarize the approved records.' },
+  ],
+  completedToolCallIds: [],
+  createdAt: '2026-11-20T00:00:00.000Z',
+  updatedAt: '2026-11-20T00:00:00.000Z',
+})
+
+beforeEach(() => { process.env.DATA_ENCRYPTION_KEY = 'a'.repeat(64) })
+afterEach(() => { delete process.env.DATA_ENCRYPTION_KEY })
+
+describe('encrypted durable agent execution snapshots', () => {
+  it('round-trips a versioned snapshot and never stores its content as plaintext', () => {
+    const value = snapshot()
+    const ciphertext = sealAgentExecutionSnapshot(value)
+    expect(ciphertext).toMatch(/^v1:/)
+    expect(ciphertext).not.toContain(value.messages[1].content)
+    expect(openAgentExecutionSnapshot(ciphertext, { orgId: value.orgId, runId: value.runId, version: 1 })).toEqual(value)
+  })
+
+  it('binds the encrypted snapshot to its organization and run identity', () => {
+    const ciphertext = sealAgentExecutionSnapshot(snapshot())
+    expect(() => openAgentExecutionSnapshot(ciphertext, { orgId: 'org-other', runId: 'run-root-1', version: 1 })).toThrow(AgentSnapshotError)
+    expect(() => openAgentExecutionSnapshot(ciphertext, { orgId: 'org-1', runId: 'run-other', version: 1 })).toThrow(AgentSnapshotError)
+  })
+
+  it('rejects unsupported snapshot versions before decryption', () => {
+    const ciphertext = sealAgentExecutionSnapshot(snapshot())
+    expect(() => openAgentExecutionSnapshot(ciphertext, { orgId: 'org-1', runId: 'run-root-1', version: 2 })).toThrow('SNAPSHOT_VERSION_UNSUPPORTED')
+  })
+
+  it('refuses credential-bearing properties instead of persisting them', () => {
+    const value = { ...snapshot(), providerApiKey: 'sk-never-persist' } as unknown as AgentExecutionSnapshotV1
+    expect(() => sealAgentExecutionSnapshot(value)).toThrow('SNAPSHOT_INVALID')
+  })
+
+  it('fails closed when the encryption key is missing', () => {
+    delete process.env.DATA_ENCRYPTION_KEY
+    expect(() => sealAgentExecutionSnapshot(snapshot())).toThrow('SNAPSHOT_DECRYPT_FAILED')
+  })
+
+  it('rejects oversized conversation state', () => {
+    const value = snapshot()
+    value.messages[1].content = 'x'.repeat(1_050_000)
+    expect(() => sealAgentExecutionSnapshot(value)).toThrow('SNAPSHOT_TOO_LARGE')
+  })
+})
