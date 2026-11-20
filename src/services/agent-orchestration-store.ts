@@ -1,0 +1,168 @@
+import { supabaseAdmin } from '@/lib/db'
+import {
+  sealAgentExecutionSnapshot,
+  type AgentExecutionSnapshotV1,
+  type AgentSnapshotMessage,
+} from '@/services/agent-orchestration-snapshot'
+
+export type AgentOrchestrationState =
+  | 'queued' | 'running' | 'waiting_for_credentials' | 'waiting_for_review'
+  | 'completed' | 'failed' | 'cancelled' | 'provider_outcome_unknown'
+
+export type AgentProviderCallState = 'idle' | 'in_flight' | 'succeeded' | 'failed' | 'unknown'
+
+export type AgentOrchestrationLease = {
+  runId: string
+  orgId: string
+  userId: string
+  rootRunId: string
+  parentRunId: string | null
+  depth: number
+  snapshotVersion: number
+  snapshotCiphertext: string
+  checkpointSeq: number
+  leaseToken: string
+  leaseGeneration: number
+  attempt: number
+}
+
+export class AgentOrchestrationError extends Error {
+  constructor(
+    public readonly code:
+      | 'INVALID_INPUT'
+      | 'PERSISTENCE_UNAVAILABLE'
+      | 'LEASE_FENCED'
+      | 'SNAPSHOT_REQUIRED'
+      | 'NODE_CONFLICT'
+      | 'CANCEL_REQUESTED',
+  ) {
+    super(code)
+    this.name = 'AgentOrchestrationError'
+  }
+}
+
+function validId(value: string): boolean {
+  return typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\u0000-\u001f]/.test(value)
+}
+
+/** Creates one node in the persisted execution tree. The encrypted payload is tenant/run-bound. */
+export async function enqueueAgentOrchestrationNode(input: {
+  snapshot: AgentExecutionSnapshotV1
+  rootRunId: string
+  parentRunId: string | null
+}): Promise<void> {
+  const snapshot = input.snapshot
+  if (!validId(snapshot.runId) || !validId(snapshot.orgId) || !validId(snapshot.userId) ||
+      !validId(input.rootRunId) || (input.parentRunId !== null && !validId(input.parentRunId)) ||
+      snapshot.depth < 0 || snapshot.depth > 8 ||
+      (snapshot.depth === 0 ? snapshot.runId !== input.rootRunId || input.parentRunId !== null
+        : snapshot.parentRunId !== input.parentRunId || snapshot.runId === input.rootRunId)) {
+    throw new AgentOrchestrationError('INVALID_INPUT')
+  }
+
+  const snapshotCiphertext = sealAgentExecutionSnapshot(snapshot)
+  const { error } = await supabaseAdmin.from('agent_orchestration_nodes').insert({
+    run_id: snapshot.runId,
+    org_id: snapshot.orgId,
+    user_id: snapshot.userId,
+    root_run_id: input.rootRunId,
+    parent_run_id: input.parentRunId,
+    depth: snapshot.depth,
+    state: 'queued',
+    snapshot_version: snapshot.version,
+    snapshot_ciphertext: snapshotCiphertext,
+    checkpoint_seq: 0,
+    provider_call_state: 'idle',
+  })
+  if (error) {
+    if (error.code === '23505') throw new AgentOrchestrationError('NODE_CONFLICT')
+    throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  }
+}
+
+export async function claimAgentOrchestrationNode(workerId: string, leaseSeconds = 60): Promise<AgentOrchestrationLease | null> {
+  if (!validId(workerId) || leaseSeconds < 10 || leaseSeconds > 300 || !Number.isInteger(leaseSeconds)) {
+    throw new AgentOrchestrationError('INVALID_INPUT')
+  }
+  const { data, error } = await supabaseAdmin.rpc('claim_agent_orchestration_node', {
+    p_worker_id: workerId,
+    p_lease_seconds: leaseSeconds,
+  })
+  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  const row = Array.isArray(data) ? data[0] : null
+  if (!row) return null
+  if (!row.snapshot_ciphertext || !row.lease_token) throw new AgentOrchestrationError('SNAPSHOT_REQUIRED')
+  return {
+    runId: String(row.run_id), orgId: String(row.org_id), userId: String(row.user_id),
+    rootRunId: String(row.root_run_id), parentRunId: row.parent_run_id ? String(row.parent_run_id) : null,
+    depth: Number(row.depth), snapshotVersion: Number(row.snapshot_version),
+    snapshotCiphertext: String(row.snapshot_ciphertext), checkpointSeq: Number(row.checkpoint_seq),
+    leaseToken: String(row.lease_token), leaseGeneration: Number(row.lease_generation), attempt: Number(row.attempt),
+  }
+}
+
+export async function heartbeatAgentOrchestrationLease(input: {
+  runId: string; workerId: string; leaseToken: string; leaseGeneration: number; leaseSeconds?: number
+}): Promise<boolean> {
+  const { data, error } = await supabaseAdmin.rpc('heartbeat_agent_orchestration_lease', {
+    p_run_id: input.runId, p_worker_id: input.workerId, p_lease_token: input.leaseToken,
+    p_lease_generation: input.leaseGeneration, p_lease_seconds: input.leaseSeconds ?? 60,
+  })
+  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  return data === true
+}
+
+/** Persist only after an explicit safe boundary; SQL checks the current fencing token and generation. */
+export async function checkpointAgentOrchestrationNode(input: {
+  runId: string; workerId: string; leaseToken: string; leaseGeneration: number
+  snapshot: AgentExecutionSnapshotV1
+  checkpointKind: 'before_provider_call' | 'after_provider_response' | 'after_tool_result' | 'parent_join'
+  providerCallState: AgentProviderCallState
+}): Promise<number> {
+  if (input.snapshot.runId !== input.runId) throw new AgentOrchestrationError('INVALID_INPUT')
+  const ciphertext = sealAgentExecutionSnapshot(input.snapshot)
+  const { data, error } = await supabaseAdmin.rpc('checkpoint_agent_orchestration_node', {
+    p_run_id: input.runId, p_worker_id: input.workerId, p_lease_token: input.leaseToken,
+    p_lease_generation: input.leaseGeneration, p_snapshot_version: input.snapshot.version,
+    p_snapshot_ciphertext: ciphertext, p_checkpoint_kind: input.checkpointKind,
+    p_provider_call_state: input.providerCallState,
+  })
+  if (error) {
+    if (error.code === '40001' || String(error.message || '').includes('LEASE_FENCED')) {
+      throw new AgentOrchestrationError('LEASE_FENCED')
+    }
+    throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  }
+  return Number(data)
+}
+
+export async function transitionAgentOrchestrationNode(input: {
+  runId: string; workerId: string; leaseToken: string; leaseGeneration: number
+  state: Exclude<AgentOrchestrationState, 'running'>
+  errorCode?: string
+}): Promise<boolean> {
+  const { data, error } = await supabaseAdmin.rpc('transition_agent_orchestration_node', {
+    p_run_id: input.runId, p_worker_id: input.workerId, p_lease_token: input.leaseToken,
+    p_lease_generation: input.leaseGeneration, p_next_state: input.state,
+    p_error_code: input.errorCode ?? null,
+  })
+  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  return data === true
+}
+
+export async function requestAgentOrchestrationCancellation(input: {
+  runId: string; orgId: string; userId: string
+}): Promise<boolean> {
+  if (!validId(input.runId) || !validId(input.orgId) || !validId(input.userId)) {
+    throw new AgentOrchestrationError('INVALID_INPUT')
+  }
+  const { data, error } = await supabaseAdmin.from('agent_orchestration_nodes')
+    .update({ cancel_requested_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq('run_id', input.runId).eq('org_id', input.orgId).eq('user_id', input.userId)
+    .in('state', ['queued', 'running', 'waiting_for_credentials', 'waiting_for_review'])
+    .select('run_id').maybeSingle()
+  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  return Boolean(data?.run_id)
+}
+
+export type { AgentExecutionSnapshotV1, AgentSnapshotMessage }
