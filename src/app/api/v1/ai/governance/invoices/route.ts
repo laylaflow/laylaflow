@@ -10,6 +10,19 @@ export const { GET, POST } = createHandlers({
     if (denied) return denied
     const { data, error } = await supabaseAdmin.rpc('get_ai_invoice_request_reconciliation_v2', { p_org_id: ctx.orgId })
     if (error) return serverError('Could not load provider invoice reconciliation')
+    const { data: unknownRows, error: unknownError } = await supabaseAdmin.from('ai_budget_reservations')
+      .select('run_id,provider,model,reserved_tokens,created_at,provider_outcome_unknown_at')
+      .eq('org_id', ctx.orgId).eq('status', 'reserved').eq('provider_outcome', 'unknown')
+      .order('provider_outcome_unknown_at', { ascending: false }).limit(100)
+    if (unknownError) return serverError('Could not load unresolved provider outcomes')
+    const unknownOutcomes = (unknownRows ?? []).map((row: Record<string, unknown>) => ({
+      runId: String(row.run_id),
+      provider: String(row.provider ?? 'unknown'),
+      model: String(row.model ?? 'unknown'),
+      reservedTokens: Number(row.reserved_tokens ?? 0),
+      createdAt: String(row.created_at),
+      unknownAt: String(row.provider_outcome_unknown_at),
+    }))
     const rows = (Array.isArray(data) ? data : []).map((row: Record<string, unknown>) => ({
       provider: String(row.provider),
       periodStart: String(row.period_start),
@@ -31,7 +44,7 @@ export const { GET, POST } = createHandlers({
       matchedEstimatedMicrousd: String(row.matched_estimated_microusd ?? '0'),
       unmatchedEstimatedMicrousd: String(row.unmatched_estimated_microusd ?? row.estimated_cost_microusd ?? '0'),
     }))
-    return ok({ rows })
+    return ok({ rows, unknownOutcomes })
   },
   async POST(req, ctx) {
     const denied = requireOrgRole(ctx, ['owner', 'admin'])
