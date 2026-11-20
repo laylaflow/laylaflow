@@ -3,6 +3,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { encryptCredential, decryptCredentialAsync } from '@/services/credential-vault'
 import { deleteStripeWebhookEndpoint, updateStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
 import { deleteShopifyWebhookSubscription } from '@/services/shopify-webhook-subscriptions'
+import { deleteGitHubWebhookSubscription } from '@/services/github-webhook-subscriptions'
 import { safeSingle } from '@/lib/safe-single'
 import logger from '@/lib/logger'
 
@@ -113,6 +114,31 @@ const handlers = createHandlers({
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to remove remote Stripe webhook endpoint')
         return serverError('Stripe could not remove the remote endpoint; the FlowPilot record was preserved')
+      }
+    }
+
+    if (resource.github_hook_id && resource.github_credential_id && resource.github_owner && resource.github_repo) {
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials)
+          .select('encrypted_data')
+          .eq('id', String(resource.github_credential_id))
+          .eq('project_id', String(resource.project_id)),
+      )
+      if (credentialError || typeof credential?.encrypted_data !== 'string') {
+        return serverError('GitHub API credential is unavailable; reconnect it before deleting this managed hook')
+      }
+      try {
+        const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        const token = typeof credentialData.token === 'string'
+          ? credentialData.token
+          : typeof credentialData.access_token === 'string'
+            ? credentialData.access_token
+            : typeof credentialData.accessToken === 'string' ? credentialData.accessToken : ''
+        if (!token) return serverError('Stored GitHub API credential is invalid')
+        await deleteGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id))
+      } catch (error) {
+        logger.error({ error, webhookId: id }, 'Failed to remove GitHub repository hook')
+        return serverError('GitHub could not remove the remote hook; the FlowPilot record was preserved')
       }
     }
 
