@@ -32,18 +32,6 @@ let shutdownPromise: Promise<void> | null = null
 const shutdown = (): Promise<void> => {
   if (!shutdownPromise) {
     shutdownPromise = (async () => {
-      stopExecutionWorker()
-      stopStuckExecutionCleanup()
-      stopAgentMemorySweep()
-      stopAgentRunSweep()
-      await stopAgentOrchestrationReconciliation()
-      stopReviewDigestSweep()
-      stopExecutionRetentionSweep()
-      stopFailureAlertSweep()
-      stopErrorWorkflowSweep()
-      stopWebhookHealthSweep()
-      stopBackupSweep()
-
       // Force-exit timeout: if closeQueueManager hangs, the worker
       // would never exit and the pod would be killed by the
       // orchestrator's grace period (usually 30s). We set a 10-second
@@ -56,6 +44,18 @@ const shutdown = (): Promise<void> => {
       }, FORCE_EXIT_MS)
       // Don't let the timer keep the process alive.
       if (forceExitTimer.unref) forceExitTimer.unref()
+
+      stopExecutionWorker()
+      stopStuckExecutionCleanup()
+      stopAgentMemorySweep()
+      stopAgentRunSweep()
+      await stopAgentOrchestrationReconciliation()
+      stopReviewDigestSweep()
+      stopExecutionRetentionSweep()
+      stopFailureAlertSweep()
+      stopErrorWorkflowSweep()
+      stopWebhookHealthSweep()
+      stopBackupSweep()
 
       try {
         await closeQueueManager()
