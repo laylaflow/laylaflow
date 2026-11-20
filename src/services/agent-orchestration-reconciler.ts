@@ -18,11 +18,12 @@ export async function reconcileExpiredAgentOrchestrationLeases(): Promise<void> 
   inFlight = (async () => {
     try {
       const result = await reconcileAgentOrchestrationLeases(AGENT_ORCHESTRATION_RECONCILIATION_BATCH)
-      if (result.requeued + result.unknownOutcomes + result.cancelled > 0) {
+      if (result.requeued + result.unknownOutcomes + result.cancelled + result.failed > 0) {
         logger.info({
           requeued: result.requeued,
           unknownOutcomes: result.unknownOutcomes,
           cancelled: result.cancelled,
+          failed: result.failed,
         }, 'Reconciled expired durable agent orchestration leases')
       }
     } catch (error) {
