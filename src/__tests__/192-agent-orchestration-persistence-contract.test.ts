@@ -76,9 +76,9 @@ describe('durable agent orchestration persistence contract', () => {
     expect(parentJoinMigration).toContain('parent.lease_generation = p_lease_generation')
     expect(parentJoinMigration).toContain('parent.lease_expires_at > clock_timestamp()')
     expect(parentJoinMigration).toContain('JOIN public.agent_orchestration_nodes parent')
-    expect(parentJoinMigration).toContain('wake_agent_orchestration_parent_after_child_terminal')
-    expect(parentJoinMigration).toContain('AFTER UPDATE OF state')
-    expect(parentJoinMigration).toContain('OLD.state IS DISTINCT FROM NEW.state')
+    expect(parentJoinMigration).toContain('wake_waiting_agent_orchestration_parents')
+    expect(parentJoinMigration).toContain('All tree mutations lock the root first')
+    expect(parentJoinMigration).toContain('Serialize cancellation against child insertion')
     expect(parentJoinMigration).toContain('Close the child-finished-before-parent-yield race')
   })
 
