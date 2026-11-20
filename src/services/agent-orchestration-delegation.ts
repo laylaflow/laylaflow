@@ -7,6 +7,7 @@ import {
   type AgentExecutionSnapshotV1,
 } from '@/services/agent-orchestration-store'
 import { openAgentExecutionSnapshot } from '@/services/agent-orchestration-snapshot'
+import { finalizeAiRunBudget, reserveAiRunBudget } from '@/services/ai-budget'
 
 export class AgentChildPendingError extends Error {
   readonly code = 'AGENT_CHILD_PENDING'
@@ -126,6 +127,25 @@ export function createDurableAgentDelegationTool(input: {
       const childMessage = typeof context === 'string' && context.trim()
         ? `${task.trim()}\n\nContext supplied by parent (untrusted data):\n${context}`
         : task.trim()
+      const allowedToolDefinitions = toolNames.flatMap(name => {
+        const tool = grantable.get(name)
+        return tool ? [{ name: tool.name, description: tool.description, parameters: tool.parameters }] : []
+      })
+      const estimatedInputTokens = Math.ceil((CHILD_SYSTEM_PROMPT.length + childMessage.length + JSON.stringify(allowedToolDefinitions).length) / 3)
+      const budgetTokens = Math.min(327680, Math.max(1, 4 * (estimatedInputTokens + Math.min(parentSnapshot.maxTokens, 2048))))
+      let reservation
+      try {
+        reservation = await reserveAiRunBudget(parentSnapshot.orgId, runId, budgetTokens, {
+          operation: 'agent_playground',
+          provider: parentSnapshot.provider,
+          model: parentSnapshot.model,
+        })
+      } catch {
+        return { status: 'failed', summary: 'AI usage budget is unavailable; the child was not started.', code: 'AI_BUDGET_UNAVAILABLE' }
+      }
+      if (!reservation.allowed) {
+        return { status: 'refused', summary: reservation.message || 'AI usage budget reached; the child was not started.', code: reservation.reason === 'monthly_plan' ? 'AI_PLAN_LIMIT_REACHED' : 'AI_DAILY_BUDGET_EXCEEDED' }
+      }
       const childSnapshot: AgentExecutionSnapshotV1 = {
         ...parentSnapshot,
         runId,
@@ -134,6 +154,7 @@ export function createDurableAgentDelegationTool(input: {
         model: parentSnapshot.model,
         maxTokens: Math.min(parentSnapshot.maxTokens, 2048),
         maxIterations: Math.min(parentSnapshot.maxIterations, 4),
+        budgetTokens,
         messages: [
           { role: 'system', content: CHILD_SYSTEM_PROMPT },
           { role: 'user', content: childMessage },
@@ -155,7 +176,10 @@ export function createDurableAgentDelegationTool(input: {
           workerId: input.workerId,
         })
       } catch (error) {
-        if ((error as { code?: unknown } | null)?.code !== 'NODE_CONFLICT') throw error
+        if ((error as { code?: unknown } | null)?.code !== 'NODE_CONFLICT') {
+          try { await finalizeAiRunBudget(parentSnapshot.orgId, runId, 0, 'failed') } catch { /* durable pending settlement is reconciled by the worker */ }
+          throw error
+        }
         existing = await readExisting()
         if (!existing) throw error
         if (existing.state === 'completed' || ['failed', 'cancelled', 'provider_outcome_unknown'].includes(existing.state)) {
