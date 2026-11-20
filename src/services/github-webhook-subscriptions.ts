@@ -2,7 +2,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 
 const API_ROOT = 'https://api.github.com'
-const API_VERSION = '2022-11-28'
+const API_VERSION = '2026-03-10'
 const GITHUB_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/
 
 export type GitHubWebhookState = {
