@@ -18,6 +18,7 @@ type AgentAction = { toolName: string; observation: string }
 type AgentRunHistoryAction = { id: string; tool_name: string; integration_id: string; operation: string; status: 'running' | 'succeeded' | 'failed'; duration_ms: number | null; error_code: string | null; created_at: string }
 type AgentBoardTask = { seq: number; title: string; details: string | null; status: 'todo' | 'in_progress' | 'done' | 'blocked'; created_by: 'Root agent' | 'Sub-agent'; owner: 'Root agent' | 'Sub-agent' | null; result: string | null }
 type AgentRunHistory = { id: string; is_root_run: boolean; provider: string; model: string; status: 'running' | 'completed' | 'failed'; project_name: string | null; tool_count: number; enabled_tool_count: number; prompt_tokens: number; completion_tokens: number; total_tokens: number; error_code: string | null; trace?: unknown; task_board?: AgentBoardTask[]; started_at: string; finished_at: string | null; created_at: string; actions: AgentRunHistoryAction[] }
+type AgentOrchestrationSummary = { runId: string; rootRunId: string; parentRunId: string | null; depth: number; state: 'queued' | 'running' | 'waiting_for_credentials' | 'waiting_for_review' | 'completed' | 'failed' | 'cancelled' | 'provider_outcome_unknown'; checkpointSeq: number; checkpointKind: string | null; providerCallState: 'idle' | 'in_flight' | 'succeeded' | 'failed' | 'unknown'; attempt: number; leaseExpiresAt: string | null; lastErrorCode: string | null; createdAt: string; updatedAt: string; finishedAt: string | null }
 type AgentProposalEvent = { id: string; event_type: 'claimed' | 'succeeded' | 'failed' | 'unknown' | 'interrupted' | 'revoked'; payload_sha256: string | null; result_code: string | null; duration_ms: number | null; created_at: string }
 type AgentProposal = { id: string; requested_by?: string; self_approved?: boolean; project_id: string; run_id: string; integration_id: string; operation: string; title: string; summary: string; action_preview: unknown; payload_sha256: string; status: 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'; execution_status: 'not_started' | 'running' | 'succeeded' | 'failed' | 'unknown'; execution_result_code: string | null; execution_attempted_at: string | null; expires_at: string; created_at: string; execution_events?: AgentProposalEvent[] }
 type AgentRunResponse = {
@@ -73,6 +74,9 @@ export default function AgentPlaygroundPage() {
   const [refusal, setRefusal] = useState<{ code: string; message: string } | null>(null)
   const navigate = useAppStore((state) => state.navigate)
   const [runHistory, setRunHistory] = useState<AgentRunHistory[]>([])
+  const [orchestrationNodes, setOrchestrationNodes] = useState<AgentOrchestrationSummary[]>([])
+  const [orchestrationLoading, setOrchestrationLoading] = useState(false)
+  const [cancellingOrchestrationId, setCancellingOrchestrationId] = useState<string | null>(null)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [proposals, setProposals] = useState<AgentProposal[]>([])
   const [approvedProposals, setApprovedProposals] = useState<AgentProposal[]>([])
@@ -155,6 +159,36 @@ export default function AgentPlaygroundPage() {
   }, [])
 
   useEffect(() => { void loadRunHistory() }, [loadRunHistory])
+
+  const loadOrchestration = useCallback(async () => {
+    setOrchestrationLoading(true)
+    try {
+      const response = await api.get<AgentOrchestrationSummary[]>('/api/v1/ai/agent/orchestration')
+      if (!response.success) throw new Error(response.error || 'Could not load orchestration recovery state')
+      setOrchestrationNodes(response.data || [])
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      setOrchestrationLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void loadOrchestration() }, [loadOrchestration])
+
+  const cancelOrchestration = async (runId: string) => {
+    if (cancellingOrchestrationId) return
+    setCancellingOrchestrationId(runId)
+    try {
+      const response = await api.delete<{ runId: string; cancellationRequested: boolean }>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}`)
+      if (!response.success) throw new Error(response.error || 'Could not cancel orchestration')
+      toast.success('Cancellation requested for the execution tree')
+      await loadOrchestration()
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      setCancellingOrchestrationId(null)
+    }
+  }
 
   const loadProposals = useCallback(async () => {
     setProposalsLoading(true)
@@ -393,6 +427,26 @@ export default function AgentPlaygroundPage() {
           </div>)}
         </CardContent>
       </Card>}
+      <Card>
+        <CardHeader><CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
+          <span className="flex items-center gap-2"><History className="size-4" />Durable orchestration recovery</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => void loadOrchestration()} disabled={orchestrationLoading}><RefreshCw className={`mr-2 size-3.5 ${orchestrationLoading ? 'animate-spin' : ''}`} />Refresh recovery</Button>
+        </CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-xs text-slate-500">Parent and child execution state, safe checkpoint progress and provider uncertainty. Snapshot contents, credentials and lease tokens are never exposed here.</p>
+          {orchestrationLoading && orchestrationNodes.length === 0 ? <div className="flex items-center gap-2 py-5 text-sm text-slate-500"><Loader2 className="size-4 animate-spin" />Loading recovery state…</div>
+            : orchestrationNodes.length === 0 ? <div className="rounded-md border border-dashed p-5 text-sm text-slate-500">No durable orchestration records are available yet.</div>
+              : orchestrationNodes.map((node) => <div key={node.runId} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3" data-testid="agent-orchestration-node">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs text-slate-700">{node.runId.slice(0, 12)}</span><Badge variant={node.state === 'completed' ? 'default' : node.state === 'failed' || node.state === 'provider_outcome_unknown' ? 'destructive' : 'secondary'}>{node.state.replaceAll('_', ' ')}</Badge><Badge variant="outline">{node.depth === 0 ? 'Parent' : `Child · depth ${node.depth}`}</Badge></div>
+                  <p className="text-xs text-slate-500">Attempt {node.attempt} · checkpoint {node.checkpointSeq}{node.checkpointKind ? ` · ${node.checkpointKind.replaceAll('_', ' ')}` : ''} · provider {node.providerCallState.replaceAll('_', ' ')}</p>
+                  {node.lastErrorCode && <p className="text-xs text-rose-600">{node.lastErrorCode}</p>}
+                  {node.state === 'provider_outcome_unknown' && <p className="text-xs text-amber-700">Provider acceptance or billing is uncertain. This execution is fenced from automatic replay.</p>}
+                </div>
+                {['queued', 'running', 'waiting_for_credentials', 'waiting_for_review'].includes(node.state) && <Button type="button" size="sm" variant="outline" disabled={cancellingOrchestrationId !== null} onClick={() => void cancelOrchestration(node.runId)}>{cancellingOrchestrationId === node.runId ? <Loader2 className="mr-2 size-3.5 animate-spin" /> : null}Cancel tree</Button>}
+              </div>)}
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader><CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base"><span className="flex items-center gap-2"><History className="size-4" />Recent agent runs</span><Button type="button" variant="outline" size="sm" onClick={() => void loadRunHistory()} disabled={historyLoading}><RefreshCw className={`mr-2 size-3.5 ${historyLoading ? 'animate-spin' : ''}`} />Refresh history</Button></CardTitle></CardHeader>
         <CardContent className="space-y-3">
