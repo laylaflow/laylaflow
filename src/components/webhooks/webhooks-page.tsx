@@ -296,7 +296,7 @@ export default function WebhooksPage() {
                     <option value="">Choose a saved Shopify API-key credential</option>
                     {shopifyCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
                   </select>
-                  <span className="block text-xs font-normal text-slate-500">The credential must contain the Admin API access token and shop domain, with the Shopify app granted `write_webhooks`. FlowPilot uses it to register and remove subscriptions.</span>
+                  <span className="block text-xs font-normal text-slate-500">The credential must contain the Admin API access token and shop domain, with the access scopes required by each selected topic granted in Shopify's app configuration or Dev Dashboard. Shopify checks topic scopes when subscriptions are created.</span>
                 </label>}
                 <label className="space-y-1.5 text-sm font-medium">Provider signature
                   <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
@@ -343,7 +343,7 @@ export default function WebhooksPage() {
             </div>}
             {lastCreated.provider === 'stripe' && <p className="text-sm text-emerald-900">FlowPilot registered this endpoint in your Stripe account and securely stored the signing secret returned by Stripe. Events are verified using Stripe’s `stripe-signature` header.</p>}
             {lastCreated.provider === 'github' && <p className="text-sm text-emerald-900">In GitHub webhook settings, set the payload URL above, choose JSON, use the same secret, and enable the events you want. GitHub signatures are verified from `X-Hub-Signature-256`.</p>}
-            {lastCreated.provider === 'shopify' && <p className="text-sm text-emerald-900">FlowPilot registered the selected topics directly in your Shopify store. The Shopify app client secret is stored encrypted and used to verify `X-Shopify-Hmac-Sha256` deliveries. Ensure the credential's Admin API app has the `write_webhooks` scope.</p>}
+            {lastCreated.provider === 'shopify' && <p className="text-sm text-emerald-900">FlowPilot registered the selected topics directly in your Shopify store. The Shopify app client secret is stored encrypted and used to verify `X-Shopify-Hmac-Sha256` deliveries. Ensure the app has the required access scope for each selected topic.</p>}
             <Button variant="ghost" size="sm" onClick={() => setLastCreated(null)}>Dismiss</Button>
           </CardContent>
         </Card>
