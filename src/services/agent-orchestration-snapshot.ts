@@ -38,6 +38,7 @@ export type AgentExecutionSnapshotV1 = {
   runId: string
   orgId: string
   userId: string
+  rootRunId: string
   parentRunId: string | null
   depth: number
   provider: 'openai' | 'anthropic' | 'local'
@@ -110,7 +111,10 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
     throw new AgentSnapshotError('SNAPSHOT_VERSION_UNSUPPORTED')
   }
   if (snapshot.orgId !== expected.orgId || snapshot.runId !== expected.runId ||
-      typeof snapshot.userId !== 'string' || typeof snapshot.model !== 'string' ||
+      typeof snapshot.userId !== 'string' || !snapshot.userId.length || snapshot.userId.length > 200 ||
+      typeof snapshot.rootRunId !== 'string' || !snapshot.rootRunId.length || snapshot.rootRunId.length > 200 ||
+      !(snapshot.parentRunId === null || (typeof snapshot.parentRunId === 'string' && snapshot.parentRunId.length > 0 && snapshot.parentRunId.length <= 200)) ||
+      typeof snapshot.model !== 'string' || !snapshot.model.length || snapshot.model.length > 200 ||
       !['openai', 'anthropic', 'local'].includes(String(snapshot.provider)) ||
       !(snapshot.providerCredentialId === null || (typeof snapshot.providerCredentialId === 'string' && snapshot.providerCredentialId.length <= 200)) ||
       !(snapshot.projectId === null || (typeof snapshot.projectId === 'string' && snapshot.projectId.length <= 200)) ||
@@ -122,6 +126,8 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
       !Array.isArray(snapshot.messages) || snapshot.messages.length > 64 ||
       !Array.isArray(snapshot.completedToolCallIds) || snapshot.completedToolCallIds.length > 500 ||
       !Number.isInteger(snapshot.depth) || Number(snapshot.depth) < 0 || Number(snapshot.depth) > 2 ||
+      (Number(snapshot.depth) === 0 && (snapshot.rootRunId !== snapshot.runId || snapshot.parentRunId !== null)) ||
+      (Number(snapshot.depth) > 0 && (snapshot.rootRunId === snapshot.runId || snapshot.parentRunId === null)) ||
       !Number.isInteger(snapshot.maxIterations) || Number(snapshot.maxIterations) < 1 || Number(snapshot.maxIterations) > 20 ||
       !Number.isInteger(snapshot.maxTokens) || Number(snapshot.maxTokens) < 1 || Number(snapshot.maxTokens) > 16384 ||
       (snapshot.budgetTokens !== undefined && (!Number.isSafeInteger(snapshot.budgetTokens) || Number(snapshot.budgetTokens) < 1 || Number(snapshot.budgetTokens) > 327680)) ||
