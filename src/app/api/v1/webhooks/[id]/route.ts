@@ -25,6 +25,9 @@ const handlers = createHandlers({
       if (eventTypes !== undefined && (!Array.isArray(eventTypes) || eventTypes.length > 100 || eventTypes.some((value) => typeof value !== 'string' || !value.trim() || value.length > 200))) {
         return badRequest('eventTypes must be an array of at most 100 non-empty event names')
       }
+      if (Array.isArray(eventTypes) && eventTypes.includes('*') && eventTypes.length > 1) {
+        return badRequest('The wildcard event subscription cannot be combined with specific event names')
+      }
       if (isActive !== undefined && typeof isActive !== 'boolean') return badRequest('isActive must be a boolean')
       const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
         supabaseAdmin.from(TABLES.credentials).select('encrypted_data')
