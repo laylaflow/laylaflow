@@ -26,6 +26,7 @@ type WebhookRecord = {
   github_owner?: string | null
   github_repo?: string | null
   telegram_credential_id?: string | null
+  telegram_bot_id?: number | null
   is_active: boolean
   trigger_count: number
   last_triggered_at: string | null
@@ -472,7 +473,7 @@ export default function WebhooksPage() {
                     <p className="break-all text-xs text-slate-500">{endpoint}</p>
                     {(webhook.event_types || []).length > 0 && <p className="text-xs text-slate-500">Events: {(webhook.event_types || []).join(', ')}</p>}
                     {providerType === 'shopify' && <p className="text-xs text-slate-500">{webhook.shopify_subscription_ids ? `Managed Shopify subscriptions: ${webhook.shopify_subscription_ids.split(',').filter(Boolean).length}` : 'Shopify subscription metadata unavailable'}</p>}
-                    {providerType === 'telegram' && <p className="text-xs text-slate-500">Managed Telegram bot webhook · credential {webhook.telegram_credential_id ? 'connected' : 'metadata unavailable'}</p>}
+                    {providerType === 'telegram' && <p className="text-xs text-slate-500">Managed Telegram bot webhook · bot ID {webhook.telegram_bot_id ? `#${webhook.telegram_bot_id}` : 'unavailable'}</p>}
                     {providerType === 'github' && <p className="text-xs text-slate-500">{webhook.github_hook_id ? `Managed GitHub hook: ${webhook.github_owner}/${webhook.github_repo} · #${webhook.github_hook_id}` : 'GitHub hook metadata unavailable'}</p>}
                     <p className="text-xs text-slate-400">{webhook.trigger_count || 0} accepted · {webhook.last_triggered_at ? `Last event ${new Date(webhook.last_triggered_at).toLocaleString()}` : 'No events yet'}</p>
                   </div>
