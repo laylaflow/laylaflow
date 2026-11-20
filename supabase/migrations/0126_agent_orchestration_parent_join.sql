@@ -182,3 +182,62 @@ $$;
 
 REVOKE ALL ON FUNCTION public.read_agent_orchestration_child_node(text,text,text,uuid,text,uuid,bigint) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.read_agent_orchestration_child_node(text,text,text,uuid,text,uuid,bigint) TO service_role;
+
+
+-- Child creation is fenced by the currently running parent lease. A stale
+-- parent worker cannot add descendants after a replacement worker has claimed it.
+CREATE OR REPLACE FUNCTION public.enqueue_agent_orchestration_child(
+  p_run_id text,
+  p_org_id text,
+  p_user_id uuid,
+  p_root_run_id text,
+  p_parent_run_id text,
+  p_depth integer,
+  p_snapshot_version integer,
+  p_snapshot_ciphertext text,
+  p_worker_id text,
+  p_lease_token uuid,
+  p_lease_generation bigint
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE v_count integer;
+BEGIN
+  IF p_depth NOT BETWEEN 1 AND 2 OR p_snapshot_version <> 1
+     OR p_snapshot_ciphertext IS NULL OR octet_length(p_snapshot_ciphertext) > 2200000 THEN
+    RAISE EXCEPTION 'INVALID_ORCHESTRATION_CHILD' USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.agent_orchestration_nodes parent
+     WHERE parent.run_id = p_parent_run_id
+       AND parent.root_run_id = p_root_run_id
+       AND parent.org_id = p_org_id AND parent.user_id = p_user_id
+       AND parent.depth = p_depth - 1
+       AND parent.state = 'running'
+       AND parent.lease_owner = p_worker_id
+       AND parent.lease_token = p_lease_token
+       AND parent.lease_generation = p_lease_generation
+       AND parent.lease_expires_at > clock_timestamp()
+       AND parent.cancel_requested_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'LEASE_FENCED' USING ERRCODE = '40001';
+  END IF;
+
+  INSERT INTO public.agent_orchestration_nodes (
+    run_id, org_id, user_id, root_run_id, parent_run_id, depth,
+    state, snapshot_version, snapshot_ciphertext, checkpoint_seq, provider_call_state
+  ) VALUES (
+    p_run_id, p_org_id, p_user_id, p_root_run_id, p_parent_run_id, p_depth,
+    'queued', p_snapshot_version, p_snapshot_ciphertext, 0, 'idle'
+  );
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count = 1;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,text,uuid,bigint) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,text,uuid,bigint) TO service_role;
