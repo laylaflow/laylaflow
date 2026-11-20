@@ -688,12 +688,16 @@ if (!shopifyWebhookApi.includes("eq('integration_id', 'shopify')") || !shopifyWe
 }
 const shopifyWebhookDelete = read('src/app/api/v1/webhooks/[id]/route.ts')
 if (!shopifyWebhookDelete.includes('deleteShopifyWebhookSubscription')) throw new Error('Deleting a Shopify webhook must remove its remote subscriptions first')
+const shopifyWebhookSync = read('src/app/api/v1/webhooks/[id]/sync/route.ts')
+if (!shopifyWebhookSync.includes('getShopifyWebhookSubscription') || !shopifyWebhookSync.includes('SHOPIFY_WEBHOOK_RECONCILIATION_MISSING')) {
+  throw new Error('Shopify webhook workspace must detect subscriptions removed by Shopify')
+}
 const shopifyCredentialDelete = read('src/app/api/v1/credentials/[id]/route.ts')
 if (!shopifyCredentialDelete.includes('linkedShopifyEndpoints')) throw new Error('Shopify credentials must be protected while managed subscriptions depend on them')
 const shopifyWebhookMigration = read('supabase/migrations/0129_shopify_managed_webhook_subscriptions.sql')
 if (!shopifyWebhookMigration.includes('shopify_subscription_ids') || !shopifyWebhookMigration.includes('shopify_credential_id')) throw new Error('Shopify managed webhook migration is incomplete')
 const shopifyWebhookUi = read('src/components/webhooks/webhooks-page.tsx')
-if (!shopifyWebhookUi.includes('Shopify Admin API credential') || !shopifyWebhookUi.includes('Shopify topics (required)') || !shopifyWebhookUi.includes('Managed Shopify subscriptions')) {
+if (!shopifyWebhookUi.includes('Shopify Admin API credential') || !shopifyWebhookUi.includes('Shopify topics (required)') || !shopifyWebhookUi.includes('Managed Shopify subscriptions') || !shopifyWebhookUi.includes('Check Shopify')) {
   throw new Error('Webhook Triggers workspace must expose Shopify subscription management')
 }
 const shopifyWebhookValidation = read('src/lib/validations.ts')
