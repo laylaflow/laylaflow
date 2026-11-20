@@ -3,6 +3,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { getOrgProjectIds } from '@/lib/api-handler'
 import { canRead, MEMORY_LIMITS, scopeKey, type MemoryActor } from '@/services/agent-memory'
 import { SupabaseMemoryStore } from '@/services/agent-memory-supabase-store'
+import type { MemoryRecord } from '@/services/agent-memory'
 import { gateAiModel } from '@/services/ai-model-gate'
 import { loadAgentSettings, AgentSettingsUnavailableError } from '@/services/agent-settings'
 import { loadAgentToolPolicy, AgentToolPolicyUnavailableError, integrationAllowed } from '@/services/agent-tool-policy'
@@ -41,6 +42,55 @@ export type AgentResumeAuthorization = {
   mcpServerIds: string[]
   /** Current, authorized memory data for this worker only; never serialized. */
   memoryContext: Record<string, unknown> | null
+}
+
+/**
+ * Pure validation boundary for durable memory restoration. Records are loaded
+ * by exact org/id before this function; every row is still checked against the
+ * current actor, status, expiry, identity and immutable submission fingerprint.
+ */
+export function buildDurableMemoryContext(input: {
+  memoryIds?: string[]
+  memoryContentHash?: string
+  actor: MemoryActor
+  records: Array<MemoryRecord | null>
+  now?: number
+}): Record<string, unknown> | null {
+  const { memoryIds, memoryContentHash, actor, records } = input
+  if (!Array.isArray(memoryIds) || memoryIds.length > MEMORY_LIMITS.maxRetrieveLimit ||
+      new Set(memoryIds).size !== memoryIds.length ||
+      typeof memoryContentHash !== 'string' || !/^[a-f0-9]{64}$/.test(memoryContentHash) ||
+      records.length !== memoryIds.length) {
+    throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_SNAPSHOT_UNSAFE')
+  }
+  const now = input.now ?? Date.now()
+  if (!Number.isSafeInteger(now) || now < 0) throw new AgentResumeAuthorizationError('AGENT_RESUME_AUTHORIZATION_UNAVAILABLE')
+  const valid = records.every((record, index) => {
+    if (!record || record.id !== memoryIds[index] || record.orgId !== actor.orgId ||
+        record.status !== 'active' || typeof record.content !== 'string' ||
+        record.content.length > MEMORY_LIMITS.maxContentChars || !canRead(actor, record)) return false
+    if (record.expiresAt !== null) {
+      const expiresAt = Date.parse(record.expiresAt)
+      if (!Number.isFinite(expiresAt) || expiresAt <= now) return false
+    }
+    return true
+  })
+  if (!valid) throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_REVOKED')
+  const retrievedMemory = (records as MemoryRecord[]).map(record => ({
+    id: record.id,
+    scope: scopeKey(record.scope),
+    kind: record.kind,
+    content: record.content as string,
+    source: record.source,
+    saved_at: record.createdAt,
+  }))
+  const totalMemoryChars = retrievedMemory.reduce((total, entry) => total + entry.content.length, 0)
+  if (totalMemoryChars > MEMORY_LIMITS.maxRetrieveChars) {
+    throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_SNAPSHOT_UNSAFE')
+  }
+  const actualHash = crypto.createHash('sha256').update(JSON.stringify(retrievedMemory)).digest('hex')
+  if (actualHash !== memoryContentHash) throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_CHANGED')
+  return retrievedMemory.length > 0 ? { retrieved_memory: retrievedMemory } : null
 }
 
 /**
@@ -145,15 +195,10 @@ export async function revalidateAgentResumeAuthorization(
     if (snapshot.useMemory && !settings.memoryEnabled) throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_DISABLED')
     if (snapshot.delegation && !settings.delegationEnabled) throw new AgentResumeAuthorizationError('AGENT_RESUME_DELEGATION_DISABLED')
 
-    // Memory content is deliberately not stored in durable snapshots. Re-read the
-    // exact approved rows under current scope authorization before every resume,
-    // tool call and subsequent provider request. A correction/deletion/expiry
-    // invalidates the queued context instead of replaying stale private text.
+    // Memory content is deliberately not stored in durable snapshots. Reload
+    // the exact approved rows and validate them under the current actor.
     let memoryContext: Record<string, unknown> | null = null
     if (snapshot.useMemory) {
-      if (!Array.isArray(snapshot.memoryIds) || !snapshot.memoryContentHash) {
-        throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_SNAPSHOT_UNSAFE')
-      }
       const actor: MemoryActor = {
         orgId: snapshot.orgId,
         userId: snapshot.userId,
@@ -161,29 +206,16 @@ export async function revalidateAgentResumeAuthorization(
         accessibleProjectIds: await getOrgProjectIds(snapshot.orgId),
       }
       const memoryStore = new SupabaseMemoryStore()
-      const records = await Promise.all(snapshot.memoryIds.map(id => memoryStore.get(snapshot.orgId, id)))
-      if (records.some(record => !record || record.orgId !== snapshot.orgId || record.status !== 'active' ||
-        record.content === null || !canRead(actor, record) ||
-        (record.expiresAt !== null && Date.parse(record.expiresAt) <= Date.now()))) {
-        throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_REVOKED')
-      }
-      const retrievedMemory = (records as NonNullable<(typeof records)[number]>[]).map(record => ({
-        id: record.id,
-        scope: scopeKey(record.scope),
-        kind: record.kind,
-        content: record.content as string,
-        source: record.source,
-        saved_at: record.createdAt,
-      }))
-      const totalMemoryChars = retrievedMemory.reduce((total, entry) => total + entry.content.length, 0)
-      if (retrievedMemory.length > MEMORY_LIMITS.maxRetrieveLimit || totalMemoryChars > MEMORY_LIMITS.maxRetrieveChars) {
-        throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_SNAPSHOT_UNSAFE')
-      }
-      const memoryHash = crypto.createHash('sha256').update(JSON.stringify(retrievedMemory)).digest('hex')
-      if (memoryHash !== snapshot.memoryContentHash) {
-        throw new AgentResumeAuthorizationError('AGENT_RESUME_MEMORY_CHANGED')
-      }
-      if (retrievedMemory.length > 0) memoryContext = { retrieved_memory: retrievedMemory }
+      const memoryIds = snapshot.memoryIds
+      const records = Array.isArray(memoryIds)
+        ? await Promise.all(memoryIds.map(id => memoryStore.get(snapshot.orgId, id)))
+        : []
+      memoryContext = buildDurableMemoryContext({
+        memoryIds,
+        memoryContentHash: snapshot.memoryContentHash,
+        actor,
+        records,
+      })
     }
 
     const estimatedInputTokens = Math.max(1, Math.ceil((snapshot.messages.reduce((sum, message) => sum + message.content.length, 0) + (memoryContext ? JSON.stringify(memoryContext).length : 0)) / 4))
