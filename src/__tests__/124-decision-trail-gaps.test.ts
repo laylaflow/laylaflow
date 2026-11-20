@@ -62,14 +62,14 @@ describe('sub-agent decision trail', () => {
     expect(((await tool.execute({ task: 'x', tools: ['read_things'] })) as DelegationOutcome).status).toBe('refused')
     expect(finished).toHaveLength(0)
   })
-  test('a trail recorder that throws never changes the child result', async () => {
+  test('a trail recorder failure prevents an unpersisted child result being reported as successful', async () => {
     const tool = createDelegationTool({
       parentRunId: 'run-1', depth: 0, config: { provider: 'openai', model: 'm', apiKey: 'k' }, grantableTools: [lent],
       reserveBudget: async () => true, settleBudget: async () => {},
       onChildFinished: () => { throw new Error('db down') },
       runChild: (async () => ({ finalAnswer: 'ok', iterations: [], toolCalls: [], totalTokens: { totalTokens: 1 } })) as any,
     })!
-    expect(((await tool.execute({ task: 'x', tools: ['read_things'] })) as DelegationOutcome).status).toBe('completed')
+    expect(await tool.execute({ task: 'x', tools: ['read_things'] })).toMatchObject({ status: 'failed', code: 'DELEGATION_PROVENANCE_UNAVAILABLE' })
   })
 })
 
