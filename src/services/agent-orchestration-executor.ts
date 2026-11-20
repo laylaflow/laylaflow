@@ -10,12 +10,13 @@ import { assertAgentRunActive, finishAgentRunAudit, startAgentRunAudit } from '@
 import { assertModelStillAllowed } from '@/services/ai-model-gate'
 import { providerErrorCode } from '@/services/llm-provider-error'
 import { markAiRunProviderOutcomeUnknown } from '@/services/ai-budget'
-import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
+import { createTraceRecorder } from '@/services/agent-run-trace'
 import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 import { AgentChildPendingError, createDurableAgentDelegationTool } from '@/services/agent-orchestration-delegation'
 import {
   AgentOrchestrationError,
   claimAgentOrchestrationNode,
+  heartbeatAgentOrchestrationLease,
   createAgentOrchestrationCheckpointHandler,
   prepareAgentOrchestrationLeaseForResume,
   restoreAgentOrchestrationMessages,
@@ -69,59 +70,17 @@ function errorCode(error: unknown): string {
   return typeof code === 'string' && /^[A-Z0-9_]{1,80}$/.test(code) ? code : 'AGENT_EXECUTION_FAILED'
 }
 
-async function finishFailedRun(lease: AgentOrchestrationLease, error: unknown, usage?: ReActResult['totalTokens']): Promise<void> {
-  const code = errorCode(error)
-  if (code === 'LEASE_FENCED' || code === 'RUN_INTERRUPTED') return
-  if (code === 'PROVIDER_OUTCOME_UNKNOWN') {
-    await markAiRunProviderOutcomeUnknown(lease.orgId, lease.runId)
-    await finishAgentRunAudit({
-      runId: lease.runId, orgId: lease.orgId, userId: lease.userId,
-      status: 'failed', errorCode: code, budgetReserved: false,
-      ...(usage ? {
-        promptTokens: usage.promptTokens, completionTokens: usage.completionTokens, totalTokens: usage.totalTokens,
-        providerRequestIds: usage.providerRequestIds, usageReported: usage.usageReported,
-      } : {}),
-    })
-    await transitionAgentOrchestrationNode({
-      runId: lease.runId, workerId: leaseWorkerId, leaseToken: lease.leaseToken,
-      leaseGeneration: lease.leaseGeneration, state: 'provider_outcome_unknown', errorCode: code,
-    })
-    return
-  }
-  await finishAgentRunAudit({
-    runId: lease.runId, orgId: lease.orgId, userId: lease.userId,
-    status: 'failed', errorCode: code, budgetReserved: Boolean(lease.snapshotCiphertext),
-    ...(usage ? {
-      promptTokens: usage.promptTokens, completionTokens: usage.completionTokens, totalTokens: usage.totalTokens,
-      cacheReadInputTokens: usage.cacheReadInputTokens, cacheWrite5mInputTokens: usage.cacheWrite5mInputTokens,
-      cacheWrite1hInputTokens: usage.cacheWrite1hInputTokens, cacheWrite30mInputTokens: usage.cacheWrite30mInputTokens,
-      cacheWrite12hInputTokens: usage.cacheWrite12hInputTokens, providerRequestIds: usage.providerRequestIds,
-      usageReported: usage.usageReported, pricingRegion: usage.pricingRegion, pricingTier: usage.pricingTier,
-      pricingRateType: usage.pricingRateType,
-    } : {}),
-  })
-  await transitionAgentOrchestrationNode({
-    runId: lease.runId, workerId: leaseWorkerId, leaseToken: lease.leaseToken,
-    leaseGeneration: lease.leaseGeneration, state: 'failed', errorCode: code,
-  })
-}
-
-let leaseWorkerId = ''
-
 /** Executes exactly one claimed node. A lost/fenced lease aborts all in-flight work. */
 export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLease, id: string): Promise<void> {
-  leaseWorkerId = id
   const controller = new AbortController()
   let heartbeatBusy = false
   const heartbeat = setInterval(() => {
     if (heartbeatBusy || controller.signal.aborted) return
     heartbeatBusy = true
-    void import('@/services/agent-orchestration-store').then(({ heartbeatAgentOrchestrationLease }) =>
-      heartbeatAgentOrchestrationLease({
-        runId: lease.runId, workerId: id, leaseToken: lease.leaseToken,
-        leaseGeneration: lease.leaseGeneration, leaseSeconds: LEASE_SECONDS,
-      }),
-    ).then(active => {
+    void heartbeatAgentOrchestrationLease({
+      runId: lease.runId, workerId: id, leaseToken: lease.leaseToken,
+      leaseGeneration: lease.leaseGeneration, leaseSeconds: LEASE_SECONDS,
+    }).then(active => {
       if (!active) controller.abort(new AgentOrchestrationError('LEASE_FENCED'))
     }).catch(error => {
       logger.error({ runId: lease.runId, error }, 'Agent orchestration lease heartbeat failed')
