@@ -252,7 +252,7 @@ export function createAgentOrchestrationCheckpointHandler(input: {
       checkpointKind: checkpoint.checkpointKind,
       providerCallState: checkpoint.providerCallState,
     })
-    input.snapshot = nextSnapshot
+    Object.assign(input.snapshot, nextSnapshot)
   }
 }
 
