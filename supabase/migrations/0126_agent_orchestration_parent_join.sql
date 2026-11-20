@@ -1,0 +1,184 @@
+-- Durable parent/child join state for the agent orchestration worker.
+-- Child results remain inside each child's authenticated encrypted snapshot.
+-- A parent is made claimable only after every direct child has reached a terminal state.
+
+ALTER TABLE public.agent_orchestration_nodes
+  DROP CONSTRAINT IF EXISTS agent_orchestration_nodes_state_check;
+
+ALTER TABLE public.agent_orchestration_nodes
+  ADD CONSTRAINT agent_orchestration_nodes_state_check CHECK (
+    state IN ('queued','running','waiting_for_credentials','waiting_for_review','waiting_for_children',
+              'completed','failed','cancelled','provider_outcome_unknown')
+  );
+
+CREATE INDEX IF NOT EXISTS agent_orchestration_parent_join_idx
+  ON public.agent_orchestration_nodes (parent_run_id, state, created_at)
+  WHERE parent_run_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.transition_agent_orchestration_node(
+  p_run_id text, p_worker_id text, p_lease_token uuid, p_lease_generation bigint,
+  p_next_state text, p_error_code text DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE v_finished timestamptz;
+DECLARE v_parent_run_id text;
+DECLARE v_count integer;
+BEGIN
+  IF p_next_state NOT IN ('queued','waiting_for_credentials','waiting_for_review','waiting_for_children',
+                          'completed','failed','cancelled','provider_outcome_unknown') THEN
+    RAISE EXCEPTION 'INVALID_ORCHESTRATION_STATE' USING ERRCODE = '22023';
+  END IF;
+  v_finished := CASE WHEN p_next_state IN ('completed','failed','cancelled','provider_outcome_unknown') THEN clock_timestamp() ELSE NULL END;
+
+  UPDATE public.agent_orchestration_nodes
+     SET state = p_next_state,
+         last_error_code = CASE WHEN p_error_code IS NULL THEN NULL ELSE left(p_error_code, 80) END,
+         finished_at = v_finished,
+         lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
+         lease_generation = lease_generation + 1,
+         updated_at = clock_timestamp()
+   WHERE run_id = p_run_id AND state = 'running'
+     AND lease_owner = p_worker_id AND lease_token = p_lease_token
+     AND lease_generation = p_lease_generation
+     AND lease_expires_at > clock_timestamp()
+  RETURNING parent_run_id INTO v_parent_run_id;
+
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  IF v_count <> 1 THEN RETURN false; END IF;
+
+  -- A child terminal transition wakes its parent only when all direct children
+  -- are terminal. The parent snapshot still contains the pending delegate tool
+  -- call; its next lease resolves that call against the completed child record.
+  IF v_parent_run_id IS NOT NULL AND p_next_state IN ('completed','failed','cancelled','provider_outcome_unknown') THEN
+    UPDATE public.agent_orchestration_nodes parent
+       SET state = 'queued',
+           finished_at = NULL,
+           last_error_code = NULL,
+           lease_generation = parent.lease_generation + 1,
+           updated_at = clock_timestamp()
+     WHERE parent.run_id = v_parent_run_id
+       AND parent.state = 'waiting_for_children'
+       AND NOT EXISTS (
+         SELECT 1
+           FROM public.agent_orchestration_nodes child
+          WHERE child.parent_run_id = parent.run_id
+            AND child.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')
+       );
+  END IF;
+
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.request_agent_orchestration_cancel(
+  p_run_id text, p_org_id text, p_user_id uuid
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE v_count integer;
+BEGIN
+  WITH RECURSIVE root AS (
+    SELECT n.root_run_id
+      FROM public.agent_orchestration_nodes n
+     WHERE n.run_id = p_run_id AND n.org_id = p_org_id AND n.user_id = p_user_id
+  ), tree AS (
+    SELECT n.run_id
+      FROM public.agent_orchestration_nodes n
+      JOIN root r ON r.root_run_id = n.run_id
+     WHERE n.org_id = p_org_id
+    UNION
+    SELECT child.run_id
+      FROM public.agent_orchestration_nodes child
+      JOIN tree parent ON child.parent_run_id = parent.run_id
+     WHERE child.org_id = p_org_id
+  )
+  UPDATE public.agent_orchestration_nodes n
+     SET cancel_requested_at = clock_timestamp(),
+         state = CASE
+           WHEN n.state = 'running' AND n.provider_call_state = 'in_flight' THEN 'provider_outcome_unknown'
+           WHEN n.state <> 'running' THEN 'cancelled'
+           ELSE n.state
+         END,
+         provider_call_state = CASE
+           WHEN n.state = 'running' AND n.provider_call_state = 'in_flight' THEN 'unknown'
+           ELSE n.provider_call_state
+         END,
+         last_error_code = CASE
+           WHEN n.state = 'running' AND n.provider_call_state = 'in_flight' THEN 'PROVIDER_OUTCOME_UNKNOWN'
+           ELSE 'AGENT_CANCELLED'
+         END,
+         finished_at = CASE
+           WHEN n.state = 'running' AND n.provider_call_state <> 'in_flight' THEN NULL
+           WHEN n.state <> 'running' THEN clock_timestamp()
+           WHEN n.provider_call_state = 'in_flight' THEN clock_timestamp()
+           ELSE n.finished_at
+         END,
+         lease_owner = CASE WHEN n.state = 'running' AND n.provider_call_state <> 'in_flight' THEN n.lease_owner ELSE NULL END,
+         lease_token = CASE WHEN n.state = 'running' AND n.provider_call_state <> 'in_flight' THEN n.lease_token ELSE NULL END,
+         lease_expires_at = CASE WHEN n.state = 'running' AND n.provider_call_state <> 'in_flight' THEN n.lease_expires_at ELSE NULL END,
+         lease_generation = CASE WHEN n.state = 'running' AND n.provider_call_state <> 'in_flight' THEN n.lease_generation ELSE n.lease_generation + 1 END,
+         updated_at = clock_timestamp()
+    FROM tree
+   WHERE n.run_id = tree.run_id
+     AND n.state IN ('queued','running','waiting_for_credentials','waiting_for_review','waiting_for_children');
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
+-- Read a direct child only while its parent lease is current. This prevents a
+-- stale parent worker from consuming a child's result after lease replacement.
+CREATE OR REPLACE FUNCTION public.read_agent_orchestration_child_node(
+  p_parent_run_id text,
+  p_child_run_id text,
+  p_org_id text,
+  p_user_id uuid,
+  p_worker_id text,
+  p_lease_token uuid,
+  p_lease_generation bigint
+)
+RETURNS TABLE (
+  run_id text, state text, snapshot_version integer,
+  snapshot_ciphertext text, last_error_code text
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.agent_orchestration_nodes parent
+     WHERE parent.run_id = p_parent_run_id
+       AND parent.org_id = p_org_id AND parent.user_id = p_user_id
+       AND parent.state = 'running'
+       AND parent.lease_owner = p_worker_id
+       AND parent.lease_token = p_lease_token
+       AND parent.lease_generation = p_lease_generation
+       AND parent.lease_expires_at > clock_timestamp()
+       AND parent.cancel_requested_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'LEASE_FENCED' USING ERRCODE = '40001';
+  END IF;
+
+  RETURN QUERY
+    SELECT child.run_id, child.state, child.snapshot_version,
+           child.snapshot_ciphertext, child.last_error_code
+      FROM public.agent_orchestration_nodes child
+      JOIN public.agent_orchestration_nodes parent
+        ON parent.run_id = child.parent_run_id
+     WHERE child.run_id = p_child_run_id
+       AND child.parent_run_id = p_parent_run_id
+       AND child.root_run_id = parent.root_run_id
+       AND child.org_id = p_org_id AND child.user_id = p_user_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.read_agent_orchestration_child_node(text,text,text,uuid,text,uuid,bigint) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.read_agent_orchestration_child_node(text,text,text,uuid,text,uuid,bigint) TO service_role;
