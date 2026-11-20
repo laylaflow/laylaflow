@@ -7,6 +7,7 @@ import {
   getTelegramWebhookSubscription,
 } from '@/services/telegram-webhook-subscriptions'
 import { verifyTelegramWebhookSecretToken } from '@/services/webhook-signatures'
+import { resolveWebhookEventType } from '@/services/webhook-event-type'
 
 const ROOT = process.cwd()
 const originalFetch = globalThis.fetch
@@ -93,6 +94,13 @@ describe('Telegram managed bot webhook', () => {
     })
   })
 
+  test('resolves Telegram update types from the update payload', () => {
+    const headers = new Headers()
+    expect(resolveWebhookEventType('telegram', { update_id: 100, message: { text: 'hello' } }, headers)).toBe('message')
+    expect(resolveWebhookEventType('telegram', { update_id: 101, callback_query: { id: 'abc' } }, headers)).toBe('callback_query')
+    expect(resolveWebhookEventType('telegram', { update_id: 102 }, headers)).toBeNull()
+  })
+
   test('verifies Telegram secret-token headers exactly and rejects malformed values', () => {
     expect(verifyTelegramWebhookSecretToken('TelegramSecret_123', 'TelegramSecret_123')).toBe(true)
     expect(verifyTelegramWebhookSecretToken('TelegramSecret_123', 'TelegramSecret_124')).toBe(false)
@@ -105,6 +113,7 @@ describe('Telegram managed bot webhook', () => {
     const deleteRoute = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/route.ts'), 'utf8')
     const syncRoute = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/sync/route.ts'), 'utf8')
     const handler = fs.readFileSync(path.join(ROOT, 'src/services/webhook-handler.ts'), 'utf8')
+    const eventType = fs.readFileSync(path.join(ROOT, 'src/services/webhook-event-type.ts'), 'utf8')
     const credentialRoute = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/credentials/[id]/route.ts'), 'utf8')
     const ui = fs.readFileSync(path.join(ROOT, 'src/components/webhooks/webhooks-page.tsx'), 'utf8')
     const migration = fs.readFileSync(path.join(ROOT, 'supabase/migrations/0131_telegram_managed_webhook_credentials.sql'), 'utf8')
@@ -118,6 +127,8 @@ describe('Telegram managed bot webhook', () => {
     expect(deleteRoute).toContain('createTelegramWebhookSubscription')
     expect(syncRoute).toContain('TELEGRAM_WEBHOOK_RECONCILIATION_RESTORED')
     expect(handler).toContain('verifyTelegramWebhookSecretToken')
+    expect(handler).toContain('telegram:')
+    expect(eventType).toContain('provider === \'telegram\'')
     expect(credentialRoute).toContain('linkedTelegramWebhooks')
     expect(ui).toContain('Telegram bot credential')
     expect(ui).toContain('Telegram update types (required)')
