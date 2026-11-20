@@ -2,6 +2,7 @@ import { createHandlers, serverError, ok, badRequest, notFound, verifyOrgAccess,
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { encryptCredential, decryptCredentialAsync } from '@/services/credential-vault'
 import { deleteStripeWebhookEndpoint, updateStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
+import { deleteShopifyWebhookSubscription } from '@/services/shopify-webhook-subscriptions'
 import { safeSingle } from '@/lib/safe-single'
 import logger from '@/lib/logger'
 
@@ -112,6 +113,28 @@ const handlers = createHandlers({
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to remove remote Stripe webhook endpoint')
         return serverError('Stripe could not remove the remote endpoint; the FlowPilot record was preserved')
+      }
+    }
+
+    if (resource.shopify_subscription_ids && resource.shopify_credential_id) {
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials)
+          .select('encrypted_data')
+          .eq('id', String(resource.shopify_credential_id))
+          .eq('project_id', String(resource.project_id)),
+      )
+      if (credentialError || typeof credential?.encrypted_data !== 'string') {
+        return serverError('Shopify API credential is unavailable; reconnect it before deleting these managed subscriptions')
+      }
+      try {
+        const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        const apiToken = typeof credentialData.apiKey === 'string' ? credentialData.apiKey : ''
+        const shopDomain = typeof credentialData.shop === 'string' ? credentialData.shop : ''
+        if (!apiToken || !shopDomain) return serverError('Stored Shopify API credential is invalid')
+        await deleteShopifyWebhookSubscription(apiToken, shopDomain, String(resource.shopify_subscription_ids))
+      } catch (error) {
+        logger.error({ error, webhookId: id }, 'Failed to remove Shopify webhook subscriptions')
+        return serverError('Shopify could not remove the remote subscriptions; the FlowPilot record was preserved')
       }
     }
 
