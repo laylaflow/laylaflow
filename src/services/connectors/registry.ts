@@ -44,6 +44,31 @@ import asanaConnector from './asana'
 import trelloConnector from './trello'
 import clickupConnector from './clickup'
 import klaviyoConnector from './klaviyo'
+import teamsConnector from './teams'
+import discordConnector from './discord'
+import telegramConnector from './telegram'
+import googleDriveConnector from './google-drive'
+import paypalConnector from './paypal'
+import activecampaignConnector from './activecampaign'
+import convertkitConnector from './convertkit'
+import razorpayConnector from './razorpay'
+import squareConnector from './square'
+import woocommerceConnector from './woocommerce'
+import pipedriveConnector from './pipedrive'
+import zohoCrmConnector from './zoho-crm'
+import intercomConnector from './intercom'
+import sentryConnector from './sentry'
+import twilioVoiceConnector from './twilio-voice'
+import basecampConnector from './basecamp'
+import brevoConnector from './brevo'
+import constantContactConnector from './constant-contact'
+import greenhouseConnector from './greenhouse'
+import leverConnector from './lever'
+import bambooHrConnector from './bamboohr'
+import gustoConnector from './gusto'
+import mixpanelConnector from './mixpanel'
+import boxConnector from './box'
+import mondayConnector from './monday'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -111,6 +136,31 @@ const connectorList: ConnectorDefinition[] = [
   trelloConnector,
   clickupConnector,
   klaviyoConnector,
+  teamsConnector,
+  discordConnector,
+  telegramConnector,
+  googleDriveConnector,
+  paypalConnector,
+  activecampaignConnector,
+  convertkitConnector,
+  razorpayConnector,
+  squareConnector,
+  woocommerceConnector,
+  pipedriveConnector,
+  zohoCrmConnector,
+  intercomConnector,
+  sentryConnector,
+  twilioVoiceConnector,
+  basecampConnector,
+  brevoConnector,
+  constantContactConnector,
+  greenhouseConnector,
+  leverConnector,
+  bambooHrConnector,
+  gustoConnector,
+  mixpanelConnector,
+  boxConnector,
+  mondayConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {

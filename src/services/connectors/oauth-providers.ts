@@ -137,6 +137,133 @@ export function getOAuthProviders(): Record<string, OAuthProviderConfig> {
       },
       tokenHeaders: { Accept: 'application/json' },
     },
+    google_drive: {
+      key: 'google_drive',
+      name: 'Google Drive',
+      config: {
+        authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+        tokenUrl: 'https://oauth2.googleapis.com/token',
+        clientId: env('GOOGLE_CLIENT_ID'),
+        clientSecret: env('GOOGLE_CLIENT_SECRET'),
+        scopes: ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/userinfo.email'],
+        extraParams: { access_type: 'offline', prompt: 'consent' },
+      },
+    },
+    intercom: {
+      key: 'intercom',
+      name: 'Intercom',
+      config: {
+        authorizeUrl: 'https://app.intercom.com/oauth',
+        tokenUrl: 'https://api.intercom.io/auth/eagle/token',
+        clientId: env('INTERCOM_CLIENT_ID'),
+        clientSecret: env('INTERCOM_CLIENT_SECRET'),
+        scopes: [],
+      },
+    },
+    basecamp: {
+      key: 'basecamp',
+      name: 'Basecamp',
+      config: {
+        authorizeUrl: 'https://launchpad.37signals.com/authorization/new',
+        tokenUrl: 'https://launchpad.37signals.com/authorization/token',
+        clientId: env('BASECAMP_CLIENT_ID'),
+        clientSecret: env('BASECAMP_CLIENT_SECRET'),
+        scopes: [],
+      },
+      clientAuthMethod: 'basic',
+    },
+    constant_contact: {
+      key: 'constant_contact',
+      name: 'Constant Contact',
+      config: {
+        authorizeUrl: 'https://api.cc.email/v3/idfed',
+        tokenUrl: 'https://idfed.cc.auth/oauth2/default/v1/token',
+        clientId: env('CONSTANT_CONTACT_CLIENT_ID'),
+        clientSecret: env('CONSTANT_CONTACT_CLIENT_SECRET'),
+        scopes: ['account_read', 'contact_data', 'campaign_data'],
+      },
+      clientAuthMethod: 'basic',
+    },
+    box: {
+      key: 'box',
+      name: 'Box',
+      config: {
+        authorizeUrl: 'https://account.box.com/api/oauth2/authorize',
+        tokenUrl: 'https://api.box.com/oauth2/token',
+        clientId: env('BOX_CLIENT_ID'),
+        clientSecret: env('BOX_CLIENT_SECRET'),
+        scopes: [],
+        extraParams: { response_type: 'code' },
+      },
+    },
+    monday: {
+      key: 'monday',
+      name: 'Monday.com',
+      config: {
+        authorizeUrl: 'https://auth.monday.com/oauth2/authorize',
+        tokenUrl: 'https://auth.monday.com/oauth2/token',
+        clientId: env('MONDAY_CLIENT_ID'),
+        clientSecret: env('MONDAY_CLIENT_SECRET'),
+        scopes: [],
+      },
+      clientAuthMethod: 'basic',
+    },
+    square: {
+      key: 'square',
+      name: 'Square',
+      config: {
+        authorizeUrl: 'https://connect.squareup.com/oauth2/authorize',
+        tokenUrl: 'https://connect.squareup.com/oauth2/token',
+        clientId: env('SQUARE_CLIENT_ID'),
+        clientSecret: env('SQUARE_CLIENT_SECRET'),
+        scopes: ['PAYMENTS_READ', 'PAYMENTS_WRITE', 'ORDERS_READ', 'ORDERS_WRITE', 'CUSTOMERS_READ', 'CUSTOMERS_WRITE'],
+      },
+    },
+    gusto: {
+      key: 'gusto',
+      name: 'Gusto',
+      config: {
+        authorizeUrl: 'https://api.gusto.com/oauth/authorize',
+        tokenUrl: 'https://api.gusto.com/oauth/token',
+        clientId: env('GUSTO_CLIENT_ID'),
+        clientSecret: env('GUSTO_CLIENT_SECRET'),
+        scopes: ['employee_data:read', 'employee_data:write', 'payroll:read', 'company:read'],
+      },
+    },
+    lever: {
+      key: 'lever',
+      name: 'Lever',
+      config: {
+        authorizeUrl: 'https://api.lever.co/authorize',
+        tokenUrl: 'https://api.lever.co/oauth/token',
+        clientId: env('LEVER_CLIENT_ID'),
+        clientSecret: env('LEVER_CLIENT_SECRET'),
+        scopes: ['applications:read:admin', 'candidates:read:admin', 'candidates:write:admin', 'opportunities:read:admin', 'opportunities:write:admin'],
+      },
+    },
+    zoho_crm: {
+      key: 'zoho_crm',
+      name: 'Zoho CRM',
+      config: {
+        authorizeUrl: 'https://accounts.zoho.com/oauth/v2/auth',
+        tokenUrl: 'https://accounts.zoho.com/oauth/v2/token',
+        clientId: env('ZOHO_CLIENT_ID'),
+        clientSecret: env('ZOHO_CLIENT_SECRET'),
+        scopes: ['ZohoCRM.modules.ALL', 'ZohoCRM.settings.ALL'],
+        extraParams: { access_type: 'offline', prompt: 'consent' },
+      },
+    },
+    teams: {
+      key: 'teams',
+      name: 'Microsoft Teams',
+      config: {
+        authorizeUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
+        tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+        clientId: env('TEAMS_CLIENT_ID'),
+        clientSecret: env('TEAMS_CLIENT_SECRET'),
+        scopes: ['https://graph.microsoft.com/Channel.ReadBasic.All', 'https://graph.microsoft.com/ChannelMessage.Send', 'https://graph.microsoft.com/Team.ReadBasic.All', 'https://graph.microsoft.com/OnlineMeetings.ReadWrite'],
+      },
+    },
   }
 }
 
