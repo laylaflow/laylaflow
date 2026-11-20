@@ -7,6 +7,21 @@ import type { AgentRunTrace } from '@/services/agent-run-trace'
 export type AgentRunStatus = 'running' | 'completed' | 'failed'
 export type AgentToolActionStatus = 'running' | 'succeeded' | 'failed'
 
+export class AgentRunStateError extends Error {
+  constructor(public readonly code: 'RUN_INTERRUPTED' | 'RUN_STATE_UNAVAILABLE') {
+    super(code === 'RUN_INTERRUPTED' ? 'Agent run is no longer active' : 'Agent run state is unavailable')
+    this.name = 'AgentRunStateError'
+  }
+}
+
+/** Re-check the durable root-run lease before any later model request. */
+export async function assertAgentRunActive(params: { runId: string; orgId: string; userId: string }): Promise<void> {
+  const { data, error } = await supabaseAdmin.from('agent_runs').select('id')
+    .eq('id', params.runId).eq('org_id', params.orgId).eq('user_id', params.userId).eq('status', 'running').maybeSingle()
+  if (error) throw new AgentRunStateError('RUN_STATE_UNAVAILABLE')
+  if (!data) throw new AgentRunStateError('RUN_INTERRUPTED')
+}
+
 export async function startAgentRunAudit(params: {
   runId: string
   orgId: string
