@@ -57,6 +57,7 @@ export async function enqueueAgentOrchestrationNode(input: {
   if (!validId(snapshot.runId) || !validId(snapshot.orgId) || !validId(snapshot.userId) ||
       !validId(input.rootRunId) || (input.parentRunId !== null && !validId(input.parentRunId)) ||
       snapshot.depth < 0 || snapshot.depth > 2 ||
+      !Number.isSafeInteger(snapshot.deadlineAt) || snapshot.deadlineAt! <= 0 ||
       snapshot.rootRunId !== input.rootRunId ||
       (snapshot.depth === 0 ? snapshot.runId !== input.rootRunId || input.parentRunId !== null
         : snapshot.parentRunId !== input.parentRunId || snapshot.runId === input.rootRunId)) {
@@ -71,6 +72,7 @@ export async function enqueueAgentOrchestrationNode(input: {
     root_run_id: input.rootRunId,
     parent_run_id: input.parentRunId,
     depth: snapshot.depth,
+    deadline_at: new Date(snapshot.deadlineAt!).toISOString(),
     state: 'queued',
     snapshot_version: snapshot.version,
     snapshot_ciphertext: snapshotCiphertext,
@@ -94,6 +96,7 @@ export async function enqueueAgentOrchestrationChildNode(input: {
   if (!validId(snapshot.runId) || snapshot.parentRunId !== input.parentLease.runId ||
       snapshot.orgId !== input.parentLease.orgId || snapshot.userId !== input.parentLease.userId ||
       snapshot.rootRunId !== input.rootRunId || snapshot.depth !== input.parentLease.depth + 1 || snapshot.depth > 2 ||
+      !Number.isSafeInteger(snapshot.deadlineAt) || snapshot.deadlineAt! <= 0 ||
       input.rootRunId !== input.parentLease.rootRunId || !validId(input.workerId)) {
     throw new AgentOrchestrationError('INVALID_INPUT')
   }
@@ -107,6 +110,7 @@ export async function enqueueAgentOrchestrationChildNode(input: {
     p_depth: snapshot.depth,
     p_snapshot_version: snapshot.version,
     p_snapshot_ciphertext: ciphertext,
+    p_deadline_at: new Date(snapshot.deadlineAt!).toISOString(),
     p_worker_id: input.workerId,
     p_lease_token: input.parentLease.leaseToken,
     p_lease_generation: input.parentLease.leaseGeneration,
