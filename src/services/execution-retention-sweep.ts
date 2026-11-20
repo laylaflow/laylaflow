@@ -24,6 +24,9 @@ const DEFAULT_RETENTION_DAYS = 90
 const BATCH_SIZE = 500
 
 let sweepTimer: ReturnType<typeof setInterval> | null = null
+// AUDIT fix: warn once per process when workflow_versions cleanup keeps
+// failing, instead of skipping silently on every sweep.
+let versionCleanupWarned = false
 
 /**
  * Start the execution retention sweep. Runs immediately, then every
@@ -120,8 +123,16 @@ export async function sweepOldExecutions(retentionDays: number): Promise<number>
       if (versionDeleteError) {
         logger.warn({ error: versionDeleteError }, 'Execution retention sweep: could not delete old workflow versions')
       }
-    } catch {
-      // workflow_versions table may not exist — skip silently.
+    } catch (versionCleanupError) {
+      // AUDIT fix: skipping silently meant a missing migration permanently
+      // disabled version cleanup with no signal — unbounded table growth.
+      // Warn once per process so operators see it without log spam.
+      if (!versionCleanupWarned) {
+        versionCleanupWarned = true
+        logger.warn({ error: versionCleanupError }, 'Execution retention sweep: workflow_versions cleanup is failing and has been skipped — old versions will accumulate until this is fixed')
+      } else {
+        logger.debug({ error: versionCleanupError }, 'Execution retention sweep: workflow_versions cleanup still failing')
+      }
     }
 
     return idsToDelete.length

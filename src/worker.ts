@@ -79,22 +79,26 @@ process.on('SIGINT', () => { void shutdown() })
 
 // Unhandled errors at the process level (anything that escaped the worker's
 // per-job try/catch and the API handler wrapper). Forwarded to the
-// vendor-neutral error reporter so the operator sees them in the webhook;
-// the reportError call is fire-and-forget and never throws. We still let
-// the default Node behavior continue (logged warning + non-zero exit for
-// uncaughtException) — the report is in addition to, not instead of, the
-// standard process lifecycle.
+// vendor-neutral error reporter so the operator sees them in the webhook.
+//
+// unhandledRejection: report and continue — one stray rejection does not
+// mean the process is broken.
+//
+// uncaughtException (AUDIT fix M-7): report, then exit. The previous handler
+// only reported and kept running, on the theory that exiting would lose
+// in-flight jobs — but an uncaught exception means the event loop may be in
+// an unknown state, and continuing risks corrupted sweeps, double execution
+// and lease breaks. Lease expiry already reclaims in-flight jobs for the
+// next worker (claim_execution fencing), so exiting is safe: the orchestrator
+// restarts the process and recovery picks the work back up.
 process.on('unhandledRejection', (reason) => {
   reportError(reason instanceof Error ? reason : new Error(String(reason ?? 'Unhandled rejection')), { service: 'worker:process:unhandledRejection' })
 })
 process.on('uncaughtException', (err) => {
   reportError(err, { service: 'worker:process:uncaughtException' })
-  // Bun/Node default behaviour for uncaughtException is to log and continue
-  // (Bun changed the default from process.exit(1) to continue). We do NOT
-  // call process.exit here: the worker's graceful shutdown via SIGTERM/SIGINT
-  // already handles cleanup, and exiting here would lose in-flight jobs.
-  // Operators who want strict crash-on-uncaught behaviour can wrap the
-  // worker in an orchestrator that restarts on non-zero exit.
+  // Give the fire-and-forget report a moment to flush, then exit with a
+  // non-zero code so orchestrators restart the worker.
+  setTimeout(() => process.exit(1), 1_000)
 })
 
 logger.info('FlowPilot execution worker is running')

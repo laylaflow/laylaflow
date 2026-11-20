@@ -89,11 +89,11 @@ function createMemoryManager(): QueueManager {
       if (delay && delay > 0) {
         setTimeout(() => {
           getMemQueue(queueName).push(job)
-          processMemQueue(queueName).catch(() => {})
+          processMemQueue(queueName).catch(err => reportError(err instanceof Error ? err : new Error(String(err)), { service: `queue-manager:mem-pump:${queueName}` }))
         }, delay)
       } else {
         getMemQueue(queueName).push(job)
-        processMemQueue(queueName).catch(() => {})
+        processMemQueue(queueName).catch(err => reportError(err instanceof Error ? err : new Error(String(err)), { service: `queue-manager:mem-pump:${queueName}` }))
       }
       return id
     },
@@ -109,7 +109,7 @@ function createMemoryManager(): QueueManager {
         existing.error = undefined
         existing.result = undefined
         getMemQueue(queueName).push(existing)
-        processMemQueue(queueName).catch(() => {})
+        processMemQueue(queueName).catch(err => reportError(err instanceof Error ? err : new Error(String(err)), { service: `queue-manager:mem-pump:${queueName}` }))
         return existing.id
       }
       return this.enqueue(queueName, jobData, { jobId })
@@ -117,7 +117,7 @@ function createMemoryManager(): QueueManager {
     async createWorker(queueName, handler) {
       workerHandlers.set(queueName, handler)
       // Drain any existing pending jobs
-      processMemQueue(queueName).catch(() => {})
+      processMemQueue(queueName).catch(err => reportError(err instanceof Error ? err : new Error(String(err)), { service: `queue-manager:mem-pump:${queueName}` }))
     },
     async getJobStatus(jobId) {
       // The public status API accepts only a job ID; IDs may exist in multiple

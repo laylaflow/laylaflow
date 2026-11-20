@@ -71,7 +71,10 @@ const handlers = createHandlers({
 
       const result = await eraseUserData(ctx.userId)
 
-      // Log the erasure.
+      // Log the erasure. AUDIT fix: a failed compliance-log write used to be
+      // swallowed entirely; now it is mirrored into the general audit log so
+      // the erasure trail is never lost. The erasure itself still succeeds —
+      // failing the request now would leave the user half-erased.
       try {
         await supabaseAdmin.from('gdpr_erasure_log').insert({
           user_id: ctx.userId,
@@ -79,8 +82,19 @@ const handlers = createHandlers({
           deleted_tables: result.deleted,
           anonymized: result.anonymized,
         })
-      } catch {
-        // The gdpr_erasure_log table may not exist yet — don't fail the erasure.
+      } catch (erasureLogError) {
+        log.error({ error: erasureLogError, userId: ctx.userId }, 'Failed to write the gdpr_erasure_log row — mirroring to audit_logs')
+        try {
+          await supabaseAdmin.from('audit_logs').insert({
+            user_id: ctx.userId,
+            action: 'gdpr_erasure_log_write_failed',
+            resource_type: 'gdpr_erasure_log',
+            resource_id: ctx.userId,
+            metadata: { user_email: userEmail, deleted_tables: result.deleted, anonymized: result.anonymized },
+          })
+        } catch (auditFallbackError) {
+          log.error({ error: auditFallbackError, userId: ctx.userId, userEmail, deleted: result.deleted }, 'GDPR erasure completed but neither compliance log could be written')
+        }
       }
 
       // The organisations the person was the only member of, if they chose to delete them.

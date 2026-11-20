@@ -1,5 +1,6 @@
 import { createHandlers, serverError, ok, notFound, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { credentialCache } from '@/services/credential-cache'
 
 const handlers = createHandlers({
   async GET(_req, ctx, params) {
@@ -31,6 +32,11 @@ const handlers = createHandlers({
       .eq('id', id)
       .eq('project_id', resource.project_id as string)
     if (error) return serverError('Failed to delete credential')
+    // AUDIT fix (M-5): the TTL credential cache had no invalidation path —
+    // a deleted or rotated credential could keep authenticating for up to
+    // 5 minutes per instance. Clear on every mutation so the cache can never
+    // outlive the database state it reflects.
+    credentialCache.clear()
     return ok({ deleted: true })
   },
 })

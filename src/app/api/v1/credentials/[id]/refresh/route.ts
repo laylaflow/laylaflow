@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
 import { decryptCredentialAsync, encryptCredential, isTokenExpiringSoon } from '@/services/credential-vault'
+import { credentialCache } from '@/services/credential-cache'
 import { getOAuthProvider, ensureValidToken } from '@/services/connectors/oauth-providers'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 
@@ -102,6 +103,10 @@ const handlers = createHandlers({
           .eq('id', id)
           .eq('project_id', projectScope.project_id)
         if (persistError) throw persistError
+        // AUDIT fix (M-5): invalidate the TTL credential cache so a rotated
+        // token is never re-served from a stale cache entry (5-minute TTL
+        // per instance with no invalidation path before this change).
+        credentialCache.clear()
         return ok({ refreshed: true, expiresAt: updatedData.expires_at })
       } finally {
         await supabaseAdmin.rpc('release_credential_refresh_lock', { p_credential_id: id, p_owner_id: ownerId })
