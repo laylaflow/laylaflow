@@ -157,6 +157,7 @@ describe('agent memory retrieval', () => {
       semantic: {
         runId: 'semantic-run',
         config: { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'test-key' },
+        gate: async () => ({ ok: true }),
         reserve: async (_orgId, _runId, tokens) => { reserved = tokens; return { allowed: true } },
         settle: async (_orgId, _runId, _tokens, status, usage) => { settled = { status, ...usage } },
         embedBatch: async texts => {
@@ -175,6 +176,7 @@ describe('agent memory retrieval', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]).toHaveLength(3)
     expect(reserved).toBeGreaterThan(0)
+    expect(reserved).toBeLessThanOrEqual(7_000)
     expect(settled).toMatchObject({ status: 'completed', embeddingTokens: 12, usageReported: true, providerRequestIds: ['emb-req-1'] })
     expect(vectors.has(relevant.id)).toBe(true)
   })
