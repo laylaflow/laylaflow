@@ -729,7 +729,7 @@ if (!githubWebhookValidation.includes('no more than 20 GitHub events per endpoin
   throw new Error('GitHub webhook event validation must enforce bounded explicit events')
 }
 const telegramWebhookService = read('src/services/telegram-webhook-subscriptions.ts')
-for (const required of ['setWebhook', 'getWebhookInfo', 'deleteWebhook', 'secret_token', 'drop_pending_updates: false']) {
+for (const required of ['setWebhook', 'getWebhookInfo', 'deleteWebhook', 'getTelegramBotIdentity', 'secret_token', 'drop_pending_updates: false']) {
   if (!telegramWebhookService.includes(required)) throw new Error(`Telegram managed webhook service is missing ${required}`)
 }
 const telegramWebhookApi = read('src/app/api/v1/webhooks/route.ts')
