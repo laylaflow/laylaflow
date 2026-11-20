@@ -82,6 +82,14 @@ describe('durable agent orchestration persistence contract', () => {
     expect(parentJoinMigration).toContain('Close the child-finished-before-parent-yield race')
   })
 
+  it('expires queued and waiting nodes at their persisted absolute deadline', () => {
+    expect(parentJoinMigration).toContain('deadline_at')
+    expect(parentJoinMigration).toContain('expire_agent_orchestration_deadlines')
+    expect(parentJoinMigration).toContain('WITH RECURSIVE expired_nodes')
+    expect(parentJoinMigration).toContain("WHEN node.provider_call_state = 'in_flight' THEN 'provider_outcome_unknown'")
+    expect(store).toContain("rpc('expire_agent_orchestration_deadlines'")
+  })
+
   it('enforces a root-wide idempotent tool-call ledger under the active node lease', () => {
     expect(parentJoinMigration).toContain('agent_orchestration_tool_calls')
     expect(parentJoinMigration).toContain('PRIMARY KEY (root_run_id, run_id, tool_call_id)')
