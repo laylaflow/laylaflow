@@ -25,10 +25,12 @@ const handlers = createHandlers({
       ? await supabaseAdmin.from(TABLES.executions).select('id, replay_of, status, created_at').in('replay_of', executionIds).order('created_at', { ascending: false })
       : { data: [], error: null }
     if (retriesError) return serverError('Failed to load webhook retry status')
-    const retryByOriginalId = new Map<string, (typeof retries extends (infer T)[] | null ? T : never)>()
+    const retryByOriginalId = new Map<string, { id: string; status: string | null }>()
     for (const retry of retries || []) {
       const originalId = String(retry.replay_of)
-      if (!retryByOriginalId.has(originalId)) retryByOriginalId.set(originalId, retry)
+      if (!retryByOriginalId.has(originalId)) {
+        retryByOriginalId.set(originalId, { id: String(retry.id), status: retry.status == null ? null : String(retry.status) })
+      }
     }
     const enriched = (data || []).map((delivery) => {
       const retry = retryByOriginalId.get(String(delivery.execution_id))
