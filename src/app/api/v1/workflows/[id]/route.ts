@@ -6,6 +6,7 @@ import { validateInput, UpdateWorkflowSchema, WorkflowDefinitionSchema } from '@
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
+import { emitWorkflowPublished } from '@/services/event-emitter'
 
 /**
  * Persist the failure-handling settings after a successful metadata/revision
@@ -153,6 +154,17 @@ const handlers = createHandlers({
       const settingsError = await persistWorkflowSettings(id, String(resource.project_id), nextSettings)
       if (settingsError) return settingsError
 
+      // Event subscriptions: activation via a definition revision (publish).
+      if (result.data.isActive && !resource.is_active) {
+        void emitWorkflowPublished({
+          orgId: ctx.orgId,
+          projectId: String(resource.project_id),
+          workflowId: id,
+          workflowName: String(resource.name ?? ''),
+          publishedBy: ctx.userId,
+        })
+      }
+
       log.info({ id }, 'Workflow revision updated atomically')
       return ok(data)
     }
@@ -171,6 +183,17 @@ const handlers = createHandlers({
 
     const settingsError = await persistWorkflowSettings(id, String(resource.project_id), nextSettings)
     if (settingsError) return settingsError
+
+    // Event subscriptions: activation via a metadata update (publish).
+    if (result.data.isActive && !resource.is_active) {
+      void emitWorkflowPublished({
+        orgId: ctx.orgId,
+        projectId: String(resource.project_id),
+        workflowId: id,
+        workflowName: String(resource.name ?? ''),
+        publishedBy: ctx.userId,
+      })
+    }
 
     log.info({ id }, 'Workflow metadata updated atomically')
     return ok(data)

@@ -13,6 +13,8 @@ export const TABLES = {
   credentials: 'credentials',
   knowledge_base: 'knowledge_base',
   webhooks: 'webhooks',
+  event_subscriptions: 'event_subscriptions',
+  event_deliveries: 'event_deliveries',
   environments: 'environments',
   oauth_states: 'oauth_states',
   custom_connectors: 'custom_connectors',

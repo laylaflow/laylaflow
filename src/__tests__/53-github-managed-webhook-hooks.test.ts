@@ -36,7 +36,7 @@ describe('GitHub managed repository webhook hooks', () => {
         events: ['push', 'pull_request'],
         config: { url: 'https://flowpilot.example/api/webhooks/repo-events' },
       })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await createGitHubWebhookSubscription(
       'github_test_token',
@@ -68,7 +68,7 @@ describe('GitHub managed repository webhook hooks', () => {
 
   test('rejects invalid repository targets, wildcard events, and non-HTTPS destinations before network access', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return githubResponse(201, {}) }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return githubResponse(201, {}) }) as unknown as typeof fetch
     await expect(createGitHubWebhookSubscription('token', 'octocat', 'hello-world', 'http://flowpilot.example/hooks', 'secret', ['push'])).rejects.toThrow()
     await expect(createGitHubWebhookSubscription('token', 'bad/owner', 'hello-world', 'https://flowpilot.example/hooks', 'secret', ['push'])).rejects.toThrow()
     await expect(createGitHubWebhookSubscription('token', 'octocat', 'hello-world', 'https://flowpilot.example/hooks', 'secret', ['*'])).rejects.toThrow()
@@ -77,12 +77,12 @@ describe('GitHub managed repository webhook hooks', () => {
   })
 
   test('reads missing remote hooks as absent', async () => {
-    globalThis.fetch = (async () => githubResponse(404)) as typeof fetch
+    globalThis.fetch = (async () => githubResponse(404)) as unknown as typeof fetch
     await expect(getGitHubWebhookSubscription('token', 'octocat', 'hello-world', 12345)).resolves.toBeNull()
   })
 
   test('deletes already-missing hooks idempotently', async () => {
-    globalThis.fetch = (async () => githubResponse(404)) as typeof fetch
+    globalThis.fetch = (async () => githubResponse(404)) as unknown as typeof fetch
     await expect(deleteGitHubWebhookSubscription('token', 'octocat', 'hello-world', 12345)).resolves.toBeUndefined()
   })
 
@@ -91,12 +91,12 @@ describe('GitHub managed repository webhook hooks', () => {
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       request = { method: String(init?.method), body: JSON.parse(String(init?.body)) }
       return githubResponse(200, { id: 12345 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
     await updateGitHubWebhookSubscription('token', 'octocat', 'hello-world', 12345, {
       secret: 'rotated-secret',
       url: 'https://flowpilot.example/api/webhooks/repo-events',
     })
-    expect(request).toEqual({
+    expect(request as { method: string; body: Record<string, unknown> } | null).toEqual({
       method: 'PATCH',
       body: {
         config: {

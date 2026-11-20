@@ -4,6 +4,7 @@ import { decryptCredentialAsync, encryptCredential, isTokenExpiringSoon } from '
 import { credentialCache } from '@/services/credential-cache'
 import { getOAuthProvider, ensureValidToken } from '@/services/connectors/oauth-providers'
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { emitCredentialRotated } from '@/services/event-emitter'
 
 const handlers = createHandlers({
   async POST(_req, ctx, params) {
@@ -107,6 +108,13 @@ const handlers = createHandlers({
         // token is never re-served from a stale cache entry (5-minute TTL
         // per instance with no invalidation path before this change).
         credentialCache.clear()
+        // Event subscriptions: the stored token just changed.
+        void emitCredentialRotated({
+          orgId: ctx.orgId,
+          projectId: projectScope.project_id,
+          credentialId: id,
+          integrationId,
+        })
         return ok({ refreshed: true, expiresAt: updatedData.expires_at })
       } finally {
         await supabaseAdmin.rpc('release_credential_refresh_lock', { p_credential_id: id, p_owner_id: ownerId })

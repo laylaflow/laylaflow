@@ -411,9 +411,9 @@ export default function WebhooksPage() {
                   </select>
                 </label>
                 {provider !== 'generic' && provider !== 'telegram' && <>
-                  <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : provider === 'telegram' ? 'Telegram secret token' : 'Shopify app client secret'}
+                  <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : 'Shopify app client secret'}
                     <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder="Enter the secret configured in the provider" maxLength={500} required />
-                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : provider === 'telegram' ? 'Telegram secret token (sent as X-Telegram-Bot-Api-Secret-Token)' : 'Shopify app configuration (the app client secret)'}. FlowPilot encrypts it and never displays it again.</span>
+                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify app configuration (the app client secret)'}. FlowPilot encrypts it and never displays it again.</span>
                   </label>
                 </>}
                 {provider === 'telegram' && <p className="text-xs text-slate-500 md:col-span-2">FlowPilot generates a random Telegram secret token, stores it encrypted, and configures it with the bot automatically.</p>}

@@ -4,6 +4,7 @@ import { encryptCredential, decryptCredentialAsync } from '@/services/credential
 import { deleteStripeWebhookEndpoint, updateStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
 import { deleteShopifyWebhookSubscription } from '@/services/shopify-webhook-subscriptions'
 import { deleteGitHubWebhookSubscription, updateGitHubWebhookSubscription } from '@/services/github-webhook-subscriptions'
+import { createTelegramWebhookSubscription, getTelegramWebhookSubscription, deleteTelegramWebhookSubscription } from '@/services/telegram-webhook-subscriptions'
 import { safeSingle } from '@/lib/safe-single'
 import logger from '@/lib/logger'
 

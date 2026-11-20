@@ -42,7 +42,7 @@ describe('Shopify managed webhook subscriptions', () => {
           userErrors: [],
         },
       })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await createShopifyWebhookSubscription(
       'shpat_test_access_token',
@@ -86,7 +86,7 @@ describe('Shopify managed webhook subscriptions', () => {
         deletedWebhookSubscriptionId: 'gid://shopify/WebhookSubscription/created',
         userErrors: [],
       } })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     await expect(createShopifyWebhookSubscription(
       'shpat_test_access_token',
@@ -101,7 +101,7 @@ describe('Shopify managed webhook subscriptions', () => {
 
   test('rejects wildcard topics, invalid shop domains, and non-HTTPS destinations before network access', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return graphqlResponse({}) }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return graphqlResponse({}) }) as unknown as typeof fetch
     await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'https://flowpilot.example/hooks', [])).rejects.toThrow()
     await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'https://flowpilot.example/hooks', ['*'])).rejects.toThrow()
     await expect(createShopifyWebhookSubscription('token', 'evil.example', 'https://flowpilot.example/hooks', ['orders/create'])).rejects.toThrow()
@@ -115,7 +115,7 @@ describe('Shopify managed webhook subscriptions', () => {
       id: 'gid://shopify/WebhookSubscription/1',
       topic: 'ORDERS_CREATE',
       uri: 'https://flowpilot.example/hooks',
-    } })) as typeof fetch
+    } })) as unknown as typeof fetch
     await expect(getShopifyWebhookSubscription('shpat_test_access_token', 'acme.myshopify.com', 'gid://shopify/WebhookSubscription/1')).resolves.toEqual({
       id: 'gid://shopify/WebhookSubscription/1',
       topic: 'ORDERS_CREATE',
@@ -124,7 +124,7 @@ describe('Shopify managed webhook subscriptions', () => {
   })
 
   test('reports a subscription deleted by Shopify as missing', async () => {
-    globalThis.fetch = (async () => graphqlResponse({ webhookSubscription: null })) as typeof fetch
+    globalThis.fetch = (async () => graphqlResponse({ webhookSubscription: null })) as unknown as typeof fetch
     await expect(getShopifyWebhookSubscription('shpat_test_access_token', 'acme.myshopify.com', 'gid://shopify/WebhookSubscription/missing')).resolves.toBeNull()
   })
 
@@ -137,7 +137,7 @@ describe('Shopify managed webhook subscriptions', () => {
         deletedWebhookSubscriptionId: body.variables.id,
         userErrors: [],
       } })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     await deleteShopifyWebhookSubscription(
       'shpat_test_access_token',
@@ -151,7 +151,7 @@ describe('Shopify managed webhook subscriptions', () => {
     globalThis.fetch = (async () => graphqlResponse({ webhookSubscriptionDelete: {
       deletedWebhookSubscriptionId: null,
       userErrors: [],
-    } })) as typeof fetch
+    } })) as unknown as typeof fetch
     await expect(deleteShopifyWebhookSubscription('shpat_test_access_token', 'acme.myshopify.com', 'gid://shopify/WebhookSubscription/missing')).resolves.toBeUndefined()
   })
 
@@ -159,7 +159,7 @@ describe('Shopify managed webhook subscriptions', () => {
     globalThis.fetch = (async () => graphqlResponse({ webhookSubscriptionDelete: {
       deletedWebhookSubscriptionId: null,
       userErrors: [{ message: 'Webhook subscription not found' }],
-    } })) as typeof fetch
+    } })) as unknown as typeof fetch
     await expect(deleteShopifyWebhookSubscription('shpat_test_access_token', 'acme.myshopify.com', 'gid://shopify/WebhookSubscription/missing')).resolves.toBeUndefined()
   })
 

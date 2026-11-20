@@ -252,6 +252,11 @@ export async function verifyOrgAccess(
     [TABLES.credentials]: 'id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, created_at, updated_at',
     [TABLES.knowledge_base]: 'id, document_id, project_id, source, source_path, chunk_index, chunk_count, content, metadata, status, created_at',
     [TABLES.webhooks]: 'id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, stripe_endpoint_id, stripe_credential_id, shopify_subscription_ids, shopify_credential_id, github_hook_id, github_credential_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, created_at, updated_at',
+    // Secrets are never part of these projections: the signing secret lives
+    // only in event_subscriptions.secret_encrypted and delivery payloads stay
+    // out of the authorization gate entirely.
+    [TABLES.event_subscriptions]: 'id, org_id, project_id, name, endpoint_url, event_types, secret_version, status, consecutive_failures, paused_at, paused_reason, last_delivery_at, created_at, updated_at',
+    [TABLES.event_deliveries]: 'id, subscription_id, org_id, event_type, event_id, status, attempt, max_attempts, next_attempt_at, last_response_status, last_error, delivered_at, created_at, updated_at',
     [TABLES.environments]: 'id, project_id, name, key, is_secret, created_at, updated_at',
     [TABLES.executions]: 'id, workflow_id, project_id, workflow_version, workflow_definition, timeout_ms, triggered_by, trigger_data, status, context, current_node_id, finished_at, started_at, duration_ms, replay_of, created_by, error, created_at',
     [TABLES.organization_members]: 'id, org_id, user_id, email, role, status, created_at, updated_at, invited_by',
@@ -279,6 +284,21 @@ export async function verifyOrgAccess(
   if (table === TABLES.projects) {
     const { data } = await safeSingle(
       supabaseAdmin.from(TABLES.projects).select(scopedSelectors[table]!).eq('id', id).eq('org_id', orgId),
+    )
+    return data
+  }
+
+  // Tables that carry org_id directly (event_subscriptions, event_deliveries).
+  // The equality is the whole tenant check — no join needed, and an id that
+  // belongs to another org simply matches nothing.
+  const orgIdScopedTables: TableName[] = [
+    TABLES.event_subscriptions,
+    TABLES.event_deliveries,
+  ]
+  if (orgIdScopedTables.includes(table)) {
+    const selector = scopedSelectors[table]!
+    const { data } = await safeSingle(
+      supabaseAdmin.from(table).select(selector).eq('id', id).eq('org_id', orgId),
     )
     return data
   }

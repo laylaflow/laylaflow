@@ -28,7 +28,7 @@ describe('Telegram managed bot webhook', () => {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       request = { url: String(input), method: String(init?.method), body: JSON.parse(String(init?.body)) }
       return telegramResponse(true)
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await createTelegramWebhookSubscription(
       BOT_TOKEN,
@@ -40,7 +40,7 @@ describe('Telegram managed bot webhook', () => {
       url: 'https://flowpilot.example/api/webhooks/telegram-orders',
       allowedUpdates: ['message', 'callback_query'],
     })
-    expect(request).toEqual({
+    expect(request as { url: string; method: string; body: Record<string, unknown> } | null).toEqual({
       url: `https://api.telegram.org/bot${BOT_TOKEN}/setWebhook`,
       method: 'POST',
       body: {
@@ -54,7 +54,7 @@ describe('Telegram managed bot webhook', () => {
 
   test('rejects invalid token, secret token, events, and non-HTTPS destinations before network access', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return telegramResponse(true) }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return telegramResponse(true) }) as unknown as typeof fetch
     await expect(createTelegramWebhookSubscription('bad-token', 'https://flowpilot.example/hooks', 'secret', ['message'])).rejects.toThrow()
     await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'http://flowpilot.example/hooks', 'secret', ['message'])).rejects.toThrow()
     await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://flowpilot.example/hooks', 'invalid secret', ['message'])).rejects.toThrow()
@@ -65,7 +65,7 @@ describe('Telegram managed bot webhook', () => {
   })
 
   test('resolves the stable Telegram bot ID before managing its single webhook', async () => {
-    globalThis.fetch = (async () => telegramResponse({ id: 987654321, is_bot: true, first_name: 'FlowPilot Bot' })) as typeof fetch
+    globalThis.fetch = (async () => telegramResponse({ id: 987654321, is_bot: true, first_name: 'FlowPilot Bot' })) as unknown as typeof fetch
     await expect(getTelegramBotIdentity(BOT_TOKEN)).resolves.toMatchObject({ id: 987654321 })
   })
 
@@ -86,7 +86,7 @@ describe('Telegram managed bot webhook', () => {
         })
       }
       return telegramResponse(true)
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     await expect(getTelegramWebhookSubscription(BOT_TOKEN)).resolves.toMatchObject({
       url: 'https://flowpilot.example/api/webhooks/telegram-orders',
@@ -109,7 +109,7 @@ describe('Telegram managed bot webhook', () => {
   })
 
   test('redacts the bot token from network errors', async () => {
-    globalThis.fetch = (async () => { throw new Error(`request failed for ${BOT_TOKEN}`) }) as typeof fetch
+    globalThis.fetch = (async () => { throw new Error(`request failed for ${BOT_TOKEN}`) }) as unknown as typeof fetch
     await expect(getTelegramWebhookSubscription(BOT_TOKEN)).rejects.toThrow('Telegram Bot API network or TLS request failed')
   })
 

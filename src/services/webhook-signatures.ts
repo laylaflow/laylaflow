@@ -78,3 +78,16 @@ export function verifyShopifyWebhookSignature(secret: string, rawBody: string, s
   const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
   return constantTimeEquals(signatureHeader, expected.toString('base64'))
 }
+
+/**
+ * Sign an outbound event delivery for native webhook subscriptions.
+ *
+ * The sender signs `${timestamp}.${rawBody}` — the exact contract that
+ * verifyFlowPilotTimestampedHmac expects — so a subscriber can verify
+ * FlowPilot event deliveries with the same helper FlowPilot ships for
+ * verifying inbound webhooks. The hex digest goes in `x-webhook-signature`
+ * and the Unix-seconds timestamp in `x-webhook-timestamp`.
+ */
+export function signFlowPilotEventDelivery(secret: string, timestampSeconds: number, rawBody: string): string {
+  return crypto.createHmac('sha256', secret).update(`${timestampSeconds}.${rawBody}`).digest('hex')
+}

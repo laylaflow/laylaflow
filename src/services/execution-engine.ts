@@ -27,6 +27,7 @@ import { executionCredentialCache, executionAbortControllers, clearExecutionCred
 import { DEFAULT_TIMEOUT_MS, executeNodeWithSafeRetries } from './execution-node-runner'
 import { isParallelPureNode, pureNodeConcurrency } from './execution-parallel-policy'
 import type { NodeExecutionResult } from './execution-node-runner'
+import { emitExecutionTerminalEvent } from './event-emitter'
 
 export { clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
 export { executeNode, executeNodeWithSafeRetries } from './execution-node-runner'
@@ -1097,6 +1098,10 @@ export async function runWorkflowExecution(
         duration_ms: Date.now() - start,
       })
       if (timeoutPersistError) throw timeoutPersistError
+      // Event subscriptions (native webhooks): fire-and-forget emission —
+      // delivery failure never affects the execution, and the reconciliation
+      // sweep backstops anything missed here.
+      void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'timeout' })
       break
     }
     // Execute a contiguous ready prefix of independent, deterministic local
@@ -1589,6 +1594,8 @@ export async function runWorkflowExecution(
       })
       if (failureCheckpointError) throw failureCheckpointError
       if (failureCheckpoint !== true && workerLeaseId) throw new Error('Execution lease lost while persisting node failure')
+      // Event subscriptions: the run ended in a node failure.
+      void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'failed' })
       clearExecutionCredentialCache(executionId)
       return
     }
@@ -1674,6 +1681,7 @@ export async function runWorkflowExecution(
         duration_ms: Date.now() - start,
       }).eq('id', executionId).eq('status', 'running')
       if (incompletePersistError) throw incompletePersistError
+      void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'failed' })
     } else {
       const { error: completionPersistError } = await updateExecution({
         status: 'completed',
@@ -1690,6 +1698,8 @@ export async function runWorkflowExecution(
       if (finalStatus !== 'completed') {
         throw new Error('Execution completion state changed unexpectedly')
       }
+      // Event subscriptions: the run completed successfully.
+      void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'completed' })
     }
   }
 

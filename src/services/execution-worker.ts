@@ -13,6 +13,7 @@ import { getOrgConcurrencyCeilingForProject, noteQueueDeferral, deadLetterExecut
 import { reconcilePendingAiBudgetSettlements } from './ai-budget'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import { runDueEventTriggers } from './event-trigger-poller'
+import { emitExecutionTerminalEvent } from './event-emitter'
 
 const QUEUE_NAME = 'executions'
 const DEFAULT_CONCURRENCY = Math.min(50, Math.max(1, Number.parseInt(process.env.EXECUTION_WORKER_CONCURRENCY || '5', 10) || 5))
@@ -133,7 +134,13 @@ async function markExecutionFailed(executionId: string, message: string, workerI
 
   if (error) {
     logger.error({ executionId, error }, 'Failed to persist worker failure state')
+    return
   }
+  // Event subscriptions: worker-level failures (claim errors, invalid
+  // snapshots, transport crashes) terminalize here rather than in the engine,
+  // so subscribers still hear about them. Fire-and-forget; the sweep
+  // backstops.
+  void emitExecutionTerminalEvent({ executionId, status: 'failed' })
 }
 
 

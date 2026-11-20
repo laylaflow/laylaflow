@@ -215,6 +215,24 @@ export async function checkDataStoreLimit(orgId: string): Promise<DataStoreCheck
   return { allowed: true, plan, count, max }
 }
 
+export interface WebhookSubscriptionCheck { allowed: boolean; plan: PlanTier; count: number; max: number | null; reason?: string }
+
+/** Cap on native event subscriptions (webhook endpoints) per organization. */
+export async function checkWebhookSubscriptionLimit(orgId: string): Promise<WebhookSubscriptionCheck> {
+  const { plan } = await getEffectivePlan(orgId)
+  const max = PLAN_LIMITS[plan].maxWebhookSubscriptions
+  if (max === null) return { allowed: true, plan, count: 0, max }
+  const { count, error } = await supabaseAdmin
+    .from(TABLES.event_subscriptions)
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', orgId)
+  if (error || count === null) return { allowed: true, plan, count: 0, max }
+  if (count >= max) {
+    return { allowed: false, plan, count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} event subscriptions. Delete one, or upgrade to create more.` }
+  }
+  return { allowed: true, plan, count, max }
+}
+
 export interface AiMonthlyUsage { plan: PlanTier; max: number | null; used: number; remaining: number | null }
 
 function startOfThisMonth(): string {

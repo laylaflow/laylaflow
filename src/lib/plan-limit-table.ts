@@ -16,6 +16,8 @@ export interface PlanLimit {
   maxMembers: number | null
   /** Maximum persistent data stores per organization. null = unlimited. */
   maxDataStores: number | null
+  /** Maximum native event subscriptions (webhook endpoints) per organization. null = unlimited. */
+  maxWebhookSubscriptions: number | null
   /** Whether the Workflow Doctor AI review is available. */
   hasDoctorAi: boolean
   /** Whether AI-driven next-node suggestions are available. */
@@ -31,6 +33,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimit> = {
     maxActiveWorkflows: 3,
     maxMembers: 5,
     maxDataStores: 2,
+    maxWebhookSubscriptions: 2,
     hasDoctorAi: false,
     hasAiNextNode: false,
     hasPremiumTemplates: false,
@@ -41,6 +44,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimit> = {
     maxActiveWorkflows: 50,
     maxMembers: 25,
     maxDataStores: 20,
+    maxWebhookSubscriptions: 25,
     hasDoctorAi: true,
     hasAiNextNode: true,
     hasPremiumTemplates: true,
@@ -51,6 +55,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimit> = {
     maxActiveWorkflows: null, // unlimited
     maxMembers: null, // unlimited
     maxDataStores: null, // unlimited
+    maxWebhookSubscriptions: null, // unlimited
     hasDoctorAi: true,
     hasAiNextNode: true,
     hasPremiumTemplates: true,

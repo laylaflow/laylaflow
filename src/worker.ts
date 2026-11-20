@@ -10,6 +10,8 @@ import { startExecutionRetentionSweep, stopExecutionRetentionSweep } from '@/ser
 import { startFailureAlertSweep, stopFailureAlertSweep } from '@/services/failure-alert-sweep'
 import { startErrorWorkflowSweep, stopErrorWorkflowSweep } from '@/services/error-workflow-sweep'
 import { startWebhookHealthSweep, stopWebhookHealthSweep } from '@/services/webhook-health-sweep'
+import { startEventDeliveryWorker } from '@/services/event-delivery-worker'
+import { startEventReconciliationSweep, stopEventReconciliationSweep } from '@/services/event-reconciliation-sweep'
 import { startBackupSweep, stopBackupSweep } from '@/services/backup-sweep'
 import { closeQueueManager } from '@/services/queue-manager'
 import { reportError } from '@/lib/error-reporter'
@@ -28,6 +30,8 @@ startFailureAlertSweep()
 startErrorWorkflowSweep()
 startWebhookHealthSweep()
 startBackupSweep()
+startEventDeliveryWorker()
+startEventReconciliationSweep()
 
 let shutdownPromise: Promise<void> | null = null
 
@@ -59,6 +63,7 @@ const shutdown = (): Promise<void> => {
       stopErrorWorkflowSweep()
       stopWebhookHealthSweep()
       stopBackupSweep()
+      stopEventReconciliationSweep()
 
       try {
         await closeQueueManager()
