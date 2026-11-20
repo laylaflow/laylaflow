@@ -31,11 +31,12 @@ const handlers = createHandlers({
           .eq('id', String(resource.stripe_credential_id)).eq('project_id', String(resource.project_id)),
       )
       if (credentialError || typeof credential?.encrypted_data !== 'string') return serverError('Stripe API credential is unavailable; reconnect it before updating this endpoint')
+      let stripeApiKey = ''
       try {
         const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
-        const apiKey = typeof credentialData.apiKey === 'string' ? credentialData.apiKey : typeof credentialData.api_key === 'string' ? credentialData.api_key : ''
-        if (!/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/.test(apiKey)) return serverError('Stored Stripe API credential is invalid')
-        await updateStripeWebhookEndpoint(apiKey, String(resource.stripe_endpoint_id), {
+        stripeApiKey = typeof credentialData.apiKey === 'string' ? credentialData.apiKey : typeof credentialData.api_key === 'string' ? credentialData.api_key : ''
+        if (!/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/.test(stripeApiKey)) return serverError('Stored Stripe API credential is invalid')
+        await updateStripeWebhookEndpoint(stripeApiKey, String(resource.stripe_endpoint_id), {
           ...(Array.isArray(eventTypes) ? { eventTypes: eventTypes as string[] } : {}),
           ...(typeof isActive === 'boolean' ? { isActive } : {}),
         })
@@ -46,9 +47,25 @@ const handlers = createHandlers({
       const updates: Record<string, unknown> = {}
       if (Array.isArray(eventTypes)) updates.event_types = eventTypes
       if (typeof isActive === 'boolean') updates.is_active = isActive
-      const { error } = await supabaseAdmin.from(TABLES.webhooks).update(updates)
-        .eq('id', id).eq('project_id', String(resource.project_id))
-      if (error) return serverError('Stripe was updated but FlowPilot could not persist the endpoint settings')
+      const { data: persisted, error } = await supabaseAdmin.from(TABLES.webhooks).update(updates)
+        .eq('id', id).eq('project_id', String(resource.project_id)).select('id').maybeSingle()
+      if (error || !persisted) {
+        // Stripe is the source of truth for delivery. If our local write fails,
+        // compensate remotely so the provider and FlowPilot do not silently diverge.
+        try {
+          await updateStripeWebhookEndpoint(stripeApiKey, String(resource.stripe_endpoint_id), {
+            eventTypes: Array.isArray(resource.event_types)
+              ? resource.event_types.filter((value): value is string => typeof value === 'string')
+              : [],
+            isActive: resource.is_active === true,
+          })
+        } catch (rollbackError) {
+          logger.error({ rollbackError, webhookId: id }, 'Failed to roll back Stripe endpoint after local persistence failure')
+          return serverError('Stripe was updated, but FlowPilot could not save the change and automatic rollback failed. Reconcile this endpoint in Stripe.')
+        }
+        logger.error({ error, webhookId: id }, 'Stripe endpoint update was rolled back after local persistence failed')
+        return serverError('FlowPilot could not save the endpoint settings; Stripe was rolled back to the previous configuration')
+      }
       return ok({ updated: true })
     }
 
