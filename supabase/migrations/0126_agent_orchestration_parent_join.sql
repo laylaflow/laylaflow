@@ -420,3 +420,85 @@ ALTER TABLE public.agent_orchestration_nodes
 CREATE INDEX IF NOT EXISTS idx_agent_orchestration_deadline
   ON public.agent_orchestration_nodes(deadline_at)
   WHERE state IN ('queued','running','waiting_for_children');
+
+
+-- Expire queued/waiting nodes as well as leased nodes. A parent deadline
+-- expires its whole descendant subtree; only the deadline owner wakes its
+-- parent, while descendants are terminally cancelled. In-flight provider calls
+-- become uncertain and are never replayed.
+CREATE OR REPLACE FUNCTION public.expire_agent_orchestration_deadlines(p_batch integer DEFAULT 100)
+RETURNS TABLE(failed integer, unknown_outcomes integer, cancelled integer)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_now timestamptz := clock_timestamp();
+BEGIN
+  IF p_batch < 1 OR p_batch > 1000 THEN
+    RAISE EXCEPTION 'INVALID_RECONCILIATION_BATCH' USING ERRCODE = '22023';
+  END IF;
+
+  RETURN QUERY
+  WITH RECURSIVE expired_nodes AS (
+    SELECT node.run_id
+      FROM public.agent_orchestration_nodes node
+     WHERE node.state IN ('queued','running','waiting_for_children')
+       AND node.deadline_at IS NOT NULL
+       AND node.deadline_at <= v_now
+     ORDER BY node.deadline_at, node.run_id
+     LIMIT p_batch
+  ),
+  affected(run_id, deadline_owner) AS (
+    SELECT run_id, true FROM expired_nodes
+    UNION ALL
+    SELECT child.run_id, false
+      FROM public.agent_orchestration_nodes child
+      JOIN affected parent ON child.parent_run_id = parent.run_id
+     WHERE child.state IN ('queued','running','waiting_for_children')
+  ),
+  unique_affected AS (
+    SELECT run_id, bool_or(deadline_owner) AS deadline_owner
+      FROM affected
+     GROUP BY run_id
+  ),
+  updated AS (
+    UPDATE public.agent_orchestration_nodes node
+       SET state = CASE
+             WHEN node.provider_call_state = 'in_flight' THEN 'provider_outcome_unknown'
+             WHEN node.cancel_requested_at IS NOT NULL THEN 'cancelled'
+             WHEN affected.deadline_owner THEN 'failed'
+             ELSE 'cancelled'
+           END,
+           last_error_code = CASE
+             WHEN node.provider_call_state = 'in_flight' THEN 'PROVIDER_OUTCOME_UNKNOWN'
+             WHEN node.cancel_requested_at IS NOT NULL THEN 'AGENT_CANCELLED'
+             WHEN affected.deadline_owner THEN 'AGENT_DEADLINE'
+             ELSE 'AGENT_PARENT_DEADLINE'
+           END,
+           provider_call_state = CASE WHEN node.provider_call_state = 'in_flight' THEN 'unknown' ELSE node.provider_call_state END,
+           cancel_requested_at = CASE
+             WHEN affected.deadline_owner AND node.cancel_requested_at IS NULL THEN NULL
+             ELSE COALESCE(node.cancel_requested_at, v_now)
+           END,
+           finished_at = v_now,
+           lease_owner = NULL,
+           lease_token = NULL,
+           lease_expires_at = NULL,
+           lease_generation = node.lease_generation + 1,
+           updated_at = v_now
+      FROM unique_affected affected
+     WHERE node.run_id = affected.run_id
+       AND node.state IN ('queued','running','waiting_for_children')
+    RETURNING node.state
+  )
+  SELECT
+    count(*) FILTER (WHERE state = 'failed')::integer,
+    count(*) FILTER (WHERE state = 'provider_outcome_unknown')::integer,
+    count(*) FILTER (WHERE state = 'cancelled')::integer
+  FROM updated;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.expire_agent_orchestration_deadlines(integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.expire_agent_orchestration_deadlines(integer) TO service_role;
