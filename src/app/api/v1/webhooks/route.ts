@@ -27,7 +27,7 @@ const handlers = createHandlers({
 
     let query = supabaseAdmin
       .from(TABLES.webhooks)
-      .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, created_at, updated_at, projects!inner(org_id)', { count: 'exact' })
+      .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, created_at, updated_at, projects!inner(org_id)', { count: 'exact' })
       .in('project_id', projectIds)
       .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
       .range((page - 1) * pageSize, page * pageSize - 1)
@@ -212,7 +212,7 @@ const handlers = createHandlers({
           secret_encrypted: encryptCredential({ value: secret }),
           is_active: true,
         })
-        .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, created_at, updated_at'),
+        .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, created_at, updated_at'),
     )
 
     if (error || !data) {
