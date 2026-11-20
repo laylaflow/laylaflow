@@ -38,6 +38,7 @@ describe('Explicit Stripe webhook reconciliation actions', () => {
     expect(ui).toContain('window.confirm(\'Overwrite the Stripe endpoint status')
     expect(ui).toContain("stripeSyncByWebhook[webhook.id]?.drift && !stripeSyncByWebhook[webhook.id]?.remoteMissing")
     expect(ui).toContain("{ action }")
+    expect(ui).toContain('setWebhooks((current) => current.map((row) => row.id === webhook.id')
   })
 
   test('a missing provider endpoint is never silently recreated or overwritten', () => {
