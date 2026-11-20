@@ -37,6 +37,11 @@ describe('durable agent orchestration worker and workspace integration', () => {
     expect(playground).toContain('Snapshot contents, credentials and lease tokens are never exposed')
   })
 
+  it('renders parent waiting-for-children state as an active cancellable tree', () => {
+    expect(playground).toContain("'waiting_for_children'")
+    expect(playground).toContain("'waiting_for_review', 'waiting_for_children'")
+  })
+
   it('allows a user to cancel only their own tree through an authenticated API', () => {
     expect(cancelRoute).toContain('requestAgentOrchestrationCancellation')
     expect(cancelRoute).toContain('orgId: ctx.orgId')
