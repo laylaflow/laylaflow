@@ -128,7 +128,7 @@ const handlers = createHandlers({
           action,
           remoteMissing,
           drift: differences.length > 0,
-          local: { eventTypes, destinationUrl: expectedUrl },
+          local: { eventTypes, destinationUrl: expectedUrl, subscriptionIds },
           remote,
           differences,
           checkedAt: new Date().toISOString(),
