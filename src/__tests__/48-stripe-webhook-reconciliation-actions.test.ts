@@ -11,6 +11,7 @@ describe('Explicit Stripe webhook reconciliation actions', () => {
     expect(update).toContain('url?: string')
     expect(update).toContain("parsedUrl.protocol !== 'https:'")
     expect(update).toContain("params.set('url', parsedUrl.toString())")
+    expect(update).toContain("params.set('disabled', updates.isActive ? 'false' : 'true')")
   })
 
   test('sync API validates check, import and restore actions', () => {
