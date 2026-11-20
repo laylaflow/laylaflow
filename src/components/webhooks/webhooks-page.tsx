@@ -19,12 +19,13 @@ type WebhookRecord = {
   workflow_id: string
   path: string
   integration_id: string | null
-  signature_type?: 'hmac_sha256' | 'stripe' | 'github' | 'shopify'
+  signature_type?: 'hmac_sha256' | 'stripe' | 'github' | 'shopify' | 'telegram'
   event_types?: string[]
   shopify_subscription_ids?: string | null
   github_hook_id?: number | null
   github_owner?: string | null
   github_repo?: string | null
+  telegram_credential_id?: string | null
   is_active: boolean
   trigger_count: number
   last_triggered_at: string | null
@@ -33,6 +34,7 @@ type WebhookRecord = {
 type StripeSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { isActive: boolean; eventTypes: string[]; destinationUrl?: string }; remote?: { status: string; eventTypes: string[]; destinationUrl: string } | null }
 type ShopifySyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string; subscriptionIds?: string[] }; remote?: Array<{ id: string; topic: string; uri: string } | null> }
 type GitHubSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { isActive: boolean; eventTypes: string[]; destinationUrl: string }; remote?: { id: number; isActive: boolean; eventTypes: string[]; destinationUrl: string } | null }
+type TelegramSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string }; remote?: { destinationUrl: string; allowedUpdates: string[]; pendingUpdateCount: number; lastErrorDate: number | null } }
 type WebhookListResponse = { data?: WebhookRecord[] }
 type CreateWebhookResponse = WebhookRecord & { secret?: string; secretConfigured?: boolean }
 
@@ -58,6 +60,8 @@ export default function WebhooksPage() {
   const [githubCredentialId, setGithubCredentialId] = useState('')
   const [githubOwner, setGithubOwner] = useState('')
   const [githubRepo, setGithubRepo] = useState('')
+  const [telegramCredentials, setTelegramCredentials] = useState<CredentialOption[]>([])
+  const [telegramCredentialId, setTelegramCredentialId] = useState('')
   const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(null)
   const [deliveriesByWebhook, setDeliveriesByWebhook] = useState<Record<string, WebhookDelivery[]>>({})
   const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)
@@ -65,16 +69,17 @@ export default function WebhooksPage() {
   const [stripeSyncByWebhook, setStripeSyncByWebhook] = useState<Record<string, StripeSyncResult>>({})
   const [shopifySyncByWebhook, setShopifySyncByWebhook] = useState<Record<string, ShopifySyncResult>>({})
   const [githubSyncByWebhook, setGithubSyncByWebhook] = useState<Record<string, GitHubSyncResult>>({})
+  const [telegramSyncByWebhook, setTelegramSyncByWebhook] = useState<Record<string, TelegramSyncResult>>({})
   const [webhooks, setWebhooks] = useState<WebhookRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [actionId, setActionId] = useState<string | null>(null)
   const [path, setPath] = useState('')
   const [workflowId, setWorkflowId] = useState('')
-  const [provider, setProvider] = useState<'generic' | 'stripe' | 'github' | 'shopify'>('generic')
+  const [provider, setProvider] = useState<'generic' | 'stripe' | 'github' | 'shopify' | 'telegram'>('generic')
   const [signingSecret, setSigningSecret] = useState('')
   const [eventTypesInput, setEventTypesInput] = useState('')
-  const [lastCreated, setLastCreated] = useState<{ endpoint: string; secret?: string; provider: 'generic' | 'stripe' | 'github' | 'shopify' } | null>(null)
+  const [lastCreated, setLastCreated] = useState<{ endpoint: string; secret?: string; provider: 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' } | null>(null)
 
   useEffect(() => {
     if (projects.length === 0) void fetchProjects()
@@ -114,6 +119,9 @@ export default function WebhooksPage() {
       setGithubCredentials(credentialRows
         .filter((row) => row.project_id === projectId && row.integration_id === 'github' && row.auth_type === 'bearer_token')
         .map((row) => ({ id: String(row.id), name: String(row.name || 'GitHub token credential') })))
+      setTelegramCredentials(credentialRows
+        .filter((row) => row.project_id === projectId && row.integration_id === 'telegram' && row.auth_type === 'api_key')
+        .map((row) => ({ id: String(row.id), name: String(row.name || 'Telegram bot credential') })))
       setWorkflows(workflowRows.map((row) => ({
         id: String(row.id),
         name: String(row.name || 'Untitled workflow'),
@@ -148,6 +156,7 @@ export default function WebhooksPage() {
         ...(provider === 'stripe' ? { stripeCredentialId } : {}),
         ...(provider === 'shopify' ? { shopifyCredentialId } : {}),
         ...(provider === 'github' ? { githubCredentialId, githubOwner, githubRepo } : {}),
+        ...(provider === 'telegram' ? { telegramCredentialId } : {}),
         ...(provider !== 'generic' && provider !== 'stripe' ? { signingSecret: signingSecret.trim() } : {}),
         eventTypes: eventTypesInput.split(',').map((item) => item.trim()).filter(Boolean),
       })
@@ -323,7 +332,7 @@ export default function WebhooksPage() {
             <form onSubmit={createWebhook} className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-1.5 text-sm font-medium">Project
-                  <select value={projectId} onChange={(event) => { setProjectId(event.target.value); setWorkflowId(''); setStripeCredentialId(''); setShopifyCredentialId(''); setGithubCredentialId(''); setGithubOwner(''); setGithubRepo(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                  <select value={projectId} onChange={(event) => { setProjectId(event.target.value); setWorkflowId(''); setStripeCredentialId(''); setShopifyCredentialId(''); setGithubCredentialId(''); setGithubOwner(''); setGithubRepo(''); setTelegramCredentialId(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
                     <option value="">Choose a project</option>
                     {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
                   </select>
