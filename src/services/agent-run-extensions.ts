@@ -62,6 +62,8 @@ export async function prepareRunMemory(input: {
   query: string
   context: unknown
   deps?: MemoryDeps
+  config?: LLMConfig
+  runId?: string
 }): Promise<{ context: Record<string, unknown> | undefined; systemNote: string | null; memoryIds: string[] }> {
   const { context } = input
   if (context !== undefined && (typeof context !== 'object' || context === null || Array.isArray(context))) {
@@ -73,7 +75,7 @@ export async function prepareRunMemory(input: {
   }
   try {
     const actor = await actorFromContext(input.ctx)
-    const retrieved = await retrieveMemories(input.deps ?? { store: new SupabaseMemoryStore() }, actor, { query: input.query })
+    const retrieved = await retrieveMemories(input.deps ?? { store: new SupabaseMemoryStore() }, actor, { query: input.query, ...(input.config && input.runId ? { semantic: { config: input.config, runId: input.runId } } : {}) })
     if (retrieved.entries.length === 0) return { context: base, systemNote: null, memoryIds: [] }
     return { context: { ...(base ?? {}), ...retrieved.context }, systemNote: retrieved.systemNote, memoryIds: retrieved.entries.map(entry => entry.id) }
   } catch (error) {
