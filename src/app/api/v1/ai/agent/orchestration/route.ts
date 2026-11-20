@@ -163,6 +163,7 @@ const handlers = createHandlers({
       maxTokens,
       maxIterations,
       budgetTokens,
+      maxToolCalls: toolPolicy.maxToolCalls,
       rootDeadlineAt,
       deadlineAt: rootDeadlineAt,
       messages: [
