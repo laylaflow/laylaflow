@@ -408,7 +408,8 @@ const handlers = createHandlers({
         return NextResponse.json({ success: false, error: `${err.message} The run was stopped before its next model call.`, code: err.code }, { status: err.status })
       }
       if ((err as { code?: unknown } | null)?.code === 'AGENT_DEADLINE') return serverError('Agent reached its time limit')
-      if ((err as { code?: unknown } | null)?.code === 'RUN_INTERRUPTED') return serverError('Agent run was interrupted before it could finish')
+      if ((err as { code?: unknown } | null)?.code === 'RUN_INTERRUPTED') return NextResponse.json({ success: false, error: 'Agent run was interrupted before it could finish', code: 'RUN_INTERRUPTED' }, { status: 409 })
+      if ((err as { code?: unknown } | null)?.code === 'RUN_STATE_UNAVAILABLE') return NextResponse.json({ success: false, error: 'Agent run state is temporarily unavailable', code: 'RUN_STATE_UNAVAILABLE' }, { status: 503 })
       if (err instanceof Error && (err.message.includes('maximum iterations') || err.message.includes('maximum tool-call limit') || err.message.includes('maximum token budget'))) {
         return serverError('Agent reached its execution limit')
       }
