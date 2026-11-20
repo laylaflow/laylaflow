@@ -136,6 +136,14 @@ describe('Shopify managed webhook subscriptions', () => {
     await expect(deleteShopifyWebhookSubscription('shpat_test_access_token', 'acme.myshopify.com', 'gid://shopify/WebhookSubscription/missing')).resolves.toBeUndefined()
   })
 
+  test('treats Shopify not-found deletion user errors as already absent', async () => {
+    globalThis.fetch = (async () => graphqlResponse({ webhookSubscriptionDelete: {
+      deletedWebhookSubscriptionId: null,
+      userErrors: [{ message: 'Webhook subscription not found' }],
+    } })) as typeof fetch
+    await expect(deleteShopifyWebhookSubscription('shpat_test_access_token', 'acme.myshopify.com', 'gid://shopify/WebhookSubscription/missing')).resolves.toBeUndefined()
+  })
+
   test('workspace and API create/delete paths consume the Shopify credential and encrypted app secret', () => {
     const createRoute = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/route.ts'), 'utf8')
     const deleteRoute = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/route.ts'), 'utf8')
