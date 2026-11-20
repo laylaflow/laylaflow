@@ -21,6 +21,7 @@ type WebhookRecord = {
   integration_id: string | null
   signature_type?: 'hmac_sha256' | 'stripe' | 'github' | 'shopify'
   event_types?: string[]
+  shopify_subscription_ids?: string | null
   is_active: boolean
   trigger_count: number
   last_triggered_at: string | null
@@ -342,7 +343,7 @@ export default function WebhooksPage() {
             </div>}
             {lastCreated.provider === 'stripe' && <p className="text-sm text-emerald-900">FlowPilot registered this endpoint in your Stripe account and securely stored the signing secret returned by Stripe. Events are verified using Stripe’s `stripe-signature` header.</p>}
             {lastCreated.provider === 'github' && <p className="text-sm text-emerald-900">In GitHub webhook settings, set the payload URL above, choose JSON, use the same secret, and enable the events you want. GitHub signatures are verified from `X-Hub-Signature-256`.</p>}
-            {lastCreated.provider === 'shopify' && <p className="text-sm text-emerald-900">In Shopify webhook settings, configure the destination URL above and use the same app webhook secret. Shopify signatures are verified from `X-Shopify-Hmac-Sha256`.</p>}
+            {lastCreated.provider === 'shopify' && <p className="text-sm text-emerald-900">FlowPilot registered the selected topics directly in your Shopify store. The Shopify app client secret is stored encrypted and used to verify `X-Shopify-Hmac-Sha256` deliveries. Ensure the credential's Admin API app has the `write_webhooks` scope.</p>}
             <Button variant="ghost" size="sm" onClick={() => setLastCreated(null)}>Dismiss</Button>
           </CardContent>
         </Card>
@@ -365,6 +366,7 @@ export default function WebhooksPage() {
                     <p className="truncate text-xs text-slate-500">Workflow: {workflows.find((workflow) => workflow.id === webhook.workflow_id)?.name || webhook.workflow_id}</p>
                     <p className="break-all text-xs text-slate-500">{endpoint}</p>
                     {(webhook.event_types || []).length > 0 && <p className="text-xs text-slate-500">Events: {(webhook.event_types || []).join(', ')}</p>}
+                    {providerType === 'shopify' && <p className="text-xs text-slate-500">{webhook.shopify_subscription_ids ? `Managed Shopify subscriptions: ${webhook.shopify_subscription_ids.split(',').filter(Boolean).length}` : 'Shopify subscription metadata unavailable'}</p>}
                     <p className="text-xs text-slate-400">{webhook.trigger_count || 0} accepted · {webhook.last_triggered_at ? `Last event ${new Date(webhook.last_triggered_at).toLocaleString()}` : 'No events yet'}</p>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
