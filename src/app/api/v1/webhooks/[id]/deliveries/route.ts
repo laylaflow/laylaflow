@@ -22,10 +22,14 @@ const handlers = createHandlers({
     if (executionsError) return serverError('Failed to load workflow execution status')
     const executionById = new Map((executions || []).map((execution) => [String(execution.id), execution]))
     const { data: retries, error: retriesError } = executionIds.length
-      ? await supabaseAdmin.from(TABLES.executions).select('id, replay_of, status').in('replay_of', executionIds)
+      ? await supabaseAdmin.from(TABLES.executions).select('id, replay_of, status, created_at').in('replay_of', executionIds).order('created_at', { ascending: false })
       : { data: [], error: null }
     if (retriesError) return serverError('Failed to load webhook retry status')
-    const retryByOriginalId = new Map((retries || []).map((retry) => [String(retry.replay_of), retry]))
+    const retryByOriginalId = new Map<string, (typeof retries extends (infer T)[] | null ? T : never)>()
+    for (const retry of retries || []) {
+      const originalId = String(retry.replay_of)
+      if (!retryByOriginalId.has(originalId)) retryByOriginalId.set(originalId, retry)
+    }
     const enriched = (data || []).map((delivery) => {
       const retry = retryByOriginalId.get(String(delivery.execution_id))
       return {
