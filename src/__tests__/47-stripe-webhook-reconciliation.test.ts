@@ -32,8 +32,6 @@ describe('Stripe webhook endpoint reconciliation', () => {
     expect(route).toContain('remote.status !== (webhook.is_active === true ? \'enabled\' : \'disabled\')')
     expect(route).toContain("differences.push('event_types')")
     expect(route).toContain("differences.push('destination_url')")
-    const checkOnly = route.slice(route.indexOf("if (action === 'import')"), route.indexOf("if (action === 'import')"))
-    expect(checkOnly).toBe('')
     expect(route.slice(route.indexOf('if (!remote)'), route.indexOf('let localActive'))).not.toContain('.update(')
   })
 
