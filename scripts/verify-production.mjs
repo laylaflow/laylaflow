@@ -1522,9 +1522,10 @@ for (const marker of ['version: 1', 'encryptJson', 'decryptJson', 'rootRunId', '
 for (const marker of ['claim_agent_orchestration_node', 'lease_generation', 'lease_token', 'checkpoint_agent_orchestration_node', 'openAgentOrchestrationLeaseSnapshot', 'expire_agent_orchestration_deadlines', 'wake_waiting_agent_orchestration_parents']) {
   if (!durableAgentStoreV60.includes(marker)) throw new Error(`Durable agent lease/store contract is missing ${marker}`)
 }
-for (const marker of ['revalidateAgentResumeAuthorization', 'loadStoredProviderCredential', 'AGENT_RESUME_PROVIDER_CREDENTIAL_REQUIRED']) {
+for (const marker of ['revalidateAgentResumeAuthorization', 'providerCredentialId', 'gateAiModel', 'AGENT_RESUME_PROVIDER_CREDENTIAL_REQUIRED']) {
   if (!durableAgentAuthorizationV60.includes(marker)) throw new Error(`Durable agent resume authorization is missing ${marker}`)
 }
+if (!durableAgentExecutorV60.includes('loadStoredProviderCredential')) throw new Error('Durable agent worker must retrieve the current stored provider credential by reference')
 for (const marker of ['enqueueAgentOrchestrationChildNode', 'readAgentOrchestrationChildNode', 'rootRunId', 'deadlineAt', 'allowedToolNames']) {
   if (!durableAgentDelegationV60.includes(marker)) throw new Error(`Durable parent/child delegation is missing ${marker}`)
 }
