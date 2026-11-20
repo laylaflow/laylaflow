@@ -133,7 +133,7 @@ export async function updateGitHubWebhookSubscription(
   owner: string,
   repo: string,
   hookId: number,
-  updates: { events?: string[]; active?: boolean; secret?: string },
+  updates: { events?: string[]; active?: boolean; secret?: string; url?: string },
 ): Promise<void> {
   const target = validateTarget(owner, repo)
   if (!Number.isSafeInteger(hookId) || hookId < 1) throw new Error('GitHub webhook ID is invalid')
@@ -142,7 +142,13 @@ export async function updateGitHubWebhookSubscription(
   if (updates.active !== undefined) body.active = updates.active
   if (updates.secret !== undefined) {
     if (!updates.secret.trim() || updates.secret.length > 500) throw new Error('GitHub webhook secret must contain 1 to 500 characters')
-    body.config = { secret: updates.secret }
+    const config: Record<string, string> = { secret: updates.secret, content_type: 'json', insecure_ssl: '0' }
+    if (updates.url !== undefined) {
+      const parsedUrl = new URL(updates.url)
+      if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password) throw new Error('GitHub webhook destination must be a valid HTTPS URL')
+      config.url = parsedUrl.toString()
+    }
+    body.config = config
   }
   if (!Object.keys(body).length) throw new Error('At least one GitHub webhook setting is required')
   const { response, data } = await githubRequest(token, 'PATCH', `/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/hooks/${hookId}`, body)
