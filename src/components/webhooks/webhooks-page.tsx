@@ -254,7 +254,7 @@ export default function WebhooksPage() {
                     <option value="shopify">Shopify webhook</option>
                   </select>
                 </label>
-                {provider !== 'generic' && provider !== 'stripe' && <>
+                {provider !== 'generic' && <>
                   <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : 'Shopify webhook secret'}
                     <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder="Enter the secret configured in the provider" maxLength={500} required />
                     <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify webhook settings'}. FlowPilot encrypts it and never displays it again.</span>
@@ -262,7 +262,7 @@ export default function WebhooksPage() {
                 </>}
                 <label className="space-y-1.5 text-sm font-medium md:col-span-2">Allowed event types (optional)
                   <Input value={eventTypesInput} onChange={(event) => setEventTypesInput(event.target.value)} placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed' : provider === 'github' ? 'push, pull_request' : provider === 'shopify' ? 'orders/create, products/update' : 'invoice.created, customer.updated'} maxLength={5000} />
-                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. Leave blank to accept all event types. GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and generic/Stripe events use the payload's top-level `type` field.</span>
+                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. Leave blank to accept all event types. GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and Stripe events use the payload's top-level `type` field. Leave blank to subscribe to all events.</span>
                 </label>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
