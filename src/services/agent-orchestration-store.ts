@@ -270,6 +270,43 @@ export async function transitionAgentOrchestrationNode(input: {
   return data === true
 }
 
+/** Atomically reserves one root-tree tool call; retries with the same call id are idempotent. */
+export async function consumeAgentOrchestrationToolCall(input: {
+  rootRunId: string
+  runId: string
+  orgId: string
+  userId: string
+  workerId: string
+  leaseToken: string
+  leaseGeneration: number
+  toolCallId: string
+  maxToolCalls: number | null
+}): Promise<boolean> {
+  if (!validId(input.rootRunId) || !validId(input.runId) || !validId(input.workerId) ||
+      !validId(input.toolCallId) || (input.maxToolCalls !== null &&
+      (!Number.isInteger(input.maxToolCalls) || input.maxToolCalls < 1 || input.maxToolCalls > 100))) {
+    throw new AgentOrchestrationError('INVALID_INPUT')
+  }
+  const { data, error } = await supabaseAdmin.rpc('consume_agent_orchestration_tool_call', {
+    p_root_run_id: input.rootRunId,
+    p_run_id: input.runId,
+    p_org_id: input.orgId,
+    p_user_id: input.userId,
+    p_tool_call_id: input.toolCallId,
+    p_worker_id: input.workerId,
+    p_lease_token: input.leaseToken,
+    p_lease_generation: input.leaseGeneration,
+    p_max_tool_calls: input.maxToolCalls,
+  })
+  if (error) {
+    if (error.code === '40001' || String(error.message || '').includes('LEASE_FENCED')) {
+      throw new AgentOrchestrationError('LEASE_FENCED')
+    }
+    throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  }
+  return data === true
+}
+
 export type AgentOrchestrationChildNode = {
   runId: string
   state: AgentOrchestrationState
