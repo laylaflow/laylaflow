@@ -83,10 +83,12 @@ describe('durable agent orchestration worker and workspace integration', () => {
   })
 
   it('reconciles uncertain provider billing and audit state after a worker is lost', () => {
-    expect(reconciler).toContain('listAgentOrchestrationUnknownOutcomes')
+    expect(reconciler).toContain('listAgentOrchestrationUnfinalizedTerminalNodes')
     expect(reconciler).toContain('markAiRunProviderOutcomeUnknown')
     expect(reconciler).toContain('finishAgentRunAudit')
-    expect(parentJoinMigration).toContain('provider_unknown_reconciled_at')
+    expect(reconciler).toContain('finalizeAiRunBudget')
+    expect(reconciler).toContain('markAgentOrchestrationAuditFinalized')
+    expect(parentJoinMigration).toContain('audit_finalized_at')
   })
 
   it('allows a user to cancel only their own tree through an authenticated API', () => {
