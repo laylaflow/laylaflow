@@ -56,6 +56,37 @@ const delegate = async () => {
 const settlements = () => rpcLog.filter(call => call.name === 'record_ai_run_pending_settlement')
 
 describe('delegation capacity is returned when a child never starts', () => {
+  test('a failed budget reservation also returns the reserved fan-out capacity', async () => {
+    let reservations = 0
+    let starts = 0
+    const tool = createDelegationTool({
+      parentRunId: 'root',
+      depth: 0,
+      config,
+      grantableTools: [lent],
+      limits: { maxChildrenPerAgent: 1, maxTotalDescendants: 1 },
+      reserveBudget: async () => {
+        reservations++
+        if (reservations === 1) throw new Error('ledger unavailable')
+        return true
+      },
+      settleBudget: async () => {},
+      onChildStarted: async () => { starts++ },
+      onChildFinished: async () => true,
+      runChild: async () => ({
+        finalAnswer: 'completed after recovery',
+        iterations: [],
+        toolCalls: [],
+        totalTokens: { promptTokens: 1, completionTokens: 1, totalTokens: 2, usageReported: true, providerRequestIds: [] },
+      }) as never,
+    })!
+    const unavailable = await tool.execute({ task: 'first attempt' }) as DelegationOutcome
+    const recovered = await tool.execute({ task: 'second attempt' }) as DelegationOutcome
+    expect(unavailable).toMatchObject({ status: 'refused', code: 'AI_BUDGET_UNAVAILABLE' })
+    expect(recovered.status).toBe('completed')
+    expect(reservations).toBe(2)
+    expect(starts).toBe(1)
+  })
   test('a denied budget reservation does not consume per-agent or tree fan-out capacity', async () => {
     let reservations = 0
     let starts = 0
