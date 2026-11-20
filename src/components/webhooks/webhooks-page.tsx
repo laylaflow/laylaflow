@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 
 type WorkflowOption = { id: string; name: string; isActive: boolean; isValid: boolean }
 type CredentialOption = { id: string; name: string }
-type WebhookDelivery = { execution_id: string; status: string; created_at: string; updated_at: string; execution_status?: string; execution_finished_at?: string | null }
+type WebhookDelivery = { execution_id: string; status: string; created_at: string; updated_at: string; execution_status?: string; execution_finished_at?: string | null; retry_execution_id?: string | null; retry_status?: string | null }
 type WebhookRecord = {
   id: string
   project_id: string
@@ -49,6 +49,7 @@ export default function WebhooksPage() {
   const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(null)
   const [deliveriesByWebhook, setDeliveriesByWebhook] = useState<Record<string, WebhookDelivery[]>>({})
   const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)
+  const [retryingExecutionId, setRetryingExecutionId] = useState<string | null>(null)
   const [stripeSyncByWebhook, setStripeSyncByWebhook] = useState<Record<string, StripeSyncResult>>({})
   const [webhooks, setWebhooks] = useState<WebhookRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -220,6 +221,20 @@ export default function WebhooksPage() {
     }
   }
 
+  const retryDelivery = async (webhookId: string, executionId: string) => {
+    setRetryingExecutionId(executionId)
+    try {
+      const result = await api.post<{ executionId?: string }>(`/api/v1/executions/${encodeURIComponent(executionId)}/retry`)
+      if (!result.success || !result.data?.executionId) throw new Error('Could not retry this webhook execution')
+      toast.success(`Retry queued as ${result.data.executionId}`)
+      await loadDeliveries(webhookId)
+    } catch (error) {
+      toast.error(getError(error))
+    } finally {
+      setRetryingExecutionId(null)
+    }
+  }
+
   const copy = async (value: string, label: string) => {
     try {
       await navigator.clipboard.writeText(value)
@@ -367,10 +382,22 @@ export default function WebhooksPage() {
                   </div>
                   {deliveryLoadingId === webhook.id && !deliveriesByWebhook[webhook.id] ? <p className="text-sm text-slate-500">Loading delivery history…</p>
                     : (deliveriesByWebhook[webhook.id] || []).length === 0 ? <p className="text-sm text-slate-500">No deduplicated delivery records have been recorded for this endpoint yet.</p>
-                      : <div className="space-y-2">{(deliveriesByWebhook[webhook.id] || []).map((delivery) => <div key={delivery.execution_id} className="flex flex-col gap-1 rounded-md border bg-white p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
-                        <span className="font-mono text-slate-600">{delivery.execution_id}</span>
-                        <span className="text-slate-500">{new Date(delivery.created_at).toLocaleString()}</span>
-                        <Badge variant={delivery.execution_status === 'failed' ? 'destructive' : delivery.execution_status === 'completed' ? 'default' : 'secondary'}>{delivery.execution_status || delivery.status}</Badge>
+                      : <div className="space-y-2">{(deliveriesByWebhook[webhook.id] || []).map((delivery) => <div key={delivery.execution_id} className="flex flex-col gap-2 rounded-md border bg-white p-3 text-xs">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                          <span className="font-mono text-slate-600">{delivery.execution_id}</span>
+                          <span className="text-slate-500">{new Date(delivery.created_at).toLocaleString()}</span>
+                          <Badge variant={delivery.execution_status === 'failed' ? 'destructive' : delivery.execution_status === 'completed' ? 'default' : 'secondary'}>{delivery.execution_status || delivery.status}</Badge>
+                        </div>
+                        {delivery.retry_execution_id && <div className="flex flex-wrap items-center gap-2 border-t pt-2 text-slate-500">
+                          <span>Retry: <span className="font-mono">{delivery.retry_execution_id}</span></span>
+                          <Badge variant={delivery.retry_status === 'failed' ? 'destructive' : delivery.retry_status === 'completed' ? 'default' : 'secondary'}>{delivery.retry_status || 'pending'}</Badge>
+                        </div>}
+                        {canManage && delivery.execution_status === 'failed' && !delivery.retry_execution_id && <div className="border-t pt-2">
+                          <Button size="sm" variant="outline" disabled={retryingExecutionId === delivery.execution_id} onClick={() => void retryDelivery(webhook.id, delivery.execution_id)}>
+                            {retryingExecutionId === delivery.execution_id ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 size-3.5" />} Retry workflow
+                          </Button>
+                          <p className="mt-1 text-slate-400">Retries from the original workflow snapshot. FlowPilot blocks retries that could repeat completed or ambiguous external side effects.</p>
+                        </div>}
                       </div>)}</div>}
                   <p className="mt-2 text-xs text-slate-400">Showing up to 50 idempotency-ledger records. Execution progress and output remain available in Executions.</p>
                 </div>}
