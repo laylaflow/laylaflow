@@ -41,6 +41,10 @@ async function ensureRunAudit(lease: AgentOrchestrationLease, snapshot: Awaited<
   if (error) throw new Error('AGENT_RUN_AUDIT_UNAVAILABLE')
   if (data) {
     if (data.status !== 'running') throw Object.assign(new Error('AGENT_RUN_NOT_ACTIVE'), { code: 'RUN_INTERRUPTED' })
+    const { error: updateError } = await supabaseAdmin.from('agent_runs')
+      .update({ enabled_tool_count: Math.max(0, Math.min(100, enabledToolCount)) })
+      .eq('id', lease.runId).eq('org_id', lease.orgId).eq('user_id', lease.userId).eq('status', 'running')
+    if (updateError) throw new Error('AGENT_RUN_AUDIT_UNAVAILABLE')
     return
   }
   await startAgentRunAudit({
@@ -164,6 +168,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       },
     })
 
+    await assertAgentRunActive({ runId: lease.runId, orgId: lease.orgId, userId: lease.userId })
     const transitioned = await transitionAgentOrchestrationNode({
       runId: lease.runId, workerId: id, leaseToken: lease.leaseToken,
       leaseGeneration: lease.leaseGeneration, state: 'completed',
