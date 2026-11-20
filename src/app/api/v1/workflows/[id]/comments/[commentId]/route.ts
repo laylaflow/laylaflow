@@ -1,18 +1,26 @@
-import { createHandlers, ok, badRequest } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, notFound, verifyOrgAccess } from '@/lib/api-handler'
 import { updateComment, deleteComment } from '@/services/node-comments-service'
+import { TABLES } from '@/lib/db'
 import { requestLogger } from '@/lib/logger'
 
 /**
  * PATCH /api/v1/workflows/[id]/comments/[commentId] — update body or resolve/reopen
  * DELETE /api/v1/workflows/[id]/comments/[commentId] — delete a comment (+ replies)
  *
- * Strictly additive: new routes. No existing route is modified.
+ * Tenant scoping: the [id] workflow is verified against the caller's org
+ * (workflows → projects → org_id) before any mutation, and the service
+ * additionally scopes the write to that workflow. A comment id from another
+ * workflow or organization matches zero rows and is rejected.
  */
 
 const handlers = createHandlers({
   async PATCH(req, ctx, params) {
     const log = requestLogger(req, ctx)
+    const workflowId = params.id
     const commentId = params.commentId
+
+    const workflow = await verifyOrgAccess(TABLES.workflows, workflowId, ctx.orgId)
+    if (!workflow) return notFound('Workflow not found')
 
     let body: Record<string, unknown>
     try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
@@ -30,7 +38,7 @@ const handlers = createHandlers({
       return badRequest('Provide at least one of: body, status')
     }
 
-    const success = await updateComment(commentId, updates)
+    const success = await updateComment(commentId, updates, workflowId)
     if (!success) return badRequest('Could not update comment')
 
     log.info({ commentId }, 'Updated node comment')
@@ -39,9 +47,13 @@ const handlers = createHandlers({
 
   async DELETE(req, ctx, params) {
     const log = requestLogger(req, ctx)
+    const workflowId = params.id
     const commentId = params.commentId
 
-    const success = await deleteComment(commentId)
+    const workflow = await verifyOrgAccess(TABLES.workflows, workflowId, ctx.orgId)
+    if (!workflow) return notFound('Workflow not found')
+
+    const success = await deleteComment(commentId, workflowId)
     if (!success) return badRequest('Could not delete comment')
 
     log.info({ commentId }, 'Deleted node comment')

@@ -80,31 +80,49 @@ export async function createComment(params: {
   return rowToComment(data)
 }
 
-/** Update a comment's body (edit) or status (resolve/reopen). */
+/**
+ * Update a comment's body (edit) or status (resolve/reopen).
+ *
+ * `workflowId` is REQUIRED: every mutation is scoped to the comment's owning
+ * workflow so a caller cannot touch another workflow's (and therefore another
+ * organization's) comment by id alone. Returns whether a row actually changed
+ * — an update that matched zero rows (missing id or foreign workflow) is a
+ * failure, not a silent success.
+ */
 export async function updateComment(
   commentId: string,
   updates: { body?: string; status?: 'open' | 'resolved' },
+  workflowId: string,
 ): Promise<boolean> {
   const updateData: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (updates.body !== undefined) updateData.body = updates.body
   if (updates.status !== undefined) updateData.status = updates.status
 
-  const { error } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from(TABLE)
     .update(updateData)
     .eq('id', commentId)
+    .eq('workflow_id', workflowId)
+    .select('id')
 
-  return !error
+  return !error && Array.isArray(data) && data.length > 0
 }
 
-/** Delete a comment (and its replies via FK cascade). */
-export async function deleteComment(commentId: string): Promise<boolean> {
-  const { error } = await supabaseAdmin
+/**
+ * Delete a comment (and its replies via FK cascade).
+ *
+ * `workflowId` is REQUIRED — same tenant-scoping contract as `updateComment`.
+ * Returns whether a row was actually deleted.
+ */
+export async function deleteComment(commentId: string, workflowId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
     .from(TABLE)
     .delete()
     .eq('id', commentId)
+    .eq('workflow_id', workflowId)
+    .select('id')
 
-  return !error
+  return !error && Array.isArray(data) && data.length > 0
 }
 
 /** Count open comments per node in a workflow. Returns a Map<nodeId, count>. */
