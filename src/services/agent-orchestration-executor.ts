@@ -16,6 +16,7 @@ import { AgentChildPendingError, createDurableAgentDelegationTool } from '@/serv
 import {
   AgentOrchestrationError,
   claimAgentOrchestrationNode,
+  consumeAgentOrchestrationToolCall,
   heartbeatAgentOrchestrationLease,
   createAgentOrchestrationCheckpointHandler,
   prepareAgentOrchestrationLeaseForResume,
@@ -67,6 +68,33 @@ function buildProviderConfig(snapshot: Awaited<ReturnType<typeof prepareAgentOrc
     maxTokens: snapshot.maxTokens,
     ...(snapshot.provider === 'local' ? { baseUrl: process.env.LOCAL_LLM_BASE_URL } : {}),
   }
+}
+
+function withRootToolCallBudget(
+  tools: ToolDef[],
+  lease: AgentOrchestrationLease,
+  worker: string,
+  maxToolCalls: number | null,
+): ToolDef[] {
+  return tools.map(tool => ({
+    ...tool,
+    execute: async (args, context) => {
+      if (!context?.toolCallId) throw Object.assign(new Error('Stable provider tool-call identity is required'), { code: 'AGENT_TOOL_CALL_ID_MISSING' })
+      const allowed = await consumeAgentOrchestrationToolCall({
+        rootRunId: lease.rootRunId,
+        runId: lease.runId,
+        orgId: lease.orgId,
+        userId: lease.userId,
+        workerId: worker,
+        leaseToken: lease.leaseToken,
+        leaseGeneration: lease.leaseGeneration,
+        toolCallId: context.toolCallId,
+        maxToolCalls,
+      })
+      if (!allowed) throw Object.assign(new Error('The organization-wide agent tool-call limit was reached'), { code: 'AGENT_TOOL_CALL_LIMIT' })
+      return tool.execute(args, context)
+    },
+  }))
 }
 
 function errorCode(error: unknown): string {
@@ -137,7 +165,8 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       workerId: id, parentLease: lease, parentSnapshot: snapshot, grantableTools: tools,
     })
     if (delegationTool) tools.push(delegationTool)
-    snapshot.enabledToolCount = tools.length
+    const budgetedTools = withRootToolCallBudget(tools, lease, id, snapshot.maxToolCalls ?? 100)
+    snapshot.enabledToolCount = budgetedTools.length
 
     await ensureRunAudit(lease, snapshot, tools.length)
     const recorder = createTraceRecorder()
@@ -146,7 +175,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       config,
       systemPrompt: '',
       userMessage: '',
-      tools,
+      tools: budgetedTools,
       maxIterations: snapshot.maxIterations,
       initialMessages: restoreAgentOrchestrationMessages(snapshot),
       initialUsage: snapshot.usage,
