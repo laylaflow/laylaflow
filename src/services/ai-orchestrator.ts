@@ -516,6 +516,10 @@ export async function runReActLoop(params: {
       estimatedSpent += nextRequest
     }
     if (i > 0 && beforeProviderCall) await beforeProviderCall(i)
+    // The policy hook may itself wait on I/O. Re-check cancellation/deadline
+    // after it returns so a slow authorization read cannot start a late request.
+    if (signal?.aborted) throw codedError('Agent run was cancelled', AGENT_CANCELLED_ERROR)
+    if (deadlineAt !== undefined && Date.now() >= deadlineAt) throw codedError('Agent run exceeded its time limit', AGENT_DEADLINE_ERROR)
     let response: LLMResponse
     try {
       response = await callLLM(config, messages, tools, signal, deadlineAt)
