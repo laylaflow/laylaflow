@@ -506,6 +506,46 @@ export async function markAgentOrchestrationUnknownOutcomeReconciled(input: { ru
   if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
 }
 
+export type AgentOrchestrationTerminalNode = {
+  runId: string
+  orgId: string
+  userId: string
+  state: AgentOrchestrationState
+  snapshotVersion: number
+  snapshotCiphertext: string
+  lastErrorCode: string | null
+}
+
+/** Finds terminal nodes whose agent audit/budget finalization did not commit. */
+export async function listAgentOrchestrationUnfinalizedTerminalNodes(limit = 100): Promise<AgentOrchestrationTerminalNode[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new AgentOrchestrationError('INVALID_INPUT')
+  const { data, error } = await supabaseAdmin.from('agent_orchestration_nodes')
+    .select('run_id,org_id,user_id,state,snapshot_version,snapshot_ciphertext,last_error_code')
+    .in('state', ['completed','failed','cancelled','provider_outcome_unknown'])
+    .is('audit_finalized_at', null)
+    .order('updated_at', { ascending: true })
+    .limit(limit)
+  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  return (data || []).flatMap(row => {
+    if (typeof row.snapshot_ciphertext !== 'string') return []
+    return [{
+      runId: String(row.run_id), orgId: String(row.org_id), userId: String(row.user_id),
+      state: row.state as AgentOrchestrationState, snapshotVersion: Number(row.snapshot_version),
+      snapshotCiphertext: row.snapshot_ciphertext,
+      lastErrorCode: row.last_error_code ? String(row.last_error_code) : null,
+    }]
+  })
+}
+
+export async function markAgentOrchestrationAuditFinalized(input: { runId: string; orgId: string }): Promise<void> {
+  const { error } = await supabaseAdmin.from('agent_orchestration_nodes')
+    .update({ audit_finalized_at: new Date().toISOString() })
+    .eq('run_id', input.runId).eq('org_id', input.orgId)
+    .in('state', ['completed','failed','cancelled','provider_outcome_unknown'])
+    .is('audit_finalized_at', null)
+  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+}
+
 export type AgentOrchestrationReconciliation = {
   requeued: number
   unknownOutcomes: number
