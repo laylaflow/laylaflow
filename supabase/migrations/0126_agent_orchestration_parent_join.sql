@@ -489,7 +489,7 @@ ALTER TABLE public.agent_orchestration_nodes
 
 CREATE INDEX IF NOT EXISTS idx_agent_orchestration_deadline
   ON public.agent_orchestration_nodes(deadline_at)
-  WHERE state IN ('queued','running','waiting_for_children');
+  WHERE state IN ('queued','running','waiting_for_credentials','waiting_for_review','waiting_for_children');
 
 
 -- Expire queued/waiting nodes as well as leased nodes. A parent deadline
@@ -517,7 +517,7 @@ BEGIN
      AND root.run_id IN (
        SELECT DISTINCT node.root_run_id
          FROM public.agent_orchestration_nodes node
-        WHERE node.state IN ('queued','running','waiting_for_children')
+        WHERE node.state IN ('queued','running','waiting_for_credentials','waiting_for_review','waiting_for_children')
           AND node.deadline_at IS NOT NULL
           AND node.deadline_at <= v_now
         ORDER BY node.root_run_id
@@ -530,7 +530,7 @@ BEGIN
   WITH RECURSIVE expired_nodes AS (
     SELECT node.run_id
       FROM public.agent_orchestration_nodes node
-     WHERE node.state IN ('queued','running','waiting_for_children')
+     WHERE node.state IN ('queued','running','waiting_for_credentials','waiting_for_review','waiting_for_children')
        AND node.deadline_at IS NOT NULL
        AND node.deadline_at <= v_now
      ORDER BY node.deadline_at, node.run_id
@@ -542,7 +542,7 @@ BEGIN
     SELECT child.run_id, false
       FROM public.agent_orchestration_nodes child
       JOIN affected parent ON child.parent_run_id = parent.run_id
-     WHERE child.state IN ('queued','running','waiting_for_children')
+     WHERE child.state IN ('queued','running','waiting_for_credentials','waiting_for_review','waiting_for_children')
   ),
   unique_affected AS (
     SELECT run_id, bool_or(deadline_owner) AS deadline_owner
@@ -576,7 +576,7 @@ BEGIN
            updated_at = v_now
       FROM unique_affected affected
      WHERE node.run_id = affected.run_id
-       AND node.state IN ('queued','running','waiting_for_children')
+       AND node.state IN ('queued','running','waiting_for_credentials','waiting_for_review','waiting_for_children')
     RETURNING node.state
   )
   SELECT
