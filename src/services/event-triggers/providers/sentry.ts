@@ -93,7 +93,7 @@ export const sentryEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    let rows: unknown[] = []
+    const rows: unknown[] = []
     for (let page = 0; page < MAX_PAGES; page++) {
       const params = new URLSearchParams({
         query: 'is:unresolved',

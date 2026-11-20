@@ -83,7 +83,7 @@ export const pipedriveEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    let rows: Record<string, unknown>[] = []
+    const rows: Record<string, unknown>[] = []
     for (let page = 0; page < MAX_PAGES; page++) {
       const start = page * SCAN_PAGE_SIZE
       const response = await fetchWithoutRedirects(`${PIPEDRIVE_BASE}/deals?api_token=${encodeURIComponent(apiKey)}&limit=${SCAN_PAGE_SIZE}&start=${start}`, {

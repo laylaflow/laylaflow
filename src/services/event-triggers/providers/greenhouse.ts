@@ -96,7 +96,7 @@ export const greenhouseEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    let rows: Record<string, unknown>[] = []
+    const rows: Record<string, unknown>[] = []
     for (let page = 0; page < MAX_PAGES; page++) {
       const headers = token
         ? { Authorization: `Bearer ${token}`, Accept: 'application/json' }

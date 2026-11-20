@@ -5,6 +5,8 @@ const nodeGlobals = {
   process: "readonly", console: "readonly", Buffer: "readonly", setTimeout: "readonly",
   clearTimeout: "readonly", AbortController: "readonly", TextDecoder: "readonly",
   Request: "readonly", URL: "readonly", URLSearchParams: "readonly",
+  // Node 18+ exposes global fetch; the e2e browser scripts use it.
+  fetch: "readonly",
 };
 
 // k6 load-test globals (tests/load/*.js run inside the k6 runtime).

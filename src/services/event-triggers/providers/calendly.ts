@@ -115,7 +115,7 @@ export const calendlyEventTriggerProvider: EventTriggerProvider = {
     // Cap the number of events we fetch invitees for (to stay within the 20s timeout).
     const eventSample = eventData.slice(0, 10)
 
-    let allInvitees: Record<string, unknown>[] = []
+    const allInvitees: Record<string, unknown>[] = []
     for (const event of eventSample) {
       const eventUri = typeof event.uri === 'string' ? event.uri : ''
       if (!eventUri) continue

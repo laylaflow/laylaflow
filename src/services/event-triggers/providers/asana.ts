@@ -91,7 +91,7 @@ export const asanaEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    let rows: Record<string, unknown>[] = []
+    const rows: Record<string, unknown>[] = []
     let nextOffset: string | undefined = undefined
     for (let page = 0; page < MAX_PAGES; page++) {
       const params = new URLSearchParams({

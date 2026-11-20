@@ -100,7 +100,7 @@ export const jiraEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    let rows: Record<string, unknown>[] = []
+    const rows: Record<string, unknown>[] = []
     for (let page = 0; page < MAX_PAGES; page++) {
       const jqlFilter = typeof config.jql === 'string' && config.jql.trim() ? `(${config.jql.trim()}) AND ` : ''
       const jql = `${jqlFilter}ORDER BY created DESC`

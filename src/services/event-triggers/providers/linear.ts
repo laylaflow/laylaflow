@@ -105,8 +105,8 @@ export const linearEventTriggerProvider: EventTriggerProvider = {
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
     if (lastCreatedAt === null) throw new EventTriggerPollError('permanent', 'Stored Linear cursor is unreadable; re-save the trigger to reset it')
 
-    let rows: Record<string, unknown>[] = []
-    let afterCursor: string | null = null
+    const rows: Record<string, unknown>[] = []
+    const afterCursor: string | null = null
     for (let page = 0; page < MAX_PAGES; page++) {
       // Linear sorts by createdAt ascending; we ask for issues after our cursor's timestamp.
       const afterClause = afterCursor ? `, after: "${afterCursor}"` : ''

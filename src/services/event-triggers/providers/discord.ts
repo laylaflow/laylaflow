@@ -104,7 +104,7 @@ export const discordEventTriggerProvider: EventTriggerProvider = {
     const lastId = typeof parsed.lastId === 'string' && parsed.lastId ? parsed.lastId : ''
     if (!lastId && lastId !== '0') throw new EventTriggerPollError('permanent', 'Stored Discord cursor is unreadable; re-save the trigger to reset it')
 
-    let rows: unknown[] = []
+    const rows: unknown[] = []
     let before = lastId
     for (let page = 0; page < MAX_PAGES; page++) {
       const response = await fetchWithoutRedirects(`${DISCORD_BASE}/channels/${encodeURIComponent(channelId)}/messages?limit=${SCAN_PAGE_SIZE}&after=${encodeURIComponent(before)}`, {
