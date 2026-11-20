@@ -27,6 +27,7 @@ export async function startAgentRunAudit(params: {
   orgId: string
   userId: string
   projectId?: string
+  parentRunId?: string
   provider: 'openai' | 'anthropic' | 'local'
   model: string
   enabledToolCount: number
@@ -36,6 +37,7 @@ export async function startAgentRunAudit(params: {
     org_id: params.orgId,
     user_id: params.userId,
     project_id: params.projectId || null,
+    parent_run_id: params.parentRunId || null,
     provider: params.provider,
     model: params.model,
     status: 'running',
