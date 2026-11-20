@@ -34,7 +34,7 @@ const fake = createFakeDb(tables, {
   },
 })
 const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc, fetch: globalThis.fetch }
-let script: Array<Record<string, unknown> | (() => Response | Promise<Response>)> = []
+let script: Array<Record<string, unknown> | ((init?: RequestInit) => Response | Promise<Response>)> = []
 let providerCalls = 0
 let interruptAgentRunBeforeFinish = false
 let afterCall: Array<() => void> = []
@@ -68,7 +68,7 @@ beforeAll(async () => {
     providerCalls++
     const next = script.shift() ?? answerTurn('done')
     const hook = afterCall.shift(); if (hook) hook()
-    if (typeof next === 'function') return (next as () => Response | Promise<Response>)()
+    if (typeof next === 'function') return (next as (init?: RequestInit) => Response | Promise<Response>)(init)
     return new Response(JSON.stringify(next), { status: 200, headers: { 'content-type': 'application/json' } })
   }) as typeof fetch
   AGENT_POST = (await import('@/app/api/v1/ai/agent/run/route')).POST as unknown as typeof AGENT_POST
@@ -195,10 +195,17 @@ describe('recovery fencing', () => {
 })
 
 describe('cancellation', () => {
-  test('a request cancelled while the first provider call is in flight stops before another call and leaves nothing open', async () => {
+  test('a request cancelled during an in-flight provider call aborts the HTTP request and leaves nothing open', async () => {
     const { token, userId } = await signIn()
     const controller = new AbortController()
-    script = [async () => { controller.abort(); return json(200, toolTurn('nope', '{}'))() }, json(200, { id: 'c', choices: [{ message: { content: 'late' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })]
+    script = [async init => await new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal
+      if (!signal) return reject(new Error('provider request did not receive an abort signal'))
+      const abort = () => reject(signal.reason ?? new Error('provider request aborted'))
+      if (signal.aborted) abort()
+      else signal.addEventListener('abort', abort, { once: true })
+      queueMicrotask(() => controller.abort())
+    })]
     const res = await post(token, controller.signal)
     const { run } = await expectCleanFailure(res, userId)
     expect(providerCalls).toBe(1)
