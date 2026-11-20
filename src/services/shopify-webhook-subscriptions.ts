@@ -76,8 +76,8 @@ export async function createShopifyWebhookSubscription(
   if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password) {
     throw new Error('Shopify webhook destination must be a valid HTTPS URL')
   }
-  if (!eventTypes.length || eventTypes.length > 100) {
-    throw new Error('Select between 1 and 100 Shopify webhook topics')
+  if (!eventTypes.length || eventTypes.length > 20) {
+    throw new Error('Select between 1 and 20 Shopify webhook topics per endpoint')
   }
   const topicsByEnum = new Map<string, { topic: string; deliveryTopic: string }>()
   for (const eventType of eventTypes) {
