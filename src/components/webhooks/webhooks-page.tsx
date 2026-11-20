@@ -336,7 +336,7 @@ export default function WebhooksPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Webhook className="size-6 text-emerald-600" /> Webhook Triggers</h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">Receive signed provider events and start an active workflow. Stripe, Shopify, and GitHub subscriptions can be registered and removed through their provider APIs. GitHub and Shopify use their native signature formats; Shopify subscriptions require a shop credential, app client secret, and explicit topics.</p>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">Receive signed provider events and start an active workflow. Stripe, Shopify, GitHub, and Telegram hooks can be registered and removed through their provider APIs. Each provider uses its native verification method; Shopify topics and GitHub events are explicit, and Telegram bot webhooks use a generated secret token.</p>
         </div>
         <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} /> Refresh</Button>
       </div>
