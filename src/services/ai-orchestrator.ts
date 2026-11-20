@@ -542,7 +542,6 @@ export async function runReActLoop(params: {
     if (pending.length) {
       const observations: Array<{ toolCall: ToolCall; observation: string }> = []
       for (const tc of pending) {
-        allToolCalls.push(tc)
         const tool = tools.find(candidate => candidate.name === tc.function.name)
         let observation: string
         let outcome: TraceOutcome = 'ok'
@@ -656,7 +655,6 @@ export async function runReActLoop(params: {
       }
     }
 
-    const observations: Array<{ toolCall: ToolCall; observation: string }> = []
     for (const tc of response.toolCalls) {
       allToolCalls.push(tc)
       const toolName = tc.function.name
@@ -697,13 +695,9 @@ export async function runReActLoop(params: {
         action: `${toolName}(${tc.function.arguments})`,
         observation,
       })
-      observations.push({ toolCall: tc, observation })
-    }
-
-    // Persist each completed read-tool observation independently. If the worker
-    // dies between tools, the next lease executes only the remaining calls.
-    for (const { toolCall, observation } of observations) {
-      messages.push({ role: 'tool', tool_call_id: toolCall.id, content: observation })
+      // Commit each result immediately. If a later tool fails or the worker dies,
+      // recovery sees this tool-call id and will not repeat the completed read.
+      messages.push({ role: 'tool', tool_call_id: tc.id, content: observation })
       await persistCheckpoint('after_tool_result', 'succeeded')
     }
   }
