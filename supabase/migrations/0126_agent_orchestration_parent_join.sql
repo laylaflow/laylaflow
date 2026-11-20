@@ -265,7 +265,7 @@ SET search_path = public, pg_temp
 AS $$
 BEGIN
   IF NEW.parent_run_id IS NULL OR NEW.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')
-     OR OLD.state = NEW.state THEN
+     OR OLD.state = NEW.state OR NEW.cancel_requested_at IS NOT NULL THEN
     RETURN NEW;
   END IF;
 
