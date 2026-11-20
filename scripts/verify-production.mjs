@@ -678,6 +678,29 @@ const cancelExecutionLease = executionEngineReliability.slice(executionEngineRel
 if (!cancelExecutionLease.includes("rpc('cancel_execution_tree'") || !cancelExecutionLease.includes('requestExecutionAbort')) throw new Error('Cancellation must run the atomic execution-tree RPC and abort in-flight workers')
 const atomicCancellationMigration = read('supabase/migrations/0120_atomic_execution_tree_cancellation.sql')
 if (!atomicCancellationMigration.includes('worker_lease_id = null') || !atomicCancellationMigration.includes('worker_heartbeat_at = null')) throw new Error('Cancellation must clear the execution lease and heartbeat')
+const shopifyWebhookService = read('src/services/shopify-webhook-subscriptions.ts')
+for (const required of ['webhookSubscriptionCreate', 'webhookSubscriptionDelete', '/admin/api/2026-10/graphql.json', 'topicsByEnum', 'Shopify webhook subscription rollback failed']) {
+  if (!shopifyWebhookService.includes(required)) throw new Error(`Shopify managed webhook service is missing ${required}`)
+}
+const shopifyWebhookApi = read('src/app/api/v1/webhooks/route.ts')
+if (!shopifyWebhookApi.includes("eq('integration_id', 'shopify')") || !shopifyWebhookApi.includes('createShopifyWebhookSubscription') || !shopifyWebhookApi.includes('shopify_subscription_ids: shopifySubscriptionIds')) {
+  throw new Error('Shopify webhook registration must be project-credential-scoped and persisted')
+}
+const shopifyWebhookDelete = read('src/app/api/v1/webhooks/[id]/route.ts')
+if (!shopifyWebhookDelete.includes('deleteShopifyWebhookSubscription')) throw new Error('Deleting a Shopify webhook must remove its remote subscriptions first')
+const shopifyCredentialDelete = read('src/app/api/v1/credentials/[id]/route.ts')
+if (!shopifyCredentialDelete.includes('linkedShopifyEndpoints')) throw new Error('Shopify credentials must be protected while managed subscriptions depend on them')
+const shopifyWebhookMigration = read('supabase/migrations/0129_shopify_managed_webhook_subscriptions.sql')
+if (!shopifyWebhookMigration.includes('shopify_subscription_ids') || !shopifyWebhookMigration.includes('shopify_credential_id')) throw new Error('Shopify managed webhook migration is incomplete')
+const shopifyWebhookUi = read('src/components/webhooks/webhooks-page.tsx')
+if (!shopifyWebhookUi.includes('Shopify Admin API credential') || !shopifyWebhookUi.includes('Shopify topics (required)') || !shopifyWebhookUi.includes('Managed Shopify subscriptions')) {
+  throw new Error('Webhook Triggers workspace must expose Shopify subscription management')
+}
+const shopifyWebhookValidation = read('src/lib/validations.ts')
+if (!shopifyWebhookValidation.includes('no more than 20 Shopify topics per endpoint') || !shopifyWebhookValidation.includes('Shopify does not support wildcard topic subscriptions')) {
+  throw new Error('Shopify webhook topic validation must enforce bounded explicit topics')
+}
+console.log('Shopify managed webhook lifecycle invariants passed.')
 console.log('Provider delivery identity and cancellation lease invariants passed.')
 
 
