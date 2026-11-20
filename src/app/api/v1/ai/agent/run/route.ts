@@ -208,7 +208,7 @@ const handlers = createHandlers({
     let memoryIds: string[] = []
     if (body.useMemory === true) {
       try {
-        const memory = await prepareRunMemory({ ctx, query: userMessage, context })
+        const memory = await prepareRunMemory({ ctx, query: userMessage, context, config, runId })
         runContext = memory.context
         memorySystemNote = memory.systemNote
         memoryIds = memory.memoryIds
