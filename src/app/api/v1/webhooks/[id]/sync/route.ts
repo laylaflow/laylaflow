@@ -4,6 +4,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { decryptCredentialAsync } from '@/services/credential-vault'
 import { getStripeWebhookEndpoint, updateStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
 import logger from '@/lib/logger'
+import { AUDIT_ACTIONS, writeDomainAuditEvent } from '@/services/audit-domain-events'
 
 type ReconcileAction = 'check' | 'import' | 'restore'
 
@@ -54,6 +55,12 @@ const handlers = createHandlers({
       const expectedUrl = new URL(`/api/webhooks/${encodeURIComponent(String(webhook.path))}`, appUrl).toString()
       const remote = await getStripeWebhookEndpoint(apiKey, endpointId)
       if (!remote) {
+        await writeDomainAuditEvent(req, ctx, action === 'import'
+          ? AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_IMPORTED
+          : action === 'restore'
+            ? AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_RESTORED
+            : AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_CHECKED,
+          'webhook', params.id, { provider: 'stripe', action, remoteMissing: true, differences: ['endpoint_missing_in_stripe'] })
         return ok({
           action,
           remoteMissing: true,
@@ -95,6 +102,12 @@ const handlers = createHandlers({
         ? await getStripeWebhookEndpoint(apiKey, endpointId)
         : remote
       if (!checkedRemote) {
+        await writeDomainAuditEvent(req, ctx, action === 'import'
+          ? AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_IMPORTED
+          : action === 'restore'
+            ? AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_RESTORED
+            : AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_CHECKED,
+          'webhook', params.id, { provider: 'stripe', action, remoteMissing: true, differences: ['endpoint_missing_in_stripe'] })
         return ok({
           action, remoteMissing: true, drift: true,
           local: { isActive: localActive, eventTypes: localEvents, destinationUrl: expectedUrl },
@@ -107,6 +120,19 @@ const handlers = createHandlers({
       if (checkedRemote.status !== (localActive ? 'enabled' : 'disabled')) differences.push('status')
       if (!sameEvents(localEvents, checkedRemote.enabled_events)) differences.push('event_types')
       if (checkedRemote.url !== expectedUrl) differences.push('destination_url')
+      await writeDomainAuditEvent(req, ctx, action === 'import'
+        ? AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_IMPORTED
+        : action === 'restore'
+          ? AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_RESTORED
+          : AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_CHECKED,
+        'webhook', params.id, {
+          provider: 'stripe',
+          action,
+          drift: differences.length > 0,
+          differences,
+          remoteStatus: checkedRemote.status,
+          remoteEventCount: checkedRemote.enabled_events.length,
+        })
       return ok({
         action,
         remoteMissing: false,
