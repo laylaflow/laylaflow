@@ -109,7 +109,7 @@ export function openAgentExecutionSnapshot(
   ciphertext: string,
   expected: { orgId: string; runId: string; version: number },
 ): AgentExecutionSnapshotV1 {
-  if (typeof ciphertext !== 'string' || ciphertext.length > AGENT_EXECUTION_SNAPSHOT_MAX_BYTES * 2) {
+  if (typeof ciphertext !== 'string' || ciphertext.length > AGENT_EXECUTION_SNAPSHOT_MAX_BYTES * 2 + 4096) {
     throw new AgentSnapshotError('SNAPSHOT_TOO_LARGE')
   }
   if (expected.version !== AGENT_EXECUTION_SNAPSHOT_VERSION) {
