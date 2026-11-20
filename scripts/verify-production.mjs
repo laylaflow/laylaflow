@@ -705,7 +705,7 @@ if (!shopifyWebhookValidation.includes('no more than 20 Shopify topics per endpo
   throw new Error('Shopify webhook topic validation must enforce bounded explicit topics')
 }
 const githubWebhookService = read('src/services/github-webhook-subscriptions.ts')
-for (const required of ['api.github.com', 'createGitHubWebhookSubscription', 'deleteGitHubWebhookSubscription', 'getGitHubWebhookSubscription', 'updateGitHubWebhookSubscription', 'X-GitHub-Api-Version']) {
+for (const required of ['api.github.com', 'createGitHubWebhookSubscription', 'deleteGitHubWebhookSubscription', 'getGitHubWebhookSubscription', 'updateGitHubWebhookSubscription', 'X-GitHub-Api-Version', '2026-03-10']) {
   if (!githubWebhookService.includes(required)) throw new Error(`GitHub managed webhook service is missing ${required}`)
 }
 const githubWebhookApi = read('src/app/api/v1/webhooks/route.ts')
