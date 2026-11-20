@@ -14,6 +14,7 @@ describe('durable agent orchestration persistence contract', () => {
 
   it('uses atomic SKIP LOCKED acquisition and monotonically replaces lease generations', () => {
     expect(migration).toContain('FOR UPDATE SKIP LOCKED')
+    expect(migration).toContain('agent_orchestration_running_lease_required')
     expect(migration).toContain('lease_generation = n.lease_generation + 1')
     expect(migration).toContain('p_lease_token')
     expect(migration).toContain('p_lease_generation')
