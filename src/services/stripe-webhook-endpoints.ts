@@ -15,7 +15,7 @@ function stripeErrorMessage(payload: unknown): string {
 
 async function stripeRequest<T>(
   apiKey: string,
-  method: 'POST' | 'DELETE' | 'PATCH',
+  method: 'GET' | 'POST' | 'DELETE' | 'PATCH',
   path: string,
   params?: URLSearchParams,
 ): Promise<T> {
@@ -90,4 +90,42 @@ export async function updateStripeWebhookEndpoint(
   await stripeRequest<Record<string, unknown>>(
     apiKey, 'POST', `webhook_endpoints/${encodeURIComponent(endpointId)}`, params,
   )
+}
+
+
+export type StripeWebhookEndpointState = {
+  id: string
+  url: string
+  status: 'enabled' | 'disabled'
+  enabled_events: string[]
+}
+
+/** Read the live Stripe endpoint without changing provider or FlowPilot state. */
+export async function getStripeWebhookEndpoint(
+  apiKey: string,
+  endpointId: string,
+): Promise<StripeWebhookEndpointState | null> {
+  try {
+    const result = await stripeRequest<Partial<StripeWebhookEndpointState>>(
+      apiKey, 'GET', `webhook_endpoints/${encodeURIComponent(endpointId)}`,
+    )
+    if (
+      result.id !== endpointId || typeof result.url !== 'string' ||
+      (result.status !== 'enabled' && result.status !== 'disabled') ||
+      !Array.isArray(result.enabled_events) ||
+      result.enabled_events.some((event) => typeof event !== 'string')
+    ) {
+      throw new Error('Stripe returned an invalid webhook endpoint representation')
+    }
+    return {
+      id: result.id,
+      url: result.url,
+      status: result.status,
+      enabled_events: result.enabled_events,
+    }
+  } catch (error) {
+    // A provider-side deletion is a valid reconciliation result, not an API outage.
+    if (error instanceof Error && /Stripe API request failed \\(404\\)/.test(error.message)) return null
+    throw error
+  }
 }
