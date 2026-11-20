@@ -115,7 +115,7 @@ export async function embedTextsWithUsage(texts: string[], config: LLMConfig): P
   if (rawItems.length !== texts.length) throw new InvalidEmbeddingVectorError()
   const embeddings = new Array<number[]>(texts.length)
   for (const item of rawItems) {
-    const index = item.index
+    const index = item.index === undefined && texts.length === 1 ? 0 : item.index
     if (!Number.isInteger(index) || Number(index) < 0 || Number(index) >= texts.length || embeddings[Number(index)]) throw new InvalidEmbeddingVectorError()
     assertKnowledgeBaseEmbedding(item.embedding)
     embeddings[Number(index)] = item.embedding
