@@ -26,7 +26,7 @@ type WebhookRecord = {
   last_triggered_at: string | null
   created_at: string
 }
-type WebhookListResponse = { data?: WebhookRecord[] }
+type StripeSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { isActive: boolean; eventTypes: string[]; destinationUrl?: string }; remote?: { status: string; eventTypes: string[]; destinationUrl: string } | null }\ntype WebhookListResponse = { data?: WebhookRecord[] }
 type CreateWebhookResponse = WebhookRecord & { secret?: string; secretConfigured?: boolean }
 
 function getError(error: unknown): string {
@@ -47,7 +47,7 @@ export default function WebhooksPage() {
   const [stripeCredentialId, setStripeCredentialId] = useState('')
   const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(null)
   const [deliveriesByWebhook, setDeliveriesByWebhook] = useState<Record<string, WebhookDelivery[]>>({})
-  const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)
+  const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)\n  const [stripeSyncByWebhook, setStripeSyncByWebhook] = useState<Record<string, StripeSyncResult>>({})
   const [webhooks, setWebhooks] = useState<WebhookRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -177,6 +177,22 @@ export default function WebhooksPage() {
       if (!result.success) throw new Error('Could not update Stripe webhook subscription')
       toast.success(message)
       await load()
+    } catch (error) {
+      toast.error(getError(error))
+    } finally {
+      setActionId(null)
+    }
+  }
+
+  const syncStripeEndpoint = async (webhook: WebhookRecord) => {
+    setActionId(webhook.id)
+    try {
+      const result = await api.post<StripeSyncResult>(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}/sync`, {})
+      if (!result.success || !result.data) throw new Error('Could not retrieve Stripe endpoint state')
+      setStripeSyncByWebhook((current) => ({ ...current, [webhook.id]: result.data! }))
+      if (result.data.remoteMissing) toast.warning('Stripe endpoint is missing; the FlowPilot record was preserved')
+      else if (result.data.drift) toast.warning(`Stripe configuration differs: ${result.data.differences.join(', ')}`)
+      else toast.success('Stripe endpoint is synchronized')
     } catch (error) {
       toast.error(getError(error))
     } finally {
@@ -320,10 +336,16 @@ export default function WebhooksPage() {
                     {canManage && !isExternalProvider && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void regenerateSecret(webhook)}><RefreshCw className="mr-1.5 size-3.5" /> Rotate secret</Button>}
                     {canManage && isExternalProvider && providerType !== 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={async () => { const nextSecret = window.prompt(`Enter the new ${providerLabel} webhook signing secret. Update it in the provider dashboard first.`); if (nextSecret === null) return; if (!nextSecret.trim()) { toast.error('Signing secret cannot be empty'); return } setActionId(webhook.id); try { const result = await api.patch(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}`, { signingSecret: nextSecret }); if (!result.success) throw new Error('Could not update provider signing secret'); toast.success(`${providerLabel} signing secret updated`); } catch (error) { toast.error(getError(error)) } finally { setActionId(null) } }}><ShieldCheck className="mr-1.5 size-3.5" /> Update secret</Button>}
                     {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { const value = window.prompt('Comma-separated Stripe event types. Leave blank to receive all events.', (webhook.event_types || []).join(', ')); if (value === null) return; void updateStripeEndpoint(webhook, { eventTypes: value.split(',').map((item) => item.trim()).filter(Boolean) }, 'Stripe event subscription updated') }}>Edit events</Button>}
-                    {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void updateStripeEndpoint(webhook, { isActive: !webhook.is_active }, webhook.is_active ? 'Stripe endpoint paused' : 'Stripe endpoint resumed')}>{webhook.is_active ? 'Pause' : 'Resume'}</Button>}
+                    {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void updateStripeEndpoint(webhook, { isActive: !webhook.is_active }, webhook.is_active ? 'Stripe endpoint paused' : 'Stripe endpoint resumed')}>{webhook.is_active ? 'Pause' : 'Resume'}</Button>}\n                    {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncStripeEndpoint(webhook)}><RefreshCw className={`mr-1.5 size-3.5 ${actionId === webhook.id ? 'animate-spin' : ''}`} /> Check Stripe</Button>}
                     {canManage && <Button size="sm" variant="destructive" disabled={actionId === webhook.id} onClick={() => void deleteWebhook(webhook)}><Trash2 className="mr-1.5 size-3.5" /> Delete</Button>}
                     <Button size="sm" variant="ghost" onClick={() => { const next = expandedWebhookId === webhook.id ? null : webhook.id; setExpandedWebhookId(next); if (next) void loadDeliveries(next) }}>Delivery history</Button>
                   </div>
+                  {providerType === 'stripe' && stripeSyncByWebhook[webhook.id] && <div className="rounded-md border bg-slate-50 p-3 text-xs">
+                    <p className="font-semibold text-slate-800">{stripeSyncByWebhook[webhook.id].remoteMissing ? 'Stripe endpoint missing' : stripeSyncByWebhook[webhook.id].drift ? 'Configuration drift detected' : 'Stripe configuration matches FlowPilot'}</p>
+                    <p className="mt-1 text-slate-600">{stripeSyncByWebhook[webhook.id].remoteMissing ? stripeSyncByWebhook[webhook.id].message : stripeSyncByWebhook[webhook.id].differences.length ? `Differences: ${stripeSyncByWebhook[webhook.id].differences.join(', ')}` : 'Provider status, subscribed events, and destination URL match.'}</p>
+                    {stripeSyncByWebhook[webhook.id].remote && <p className="mt-1 break-all text-slate-500">Stripe: {stripeSyncByWebhook[webhook.id].remote!.status} · {stripeSyncByWebhook[webhook.id].remote!.eventTypes.includes('*') ? 'all events' : stripeSyncByWebhook[webhook.id].remote!.eventTypes.join(', ')} · {stripeSyncByWebhook[webhook.id].remote!.destinationUrl}</p>}
+                    {stripeSyncByWebhook[webhook.id].checkedAt && <p className="mt-1 text-slate-400">Checked {new Date(stripeSyncByWebhook[webhook.id].checkedAt!).toLocaleString()}</p>}
+                  </div>}
                 </div>
                 {expandedWebhookId === webhook.id && <div className="border-t bg-slate-50 p-4">
                   <div className="mb-3 flex items-center justify-between gap-3">
