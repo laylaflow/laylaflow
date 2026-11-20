@@ -97,7 +97,7 @@ const handlers = createHandlers({
     // ID generation above — add a random suffix.
     const id = `wh-${crypto.randomUUID()}`
     const externalProvider = provider !== 'generic'
-    let secret = externalProvider ? signingSecret! : generateWebhookSecret()
+    let secret = provider === 'telegram' ? (signingSecret?.trim() || generateWebhookSecret()) : externalProvider ? signingSecret! : generateWebhookSecret()
     let stripeEndpointId: string | null = null
     let stripeCredentialIdToStore: string | null = null
     let shopifySubscriptionIds: string | null = null
