@@ -12,6 +12,7 @@ import { readBoundedRequestJson } from '@/services/http-utils'
 import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
 import { agentRunProvider, assertAgentRunActive, finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { normalizeAiModelId } from '@/services/ai-models'
+import { providerErrorCode } from '@/services/llm-provider-error'
 import { finalizeAiRunBudget, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
 import { AiModelPolicyUnavailableError, loadAiModelPolicy } from '@/services/ai-model-policy'
 import { AgentSettingsUnavailableError, loadAgentSettings } from '@/services/agent-settings'
@@ -322,9 +323,15 @@ const handlers = createHandlers({
           lastBudget = budget
           return budget.allowed
         },
-        finalizeFailed: async (_candidate, attemptIndex) => {
-          // Requests that reached the provider before the attempt failed keep their ids, so that spend can be matched
-          // to the invoice. No tokens are claimed: a failed attempt keeps its full reservation.
+        finalizeFailed: async (_candidate, attemptIndex, attemptError) => {
+          // A missing provider response is an unknown billing outcome: the provider may have
+          // accepted the request. Do not mark the reservation failed/released; leave it reserved
+          // until provider usage can be reconciled rather than silently freeing the allowance.
+          if (providerErrorCode(attemptError) === 'PROVIDER_OUTCOME_UNKNOWN') {
+            logger.warn({ runId, budgetRunId: budgetRunIdFor(attemptIndex), provider: _candidate.provider, model: _candidate.model }, 'Provider outcome is unknown; AI budget reservation remains held for reconciliation')
+            return
+          }
+          // Requests with provider request ids keep those ids for invoice matching.
           const partial = attemptUsage && attemptUsage.providerRequestIds.length > 0 ? settlementUsage(attemptUsage) : {}
           await finalizeAiRunBudget(ctx.orgId, budgetRunIdFor(attemptIndex), 0, 'failed', partial)
         },
