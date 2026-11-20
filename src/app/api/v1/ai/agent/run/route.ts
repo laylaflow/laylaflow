@@ -10,7 +10,7 @@ import type { LLMConfig, ReActResult } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
-import { agentRunProvider, finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
+import { agentRunProvider, assertAgentRunActive, finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { normalizeAiModelId } from '@/services/ai-models'
 import { finalizeAiRunBudget, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
 import { AiModelPolicyUnavailableError, loadAiModelPolicy } from '@/services/ai-model-policy'
@@ -349,7 +349,10 @@ const handlers = createHandlers({
           deadlineAt: runDeadlineAt,
           // The policy is re-read before every later model request, so a change made while the run is
           // working (or a policy that becomes unreadable) stops it before the next provider call.
-          beforeProviderCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: candidate.provider, model: candidate.model, estimatedInputTokens, maxOutputTokens: maxTokensValue, task: 'agent' }),
+          beforeProviderCall: async () => {
+            await assertAgentRunActive({ runId, orgId: ctx.orgId, userId: ctx.userId })
+            await assertModelStillAllowed({ orgId: ctx.orgId, provider: candidate.provider, model: candidate.model, estimatedInputTokens, maxOutputTokens: maxTokensValue, task: 'agent' })
+          },
         }),
       })
       const { result, used, usedIndex, attempts } = routed
@@ -405,6 +408,7 @@ const handlers = createHandlers({
         return NextResponse.json({ success: false, error: `${err.message} The run was stopped before its next model call.`, code: err.code }, { status: err.status })
       }
       if ((err as { code?: unknown } | null)?.code === 'AGENT_DEADLINE') return serverError('Agent reached its time limit')
+      if ((err as { code?: unknown } | null)?.code === 'RUN_INTERRUPTED') return serverError('Agent run was interrupted before it could finish')
       if (err instanceof Error && (err.message.includes('maximum iterations') || err.message.includes('maximum tool-call limit') || err.message.includes('maximum token budget'))) {
         return serverError('Agent reached its execution limit')
       }
