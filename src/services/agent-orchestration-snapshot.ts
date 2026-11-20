@@ -116,11 +116,11 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
       !(snapshot.parentRunId === null || (typeof snapshot.parentRunId === 'string' && snapshot.parentRunId.length > 0 && snapshot.parentRunId.length <= 200)) ||
       typeof snapshot.model !== 'string' || !snapshot.model.length || snapshot.model.length > 200 ||
       !['openai', 'anthropic', 'local'].includes(String(snapshot.provider)) ||
-      !(snapshot.providerCredentialId === null || (typeof snapshot.providerCredentialId === 'string' && snapshot.providerCredentialId.length <= 200)) ||
-      !(snapshot.projectId === null || (typeof snapshot.projectId === 'string' && snapshot.projectId.length <= 200)) ||
-      !Array.isArray(snapshot.credentialIds) || snapshot.credentialIds.length > 10 || snapshot.credentialIds.some((id) => typeof id !== 'string' || !id.length || id.length > 200) ||
-      !Array.isArray(snapshot.mcpServerIds) || snapshot.mcpServerIds.length > 5 || snapshot.mcpServerIds.some((id) => typeof id !== 'string' || !id.length || id.length > 200) ||
-      (snapshot.allowedToolNames !== undefined && (!Array.isArray(snapshot.allowedToolNames) || snapshot.allowedToolNames.length > 64 || snapshot.allowedToolNames.some((name) => typeof name !== 'string' || !/^[A-Za-z0-9_.-]{1,128}$/.test(name)))) ||
+      !(snapshot.providerCredentialId === null || (typeof snapshot.providerCredentialId === 'string' && snapshot.providerCredentialId.length > 0 && snapshot.providerCredentialId.length <= 200)) ||
+      !(snapshot.projectId === null || (typeof snapshot.projectId === 'string' && snapshot.projectId.length > 0 && snapshot.projectId.length <= 200)) ||
+      !Array.isArray(snapshot.credentialIds) || snapshot.credentialIds.length > 10 || snapshot.credentialIds.some((id) => typeof id !== 'string' || !id.length || id.length > 200) || new Set(snapshot.credentialIds).size !== snapshot.credentialIds.length ||
+      !Array.isArray(snapshot.mcpServerIds) || snapshot.mcpServerIds.length > 5 || snapshot.mcpServerIds.some((id) => typeof id !== 'string' || !id.length || id.length > 200) || new Set(snapshot.mcpServerIds).size !== snapshot.mcpServerIds.length ||
+      (snapshot.allowedToolNames !== undefined && (!Array.isArray(snapshot.allowedToolNames) || snapshot.allowedToolNames.length > 64 || snapshot.allowedToolNames.some((name) => typeof name !== 'string' || !/^[A-Za-z0-9_.-]{1,128}$/.test(name)) || new Set(snapshot.allowedToolNames).size !== snapshot.allowedToolNames.length)) ||
       typeof snapshot.useMemory !== 'boolean' || typeof snapshot.delegation !== 'boolean' ||
       (snapshot.credentialIds.length > 0 && !snapshot.projectId) ||
       !Array.isArray(snapshot.messages) || snapshot.messages.length > 64 ||
