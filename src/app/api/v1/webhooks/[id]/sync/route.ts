@@ -255,7 +255,7 @@ const handlers = createHandlers({
           ? webhook.event_types.filter((value): value is string => typeof value === 'string')
           : []
         if (!eventTypes.length || eventTypes.length > 20) return serverError('FlowPilot Shopify topic metadata is invalid')
-        let subscriptionIds = String(webhook.shopify_subscription_ids || '').split(',').map((value) => value.trim()).filter(Boolean)
+        const subscriptionIds = String(webhook.shopify_subscription_ids || '').split(',').map((value) => value.trim()).filter(Boolean)
         if (subscriptionIds.length > eventTypes.length) return serverError('Shopify subscription metadata contains more IDs than configured topics; reconcile manually before restoring')
         let metadataCountMismatch = subscriptionIds.length !== eventTypes.length
         while (subscriptionIds.length < eventTypes.length) subscriptionIds.push('')
@@ -271,7 +271,7 @@ const handlers = createHandlers({
         }
         let remote = await readRemote()
         let restoredCount = 0
-        let missingIndexes = remote.map((item, index) => item ? -1 : index).filter((index) => index >= 0)
+        const missingIndexes = remote.map((item, index) => item ? -1 : index).filter((index) => index >= 0)
         if (action === 'restore' && missingIndexes.length) {
           const missingTopics = missingIndexes.map((index) => eventTypes[index])
           const created = await createShopifyWebhookSubscription(accessToken, shopDomain, expectedUrl, missingTopics)

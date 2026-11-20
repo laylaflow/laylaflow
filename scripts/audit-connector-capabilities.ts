@@ -3,7 +3,7 @@
  * Imports the actual registry + connector-sdk + event-trigger index and
  * cross-checks all three layers. Run: bun scripts/audit-connector-capabilities.ts
  */
-import { listConnectors, listOperations } from '../src/services/connectors/registry'
+import { listConnectors } from '../src/services/connectors/registry'
 import * as connectorSdk from '../src/services/connector-sdk'
 import { EVENT_TRIGGER_PROVIDERS } from '../src/services/event-triggers'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -65,7 +65,7 @@ if (!staleFlags) out.push('  (none)')
 
 // 4. Manifest triggers with no backing provider and no webhook substrate
 out.push(`--- manifest triggers with NO event-trigger provider backing ---`)
-const inboundWebhookKeys = new Set(['github', 'shopify', 'stripe', 'telegram', 'slack']) // managed-webhook keys from provider webhook services
+const _inboundWebhookKeys = new Set(['github', 'shopify', 'stripe', 'telegram', 'slack']) // managed-webhook keys from provider webhook services
 let unbacked = 0
 for (const mf of manifests) {
   for (const t of mf.triggers) {
@@ -96,7 +96,7 @@ out.push(`--- oauth-providers.ts: ${oauthSrc.match(/key: '/g)?.length || 0} prov
 // 8. Write-op approval-hint convention on runtime modules
 const DIR = 'src/services/connectors'
 const SKIP = new Set(['registry.ts', 'types.ts', 'provider-error.ts', 'pagination.ts', 'probe-diagnostics.ts', 'oauth-providers.ts', 'http-client.ts'])
-let writeModulesNoHint: string[] = []
+const writeModulesNoHint: string[] = []
 for (const f of readdirSync(DIR)) {
   if (!f.endsWith('.ts') || SKIP.has(f)) continue
   const src = readFileSync(`${DIR}/${f}`, 'utf8')

@@ -19,6 +19,8 @@
     "e2e": "node scripts/e2e-smoke.mjs",
     "test:browser:agent-ui": "node scripts/test-browser-agent-ui.mjs",
     "openapi:generate": "node scripts/generate-openapi.mjs",
+    "matrix:generate": "bun scripts/generate-connector-matrix.ts",
+    "matrix:check": "bun scripts/generate-connector-matrix.ts --check",
     "openapi:check": "node scripts/generate-openapi.mjs --check",
     "test:ai-pricing": "node scripts/test-ai-pricing.cjs",
     "test:ai-invoices": "node scripts/test-ai-invoice-csv.cjs",

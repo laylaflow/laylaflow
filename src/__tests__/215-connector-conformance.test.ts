@@ -22,6 +22,7 @@
 import { describe, it, expect } from 'bun:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { listConnectors } from '../services/connectors/registry'
 import * as connectorSdk from '../services/connector-sdk'
 import { EVENT_TRIGGER_PROVIDERS } from '../services/event-triggers'
@@ -236,5 +237,21 @@ describe('manifest triggers ↔ trigger mechanisms', () => {
       .filter(({ t }) => !t.outputs || Object.keys(t.outputs).length === 0)
       .map(({ m, t }) => `${m}.${t.key}`)
     expect(empty).toEqual([])
+  })
+})
+
+describe('capability matrix freshness', () => {
+  // The committed matrix must equal what the generator emits from the current
+  // modules — otherwise the doc rots exactly like a hand-written matrix would.
+  // MATRIX_OUT redirects the write to a temp file so the comparison cannot
+  // overwrite its own input.
+  it('docs/CONNECTOR_MATRIX.md matches scripts/generate-connector-matrix.ts output', () => {
+    const tmp = join(ROOT, '.next/matrix-freshness-check.md')
+    execFileSync('bun', ['scripts/generate-connector-matrix.ts'], {
+      cwd: ROOT, env: { ...process.env, MATRIX_OUT: tmp },
+    })
+    const fresh = readFileSync(tmp, 'utf8')
+    const committed = readFileSync(join(ROOT, 'docs/CONNECTOR_MATRIX.md'), 'utf8')
+    expect(committed).toBe(fresh)
   })
 })
