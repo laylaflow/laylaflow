@@ -42,6 +42,9 @@ export const CONNECTOR_CREDENTIAL_FIELDS = [
   'profile_id', 'profileId', // Wise connector reads profile_id/profileId
   'secret_key', // Amplitude reads secret_key alongside the basic_auth password
   'property_id', // GA4 fallback alias for property_id (some users paste it on the credential)
+  // Wave-6 connectors
+  'cloud_name', // Cloudinary cloud name (admin/upload API base URL identifier)
+  'store_hash', // BigCommerce store hash (URL path identifier, alias of shop)
 ] as const
 
 export function pickConnectorCredentialFields(data: Record<string, unknown>): Record<string, string> {

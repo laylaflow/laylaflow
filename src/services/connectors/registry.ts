@@ -79,6 +79,16 @@ import vercelConnector from './vercel'
 import wiseConnector from './wise'
 import amplitudeConnector from './amplitude'
 import miroConnector from './miro'
+import segmentConnector from './segment'
+import cloudinaryConnector from './cloudinary'
+import bigcommerceConnector from './bigcommerce'
+import mailerliteConnector from './mailerlite'
+import closeCrmConnector from './close-crm'
+import workableConnector from './workable'
+import deelConnector from './deel'
+import personioConnector from './personio'
+import stripeBillingConnector from './stripe-billing'
+import supabaseConnector from './supabase'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -181,6 +191,16 @@ const connectorList: ConnectorDefinition[] = [
   wiseConnector,
   amplitudeConnector,
   miroConnector,
+  segmentConnector,
+  cloudinaryConnector,
+  bigcommerceConnector,
+  mailerliteConnector,
+  closeCrmConnector,
+  workableConnector,
+  deelConnector,
+  personioConnector,
+  stripeBillingConnector,
+  supabaseConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
