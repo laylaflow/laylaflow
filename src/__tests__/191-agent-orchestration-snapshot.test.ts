@@ -58,6 +58,44 @@ describe('encrypted durable agent execution snapshots', () => {
     expect(ciphertext).not.toContain('credential-github-1')
   })
 
+  it('round-trips pending tool calls and cumulative usage for deterministic resume', () => {
+    const value = snapshot()
+    value.messages = [
+      ...value.messages,
+      {
+        role: 'assistant',
+        content: 'Reading the approved records.',
+        toolCalls: [{ id: 'tool-call-1', type: 'function', function: { name: 'read_github_list_prs_a1b2c3d4', arguments: '{"limit":10}' } }],
+      },
+    ]
+    value.usage = {
+      promptTokens: 120,
+      completionTokens: 35,
+      totalTokens: 155,
+      cacheReadInputTokens: 0,
+      cacheWrite5mInputTokens: 0,
+      cacheWrite1hInputTokens: 0,
+      cacheWrite30mInputTokens: 0,
+      cacheWrite12hInputTokens: 0,
+      usageReported: true,
+      providerRequestIds: ['req-safe-1'],
+    }
+    const ciphertext = sealAgentExecutionSnapshot(value)
+    expect(openAgentExecutionSnapshot(ciphertext, { orgId: value.orgId, runId: value.runId, version: 1 })).toEqual(value)
+    expect(ciphertext).not.toContain('read_github_list_prs_a1b2c3d4')
+    expect(ciphertext).not.toContain('req-safe-1')
+  })
+
+  it('rejects malformed or oversized persisted tool-call arguments', () => {
+    const value = snapshot()
+    value.messages[1] = {
+      role: 'assistant',
+      content: 'tool',
+      toolCalls: [{ id: 'call-1', type: 'function', function: { name: 'read_records', arguments: 'x'.repeat(32_769) } }],
+    }
+    expect(() => sealAgentExecutionSnapshot(value)).toThrow('SNAPSHOT_INVALID')
+  })
+
   it('binds the encrypted snapshot to its organization and run identity', () => {
     const ciphertext = sealAgentExecutionSnapshot(snapshot())
     expect(() => openAgentExecutionSnapshot(ciphertext, { orgId: 'org-other', runId: 'run-root-1', version: 1 })).toThrow(AgentSnapshotError)
