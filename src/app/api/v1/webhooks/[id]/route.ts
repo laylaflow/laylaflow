@@ -120,11 +120,11 @@ const handlers = createHandlers({
         logger.error({ error, webhookId: id }, 'Failed to rotate remote GitHub webhook secret')
         return serverError('GitHub could not update the repository hook secret; FlowPilot settings were not changed')
       }
-      const { error } = await supabaseAdmin.from(TABLES.webhooks).update({
+      const { data: persisted, error } = await supabaseAdmin.from(TABLES.webhooks).update({
         secret: null,
         secret_encrypted: encryptCredential({ value: signingSecret }),
-      }).eq('id', id).eq('project_id', String(resource.project_id))
-      if (error) {
+      }).eq('id', id).eq('project_id', String(resource.project_id)).select('id').maybeSingle()
+      if (error || !persisted) {
         try {
           await updateGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id), { secret: previousSecret, url: expectedUrl })
         } catch (rollbackError) {
