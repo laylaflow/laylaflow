@@ -12,6 +12,7 @@ import { providerErrorCode } from '@/services/llm-provider-error'
 import { createTraceRecorder } from '@/services/agent-run-trace'
 import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 import { AgentChildPendingError, createDurableAgentDelegationTool } from '@/services/agent-orchestration-delegation'
+import { revalidateAgentResumeAuthorization } from '@/services/agent-orchestration-authorization'
 import {
   AgentOrchestrationError,
   claimAgentOrchestrationNode,
@@ -75,6 +76,7 @@ function withRootToolCallBudget(
   lease: AgentOrchestrationLease,
   worker: string,
   expectedPolicy: AgentToolPolicy,
+  snapshot: Awaited<ReturnType<typeof prepareAgentOrchestrationLeaseForResume>>['snapshot'],
   maxToolCalls: number,
 ): ToolDef[] {
   const expectedPolicyJson = JSON.stringify(expectedPolicy)
@@ -88,6 +90,7 @@ function withRootToolCallBudget(
       if (JSON.stringify(currentPolicy) !== expectedPolicyJson) {
         throw Object.assign(new Error('Agent tool policy changed while the durable run was executing'), { code: 'AGENT_RESUME_TOOL_POLICY_CHANGED' })
       }
+      await revalidateAgentResumeAuthorization(snapshot)
       const allowed = await consumeAgentOrchestrationToolCall({
         rootRunId: lease.rootRunId,
         runId: lease.runId,
@@ -180,7 +183,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
     })
     if (delegationTool) tools.push(delegationTool)
     const effectiveToolLimit = Math.min(snapshot.maxToolCalls ?? 100, toolPolicy.maxToolCalls ?? 100)
-    const budgetedTools = withRootToolCallBudget(tools, lease, id, toolPolicy, effectiveToolLimit)
+    const budgetedTools = withRootToolCallBudget(tools, lease, id, toolPolicy, snapshot, effectiveToolLimit)
     snapshot.enabledToolCount = budgetedTools.length
 
     await ensureRunAudit(lease, snapshot, tools.length)
