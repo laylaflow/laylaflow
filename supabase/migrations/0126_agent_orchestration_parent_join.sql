@@ -27,15 +27,26 @@ AS $$
 DECLARE v_finished timestamptz;
 DECLARE v_parent_run_id text;
 DECLARE v_count integer;
+DECLARE v_effective_state text;
 BEGIN
   IF p_next_state NOT IN ('queued','waiting_for_credentials','waiting_for_review','waiting_for_children',
                           'completed','failed','cancelled','provider_outcome_unknown') THEN
     RAISE EXCEPTION 'INVALID_ORCHESTRATION_STATE' USING ERRCODE = '22023';
   END IF;
-  v_finished := CASE WHEN p_next_state IN ('completed','failed','cancelled','provider_outcome_unknown') THEN clock_timestamp() ELSE NULL END;
+  -- Close the child-finished-before-parent-yield race: if all direct children
+  -- already finished, the parent is queued immediately instead of becoming stuck.
+  v_effective_state := CASE
+    WHEN p_next_state = 'waiting_for_children' AND NOT EXISTS (
+      SELECT 1 FROM public.agent_orchestration_nodes child
+       WHERE child.parent_run_id = p_run_id
+         AND child.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')
+    ) THEN 'queued'
+    ELSE p_next_state
+  END;
+  v_finished := CASE WHEN v_effective_state IN ('completed','failed','cancelled','provider_outcome_unknown') THEN clock_timestamp() ELSE NULL END;
 
   UPDATE public.agent_orchestration_nodes
-     SET state = p_next_state,
+     SET state = v_effective_state,
          last_error_code = CASE WHEN p_error_code IS NULL THEN NULL ELSE left(p_error_code, 80) END,
          finished_at = v_finished,
          lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
