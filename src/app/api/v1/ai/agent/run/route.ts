@@ -13,7 +13,7 @@ import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
 import { agentRunProvider, assertAgentRunActive, finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { normalizeAiModelId } from '@/services/ai-models'
 import { providerErrorCode } from '@/services/llm-provider-error'
-import { finalizeAiRunBudget, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
+import { finalizeAiRunBudget, markAiRunProviderOutcomeUnknown, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
 import { AiModelPolicyUnavailableError, loadAiModelPolicy } from '@/services/ai-model-policy'
 import { AgentSettingsUnavailableError, loadAgentSettings } from '@/services/agent-settings'
 import { AgentToolPolicyUnavailableError, DEFAULT_AGENT_TOOL_POLICY, limitToolCalls, loadAgentToolPolicy, type AgentToolPolicy } from '@/services/agent-tool-policy'
@@ -328,7 +328,8 @@ const handlers = createHandlers({
           // accepted the request. Do not mark the reservation failed/released; leave it reserved
           // until provider usage can be reconciled rather than silently freeing the allowance.
           if (providerErrorCode(attemptError) === 'PROVIDER_OUTCOME_UNKNOWN') {
-            logger.warn({ runId, budgetRunId: budgetRunIdFor(attemptIndex), provider: _candidate.provider, model: _candidate.model }, 'Provider outcome is unknown; AI budget reservation remains held for reconciliation')
+            await markAiRunProviderOutcomeUnknown(ctx.orgId, budgetRunIdFor(attemptIndex))
+            logger.warn({ runId, budgetRunId: budgetRunIdFor(attemptIndex), provider: _candidate.provider, model: _candidate.model }, 'Provider outcome is unknown; AI budget reservation remains held for operator reconciliation')
             return
           }
           // Requests with provider request ids keep those ids for invoice matching.
