@@ -82,6 +82,18 @@ describe('durable agent orchestration persistence contract', () => {
     expect(parentJoinMigration).toContain('Close the child-finished-before-parent-yield race')
   })
 
+  it('enforces a root-wide idempotent tool-call ledger under the active node lease', () => {
+    expect(parentJoinMigration).toContain('agent_orchestration_tool_calls')
+    expect(parentJoinMigration).toContain('PRIMARY KEY (root_run_id, run_id, tool_call_id)')
+    expect(parentJoinMigration).toContain('consume_agent_orchestration_tool_call')
+    expect(parentJoinMigration).toContain('node.lease_token = p_lease_token')
+    expect(parentJoinMigration).toContain('node.lease_generation = p_lease_generation')
+    expect(parentJoinMigration).toContain('IF EXISTS (')
+    expect(parentJoinMigration).toContain('IF p_max_tool_calls IS NOT NULL AND v_count >= p_max_tool_calls')
+    expect(store).toContain("rpc('consume_agent_orchestration_tool_call'")
+    expect(store).toContain('toolCallId: string')
+  })
+
   it('encrypts tenant/run-bound snapshots and rejects credential-shaped fields', () => {
     expect(snapshots).toContain('encryptJson(validated, snapshotContext')
     expect(snapshots).toContain('decryptJson(ciphertext, snapshotContext')
