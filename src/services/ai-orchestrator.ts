@@ -561,7 +561,7 @@ export async function runReActLoop(params: {
             observation = JSON.stringify(result)
             if (observation.length > MAX_TOOL_OBSERVATION_CHARS) observation = observation.slice(0, MAX_TOOL_OBSERVATION_CHARS)
           } catch (error) {
-            if ((error as { code?: unknown } | null)?.code === 'AGENT_CHILD_PENDING') throw error
+            if (['AGENT_CHILD_PENDING', 'LEASE_FENCED', 'PERSISTENCE_UNAVAILABLE'].includes(String((error as { code?: unknown } | null)?.code || ''))) throw error
             outcome = parsed ? 'error' : 'invalid_arguments'
             observation = `Error: ${sanitizeErrorMessage(error instanceof Error ? error.message : 'Tool execution failed')}`
           }
@@ -682,7 +682,7 @@ export async function runReActLoop(params: {
             truncated = true
           }
         } catch (err) {
-          if ((err as { code?: unknown } | null)?.code === 'AGENT_CHILD_PENDING') throw err
+          if (['AGENT_CHILD_PENDING', 'LEASE_FENCED', 'PERSISTENCE_UNAVAILABLE'].includes(String((err as { code?: unknown } | null)?.code || ''))) throw err
           outcome = parsed ? 'error' : 'invalid_arguments'
           observation = `Error: ${sanitizeErrorMessage(err instanceof Error ? err.message : 'Tool execution failed')}`
         }
