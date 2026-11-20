@@ -172,6 +172,16 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(attaches).toBe(1)
   })
 
+  it('continues enforcing local filters for event types inside authenticated generic payloads', async () => {
+    rows[TABLES.webhooks][0].event_types = ['invoice.created']
+    const payload = JSON.stringify({ type: 'customer.updated', id: 'evt-123' })
+    const ts = nowSec()
+    const result = await handleIncomingWebhook('replay-hook', payload, headers(ts, sign(ts, payload)))
+    expect(result.statusCode).toBe(202)
+    expect(result.message).toContain('event filter')
+    expect(attaches).toBe(0)
+  })
+
   it('treats a new event (new timestamp) as a new delivery', async () => {
     const ts = nowSec()
     const a = await handleIncomingWebhook('replay-hook', body, headers(ts, sign(ts)))
