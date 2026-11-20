@@ -182,7 +182,11 @@ export function createDurableAgentDelegationTool(input: {
           throw error
         }
         existing = await readExisting()
-        if (!existing) throw error
+        if (!existing) {
+          try { await finalizeAiRunBudget(parentSnapshot.orgId, runId, 0, 'failed') }
+          catch { /* settlement remains retryable in the AI budget ledger */ }
+          throw error
+        }
         if (existing.state === 'completed' || ['failed', 'cancelled', 'provider_outcome_unknown'].includes(existing.state)) {
           return readChildResult({ node: existing, parentSnapshot })
         }
