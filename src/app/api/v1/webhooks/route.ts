@@ -61,6 +61,7 @@ const handlers = createHandlers({
     }
 
     const { workflowId, projectId, path, provider, signingSecret, stripeCredentialId, eventTypes } = result.data
+    const normalizedEventTypes = [...new Set(eventTypes)]
 
     // Verify projectId belongs to caller's org (IDOR guard)
     const orgProjectIds = await getOrgProjectIds(ctx.orgId)
@@ -134,7 +135,7 @@ const handlers = createHandlers({
         return serverError('NEXT_PUBLIC_APP_URL is not a valid absolute URL')
       }
       try {
-        const remote = await createStripeWebhookEndpoint(apiKey, endpointUrl, eventTypes)
+        const remote = await createStripeWebhookEndpoint(apiKey, endpointUrl, normalizedEventTypes)
         stripeEndpointId = remote.id
         secret = remote.secret
         stripeCredentialIdToStore = String(credential.id)
@@ -154,7 +155,7 @@ const handlers = createHandlers({
           path,
           integration_id: provider === 'generic' ? null : provider,
           signature_type: provider === 'generic' ? 'hmac_sha256' : provider,
-          event_types: eventTypes,
+          event_types: normalizedEventTypes,
           stripe_endpoint_id: stripeEndpointId,
           stripe_credential_id: stripeCredentialIdToStore,
           secret: null,
