@@ -77,6 +77,64 @@ const handlers = createHandlers({
       return ok({ updated: true })
     }
 
+    if (signatureType === 'telegram' && input.signingSecret !== undefined) {
+      const signingSecret = input.signingSecret
+      if (typeof signingSecret !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(signingSecret)) {
+        return badRequest('Telegram secret token must contain 1–256 letters, numbers, underscores, or hyphens')
+      }
+      if (!resource.telegram_credential_id) return serverError('Telegram bot credential metadata is missing')
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials).select('encrypted_data')
+          .eq('id', String(resource.telegram_credential_id)).eq('project_id', String(resource.project_id)),
+      )
+      if (credentialError || typeof credential?.encrypted_data !== 'string') return serverError('Telegram bot credential is unavailable; reconnect it before rotating the secret token')
+      const { data: currentWebhook, error: webhookError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.webhooks).select('secret_encrypted')
+          .eq('id', id).eq('project_id', String(resource.project_id)),
+      )
+      if (webhookError || typeof currentWebhook?.secret_encrypted !== 'string') return serverError('Current Telegram secret token is unavailable for safe rotation')
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL
+      if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL is not configured')
+      let expectedUrl: string
+      try {
+        const baseUrl = new URL(appUrl)
+        if (baseUrl.protocol !== 'https:') return serverError('Telegram webhook rotation requires an HTTPS NEXT_PUBLIC_APP_URL')
+        expectedUrl = new URL(`/api/webhooks/${encodeURIComponent(String(resource.path))}`, baseUrl).toString()
+      } catch {
+        return serverError('NEXT_PUBLIC_APP_URL is not a valid absolute URL')
+      }
+      let token = ''
+      let previousSecret = ''
+      const eventTypes = Array.isArray(resource.event_types)
+        ? resource.event_types.filter((value): value is string => typeof value === 'string')
+        : []
+      try {
+        const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        token = typeof credentialData.botToken === 'string' ? credentialData.botToken : typeof credentialData.apiKey === 'string' ? credentialData.apiKey : ''
+        const secretData = await decryptCredentialAsync(String(currentWebhook.secret_encrypted))
+        previousSecret = typeof secretData.value === 'string' ? secretData.value : ''
+        if (!token || !previousSecret || !eventTypes.length) return serverError('Stored Telegram bot credential, secret token, or update types are invalid')
+        await createTelegramWebhookSubscription(token, expectedUrl, signingSecret, eventTypes)
+      } catch (error) {
+        logger.error({ error, webhookId: id }, 'Failed to rotate remote Telegram webhook secret token')
+        return serverError('Telegram could not update the bot webhook secret token; FlowPilot settings were not changed')
+      }
+      const { data: persisted, error } = await supabaseAdmin.from(TABLES.webhooks).update({
+        secret: null,
+        secret_encrypted: encryptCredential({ value: signingSecret }),
+      }).eq('id', id).eq('project_id', String(resource.project_id)).select('id').maybeSingle()
+      if (error || !persisted) {
+        try {
+          await createTelegramWebhookSubscription(token, expectedUrl, previousSecret, eventTypes)
+        } catch (rollbackError) {
+          logger.error({ rollbackError, webhookId: id }, 'Failed to restore Telegram secret token after local persistence failure')
+          return serverError('Telegram accepted the new secret token, but FlowPilot could not save it and rollback failed. Reconcile the bot webhook manually.')
+        }
+        return serverError('FlowPilot could not save the new Telegram secret token; the bot webhook was rolled back')
+      }
+      return ok({ updated: true })
+    }
+
     if (signatureType === 'github' && input.signingSecret !== undefined) {
       const signingSecret = input.signingSecret
       if (typeof signingSecret !== 'string' || !signingSecret.trim() || signingSecret.length > 500) return badRequest('signingSecret must be a non-empty string of at most 500 characters')
