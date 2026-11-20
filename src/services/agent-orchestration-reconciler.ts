@@ -28,6 +28,10 @@ export async function reconcileExpiredAgentOrchestrationLeases(): Promise<void> 
           const snapshot = openAgentExecutionSnapshot(node.snapshotCiphertext, {
             orgId: node.orgId, runId: node.runId, version: node.snapshotVersion,
           })
+          if (snapshot.rootRunId !== node.rootRunId || snapshot.parentRunId !== node.parentRunId ||
+              snapshot.depth !== node.depth || snapshot.userId !== node.userId || snapshot.orgId !== node.orgId) {
+            throw new Error('ORCHESTRATION_SNAPSHOT_IDENTITY_MISMATCH')
+          }
           const usage = snapshot.usage
           const { data: audit, error: auditReadError } = await supabaseAdmin.from('agent_runs')
             .select('id,status').eq('id', node.runId).eq('org_id', node.orgId).eq('user_id', node.userId).maybeSingle()
