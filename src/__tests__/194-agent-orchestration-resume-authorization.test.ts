@@ -38,6 +38,18 @@ describe('agent orchestration resume authorization', () => {
     expect(authorization).toContain('grant.server_url === server.server_url')
   })
 
+  it('revalidates memory row ownership, active status, expiry and content before resume', () => {
+    expect(snapshot).toContain('memoryIds?: string[]')
+    expect(snapshot).toContain('memoryContentHash?: string')
+    expect(authorization).toContain('snapshot.memoryIds')
+    expect(authorization).toContain("record.status !== 'active'")
+    expect(authorization).toContain('canRead(actor, record)')
+    expect(authorization).toContain('record.expiresAt')
+    expect(authorization).toContain('AGENT_RESUME_MEMORY_REVOKED')
+    expect(authorization).toContain('AGENT_RESUME_MEMORY_CHANGED')
+    expect(authorization).toContain('AGENT_RESUME_MEMORY_SNAPSHOT_UNSAFE')
+  })
+
   it('rechecks memory, delegation and current model policy before resumption', () => {
     expect(authorization).toContain('settings.memoryEnabled')
     expect(authorization).toContain('settings.delegationEnabled')
