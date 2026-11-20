@@ -26,7 +26,8 @@ type WebhookRecord = {
   last_triggered_at: string | null
   created_at: string
 }
-type StripeSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { isActive: boolean; eventTypes: string[]; destinationUrl?: string }; remote?: { status: string; eventTypes: string[]; destinationUrl: string } | null }\ntype WebhookListResponse = { data?: WebhookRecord[] }
+type StripeSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { isActive: boolean; eventTypes: string[]; destinationUrl?: string }; remote?: { status: string; eventTypes: string[]; destinationUrl: string } | null }
+type WebhookListResponse = { data?: WebhookRecord[] }
 type CreateWebhookResponse = WebhookRecord & { secret?: string; secretConfigured?: boolean }
 
 function getError(error: unknown): string {
@@ -47,7 +48,8 @@ export default function WebhooksPage() {
   const [stripeCredentialId, setStripeCredentialId] = useState('')
   const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(null)
   const [deliveriesByWebhook, setDeliveriesByWebhook] = useState<Record<string, WebhookDelivery[]>>({})
-  const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)\n  const [stripeSyncByWebhook, setStripeSyncByWebhook] = useState<Record<string, StripeSyncResult>>({})
+  const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)
+  const [stripeSyncByWebhook, setStripeSyncByWebhook] = useState<Record<string, StripeSyncResult>>({})
   const [webhooks, setWebhooks] = useState<WebhookRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
