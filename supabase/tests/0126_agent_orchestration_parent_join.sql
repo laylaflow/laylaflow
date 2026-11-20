@@ -91,8 +91,8 @@ BEGIN
   END IF;
 
   claim_def := pg_get_functiondef('public.claim_agent_orchestration_node(text,integer)'::regprocedure);
-  IF position('UPDATE public.agent_orchestration_nodes n' in claim_def) > 0
-     AND position('WHERE n.state = ''running''' in claim_def) > 0 THEN
+  IF position('SET state = ''cancelled''' in claim_def) > 0
+     OR position('SET state = ''provider_outcome_unknown''' in claim_def) > 0 THEN
     RAISE EXCEPTION 'Claim must not sweep unrelated nodes outside the root-ordered reconciler';
   END IF;
 
