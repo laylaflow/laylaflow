@@ -184,6 +184,7 @@ describe('Shopify managed webhook subscriptions', () => {
     expect(ui).toContain('Check Shopify')
     expect(syncRoute).toContain('getShopifyWebhookSubscription')
     expect(syncRoute).toContain('SHOPIFY_WEBHOOK_RECONCILIATION_MISSING')
+    expect(syncRoute).toContain('SHOPIFY_WEBHOOK_RECONCILIATION_RESTORED')
     expect(syncRoute).toContain("action === 'restore'")
     expect(syncRoute).toContain('shopify_subscription_ids: subscriptionIds.join')
     expect(ui).toContain('Restore missing topics')
