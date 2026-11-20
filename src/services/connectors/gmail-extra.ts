@@ -124,7 +124,7 @@ const gmailExtraConnector: ConnectorDefinition = {
   operations: {
     send_email: {
       name: 'Send Email',
-      description: 'Send an email through Gmail',
+      description: 'Send an email through Gmail. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         return sendGmailMessage(ctx, input)
       },

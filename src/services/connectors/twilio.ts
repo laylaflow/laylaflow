@@ -15,7 +15,7 @@ const twilioConnector: ConnectorDefinition = {
   operations: {
     send_sms: {
       name: 'Send SMS',
-      description: 'Send an SMS message',
+      description: 'Send an SMS message. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         let { username, password } = ctx.auth
         if ((!username || !password) && ctx.auth.apiKey) {
@@ -68,7 +68,7 @@ const twilioConnector: ConnectorDefinition = {
     },
     send_whatsapp: {
       name: 'Send WhatsApp message',
-      description: 'Send a WhatsApp message via the Twilio WhatsApp Business API. The To and From numbers must use the whatsapp: prefix (the operation adds it if you pass a bare E.164 number).',
+      description: 'Send a WhatsApp message via the Twilio WhatsApp Business API. The To and From numbers must use the whatsapp: prefix (the operation adds it if you pass a bare E.164 number). Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         let { username, password } = ctx.auth
         if ((!username || !password) && ctx.auth.apiKey) {

@@ -51,7 +51,7 @@ const salesforceConnector: ConnectorDefinition = {
     },
     update_record: {
       name: 'Update Record',
-      description: 'Update a Salesforce record',
+      description: 'Update a Salesforce record. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
         const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
@@ -88,7 +88,7 @@ const salesforceConnector: ConnectorDefinition = {
     },
     create_record: {
       name: 'Create Record',
-      description: 'Create a new Salesforce record',
+      description: 'Create a new Salesforce record. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
         const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'

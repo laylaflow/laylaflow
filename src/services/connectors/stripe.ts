@@ -15,7 +15,7 @@ const stripeConnector: ConnectorDefinition = {
   operations: {
     create_charge: {
       name: 'Create Charge',
-      description: 'Create a one-off charge',
+      description: 'Create a one-off charge. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.apiKey
         if (!token) return { data: null, error: 'Stripe API key is required' }
@@ -84,7 +84,7 @@ const stripeConnector: ConnectorDefinition = {
     },
     create_customer: {
       name: 'Create Customer',
-      description: 'Create a new customer',
+      description: 'Create a new customer. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.apiKey
         if (!token) return { data: null, error: 'Stripe API key is required' }
@@ -123,7 +123,7 @@ const stripeConnector: ConnectorDefinition = {
     },
     create_payment_intent: {
       name: 'Create Payment Intent',
-      description: 'Create a payment intent for checkout',
+      description: 'Create a payment intent for checkout. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.apiKey
         if (!token) return { data: null, error: 'Stripe API key is required' }

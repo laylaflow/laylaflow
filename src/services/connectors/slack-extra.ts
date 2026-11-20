@@ -14,7 +14,7 @@ const slackExtraConnector: ConnectorDefinition = {
   operations: {
     update_message: {
       name: 'Update Message',
-      description: 'Update an existing Slack message',
+      description: 'Update an existing Slack message. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.botToken || ctx.auth.accessToken
         if (!token) return { data: null, error: 'Slack bot token is required' }

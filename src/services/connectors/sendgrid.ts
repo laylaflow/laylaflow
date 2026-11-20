@@ -14,7 +14,7 @@ const sendgridConnector: ConnectorDefinition = {
   operations: {
     send_email: {
       name: 'Send Email',
-      description: 'Send an email via SendGrid',
+      description: 'Send an email via SendGrid. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.apiKey
         if (!token) return { data: null, error: 'SendGrid API key is required' }
@@ -77,7 +77,7 @@ const sendgridConnector: ConnectorDefinition = {
     },
     add_contact: {
       name: 'Add Contact',
-      description: 'Add a contact to SendGrid marketing contacts',
+      description: 'Add a contact to SendGrid marketing contacts. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.apiKey
         if (!token) return { data: null, error: 'SendGrid API key is required' }

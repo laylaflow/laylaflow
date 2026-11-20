@@ -83,7 +83,7 @@ const zendeskConnector: ConnectorDefinition = {
     },
     update_ticket: {
       name: 'Update Ticket',
-      description: 'Add a reply or internal note, and change status, priority or tags',
+      description: 'Add a reply or internal note, and change status, priority or tags. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const auth = authHeader(ctx)
         if (!auth) return { data: null, error: 'A Zendesk agent email and API token are required' }

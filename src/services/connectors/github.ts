@@ -31,7 +31,7 @@ const githubConnector: ConnectorDefinition = {
   operations: {
     create_issue: {
       name: 'Create Issue',
-      description: 'Create a new issue in a repository',
+      description: 'Create a new issue in a repository. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
         if (!token) return { data: null, error: 'GitHub access token is required' }
@@ -123,7 +123,7 @@ const githubConnector: ConnectorDefinition = {
     },
     create_webhook: {
       name: 'Create Webhook',
-      description: 'Create a repository webhook',
+      description: 'Create a repository webhook. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
         if (!token) return { data: null, error: 'GitHub access token is required' }
@@ -207,7 +207,7 @@ const githubConnector: ConnectorDefinition = {
     },
     create_pr_comment: {
       name: 'Comment on Pull Request',
-      description: 'Post a comment on a pull request',
+      description: 'Post a comment on a pull request. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
         if (!token) return { data: null, error: 'GitHub access token is required' }

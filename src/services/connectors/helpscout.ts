@@ -114,7 +114,7 @@ const helpscoutConnector: ConnectorDefinition = {
     },
     update_conversation: {
       name: 'Update Conversation',
-      description: 'Add a reply or private note, and change status or tags',
+      description: 'Add a reply or private note, and change status or tags. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const id = readId(input)
         if (typeof id !== 'number') return { data: null, error: id.error }

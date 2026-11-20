@@ -19,7 +19,7 @@ const googleCalendarConnector: ConnectorDefinition = {
   operations: {
     create_event: {
       name: 'Create Event',
-      description: 'Create an event on a calendar, optionally inviting people and adding a Google Meet link',
+      description: 'Create an event on a calendar, optionally inviting people and adding a Google Meet link. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
         if (!token) return { data: null, error: 'Google OAuth2 access token is required' }

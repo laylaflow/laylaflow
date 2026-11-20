@@ -17,7 +17,7 @@ const notionConnector: ConnectorDefinition = {
   operations: {
     create_page: {
       name: 'Create Page',
-      description: 'Create a new page in Notion',
+      description: 'Create a new page in Notion. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
         if (!token) return { data: null, error: 'Notion access token or API key is required' }
@@ -110,7 +110,7 @@ const notionConnector: ConnectorDefinition = {
     },
     update_page: {
       name: 'Update Page',
-      description: 'Update an existing page',
+      description: 'Update an existing page. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
         if (!token) return { data: null, error: 'Notion access token or API key is required' }
@@ -146,7 +146,7 @@ const notionConnector: ConnectorDefinition = {
     },
     append_blocks: {
       name: 'Append Blocks',
-      description: 'Append content blocks to a page',
+      description: 'Append content blocks to a page. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
         if (!token) return { data: null, error: 'Notion access token or API key is required' }

@@ -15,7 +15,7 @@ const hubspotConnector: ConnectorDefinition = {
   operations: {
     create_contact: {
       name: 'Create Contact',
-      description: 'Create a CRM contact',
+      description: 'Create a CRM contact. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
         if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
@@ -54,7 +54,7 @@ const hubspotConnector: ConnectorDefinition = {
     },
     update_deal: {
       name: 'Update Deal',
-      description: 'Update a deal stage or properties',
+      description: 'Update a deal stage or properties. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
         if (!token) return { data: null, error: 'HubSpot access token or API key is required' }

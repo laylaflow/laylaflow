@@ -55,7 +55,7 @@ const airtableConnector: ConnectorDefinition = {
     },
     create_record: {
       name: 'Create Record',
-      description: 'Create a new record in an Airtable table',
+      description: 'Create a new record in an Airtable table. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const { base_id, table, fields } = input
         const token = ctx.auth.apiKey
@@ -87,7 +87,7 @@ const airtableConnector: ConnectorDefinition = {
     },
     update_record: {
       name: 'Update Record',
-      description: 'Update an existing record in an Airtable table',
+      description: 'Update an existing record in an Airtable table. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const { base_id, table, record_id, fields } = input
         const token = ctx.auth.apiKey
@@ -119,7 +119,7 @@ const airtableConnector: ConnectorDefinition = {
     },
     delete_record: {
       name: 'Delete Record',
-      description: 'Delete a record from an Airtable table',
+      description: 'Delete a record from an Airtable table. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const { base_id, table, record_id } = input
         const token = ctx.auth.apiKey

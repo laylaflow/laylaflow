@@ -122,7 +122,7 @@ const s3Connector: ConnectorDefinition = {
   operations: {
     upload: {
       name: 'Upload File',
-      description: 'Upload a file to S3',
+      description: 'Upload a file to S3. Writes data — put a Human Approval step before this.',
       timeoutMs: 120000,
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const apiKey = ctx.auth.apiKey
@@ -278,7 +278,7 @@ const s3Connector: ConnectorDefinition = {
     },
     delete_object: {
       name: 'Delete Object',
-      description: 'Delete an object from S3',
+      description: 'Delete an object from S3. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const apiKey = ctx.auth.apiKey
         const { username, password } = ctx.auth

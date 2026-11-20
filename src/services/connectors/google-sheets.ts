@@ -65,7 +65,7 @@ const googleSheetsConnector: ConnectorDefinition = {
     },
     append_row: {
       name: 'Append Row',
-      description: 'Append rows to a spreadsheet',
+      description: 'Append rows to a spreadsheet. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
         if (!token) return { data: null, error: 'Google OAuth2 access token is required' }
@@ -106,7 +106,7 @@ const googleSheetsConnector: ConnectorDefinition = {
     },
     update_cells: {
       name: 'Update Cells',
-      description: 'Update values in a range',
+      description: 'Update values in a range. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
         if (!token) return { data: null, error: 'Google OAuth2 access token is required' }

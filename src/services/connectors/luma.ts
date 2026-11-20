@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -49,7 +50,7 @@ const lumaConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = String(ctx.auth.apiKey || '')
         if (!token) return { data: null, error: 'Luma API key is required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 50)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 50, max: 100 })
         const params = new URLSearchParams({ limit: String(limit), pagination: 'true' })
         if (input.after) params.set('after', String(input.after))
 
@@ -75,7 +76,7 @@ const lumaConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Luma API key is required' }
         const eventId = String(input.event_id || '')
         if (!eventId) return { data: null, error: 'event_id is required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 50)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 50, max: 100 })
         const params = new URLSearchParams({ event_api_id: String(eventId), limit: String(limit), pagination: 'true' })
         if (input.after) params.set('after', String(input.after))
         if (input.status) params.set('status', String(input.status))

@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -65,7 +66,7 @@ const dropboxConnector: ConnectorDefinition = {
         const path = String(input.path || '')
         const body: Record<string, unknown> = { path: path || '' }
         if (input.recursive) body.recursive = Boolean(input.recursive)
-        if (input.limit) body.limit = Math.min(Math.max(Math.trunc(Number(input.limit)), 1), 2000)
+        if (input.limit) body.limit = clampPageSize(input.limit, { fallback: 2000, max: 2000 })
 
         try {
           const response = await fetchWithoutRedirects('https://api.dropboxapi.com/2/files/list_folder', {
