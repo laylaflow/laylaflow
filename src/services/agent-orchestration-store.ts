@@ -8,7 +8,7 @@ import {
 import type { ChatMessage } from '@/services/ai-orchestrator'
 
 export type AgentOrchestrationState =
-  | 'queued' | 'running' | 'waiting_for_credentials' | 'waiting_for_review'
+  | 'queued' | 'running' | 'waiting_for_credentials' | 'waiting_for_review' | 'waiting_for_children'
   | 'completed' | 'failed' | 'cancelled' | 'provider_outcome_unknown'
 
 export type AgentProviderCallState = 'idle' | 'in_flight' | 'succeeded' | 'failed' | 'unknown'
@@ -231,6 +231,54 @@ export async function transitionAgentOrchestrationNode(input: {
   })
   if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
   return data === true
+}
+
+export type AgentOrchestrationChildNode = {
+  runId: string
+  state: AgentOrchestrationState
+  snapshotVersion: number
+  snapshotCiphertext: string | null
+  lastErrorCode: string | null
+}
+
+/** Read one child result only while the supplied parent lease remains current. */
+export async function readAgentOrchestrationChildNode(input: {
+  parentRunId: string
+  childRunId: string
+  orgId: string
+  userId: string
+  workerId: string
+  leaseToken: string
+  leaseGeneration: number
+}): Promise<AgentOrchestrationChildNode | null> {
+  const { data, error } = await supabaseAdmin.rpc('read_agent_orchestration_child_node', {
+    p_parent_run_id: input.parentRunId,
+    p_child_run_id: input.childRunId,
+    p_org_id: input.orgId,
+    p_user_id: input.userId,
+    p_worker_id: input.workerId,
+    p_lease_token: input.leaseToken,
+    p_lease_generation: input.leaseGeneration,
+  })
+  if (error) {
+    if (error.code === '40001' || String(error.message || '').includes('LEASE_FENCED')) {
+      throw new AgentOrchestrationError('LEASE_FENCED')
+    }
+    throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  }
+  const row = Array.isArray(data) ? data[0] : null
+  if (!row) return null
+  if (typeof row.run_id !== 'string' || typeof row.state !== 'string' ||
+      !Number.isInteger(Number(row.snapshot_version))) {
+    throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  }
+  return {
+    runId: row.run_id,
+    state: row.state as AgentOrchestrationState,
+    snapshotVersion: Number(row.snapshot_version),
+    snapshotCiphertext: typeof row.snapshot_ciphertext === 'string' ? row.snapshot_ciphertext : null,
+    lastErrorCode: typeof row.last_error_code === 'string' ? row.last_error_code : null,
+  }
 }
 
 export async function requestAgentOrchestrationCancellation(input: {
