@@ -42,6 +42,49 @@ export function pickUniqueProviderKeys(
   return result
 }
 
+export class StoredProviderCredentialError extends Error {
+  constructor(public readonly code: 'NOT_FOUND' | 'UNAVAILABLE' | 'INVALID_KEY') {
+    super(code)
+    this.name = 'StoredProviderCredentialError'
+  }
+}
+
+/**
+ * Loads one explicitly selected provider credential for a durable run.
+ * Unlike fallback discovery, this never guesses between multiple accounts.
+ * The decrypted key exists only in this worker's memory and is never returned
+ * to an API route, persisted in a snapshot, or logged.
+ */
+export async function loadStoredProviderCredential(input: {
+  orgId: string
+  credentialId: string
+  provider: string
+}): Promise<string> {
+  if (!input.orgId || !input.credentialId || !ROUTING_PROVIDERS.has(input.provider)) {
+    throw new StoredProviderCredentialError('NOT_FOUND')
+  }
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.credentials)
+    .select('id,integration_id,auth_type,encrypted_data,is_valid,projects!inner(org_id)')
+    .eq('id', input.credentialId)
+    .eq('projects.org_id', input.orgId)
+    .eq('integration_id', input.provider)
+    .eq('auth_type', 'api_key')
+    .eq('is_valid', true)
+    .maybeSingle()
+  if (error) throw new StoredProviderCredentialError('UNAVAILABLE')
+  if (!data || typeof data.encrypted_data !== 'string') throw new StoredProviderCredentialError('NOT_FOUND')
+  let decrypted: Record<string, unknown>
+  try {
+    decrypted = await decryptCredentialAsync(data.encrypted_data)
+  } catch {
+    throw new StoredProviderCredentialError('INVALID_KEY')
+  }
+  const key = String(decrypted.api_key || decrypted.apiKey || '').trim()
+  if (!key || key.length > 5000) throw new StoredProviderCredentialError('INVALID_KEY')
+  return key
+}
+
 export async function loadStoredProviderKeys(orgId: string, exclude: ReadonlySet<string> = new Set()): Promise<StoredProviderKeys> {
   const providers = [...ROUTING_PROVIDERS].filter((p) => !exclude.has(p))
   if (providers.length === 0) return new Map()
