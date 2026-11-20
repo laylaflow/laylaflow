@@ -131,6 +131,34 @@ export async function createShopifyWebhookSubscription(
   return { id: created.join(','), eventTypes: storedTopics }
 }
 
+export type ShopifyWebhookSubscriptionState = {
+  id: string
+  topic: string
+  uri: string
+}
+
+/** Read one shop-specific subscription to detect Shopify's automatic removal after repeated delivery failures. */
+export async function getShopifyWebhookSubscription(
+  accessToken: string,
+  shopDomain: string,
+  subscriptionId: string,
+): Promise<ShopifyWebhookSubscriptionState | null> {
+  const query = `query webhookSubscription($id: ID!) {
+    webhookSubscription(id: $id) { id topic uri }
+  }`
+  const result = await shopifyGraphql<{
+    data?: { webhookSubscription?: ShopifyWebhookSubscriptionState | null }
+  }>(accessToken, shopDomain, query, { id: subscriptionId })
+  const subscription = result.data?.webhookSubscription
+  if (!subscription) return null
+  if (
+    subscription.id !== subscriptionId ||
+    typeof subscription.topic !== 'string' ||
+    typeof subscription.uri !== 'string'
+  ) throw new Error('Shopify returned an invalid webhook subscription representation')
+  return subscription
+}
+
 /** Delete all topic subscriptions associated with one FlowPilot endpoint. */
 export async function deleteShopifyWebhookSubscription(
   accessToken: string,
