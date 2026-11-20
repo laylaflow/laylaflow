@@ -490,9 +490,26 @@ AS $$
 DECLARE
   v_now timestamptz := clock_timestamp();
 BEGIN
-  IF p_batch < 1 OR p_batch > 1000 THEN
+  IF p_batch IS NULL OR p_batch < 1 OR p_batch > 1000 THEN
     RAISE EXCEPTION 'INVALID_RECONCILIATION_BATCH' USING ERRCODE = '22023';
   END IF;
+
+  -- Lock all affected roots in a stable order before any descendant row. This
+  -- matches cancellation and transition lock order and avoids tree deadlocks.
+  PERFORM root.run_id
+    FROM public.agent_orchestration_nodes root
+   WHERE root.depth = 0
+     AND root.run_id IN (
+       SELECT DISTINCT node.root_run_id
+         FROM public.agent_orchestration_nodes node
+        WHERE node.state IN ('queued','running','waiting_for_children')
+          AND node.deadline_at IS NOT NULL
+          AND node.deadline_at <= v_now
+        ORDER BY node.root_run_id
+        LIMIT p_batch
+     )
+   ORDER BY root.run_id
+   FOR UPDATE;
 
   RETURN QUERY
   WITH RECURSIVE expired_nodes AS (
