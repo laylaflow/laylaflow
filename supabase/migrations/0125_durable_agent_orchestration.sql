@@ -290,3 +290,62 @@ $$;
 
 REVOKE ALL ON FUNCTION public.request_agent_orchestration_cancel(text, text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.request_agent_orchestration_cancel(text, text, uuid) TO service_role;
+
+
+-- Enforce tree integrity in the database, not only in the TypeScript caller.
+-- Root nodes are inserted first; every child must attach to a same-tenant parent
+-- in the same tree and be exactly one level deeper (which also prevents cycles).
+CREATE OR REPLACE FUNCTION public.validate_agent_orchestration_tree()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE v_parent public.agent_orchestration_nodes%ROWTYPE;
+BEGIN
+  IF NEW.depth = 0 THEN
+    IF NEW.parent_run_id IS NOT NULL OR NEW.root_run_id <> NEW.run_id THEN
+      RAISE EXCEPTION 'INVALID_ORCHESTRATION_ROOT' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NEW.parent_run_id IS NULL OR NEW.root_run_id = NEW.run_id THEN
+    RAISE EXCEPTION 'INVALID_ORCHESTRATION_CHILD' USING ERRCODE = '23514';
+  END IF;
+
+  SELECT * INTO v_parent
+    FROM public.agent_orchestration_nodes
+   WHERE run_id = NEW.parent_run_id
+   FOR KEY SHARE;
+
+  IF NOT FOUND OR v_parent.org_id <> NEW.org_id OR v_parent.user_id <> NEW.user_id
+     OR v_parent.root_run_id <> NEW.root_run_id OR NEW.depth <> v_parent.depth + 1 THEN
+    RAISE EXCEPTION 'ORCHESTRATION_PARENT_SCOPE_MISMATCH' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS agent_orchestration_tree_guard ON public.agent_orchestration_nodes;
+CREATE TRIGGER agent_orchestration_tree_guard
+  BEFORE INSERT OR UPDATE OF org_id, user_id, root_run_id, parent_run_id, depth
+  ON public.agent_orchestration_nodes
+  FOR EACH ROW EXECUTE FUNCTION public.validate_agent_orchestration_tree();
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.agent_orchestration_nodes'::regclass AND conname = 'agent_orchestration_root_fk') THEN
+    ALTER TABLE public.agent_orchestration_nodes
+      ADD CONSTRAINT agent_orchestration_root_fk FOREIGN KEY (root_run_id)
+      REFERENCES public.agent_orchestration_nodes(run_id) DEFERRABLE INITIALLY DEFERRED;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.agent_orchestration_nodes'::regclass AND conname = 'agent_orchestration_parent_fk') THEN
+    ALTER TABLE public.agent_orchestration_nodes
+      ADD CONSTRAINT agent_orchestration_parent_fk FOREIGN KEY (parent_run_id)
+      REFERENCES public.agent_orchestration_nodes(run_id) DEFERRABLE INITIALLY DEFERRED;
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.validate_agent_orchestration_tree() FROM PUBLIC, anon, authenticated;
