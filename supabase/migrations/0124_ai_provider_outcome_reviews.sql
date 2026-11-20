@@ -30,6 +30,10 @@ DROP TRIGGER IF EXISTS ai_provider_outcome_reviews_immutable ON public.ai_provid
 CREATE TRIGGER ai_provider_outcome_reviews_immutable
   BEFORE UPDATE OR DELETE ON public.ai_provider_outcome_reviews
   FOR EACH ROW EXECUTE FUNCTION public.reject_ai_provider_outcome_review_mutation();
+DROP TRIGGER IF EXISTS ai_provider_outcome_reviews_no_truncate ON public.ai_provider_outcome_reviews;
+CREATE TRIGGER ai_provider_outcome_reviews_no_truncate
+  BEFORE TRUNCATE ON public.ai_provider_outcome_reviews
+  FOR EACH STATEMENT EXECUTE FUNCTION public.reject_ai_provider_outcome_review_mutation();
 
 CREATE OR REPLACE FUNCTION public.review_ai_provider_outcome(
   p_org_id text,
