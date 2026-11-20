@@ -1,0 +1,52 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'bun:test'
+
+const migration = readFileSync('supabase/migrations/0125_durable_agent_orchestration.sql', 'utf8')
+const store = readFileSync('src/services/agent-orchestration-store.ts', 'utf8')
+const snapshots = readFileSync('src/services/agent-orchestration-snapshot.ts', 'utf8')
+
+describe('durable agent orchestration persistence contract', () => {
+  it('keeps orchestration rows server-only and bounds encrypted snapshots', () => {
+    expect(migration).toContain('ALTER TABLE public.agent_orchestration_nodes ENABLE ROW LEVEL SECURITY')
+    expect(migration).toContain('REVOKE ALL ON TABLE public.agent_orchestration_nodes FROM PUBLIC, anon, authenticated')
+    expect(migration).toContain('octet_length(snapshot_ciphertext) <= 2097152')
+  })
+
+  it('uses atomic SKIP LOCKED acquisition and monotonically replaces lease generations', () => {
+    expect(migration).toContain('FOR UPDATE SKIP LOCKED')
+    expect(migration).toContain('lease_generation = n.lease_generation + 1')
+    expect(migration).toContain('p_lease_token')
+    expect(migration).toContain('p_lease_generation')
+  })
+
+  it('fences every heartbeat, checkpoint and transition against the current lease', () => {
+    for (const fn of ['heartbeat_agent_orchestration_lease', 'checkpoint_agent_orchestration_node', 'transition_agent_orchestration_node']) {
+      const start = migration.indexOf(`FUNCTION public.${fn}`)
+      expect(start).toBeGreaterThanOrEqual(0)
+      const body = migration.slice(start, migration.indexOf('$$;', start))
+      expect(body).toContain('lease_token = p_lease_token')
+      expect(body).toContain('lease_generation = p_lease_generation')
+    }
+  })
+
+  it('turns expired in-flight provider calls into unknown outcomes instead of replaying them', () => {
+    expect(migration).toContain("provider_call_state = 'in_flight'")
+    expect(migration).toContain("last_error_code = 'PROVIDER_OUTCOME_UNKNOWN'")
+    expect(migration).toContain("provider_call_state IN ('idle','succeeded','failed')")
+  })
+
+  it('cascades cancellation across the parent-child tree and preserves provider uncertainty', () => {
+    expect(migration).toContain('WITH RECURSIVE tree AS')
+    expect(migration).toContain("THEN 'provider_outcome_unknown'")
+    expect(migration).toContain("ELSE 'cancelled'")
+    expect(store).toContain("rpc('request_agent_orchestration_cancel'")
+  })
+
+  it('encrypts tenant/run-bound snapshots and rejects credential-shaped fields', () => {
+    expect(snapshots).toContain('encryptJson(validated, snapshotContext')
+    expect(snapshots).toContain('decryptJson(ciphertext, snapshotContext')
+    expect(snapshots).toContain('SNAPSHOT_VERSION_UNSUPPORTED')
+    expect(snapshots).toContain('api[_-]?key')
+    expect(store).toContain('sealAgentExecutionSnapshot(snapshot)')
+  })
+})
