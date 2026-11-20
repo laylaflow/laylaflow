@@ -80,7 +80,7 @@ const handlers = createHandlers({
       return badRequest('projectId requires 1–10 valid credentialIds')
     }
     if (projectId === null && credentialIds.length > 0) return badRequest('credentialIds require a projectId')
-    if (!Array.isArray(mcpServerIds) || mcpServerIds.length > 5 || mcpServerIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 200)) return badRequest('mcpServerIds must contain at most 5 valid server ids')
+    if (!Array.isArray(mcpServerIds) || mcpServerIds.length > 5 || mcpServerIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 200) || new Set(mcpServerIds).size !== mcpServerIds.length) return badRequest('mcpServerIds must contain at most 5 unique valid server ids')
     if ((projectId || mcpServerIds.length > 0) && requireOrgRole(ctx, ['owner', 'admin'])) return forbidden('Only an organization owner or admin can use stored project or MCP credentials')
     if (delegation && !projectId && mcpServerIds.length === 0) return badRequest('Durable delegation requires at least one read-only project or MCP tool')
 
