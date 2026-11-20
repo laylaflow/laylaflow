@@ -8,13 +8,14 @@ import { normalizeAiModelId } from '@/services/ai-models'
 import { checkAiModelTask } from '@/services/ai-model-catalog'
 import { gateAiModel } from '@/services/ai-model-gate'
 import { loadAgentSettings, AgentSettingsUnavailableError } from '@/services/agent-settings'
-import { loadAgentToolPolicy, AgentToolPolicyUnavailableError } from '@/services/agent-tool-policy'
+import { loadAgentToolPolicy, AgentToolPolicyUnavailableError, type AgentToolPolicy } from '@/services/agent-tool-policy'
 import { prepareRunMemory, RunExtensionError } from '@/services/agent-run-extensions'
-import { reserveAiRunBudget, finishAiRunBudget } from '@/services/ai-budget'
+import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 import { startAgentRunAudit, finishAgentRunAudit } from '@/services/agent-run-audit'
 import { revalidateAgentResumeAuthorization, AgentResumeAuthorizationError } from '@/services/agent-orchestration-authorization'
 import { enqueueAgentOrchestrationNode, AgentOrchestrationError, listAgentOrchestrationNodes, type AgentExecutionSnapshotV1 } from '@/services/agent-orchestration-store'
-import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
+import type { LLMConfig } from '@/services/ai-orchestrator'
+import { loadStoredProviderCredential, StoredProviderCredentialError } from '@/services/ai-fallback-credentials'
 
 const handlers = createHandlers({
   async POST(req, ctx) {
@@ -50,8 +51,10 @@ const handlers = createHandlers({
     if (typeof systemPrompt !== 'string' || systemPrompt.length > 50_000) return badRequest('systemPrompt is too large or invalid')
     if (typeof userMessage !== 'string' || !userMessage.trim() || userMessage.length > 100_000) return badRequest('userMessage is required and must be at most 100 KB')
     if (body.context !== undefined) {
-      try { if (Buffer.byteLength(JSON.stringify(body.context), 'utf8') > 256_000) return badRequest('context is too large') }
-      catch { return badRequest('context must be valid JSON') }
+      try {
+        if (!body.context || typeof body.context !== 'object' || Array.isArray(body.context)) return badRequest('context must be a JSON object')
+        if (Buffer.byteLength(JSON.stringify(body.context), 'utf8') > 256_000) return badRequest('context is too large')
+      } catch { return badRequest('context must be valid JSON') }
     }
     const temperature = body.temperature === undefined ? 0.7 : Number(body.temperature)
     const maxTokens = body.maxTokens === undefined ? 2048 : Number(body.maxTokens)
@@ -75,9 +78,8 @@ const handlers = createHandlers({
     if ((projectId || mcpServerIds.length > 0) && requireOrgRole(ctx, ['owner', 'admin'])) return forbidden('Only an organization owner or admin can use stored project or MCP credentials')
     if (delegation && !projectId && mcpServerIds.length === 0) return badRequest('Durable delegation requires at least one read-only project or MCP tool')
 
-    let settings
     try {
-      settings = await loadAgentSettings(ctx.orgId)
+      const settings = await loadAgentSettings(ctx.orgId)
       if (useMemory && !settings.memoryEnabled) return forbidden('Agent memory is not enabled for this organization')
       if (delegation && !settings.delegationEnabled) return forbidden('Agent delegation is not enabled for this organization')
     } catch (error) {
@@ -85,7 +87,7 @@ const handlers = createHandlers({
       return serverError('Unable to evaluate agent settings')
     }
 
-    let toolPolicy
+    let toolPolicy: AgentToolPolicy
     try {
       toolPolicy = await loadAgentToolPolicy(ctx.orgId)
     } catch (error) {
@@ -102,13 +104,23 @@ const handlers = createHandlers({
     if (!modelGate.ok) return NextResponse.json({ success: false, error: modelGate.message, code: modelGate.code }, { status: 403 })
 
     const runId = crypto.randomUUID()
-    const config = {
+    const config: LLMConfig = {
       provider: provider as 'openai' | 'anthropic' | 'local',
       model,
       apiKey: '',
       temperature,
       maxTokens,
       ...(provider === 'local' ? { baseUrl: process.env.LOCAL_LLM_BASE_URL } : {}),
+    }
+    if (provider !== 'local') {
+      try {
+        config.apiKey = await loadStoredProviderCredential({ orgId: ctx.orgId, credentialId: providerCredentialId as string, provider })
+      } catch (error) {
+        if (error instanceof StoredProviderCredentialError) {
+          return error.code === 'UNAVAILABLE' ? serviceUnavailable('Stored provider credential is temporarily unavailable') : forbidden('The selected provider credential is unavailable or invalid')
+        }
+        return serviceUnavailable('Stored provider credential is temporarily unavailable')
+      }
     }
     let runContext = body.context as Record<string, unknown> | undefined
     let effectiveSystemPrompt = systemPrompt
@@ -180,7 +192,10 @@ const handlers = createHandlers({
           budgetReserved: true,
         })
       } catch (finalizeError) {
-        logger.error({ runId, finalizeError }, 'Could not release durable agent run reservation')
+        logger.error({ runId, finalizeError }, 'Could not finalize durable agent run reservation')
+        try { await finalizeAiRunBudget(ctx.orgId, runId, 0, 'failed') } catch (settlementError) {
+          logger.error({ runId, settlementError }, 'Durable agent budget reservation remains pending reconciliation')
+        }
       }
       return serviceUnavailable('Durable agent execution could not be queued')
     }
