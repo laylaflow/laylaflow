@@ -222,6 +222,10 @@ export function createAgentOrchestrationCheckpointHandler(input: {
   providerCallState: 'in_flight' | 'succeeded'
   usage: NonNullable<AgentExecutionSnapshotV1['usage']>
 }) => Promise<void> {
+  // Keep the original prompt separate from the worker-only rehydrated memory context.
+  // Every durable checkpoint stores only this base prompt plus model/tool progress.
+  const baseSystemContent = input.snapshot.messages.find(message => message.role === 'system')?.content
+  const baseUserContent = input.snapshot.messages.find(message => message.role === 'user')?.content
   return async checkpoint => {
     if (input.snapshot.runId !== input.lease.runId || input.snapshot.orgId !== input.lease.orgId ||
         input.snapshot.userId !== input.lease.userId || input.snapshot.rootRunId !== input.lease.rootRunId ||
@@ -243,6 +247,17 @@ export function createAgentOrchestrationCheckpointHandler(input: {
         } : {}),
       }
     })
+    let systemPromptRestored = false
+    let userPromptRestored = false
+    for (const message of messages) {
+      if (!systemPromptRestored && message.role === 'system' && baseSystemContent !== undefined) {
+        message.content = baseSystemContent
+        systemPromptRestored = true
+      } else if (!userPromptRestored && message.role === 'user' && baseUserContent !== undefined) {
+        message.content = baseUserContent
+        userPromptRestored = true
+      }
+    }
     const nextSnapshot: AgentExecutionSnapshotV1 = {
       ...input.snapshot,
       messages,
