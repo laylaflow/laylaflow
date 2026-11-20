@@ -29,14 +29,29 @@ DECLARE
   v_parent_run_id text;
   v_count integer;
   v_effective_state text;
+  v_provider_call_state text;
 BEGIN
   IF p_next_state NOT IN ('queued','waiting_for_credentials','waiting_for_review','waiting_for_children',
                           'completed','failed','cancelled','provider_outcome_unknown') THEN
     RAISE EXCEPTION 'INVALID_ORCHESTRATION_STATE' USING ERRCODE = '22023';
   END IF;
-  -- Close the child-finished-before-parent-yield race: if all direct children
-  -- already finished, the parent is queued immediately instead of becoming stuck.
+  -- Lock and inspect the active lease before deciding its terminal outcome.
+  SELECT node.provider_call_state INTO v_provider_call_state
+    FROM public.agent_orchestration_nodes node
+   WHERE node.run_id = p_run_id AND node.state = 'running'
+     AND node.lease_owner = p_worker_id AND node.lease_token = p_lease_token
+     AND node.lease_generation = p_lease_generation
+     AND node.lease_expires_at > clock_timestamp()
+     AND node.cancel_requested_at IS NULL
+   FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+
+  -- Never mark a node terminal while a provider request is still in flight:
+  -- the provider may have accepted and billed it before the worker lost its response.
+  -- Also close the child-finished-before-parent-yield race.
   v_effective_state := CASE
+    WHEN p_next_state IN ('completed','failed','cancelled') AND v_provider_call_state = 'in_flight'
+      THEN 'provider_outcome_unknown'
     WHEN p_next_state = 'waiting_for_children' AND NOT EXISTS (
       SELECT 1 FROM public.agent_orchestration_nodes child
        WHERE child.parent_run_id = p_run_id
@@ -48,7 +63,12 @@ BEGIN
 
   UPDATE public.agent_orchestration_nodes
      SET state = v_effective_state,
-         last_error_code = CASE WHEN p_error_code IS NULL THEN NULL ELSE left(p_error_code, 80) END,
+         last_error_code = CASE
+           WHEN v_effective_state = 'provider_outcome_unknown' THEN 'PROVIDER_OUTCOME_UNKNOWN'
+           WHEN p_error_code IS NULL THEN NULL
+           ELSE left(p_error_code, 80)
+         END,
+         provider_call_state = CASE WHEN v_effective_state = 'provider_outcome_unknown' THEN 'unknown' ELSE provider_call_state END,
          finished_at = v_finished,
          lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
          lease_generation = lease_generation + 1,
