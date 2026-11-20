@@ -45,6 +45,19 @@ describe('encrypted durable agent execution snapshots', () => {
     expect(openAgentExecutionSnapshot(ciphertext, { orgId: value.orgId, runId: value.runId, version: 1 })).toEqual(value)
   })
 
+  it('allows opaque provider and tool credential identifiers without allowing credential values', () => {
+    const value = {
+      ...snapshot(),
+      providerCredentialId: 'credential-provider-1',
+      projectId: 'project-1',
+      credentialIds: ['credential-github-1'],
+    }
+    const ciphertext = sealAgentExecutionSnapshot(value)
+    expect(openAgentExecutionSnapshot(ciphertext, { orgId: value.orgId, runId: value.runId, version: 1 })).toEqual(value)
+    expect(ciphertext).not.toContain('credential-provider-1')
+    expect(ciphertext).not.toContain('credential-github-1')
+  })
+
   it('binds the encrypted snapshot to its organization and run identity', () => {
     const ciphertext = sealAgentExecutionSnapshot(snapshot())
     expect(() => openAgentExecutionSnapshot(ciphertext, { orgId: 'org-other', runId: 'run-root-1', version: 1 })).toThrow(AgentSnapshotError)
