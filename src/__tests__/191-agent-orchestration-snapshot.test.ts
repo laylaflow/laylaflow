@@ -27,8 +27,8 @@ const snapshot = (): AgentExecutionSnapshotV1 => ({
   updatedAt: '2026-11-20T00:00:00.000Z',
 })
 
-beforeEach(() => { process.env.DATA_ENCRYPTION_KEY = 'a'.repeat(64) })
-afterEach(() => { delete process.env.DATA_ENCRYPTION_KEY })
+beforeEach(() => { process.env.DATA_ENCRYPTION_KEY = 'a'.repeat(64); delete process.env.CREDENTIAL_ENCRYPTION_KEY })
+afterEach(() => { delete process.env.DATA_ENCRYPTION_KEY; delete process.env.CREDENTIAL_ENCRYPTION_KEY })
 
 describe('encrypted durable agent execution snapshots', () => {
   it('round-trips a versioned snapshot and never stores its content as plaintext', () => {
@@ -57,7 +57,7 @@ describe('encrypted durable agent execution snapshots', () => {
 
   it('fails closed when the encryption key is missing', () => {
     delete process.env.DATA_ENCRYPTION_KEY
-    expect(() => sealAgentExecutionSnapshot(snapshot())).toThrow('SNAPSHOT_DECRYPT_FAILED')
+    expect(() => sealAgentExecutionSnapshot(snapshot())).toThrow('SNAPSHOT_ENCRYPTION_UNAVAILABLE')
   })
 
   it('rejects oversized conversation state', () => {
