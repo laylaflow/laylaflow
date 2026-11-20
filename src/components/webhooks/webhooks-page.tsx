@@ -359,7 +359,7 @@ export default function WebhooksPage() {
                       <option value="">Choose a saved GitHub bearer-token credential</option>
                       {githubCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
                     </select>
-                    <span className="block text-xs font-normal text-slate-500">Use a personal access token or GitHub App token with repository administration permission to manage webhooks.</span>
+                    <span className="block text-xs font-normal text-slate-500">Use a fine-grained token with Webhooks repository permission (write), or a classic token with `admin:repo_hook` or `repo` scope. GitHub App installation tokens also work when granted Webhooks: write.</span>
                   </label>
                   <label className="space-y-1.5 text-sm font-medium">Repository owner
                     <Input value={githubOwner} onChange={(event) => setGithubOwner(event.target.value)} placeholder="octocat" required />
