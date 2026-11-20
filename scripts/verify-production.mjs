@@ -1432,7 +1432,7 @@ const semanticMemoryServiceV58 = read('src/services/agent-memory.ts')
 const semanticMemoryStoreV58 = read('src/services/agent-memory-supabase-store.ts')
 const semanticMemoryMigrationV58 = read('supabase/migrations/0117_agent_memory_semantic_embeddings.sql')
 const semanticMemoryRouteV58 = read('src/app/api/v1/ai/agent/run/route.ts')
-for (const marker of ['semanticScores', 'reserveAiRunBudget', 'finalizeAiRunBudget', 'cosineSimilarity', 'slice(0, 40)', 'canRead(actor, record)']) {
+for (const marker of ['semanticScores', 'reserveAiRunBudget', 'finalizeAiRunBudget', 'cosineSimilarity', 'maxSemanticCandidates', 'maxSemanticInputChars', 'canRead(actor, record)']) {
   if (!semanticMemoryServiceV58.includes(marker)) throw new Error(`Semantic memory service is missing ${marker}`)
 }
 for (const marker of ['getEmbeddings', 'setEmbedding', "eq('org_id', orgId)", "eq('status', 'active')", "eq('embedding_model', model)"]) {
