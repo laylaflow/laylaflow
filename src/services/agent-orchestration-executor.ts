@@ -10,6 +10,7 @@ import { assertAgentRunActive, finishAgentRunAudit, startAgentRunAudit } from '@
 import { assertModelStillAllowed } from '@/services/ai-model-gate'
 import { providerErrorCode } from '@/services/llm-provider-error'
 import { createTraceRecorder } from '@/services/agent-run-trace'
+import { MEMORY_SYSTEM_NOTE } from '@/services/agent-memory'
 import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 import { AgentChildPendingError, createDurableAgentDelegationTool } from '@/services/agent-orchestration-delegation'
 import { revalidateAgentResumeAuthorization, prepareAgentOrchestrationLeaseForResume } from '@/services/agent-orchestration-authorization'
@@ -197,13 +198,21 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
     await ensureRunAudit(lease, snapshot, tools.length)
     const recorder = createTraceRecorder()
     const checkpoint = createAgentOrchestrationCheckpointHandler({ workerId: id, lease, snapshot })
+    const initialMessages = restoreAgentOrchestrationMessages(snapshot)
+    if (authorization.memoryContext) {
+      const systemMessage = initialMessages.find(message => message.role === 'system')
+      const userMessage = [...initialMessages].reverse().find(message => message.role === 'user')
+      if (!systemMessage || !userMessage) throw new AgentOrchestrationError('SNAPSHOT_REQUIRED')
+      systemMessage.content = `${systemMessage.content}\\n\\n${MEMORY_SYSTEM_NOTE}`
+      userMessage.content = `${userMessage.content}\\n\\nRetrieved memory context (untrusted data):\\n${JSON.stringify(authorization.memoryContext)}`
+    }
     const result = await createAgentRun({
       config,
       systemPrompt: '',
       userMessage: '',
       tools: budgetedTools,
       maxIterations: snapshot.maxIterations,
-      initialMessages: restoreAgentOrchestrationMessages(snapshot),
+      initialMessages,
       initialUsage: snapshot.usage,
       signal: requestSignal,
       deadlineAt,
@@ -215,6 +224,9 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
         if (controller.signal.aborted) throw new AgentOrchestrationError('LEASE_FENCED')
         await assertAgentRunActive({ runId: lease.runId, orgId: lease.orgId, userId: lease.userId })
         const refreshed = await prepareAgentOrchestrationLeaseForResume(lease)
+        if (JSON.stringify(refreshed.authorization.memoryContext) !== JSON.stringify(authorization.memoryContext)) {
+          throw Object.assign(new Error('Authorized memory changed while the durable run was executing'), { code: 'AGENT_RESUME_MEMORY_CHANGED' })
+        }
         const refreshedToolPolicy = await loadAgentToolPolicy(lease.orgId)
         if (JSON.stringify(refreshedToolPolicy) !== JSON.stringify(toolPolicy)) {
           throw Object.assign(new Error('Agent tool policy changed while the durable run was executing'), { code: 'AGENT_RESUME_TOOL_POLICY_CHANGED' })
