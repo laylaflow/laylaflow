@@ -103,6 +103,38 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(reserveKeys[0]).toBe(`sig:${sig}`)
   })
 
+  it('does not trust the unsigned GitHub delivery header for replay identity', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'github'
+    const sig = `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`
+    const first = await handleIncomingWebhook('replay-hook', body, new Headers({
+      'x-hub-signature-256': sig, 'x-github-event': 'issues', 'x-github-delivery': 'delivery-one',
+    }))
+    const replay = await handleIncomingWebhook('replay-hook', body, new Headers({
+      'x-hub-signature-256': sig, 'x-github-event': 'issues', 'x-github-delivery': 'delivery-two',
+    }))
+    expect(first.statusCode).toBe(200)
+    expect(replay.statusCode).toBe(202)
+    expect(replay.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual([`sig:${sig}`])
+    expect(attaches).toBe(1)
+  })
+
+  it('does not trust the unsigned Shopify delivery header for replay identity', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'shopify'
+    const sig = crypto.createHmac('sha256', secret).update(body).digest('base64')
+    const first = await handleIncomingWebhook('replay-hook', body, new Headers({
+      'x-shopify-hmac-sha256': sig, 'x-shopify-topic': 'orders/create', 'x-shopify-webhook-id': 'delivery-one',
+    }))
+    const replay = await handleIncomingWebhook('replay-hook', body, new Headers({
+      'x-shopify-hmac-sha256': sig, 'x-shopify-topic': 'orders/create', 'x-shopify-webhook-id': 'delivery-two',
+    }))
+    expect(first.statusCode).toBe(200)
+    expect(replay.statusCode).toBe(202)
+    expect(replay.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual([`sig:${sig}`])
+    expect(attaches).toBe(1)
+  })
+
   it('treats a new event (new timestamp) as a new delivery', async () => {
     const ts = nowSec()
     const a = await handleIncomingWebhook('replay-hook', body, headers(ts, sign(ts)))
