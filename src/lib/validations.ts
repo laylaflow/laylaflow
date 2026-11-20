@@ -146,13 +146,14 @@ export const CreateWebhookSchema = z.object({
     .min(1, 'Path is required')
     .max(200, 'Path too long')
     .regex(/^[a-zA-Z0-9_-]+$/, 'Path must contain only letters, numbers, hyphens, underscores'),
-  provider: z.enum(['generic', 'stripe', 'github', 'shopify']).default('generic'),
+  provider: z.enum(['generic', 'stripe', 'github', 'shopify', 'telegram']).default('generic'),
   signingSecret: z.string().min(1).max(500).optional(),
   stripeCredentialId: IdSchema.optional(),
   shopifyCredentialId: IdSchema.optional(),
   githubCredentialId: IdSchema.optional(),
   githubOwner: z.string().trim().min(1).max(100).optional(),
   githubRepo: z.string().trim().min(1).max(100).optional(),
+  telegramCredentialId: IdSchema.optional(),
   eventTypes: z.array(z.string().trim().min(1).max(200)).max(100).default([]),
 }).superRefine((value, ctx) => {
   if (value.eventTypes.includes('*') && value.eventTypes.length > 1) {
@@ -208,6 +209,24 @@ export const CreateWebhookSchema = z.object({
   }
   if (value.provider !== 'github' && (value.githubCredentialId || value.githubOwner || value.githubRepo)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['githubCredentialId'], message: 'GitHub repository settings can only be used for GitHub endpoints' })
+  }
+  if (value.provider === 'telegram' && !value.telegramCredentialId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['telegramCredentialId'], message: 'Select a saved Telegram bot credential to register the webhook' })
+  }
+  if (value.provider === 'telegram' && value.eventTypes.length === 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Select at least one Telegram update type (for example message or callback_query)' })
+  }
+  if (value.provider === 'telegram' && value.eventTypes.length > 20) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Select no more than 20 Telegram update types per endpoint' })
+  }
+  if (value.provider === 'telegram' && value.eventTypes.some((event) => event === '*' || !/^[a-z][a-z0-9_]*$/.test(event))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Telegram update types must be explicit names such as message or callback_query' })
+  }
+  if (value.provider === 'telegram' && (!value.signingSecret || !/^[A-Za-z0-9_-]{1,256}$/.test(value.signingSecret))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['signingSecret'], message: 'Telegram secret token must contain 1–256 letters, numbers, underscores, or hyphens' })
+  }
+  if (value.provider !== 'telegram' && value.telegramCredentialId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['telegramCredentialId'], message: 'Telegram credentials can only be used for Telegram endpoints' })
   }
 })
 
