@@ -31,7 +31,7 @@ describe('trigger and execution reliability hardening', () => {
   test('GitHub and Shopify event allowlists never trust unsigned provider headers', () => {
     const source = read('src/services/webhook-handler.ts')
     expect(source).toContain("signatureType !== 'github' && signatureType !== 'shopify'")
-    expect(source).toContain('Selected events/topics are enforced')
+    expect(source).toContain('These managed providers enforce selected events')
     const ui = read('src/components/webhooks/webhooks-page.tsx')
     expect(ui).toContain('neither header is covered by the body HMAC')
   })
