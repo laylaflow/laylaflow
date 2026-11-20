@@ -185,7 +185,10 @@ export function createDurableAgentDelegationTool(input: {
         })
       } catch (error) {
         if ((error as { code?: unknown } | null)?.code !== 'NODE_CONFLICT') {
-          try { await finalizeAiRunBudget(parentSnapshot.orgId, runId, 0, 'failed') } catch { /* durable pending settlement is reconciled by the worker */ }
+          try { await finalizeAiRunBudget(parentSnapshot.orgId, runId, 0, 'failed') }
+          catch (settlementError) {
+            logger.error({ runId, orgId: parentSnapshot.orgId, settlementError }, 'Child budget settlement remains pending after enqueue failure')
+          }
           throw error
         }
         existing = await readExisting()
