@@ -2939,6 +2939,506 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection (2 steps)",
       "Spreadsheet and range (2 steps)"
     ]
+  },
+  {
+    "id": "teams-incident-broadcast",
+    "name": "Teams incident broadcast",
+    "description": "Webhook (Sentry, custom monitor) → AI writes a one-paragraph summary and impact list → you approve → posts the message to a Microsoft Teams channel via the Graph API.",
+    "category": "DevOps",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection"
+    ]
+  },
+  {
+    "id": "discord-new-member-welcome",
+    "name": "Discord new member welcome",
+    "description": "Manual trigger (run on join) → looks up the new member by ID → AI writes a personalized welcome message → you approve → posts it to a Discord channel via the bot.",
+    "category": "Community",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "manual_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection"
+    ]
+  },
+  {
+    "id": "telegram-customer-reply",
+    "name": "Telegram customer reply assistant",
+    "description": "Webhook (your bot forwards incoming Telegram messages) → AI drafts a polite reply → you approve → sends the reply to the same chat through the Telegram Bot API.",
+    "category": "Customer Support",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection"
+    ]
+  },
+  {
+    "id": "gdrive-folder-on-deal-won",
+    "name": "Google Drive folder on deal won",
+    "description": "Webhook (CRM fires when a deal is won) → you approve → creates a project folder in Google Drive → you approve again → shares it with the account manager → logs the link in your Sheet.",
+    "category": "Sales",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "human_approval",
+      "integration_action"
+    ],
+    "needs": [
+      "App connection (2 steps)",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "paypal-refund-on-approval",
+    "name": "PayPal refund on approval",
+    "description": "Webhook (your support tool escalates a refund request) → looks up the PayPal capture → you approve the refund amount → issues the refund through PayPal and logs it in your Sheet.",
+    "category": "Ecommerce",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "activecampaign-welcome-on-signup",
+    "name": "ActiveCampaign welcome on signup",
+    "description": "Webhook (your form sends a new signup) → AI drafts a welcome subject and body → you approve → creates the contact in ActiveCampaign → you approve again → adds them to the welcome list.",
+    "category": "Marketing",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection (2 steps)",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "convertkit-tag-on-purchase",
+    "name": "ConvertKit tag on purchase",
+    "description": "Webhook (your checkout fires on purchase) → AI suggests 2-3 relevant tags based on the product → you approve → applies the tags to the subscriber in ConvertKit.",
+    "category": "Marketing",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "razorpay-capture-on-approval",
+    "name": "Razorpay capture on approval",
+    "description": "Webhook (Razorpay authorization webhook) → you approve the final amount → captures the payment in Razorpay and logs the result in your Sheet.",
+    "category": "Ecommerce",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "square-order-on-webhook",
+    "name": "Square order on webhook",
+    "description": "Webhook (your storefront order event) → you approve → creates an order in Square for the same items and logs the order ID in your Sheet.",
+    "category": "Ecommerce",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "woocommerce-order-status-update",
+    "name": "WooCommerce order status update",
+    "description": "Webhook (your fulfillment tool marks an order shipped) → you approve → updates the WooCommerce order status to \"completed\" and logs the change.",
+    "category": "Ecommerce",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "pipedrive-deal-on-form",
+    "name": "Pipedrive deal on form submission",
+    "description": "Webhook (your Typeform or webform) → AI classifies the lead and suggests a deal title, value and confidence in a free-text reply → you approve → creates the deal in Pipedrive and logs it.",
+    "category": "Sales",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "zoho-lead-on-event",
+    "name": "Zoho CRM lead from event webhook",
+    "description": "Webhook (webinar or download event) → AI drafts a one-line follow-up note → you approve → creates the lead in Zoho CRM and logs it.",
+    "category": "Sales",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "intercom-message-on-flag",
+    "name": "Intercom message on flagged conversation",
+    "description": "Webhook (your triage tool flags a conversation) → AI drafts a customer reply → you approve → sends the message through Intercom to the same contact.",
+    "category": "Customer Support",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "sentry-resolve-on-deploy",
+    "name": "Sentry resolve issue on deploy",
+    "description": "Webhook (your deploy webhook) → AI matches the deployed commit to recent Sentry issues → you approve → marks the matched issues as resolved in Sentry.",
+    "category": "DevOps",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "twilio-voice-emergency-call",
+    "name": "Twilio Voice emergency call",
+    "description": "Webhook (your alerting tool fires a P1) → AI writes a short script for the call → you approve → places an outbound Twilio voice call that reads the script and notifies the on-call engineer.",
+    "category": "DevOps",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "basecamp-todo-on-issue",
+    "name": "Basecamp to-do on issue",
+    "description": "Webhook (GitHub issue or your bug tracker) → AI summarizes the issue into a single-line to-do → you approve → creates the to-do in a Basecamp to-do list.",
+    "category": "Productivity",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "brevo-transactional-email",
+    "name": "Brevo transactional email",
+    "description": "Webhook (your product event) → AI drafts a transactional email subject and body → you approve → sends the email through the Brevo SMTP API.",
+    "category": "Marketing",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "constant-contact-signup",
+    "name": "Constant Contact signup pipeline",
+    "description": "Webhook (your signup form) → AI suggests a list to add the contact to → you approve → creates the contact in Constant Contact and adds them to that list.",
+    "category": "Marketing",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "greenhouse-candidate-from-form",
+    "name": "Greenhouse candidate from application form",
+    "description": "Webhook (your careers form) → AI extracts structured candidate fields → you approve → creates the candidate in Greenhouse with the parsed fields.",
+    "category": "HR",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "lever-candidate-from-referral",
+    "name": "Lever candidate from referral",
+    "description": "Webhook (your employee referral form) → AI drafts a brief note about why the candidate is a fit → you approve creating the candidate → creates it in Lever → you approve the note → adds the note to the candidate.",
+    "category": "HR",
+    "nodeCount": 7,
+    "edgeCount": 6,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "human_approval"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection (2 steps)",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "bamboohr-time-off-reminder",
+    "name": "BambooHR time-off reminder",
+    "description": "Manual run (schedule this workflow for Monday 9 AM) → lists BambooHR time-off requests open this week → AI writes a one-line Slack reminder → you approve → posts to the team channel so people know who is out.",
+    "category": "HR",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "manual_trigger",
+      "integration_action",
+      "ai_agent",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "App connection"
+    ]
+  },
+  {
+    "id": "gusto-new-employee-on-hire",
+    "name": "Gusto new employee on hire",
+    "description": "Webhook (your HR tool fires on hire) → AI drafts a welcome message and equipment list → you approve → creates the employee in Gusto and logs the equipment request.",
+    "category": "HR",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "mixpanel-track-on-event",
+    "name": "Mixpanel track on product event",
+    "description": "Webhook (your product event) → you approve → tracks the event in Mixpanel with the supplied properties, so you can measure it without instrumenting the client.",
+    "category": "Analytics",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "box-share-on-approval",
+    "name": "Box share file on approval",
+    "description": "Webhook (your request tool) → you approve → shares the requested Box file by creating an open shared link and logs the link in your Sheet.",
+    "category": "Productivity",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "monday-create-item-on-form",
+    "name": "Monday.com create item on form submission",
+    "description": "Webhook (your intake form) → AI classifies the request and suggests a board + column values → you approve → creates the item on Monday.com.",
+    "category": "Productivity",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
   }
 ]
 
