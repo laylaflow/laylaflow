@@ -27,6 +27,13 @@ export const metadata: Metadata = {
   },
 };
 
+// AUDIT fix (M-2): the CSP in proxy.ts is nonce-based, and nonce-based CSP
+// requires every page to be dynamically rendered — static HTML is generated
+// at build time and cannot carry a per-request nonce (Next.js CSP guide).
+// This is an authenticated application whose API responses are already
+// no-store, so per-request rendering is the correct default here.
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({
   children,
 }: Readonly<{
