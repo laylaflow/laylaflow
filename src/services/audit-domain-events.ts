@@ -34,6 +34,7 @@ export const AUDIT_ACTIONS = {
   API_TOKEN_CREATED: 'api_token.created',
   API_TOKEN_REVOKED: 'api_token.revoked',
   STRIPE_WEBHOOK_RECONCILIATION_CHECKED: 'stripe_webhook.reconciliation_checked',
+  STRIPE_WEBHOOK_RECONCILIATION_MISSING: 'stripe_webhook.reconciliation_missing',
   STRIPE_WEBHOOK_RECONCILIATION_IMPORTED: 'stripe_webhook.reconciliation_imported',
   STRIPE_WEBHOOK_RECONCILIATION_RESTORED: 'stripe_webhook.reconciliation_restored',
 } as const
