@@ -497,6 +497,9 @@ export type AgentOrchestrationTerminalNode = {
   runId: string
   orgId: string
   userId: string
+  rootRunId: string
+  parentRunId: string | null
+  depth: number
   state: AgentOrchestrationState
   snapshotVersion: number
   snapshotCiphertext: string
@@ -507,7 +510,7 @@ export type AgentOrchestrationTerminalNode = {
 export async function listAgentOrchestrationUnfinalizedTerminalNodes(limit = 100, minAgeMs = 15_000): Promise<AgentOrchestrationTerminalNode[]> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || !Number.isInteger(minAgeMs) || minAgeMs < 0 || minAgeMs > 300_000) throw new AgentOrchestrationError('INVALID_INPUT')
   const { data, error } = await supabaseAdmin.from('agent_orchestration_nodes')
-    .select('run_id,org_id,user_id,state,snapshot_version,snapshot_ciphertext,last_error_code')
+    .select('run_id,org_id,user_id,root_run_id,parent_run_id,depth,state,snapshot_version,snapshot_ciphertext,last_error_code')
     .in('state', ['completed','failed','cancelled','provider_outcome_unknown'])
     .is('audit_finalized_at', null)
     .lt('updated_at', new Date(Date.now() - minAgeMs).toISOString())
@@ -518,7 +521,8 @@ export async function listAgentOrchestrationUnfinalizedTerminalNodes(limit = 100
     if (typeof row.snapshot_ciphertext !== 'string') return []
     return [{
       runId: String(row.run_id), orgId: String(row.org_id), userId: String(row.user_id),
-      state: row.state as AgentOrchestrationState, snapshotVersion: Number(row.snapshot_version),
+      rootRunId: String(row.root_run_id), parentRunId: row.parent_run_id ? String(row.parent_run_id) : null,
+      depth: Number(row.depth), state: row.state as AgentOrchestrationState, snapshotVersion: Number(row.snapshot_version),
       snapshotCiphertext: row.snapshot_ciphertext,
       lastErrorCode: row.last_error_code ? String(row.last_error_code) : null,
     }]
