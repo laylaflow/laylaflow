@@ -46,6 +46,8 @@ export type AgentExecutionSnapshotV1 = {
   projectId: string | null
   credentialIds: string[]
   mcpServerIds: string[]
+  /** Exact server-generated read-tool names this node may execute or delegate. */
+  allowedToolNames?: string[]
   useMemory: boolean
   delegation: boolean
   model: string
@@ -105,6 +107,7 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
       !(snapshot.projectId === null || (typeof snapshot.projectId === 'string' && snapshot.projectId.length <= 200)) ||
       !Array.isArray(snapshot.credentialIds) || snapshot.credentialIds.length > 10 || snapshot.credentialIds.some((id) => typeof id !== 'string' || !id.length || id.length > 200) ||
       !Array.isArray(snapshot.mcpServerIds) || snapshot.mcpServerIds.length > 5 || snapshot.mcpServerIds.some((id) => typeof id !== 'string' || !id.length || id.length > 200) ||
+      (snapshot.allowedToolNames !== undefined && (!Array.isArray(snapshot.allowedToolNames) || snapshot.allowedToolNames.length > 64 || snapshot.allowedToolNames.some((name) => typeof name !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(name)))) ||
       typeof snapshot.useMemory !== 'boolean' || typeof snapshot.delegation !== 'boolean' ||
       (snapshot.credentialIds.length > 0 && !snapshot.projectId) ||
       !Array.isArray(snapshot.messages) || snapshot.messages.length > 64 ||
