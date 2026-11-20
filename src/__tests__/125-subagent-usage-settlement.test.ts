@@ -150,6 +150,70 @@ describe('delegation capacity is returned when a child never starts', () => {
   })
 })
 
+describe('delegated children inherit the root run deadline', () => {
+  test('a child deadline is the earlier of its own timeout and the root deadline', async () => {
+    const rootDeadlineAt = Date.now() + 60_000
+    let childDeadlineAt = 0
+    const tool = createDelegationTool({
+      parentRunId: 'root', depth: 0, config, grantableTools: [lent],
+      deadlineAt: rootDeadlineAt,
+      limits: { childTimeoutMs: 120_000 },
+      reserveBudget: async () => true,
+      settleBudget: async () => {},
+      runChild: async params => {
+        childDeadlineAt = params.deadlineAt ?? 0
+        return {
+          finalAnswer: 'child complete', iterations: [], toolCalls: [],
+          totalTokens: { promptTokens: 1, completionTokens: 1, totalTokens: 2, usageReported: true, providerRequestIds: [] },
+        } as never
+      },
+    })!
+    const outcome = await tool.execute({ task: 'child task' }) as DelegationOutcome
+    expect(outcome.status).toBe('completed')
+    expect(childDeadlineAt).toBe(rootDeadlineAt)
+  })
+
+  test('a nested child inherits the same root deadline instead of resetting its own window', async () => {
+    const rootDeadlineAt = Date.now() + 60_000
+    const seenDeadlines: number[] = []
+    const tool = createDelegationTool({
+      parentRunId: 'root', depth: 0, config, grantableTools: [lent],
+      deadlineAt: rootDeadlineAt,
+      limits: { childTimeoutMs: 120_000 },
+      reserveBudget: async () => true,
+      settleBudget: async () => {},
+      runChild: async params => {
+        seenDeadlines.push(params.deadlineAt ?? 0)
+        const nested = params.tools?.find(candidate => candidate.name === 'delegate_task')
+        if (nested) {
+          const nestedOutcome = await nested.execute({ task: 'grandchild task' }) as DelegationOutcome
+          expect(nestedOutcome.status).toBe('completed')
+        }
+        return {
+          finalAnswer: 'child complete', iterations: [], toolCalls: [],
+          totalTokens: { promptTokens: 1, completionTokens: 1, totalTokens: 2, usageReported: true, providerRequestIds: [] },
+        } as never
+      },
+    })!
+    const outcome = await tool.execute({ task: 'child task' }) as DelegationOutcome
+    expect(outcome.status).toBe('completed')
+    expect(seenDeadlines).toEqual([rootDeadlineAt, rootDeadlineAt])
+  })
+
+  test('delegation refuses to reserve budget after the root deadline has expired', async () => {
+    let reservations = 0
+    const tool = createDelegationTool({
+      parentRunId: 'root', depth: 0, config, grantableTools: [lent],
+      deadlineAt: Date.now() - 1,
+      reserveBudget: async () => { reservations++; return true },
+      settleBudget: async () => {},
+    })!
+    const outcome = await tool.execute({ task: 'too late' }) as DelegationOutcome
+    expect(outcome).toMatchObject({ status: 'refused', code: 'AGENT_DEADLINE' })
+    expect(reservations).toBe(0)
+  })
+})
+
 describe('sub-agent settlement carries usage evidence', () => {
   test('a finished sub-agent settles with its provider request ids, token kinds and usage flag', async () => {
     const outcome = await delegate()
