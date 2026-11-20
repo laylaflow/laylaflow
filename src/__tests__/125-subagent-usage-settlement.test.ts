@@ -150,6 +150,19 @@ describe('delegation capacity is returned when a child never starts', () => {
   })
 })
 
+describe('the run extension forwards the root deadline into delegation', () => {
+  test('an expired root deadline prevents a child reservation before provenance or provider work', async () => {
+    const tool = buildRunDelegationTool({
+      orgId: 'org-a', runId: 'run-expired', config, readTools: [lent],
+      deadlineAt: Date.now() - 1,
+    })!
+    const outcome = await tool.execute({ task: 'must not start' }) as DelegationOutcome
+    expect(outcome).toMatchObject({ status: 'refused', code: 'AGENT_DEADLINE' })
+    expect(rpcLog).toEqual([])
+    expect(tables.agent_delegation_runs).toEqual([])
+  })
+})
+
 describe('delegated children inherit the root run deadline', () => {
   test('a child deadline is the earlier of its own timeout and the root deadline', async () => {
     const rootDeadlineAt = Date.now() + 60_000
