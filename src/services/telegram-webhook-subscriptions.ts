@@ -45,7 +45,7 @@ function validateAllowedUpdates(events: string[]): string[] {
 
 async function telegramRequest<T>(
   token: string,
-  method: 'setWebhook' | 'deleteWebhook' | 'getWebhookInfo',
+  method: 'setWebhook' | 'deleteWebhook' | 'getWebhookInfo' | 'getMe',
   body?: Record<string, unknown>,
 ): Promise<T> {
   const botToken = validateToken(token)
@@ -84,6 +84,14 @@ export async function createTelegramWebhookSubscription(
   })
   if (result !== true) throw new Error('Telegram did not confirm webhook registration')
   return { url: parsedUrl.toString(), allowedUpdates: events }
+}
+
+export type TelegramBotIdentity = { id: number; username?: string }
+
+export async function getTelegramBotIdentity(token: string): Promise<TelegramBotIdentity> {
+  const identity = await telegramRequest<TelegramBotIdentity>(token, 'getMe')
+  if (!identity || !Number.isSafeInteger(identity.id) || identity.id < 1) throw new Error('Telegram returned an invalid bot identity')
+  return identity
 }
 
 export async function getTelegramWebhookSubscription(token: string): Promise<TelegramWebhookInfo> {
