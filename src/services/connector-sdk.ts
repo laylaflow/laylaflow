@@ -951,7 +951,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     category: 'ecommerce',
     logoUrl: '/integrations/paypal.svg',
     isPremium: false,
-    authTypes: ['oauth2'],
+    authTypes: ['api_key'],
     operations: [
       { key: 'list_transactions', name: 'List Transactions', description: 'List recent PayPal transactions', inputs: [{ name: 'page_size', type: 'number', label: 'Page size (max 500)' }, { name: 'sandbox', type: 'boolean', label: 'Use sandbox endpoint' }], outputs: { transactions: 'array' } },
       { key: 'get_order', name: 'Get Order', description: 'Get a PayPal order by ID', inputs: [{ name: 'order_id', type: 'string', label: 'Order ID', required: true }, { name: 'sandbox', type: 'boolean', label: 'Use sandbox endpoint' }], outputs: { order: 'object' } },
@@ -961,7 +961,10 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_invoices', name: 'List Invoices', description: 'List PayPal invoices', inputs: [{ name: 'page_size', type: 'number', label: 'Page size (max 100)' }, { name: 'sandbox', type: 'boolean', label: 'Use sandbox endpoint' }], outputs: { invoices: 'array' } },
     ],
     triggers: [],
-    inputFields: [],
+    inputFields: [
+      { name: 'clientId', type: 'string', label: 'PayPal Client ID', required: true, description: 'From your PayPal REST app dashboard (live or sandbox)' },
+      { name: 'clientSecret', type: 'string', label: 'PayPal Client Secret', required: true, description: 'From your PayPal REST app dashboard (live or sandbox)' },
+    ],
   },
   {
     key: 'activecampaign',

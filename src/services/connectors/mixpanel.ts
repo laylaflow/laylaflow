@@ -114,8 +114,8 @@ const mixpanelConnector: ConnectorDefinition = {
       name: 'Track Event',
       description: 'Send an event to Mixpanel via the Ingest API. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const projectToken = String((ctx.auth as Record<string, unknown>).project_token || (ctx.auth as Record<string, unknown>).token || '')
-        if (!projectToken) return { data: null, error: 'Mixpanel project token is required (set as "project_token")' }
+        const projectToken = String((ctx.auth as Record<string, unknown>).project_token || '')
+        if (!projectToken) return { data: null, error: 'Mixpanel project_token is required for write operations — set it on the credential (it is separate from the service_account_id/service_account_secret pair used for reads)' }
         const event = String(input.event || '')
         if (!event) return { data: null, error: 'event is required' }
         const distinctId = String(input.distinct_id || '')
@@ -143,8 +143,8 @@ const mixpanelConnector: ConnectorDefinition = {
         if (!username || !secret) return { data: null, error: 'Mixpanel credentials are required' }
         const distinctId = String(input.distinct_id || '')
         if (!distinctId) return { data: null, error: 'distinct_id is required' }
-        const projectToken = String((ctx.auth as Record<string, unknown>).project_token || (ctx.auth as Record<string, unknown>).token || '')
-        if (!projectToken) return { data: null, error: 'project_token is required' }
+        const projectToken = String((ctx.auth as Record<string, unknown>).project_token || '')
+        if (!projectToken) return { data: null, error: 'Mixpanel project_token is required for write operations — set it on the credential (it is separate from the service_account_id/service_account_secret pair used for reads)' }
         const properties = input.properties
         if (!properties || typeof properties !== 'object') return { data: null, error: 'properties (object) is required' }
         const body = [{ $token: projectToken, $distinct_id: distinctId, $set: properties }]

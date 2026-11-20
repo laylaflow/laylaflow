@@ -94,7 +94,11 @@ const brevoConnector: ConnectorDefinition = {
         const to = input.to
         if (!to) return { data: null, error: 'to is required (email or array of {email, name})' }
         const sender = input.sender
-        if (!sender) return { data: null, error: 'sender is required ({email, name})' }
+        if (!sender || typeof sender !== 'object') return { data: null, error: 'sender is required ({email, name})' }
+        const senderEmail = (sender as Record<string, unknown>).email
+        if (!senderEmail || (typeof senderEmail === 'string' && !senderEmail.trim())) {
+          return { data: null, error: 'sender.email is required (set it on the input, or pick a verified sender on the credential)' }
+        }
         const subject = String(input.subject || '')
         if (!subject) return { data: null, error: 'subject is required' }
         const body: Record<string, unknown> = { sender, to: to, subject, ...(input.html_content ? { htmlContent: String(input.html_content) } : { htmlContent: `<html><body>${String(input.text || '')}</body></html>` }) }

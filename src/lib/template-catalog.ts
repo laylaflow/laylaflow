@@ -2943,7 +2943,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "teams-incident-broadcast",
     "name": "Teams incident broadcast",
-    "description": "Webhook (Sentry, custom monitor) → AI writes a one-paragraph summary and impact list → you approve → posts the message to a Microsoft Teams channel via the Graph API.",
+    "description": "Webhook (Sentry, custom monitor) → AI writes a one-paragraph summary and impact list → you approve → posts the message to a Microsoft Teams channel via the Graph API. Set the team_id and channel_id on the Teams step before running.",
     "category": "DevOps",
     "nodeCount": 4,
     "edgeCount": 3,
@@ -3036,7 +3036,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "activecampaign-welcome-on-signup",
     "name": "ActiveCampaign welcome on signup",
-    "description": "Webhook (your form sends a new signup) → AI drafts a welcome subject and body → you approve → creates the contact in ActiveCampaign → you approve again → adds them to the welcome list.",
+    "description": "Webhook (your form sends a new signup with `welcome_list_id`) → AI drafts a welcome subject and body → you approve → creates the contact in ActiveCampaign → you approve again → adds them to the welcome list. Set the welcome_list_id on the webhook payload, or hardcode the list_id on the Add step.",
     "category": "Marketing",
     "nodeCount": 7,
     "edgeCount": 6,
@@ -3057,20 +3057,20 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "convertkit-tag-on-purchase",
     "name": "ConvertKit tag on purchase",
-    "description": "Webhook (your checkout fires on purchase) → AI suggests 2-3 relevant tags based on the product → you approve → applies the tags to the subscriber in ConvertKit.",
+    "description": "Webhook (your checkout fires on purchase with `tag_ids` array — the ConvertKit tag IDs to apply) → you approve → applies each tag to the subscriber in ConvertKit. AI suggests which tags to apply from your catalog; the webhook author picks the tag_ids.",
     "category": "Marketing",
-    "nodeCount": 5,
-    "edgeCount": 4,
+    "nodeCount": 6,
+    "edgeCount": 5,
     "nodeTypes": [
       "webhook_trigger",
       "ai_agent",
       "human_approval",
       "integration_action",
-      "spreadsheet"
+      "integration_action"
     ],
     "needs": [
       "AI provider key",
-      "App connection",
+      "App connection (2 steps)",
       "Google Sheets connection",
       "Spreadsheet and range"
     ]
@@ -3097,7 +3097,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "square-order-on-webhook",
     "name": "Square order on webhook",
-    "description": "Webhook (your storefront order event) → you approve → creates an order in Square for the same items and logs the order ID in your Sheet.",
+    "description": "Webhook (your storefront order event — sends location_id and items array) → you approve → creates an order in Square for the same items and logs the order ID in your Sheet.",
     "category": "Ecommerce",
     "nodeCount": 4,
     "edgeCount": 3,
@@ -3259,7 +3259,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "brevo-transactional-email",
     "name": "Brevo transactional email",
-    "description": "Webhook (your product event) → AI drafts a transactional email subject and body → you approve → sends the email through the Brevo SMTP API.",
+    "description": "Webhook (your product event) → AI drafts a transactional email subject and body → you approve → sends the email through the Brevo SMTP API. The webhook must include a verified `from_email` sender address.",
     "category": "Marketing",
     "nodeCount": 5,
     "edgeCount": 4,
@@ -3422,7 +3422,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "monday-create-item-on-form",
     "name": "Monday.com create item on form submission",
-    "description": "Webhook (your intake form) → AI classifies the request and suggests a board + column values → you approve → creates the item on Monday.com.",
+    "description": "Webhook (your intake form) → AI classifies the request and suggests an item name and priority → you approve → creates the item on a Monday.com board (set the board_id when you wire this up).",
     "category": "Productivity",
     "nodeCount": 5,
     "edgeCount": 4,

@@ -29,6 +29,12 @@ export const CONNECTOR_CREDENTIAL_FIELDS = [
   // Field aliases read by the Tier 2/3 connectors
   'account', 'subdomain', 'environment', 'sandbox', 'region', 'dc', 'demo',
   'project_token', 'service_account_id', 'service_account_secret',
+  // Twilio Voice connector reads account_sid/auth_token alongside the basic_auth username/password.
+  'account_sid', 'auth_token',
+  // Razorpay connector reads key_id/key_secret alongside the api_key/password fields.
+  'key_id', 'key_secret',
+  // WooCommerce connector reads consumer_key/consumer_secret alongside the basic_auth fields.
+  'consumer_key', 'consumer_secret',
 ] as const
 
 export function pickConnectorCredentialFields(data: Record<string, unknown>): Record<string, string> {

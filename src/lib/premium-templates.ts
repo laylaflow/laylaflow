@@ -4535,16 +4535,16 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'teams-incident-broadcast',
     name: 'Teams incident broadcast',
-    description: 'Webhook (Sentry, custom monitor) → AI writes a one-paragraph summary and impact list → you approve → posts the message to a Microsoft Teams channel via the Graph API.',
+    description: 'Webhook (Sentry, custom monitor) → AI writes a one-paragraph summary and impact list → you approve → posts the message to a Microsoft Teams channel via the Graph API. Set the team_id and channel_id on the Teams step before running.',
     category: 'DevOps',
-    sampleInput: { error: 'DB connection failed', service: 'orders-api', env: 'production' },
+    sampleInput: { error: 'DB connection failed', service: 'orders-api', env: 'production', team_id: '02bd9466-aaaa-bbbb-cccc-123456789012', channel_id: '19:abc123@thread.skypev2' },
     premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'Incident webhook', method: 'POST', path: 'teams-incident' }),
         n('ai', 'ai_agent', 250, 100, { label: 'Summarize incident', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are an incident responder. Read the error event and write a short, calm summary plus the likely blast radius (which teams or services are impacted). Be specific; do not invent data. Under 120 words.', userMessage: 'Incident:\n{{ webhook.trigger }}', maxTokens: 300, temperature: 0.2, credentialId: '' }),
         n('approval', 'human_approval', 500, 100, { label: 'Approve Teams broadcast', message: 'Approve posting this incident summary to Microsoft Teams?\n\n{{ ai.response }}', expiresInMinutes: 30 }),
-        n('teams', 'integration_action', 750, 100, { label: 'Post to Teams channel', integration: 'teams', operation: 'send_message', credentialId: '', input: { team_id: '', channel_id: '', body: 'Incident in {{ webhook.trigger.service }} ({{ webhook.trigger.env }}):\n\n{{ ai.response }}' } }),
+        n('teams', 'integration_action', 750, 100, { label: 'Post to Teams channel — set team_id and channel_id!', integration: 'teams', operation: 'send_message', credentialId: '', input: { team_id: '{{ webhook.trigger.team_id }}', channel_id: '{{ webhook.trigger.channel_id }}', body: 'Incident in {{ webhook.trigger.service }} ({{ webhook.trigger.env }}):\n\n{{ ai.response }}' } }),
       ],
       edges: [
         e('e1', 'webhook', 'ai'),
@@ -4564,8 +4564,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
     definition: {
       nodes: [
         n('start', 'manual_trigger', 0, 100, { label: 'New member joined' }),
-        n('ai', 'ai_agent', 250, 100, { label: 'Write welcome message', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a warm, brief welcome message for a new Discord member. Mention the rules channel and a getting-started tip. Under 80 words.', userMessage: 'Username: {{ webhook.trigger.username || start.trigger.username }}\nChannel: {{ start.trigger.joined_channel_id }}', maxTokens: 200, temperature: 0.5, credentialId: '' }),
-        n('approval', 'human_approval', 500, 100, { label: 'Approve welcome message', message: 'Approve posting this welcome to the new member?\n\n{{ ai.response }}', expiresInMinutes: 60 }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Write welcome message', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a warm, brief welcome message for a new Discord member. Mention the rules channel and a getting-started tip. Under 80 words.', userMessage: 'Username: {{ start.trigger.username }}\nUser ID: {{ start.trigger.user_id }}\nChannel: {{ start.trigger.joined_channel_id }}', maxTokens: 200, temperature: 0.5, credentialId: '' }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve welcome message', message: 'Approve posting this welcome to channel {{ start.trigger.joined_channel_id }}?\n\n{{ ai.response }}', expiresInMinutes: 60 }),
         n('discord', 'integration_action', 750, 100, { label: 'Send to Discord', integration: 'discord', operation: 'send_message', credentialId: '', input: { channel_id: '{{ start.trigger.joined_channel_id }}', content: '{{ ai.response }}' } }),
       ],
       edges: [
@@ -4649,9 +4649,9 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'activecampaign-welcome-on-signup',
     name: 'ActiveCampaign welcome on signup',
-    description: 'Webhook (your form sends a new signup) → AI drafts a welcome subject and body → you approve → creates the contact in ActiveCampaign → you approve again → adds them to the welcome list.',
+    description: 'Webhook (your form sends a new signup with `welcome_list_id`) → AI drafts a welcome subject and body → you approve → creates the contact in ActiveCampaign → you approve again → adds them to the welcome list. Set the welcome_list_id on the webhook payload, or hardcode the list_id on the Add step.',
     category: 'Marketing',
-    sampleInput: { email: 'new@example.com', first_name: 'Sam', source: 'lead-magnet-pdf' },
+    sampleInput: { email: 'new@example.com', first_name: 'Sam', source: 'lead-magnet-pdf', welcome_list_id: '42' },
     premium: true,
     definition: {
       nodes: [
@@ -4659,8 +4659,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('ai', 'ai_agent', 250, 100, { label: 'Draft welcome email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You write onboarding emails. Reply with ONLY JSON: {"subject": string, "body": string}. Body is plain text, under 100 words, references the signup source.', userMessage: 'Email: {{ webhook.trigger.email }}\nFirst name: {{ webhook.trigger.first_name }}\nSource: {{ webhook.trigger.source }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
         n('approval-contact', 'human_approval', 500, 0, { label: 'Approve contact creation', message: 'Approve creating this ActiveCampaign contact for {{ webhook.trigger.email }}?', expiresInMinutes: 60 }),
         n('contact', 'integration_action', 750, 0, { label: 'Create contact in ActiveCampaign', integration: 'activecampaign', operation: 'create_contact', credentialId: '', input: { email: '{{ webhook.trigger.email }}', first_name: '{{ webhook.trigger.first_name }}' } }),
-        n('approval-list', 'human_approval', 1000, 0, { label: 'Approve adding to welcome list', message: 'Contact created ({{ contact.contact.id }}). Approve adding them to the welcome list?', expiresInMinutes: 60 }),
-        n('add', 'integration_action', 1250, 0, { label: 'Add to welcome list', integration: 'activecampaign', operation: 'add_contact_to_list', credentialId: '', input: { list_id: '', contact_id: '{{ contact.contact.id }}' } }),
+        n('approval-list', 'human_approval', 1000, 0, { label: 'Approve adding to welcome list', message: 'Contact created ({{ contact.contact.id }}). Approve adding them to welcome list {{ webhook.trigger.welcome_list_id }}?', expiresInMinutes: 60 }),
+        n('add', 'integration_action', 1250, 0, { label: 'Add to welcome list', integration: 'activecampaign', operation: 'add_contact_to_list', credentialId: '', input: { list_id: '{{ webhook.trigger.welcome_list_id }}', contact_id: '{{ contact.contact.id }}' } }),
         sheetAppend('log', 1500, 0, 'Log signup', 'Signups!A:E', ['{{ webhook.trigger.email }}', '{{ webhook.trigger.first_name }}', '{{ webhook.trigger.source }}', '{{ contact.contact.id }}', 'Welcome sent']),
       ],
       edges: [
@@ -4677,23 +4677,25 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'convertkit-tag-on-purchase',
     name: 'ConvertKit tag on purchase',
-    description: 'Webhook (your checkout fires on purchase) → AI suggests 2-3 relevant tags based on the product → you approve → applies the tags to the subscriber in ConvertKit.',
+    description: 'Webhook (your checkout fires on purchase with `tag_ids` array — the ConvertKit tag IDs to apply) → you approve → applies each tag to the subscriber in ConvertKit. AI suggests which tags to apply from your catalog; the webhook author picks the tag_ids.',
     category: 'Marketing',
-    sampleInput: { email: 'buyer@example.com', product: 'Course: SEO Foundations' },
+    sampleInput: { email: 'buyer@example.com', product: 'Course: SEO Foundations', tag_ids: ['12345', '67890'] },
     premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'Purchase webhook', method: 'POST', path: 'purchase' }),
         n('ai', 'ai_agent', 250, 100, { label: 'Suggest tags', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You tag email subscribers based on what they bought. Reply with ONLY JSON: {"tags": ["tag1", "tag2", "tag3"]}. Pick from common interests implied by the product. No more than 3 tags.', userMessage: 'Product: {{ webhook.trigger.product }}', maxTokens: 100, temperature: 0.3, credentialId: '' }),
-        n('approval', 'human_approval', 500, 100, { label: 'Approve tags', message: 'Approve applying these tags to {{ webhook.trigger.email }}?\n\n{{ ai.response }}', expiresInMinutes: 60 }),
-        n('tag1', 'integration_action', 750, 0, { label: 'Apply first tag', integration: 'convertkit', operation: 'add_tag', credentialId: '', input: { tag_id: '', email: '{{ webhook.trigger.email }}' } }),
-        sheetAppend('log', 1000, 100, 'Log purchase', 'Purchases!A:D', ['{{ webhook.trigger.email }}', '{{ webhook.trigger.product }}', '{{ ai.response }}', 'Tagged']),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve tags', message: 'Approve applying these ConvertKit tag_ids to {{ webhook.trigger.email }}?\n\nAI suggested: {{ ai.response }}\nWebhook tag_ids: {{ webhook.trigger.tag_ids }}', expiresInMinutes: 60 }),
+        n('tag1', 'integration_action', 750, 0, { label: 'Apply first tag', integration: 'convertkit', operation: 'add_tag', credentialId: '', input: { tag_id: '{{ webhook.trigger.tag_ids[0] }}', email: '{{ webhook.trigger.email }}' } }),
+        n('tag2', 'integration_action', 750, 100, { label: 'Apply second tag (optional)', integration: 'convertkit', operation: 'add_tag', credentialId: '', input: { tag_id: '{{ webhook.trigger.tag_ids[1] }}', email: '{{ webhook.trigger.email }}' } }),
+        sheetAppend('log', 1000, 100, 'Log purchase', 'Purchases!A:D', ['{{ webhook.trigger.email }}', '{{ webhook.trigger.product }}', '{{ webhook.trigger.tag_ids }}', 'Tagged']),
       ],
       edges: [
         e('e1', 'webhook', 'ai'),
         e('e2', 'ai', 'approval'),
         e('e3', 'approval', 'tag1'),
-        e('e4', 'tag1', 'log'),
+        e('e4', 'approval', 'tag2'),
+        e('e5', 'tag1', 'log'),
       ],
       variables: [],
     },
@@ -4723,9 +4725,9 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'square-order-on-webhook',
     name: 'Square order on webhook',
-    description: 'Webhook (your storefront order event) → you approve → creates an order in Square for the same items and logs the order ID in your Sheet.',
+    description: 'Webhook (your storefront order event — sends location_id and items array) → you approve → creates an order in Square for the same items and logs the order ID in your Sheet.',
     category: 'Ecommerce',
-    sampleInput: { location_id: 'LBX123', items: [{ name: 'T-Shirt', quantity: 2, base_price_money: { amount: 2000, currency: 'USD' } }] },
+    sampleInput: { location_id: 'LBX123', items: [{ name: 'T-Shirt', quantity: '2', base_price_money: { amount: 2000, currency: 'USD' } }] },
     premium: true,
     definition: {
       nodes: [
@@ -4909,16 +4911,16 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'brevo-transactional-email',
     name: 'Brevo transactional email',
-    description: 'Webhook (your product event) → AI drafts a transactional email subject and body → you approve → sends the email through the Brevo SMTP API.',
+    description: 'Webhook (your product event) → AI drafts a transactional email subject and body → you approve → sends the email through the Brevo SMTP API. The webhook must include a verified `from_email` sender address.',
     category: 'Marketing',
-    sampleInput: { to_email: 'user@example.com', to_name: 'Sam', event: 'trial_ending', days_left: 3 },
+    sampleInput: { to_email: 'user@example.com', to_name: 'Sam', from_email: 'product@yourcompany.com', from_name: 'Product', event: 'trial_ending', days_left: 3 },
     premium: true,
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'Product event webhook', method: 'POST', path: 'product-event' }),
         n('ai', 'ai_agent', 250, 100, { label: 'Draft email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You write transactional product emails. Reply with ONLY JSON: {"subject": string, "html": string}. Plain, professional tone. HTML body under 150 words.', userMessage: 'Event: {{ webhook.trigger.event }}\nName: {{ webhook.trigger.to_name }}\nDays left: {{ webhook.trigger.days_left }}', maxTokens: 300, temperature: 0.4, credentialId: '' }),
-        n('approval', 'human_approval', 500, 100, { label: 'Approve email', message: 'Approve sending this Brevo email to {{ webhook.trigger.to_email }}?\n\n{{ ai.response }}', expiresInMinutes: 30 }),
-        n('send', 'integration_action', 750, 100, { label: 'Send via Brevo', integration: 'brevo', operation: 'send_email', credentialId: '', input: { to: { email: '{{ webhook.trigger.to_email }}', name: '{{ webhook.trigger.to_name }}' }, sender: { email: '', name: 'Product' }, subject: '{{ JSON.parse(ai.response).subject }}', html_content: '{{ JSON.parse(ai.response).html }}' } }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve email', message: 'Approve sending this Brevo email to {{ webhook.trigger.to_email }} from {{ webhook.trigger.from_email }}?\n\n{{ ai.response }}', expiresInMinutes: 30 }),
+        n('send', 'integration_action', 750, 100, { label: 'Send via Brevo', integration: 'brevo', operation: 'send_email', credentialId: '', input: { to: { email: '{{ webhook.trigger.to_email }}', name: '{{ webhook.trigger.to_name }}' }, sender: { email: '{{ webhook.trigger.from_email }}', name: '{{ webhook.trigger.from_name || "Product" }}' }, subject: '{{ JSON.parse(ai.response).subject }}', html_content: '{{ JSON.parse(ai.response).html }}' } }),
         sheetAppend('log', 1000, 100, 'Log email', 'Brevo emails!A:D', ['{{ webhook.trigger.to_email }}', '{{ webhook.trigger.event }}', '{{ send.id }}', 'Sent']),
       ],
       edges: [
@@ -5101,7 +5103,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'monday-create-item-on-form',
     name: 'Monday.com create item on form submission',
-    description: 'Webhook (your intake form) → AI classifies the request and suggests a board + column values → you approve → creates the item on Monday.com.',
+    description: 'Webhook (your intake form) → AI classifies the request and suggests an item name and priority → you approve → creates the item on a Monday.com board (set the board_id when you wire this up).',
     category: 'Productivity',
     sampleInput: { request: 'Need new laptop — broken screen', team: 'IT' },
     premium: true,
@@ -5109,8 +5111,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'Intake form webhook', method: 'POST', path: 'monday-intake' }),
         n('ai', 'ai_agent', 250, 100, { label: 'Suggest Monday fields', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You triage intake requests. Reply with ONLY JSON: {"item_name": string, "column_values": {"text": string, "priority": "Low"|"Medium"|"High"}}.', userMessage: 'Request: {{ webhook.trigger.request }}\nTeam: {{ webhook.trigger.team }}', maxTokens: 150, temperature: 0.3, credentialId: '' }),
-        n('approval', 'human_approval', 500, 100, { label: 'Approve Monday item', message: 'Approve creating this Monday.com item?\n\n{{ ai.response }}', expiresInMinutes: 60 }),
-        n('item', 'integration_action', 750, 100, { label: 'Create Monday item', integration: 'monday', operation: 'create_item', credentialId: '', input: { board_id: 0, item_name: '{{ JSON.parse(ai.response).item_name }}' } }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve Monday item', message: 'Approve creating this Monday.com item?\n\n{{ ai.response }}\n\nMake sure the board_id on the Create Monday item step is set to your board (it is 0 until you fill it in).', expiresInMinutes: 60 }),
+        n('item', 'integration_action', 750, 100, { label: 'Create Monday item — set board_id!', integration: 'monday', operation: 'create_item', credentialId: '', input: { board_id: 0, item_name: '{{ JSON.parse(ai.response).item_name }}' } }),
         sheetAppend('log', 1000, 100, 'Log item', 'Monday items!A:C', ['{{ webhook.trigger.request }}', '{{ webhook.trigger.team }}', '{{ item.result.create_item.id || "created" }}']),
       ],
       edges: [
