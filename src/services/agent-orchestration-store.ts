@@ -164,3 +164,51 @@ export async function requestAgentOrchestrationCancellation(input: {
 }
 
 export type { AgentExecutionSnapshotV1, AgentSnapshotMessage }
+
+
+export type AgentOrchestrationSummary = {
+  runId: string
+  rootRunId: string
+  parentRunId: string | null
+  depth: number
+  state: AgentOrchestrationState
+  checkpointSeq: number
+  checkpointKind: string | null
+  providerCallState: AgentProviderCallState
+  attempt: number
+  leaseExpiresAt: string | null
+  lastErrorCode: string | null
+  createdAt: string
+  updatedAt: string
+  finishedAt: string | null
+}
+
+/** Returns metadata only; encrypted snapshots and lease secrets never cross the API boundary. */
+export async function listAgentOrchestrationNodes(input: {
+  orgId: string
+  userId: string
+  isAdmin: boolean
+  limit?: number
+}): Promise<AgentOrchestrationSummary[]> {
+  if (!validId(input.orgId) || !validId(input.userId)) throw new AgentOrchestrationError('INVALID_INPUT')
+  const limit = Math.max(1, Math.min(100, Math.trunc(input.limit ?? 50)))
+  let query = supabaseAdmin.from('agent_orchestration_nodes')
+    .select('run_id,root_run_id,parent_run_id,depth,state,checkpoint_seq,checkpoint_kind,provider_call_state,attempt,lease_expires_at,last_error_code,created_at,updated_at,finished_at')
+    .eq('org_id', input.orgId)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (!input.isAdmin) query = query.eq('user_id', input.userId)
+  const { data, error } = await query
+  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  return (data || []).map((row) => ({
+    runId: String(row.run_id), rootRunId: String(row.root_run_id),
+    parentRunId: row.parent_run_id ? String(row.parent_run_id) : null,
+    depth: Number(row.depth), state: row.state as AgentOrchestrationState,
+    checkpointSeq: Number(row.checkpoint_seq), checkpointKind: row.checkpoint_kind ? String(row.checkpoint_kind) : null,
+    providerCallState: row.provider_call_state as AgentProviderCallState, attempt: Number(row.attempt),
+    leaseExpiresAt: row.lease_expires_at ? String(row.lease_expires_at) : null,
+    lastErrorCode: row.last_error_code ? String(row.last_error_code) : null,
+    createdAt: String(row.created_at), updatedAt: String(row.updated_at),
+    finishedAt: row.finished_at ? String(row.finished_at) : null,
+  }))
+}
