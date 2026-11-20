@@ -132,8 +132,10 @@ export async function deleteShopifyWebhookSubscription(
   for (const id of ids) {
     const result = await shopifyGraphql<ShopifyMutationResult>(accessToken, shopDomain, mutation, { id })
     const payload = result.data?.webhookSubscriptionDelete
-    if (payload?.userErrors?.length) failures.push(...payload.userErrors.map((error) => error.message || 'Shopify rejected webhook deletion'))
-    else if (payload?.deletedWebhookSubscriptionId && payload.deletedWebhookSubscriptionId !== id) failures.push('Shopify returned a different deleted subscription ID')
+    if (!payload) failures.push('Shopify returned an invalid webhook deletion response')
+    else if (payload.userErrors?.length) failures.push(...payload.userErrors.map((error) => error.message || 'Shopify rejected webhook deletion'))
+    else if (payload.deletedWebhookSubscriptionId && payload.deletedWebhookSubscriptionId !== id) failures.push('Shopify returned a different deleted subscription ID')
+    // A null deleted ID with no user errors means the subscription was already absent.
   }
   if (failures.length) throw new Error(failures.join('; ').slice(0, 500))
 }
