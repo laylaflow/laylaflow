@@ -7,7 +7,7 @@ import {
   type AgentExecutionSnapshotV1,
 } from '@/services/agent-orchestration-store'
 import { openAgentExecutionSnapshot } from '@/services/agent-orchestration-snapshot'
-import { finalizeAiRunBudget, reserveAiRunBudget } from '@/services/ai-budget'
+import { finalizeAiRunBudget, reserveAiRunBudget, type AiBudgetReservationResult } from '@/services/ai-budget'
 
 export class AgentChildPendingError extends Error {
   readonly code = 'AGENT_CHILD_PENDING'
@@ -133,7 +133,7 @@ export function createDurableAgentDelegationTool(input: {
       })
       const estimatedInputTokens = Math.ceil((CHILD_SYSTEM_PROMPT.length + childMessage.length + JSON.stringify(allowedToolDefinitions).length) / 3)
       const budgetTokens = Math.min(327680, Math.max(1, 4 * (estimatedInputTokens + Math.min(parentSnapshot.maxTokens, 2048))))
-      let reservation
+      let reservation: AiBudgetReservationResult
       try {
         reservation = await reserveAiRunBudget(parentSnapshot.orgId, runId, budgetTokens, {
           operation: 'agent_playground',
