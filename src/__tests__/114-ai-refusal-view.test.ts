@@ -4,7 +4,7 @@ import path from 'node:path'
 import { describeRefusal, refusalCodeOf, refusalLabel } from '@/lib/ai-refusal-view'
 
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), 'utf8')
-const codesIn = (text: string) => [...new Set(text.match(/\b(?:AI_MODEL_[A-Z_]+|AI_DAILY_BUDGET_EXCEEDED|AGENT_POLICY_[A-Z_]+|AGENT_MEMORY_DISABLED|AGENT_DELEGATION_DISABLED|EXECUTION_LIMIT_REACHED)\b/g) ?? [])]
+const codesIn = (text: string) => [...new Set(text.match(/\b(?:AI_MODEL_[A-Z_]+|AI_DAILY_BUDGET_EXCEEDED|AGENT_POLICY_[A-Z_]+|AGENT_MEMORY_DISABLED|AGENT_DELEGATION_DISABLED|EXECUTION_LIMIT_REACHED|RUN_INTERRUPTED|RUN_STATE_UNAVAILABLE)\b/g) ?? [])]
 
 describe('plain-language refusals', () => {
   test('every refusal code the agent route and router can emit has a plain explanation', () => {
