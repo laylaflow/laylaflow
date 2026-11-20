@@ -84,7 +84,7 @@ export async function updateStripeWebhookEndpoint(
     }
   }
   if (typeof updates.isActive === 'boolean') {
-    params.set('status', updates.isActive ? 'enabled' : 'disabled')
+    params.set('disabled', updates.isActive ? 'false' : 'true')
   }
   if (typeof updates.url === 'string') {
     const parsedUrl = new URL(updates.url)
