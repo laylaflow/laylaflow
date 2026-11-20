@@ -14,9 +14,32 @@
 
 import type { ConnectorContext } from '@/services/connectors/types'
 
-export type EventTriggerIntegration = 'gmail' | 'google_sheets' | 'github'
+export type EventTriggerIntegration =
+  | 'gmail'
+  | 'google_sheets'
+  | 'github'
+  | 'telegram'
+  | 'discord'
+  | 'sentry'
+  | 'monday'
+  | 'mixpanel'
+  | 'pipedrive'
+  | 'woocommerce'
+  | 'linear'
+  | 'jira'
+  | 'asana'
 
-export type EventTriggerEvent = 'new_email' | 'new_row' | 'new_issue'
+export type EventTriggerEvent =
+  | 'new_email'
+  | 'new_row'
+  | 'new_issue'
+  | 'new_message'
+  | 'new_unresolved_issue'
+  | 'new_item'
+  | 'new_event'
+  | 'new_deal'
+  | 'new_order'
+  | 'new_task'
 
 /** One new provider event. `cursor` is the trigger's resume position AFTER this event, used for one-at-a-time advancement. */
 export interface EventTriggerPollEvent {
@@ -59,14 +82,43 @@ export interface EventTriggerProvider {
 export type EventTriggerProviderMap = Partial<Record<EventTriggerIntegration, EventTriggerProvider>>
 
 /** Integration id the credentials table carries for each provider (CredentialSelect filters on the same ids). */
-export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = ['gmail', 'google_sheets', 'github']
+export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
+  'gmail',
+  'google_sheets',
+  'github',
+  'telegram',
+  'discord',
+  'sentry',
+  'monday',
+  'mixpanel',
+  'pipedrive',
+  'woocommerce',
+  'linear',
+  'jira',
+  'asana',
+]
+
+const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
 
 export function isEventTriggerIntegration(value: unknown): value is EventTriggerIntegration {
-  return value === 'gmail' || value === 'google_sheets' || value === 'github'
+  return typeof value === 'string' && EVENT_TRIGGER_INTEGRATION_SET.has(value as EventTriggerIntegration)
 }
 
+const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
+  'new_email',
+  'new_row',
+  'new_issue',
+  'new_message',
+  'new_unresolved_issue',
+  'new_item',
+  'new_event',
+  'new_deal',
+  'new_order',
+  'new_task',
+])
+
 export function isEventTriggerEvent(value: unknown): value is EventTriggerEvent {
-  return value === 'new_email' || value === 'new_row' || value === 'new_issue'
+  return typeof value === 'string' && EVENT_TRIGGER_EVENT_SET.has(value as EventTriggerEvent)
 }
 
 /** The one event each integration can emit. */
@@ -74,4 +126,14 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   gmail: 'new_email',
   google_sheets: 'new_row',
   github: 'new_issue',
+  telegram: 'new_message',
+  discord: 'new_message',
+  sentry: 'new_unresolved_issue',
+  monday: 'new_item',
+  mixpanel: 'new_event',
+  pipedrive: 'new_deal',
+  woocommerce: 'new_order',
+  linear: 'new_issue',
+  jira: 'new_issue',
+  asana: 'new_task',
 }

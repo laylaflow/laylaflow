@@ -399,6 +399,16 @@ const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'gmail', label: 'Gmail — new email', event: 'new_email', defaultConfig: { query: 'is:unread' } },
   { id: 'google_sheets', label: 'Google Sheets — new row', event: 'new_row', defaultConfig: { spreadsheetId: '', range: 'A:Z', headerRow: true } },
   { id: 'github', label: 'GitHub — new issue', event: 'new_issue', defaultConfig: { repo: '', labels: '' } },
+  { id: 'telegram', label: 'Telegram Bot — new message', event: 'new_message', defaultConfig: { chatIds: '' } },
+  { id: 'discord', label: 'Discord — new channel message', event: 'new_message', defaultConfig: { channelId: '' } },
+  { id: 'sentry', label: 'Sentry — new unresolved issue', event: 'new_unresolved_issue', defaultConfig: { organizationSlug: '', project: '' } },
+  { id: 'monday', label: 'Monday.com — new board item', event: 'new_item', defaultConfig: { boardId: '' } },
+  { id: 'mixpanel', label: 'Mixpanel — new event', event: 'new_event', defaultConfig: { events: '', distinctId: '' } },
+  { id: 'pipedrive', label: 'Pipedrive — new deal', event: 'new_deal', defaultConfig: {} },
+  { id: 'woocommerce', label: 'WooCommerce — new order', event: 'new_order', defaultConfig: {} },
+  { id: 'linear', label: 'Linear — new issue', event: 'new_issue', defaultConfig: {} },
+  { id: 'jira', label: 'Jira — new issue', event: 'new_issue', defaultConfig: { cloudId: '', jql: '' } },
+  { id: 'asana', label: 'Asana — new task', event: 'new_task', defaultConfig: { projectGid: '' } },
 ] as const
 
 /**

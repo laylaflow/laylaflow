@@ -11,16 +11,38 @@ import { gmailEventTriggerProvider } from './providers/gmail'
 import { googleSheetsEventTriggerProvider } from './providers/google-sheets'
 import { githubEventTriggerProvider } from './providers/github'
 import { SHEETS_RANGE_DEFAULT } from './providers/google-sheets'
+import { telegramEventTriggerProvider } from './providers/telegram'
+import { discordEventTriggerProvider } from './providers/discord'
+import { sentryEventTriggerProvider } from './providers/sentry'
+import { mondayEventTriggerProvider } from './providers/monday'
+import { mixpanelEventTriggerProvider } from './providers/mixpanel'
+import { pipedriveEventTriggerProvider } from './providers/pipedrive'
+import { woocommerceEventTriggerProvider } from './providers/woocommerce'
+import { linearEventTriggerProvider } from './providers/linear'
+import { jiraEventTriggerProvider } from './providers/jira'
+import { asanaEventTriggerProvider } from './providers/asana'
 
 export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   gmail: gmailEventTriggerProvider,
   google_sheets: googleSheetsEventTriggerProvider,
   github: githubEventTriggerProvider,
+  telegram: telegramEventTriggerProvider,
+  discord: discordEventTriggerProvider,
+  sentry: sentryEventTriggerProvider,
+  monday: mondayEventTriggerProvider,
+  mixpanel: mixpanelEventTriggerProvider,
+  pipedrive: pipedriveEventTriggerProvider,
+  woocommerce: woocommerceEventTriggerProvider,
+  linear: linearEventTriggerProvider,
+  jira: jiraEventTriggerProvider,
+  asana: asanaEventTriggerProvider,
 }
 
 const MAX_CONFIG_STRING = 500
 const GITHUB_REPO_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9._-]{1,100}$/
 const SHEETS_ID_PATTERN = /^[A-Za-z0-9_-]{10,}$/
+const SNOWFLAKE_PATTERN = /^\d{17,20}$/
+const ASANA_GID_PATTERN = /^\d{15,32}$/
 
 /**
  * Provider-specific config warnings. Empty list = usable config. Never throws:
@@ -60,14 +82,97 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
-  // github
-  const repo = data.repo
-  if (typeof repo !== 'string' || !GITHUB_REPO_PATTERN.test(repo.trim())) {
-    warnings.push('GitHub trigger needs a repo as "owner/name".')
+  if (integration === 'github') {
+    const repo = data.repo
+    if (typeof repo !== 'string' || !GITHUB_REPO_PATTERN.test(repo.trim())) {
+      warnings.push('GitHub trigger needs a repo as "owner/name".')
+    }
+    const labels = data.labels
+    if (labels !== undefined && typeof labels !== 'string') warnings.push('GitHub labels must be text.')
+    else if (badString(labels)) warnings.push('GitHub labels are too long (500 characters maximum).')
+    return warnings
   }
-  const labels = data.labels
-  if (labels !== undefined && typeof labels !== 'string') warnings.push('GitHub labels must be text.')
-  else if (badString(labels)) warnings.push('GitHub labels are too long (500 characters maximum).')
+
+  if (integration === 'telegram') {
+    const chatIds = data.chatIds
+    if (chatIds !== undefined && typeof chatIds !== 'string') warnings.push('Telegram chatIds filter must be text (comma-separated).')
+    else if (badString(chatIds)) warnings.push('Telegram chatIds filter is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'discord') {
+    const channelId = data.channelId
+    if (typeof channelId !== 'string' || !SNOWFLAKE_PATTERN.test(channelId.trim())) {
+      warnings.push('Discord trigger needs a valid channelId (17-20 digit snowflake).')
+    }
+    return warnings
+  }
+
+  if (integration === 'sentry') {
+    const org = data.organizationSlug
+    if (typeof org !== 'string' || !org.trim()) {
+      warnings.push('Sentry trigger needs an organizationSlug.')
+    }
+    const project = data.project
+    if (project !== undefined && typeof project !== 'string') warnings.push('Sentry project filter must be text.')
+    else if (badString(project)) warnings.push('Sentry project filter is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'monday') {
+    const boardId = data.boardId
+    if (boardId === undefined || boardId === null || boardId === '' || (typeof boardId !== 'number' && typeof boardId !== 'string')) {
+      warnings.push('Monday.com trigger needs a numeric boardId.')
+    } else if (typeof boardId === 'string' && !/^\d{1,20}$/.test(boardId.trim())) {
+      warnings.push('Monday.com boardId must be numeric.')
+    }
+    return warnings
+  }
+
+  if (integration === 'mixpanel') {
+    const events = data.events
+    if (events !== undefined && typeof events !== 'string') warnings.push('Mixpanel events filter must be a comma-separated string.')
+    else if (badString(events)) warnings.push('Mixpanel events filter is too long (500 characters maximum).')
+    const distinctId = data.distinctId
+    if (distinctId !== undefined && typeof distinctId !== 'string') warnings.push('Mixpanel distinctId must be text.')
+    else if (badString(distinctId)) warnings.push('Mixpanel distinctId is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'pipedrive') {
+    // Pipedrive trigger polls all deals in the credential's pipeline; no extra config required.
+    return warnings
+  }
+
+  if (integration === 'woocommerce') {
+    // WooCommerce reads the shop URL from the credential's `shop` field; no extra config required.
+    return warnings
+  }
+
+  if (integration === 'linear') {
+    // Linear polls all issues the credential can see; no extra config required.
+    return warnings
+  }
+
+  if (integration === 'jira') {
+    const cloudId = data.cloudId
+    if (typeof cloudId !== 'string' || !cloudId.trim()) {
+      warnings.push('Jira trigger needs a cloudId (your Atlassian cloud id).')
+    }
+    const jql = data.jql
+    if (jql !== undefined && typeof jql !== 'string') warnings.push('Jira JQL filter must be text.')
+    else if (badString(jql)) warnings.push('Jira JQL is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'asana') {
+    const projectGid = data.projectGid
+    if (typeof projectGid !== 'string' || !ASANA_GID_PATTERN.test(projectGid.trim())) {
+      warnings.push('Asana trigger needs a valid projectGid (16-32 digit numeric string).')
+    }
+    return warnings
+  }
+
   return warnings
 }
 
@@ -80,7 +185,18 @@ export function eventForIntegration(integration: EventTriggerIntegration) {
 export function defaultConfigForIntegration(integration: EventTriggerIntegration): Record<string, unknown> {
   if (integration === 'gmail') return { query: 'is:unread' }
   if (integration === 'google_sheets') return { spreadsheetId: '', range: SHEETS_RANGE_DEFAULT, headerRow: true }
-  return { repo: '', labels: '' }
+  if (integration === 'github') return { repo: '', labels: '' }
+  if (integration === 'telegram') return { chatIds: '' }
+  if (integration === 'discord') return { channelId: '' }
+  if (integration === 'sentry') return { organizationSlug: '', project: '' }
+  if (integration === 'monday') return { boardId: '' }
+  if (integration === 'mixpanel') return { events: '', distinctId: '' }
+  if (integration === 'pipedrive') return {}
+  if (integration === 'woocommerce') return {}
+  if (integration === 'linear') return {}
+  if (integration === 'jira') return { cloudId: '', jql: '' }
+  if (integration === 'asana') return { projectGid: '' }
+  return {}
 }
 
 export type { EventTriggerIntegration, EventTriggerProviderMap }
