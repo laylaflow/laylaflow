@@ -9,6 +9,20 @@ import { SupabaseMemoryStore } from './agent-memory-supabase-store'
 import { finalizeAiRunBudget, reserveAiRunBudget } from './ai-budget'
 import type { LLMConfig, ReActResult, ToolDef } from './ai-orchestrator'
 
+export class DelegationRunStateError extends Error {
+  constructor(public readonly code: 'RUN_INTERRUPTED' | 'RUN_STATE_UNAVAILABLE') {
+    super(code === 'RUN_INTERRUPTED' ? 'The delegated run is no longer active' : 'The delegated run state is unavailable')
+    this.name = 'DelegationRunStateError'
+  }
+}
+
+async function assertActiveRunRow(table: string, idColumn: string, id: string, orgId: string): Promise<void> {
+  const { data, error } = await supabaseAdmin.from(table).select(idColumn).eq('org_id', orgId).eq(idColumn, id).eq('status', 'running').maybeSingle()
+  if (error) throw new DelegationRunStateError('RUN_STATE_UNAVAILABLE')
+  if (!data) throw new DelegationRunStateError('RUN_INTERRUPTED')
+}
+
+
 /**
  * Opt-in extensions for POST /api/v1/ai/agent/run (Phase 3). Both default to off,
  * so a run that does not ask for them behaves exactly as before.
@@ -115,6 +129,11 @@ export function buildRunDelegationTool(input: {
     },
     // Provenance is required: if the child cannot be recorded it does not run (its budget is still settled).
     onChildStarted: async record => {
+      // The child may only be attached to a live parent in this run tree. A root
+      // recovery sweep can close the root while a younger nested child is still
+      // below the stale cutoff, so every handoff checks the root as well.
+      await assertActiveRunRow('agent_runs', 'id', runId, orgId)
+      if (record.depth > 1) await assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.parentRunId, orgId)
       const { error } = await supabaseAdmin.from(TABLES.agent_delegation_runs).insert({
         child_run_id: record.childRunId, org_id: orgId, parent_run_id: record.parentRunId, depth: record.depth, tool_names: record.toolNames.slice(0, 20), status: 'running',
       })
@@ -140,6 +159,14 @@ export function buildRunDelegationTool(input: {
       // No returned row means recovery/cancellation won the race (or the row is
       // missing). Do not report this worker's late result as authoritative.
       return Boolean(data?.child_run_id)
+    },
+    beforeModelCall: async record => {
+      // Fence every child provider request against the root, immediate parent
+      // and child rows. This stops a younger nested child after its root was swept.
+      await assertActiveRunRow('agent_runs', 'id', runId, orgId)
+      if (record.depth > 1) await assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.parentRunId, orgId)
+      await assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.childRunId, orgId)
+      await input.beforeModelCall?.()
     },
   })
 }
