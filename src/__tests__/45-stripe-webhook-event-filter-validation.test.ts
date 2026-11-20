@@ -18,5 +18,7 @@ describe('Stripe wildcard event subscription validation', () => {
     expect(validation).toBeGreaterThan(-1)
     expect(stripeCall).toBeGreaterThan(validation)
     expect(route).toContain('wildcard event subscription cannot be combined')
+    expect(route).toContain('new Set(eventTypes.map((value) => (value as string).trim()))')
+    expect(route).toContain('updates.event_types = normalizedEventTypes')
   })
 })
