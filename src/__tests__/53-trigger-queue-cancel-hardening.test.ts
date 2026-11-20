@@ -15,13 +15,17 @@ describe('trigger and execution reliability hardening', () => {
     expect(source).toContain('jobRegistry.set(registryKey, job)')
   })
 
-  test('webhook dedupe recognizes common stable provider delivery identifiers', () => {
+  test('webhook dedupe derives provider replay keys from authenticated material only', () => {
     const source = read('src/services/webhook-handler.ts')
-    for (const header of ['x-github-delivery', 'x-shopify-webhook-id', 'svix-id', 'webhook-id', 'x-event-id']) {
-      expect(source).toContain(`'${header}'`)
-    }
+    expect(source).toContain('verifiedSignature')
     expect(source).toContain('payloadRecord?.event_id')
-    expect(source).toContain('Do not deduplicate on a payload hash')
+    expect(source).toContain("signatureType === 'telegram'")
+    expect(source).toContain("signatureType === 'stripe'")
+    expect(source).toContain('X-GitHub-Delivery')
+    expect(source).toContain('X-Shopify-Webhook-Id')
+    for (const unsignedHeader of ["headers.get('x-github-delivery')", "headers.get('x-shopify-webhook-id')", "headers.get('idempotency-key')"]) {
+      expect(source).not.toContain(unsignedHeader)
+    }
   })
 
   test('cancellation is atomic — the lease is cleared by the cancel_execution_tree RPC, not by the engine', () => {
