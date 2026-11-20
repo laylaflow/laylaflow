@@ -1645,3 +1645,13 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - Added regression tests proving that changing GitHub or Shopify delivery headers cannot cause a second workflow execution for the same signed body. Updated the production source verifier to pin the authenticated-key contract and reject future use of those unsigned headers.
 - Commits on `main`: `741bc541` (authenticated idempotency keys), `c2b8059f` (remove obsolete state), `4d4bd657` (GitHub/Shopify replay regression tests), `b6547b98` (production verifier), `7762c994` (update queue hardening test), `7ab83620` (Telegram update-ID replay regression), `08a81b65` (production verifier coverage), `93202551` (production replay documentation), `182bf1be` (checkpoint references), `9f431a0d` (generic sender signed-ID requirements).
 - Tests have been authored but not executed; TypeScript/build/runtime and deployment checks remain unverified. Supabase remains inactive and untouched.
+
+
+## Repository checkpoint — 2026-11-20 (provider event-filter trust boundary)
+
+- GitHub `X-GitHub-Event` and Shopify `X-Shopify-Topic` are not included in the providers' body HMAC. The webhook handler no longer uses those unsigned headers to enforce local event filters.
+- Selected GitHub events and Shopify topics remain configured at the provider through managed webhook registrations. The existing provider reconciliation actions detect and restore remote configuration drift.
+- Stripe's signed payload `type`, Telegram's authenticated update body, and generic FlowPilot signed payload event types retain local event filtering.
+- The Webhook Triggers UI and `PRODUCTION.md` now explain this trust boundary. Regression coverage checks that mismatched GitHub/Shopify event headers do not discard valid signed payloads and that generic authenticated event filters still work.
+- Commits on `main`: `10342630` (handler trust boundary), `f03d01cb` (workspace guidance), `f596692a` and `2d8f239f` (provider event-header tests), `1ac03fd5` (production documentation), `a42663b8` (audit finding), `3a68fcef` (production verifier), `c272ed6e` and `a305a86a` (static contract), `1320ee5a` and `142f72e6` (generic filter regression).
+- Tests have been authored but not executed. TypeScript, build, runtime provider integrations, and deployment remain unverified. Supabase remains inactive and untouched.
