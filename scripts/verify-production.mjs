@@ -1516,7 +1516,9 @@ const durableAgentReconcilerV60 = read('src/services/agent-orchestration-reconci
 const durableAgentRouteV60 = read('src/app/api/v1/ai/agent/orchestration/route.ts')
 const durableAgentWorkerV60 = read('src/worker.ts')
 const durableAgentUiV60 = read('src/components/agents/agent-playground-page.tsx')
-for (const marker of ['version: 1', 'encryptJson', 'decryptJson', 'rootRunId', 'assertNoSecretFields']) {
+// AUDIT fix context: the snapshot version moved to the named constant
+// AGENT_EXECUTION_SNAPSHOT_VERSION; the invariant is the constant + typed version field.
+for (const marker of ['AGENT_EXECUTION_SNAPSHOT_VERSION', 'encryptJson', 'decryptJson', 'rootRunId', 'assertNoSecretFields']) {
   if (!durableAgentSnapshotV60.includes(marker)) throw new Error(`Durable agent snapshot contract is missing ${marker}`)
 }
 for (const marker of ['claim_agent_orchestration_node', 'lease_generation', 'lease_token', 'checkpoint_agent_orchestration_node', 'openAgentOrchestrationLeaseSnapshot', 'expire_agent_orchestration_deadlines', 'wake_waiting_agent_orchestration_parents']) {
