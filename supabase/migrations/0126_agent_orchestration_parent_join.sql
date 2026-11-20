@@ -385,6 +385,7 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS agent_orchestration_child_terminal_wakeup ON public.agent_orchestration_nodes;
+DROP FUNCTION IF EXISTS public.wake_agent_orchestration_parent_after_child_terminal();
 
 REVOKE ALL ON FUNCTION public.wake_agent_orchestration_parent_after_child_terminal() FROM PUBLIC, anon, authenticated;
 
