@@ -132,14 +132,16 @@ export function buildRunDelegationTool(input: {
       // The child may only be attached to a live parent in this run tree. A root
       // recovery sweep can close the root while a younger nested child is still
       // below the stale cutoff, so every handoff checks the root as well.
-      await assertActiveRunRow('agent_runs', 'id', runId, orgId)
-      if (record.depth > 1) await assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.parentRunId, orgId)
+      await Promise.all([
+        assertActiveRunRow('agent_runs', 'id', runId, orgId),
+        ...(record.depth > 1 ? [assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.parentRunId, orgId)] : []),
+      ])
       const { error } = await supabaseAdmin.from(TABLES.agent_delegation_runs).insert({
         child_run_id: record.childRunId, org_id: orgId, parent_run_id: record.parentRunId, depth: record.depth, tool_names: record.toolNames.slice(0, 20), status: 'running',
       })
       if (error) {
         logger.error({ orgId, runId, childRunId: record.childRunId, error }, 'Delegation provenance could not be recorded')
-        throw new Error('Delegation provenance is unavailable')
+        throw new DelegationRunStateError('RUN_STATE_UNAVAILABLE')
       }
     },
     // Best effort: the outcome is also in the parent's tool result.
@@ -154,7 +156,7 @@ export function buildRunDelegationTool(input: {
       }).eq('org_id', orgId).eq('child_run_id', record.childRunId).eq('status', 'running').select('child_run_id').maybeSingle()
       if (error) {
         logger.error({ orgId, runId, childRunId: record.childRunId, error }, 'Delegation outcome could not be recorded')
-        return false
+        throw new DelegationRunStateError('RUN_STATE_UNAVAILABLE')
       }
       // No returned row means recovery/cancellation won the race (or the row is
       // missing). Do not report this worker's late result as authoritative.
@@ -163,9 +165,11 @@ export function buildRunDelegationTool(input: {
     beforeModelCall: async record => {
       // Fence every child provider request against the root, immediate parent
       // and child rows. This stops a younger nested child after its root was swept.
-      await assertActiveRunRow('agent_runs', 'id', runId, orgId)
-      if (record.depth > 1) await assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.parentRunId, orgId)
-      await assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.childRunId, orgId)
+      await Promise.all([
+        assertActiveRunRow('agent_runs', 'id', runId, orgId),
+        ...(record.depth > 1 ? [assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.parentRunId, orgId)] : []),
+        assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.childRunId, orgId),
+      ])
       await input.beforeModelCall?.()
     },
   })
