@@ -262,7 +262,7 @@ export default function WebhooksPage() {
                 </>}
                 <label className="space-y-1.5 text-sm font-medium md:col-span-2">Allowed event types (optional)
                   <Input value={eventTypesInput} onChange={(event) => setEventTypesInput(event.target.value)} placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed' : provider === 'github' ? 'push, pull_request' : provider === 'shopify' ? 'orders/create, products/update' : 'invoice.created, customer.updated'} maxLength={5000} />
-                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. Leave blank to accept all event types. GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and Stripe events use the payload's top-level `type` field. Leave blank to subscribe to all events.</span>
+                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. Leave blank to accept all events. GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and Stripe uses the payload's top-level `type` field.</span>
                 </label>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
