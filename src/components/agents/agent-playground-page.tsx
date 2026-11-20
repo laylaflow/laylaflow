@@ -73,6 +73,8 @@ export default function AgentPlaygroundPage() {
   const [maxIterations, setMaxIterations] = useState(6)
   const [running, setRunning] = useState(false)
   const [durableMode, setDurableMode] = useState(false)
+  const [durableDelegation, setDurableDelegation] = useState(false)
+  const [durableMemory, setDurableMemory] = useState(false)
   const [durableRunId, setDurableRunId] = useState<string | null>(null)
   const [durableState, setDurableState] = useState<string | null>(null)
   const [result, setResult] = useState<AgentRunResponse | null>(null)
@@ -333,6 +335,8 @@ export default function AgentPlaygroundPage() {
         const response = await api.post<{ runId: string; state: string; durable: boolean }>('/api/v1/ai/agent/orchestration', {
           provider, model: model.trim(), providerCredentialId: provider === 'local' ? null : providerCredentialId,
           systemPrompt, userMessage: userMessage.trim(), maxIterations,
+          delegation: durableDelegation,
+          useMemory: durableMemory,
           ...(credentialIds.length > 0 ? { projectId, credentialIds } : {}),
           ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
         })
@@ -410,6 +414,16 @@ export default function AgentPlaygroundPage() {
                   <input type="checkbox" checked={durableMode} onChange={(event) => { setDurableMode(event.target.checked); setResult(null); setDurableRunId(null); setDurableState(null) }} className="size-4 accent-emerald-600" />
                   <span className="font-medium">Durable execution with parent/child recovery</span>
                 </label>
+                {durableMode && <>
+                  <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                    <input type="checkbox" checked={durableDelegation} onChange={(event) => setDurableDelegation(event.target.checked)} className="size-4 accent-emerald-600" />
+                    <span>Allow durable child agents <span className="font-normal text-slate-500">(requires selected read-only project or MCP tools and organization delegation enabled)</span></span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                    <input type="checkbox" checked={durableMemory} onChange={(event) => setDurableMemory(event.target.checked)} className="size-4 accent-emerald-600" />
+                    <span>Include organization agent memory <span className="font-normal text-slate-500">(requires memory enabled by an owner/admin)</span></span>
+                  </label>
+                </>}
               </div>
               <Button type="submit" disabled={running || Boolean(durableRunId) || !userMessage.trim() || (durableMode && provider !== 'local' && !providerCredentialId) || (!durableMode && provider !== 'local' && !apiKey.trim())} className="w-full sm:w-auto">
                 {running ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Play className="mr-2 size-4" />} {durableMode ? 'Queue durable run' : 'Run agent'}
