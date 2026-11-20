@@ -704,6 +704,31 @@ const shopifyWebhookValidation = read('src/lib/validations.ts')
 if (!shopifyWebhookValidation.includes('no more than 20 Shopify topics per endpoint') || !shopifyWebhookValidation.includes('Shopify does not support wildcard topic subscriptions')) {
   throw new Error('Shopify webhook topic validation must enforce bounded explicit topics')
 }
+const githubWebhookService = read('src/services/github-webhook-subscriptions.ts')
+for (const required of ['api.github.com', 'createGitHubWebhookSubscription', 'deleteGitHubWebhookSubscription', 'getGitHubWebhookSubscription', 'updateGitHubWebhookSubscription', 'X-GitHub-Api-Version']) {
+  if (!githubWebhookService.includes(required)) throw new Error(`GitHub managed webhook service is missing ${required}`)
+}
+const githubWebhookApi = read('src/app/api/v1/webhooks/route.ts')
+if (!githubWebhookApi.includes("eq('integration_id', 'github')") || !githubWebhookApi.includes("eq('auth_type', 'bearer_token')") || !githubWebhookApi.includes('createGitHubWebhookSubscription') || !githubWebhookApi.includes('github_hook_id: githubHookId')) {
+  throw new Error('GitHub webhook registration must be repository- and project-credential-scoped')
+}
+const githubWebhookDelete = read('src/app/api/v1/webhooks/[id]/route.ts')
+if (!githubWebhookDelete.includes('deleteGitHubWebhookSubscription') || !githubWebhookDelete.includes('updateGitHubWebhookSubscription')) throw new Error('GitHub hook deletion and secret rotation must be provider-managed')
+const githubWebhookSync = read('src/app/api/v1/webhooks/[id]/sync/route.ts')
+if (!githubWebhookSync.includes('getGitHubWebhookSubscription') || !githubWebhookSync.includes('GITHUB_WEBHOOK_RECONCILIATION_RESTORED')) throw new Error('GitHub webhook workspace must detect and restore missing hooks')
+const githubCredentialDelete = read('src/app/api/v1/credentials/[id]/route.ts')
+if (!githubCredentialDelete.includes('linkedGitHubHooks')) throw new Error('GitHub credentials must be protected while managed hooks depend on them')
+const githubWebhookMigration = read('supabase/migrations/0130_github_managed_webhook_hooks.sql')
+if (!githubWebhookMigration.includes('github_hook_id') || !githubWebhookMigration.includes('github_credential_id')) throw new Error('GitHub managed webhook migration is incomplete')
+const githubWebhookUi = read('src/components/webhooks/webhooks-page.tsx')
+if (!githubWebhookUi.includes('GitHub token credential') || !githubWebhookUi.includes('Repository owner') || !githubWebhookUi.includes('Check GitHub') || !githubWebhookUi.includes('Restore GitHub settings')) {
+  throw new Error('Webhook Triggers workspace must expose GitHub repository hook management')
+}
+const githubWebhookValidation = read('src/lib/validations.ts')
+if (!githubWebhookValidation.includes('no more than 20 GitHub events per endpoint') || !githubWebhookValidation.includes('GitHub webhook events must be explicit event names')) {
+  throw new Error('GitHub webhook event validation must enforce bounded explicit events')
+}
+console.log('GitHub managed webhook lifecycle invariants passed.')
 console.log('Shopify managed webhook lifecycle invariants passed.')
 console.log('Provider delivery identity and cancellation lease invariants passed.')
 
