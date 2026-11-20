@@ -77,7 +77,12 @@ export async function createShopifyWebhookSubscription(
   if (!eventTypes.length || eventTypes.length > 100) {
     throw new Error('Select between 1 and 100 Shopify webhook topics')
   }
-  const topics = [...new Set(eventTypes.map(normalizeShopifyWebhookTopic))]
+  const topicsByEnum = new Map<string, { topic: string; deliveryTopic: string }>()
+  for (const eventType of eventTypes) {
+    const normalized = normalizeShopifyWebhookTopic(eventType)
+    if (!topicsByEnum.has(normalized.topic)) topicsByEnum.set(normalized.topic, normalized)
+  }
+  const topics = [...topicsByEnum.values()]
   const mutation = `mutation webhookSubscriptionCreate($topic: WebhookSubscriptionTopic!, $webhookSubscription: WebhookSubscriptionInput!) {
     webhookSubscriptionCreate(topic: $topic, webhookSubscription: $webhookSubscription) {
       webhookSubscription { id topic uri }
