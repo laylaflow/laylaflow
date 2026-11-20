@@ -223,6 +223,11 @@ export function createAgentOrchestrationCheckpointHandler(input: {
   usage: NonNullable<AgentExecutionSnapshotV1['usage']>
 }) => Promise<void> {
   return async checkpoint => {
+    if (input.snapshot.runId !== input.lease.runId || input.snapshot.orgId !== input.lease.orgId ||
+        input.snapshot.userId !== input.lease.userId || input.snapshot.rootRunId !== input.lease.rootRunId ||
+        input.snapshot.parentRunId !== input.lease.parentRunId || input.snapshot.depth !== input.lease.depth) {
+      throw new AgentOrchestrationError('SNAPSHOT_REQUIRED')
+    }
     const messages: AgentSnapshotMessage[] = checkpoint.messages.map(message => {
       if (typeof message.content !== 'string') throw new AgentOrchestrationError('INVALID_INPUT')
       return {
