@@ -185,7 +185,7 @@ export async function revalidateAgentResumeAuthorization(
       if (retrievedMemory.length > 0) memoryContext = { retrieved_memory: retrievedMemory }
     }
 
-    const estimatedInputTokens = Math.max(1, Math.ceil(snapshot.messages.reduce((sum, message) => sum + message.content.length, 0) / 4))
+    const estimatedInputTokens = Math.max(1, Math.ceil((snapshot.messages.reduce((sum, message) => sum + message.content.length, 0) + (memoryContext ? JSON.stringify(memoryContext).length : 0)) / 4))
     const modelGate = await gateAiModel({
       orgId: snapshot.orgId,
       provider: snapshot.provider,
