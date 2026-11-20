@@ -366,10 +366,11 @@ const handlers = createHandlers({
           const { data: credential } = await safeSingle<Record<string, unknown>>(
             supabaseAdmin.from(TABLES.credentials).select('encrypted_data').eq('id', telegramCredentialIdToStore).eq('project_id', projectId),
           )
-          const { data: winningEndpoint } = await safeSingle<Record<string, unknown>>(
+          const { data: winningEndpoint, error: winningEndpointError } = await safeSingle<Record<string, unknown>>(
             supabaseAdmin.from(TABLES.webhooks).select('path, secret_encrypted, event_types, telegram_credential_id')
               .eq('telegram_bot_id', telegramBotIdToStore),
           )
+          if (winningEndpointError) throw new Error('Could not determine whether another Telegram endpoint won the bot identity reservation; preserving the remote webhook')
           if (typeof credential?.encrypted_data === 'string') {
             const data = await decryptCredentialAsync(String(credential.encrypted_data))
             const token = typeof data.botToken === 'string' ? data.botToken : typeof data.apiKey === 'string' ? data.apiKey : ''
