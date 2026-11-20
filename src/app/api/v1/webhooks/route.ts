@@ -8,6 +8,7 @@ import { validateInput, CreateWebhookSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
 import { decryptCredentialAsync } from '@/services/credential-vault'
 import { createStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
+import { createShopifyWebhookSubscription, deleteShopifyWebhookSubscription } from '@/services/shopify-webhook-subscriptions'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
@@ -60,7 +61,7 @@ const handlers = createHandlers({
       return badRequest(result.error)
     }
 
-    const { workflowId, projectId, path, provider, signingSecret, stripeCredentialId, eventTypes } = result.data
+    const { workflowId, projectId, path, provider, signingSecret, stripeCredentialId, shopifyCredentialId, eventTypes } = result.data
     const normalizedEventTypes = [...new Set(eventTypes)]
 
     // Verify projectId belongs to caller's org (IDOR guard)
@@ -97,6 +98,9 @@ const handlers = createHandlers({
     let secret = externalProvider ? signingSecret! : generateWebhookSecret()
     let stripeEndpointId: string | null = null
     let stripeCredentialIdToStore: string | null = null
+    let shopifySubscriptionIds: string | null = null
+    let shopifyCredentialIdToStore: string | null = null
+    let persistedEventTypes = normalizedEventTypes
 
     if (provider === 'stripe') {
       const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
@@ -145,6 +149,50 @@ const handlers = createHandlers({
       }
     }
 
+    if (provider === 'shopify') {
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials)
+          .select('id, project_id, integration_id, auth_type, encrypted_data')
+          .eq('id', shopifyCredentialId!)
+          .eq('project_id', projectId)
+          .eq('integration_id', 'shopify'),
+      )
+      if (credentialError || !credential || credential.auth_type !== 'api_key' || typeof credential.encrypted_data !== 'string') {
+        return badRequest('Select a valid Shopify API-key credential belonging to this project')
+      }
+      let credentialData: Record<string, unknown>
+      try {
+        credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+      } catch (error) {
+        log.error({ error, credentialId: shopifyCredentialId }, 'Failed to decrypt Shopify API credential')
+        return serverError('Unable to use the selected Shopify credential')
+      }
+      const apiToken = typeof credentialData.apiKey === 'string' ? credentialData.apiKey : ''
+      const shopDomain = typeof credentialData.shop === 'string' ? credentialData.shop : ''
+      if (!apiToken.trim() || apiToken.length > 1000 || !shopDomain.trim()) {
+        return badRequest('The selected Shopify credential must contain an Admin API access token and shop domain')
+      }
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL
+      if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL must be configured before registering Shopify subscriptions')
+      let endpointUrl: string
+      try {
+        const baseUrl = new URL(appUrl)
+        if (baseUrl.protocol !== 'https:') return serverError('Shopify webhook registration requires an HTTPS NEXT_PUBLIC_APP_URL')
+        endpointUrl = new URL(`/api/webhooks/${encodeURIComponent(path)}`, baseUrl).toString()
+      } catch {
+        return serverError('NEXT_PUBLIC_APP_URL is not a valid absolute URL')
+      }
+      try {
+        const remote = await createShopifyWebhookSubscription(apiToken, shopDomain, endpointUrl, normalizedEventTypes)
+        shopifySubscriptionIds = remote.id
+        persistedEventTypes = remote.eventTypes
+        shopifyCredentialIdToStore = String(credential.id)
+      } catch (error) {
+        log.error({ error, projectId, path }, 'Shopify webhook subscription registration failed')
+        return serverError(error instanceof Error ? error.message : 'Shopify subscription registration failed')
+      }
+    }
+
     const { data, error } = await safeSingle(
       supabaseAdmin
         .from(TABLES.webhooks)
@@ -155,9 +203,11 @@ const handlers = createHandlers({
           path,
           integration_id: provider === 'generic' ? null : provider,
           signature_type: provider === 'generic' ? 'hmac_sha256' : provider,
-          event_types: normalizedEventTypes,
+          event_types: persistedEventTypes,
           stripe_endpoint_id: stripeEndpointId,
           stripe_credential_id: stripeCredentialIdToStore,
+          shopify_subscription_ids: shopifySubscriptionIds,
+          shopify_credential_id: shopifyCredentialIdToStore,
           secret: null,
           secret_encrypted: encryptCredential({ value: secret }),
           is_active: true,
@@ -167,6 +217,21 @@ const handlers = createHandlers({
 
     if (error || !data) {
       log.error({ error, id }, 'Failed to create webhook')
+      if (shopifySubscriptionIds && shopifyCredentialIdToStore) {
+        try {
+          const { data: credential } = await safeSingle<Record<string, unknown>>(
+            supabaseAdmin.from(TABLES.credentials).select('encrypted_data').eq('id', shopifyCredentialIdToStore).eq('project_id', projectId),
+          )
+          if (typeof credential?.encrypted_data === 'string') {
+            const data = await decryptCredentialAsync(String(credential.encrypted_data))
+            const token = typeof data.apiKey === 'string' ? data.apiKey : ''
+            const shop = typeof data.shop === 'string' ? data.shop : ''
+            if (token && shop) await deleteShopifyWebhookSubscription(token, shop, shopifySubscriptionIds)
+          }
+        } catch (rollbackError) {
+          log.error({ rollbackError, shopifySubscriptionIds }, 'Failed to roll back Shopify subscriptions after local persistence failure')
+        }
+      }
       if (stripeEndpointId && stripeCredentialIdToStore) {
         try {
           const { data: credential } = await safeSingle<Record<string, unknown>>(
