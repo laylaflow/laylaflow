@@ -158,7 +158,7 @@ export default function WebhooksPage() {
         ...(provider === 'shopify' ? { shopifyCredentialId } : {}),
         ...(provider === 'github' ? { githubCredentialId, githubOwner, githubRepo } : {}),
         ...(provider === 'telegram' ? { telegramCredentialId } : {}),
-        ...(provider !== 'generic' && provider !== 'stripe' ? { signingSecret: signingSecret.trim() } : {}),
+        ...(provider !== 'generic' && provider !== 'stripe' && provider !== 'telegram' ? { signingSecret: signingSecret.trim() } : {}),
         eventTypes: eventTypesInput.split(',').map((item) => item.trim()).filter(Boolean),
       })
       if (!result.success || !result.data) throw new Error('Could not create webhook endpoint')
