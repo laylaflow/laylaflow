@@ -162,7 +162,7 @@ describe('agent memory retrieval', () => {
         embedBatch: async texts => {
           calls.push(texts)
           return {
-            embeddings: [queryVector, matchVector, unrelatedVector],
+            embeddings: [queryVector, unrelatedVector, matchVector],
             usageTokens: 12,
             providerRequestIds: ['emb-req-1'],
             pricingRegion: null, pricingTier: null, pricingRateType: null,
