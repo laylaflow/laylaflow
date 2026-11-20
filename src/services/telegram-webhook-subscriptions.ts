@@ -37,7 +37,7 @@ function validateSecretToken(secretToken: string): string {
 function validateAllowedUpdates(events: string[]): string[] {
   if (!events.length || events.length > 20) throw new Error('Select between 1 and 20 Telegram update types')
   const normalized = [...new Set(events.map((event) => event.trim()))]
-  if (normalized.some((event) => !TELEGRAM_EVENT.test(event))) {
+  if (normalized.some((event) => event === 'update_id' || !TELEGRAM_EVENT.test(event))) {
     throw new Error('Telegram update types must be explicit names such as message or callback_query')
   }
   return normalized
