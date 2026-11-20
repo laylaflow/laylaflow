@@ -66,6 +66,12 @@ export function verifyGitHubWebhookSignature(secret: string, rawBody: string, si
   return timingSafeHexEqual(signatureHeader.slice('sha256='.length), crypto.createHmac('sha256', secret).update(rawBody).digest())
 }
 
+/** Verify Telegram's X-Telegram-Bot-Api-Secret-Token shared secret header. */
+export function verifyTelegramWebhookSecretToken(secret: string, header: string | null): boolean {
+  if (!header || header.length > 256 || !/^[A-Za-z0-9_-]{1,256}$/.test(header)) return false
+  return constantTimeEquals(header, secret)
+}
+
 /** Verify Shopify's X-Shopify-Hmac-Sha256 header (base64-encoded HMAC). */
 export function verifyShopifyWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
   if (!signatureHeader || signatureHeader.length > 512 || !/^[A-Za-z0-9+/]+={0,2}$/.test(signatureHeader)) return false
