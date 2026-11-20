@@ -398,7 +398,7 @@ export default function WebhooksPage() {
                     <option value="">Choose a saved Telegram bot API-key credential</option>
                     {telegramCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
                   </select>
-                  <span className="block text-xs font-normal text-slate-500">Each Telegram bot can have one webhook URL. Use a bot token saved under Integrations → Credentials.</span>
+                  <span className="block text-xs font-normal text-slate-500">Telegram supports one webhook URL per bot and cannot use getUpdates long polling at the same time. FlowPilot will not silently replace an existing external webhook.</span>
                 </label>}
                 <label className="space-y-1.5 text-sm font-medium">Provider signature
                   <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
