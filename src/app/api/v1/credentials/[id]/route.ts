@@ -58,6 +58,15 @@ const handlers = createHandlers({
       return badRequest('This GitHub credential manages repository webhook hooks. Delete those webhook endpoints before removing the credential.')
     }
 
+    const { count: linkedTelegramWebhooks, error: linkedTelegramError } = await supabaseAdmin
+      .from(TABLES.webhooks)
+      .select('id', { count: 'exact', head: true })
+      .eq('telegram_credential_id', id)
+    if (linkedTelegramError) return serverError('Could not verify whether this credential manages a Telegram webhook')
+    if ((linkedTelegramWebhooks ?? 0) > 0) {
+      return badRequest('This Telegram bot credential manages a webhook endpoint. Delete that endpoint before removing the credential.')
+    }
+
     const { error } = await supabaseAdmin.from(TABLES.credentials).delete()
       .eq('id', id)
       .eq('project_id', resource.project_id as string)
