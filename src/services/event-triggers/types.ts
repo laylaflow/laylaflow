@@ -28,6 +28,14 @@ export type EventTriggerIntegration =
   | 'linear'
   | 'jira'
   | 'asana'
+  | 'notion'
+  | 'clickup'
+  | 'trello'
+  | 'mailchimp'
+  | 'klaviyo'
+  | 'convertkit'
+  | 'intercom'
+  | 'box'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -40,6 +48,12 @@ export type EventTriggerEvent =
   | 'new_deal'
   | 'new_order'
   | 'new_task'
+  | 'new_page'
+  | 'new_card'
+  | 'new_subscriber'
+  | 'new_profile'
+  | 'new_conversation'
+  | 'new_file'
 
 /** One new provider event. `cursor` is the trigger's resume position AFTER this event, used for one-at-a-time advancement. */
 export interface EventTriggerPollEvent {
@@ -96,6 +110,14 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'linear',
   'jira',
   'asana',
+  'notion',
+  'clickup',
+  'trello',
+  'mailchimp',
+  'klaviyo',
+  'convertkit',
+  'intercom',
+  'box',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -115,6 +137,12 @@ const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
   'new_deal',
   'new_order',
   'new_task',
+  'new_page',
+  'new_card',
+  'new_subscriber',
+  'new_profile',
+  'new_conversation',
+  'new_file',
 ])
 
 export function isEventTriggerEvent(value: unknown): value is EventTriggerEvent {
@@ -136,4 +164,12 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   linear: 'new_issue',
   jira: 'new_issue',
   asana: 'new_task',
+  notion: 'new_page',
+  clickup: 'new_task',
+  trello: 'new_card',
+  mailchimp: 'new_subscriber',
+  klaviyo: 'new_profile',
+  convertkit: 'new_subscriber',
+  intercom: 'new_conversation',
+  box: 'new_file',
 }

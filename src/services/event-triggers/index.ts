@@ -21,6 +21,14 @@ import { woocommerceEventTriggerProvider } from './providers/woocommerce'
 import { linearEventTriggerProvider } from './providers/linear'
 import { jiraEventTriggerProvider } from './providers/jira'
 import { asanaEventTriggerProvider } from './providers/asana'
+import { notionEventTriggerProvider } from './providers/notion'
+import { clickupEventTriggerProvider } from './providers/clickup'
+import { trelloEventTriggerProvider } from './providers/trello'
+import { mailchimpEventTriggerProvider } from './providers/mailchimp'
+import { klaviyoEventTriggerProvider } from './providers/klaviyo'
+import { convertkitEventTriggerProvider } from './providers/convertkit'
+import { intercomEventTriggerProvider } from './providers/intercom'
+import { boxEventTriggerProvider } from './providers/box'
 
 export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   gmail: gmailEventTriggerProvider,
@@ -36,6 +44,14 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   linear: linearEventTriggerProvider,
   jira: jiraEventTriggerProvider,
   asana: asanaEventTriggerProvider,
+  notion: notionEventTriggerProvider,
+  clickup: clickupEventTriggerProvider,
+  trello: trelloEventTriggerProvider,
+  mailchimp: mailchimpEventTriggerProvider,
+  klaviyo: klaviyoEventTriggerProvider,
+  convertkit: convertkitEventTriggerProvider,
+  intercom: intercomEventTriggerProvider,
+  box: boxEventTriggerProvider,
 }
 
 const MAX_CONFIG_STRING = 500
@@ -173,6 +189,59 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
+  if (integration === 'notion') {
+    const databaseId = data.databaseId
+    if (databaseId !== undefined && typeof databaseId !== 'string') warnings.push('Notion databaseId filter must be text.')
+    else if (badString(databaseId)) warnings.push('Notion databaseId filter is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'clickup') {
+    const listId = data.listId
+    if (typeof listId !== 'string' || !/^\d{1,30}$/.test(listId.trim())) {
+      warnings.push('ClickUp trigger needs a numeric listId.')
+    }
+    return warnings
+  }
+
+  if (integration === 'trello') {
+    const listId = data.listId
+    if (typeof listId !== 'string' || !listId.trim()) {
+      warnings.push('Trello trigger needs a listId.')
+    }
+    return warnings
+  }
+
+  if (integration === 'mailchimp') {
+    const listId = data.listId
+    if (typeof listId !== 'string' || !listId.trim()) {
+      warnings.push('Mailchimp trigger needs a listId.')
+    }
+    return warnings
+  }
+
+  if (integration === 'klaviyo') {
+    // Klaviyo polls all profiles the credential can see; no extra config required.
+    return warnings
+  }
+
+  if (integration === 'convertkit') {
+    // ConvertKit polls all subscribers the credential can see; no extra config required.
+    return warnings
+  }
+
+  if (integration === 'intercom') {
+    // Intercom polls all conversations the credential can see; no extra config required.
+    return warnings
+  }
+
+  if (integration === 'box') {
+    const folderId = data.folderId
+    if (folderId !== undefined && typeof folderId !== 'string') warnings.push('Box folderId must be text.')
+    else if (badString(folderId)) warnings.push('Box folderId is too long (500 characters maximum).')
+    return warnings
+  }
+
   return warnings
 }
 
@@ -196,6 +265,14 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'linear') return {}
   if (integration === 'jira') return { cloudId: '', jql: '' }
   if (integration === 'asana') return { projectGid: '' }
+  if (integration === 'notion') return { databaseId: '' }
+  if (integration === 'clickup') return { listId: '' }
+  if (integration === 'trello') return { listId: '' }
+  if (integration === 'mailchimp') return { listId: '' }
+  if (integration === 'klaviyo') return {}
+  if (integration === 'convertkit') return {}
+  if (integration === 'intercom') return {}
+  if (integration === 'box') return { folderId: '0' }
   return {}
 }
 

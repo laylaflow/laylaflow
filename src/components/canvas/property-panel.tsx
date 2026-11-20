@@ -409,6 +409,14 @@ const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'linear', label: 'Linear — new issue', event: 'new_issue', defaultConfig: {} },
   { id: 'jira', label: 'Jira — new issue', event: 'new_issue', defaultConfig: { cloudId: '', jql: '' } },
   { id: 'asana', label: 'Asana — new task', event: 'new_task', defaultConfig: { projectGid: '' } },
+  { id: 'notion', label: 'Notion — new page', event: 'new_page', defaultConfig: { databaseId: '' } },
+  { id: 'clickup', label: 'ClickUp — new task', event: 'new_task', defaultConfig: { listId: '' } },
+  { id: 'trello', label: 'Trello — new card', event: 'new_card', defaultConfig: { listId: '' } },
+  { id: 'mailchimp', label: 'Mailchimp — new subscriber', event: 'new_subscriber', defaultConfig: { listId: '' } },
+  { id: 'klaviyo', label: 'Klaviyo — new profile', event: 'new_profile', defaultConfig: {} },
+  { id: 'convertkit', label: 'ConvertKit — new subscriber', event: 'new_subscriber', defaultConfig: {} },
+  { id: 'intercom', label: 'Intercom — new conversation', event: 'new_conversation', defaultConfig: {} },
+  { id: 'box', label: 'Box — new file in folder', event: 'new_file', defaultConfig: { folderId: '0' } },
 ] as const
 
 /**
