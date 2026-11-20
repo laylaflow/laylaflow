@@ -382,6 +382,54 @@ export async function listAgentOrchestrationNodes(input: {
 }
 
 
+export type AgentOrchestrationResult = {
+  runId: string
+  rootRunId: string
+  parentRunId: string | null
+  depth: number
+  state: AgentOrchestrationState
+  lastErrorCode: string | null
+  finalAnswer: string | null
+}
+
+/** Returns only a completed final answer, never the encrypted checkpoint or lease secrets. */
+export async function getAgentOrchestrationResult(input: {
+  runId: string
+  orgId: string
+  userId: string
+  isAdmin: boolean
+}): Promise<AgentOrchestrationResult | null> {
+  if (!validId(input.runId) || !validId(input.orgId) || !validId(input.userId)) {
+    throw new AgentOrchestrationError('INVALID_INPUT')
+  }
+  let query = supabaseAdmin.from('agent_orchestration_nodes')
+    .select('run_id,root_run_id,parent_run_id,depth,state,snapshot_version,snapshot_ciphertext,last_error_code')
+    .eq('run_id', input.runId).eq('org_id', input.orgId)
+  if (!input.isAdmin) query = query.eq('user_id', input.userId)
+  const { data, error } = await query.maybeSingle()
+  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  if (!data) return null
+  let finalAnswer: string | null = null
+  if (data.state === 'completed' && typeof data.snapshot_ciphertext === 'string') {
+    const snapshot = openAgentExecutionSnapshot(data.snapshot_ciphertext, {
+      orgId: input.orgId,
+      runId: input.runId,
+      version: Number(data.snapshot_version),
+    })
+    const final = [...snapshot.messages].reverse().find(message => message.role === 'assistant' && !message.toolCalls?.length)
+    finalAnswer = final?.content ?? null
+  }
+  return {
+    runId: String(data.run_id),
+    rootRunId: String(data.root_run_id),
+    parentRunId: data.parent_run_id ? String(data.parent_run_id) : null,
+    depth: Number(data.depth),
+    state: data.state as AgentOrchestrationState,
+    lastErrorCode: data.last_error_code ? String(data.last_error_code) : null,
+    finalAnswer,
+  }
+}
+
 export type AgentOrchestrationReconciliation = {
   requeued: number
   unknownOutcomes: number
