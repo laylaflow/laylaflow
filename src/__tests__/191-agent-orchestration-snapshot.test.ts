@@ -59,6 +59,15 @@ describe('encrypted durable agent execution snapshots', () => {
     expect(ciphertext).not.toContain('credential-github-1')
   })
 
+  it('persists only approved memory row identifiers and a content fingerprint', () => {
+    const value = { ...snapshot(), useMemory: true, memoryIds: ['memory-approved-1'], memoryContentHash: 'a'.repeat(64) }
+    const ciphertext = sealAgentExecutionSnapshot(value)
+    const restored = openAgentExecutionSnapshot(ciphertext, { orgId: value.orgId, runId: value.runId, version: 1 })
+    expect(restored.memoryIds).toEqual(['memory-approved-1'])
+    expect(restored.memoryContentHash).toBe('a'.repeat(64))
+    expect(JSON.stringify(restored)).not.toContain('private memory note text')
+  })
+
   it('round-trips pending tool calls and cumulative usage for deterministic resume', () => {
     const value = snapshot()
     value.messages = [
