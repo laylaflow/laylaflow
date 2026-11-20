@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Aha! connector — uses a Bearer API token.
@@ -217,7 +218,7 @@ const ahaConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch { return false }
+    } catch (probeError) { recordProbeFailure('aha', probeError); return false }
   },
 }
 

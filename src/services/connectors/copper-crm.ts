@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Copper CRM connector — uses Basic auth with the user's email as the
@@ -261,7 +262,7 @@ const copperCrmConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch { return false }
+    } catch (probeError) { recordProbeFailure('copper_crm', probeError); return false }
   },
 }
 

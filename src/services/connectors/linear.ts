@@ -3,6 +3,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /** Pull the first Linear GraphQL error message out of the {errors:[{message}]} shape, falling back to {message}. */
 function linearErrorMessage(data: unknown): string {
@@ -229,7 +230,8 @@ const linearConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('linear', probeError)
       return false
     }
   },

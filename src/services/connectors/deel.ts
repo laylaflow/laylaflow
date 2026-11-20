@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Deel global payroll connector — uses an API key in the Authorization
@@ -216,7 +217,7 @@ const deelConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch { return false }
+    } catch (probeError) { recordProbeFailure('deel', probeError); return false }
   },
 }
 

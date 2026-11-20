@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPage, clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 /**
  * GitHub connector — uses Personal Access Token (bearer_token auth type).
  * REST API v3: https://docs.github.com/en/rest
@@ -279,7 +280,8 @@ const githubConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('github', probeError)
       return false
     }
   },

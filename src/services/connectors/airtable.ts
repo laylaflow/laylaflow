@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampMaxRecords } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 /**
  * Airtable connector — uses Personal Access Token (PAT) auth.
  * API: https://airtable.com/developers/web/api/introduction
@@ -152,7 +153,8 @@ const airtableConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('airtable', probeError)
       return false
     }
   },

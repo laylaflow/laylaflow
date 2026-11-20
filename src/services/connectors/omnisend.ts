@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Omnisend connector — uses an API key in the `X-API-KEY` header.
@@ -253,7 +254,7 @@ const omnisendConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch { return false }
+    } catch (probeError) { recordProbeFailure('omnisend', probeError); return false }
   },
 }
 

@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { verifyWebhookHash, isSuccessfulCharge, verifyTransactionByReference, assessFlutterwavePayment, type FlutterwaveWebhookEvent } from '@/services/billing-flutterwave'
 import { readRawBodyWithLimit } from '@/services/http-utils'
+import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 
@@ -22,7 +22,6 @@ import logger from '@/lib/logger'
 
 const MAX_BODY_BYTES = 256 * 1024
 const FLW_WEBHOOK_EVENTS_TABLE = 'flutterwave_webhook_events'
-const REPLAY_GUARD_RETENTION_DAYS = 90
 
 export async function POST(req: Request) {
   let rawBody: string
@@ -39,26 +38,12 @@ export async function POST(req: Request) {
   }
 
   // ── Replay guard: identical contract to the Paystack webhook ──
-  const eventHash = createHash('sha256').update(rawBody).digest('hex')
-  try {
-    await supabaseAdmin
-      .from(FLW_WEBHOOK_EVENTS_TABLE)
-      .delete()
-      .lt('received_at', new Date(Date.now() - REPLAY_GUARD_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString())
-  } catch (cleanupError) {
-    logger.warn({ err: cleanupError }, 'Flutterwave webhook: replay-guard retention cleanup failed')
-  }
-  const { error: dedupeError } = await supabaseAdmin
-    .from(FLW_WEBHOOK_EVENTS_TABLE)
-    .insert({ event_hash: eventHash })
-  if (dedupeError) {
-    if (dedupeError.code === '23505') {
-      logger.info({ hash: eventHash.slice(0, 12) }, 'Flutterwave webhook: duplicate delivery answered without re-processing')
-      return NextResponse.json({ success: true, duplicate: true }, { status: 200 })
-    }
-    logger.error({ err: dedupeError, hash: eventHash.slice(0, 12) }, 'Flutterwave webhook: replay guard could not record the event')
-    return NextResponse.json({ success: false, error: 'Replay guard unavailable' }, { status: 500 })
-  }
+  const guard = await acquireWebhookReplayGuard(rawBody, {
+    provider: 'Flutterwave webhook',
+    eventsTable: FLW_WEBHOOK_EVENTS_TABLE,
+  })
+  if (guard.status !== 'acquired') return guard.response
+  const eventHash = guard.eventHash
 
   let payload: FlutterwaveWebhookEvent
   try {
@@ -109,8 +94,7 @@ export async function POST(req: Request) {
   } catch (error) {
     logger.error({ error, event: payload.event }, 'Flutterwave webhook: handler error')
     // Release the replay record, or Flutterwave's retry would be answered as a duplicate and never processed.
-    await supabaseAdmin.from(FLW_WEBHOOK_EVENTS_TABLE).delete().eq('event_hash', eventHash)
-      .then(undefined, (releaseError: unknown) => logger.error({ releaseError }, 'Flutterwave webhook: could not release the replay record'))
+    await releaseWebhookReplayRecord(FLW_WEBHOOK_EVENTS_TABLE, eventHash, 'Flutterwave webhook')
     return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
   }
 

@@ -3,6 +3,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Sentry connector — uses an auth token (Bearer) issued from Sentry.
@@ -158,7 +159,7 @@ const sentryConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch { return false }
+    } catch (probeError) { recordProbeFailure('sentry', probeError); return false }
   },
 }
 

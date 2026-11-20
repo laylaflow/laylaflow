@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Intercom connector — uses OAuth2 or API key (Bearer) with Intercom API.
@@ -161,7 +162,7 @@ const intercomConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch { return false }
+    } catch (probeError) { recordProbeFailure('intercom', probeError); return false }
   },
 }
 

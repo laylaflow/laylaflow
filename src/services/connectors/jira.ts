@@ -3,6 +3,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /** Pull the first Jira error message out of the {errorMessages:[]} shape, falling back to {message}. */
 function jiraErrorMessage(data: unknown): string {
@@ -218,7 +219,8 @@ const jiraConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('jira', probeError)
       return false
     }
   },

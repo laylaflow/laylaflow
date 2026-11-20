@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 /**
  * Notion connector — OAuth2 or Internal Integration Token.
  * API: https://developers.notion.com/reference/intro
@@ -190,7 +191,8 @@ const notionConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('notion', probeError)
       return false
     }
   },

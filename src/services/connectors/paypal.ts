@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * PayPal connector — uses a client_id/client_secret pair to obtain an
@@ -211,7 +212,12 @@ const paypalConnector: ConnectorDefinition = {
   },
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
     const auth = await getPayPalAccessToken(ctx, {})
-    return isAuth(auth)
+    if (!isAuth(auth)) {
+      const reason = 'error' in auth && auth.error ? auth.error : 'PayPal token request failed'
+      recordProbeFailure('paypal', new Error(reason))
+      return false
+    }
+    return true
   },
 }
 

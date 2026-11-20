@@ -3,6 +3,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /** Pull the Google API error message out of the {error: {message}} shape. */
 function googleErrorMessage(data: unknown): string {
@@ -128,7 +129,8 @@ const googleFormsConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('google_forms', probeError)
       return false
     }
   },

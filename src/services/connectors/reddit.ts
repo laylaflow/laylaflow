@@ -3,6 +3,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Reddit workflow connector — lets a FlowPilot workflow monitor brand
@@ -97,7 +98,10 @@ const redditConnector: ConnectorDefinition = {
   },
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
     const token = await refreshRedditToken(ctx)
-    if (typeof token !== 'string') return false
+    if (typeof token !== 'string') {
+      recordProbeFailure('reddit', new Error(token.error || 'Reddit token request failed'))
+      return false
+    }
     return Boolean(token)
   },
 }

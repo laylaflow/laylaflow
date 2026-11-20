@@ -5,7 +5,8 @@
  * a code from the authenticator app gives a token at "aal2". FlowPilot's rule is simple: if a person has a
  * verified factor, their API calls need an aal2 token. Everything here is server-side.
  */
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
+import { constantTimeEquals } from '@/lib/crypto'
 import { supabaseAdmin } from '@/lib/db'
 
 export class MfaRequiredError extends Error {
@@ -137,8 +138,7 @@ export function hashRecoveryCode(code: string): string {
 }
 
 export function sameHash(a: string, b: string): boolean {
-  const x = Buffer.from(a); const y = Buffer.from(b)
-  return x.length === y.length && timingSafeEqual(x, y)
+  return constantTimeEquals(a, b)
 }
 
 /** Replace a person's recovery codes with a fresh set and return the plain codes (shown once). */

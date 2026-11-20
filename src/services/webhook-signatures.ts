@@ -1,11 +1,11 @@
 import crypto from 'node:crypto'
+import { constantTimeEquals } from '@/lib/crypto'
 
 const STRIPE_SIGNATURE_TOLERANCE_MS = 5 * 60 * 1000
 
 function timingSafeHexEqual(candidate: string, expected: Buffer): boolean {
   if (!/^[a-f0-9]+$/i.test(candidate) || candidate.length % 2 !== 0) return false
-  const actual = Buffer.from(candidate, 'hex')
-  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected)
+  return constantTimeEquals(candidate, expected.toString('hex'))
 }
 
 /** Verify FlowPilot's raw-body HMAC-SHA256 contract. */
@@ -70,7 +70,5 @@ export function verifyGitHubWebhookSignature(secret: string, rawBody: string, si
 export function verifyShopifyWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
   if (!signatureHeader || signatureHeader.length > 512 || !/^[A-Za-z0-9+/]+={0,2}$/.test(signatureHeader)) return false
   const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
-  let actual: Buffer
-  try { actual = Buffer.from(signatureHeader, 'base64') } catch { return false }
-  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected)
+  return constantTimeEquals(signatureHeader, expected.toString('base64'))
 }

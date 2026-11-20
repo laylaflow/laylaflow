@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { parseSpreadsheetId } from '@/lib/spreadsheet-id'
+import { recordProbeFailure } from './probe-diagnostics'
 /**
  * Google Sheets connector — OAuth2 required.
  * Sheets API v4: https://developers.google.com/sheets/api/reference/rest
@@ -188,7 +189,8 @@ const googleSheetsConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('google_sheets', probeError)
       return false
     }
   },

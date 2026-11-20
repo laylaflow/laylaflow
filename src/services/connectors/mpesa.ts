@@ -3,6 +3,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * M-Pesa (Safaricom Daraja API) workflow connector — lets a FlowPilot
@@ -213,7 +214,10 @@ const mpesaConnector: ConnectorDefinition = {
   },
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
     const token = await getMpeseaAccessToken(ctx)
-    if (typeof token !== 'string') return false
+    if (typeof token !== 'string') {
+      recordProbeFailure('mpesa', new Error(token.error || 'M-Pesa token request failed'))
+      return false
+    }
     return Boolean(token)
   },
 }

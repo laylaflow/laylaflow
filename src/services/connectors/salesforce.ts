@@ -3,6 +3,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 /**
  * Salesforce connector — OAuth2 required (JWT bearer or authorization code flow).
  * REST API: https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/intro_what_is_rest_api.htm
@@ -169,7 +170,8 @@ const salesforceConnector: ConnectorDefinition = {
         { headers: { Authorization: `Bearer ${ctx.auth.accessToken}` }, signal: ctx.signal ?? AbortSignal.timeout(10000) },
       )
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('salesforce', probeError)
       return false
     }
   },

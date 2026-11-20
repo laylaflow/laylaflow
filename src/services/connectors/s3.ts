@@ -2,6 +2,7 @@ import { fetchWithoutRedirects } from './http-client'
 import { webcrypto as crypto } from 'node:crypto'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * AWS S3 connector — uses Access Key ID + Secret Access Key.
@@ -336,7 +337,8 @@ const s3Connector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('s3', probeError)
       return false
     }
 

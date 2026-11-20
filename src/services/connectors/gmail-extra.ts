@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 type GmailFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
@@ -65,7 +66,8 @@ export async function testGmailConnection(
       signal: ctx.signal ?? AbortSignal.timeout(10000),
     })
     return response.ok
-  } catch {
+  } catch (probeError) {
+    recordProbeFailure('gmail', probeError)
     return false
   }
 }

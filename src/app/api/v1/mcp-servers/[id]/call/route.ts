@@ -3,7 +3,7 @@ import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole, 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, CallMcpToolSchema } from '@/lib/validations'
 import { UnsafeUrlError } from '@/lib/url-safety'
-import { resolveMcpTarget, isMcpCredentialFailure, type McpServerAuthRow } from '@/services/mcp-target'
+import { parseMcpServerAuthRow, resolveMcpTarget, isMcpCredentialFailure } from '@/services/mcp-target'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { callRemoteTool, McpClientError, type McpServerTarget } from '@/services/mcp-client'
@@ -64,7 +64,7 @@ export const { POST } = createHandlers({
     }
 
     let target: McpServerTarget
-    try { target = await resolveMcpTarget(ctx.orgId, server as unknown as McpServerAuthRow) }
+    try { target = await resolveMcpTarget(ctx.orgId, parseMcpServerAuthRow(server)) }
     catch (error) {
       if (isMcpCredentialFailure(error)) return conflict(error.message)
       return serverError('Stored credential could not be read. Re-enter it and try again.')

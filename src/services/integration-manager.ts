@@ -526,8 +526,8 @@ export async function testCredential(
     persistCredentialFields: credentialFieldPersister(String(cred.id), decryptedData),
   }
 
-  const success = await testConnection(cred.integration_id as string, ctx)
-  if (success) {
+  const probe = await testConnection(cred.integration_id as string, ctx)
+  if (probe.ok) {
     await supabaseAdmin
       .from(TABLES.credentials)
       .update({ is_valid: true, last_tested_at: new Date().toISOString(), last_error: null })
@@ -552,11 +552,12 @@ export async function testCredential(
     return { success: true }
   }
 
+  const probeReason = probe.reason ? `Connection test failed: ${probe.reason}` : 'Connection test failed'
   await supabaseAdmin
     .from(TABLES.credentials)
-    .update({ is_valid: false, last_error: 'Connection test failed' })
+    .update({ is_valid: false, last_error: probeReason })
     .eq('id', cred.id)
-  return { success: false, error: 'Connection test failed' }
+  return { success: false, error: probeReason }
 }
 
 // ─── Inline handlers for Slack, OpenAI, Anthropic ───

@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Amplitude connector — uses an API key + secret key (HTTP Basic auth).
@@ -183,7 +184,7 @@ const amplitudeConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok || response.status === 400 // 400 is "no events for today" — still proves auth.
-    } catch { return false }
+    } catch (probeError) { recordProbeFailure('amplitude', probeError); return false }
   },
 }
 

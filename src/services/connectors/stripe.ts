@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 /**
  * Stripe connector — uses Secret API Key auth.
  * API: https://docs.stripe.com/api
@@ -170,7 +171,8 @@ const stripeConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('stripe', probeError)
       return false
     }
   },

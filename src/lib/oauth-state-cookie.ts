@@ -1,5 +1,3 @@
-import crypto from 'node:crypto'
-
 /**
  * Binds an OAuth authorization attempt to the browser that started it.
  *
@@ -10,6 +8,7 @@ import crypto from 'node:crypto'
  * requiring the callback to present the same value ties the approval to the original
  * browser. SameSite=Lax still sends the cookie on the provider's top-level redirect.
  */
+import { constantTimeEquals } from '@/lib/crypto'
 export const OAUTH_STATE_COOKIE = 'fp_oauth_state'
 export const OAUTH_STATE_COOKIE_PATH = '/api/v1/oauth'
 export const OAUTH_STATE_TTL_SECONDS = 10 * 60
@@ -28,7 +27,5 @@ export function oauthStateCookieOptions(maxAge: number = OAUTH_STATE_TTL_SECONDS
 /** Constant-time check that the cookie value equals the callback's state parameter. */
 export function oauthStateMatchesCookie(cookieValue: string | undefined | null, state: string | null): boolean {
   if (!cookieValue || !state) return false
-  const a = Buffer.from(cookieValue)
-  const b = Buffer.from(state)
-  return a.length === b.length && crypto.timingSafeEqual(a, b)
+  return constantTimeEquals(cookieValue, state)
 }

@@ -1,4 +1,5 @@
 import { decryptCredentialAsync } from './credential-vault'
+import { z } from 'zod'
 import { McpClientError, type McpServerTarget } from './mcp-client'
 import { defaultOAuthConnectionDeps, getMcpAccessToken } from './mcp-oauth-connection'
 
@@ -12,6 +13,24 @@ export interface McpServerAuthRow {
   auth_type: 'none' | 'bearer_token' | 'api_key' | 'oauth'
   auth_header_name: string | null
   encrypted_auth: string | null
+}
+
+const McpServerAuthRowSchema = z.object({
+  id: z.string().min(1),
+  server_url: z.string().min(1),
+  auth_type: z.enum(['none', 'bearer_token', 'api_key', 'oauth']),
+  auth_header_name: z.string().nullable(),
+  encrypted_auth: z.string().nullable(),
+})
+
+/**
+ * AUDIT fix: routes used to cast unvalidated DB rows to McpServerAuthRow with
+ * `as unknown as` before handing them to resolveMcpTarget — a security
+ * boundary trusting an unverified shape. Parse (and fail closed) instead.
+ * Extra columns (e.g. status) are ignored, like any zod object parse.
+ */
+export function parseMcpServerAuthRow(row: unknown): McpServerAuthRow {
+  return McpServerAuthRowSchema.parse(row)
 }
 
 export const UNREADABLE_CREDENTIAL_MESSAGE = 'Stored credential could not be read. Re-enter it and try again.'

@@ -3,6 +3,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 /**
  * SendGrid connector — uses API Key auth.
  * Mail Send API: https://docs.sendgrid.com/api-reference/mail-send/mail-send
@@ -121,7 +122,8 @@ const sendgridConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('sendgrid', probeError)
       return false
     }
   },

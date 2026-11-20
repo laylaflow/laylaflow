@@ -3,7 +3,9 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { constantTimeEquals } from '@/lib/crypto'
 import crypto from 'node:crypto'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Razorpay connector — uses Key ID + Key Secret (HTTP Basic).
@@ -189,7 +191,7 @@ const razorpayConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch { return false }
+    } catch (probeError) { recordProbeFailure('razorpay', probeError); return false }
   },
 }
 
@@ -197,7 +199,9 @@ const razorpayConnector: ConnectorDefinition = {
 export function verifyRazorpaySignature(paymentId: string, orderId: string, signature: string, secret: string): boolean {
   const body = `${orderId}|${paymentId}`
   const expected = crypto.createHmac('sha256', secret).update(body).digest('hex')
-  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature))
+  // Length-agnostic constant-time compare: a malformed signature of a
+  // different length can no longer throw (raw timingSafeEqual did).
+  return constantTimeEquals(signature, expected)
 }
 
 export default razorpayConnector

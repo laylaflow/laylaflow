@@ -3,6 +3,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Segment CDP connector — uses a Public API write key (Bearer).
@@ -183,7 +184,7 @@ const segmentConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok || response.status === 202
-    } catch { return false }
+    } catch (probeError) { recordProbeFailure('segment', probeError); return false }
   },
 }
 

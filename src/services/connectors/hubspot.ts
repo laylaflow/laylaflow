@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 /**
  * HubSpot connector — supports OAuth2 and Private App Token (API key).
  * CRM API v3: https://developers.hubspot.com/docs/api/crm
@@ -161,7 +162,8 @@ const hubspotConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('hubspot', probeError)
       return false
     }
   },

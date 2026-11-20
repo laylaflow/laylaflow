@@ -3,6 +3,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /** Pull the first Xero validation message out of the Elements[].ValidationErrors[] shape, falling back to a top-level message. */
 function xeroErrorMessage(data: unknown): string {
@@ -254,7 +255,8 @@ const xeroConnector: ConnectorDefinition = {
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('xero', probeError)
       return false
     }
   },

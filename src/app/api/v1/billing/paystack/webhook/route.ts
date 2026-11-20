@@ -1,6 +1,7 @@
-import { createHash } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyWebhookSignature, verifyTransaction, assessPaystackPayment, type PaystackWebhookEvent } from '@/services/billing-paystack'
+import { readRawBodyWithLimit } from '@/services/http-utils'
+import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 
@@ -39,39 +40,11 @@ const MAX_BODY_BYTES = 256 * 1024
 // only: RLS enabled, no policies, anon/authenticated revoked). Not in TABLES because
 // src/lib/db.ts is shared with the browser client, which must never see this table.
 const PAYSTACK_WEBHOOK_EVENTS_TABLE = 'paystack_webhook_events'
-const REPLAY_GUARD_RETENTION_DAYS = 90
-
-async function readBodyWithLimit(req: Request, maxBytes: number): Promise<string> {
-  const contentLength = req.headers.get('content-length')
-  if (contentLength) {
-    const length = Number(contentLength)
-    if (!Number.isFinite(length) || length > maxBytes) throw new Error('PAYLOAD_TOO_LARGE')
-  }
-  if (!req.body) return ''
-  const reader = req.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > maxBytes) throw new Error('PAYLOAD_TOO_LARGE')
-      chunks.push(value)
-    }
-  } finally {
-    reader.releaseLock()
-  }
-  const merged = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.byteLength }
-  return new TextDecoder().decode(merged)
-}
 
 export async function POST(req: NextRequest) {
   let rawBody: string
   try {
-    rawBody = await readBodyWithLimit(req, MAX_BODY_BYTES)
+    rawBody = await readRawBodyWithLimit(req, MAX_BODY_BYTES)
   } catch {
     return NextResponse.json({ success: false, error: 'Payload too large' }, { status: 413 })
   }
@@ -85,31 +58,12 @@ export async function POST(req: NextRequest) {
   // ── Replay guard: record the delivery hash, refuse to process it twice ──
   // The same raw body (a retry or a replay of a captured, validly signed request)
   // produces the same hash, so at-most-once processing is guaranteed.
-  const eventHash = createHash('sha256').update(rawBody).digest('hex')
-  // Best-effort retention first: prune entries older than 90 days. A failed cleanup
-  // never blocks the incoming event (errors are ignored; the insert still deduplicates).
-  try {
-    await supabaseAdmin
-      .from(PAYSTACK_WEBHOOK_EVENTS_TABLE)
-      .delete()
-      .lt('received_at', new Date(Date.now() - REPLAY_GUARD_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString())
-  } catch (cleanupError) {
-    logger.warn({ err: cleanupError }, 'Paystack webhook: replay-guard retention cleanup failed')
-  }
-  const { error: dedupeError } = await supabaseAdmin
-    .from(PAYSTACK_WEBHOOK_EVENTS_TABLE)
-    .insert({ event_hash: eventHash })
-  if (dedupeError) {
-    if (dedupeError.code === '23505') {
-      // Unique violation: this exact delivery was already recorded and processed.
-      logger.info({ hash: eventHash.slice(0, 12) }, 'Paystack webhook: duplicate delivery answered without re-processing')
-      return NextResponse.json({ success: true, duplicate: true }, { status: 200 })
-    }
-    // Fail closed: an event we could not record must not be processed, or a replay
-    // of it could not be detected later.
-    logger.error({ err: dedupeError, hash: eventHash.slice(0, 12) }, 'Paystack webhook: replay guard could not record the event')
-    return NextResponse.json({ success: false, error: 'Replay guard unavailable' }, { status: 500 })
-  }
+  const guard = await acquireWebhookReplayGuard(rawBody, {
+    provider: 'Paystack webhook',
+    eventsTable: PAYSTACK_WEBHOOK_EVENTS_TABLE,
+  })
+  if (guard.status !== 'acquired') return guard.response
+  const eventHash = guard.eventHash
 
   let payload: { event: string; data: PaystackWebhookEvent['data'] }
   try {
@@ -208,8 +162,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     logger.error({ error, event: payload.event }, 'Paystack webhook: handler error')
     // Release the replay record, or Paystack's retry would be answered as a duplicate and never processed.
-    await supabaseAdmin.from(PAYSTACK_WEBHOOK_EVENTS_TABLE).delete().eq('event_hash', eventHash)
-      .then(undefined, (releaseError: unknown) => logger.error({ releaseError }, 'Paystack webhook: could not release the replay record'))
+    await releaseWebhookReplayRecord(PAYSTACK_WEBHOOK_EVENTS_TABLE, eventHash, 'Paystack webhook')
     return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
   }
 

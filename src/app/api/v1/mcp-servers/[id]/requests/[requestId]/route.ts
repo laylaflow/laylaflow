@@ -3,7 +3,7 @@ import { createHandlers, ok, badRequest, notFound, serverError, forbidden, requi
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, DecideMcpToolCallRequestSchema } from '@/lib/validations'
 import { UnsafeUrlError } from '@/lib/url-safety'
-import { resolveMcpTarget, isMcpCredentialFailure, type McpServerAuthRow } from '@/services/mcp-target'
+import { parseMcpServerAuthRow, resolveMcpTarget, isMcpCredentialFailure } from '@/services/mcp-target'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { callRemoteTool, McpClientError, type McpServerTarget } from '@/services/mcp-client'
 import { canRunApprovedRequest, hashMcpArguments, type McpToolGrantRow } from '@/services/mcp-server-registry'
@@ -85,7 +85,7 @@ export const { POST } = createHandlers({
     if (refusal) return conflict(refusal)
 
     let target: McpServerTarget
-    try { target = await resolveMcpTarget(ctx.orgId, server as unknown as McpServerAuthRow) }
+    try { target = await resolveMcpTarget(ctx.orgId, parseMcpServerAuthRow(server)) }
     catch (error) {
       // Nothing was claimed yet, so the request stays pending and can be approved after reconnecting.
       if (isMcpCredentialFailure(error)) return conflict(error.message)

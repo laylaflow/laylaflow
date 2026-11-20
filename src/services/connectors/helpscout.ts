@@ -2,6 +2,7 @@ import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Help Scout connector (Mailbox API 2.0). Signs in with a Help Scout app ID and app secret (client credentials):
@@ -173,7 +174,9 @@ const helpscoutConnector: ConnectorDefinition = {
   },
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
     const session = await signIn(ctx)
-    return 'token' in session
+    if ('token' in session) return true
+    recordProbeFailure('helpscout', new Error(session.error.error || 'Help Scout sign-in failed'))
+    return false
   },
 }
 

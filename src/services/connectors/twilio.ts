@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 /**
  * Twilio connector — uses Account SID + Auth Token (api_key auth type).
  * API: https://www.twilio.com/docs/usage/api
@@ -198,7 +199,8 @@ const twilioConnector: ConnectorDefinition = {
         },
       )
       return response.ok
-    } catch {
+    } catch (probeError) {
+      recordProbeFailure('twilio', probeError)
       return false
     }
   },

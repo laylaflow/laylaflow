@@ -22,6 +22,7 @@
  */
 
 import { safeFetch } from '@/lib/safe-fetch'
+import { constantTimeEquals } from '@/lib/crypto'
 
 const FLW_BASE_URL = 'https://api.flutterwave.com/v3'
 
@@ -37,14 +38,6 @@ function getSecretHash(): string {
   const hash = process.env.FLUTTERWAVE_SECRET_HASH
   if (!hash) throw new Error('FLUTTERWAVE_SECRET_HASH is not set')
   return hash
-}
-
-/** Constant-time equality for two secret strings of equal length semantics. */
-function constantTimeEquals(a: string, b: string): boolean {
-  if (a.length !== b.length) return false
-  let mismatch = 0
-  for (let i = 0; i < a.length; i++) mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i)
-  return mismatch === 0
 }
 
 /**

@@ -106,6 +106,7 @@ import ahaConnector from './aha'
 import webflowConnector from './webflow'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
+import { clearProbeFailure, takeProbeFailure } from './probe-diagnostics'
 import logger from '@/lib/logger'
 
 class RetryableConnectorError extends Error {
@@ -323,17 +324,24 @@ export async function executeOperation(
 
 /**
  * Test a connection for an integration.
+ *
+ * AUDIT fix: the boolean return threw away every diagnostic — connectors
+ * record their failure reason into the probe-diagnostics sink, which is
+ * consumed here so testCredential can store a real last_error.
  */
 export async function testConnection(
   integrationKey: string,
   ctx: ConnectorContext,
-): Promise<boolean> {
+): Promise<{ ok: boolean; reason?: string }> {
   for (const c of connectorList) {
     if (c.key === integrationKey && c.testConnection) {
-      return c.testConnection(ctx)
+      clearProbeFailure(integrationKey)
+      const ok = await c.testConnection(ctx)
+      if (ok) return { ok: true }
+      return { ok: false, reason: takeProbeFailure(integrationKey) }
     }
   }
-  return false
+  return { ok: false, reason: `Unknown integration '${integrationKey}'` }
 }
 
 /**

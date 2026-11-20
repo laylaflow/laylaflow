@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { parseStkCallback, queryStkStatus as defaultQueryStkStatus } from '@/services/billing-mpesa'
 import { readRawBodyWithLimit } from '@/services/http-utils'
+import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 
@@ -24,7 +24,6 @@ import logger from '@/lib/logger'
 
 const MAX_BODY_BYTES = 256 * 1024
 const MPESA_CALLBACK_EVENTS_TABLE = 'mpesa_callback_events'
-const REPLAY_GUARD_RETENTION_DAYS = 90
 
 // Dependency seam (same spirit as defaultRunWorkflowDeps in mcp-run-tool):
 // the route defaults to the real Daraja status query; tests replace it so no
@@ -67,26 +66,12 @@ export async function POST(req: Request) {
   }
 
   // ── Replay guard ──
-  const eventHash = createHash('sha256').update(rawBody).digest('hex')
-  try {
-    await supabaseAdmin
-      .from(MPESA_CALLBACK_EVENTS_TABLE)
-      .delete()
-      .lt('received_at', new Date(Date.now() - REPLAY_GUARD_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString())
-  } catch (cleanupError) {
-    logger.warn({ err: cleanupError }, 'M-Pesa callback: replay-guard retention cleanup failed')
-  }
-  const { error: dedupeError } = await supabaseAdmin
-    .from(MPESA_CALLBACK_EVENTS_TABLE)
-    .insert({ event_hash: eventHash })
-  if (dedupeError) {
-    if (dedupeError.code === '23505') {
-      logger.info({ hash: eventHash.slice(0, 12) }, 'M-Pesa callback: duplicate delivery answered without re-processing')
-      return NextResponse.json({ success: true, duplicate: true }, { status: 200 })
-    }
-    logger.error({ err: dedupeError, hash: eventHash.slice(0, 12) }, 'M-Pesa callback: replay guard could not record the event')
-    return NextResponse.json({ success: false, error: 'Replay guard unavailable' }, { status: 500 })
-  }
+  const guard = await acquireWebhookReplayGuard(rawBody, {
+    provider: 'M-Pesa callback',
+    eventsTable: MPESA_CALLBACK_EVENTS_TABLE,
+  })
+  if (guard.status !== 'acquired') return guard.response
+  const eventHash = guard.eventHash
 
   // ── Server-side verification: the callback body alone never grants ──
   let paid = false
@@ -95,6 +80,9 @@ export async function POST(req: Request) {
     paid = status.ResultCode === '0'
   } catch (verifyError) {
     logger.error({ err: verifyError }, 'M-Pesa callback: status verification failed')
+    // Release the replay record, or Daraja's retry would be answered as a
+    // duplicate and never verified (same contract as Paystack/Flutterwave).
+    await releaseWebhookReplayRecord(MPESA_CALLBACK_EVENTS_TABLE, eventHash, 'M-Pesa callback')
     return NextResponse.json({ success: false, error: 'Verification unavailable' }, { status: 500 })
   }
 
@@ -130,6 +118,9 @@ export async function POST(req: Request) {
     if (ledgerError) throw ledgerError
   } catch (error) {
     logger.error({ err: error }, 'M-Pesa callback: handler error')
+    // Release the replay record, or Daraja's retry would be answered as a
+    // duplicate and never processed (same contract as Paystack/Flutterwave).
+    await releaseWebhookReplayRecord(MPESA_CALLBACK_EVENTS_TABLE, eventHash, 'M-Pesa callback')
     return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
   }
 

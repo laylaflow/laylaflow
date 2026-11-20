@@ -4,6 +4,7 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * DocuSign connector — uses OAuth2 access token (Bearer).
@@ -230,7 +231,11 @@ const docusignConnector: ConnectorDefinition = {
     const token = String(ctx.auth.accessToken || '')
     if (!token) return false
     const resolved = await resolveBase(ctx)
-    return !('error' in resolved)
+    if ('error' in resolved) {
+      recordProbeFailure('docusign', new Error(resolved.error))
+      return false
+    }
+    return true
   },
 }
 
