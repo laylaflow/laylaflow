@@ -293,6 +293,7 @@ export interface MemorySemanticOptions {
   runId: string
   config: LLMConfig
   embedBatch?: (texts: string[], config: LLMConfig) => Promise<EmbeddingBatchResult>
+  gate?: typeof gateEmbeddingModel
   reserve?: (orgId: string, runId: string, tokens: number, attribution: { operation: string; provider?: string; model?: string }) => Promise<{ allowed: boolean }>
   settle?: (orgId: string, runId: string, tokens: number, status: 'completed' | 'failed', usage?: Record<string, unknown>) => Promise<void>
 }
@@ -337,7 +338,8 @@ async function semanticScores(
   const texts = [query, ...missing.map(record => record.content as string)]
   const estimatedTokens = Math.max(1, Math.ceil(texts.reduce((sum, value) => sum + value.length, 0) / 3))
   const embeddingModel = semantic.config.embeddingModel || 'text-embedding-3-small'
-  const gate = await gateEmbeddingModel({
+  const checkGate = semantic.gate ?? gateEmbeddingModel
+  const gate = await checkGate({
     orgId: actor.orgId, provider: semantic.config.provider, model: embeddingModel,
     estimatedTokens, task: 'generic',
   })
@@ -364,7 +366,7 @@ async function semanticScores(
 
   let embedded: EmbeddingBatchResult
   try {
-    const latestGate = await gateEmbeddingModel({ orgId: actor.orgId, provider: semantic.config.provider, model: embeddingModel, estimatedTokens, task: 'generic' })
+    const latestGate = await checkGate({ orgId: actor.orgId, provider: semantic.config.provider, model: embeddingModel, estimatedTokens, task: 'generic' })
     if (!latestGate.ok) {
       await settle(actor.orgId, budgetRunId, 0, 'failed')
       return null
