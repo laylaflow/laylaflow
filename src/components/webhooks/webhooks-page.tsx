@@ -192,6 +192,11 @@ export default function WebhooksPage() {
       const result = await api.post<StripeSyncResult>(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}/sync`, { action })
       if (!result.success || !result.data) throw new Error('Could not retrieve Stripe endpoint state')
       setStripeSyncByWebhook((current) => ({ ...current, [webhook.id]: result.data! }))
+      if (action === 'import' && result.data.local) {
+        setWebhooks((current) => current.map((row) => row.id === webhook.id
+          ? { ...row, is_active: result.data!.local!.isActive, event_types: result.data!.local!.eventTypes }
+          : row))
+      }
       if (result.data.remoteMissing) toast.warning('Stripe endpoint is missing; the FlowPilot record was preserved')
       else if (result.data.drift) toast.warning(`Stripe configuration differs: ${result.data.differences.join(', ')}`)
       else toast.success(action === 'import' ? 'Stripe settings imported into FlowPilot' : action === 'restore' ? 'FlowPilot settings restored in Stripe' : 'Stripe endpoint is synchronized')
