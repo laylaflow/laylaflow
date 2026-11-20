@@ -50,6 +50,9 @@ export type AgentExecutionSnapshotV1 = {
   /** Exact server-generated read-tool names this node may execute or delegate. */
   allowedToolNames?: string[]
   useMemory: boolean
+  /** Memory rows are reloaded and re-authorized on every resume; note text is never checkpointed. */
+  memoryIds?: string[]
+  memoryContentHash?: string
   delegation: boolean
   model: string
   temperature: number
@@ -122,6 +125,8 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
       !Array.isArray(snapshot.mcpServerIds) || snapshot.mcpServerIds.length > 5 || snapshot.mcpServerIds.some((id) => typeof id !== 'string' || !id.length || id.length > 200) || new Set(snapshot.mcpServerIds).size !== snapshot.mcpServerIds.length ||
       (snapshot.allowedToolNames !== undefined && (!Array.isArray(snapshot.allowedToolNames) || snapshot.allowedToolNames.length > 64 || snapshot.allowedToolNames.some((name) => typeof name !== 'string' || !/^[A-Za-z0-9_.-]{1,128}$/.test(name)) || new Set(snapshot.allowedToolNames).size !== snapshot.allowedToolNames.length)) ||
       typeof snapshot.useMemory !== 'boolean' || typeof snapshot.delegation !== 'boolean' ||
+      (snapshot.memoryIds !== undefined && (!Array.isArray(snapshot.memoryIds) || snapshot.memoryIds.length > 8 || snapshot.memoryIds.some((id) => typeof id !== 'string' || !id.length || id.length > 200) || new Set(snapshot.memoryIds).size !== snapshot.memoryIds.length)) ||
+      (snapshot.memoryContentHash !== undefined && (typeof snapshot.memoryContentHash !== 'string' || !/^[a-f0-9]{64}$/.test(snapshot.memoryContentHash))) ||
       (snapshot.credentialIds.length > 0 && !snapshot.projectId) ||
       !Array.isArray(snapshot.messages) || snapshot.messages.length > 64 ||
       !Array.isArray(snapshot.completedToolCallIds) || snapshot.completedToolCallIds.length > 500 ||
