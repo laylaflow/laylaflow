@@ -42,6 +42,16 @@ export type EventTriggerIntegration =
   | 'lever'
   | 'bamboohr'
   | 'calendly'
+  | 'docusign'
+  | 'mailgun'
+  | 'postmark'
+  | 'gitlab'
+  | 'vercel'
+  | 'wise'
+  | 'amplitude'
+  | 'miro'
+  | 'google_analytics_4'
+  | 'plaid'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -64,6 +74,13 @@ export type EventTriggerEvent =
   | 'new_candidate'
   | 'new_employee'
   | 'new_invitee'
+  | 'new_envelope'
+  | 'new_merge_request'
+  | 'new_deployment'
+  | 'new_transfer'
+  | 'new_report_row'
+  | 'new_transaction'
+  | 'new_bounce'
 
 /** One new provider event. `cursor` is the trigger's resume position AFTER this event, used for one-at-a-time advancement. */
 export interface EventTriggerPollEvent {
@@ -134,6 +151,16 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'lever',
   'bamboohr',
   'calendly',
+  'docusign',
+  'mailgun',
+  'postmark',
+  'gitlab',
+  'vercel',
+  'wise',
+  'amplitude',
+  'miro',
+  'google_analytics_4',
+  'plaid',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -143,26 +170,12 @@ export function isEventTriggerIntegration(value: unknown): value is EventTrigger
 }
 
 const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
-  'new_email',
-  'new_row',
-  'new_issue',
-  'new_message',
-  'new_unresolved_issue',
-  'new_item',
-  'new_event',
-  'new_deal',
-  'new_order',
-  'new_task',
-  'new_page',
-  'new_card',
-  'new_subscriber',
-  'new_profile',
-  'new_conversation',
-  'new_file',
-  'new_todo',
-  'new_candidate',
-  'new_employee',
-  'new_invitee',
+  'new_email', 'new_row', 'new_issue', 'new_message', 'new_unresolved_issue',
+  'new_item', 'new_event', 'new_deal', 'new_order', 'new_task', 'new_page',
+  'new_card', 'new_subscriber', 'new_profile', 'new_conversation', 'new_file',
+  'new_todo', 'new_candidate', 'new_employee', 'new_invitee',
+  'new_envelope', 'new_merge_request', 'new_deployment', 'new_transfer',
+  'new_report_row', 'new_transaction', 'new_bounce',
 ])
 
 export function isEventTriggerEvent(value: unknown): value is EventTriggerEvent {
@@ -198,4 +211,14 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   lever: 'new_candidate',
   bamboohr: 'new_employee',
   calendly: 'new_invitee',
+  docusign: 'new_envelope',
+  mailgun: 'new_event',
+  postmark: 'new_bounce',
+  gitlab: 'new_merge_request',
+  vercel: 'new_deployment',
+  wise: 'new_transfer',
+  amplitude: 'new_event',
+  miro: 'new_page',
+  google_analytics_4: 'new_report_row',
+  plaid: 'new_transaction',
 }

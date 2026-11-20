@@ -423,6 +423,16 @@ const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'lever', label: 'Lever — new candidate', event: 'new_candidate', defaultConfig: {} },
   { id: 'bamboohr', label: 'BambooHR — new employee', event: 'new_employee', defaultConfig: {} },
   { id: 'calendly', label: 'Calendly — new invitee', event: 'new_invitee', defaultConfig: {} },
+  { id: 'docusign', label: 'DocuSign — new envelope', event: 'new_envelope', defaultConfig: { accountId: '' } },
+  { id: 'mailgun', label: 'Mailgun — new event (delivered/bounced)', event: 'new_event', defaultConfig: { domain: '', event: '' } },
+  { id: 'postmark', label: 'Postmark — new bounce', event: 'new_bounce', defaultConfig: {} },
+  { id: 'gitlab', label: 'GitLab — new merge request', event: 'new_merge_request', defaultConfig: { projectId: '', state: 'opened' } },
+  { id: 'vercel', label: 'Vercel — new deployment', event: 'new_deployment', defaultConfig: { projectId: '', teamId: '', target: '' } },
+  { id: 'wise', label: 'Wise — new transfer', event: 'new_transfer', defaultConfig: { profile_id: '' } },
+  { id: 'amplitude', label: 'Amplitude — new tracked event (per user)', event: 'new_event', defaultConfig: { eventType: '', userId: '' } },
+  { id: 'miro', label: 'Miro — new board', event: 'new_page', defaultConfig: {} },
+  { id: 'google_analytics_4', label: 'Google Analytics 4 — new report row', event: 'new_report_row', defaultConfig: { propertyId: '', dimensions: [], metrics: [], startDate: '30daysAgo', endDate: 'today' } },
+  { id: 'plaid', label: 'Plaid — new transaction', event: 'new_transaction', defaultConfig: { accessToken: '', startDate: '', endDate: '' } },
 ] as const
 
 /**

@@ -35,6 +35,16 @@ import { greenhouseEventTriggerProvider } from './providers/greenhouse'
 import { leverEventTriggerProvider } from './providers/lever'
 import { bambooHrEventTriggerProvider } from './providers/bamboohr'
 import { calendlyEventTriggerProvider } from './providers/calendly'
+import { docusignEventTriggerProvider } from './providers/docusign'
+import { mailgunEventTriggerProvider } from './providers/mailgun'
+import { postmarkEventTriggerProvider } from './providers/postmark'
+import { gitlabEventTriggerProvider } from './providers/gitlab'
+import { vercelEventTriggerProvider } from './providers/vercel'
+import { wiseEventTriggerProvider } from './providers/wise'
+import { amplitudeEventTriggerProvider } from './providers/amplitude'
+import { miroEventTriggerProvider } from './providers/miro'
+import { ga4EventTriggerProvider } from './providers/google-analytics-4'
+import { plaidEventTriggerProvider } from './providers/plaid'
 
 export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   gmail: gmailEventTriggerProvider,
@@ -64,6 +74,16 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   lever: leverEventTriggerProvider,
   bamboohr: bambooHrEventTriggerProvider,
   calendly: calendlyEventTriggerProvider,
+  docusign: docusignEventTriggerProvider,
+  mailgun: mailgunEventTriggerProvider,
+  postmark: postmarkEventTriggerProvider,
+  gitlab: gitlabEventTriggerProvider,
+  vercel: vercelEventTriggerProvider,
+  wise: wiseEventTriggerProvider,
+  amplitude: amplitudeEventTriggerProvider,
+  miro: miroEventTriggerProvider,
+  google_analytics_4: ga4EventTriggerProvider,
+  plaid: plaidEventTriggerProvider,
 }
 
 const MAX_CONFIG_STRING = 500
@@ -291,6 +311,82 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
+  if (integration === 'docusign') {
+    const accountId = data.accountId
+    if (accountId !== undefined && typeof accountId !== 'string') warnings.push('DocuSign accountId must be text.')
+    else if (badString(accountId)) warnings.push('DocuSign accountId is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'mailgun') {
+    const domain = data.domain
+    if (typeof domain !== 'string' || !domain.trim()) warnings.push('Mailgun trigger needs a domain (e.g. mg.example.com).')
+    const event = data.event
+    if (event !== undefined && typeof event !== 'string') warnings.push('Mailgun event filter must be text.')
+    else if (badString(event)) warnings.push('Mailgun event filter is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'postmark') {
+    const count = data.count
+    if (count !== undefined && typeof count !== 'number') warnings.push('Postmark count must be a number.')
+    return warnings
+  }
+
+  if (integration === 'gitlab') {
+    const projectId = data.projectId
+    if (typeof projectId !== 'string' || !projectId.trim()) warnings.push('GitLab trigger needs a projectId (numeric or url-encoded path).')
+    const state = data.state
+    if (state !== undefined && typeof state !== 'string') warnings.push('GitLab state filter must be text.')
+    else if (badString(state)) warnings.push('GitLab state filter is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'vercel') {
+    const projectId = data.projectId
+    if (typeof projectId !== 'string' || !projectId.trim()) warnings.push('Vercel trigger needs a projectId (the Vercel project ID or name).')
+    const teamId = data.teamId
+    if (teamId !== undefined && typeof teamId !== 'string') warnings.push('Vercel teamId must be text.')
+    else if (badString(teamId)) warnings.push('Vercel teamId is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'wise') {
+    const profileId = data.profile_id
+    if (profileId !== undefined && typeof profileId !== 'string') warnings.push('Wise profile_id must be text.')
+    else if (badString(profileId)) warnings.push('Wise profile_id is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'amplitude') {
+    const eventType = data.eventType
+    if (typeof eventType !== 'string' || !eventType.trim()) warnings.push('Amplitude trigger needs an eventType in the trigger config.')
+    const userId = data.userId
+    if (typeof userId !== 'string' || !userId.trim()) warnings.push('Amplitude trigger needs a userId (the user whose events to poll for).')
+    return warnings
+  }
+
+  if (integration === 'miro') {
+    // Miro polls all boards the credential can see; no extra config required.
+    return warnings
+  }
+
+  if (integration === 'google_analytics_4') {
+    const propertyId = data.propertyId
+    if (typeof propertyId !== 'string' || !propertyId.trim()) warnings.push('GA4 trigger needs a propertyId (the GA4 numeric property id).')
+    const dimensions = data.dimensions
+    if (!Array.isArray(dimensions) || dimensions.length === 0) warnings.push('GA4 trigger needs a dimensions array (e.g. [{name: "pagePath"}]).')
+    const metrics = data.metrics
+    if (!Array.isArray(metrics) || metrics.length === 0) warnings.push('GA4 trigger needs a metrics array (e.g. [{name: "sessions"}]).')
+    return warnings
+  }
+
+  if (integration === 'plaid') {
+    const accessToken = data.accessToken
+    if (typeof accessToken !== 'string' || !accessToken.trim()) warnings.push('Plaid trigger needs an accessToken (the Plaid item\'s access token).')
+    return warnings
+  }
+
   return warnings
 }
 
@@ -328,6 +424,16 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'lever') return {}
   if (integration === 'bamboohr') return {}
   if (integration === 'calendly') return {}
+  if (integration === 'docusign') return { accountId: '' }
+  if (integration === 'mailgun') return { domain: '', event: '' }
+  if (integration === 'postmark') return {}
+  if (integration === 'gitlab') return { projectId: '', state: 'opened' }
+  if (integration === 'vercel') return { projectId: '', teamId: '', target: '' }
+  if (integration === 'wise') return { profile_id: '' }
+  if (integration === 'amplitude') return { eventType: '', userId: '' }
+  if (integration === 'miro') return {}
+  if (integration === 'google_analytics_4') return { propertyId: '', dimensions: [], metrics: [], startDate: '30daysAgo', endDate: 'today' }
+  if (integration === 'plaid') return { accessToken: '', startDate: '', endDate: '' }
   return {}
 }
 
