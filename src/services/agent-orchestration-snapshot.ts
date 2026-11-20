@@ -174,7 +174,20 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
           typeof fn.arguments !== 'string' || Buffer.byteLength(fn.arguments, 'utf8') > 32_768) {
         throw new AgentSnapshotError('SNAPSHOT_INVALID')
       }
+      let parsedArguments: unknown
+      try { parsedArguments = JSON.parse(fn.arguments) }
+      catch { throw new AgentSnapshotError('SNAPSHOT_INVALID') }
+      if (!parsedArguments || typeof parsedArguments !== 'object' || Array.isArray(parsedArguments)) {
+        throw new AgentSnapshotError('SNAPSHOT_INVALID')
+      }
+      assertNoSecretFields(parsedArguments)
       seenToolCallIds.add(call.id)
+    }
+    if (item.role === 'tool') {
+      try { assertNoSecretFields(JSON.parse(item.content)) }
+      catch (error) {
+        if (error instanceof AgentSnapshotError) throw error
+      }
     }
   }
   const completedIds = snapshot.completedToolCallIds as unknown[]
