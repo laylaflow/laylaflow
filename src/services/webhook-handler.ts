@@ -75,7 +75,6 @@ export async function handleIncomingWebhook(
 
     const signatureType = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')
     let isValid = false
-    let timestampedSignature: string | null = null
     let verifiedSignature: string | null = null
 
     if (signatureType === 'stripe') {
@@ -96,7 +95,6 @@ export async function handleIncomingWebhook(
       if (timestampHeader) {
         // Replay-protected contract: the timestamp is part of the signed data.
         isValid = verifyFlowPilotTimestampedHmac(secret, body, signature, timestampHeader)
-        timestampedSignature = isValid ? signature.toLowerCase() : null
         verifiedSignature = isValid ? signature.toLowerCase() : null
         if (!isValid) return { success: false, message: 'Invalid or expired signature', statusCode: 401 }
       } else if (process.env.WEBHOOK_REQUIRE_TIMESTAMP === 'false') {
