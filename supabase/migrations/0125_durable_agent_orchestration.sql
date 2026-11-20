@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS public.agent_orchestration_nodes (
     (state IN ('completed','failed','cancelled','provider_outcome_unknown')) = (finished_at IS NOT NULL)
   ),
   CONSTRAINT agent_orchestration_snapshot_size CHECK (
-    snapshot_ciphertext IS NULL OR octet_length(snapshot_ciphertext) <= 2097152
+    snapshot_ciphertext IS NULL OR octet_length(snapshot_ciphertext) <= 2200000
   )
 );
 
@@ -163,7 +163,7 @@ AS $$
 DECLARE v_seq bigint;
 BEGIN
   IF p_snapshot_version <> 1 OR p_snapshot_ciphertext IS NULL
-     OR octet_length(p_snapshot_ciphertext) > 2097152
+     OR octet_length(p_snapshot_ciphertext) > 2200000
      OR p_checkpoint_kind NOT IN ('before_provider_call','after_provider_response','after_tool_result','parent_join')
      OR p_provider_call_state NOT IN ('idle','in_flight','succeeded','failed','unknown') THEN
     RAISE EXCEPTION 'INVALID_CHECKPOINT' USING ERRCODE = '22023';
