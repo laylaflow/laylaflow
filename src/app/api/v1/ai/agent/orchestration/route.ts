@@ -16,6 +16,7 @@ import { revalidateAgentResumeAuthorization, AgentResumeAuthorizationError } fro
 import { enqueueAgentOrchestrationNode, AgentOrchestrationError, listAgentOrchestrationNodes, type AgentExecutionSnapshotV1 } from '@/services/agent-orchestration-store'
 import type { LLMConfig } from '@/services/ai-orchestrator'
 import { loadStoredProviderCredential, StoredProviderCredentialError } from '@/services/ai-fallback-credentials'
+import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 
 const handlers = createHandlers({
   async POST(req, ctx) {
@@ -136,6 +137,7 @@ const handlers = createHandlers({
     }
     const serializedContext = runContext === undefined ? userMessage : `${userMessage}\n\nContext: ${JSON.stringify(runContext)}`
     const now = new Date().toISOString()
+    const rootDeadlineAt = Date.now() + AGENT_RUN_DEADLINE_MS
     const budgetTokens = Math.min(327680, Math.max(1, maxIterations * (estimatedInputTokens + maxTokens)))
     const snapshot: AgentExecutionSnapshotV1 = {
       version: 1,
@@ -156,6 +158,8 @@ const handlers = createHandlers({
       maxTokens,
       maxIterations,
       budgetTokens,
+      rootDeadlineAt,
+      deadlineAt: rootDeadlineAt,
       messages: [
         { role: 'system', content: effectiveSystemPrompt },
         { role: 'user', content: serializedContext },
