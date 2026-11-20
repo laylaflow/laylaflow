@@ -7,7 +7,7 @@ import { enqueue } from './queue-manager'
 import { safeSingle } from '@/lib/safe-single'
 import { validateTriggerData } from './execution-validator'
 import { decryptCredentialAsync, encryptCredential } from './credential-vault'
-import { verifyFlowPilotHmac, verifyFlowPilotTimestampedHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature } from './webhook-signatures'
+import { verifyFlowPilotHmac, verifyFlowPilotTimestampedHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken } from './webhook-signatures'
 import { resolveWebhookEventType } from './webhook-event-type'
 import { encodeSensitiveField } from './data-encryption'
 
@@ -114,6 +114,10 @@ export async function handleIncomingWebhook(
     } else if (signatureType === 'shopify') {
       isValid = verifyShopifyWebhookSignature(secret, body, headers.get('x-shopify-hmac-sha256'))
       if (!headers.get('x-shopify-hmac-sha256')) return { success: false, message: 'Missing Shopify signature header (x-shopify-hmac-sha256)', statusCode: 401 }
+    } else if (signatureType === 'telegram') {
+      const telegramSecretHeader = headers.get('x-telegram-bot-api-secret-token')
+      if (!telegramSecretHeader) return { success: false, message: 'Missing Telegram secret-token header (x-telegram-bot-api-secret-token)', statusCode: 401 }
+      isValid = verifyTelegramWebhookSecretToken(secret, telegramSecretHeader)
     } else {
       logger.error({ webhookId: webhook.id, signatureType }, 'Unsupported webhook signature type')
       return { success: false, message: 'Webhook misconfigured', statusCode: 500 }
