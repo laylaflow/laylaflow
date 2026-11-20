@@ -35,6 +35,15 @@ describe('durable agent orchestration persistence contract', () => {
     expect(migration).toContain("provider_call_state IN ('idle','succeeded','failed')")
   })
 
+  it('enforces parent, root, depth and tenant consistency in the database', () => {
+    expect(migration).toContain('validate_agent_orchestration_tree')
+    expect(migration).toContain('OR v_parent.org_id <> NEW.org_id')
+    expect(migration).toContain('OR v_parent.user_id <> NEW.user_id')
+    expect(migration).toContain('OR NEW.depth <> v_parent.depth + 1')
+    expect(migration).toContain('agent_orchestration_root_fk')
+    expect(migration).toContain('agent_orchestration_parent_fk')
+  })
+
   it('cascades cancellation across the parent-child tree and preserves provider uncertainty', () => {
     expect(migration).toContain('WITH RECURSIVE tree AS')
     expect(migration).toContain("THEN 'provider_outcome_unknown'")
