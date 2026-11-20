@@ -21,13 +21,14 @@ function githubResponse(status: number, data?: Record<string, unknown>) {
 
 describe('GitHub managed repository webhook hooks', () => {
   test('creates a repository hook with explicit events and a signed HTTPS destination', async () => {
-    let request: { url: string; method: string; body: Record<string, unknown>; token: string | null } | null = null
+    let request: { url: string; method: string; body: Record<string, unknown>; token: string | null; apiVersion: string | null } | null = null
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       request = {
         url: String(input),
         method: String(init?.method),
         body: JSON.parse(String(init?.body)),
         token: new Headers(init?.headers).get('Authorization'),
+        apiVersion: new Headers(init?.headers).get('X-GitHub-Api-Version'),
       }
       return githubResponse(201, {
         id: 12345,
@@ -50,6 +51,7 @@ describe('GitHub managed repository webhook hooks', () => {
       url: 'https://api.github.com/repos/octocat/hello-world/hooks',
       method: 'POST',
       token: 'Bearer github_test_token',
+      apiVersion: '2026-03-10',
       body: {
         name: 'web',
         active: true,
