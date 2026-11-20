@@ -43,7 +43,7 @@ const from = (table: string) => {
       // Simulate the recovery sweep winning immediately before the original
       // request attempts to publish its late result.
       if (interruptDelegationBeforeFinish) {
-        const child = tables.agent_delegation_runs.find(item => item.child_run_id === row.child_run_id)
+        const child = tables.agent_delegation_runs.find(item => item.status === 'running')
         if (child?.status === 'running') {
           child.status = 'failed'
           child.error_code = 'RUN_INTERRUPTED'
