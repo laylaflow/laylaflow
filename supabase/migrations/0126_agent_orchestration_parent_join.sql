@@ -293,6 +293,71 @@ GRANT EXECUTE ON FUNCTION public.enqueue_agent_orchestration_child(text,text,uui
 
 -- Also wake parents when a child becomes terminal through lease reconciliation
 -- or tree cancellation (not only through the worker's normal transition RPC).
+CREATE OR REPLACE FUNCTION public.validate_agent_orchestration_tree()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_parent public.agent_orchestration_nodes%ROWTYPE;
+  v_root public.agent_orchestration_nodes%ROWTYPE;
+  v_child_count integer;
+  v_descendant_count integer;
+BEGIN
+  IF NEW.depth = 0 THEN
+    IF NEW.parent_run_id IS NOT NULL OR NEW.root_run_id <> NEW.run_id THEN
+      RAISE EXCEPTION 'INVALID_ORCHESTRATION_ROOT' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NEW.parent_run_id IS NULL OR NEW.root_run_id = NEW.run_id OR NEW.depth > 2 THEN
+    RAISE EXCEPTION 'INVALID_ORCHESTRATION_CHILD' USING ERRCODE = '23514';
+  END IF;
+
+  -- Lock root first. Cancellation takes the same lock before enumerating the
+  -- tree, so a child either commits before cancellation sees the tree or is
+  -- rejected after cancellation has fenced the root.
+  SELECT * INTO v_root
+    FROM public.agent_orchestration_nodes
+   WHERE run_id = NEW.root_run_id
+   FOR UPDATE;
+  IF NOT FOUND OR v_root.depth <> 0 OR v_root.org_id <> NEW.org_id OR v_root.user_id <> NEW.user_id
+     OR v_root.state NOT IN ('running','waiting_for_children')
+     OR v_root.cancel_requested_at IS NOT NULL
+     OR v_root.deadline_at IS NULL OR v_root.deadline_at <= clock_timestamp() THEN
+    RAISE EXCEPTION 'ORCHESTRATION_ROOT_SCOPE_MISMATCH' USING ERRCODE = '23514';
+  END IF;
+
+  SELECT * INTO v_parent
+    FROM public.agent_orchestration_nodes
+   WHERE run_id = NEW.parent_run_id
+   FOR KEY SHARE;
+  IF NOT FOUND OR v_parent.org_id <> NEW.org_id OR v_parent.user_id <> NEW.user_id
+     OR v_parent.root_run_id <> NEW.root_run_id OR NEW.depth <> v_parent.depth + 1
+     OR v_parent.state <> 'running' OR v_parent.cancel_requested_at IS NOT NULL
+     OR v_parent.deadline_at IS NULL OR NEW.deadline_at > v_parent.deadline_at THEN
+    RAISE EXCEPTION 'ORCHESTRATION_PARENT_SCOPE_MISMATCH' USING ERRCODE = '23514';
+  END IF;
+
+  SELECT count(*)::integer INTO v_child_count
+    FROM public.agent_orchestration_nodes
+   WHERE parent_run_id = NEW.parent_run_id;
+  IF v_child_count >= 3 THEN
+    RAISE EXCEPTION 'ORCHESTRATION_CHILD_FANOUT_LIMIT' USING ERRCODE = '23514';
+  END IF;
+
+  SELECT count(*)::integer INTO v_descendant_count
+    FROM public.agent_orchestration_nodes
+   WHERE root_run_id = NEW.root_run_id AND run_id <> NEW.root_run_id;
+  IF v_descendant_count >= 6 THEN
+    RAISE EXCEPTION 'ORCHESTRATION_DESCENDANT_LIMIT' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.wake_agent_orchestration_parent_after_child_terminal()
 RETURNS trigger
 LANGUAGE plpgsql
