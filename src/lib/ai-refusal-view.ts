@@ -32,6 +32,8 @@ const TABLE: Record<string, RefusalView> = {
   AGENT_MEMORY_DISABLED: { title: 'Agent memory is off', why: 'Memory is not enabled for this organization.', next: 'Run without memory, or ask an admin to enable it.', adminOnly: true },
   AGENT_DELEGATION_DISABLED: { title: 'Sub-agents are off', why: 'Delegation is not enabled for this organization.', next: 'Run without delegation, or ask an admin to enable it.', adminOnly: true },
   EXECUTION_LIMIT_REACHED: { title: 'The run hit its step limit', why: 'The agent used all its allowed steps before finishing.', next: 'Ask for something smaller, or raise "max iterations" within your policy.', adminOnly: false },
+  RUN_INTERRUPTED: { title: 'Agent run interrupted', why: 'The process running this request was closed before it could finish. Its late result was discarded to protect the run history.', next: 'Start the request again. Any earlier read-only tool calls may have run, but no automatic replay was attempted.', adminOnly: false },
+  RUN_STATE_UNAVAILABLE: { title: 'Agent run state unavailable', why: 'FlowPilot could not confirm that this run still owns its execution lease, so it stopped rather than continuing without a reliable state check.', next: 'Try again in a moment. If the problem continues, contact your administrator.', adminOnly: false },
 }
 
 export function describeRefusal(code: unknown): RefusalView | null {
