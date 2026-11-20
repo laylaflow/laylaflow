@@ -155,6 +155,7 @@ export function createDurableAgentDelegationTool(input: {
         maxTokens: Math.min(parentSnapshot.maxTokens, 2048),
         maxIterations: Math.min(parentSnapshot.maxIterations, 4),
         budgetTokens,
+        deadlineAt: Math.min(parentSnapshot.rootDeadlineAt ?? parentSnapshot.deadlineAt ?? (Date.now() + 120_000), Date.now() + 120_000),
         messages: [
           { role: 'system', content: CHILD_SYSTEM_PROMPT },
           { role: 'user', content: childMessage },
