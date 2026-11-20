@@ -1,7 +1,7 @@
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { gateAiModel } from '@/services/ai-model-gate'
 import { loadAgentSettings, AgentSettingsUnavailableError } from '@/services/agent-settings'
-import { loadAgentToolPolicy, AgentToolPolicyUnavailableError } from '@/services/agent-tool-policy'
+import { loadAgentToolPolicy, AgentToolPolicyUnavailableError, integrationAllowed } from '@/services/agent-tool-policy'
 import type { AgentExecutionSnapshotV1 } from '@/services/agent-orchestration-snapshot'
 
 export class AgentResumeAuthorizationError extends Error {
@@ -78,13 +78,14 @@ export async function revalidateAgentResumeAuthorization(
       for (const id of snapshot.credentialIds) {
         const credential = byId.get(id)
         if (!credential || credential.is_valid !== true) throw new AgentResumeAuthorizationError('AGENT_RESUME_CREDENTIAL_REVOKED')
-        if (!toolPolicy.allowedIntegrations.includes(String(credential.integration_id))) {
+        if (!integrationAllowed(toolPolicy, String(credential.integration_id))) {
           throw new AgentResumeAuthorizationError('AGENT_RESUME_TOOL_POLICY_DENIED')
         }
       }
     }
 
     if (snapshot.provider === 'local') {
+      if (!process.env.LOCAL_LLM_BASE_URL) throw new AgentResumeAuthorizationError('AGENT_RESUME_PROVIDER_CREDENTIAL_REQUIRED')
       if (snapshot.providerCredentialId !== null) throw new AgentResumeAuthorizationError('AGENT_RESUME_PROVIDER_CREDENTIAL_REQUIRED')
     } else {
       if (!snapshot.providerCredentialId) throw new AgentResumeAuthorizationError('AGENT_RESUME_PROVIDER_CREDENTIAL_REQUIRED')
