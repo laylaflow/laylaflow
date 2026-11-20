@@ -187,7 +187,13 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       beforeProviderCall: async () => {
         if (controller.signal.aborted) throw new AgentOrchestrationError('LEASE_FENCED')
         await assertAgentRunActive({ runId: lease.runId, orgId: lease.orgId, userId: lease.userId })
-        await prepareAgentOrchestrationLeaseForResume(lease)
+        const refreshed = await prepareAgentOrchestrationLeaseForResume(lease)
+        if (snapshot.provider !== 'local') {
+          if (!refreshed.authorization.providerCredentialId) throw Object.assign(new Error('Stored provider credential is no longer available'), { code: 'AGENT_RESUME_PROVIDER_CREDENTIAL_REQUIRED' })
+          config.apiKey = await loadStoredProviderCredential({
+            orgId: lease.orgId, credentialId: refreshed.authorization.providerCredentialId, provider: snapshot.provider,
+          })
+        }
         await assertModelStillAllowed({
           orgId: lease.orgId, provider: snapshot.provider, model: snapshot.model,
           estimatedInputTokens: Math.max(1, Math.ceil(snapshot.messages.reduce((sum, message) => sum + message.content.length, 0) / 3)),
