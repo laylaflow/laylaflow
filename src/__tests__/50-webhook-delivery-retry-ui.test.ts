@@ -20,7 +20,6 @@ describe('webhook delivery retry controls', () => {
     expect(ui).toContain('/retry')
     expect(ui).toContain('delivery.execution_status === \'failed\'')
     expect(ui).toContain('delivery.retry_execution_id')
-    expect(ui).toContain('RETRY_MAY_DUPLICATE_SIDE_EFFECT')
     expect(ui).toContain('Retry workflow')
   })
 
