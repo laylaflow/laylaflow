@@ -185,6 +185,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     ],
     triggers: [
       { key: 'row_updated', name: 'Row Updated', description: 'On row update', outputs: { row: 'object', range: 'string' } },
+      { key: 'new_row', name: 'New Row', description: 'Triggered when a new row is appended to the watched spreadsheet (event-trigger node)', outputs: { values: 'array' } },
     ],
     inputFields: [{ name: 'spreadsheet_id', type: 'string', label: 'Spreadsheet ID', required: true }],
   },
@@ -453,6 +454,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     ],
     triggers: [
       { key: 'invitee_created', name: 'Invitee Created', description: 'On a new Calendly booking (use a webhook_trigger node pointed at your Calendly webhook)', outputs: { event: 'object', invitee: 'object' } },
+      { key: 'new_invitee', name: 'New Invitee', description: 'Triggered when a new invitee books a Calendly event (event-trigger node)', outputs: { id: 'string', uri: 'string', name: 'string', email: 'string', status: 'string', createdAt: 'string', eventUri: 'string', eventTypeUri: 'string', canceledAt: 'string', rescheduled: 'boolean' } },
     ],
     inputFields: [],
   },
@@ -855,6 +857,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     triggers: [
       { key: 'push', name: 'Push Event', description: 'On push', outputs: { ref: 'string', commits: 'array' } },
       { key: 'pull_request', name: 'Pull Request', description: 'On PR events', outputs: { action: 'string', number: 'number', title: 'string' } },
+      { key: 'new_issue', name: 'New Issue', description: 'Triggered when a new issue is opened in the watched repo (event-trigger node)', outputs: { number: 'number', title: 'string', userLogin: 'string', url: 'string', body: 'string' } },
     ],
     inputFields: [],
   },

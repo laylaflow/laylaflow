@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -47,7 +48,7 @@ const mondayConnector: ConnectorDefinition = {
       name: 'List Boards',
       description: 'List Monday.com boards',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 50)), 1), 1000)
+        const limit = clampPageSize(input.limit, { fallback: 50, max: 1000 })
         const query = `query { boards(limit: ${limit}) { id name description state } }`
         return mondayGraphQL(ctx, query)
       },
@@ -58,7 +59,7 @@ const mondayConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const boardId = Number(input.board_id)
         if (!Number.isFinite(boardId) || boardId <= 0) return { data: null, error: 'board_id is required (number)' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 50)), 1), 1000)
+        const limit = clampPageSize(input.limit, { fallback: 50, max: 1000 })
         const query = `query ($boardId: [Int!]!) { boards(ids: $boardId) { items(limit: ${limit}) { id name state group { title } } } }`
         return mondayGraphQL(ctx, query, { boardId })
       },

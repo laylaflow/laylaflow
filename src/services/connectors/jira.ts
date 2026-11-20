@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -125,7 +126,7 @@ const jiraConnector: ConnectorDefinition = {
         if (!site) return { data: null, error: 'Jira site (the atlassian.net subdomain) is required' }
         const jql = String(input.jql || '')
         if (!jql) return { data: null, error: 'jql (a Jira Query Language expression) is required' }
-        const maxResults = Math.min(Math.max(Math.trunc(Number(input.max_results || 50)), 1), 100)
+        const maxResults = clampPageSize(input.max_results, { fallback: 50, max: 100 })
         const body: Record<string, unknown> = { jql, maxResults }
         if (input.fields && Array.isArray(input.fields)) body.fields = input.fields
 

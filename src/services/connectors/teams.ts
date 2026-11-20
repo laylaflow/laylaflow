@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -91,7 +92,7 @@ const teamsConnector: ConnectorDefinition = {
         if (!teamId) return { data: null, error: 'team_id is required' }
         const channelId = String(input.channel_id || '')
         if (!channelId) return { data: null, error: 'channel_id is required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 25)), 1), 50)
+        const limit = clampPageSize(input.limit, { fallback: 25, max: 50 })
         try {
           const response = await fetchWithoutRedirects(`https://graph.microsoft.com/v1.0/teams/${teamId}/channels/${channelId}/messages?$top=${limit}`, {
             method: 'GET',

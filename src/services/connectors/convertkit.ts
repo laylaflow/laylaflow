@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -20,7 +21,7 @@ const convertkitConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const apiKey = String(ctx.auth.apiKey || '')
         if (!apiKey) return { data: null, error: 'ConvertKit API key is required' }
-        const page = Math.min(Math.max(Math.trunc(Number(input.page || 1)), 1), 1000)
+        const page = clampPageSize(input.page, { fallback: 1, max: 1000 })
         try {
           const response = await fetchWithoutRedirects(`https://api.kit.com/v4/subscribers?api_secret=${encodeURIComponent(apiKey)}&page=${page}`, {
             method: 'GET',

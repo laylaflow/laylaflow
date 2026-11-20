@@ -34,7 +34,7 @@ const ga4Connector: ConnectorDefinition = {
         } else {
           body.dateRanges = [{ startDate: String(input.start_date || '7daysAgo'), endDate: String(input.end_date || 'today') }]
         }
-        if (input.limit) body.limit = Math.min(Math.max(Math.trunc(Number(input.limit)), 1), 10000)
+        if (input.limit) body.limit = clampPageSize(input.limit, { fallback: 10000, max: 10000 })
         if (input.offset) body.offset = Math.min(Math.max(Math.trunc(Number(input.offset)), 0), 1000000)
         if (input.order_bspecs) body.orderSpecs = input.order_bspecs
         try {

@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -21,7 +22,7 @@ const vercelConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = String(ctx.auth.accessToken || ctx.auth.apiKey || '')
         if (!token) return { data: null, error: 'Vercel access token is required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 100)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 100, max: 100 })
         const params = new URLSearchParams({ limit: String(limit) })
         if (typeof input.teamId === 'string' && input.teamId.trim()) params.set('teamId', input.teamId.trim())
         try {
@@ -75,7 +76,7 @@ const vercelConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Vercel access token is required' }
         const projectId = String(input.project_id || input.project_name || '')
         if (!projectId) return { data: null, error: 'project_id or project_name is required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 100)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 100, max: 100 })
         const params = new URLSearchParams({ limit: String(limit) })
         params.set('projectIdOrName', projectId)
         if (typeof input.teamId === 'string' && input.teamId.trim()) params.set('teamId', input.teamId.trim())

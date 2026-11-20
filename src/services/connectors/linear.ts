@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -127,7 +128,7 @@ const linearConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Linear personal API key is required' }
         const teamId = String(input.team_id || '')
         if (!teamId) return { data: null, error: 'team_id is required' }
-        const first = Math.min(Math.max(Math.trunc(Number(input.first || 50)), 1), 50)
+        const first = clampPageSize(input.first, { fallback: 50, max: 50 })
         const filter = input.filter ? String(input.filter) : `{ team: { id: { eq: "${teamId}" } } }`
 
         const query = `query { issues(filter: ${filter}, first: ${first}) { nodes { id identifier title state { name } assignee { name } priority createdAt updatedAt } } }`

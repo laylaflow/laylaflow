@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -81,7 +82,7 @@ const telegramConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Telegram bot token is required' }
         const timeout = Math.min(Math.max(Math.trunc(Number(input.timeout || 0)), 0), 50)
         const offset = input.offset !== undefined ? Number(input.offset) : undefined
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 100)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 100, max: 100 })
         const params = new URLSearchParams({ limit: String(limit) })
         if (timeout > 0) params.set('timeout', String(timeout))
         if (offset !== undefined && Number.isFinite(offset)) params.set('offset', String(offset))

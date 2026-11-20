@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -71,7 +72,7 @@ const mailgunConnector: ConnectorDefinition = {
         if (!apiKey) return { data: null, error: 'Mailgun API key is required' }
         const domain = String((ctx.auth as Record<string, unknown>).domain || (ctx.auth as Record<string, unknown>).site || '')
         if (!domain) return { data: null, error: 'Mailgun sending domain is required (set as "domain")' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 100)), 1), 300)
+        const limit = clampPageSize(input.limit, { fallback: 100, max: 300 })
         const params = new URLSearchParams({ limit: String(limit) })
         if (input.event) params.set('event', String(input.event))
         if (input.begin) params.set('begin', String(input.begin))

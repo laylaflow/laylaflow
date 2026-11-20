@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -51,7 +52,7 @@ const facebookLeadAdsConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Facebook (Meta Graph API) access token is required' }
         const formId = String(input.form_id || '')
         if (!formId) return { data: null, error: 'form_id is required (the Facebook lead-gen form id)' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 50)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 50, max: 100 })
         const params = new URLSearchParams({ fields: 'id,created_time,field_data', limit: String(limit), access_token: token })
 
         try {
@@ -99,7 +100,7 @@ const facebookLeadAdsConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Facebook (Meta Graph API) access token is required' }
         const pageId = String(input.page_id || (ctx.auth as Record<string, unknown>).page_id || '')
         if (!pageId) return { data: null, error: 'page_id is required (the Facebook Page id)' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 50)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 50, max: 100 })
         const params = new URLSearchParams({ fields: 'id,name,locale,status,created_time', limit: String(limit), access_token: token })
 
         try {

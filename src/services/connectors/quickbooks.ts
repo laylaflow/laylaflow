@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -90,7 +91,7 @@ const quickbooksConnector: ConnectorDefinition = {
         if (typeof token !== 'string') return token
         const realmId = String((ctx.auth as Record<string, unknown>).realmId || (ctx.auth as Record<string, unknown>).realm_id || '')
         if (!realmId) return { data: null, error: 'realm_id is required (the QuickBooks company id)' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 100)), 1), 1000)
+        const limit = clampPageSize(input.limit, { fallback: 100, max: 1000 })
         const query = `SELECT * FROM Invoice MAXRESULTS ${limit}`
 
         try {
@@ -187,7 +188,7 @@ const quickbooksConnector: ConnectorDefinition = {
         if (typeof token !== 'string') return token
         const realmId = String((ctx.auth as Record<string, unknown>).realmId || (ctx.auth as Record<string, unknown>).realm_id || '')
         if (!realmId) return { data: null, error: 'realm_id is required (the QuickBooks company id)' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 100)), 1), 1000)
+        const limit = clampPageSize(input.limit, { fallback: 100, max: 1000 })
         const query = `SELECT * FROM Customer MAXRESULTS ${limit}`
 
         try {

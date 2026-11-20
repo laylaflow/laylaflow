@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -53,7 +54,7 @@ const typeformConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = String(ctx.auth.apiKey || '')
         if (!token) return { data: null, error: 'Typeform personal access token is required' }
-        const page_size = Math.min(Math.max(Math.trunc(Number(input.page_size || input.pageSize || 50)), 1), 200)
+        const page_size = clampPageSize(input.page_size || input.pageSize, { fallback: 50, max: 200 })
         const params = new URLSearchParams({ page: '1', page_size: String(page_size) })
         if (input.search) params.set('search', String(input.search))
 
@@ -82,7 +83,7 @@ const typeformConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Typeform personal access token is required' }
         const formId = String(input.form_id || '')
         if (!formId) return { data: null, error: 'form_id is required' }
-        const page_size = Math.min(Math.max(Math.trunc(Number(input.page_size || input.pageSize || 25)), 1), 1000)
+        const page_size = clampPageSize(input.page_size || input.pageSize, { fallback: 25, max: 1000 })
         const params = new URLSearchParams({ page_size: String(page_size) })
         if (input.since) params.set('since', String(input.since))
         if (input.until) params.set('until', String(input.until))

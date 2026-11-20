@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -22,7 +23,7 @@ const twilioVoiceConnector: ConnectorDefinition = {
         const accountSid = String(ctx.auth.username || (ctx.auth as Record<string, unknown>).account_sid || ctx.auth.accountId || '')
         const authToken = String(ctx.auth.password || (ctx.auth as Record<string, unknown>).auth_token || '')
         if (!accountSid || !authToken) return { data: null, error: 'Twilio Account SID and Auth Token are required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 50)), 1), 1000)
+        const limit = clampPageSize(input.limit, { fallback: 50, max: 1000 })
         try {
           const response = await fetchWithoutRedirects(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json?PageSize=${limit}`, {
             method: 'GET',
@@ -120,7 +121,7 @@ const twilioVoiceConnector: ConnectorDefinition = {
         const accountSid = String(ctx.auth.username || (ctx.auth as Record<string, unknown>).account_sid || ctx.auth.accountId || '')
         const authToken = String(ctx.auth.password || (ctx.auth as Record<string, unknown>).auth_token || '')
         if (!accountSid || !authToken) return { data: null, error: 'Twilio Account SID and Auth Token are required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 50)), 1), 1000)
+        const limit = clampPageSize(input.limit, { fallback: 50, max: 1000 })
         try {
           const response = await fetchWithoutRedirects(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Recordings.json?PageSize=${limit}`, {
             method: 'GET',

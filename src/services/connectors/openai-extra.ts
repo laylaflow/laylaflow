@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 import { recordProbeFailure } from './probe-diagnostics'
 
 import { readBoundedJson } from '@/services/http-utils'
@@ -123,7 +124,7 @@ const openaiExtraConnector: ConnectorDefinition = {
         const prompt = String(input.prompt || '')
         if (!prompt) return { data: null, error: 'prompt (what to look for in the image) is required' }
         const model = String(input.model || 'gpt-4o')
-        const maxTokens = Math.min(Math.max(Math.trunc(Number(input.max_tokens || 500)), 1), 4000)
+        const maxTokens = clampPageSize(input.max_tokens, { fallback: 500, max: 4000 })
 
         // Build the image content part — either a URL or a base64 data URL.
         const imageContent = imageUrl

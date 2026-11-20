@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -28,7 +29,7 @@ const redditConnector: ConnectorDefinition = {
         if (typeof token !== 'string') return token
         const q = String(input.query || input.q || '')
         if (!q) return { data: null, error: 'query is required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 25)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 25, max: 100 })
         const params = new URLSearchParams({ q: String(q), limit: String(limit), sort: String(input.sort || 'relevance'), t: String(input.time || 'all'), type: 'link' })
 
         try {
@@ -53,7 +54,7 @@ const redditConnector: ConnectorDefinition = {
         if (typeof token !== 'string') return token
         const subreddit = String(input.subreddit || '')
         if (!subreddit) return { data: null, error: 'subreddit is required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 25)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 25, max: 100 })
         const params = new URLSearchParams({ limit: String(limit), sort: String(input.sort || 'hot') })
 
         try {

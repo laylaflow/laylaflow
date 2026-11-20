@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -51,7 +52,7 @@ const instagramConnector: ConnectorDefinition = {
         const { token, accountId } = instagramAuth(ctx)
         if (!token) return { data: null, error: 'Instagram (Meta Graph API) access token is required' }
         if (!accountId) return { data: null, error: 'instagram_account_id is required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 25)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 25, max: 100 })
         const params = new URLSearchParams({ fields: 'id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count', limit: String(limit), access_token: token })
 
         try {
@@ -99,7 +100,7 @@ const instagramConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Instagram (Meta Graph API) access token is required' }
         const mediaId = String(input.media_id || '')
         if (!mediaId) return { data: null, error: 'media_id is required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 50)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 50, max: 100 })
         const params = new URLSearchParams({ fields: 'id,text,timestamp,from,like_count', limit: String(limit), access_token: token })
 
         try {

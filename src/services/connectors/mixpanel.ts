@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -98,7 +99,7 @@ const mixpanelConnector: ConnectorDefinition = {
         const username = String(ctx.auth.username || (ctx.auth as Record<string, unknown>).service_account_id || ctx.auth.apiKey || '')
         const secret = String(ctx.auth.password || (ctx.auth as Record<string, unknown>).service_account_secret || '')
         if (!username || !secret) return { data: null, error: 'Mixpanel credentials are required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 1000)), 1), 10000)
+        const limit = clampPageSize(input.limit, { fallback: 1000, max: 10000 })
         try {
           const response = await fetchWithoutRedirects(`${MIXPANEL_BASE}/engage/?limit=${limit}`, {
             method: 'GET',

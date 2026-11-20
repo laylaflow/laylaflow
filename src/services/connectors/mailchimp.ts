@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -21,7 +22,7 @@ const mailchimpConnector: ConnectorDefinition = {
         const { token, dc } = mailchimpAuth(ctx)
         if (!token) return { data: null, error: 'Mailchimp API key is required' }
         if (!dc) return { data: null, error: 'Mailchimp data center is required (the suffix of your API key, e.g. us21)' }
-        const count = Math.min(Math.max(Math.trunc(Number(input.count || 10)), 1), 100)
+        const count = clampPageSize(input.count, { fallback: 10, max: 100 })
         try {
           const response = await fetchWithoutRedirects(`https://${dc}.api.mailchimp.com/3.0/lists?count=${count}`, {
             method: 'GET',
@@ -66,7 +67,7 @@ const mailchimpConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const { token, dc } = mailchimpAuth(ctx)
         if (!token || !dc) return { data: null, error: 'Mailchimp API key and data center are required' }
-        const count = Math.min(Math.max(Math.trunc(Number(input.count || 10)), 1), 100)
+        const count = clampPageSize(input.count, { fallback: 10, max: 100 })
         try {
           const response = await fetchWithoutRedirects(`https://${dc}.api.mailchimp.com/3.0/campaigns?count=${count}`, {
             method: 'GET',

@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -54,7 +55,7 @@ const calendlyConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Calendly personal access token is required' }
         const params = new URLSearchParams()
         if (input.user) params.set('user', String(input.user))
-        const page_size = Math.min(Math.max(Math.trunc(Number(input.page_size || 20)), 1), 100)
+        const page_size = clampPageSize(input.page_size, { fallback: 20, max: 100 })
         params.set('per_page', String(page_size))
 
         try {
@@ -85,7 +86,7 @@ const calendlyConnector: ConnectorDefinition = {
         if (input.status) params.set('status', String(input.status))
         if (input.min_start_time) params.set('min_start_time', String(input.min_start_time))
         if (input.max_start_time) params.set('max_start_time', String(input.max_start_time))
-        const page_size = Math.min(Math.max(Math.trunc(Number(input.page_size || 20)), 1), 100)
+        const page_size = clampPageSize(input.page_size, { fallback: 20, max: 100 })
         params.set('per_page', String(page_size))
 
         try {

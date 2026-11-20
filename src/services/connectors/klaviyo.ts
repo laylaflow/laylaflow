@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -19,7 +20,7 @@ const klaviyoConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = String(ctx.auth.apiKey || '')
         if (!token) return { data: null, error: 'Klaviyo private API key is required' }
-        const count = Math.min(Math.max(Math.trunc(Number(input.count || 10)), 1), 100)
+        const count = clampPageSize(input.count, { fallback: 10, max: 100 })
         try {
           const response = await fetchWithoutRedirects(`https://a.klaviyo.com/api/profiles/?page[size]=${count}`, {
             method: 'GET',

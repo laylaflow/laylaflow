@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -53,7 +54,7 @@ const tiktokConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'TikTok access token is required' }
         const openId = String((ctx.auth as Record<string, unknown>).openId || (ctx.auth as Record<string, unknown>).open_id || '')
         if (!openId) return { data: null, error: 'open_id is required (the TikTok user open_id)' }
-        const max_count = Math.min(Math.max(Math.trunc(Number(input.max_count || 20)), 1), 50)
+        const max_count = clampPageSize(input.max_count, { fallback: 20, max: 50 })
         const fields = 'id,title,video_description,create_time,share_count,view_count,like_count,comment_count'
 
         try {

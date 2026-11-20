@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -94,7 +95,7 @@ const discordConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Discord bot token is required' }
         const channelId = String(input.channel_id || '')
         if (!channelId) return { data: null, error: 'channel_id is required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || 50)), 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 50, max: 100 })
         try {
           const response = await fetchWithoutRedirects(`https://discord.com/api/v10/channels/${channelId}/messages?limit=${limit}`, {
             method: 'GET',

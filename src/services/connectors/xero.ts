@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -85,7 +86,7 @@ const xeroConnector: ConnectorDefinition = {
         if (typeof token !== 'string') return token
         const tenantId = String((ctx.auth as Record<string, unknown>).tenantId || (ctx.auth as Record<string, unknown>).tenant_id || '')
         if (!tenantId) return { data: null, error: 'tenant_id is required (the Xero tenant id)' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || input.page_size || 100)), 1), 100)
+        const limit = clampPageSize(input.limit || input.page_size, { fallback: 100, max: 100 })
         const params = new URLSearchParams({ page: '1', pageSize: String(limit) })
         if (input.status) params.set('Status', String(input.status))
 
@@ -183,7 +184,7 @@ const xeroConnector: ConnectorDefinition = {
         if (typeof token !== 'string') return token
         const tenantId = String((ctx.auth as Record<string, unknown>).tenantId || (ctx.auth as Record<string, unknown>).tenant_id || '')
         if (!tenantId) return { data: null, error: 'tenant_id is required (the Xero tenant id)' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit || input.page_size || 100)), 1), 100)
+        const limit = clampPageSize(input.limit || input.page_size, { fallback: 100, max: 100 })
 
         try {
           const response = await fetchWithoutRedirects(`https://api.xero.com/api.xro/2.0/Contacts?page=1&pageSize=${limit}`, {

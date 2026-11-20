@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -96,7 +97,7 @@ const zoomConnector: ConnectorDefinition = {
         const token = await refreshZoomToken(ctx)
         if (typeof token !== 'string') return token
         const userId = String(input.user_id || 'me')
-        const page_size = Math.min(Math.max(Math.trunc(Number(input.page_size || 30)), 1), 300)
+        const page_size = clampPageSize(input.page_size, { fallback: 30, max: 300 })
         const params = new URLSearchParams({ page_size: String(page_size), type: String(input.type || 'scheduled') })
 
         try {
@@ -149,7 +150,7 @@ const zoomConnector: ConnectorDefinition = {
         const token = await refreshZoomToken(ctx)
         if (typeof token !== 'string') return token
         const userId = String(input.user_id || 'me')
-        const page_size = Math.min(Math.max(Math.trunc(Number(input.page_size || 30)), 1), 300)
+        const page_size = clampPageSize(input.page_size, { fallback: 30, max: 300 })
         const params = new URLSearchParams({ page_size: String(page_size) })
         if (input.from) params.set('from', String(input.from))
         if (input.to) params.set('to', String(input.to))

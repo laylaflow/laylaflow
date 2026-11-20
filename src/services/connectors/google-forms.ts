@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
@@ -69,7 +70,7 @@ const googleFormsConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = await resolveGoogleAccessToken(ctx)
         if (typeof token !== 'string') return token
-        const page_size = Math.min(Math.max(Math.trunc(Number(input.page_size || 50)), 1), 100)
+        const page_size = clampPageSize(input.page_size, { fallback: 50, max: 100 })
         const params = new URLSearchParams({ q: "mimeType='application/vnd.google-apps.form'", pageSize: String(page_size), fields: 'files(id,name,modifiedTime)' })
 
         try {
@@ -97,7 +98,7 @@ const googleFormsConnector: ConnectorDefinition = {
         if (!formId) return { data: null, error: 'form_id is required' }
         const token = await resolveGoogleAccessToken(ctx)
         if (typeof token !== 'string') return token
-        const page_size = Math.min(Math.max(Math.trunc(Number(input.page_size || 50)), 1), 5000)
+        const page_size = clampPageSize(input.page_size, { fallback: 50, max: 5000 })
         const params = new URLSearchParams({ pageSize: String(page_size) })
         if (input.filter) params.set('filter', String(input.filter))
 

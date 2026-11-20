@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { constantTimeEquals } from '@/lib/crypto'
@@ -24,7 +25,7 @@ const razorpayConnector: ConnectorDefinition = {
         const keyId = String(ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).key_id || '')
         const keySecret = String(ctx.auth.password || (ctx.auth as Record<string, unknown>).key_secret || '')
         if (!keyId || !keySecret) return { data: null, error: 'Razorpay key_id and key_secret are required' }
-        const count = Math.min(Math.max(Math.trunc(Number(input.count || 10)), 1), 100)
+        const count = clampPageSize(input.count, { fallback: 10, max: 100 })
         try {
           const response = await fetchWithoutRedirects(`${RAZORPAY_BASE}/payments?count=${count}`, {
             method: 'GET',
