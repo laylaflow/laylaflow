@@ -50,6 +50,10 @@ export default function WebhooksPage() {
   const [stripeCredentialId, setStripeCredentialId] = useState('')
   const [shopifyCredentials, setShopifyCredentials] = useState<CredentialOption[]>([])
   const [shopifyCredentialId, setShopifyCredentialId] = useState('')
+  const [githubCredentials, setGithubCredentials] = useState<CredentialOption[]>([])
+  const [githubCredentialId, setGithubCredentialId] = useState('')
+  const [githubOwner, setGithubOwner] = useState('')
+  const [githubRepo, setGithubRepo] = useState('')
   const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(null)
   const [deliveriesByWebhook, setDeliveriesByWebhook] = useState<Record<string, WebhookDelivery[]>>({})
   const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)
@@ -102,6 +106,9 @@ export default function WebhooksPage() {
       setShopifyCredentials(credentialRows
         .filter((row) => row.project_id === projectId && row.integration_id === 'shopify' && row.auth_type === 'api_key')
         .map((row) => ({ id: String(row.id), name: String(row.name || 'Shopify API credential') })))
+      setGithubCredentials(credentialRows
+        .filter((row) => row.project_id === projectId && row.integration_id === 'github' && row.auth_type === 'bearer_token')
+        .map((row) => ({ id: String(row.id), name: String(row.name || 'GitHub token credential') })))
       setWorkflows(workflowRows.map((row) => ({
         id: String(row.id),
         name: String(row.name || 'Untitled workflow'),
@@ -135,6 +142,7 @@ export default function WebhooksPage() {
         provider,
         ...(provider === 'stripe' ? { stripeCredentialId } : {}),
         ...(provider === 'shopify' ? { shopifyCredentialId } : {}),
+        ...(provider === 'github' ? { githubCredentialId, githubOwner, githubRepo } : {}),
         ...(provider !== 'generic' && provider !== 'stripe' ? { signingSecret: signingSecret.trim() } : {}),
         eventTypes: eventTypesInput.split(',').map((item) => item.trim()).filter(Boolean),
       })
@@ -279,7 +287,7 @@ export default function WebhooksPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Webhook className="size-6 text-emerald-600" /> Webhook Triggers</h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">Receive signed provider events and start an active workflow. Stripe and Shopify subscriptions can be registered and removed through their provider APIs. GitHub and Shopify use their native signature formats; Shopify subscriptions require a shop credential, app client secret, and explicit topics.</p>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">Receive signed provider events and start an active workflow. Stripe, Shopify, and GitHub subscriptions can be registered and removed through their provider APIs. GitHub and Shopify use their native signature formats; Shopify subscriptions require a shop credential, app client secret, and explicit topics.</p>
         </div>
         <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} /> Refresh</Button>
       </div>
@@ -291,7 +299,7 @@ export default function WebhooksPage() {
             <form onSubmit={createWebhook} className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-1.5 text-sm font-medium">Project
-                  <select value={projectId} onChange={(event) => { setProjectId(event.target.value); setWorkflowId(''); setStripeCredentialId(''); setShopifyCredentialId(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                  <select value={projectId} onChange={(event) => { setProjectId(event.target.value); setWorkflowId(''); setStripeCredentialId(''); setShopifyCredentialId(''); setGithubCredentialId(''); setGithubOwner(''); setGithubRepo(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
                     <option value="">Choose a project</option>
                     {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
                   </select>
@@ -321,6 +329,21 @@ export default function WebhooksPage() {
                   </select>
                   <span className="block text-xs font-normal text-slate-500">The credential must contain the Admin API access token and shop domain, with the access scopes required by each selected topic granted in Shopify's app configuration or Dev Dashboard. Shopify checks topic scopes when subscriptions are created.</span>
                 </label>}
+                {provider === 'github' && <>
+                  <label className="space-y-1.5 text-sm font-medium">GitHub token credential
+                    <select value={githubCredentialId} onChange={(event) => setGithubCredentialId(event.target.value)} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                      <option value="">Choose a saved GitHub bearer-token credential</option>
+                      {githubCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
+                    </select>
+                    <span className="block text-xs font-normal text-slate-500">Use a personal access token or GitHub App token with repository administration permission to manage webhooks.</span>
+                  </label>
+                  <label className="space-y-1.5 text-sm font-medium">Repository owner
+                    <Input value={githubOwner} onChange={(event) => setGithubOwner(event.target.value)} placeholder="octocat" required />
+                  </label>
+                  <label className="space-y-1.5 text-sm font-medium">Repository name
+                    <Input value={githubRepo} onChange={(event) => setGithubRepo(event.target.value)} placeholder="hello-world" required />
+                  </label>
+                </>}
                 <label className="space-y-1.5 text-sm font-medium">Provider signature
                   <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
                     <option value="generic">Generic HMAC-SHA256</option>
@@ -335,14 +358,14 @@ export default function WebhooksPage() {
                     <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify app configuration (the app client secret)'}. FlowPilot encrypts it and never displays it again.</span>
                   </label>
                 </>}
-                <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'shopify' ? 'Shopify topics (required)' : 'Allowed event types (optional)'}
+                <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'shopify' ? 'Shopify topics (required)' : provider === 'github' ? 'GitHub events (required)' : 'Allowed event types (optional)'}
                   <Input value={eventTypesInput} onChange={(event) => setEventTypesInput(event.target.value)} placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed' : provider === 'github' ? 'push, pull_request' : provider === 'shopify' ? 'orders/create, products/update' : 'invoice.created, customer.updated'} maxLength={5000} />
-                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. {provider === 'shopify' ? 'Select up to 20 explicit Shopify topics. Each is registered individually through the Admin GraphQL API; wildcard subscriptions are not supported.' : 'Leave blank to accept all events.'} GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and Stripe uses the payload's top-level `type` field.</span>
+                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. {provider === 'shopify' ? '{provider === 'shopify' ? 'Select up to 20 explicit Shopify topics. Each is registered individually through the Admin GraphQL API; wildcard subscriptions are not supported.' : provider === 'github' ? 'Select up to 20 GitHub events such as push, pull_request, or issues. Wildcard subscriptions are not supported.' : ''}' : 'Leave blank to accept all events.'} GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and Stripe uses the payload's top-level `type` field.</span>
                 </label>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                 <p className="max-w-xl text-xs text-slate-500">Only owner/admin roles can create or delete endpoints. Signature validation and deduplication happen server-side.</p>
-                <Button type="submit" disabled={saving || !canManage || !projectId || !workflowId || !path.trim() || (provider === 'stripe' && !stripeCredentialId) || (provider === 'shopify' && (!shopifyCredentialId || !eventTypesInput.trim() || !signingSecret.trim())) || (provider === 'github' && !signingSecret.trim())}>
+                <Button type="submit" disabled={saving || !canManage || !projectId || !workflowId || !path.trim() || (provider === 'stripe' && !stripeCredentialId) || (provider === 'shopify' && (!shopifyCredentialId || !eventTypesInput.trim() || !signingSecret.trim())) || (provider === 'github' && (!githubCredentialId || !githubOwner.trim() || !githubRepo.trim() || !eventTypesInput.trim() || !signingSecret.trim())) || (provider === 'github' && !signingSecret.trim())}>
                   {saving ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />} Create webhook
                 </Button>
               </div>
@@ -365,7 +388,7 @@ export default function WebhooksPage() {
               <p className="text-xs text-emerald-800">Recommended: send the current Unix time in seconds in `x-webhook-timestamp`, compute HMAC-SHA256 over `{'{timestamp}'}.{'{exact request body}'}`, and send the hex digest in `x-webhook-signature`. Requests older than 5 minutes are rejected, which blocks replays. Legacy senders may still sign the body alone, but those requests never expire.</p>
             </div>}
             {lastCreated.provider === 'stripe' && <p className="text-sm text-emerald-900">FlowPilot registered this endpoint in your Stripe account and securely stored the signing secret returned by Stripe. Events are verified using Stripe’s `stripe-signature` header.</p>}
-            {lastCreated.provider === 'github' && <p className="text-sm text-emerald-900">In GitHub webhook settings, set the payload URL above, choose JSON, use the same secret, and enable the events you want. GitHub signatures are verified from `X-Hub-Signature-256`.</p>}
+            {lastCreated.provider === 'github' && <p className="text-sm text-emerald-900">FlowPilot registered the GitHub repository hook with the selected events and encrypted secret. GitHub signatures are verified from `X-Hub-Signature-256`.</p>}
             {lastCreated.provider === 'shopify' && <p className="text-sm text-emerald-900">FlowPilot registered the selected topics directly in your Shopify store. The Shopify app client secret is stored encrypted and used to verify `X-Shopify-Hmac-Sha256` deliveries. Ensure the app has the required access scope for each selected topic.</p>}
             <Button variant="ghost" size="sm" onClick={() => setLastCreated(null)}>Dismiss</Button>
           </CardContent>
@@ -376,7 +399,7 @@ export default function WebhooksPage() {
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" /> Configured endpoints <Badge variant="secondary">{webhooks.length}</Badge></CardTitle></CardHeader>
         <CardContent className="p-0">
           {loading ? <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500"><Loader2 className="size-4 animate-spin" /> Loading endpoints…</div>
-            : webhooks.length === 0 ? <div className="p-10 text-center"><Webhook className="mx-auto size-8 text-slate-300" /><p className="mt-3 font-medium text-slate-700">No webhook endpoints yet</p><p className="mt-1 text-sm text-slate-500">Create generic, Stripe, GitHub, or Shopify endpoints to start workflows from signed events. Stripe endpoints are registered automatically when you create them.</p></div>
+            : webhooks.length === 0 ? <div className="p-10 text-center"><Webhook className="mx-auto size-8 text-slate-300" /><p className="mt-3 font-medium text-slate-700">No webhook endpoints yet</p><p className="mt-1 text-sm text-slate-500">Create generic, Stripe, GitHub, or Shopify endpoints to start workflows from signed events. Stripe, Shopify, and GitHub endpoints are registered automatically when you create them.</p></div>
               : <div className="divide-y">{webhooks.map((webhook) => {
                 const endpoint = `${typeof window === 'undefined' ? '' : window.location.origin}/api/webhooks/${encodeURIComponent(webhook.path)}`
                 const providerType = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')
