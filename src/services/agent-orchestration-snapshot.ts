@@ -18,6 +18,13 @@ export type AgentExecutionSnapshotV1 = {
   parentRunId: string | null
   depth: number
   provider: 'openai' | 'anthropic' | 'local'
+  /** Reference to an existing encrypted provider credential; never a key value. */
+  providerCredentialId: string | null
+  projectId: string | null
+  credentialIds: string[]
+  mcpServerIds: string[]
+  useMemory: boolean
+  delegation: boolean
   model: string
   temperature: number
   maxTokens: number
@@ -66,6 +73,12 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
   if (snapshot.orgId !== expected.orgId || snapshot.runId !== expected.runId ||
       typeof snapshot.userId !== 'string' || typeof snapshot.model !== 'string' ||
       !['openai', 'anthropic', 'local'].includes(String(snapshot.provider)) ||
+      !(snapshot.providerCredentialId === null || (typeof snapshot.providerCredentialId === 'string' && snapshot.providerCredentialId.length <= 200)) ||
+      !(snapshot.projectId === null || (typeof snapshot.projectId === 'string' && snapshot.projectId.length <= 200)) ||
+      !Array.isArray(snapshot.credentialIds) || snapshot.credentialIds.length > 10 || snapshot.credentialIds.some((id) => typeof id !== 'string' || !id.length || id.length > 200) ||
+      !Array.isArray(snapshot.mcpServerIds) || snapshot.mcpServerIds.length > 5 || snapshot.mcpServerIds.some((id) => typeof id !== 'string' || !id.length || id.length > 200) ||
+      typeof snapshot.useMemory !== 'boolean' || typeof snapshot.delegation !== 'boolean' ||
+      (snapshot.credentialIds.length > 0 && !snapshot.projectId) ||
       !Array.isArray(snapshot.messages) || snapshot.messages.length > 64 ||
       !Array.isArray(snapshot.completedToolCallIds) || snapshot.completedToolCallIds.length > 500 ||
       !Number.isInteger(snapshot.depth) || Number(snapshot.depth) < 0 || Number(snapshot.depth) > 8 ||
