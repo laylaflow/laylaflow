@@ -674,7 +674,7 @@ for (const unsignedHeader of ["headers.get('x-github-delivery')", "headers.get('
   if (webhookStableDeliveryIds.includes(unsignedHeader)) throw new Error(`Webhook replay protection must not trust unsigned delivery header ${unsignedHeader}`)
 }
 const webhookReplayTests = read('src/__tests__/62-webhook-replay-protection.test.ts')
-for (const required of ['unsigned GitHub delivery header', 'unsigned Shopify delivery header', 'sig:${sig}']) {
+for (const required of ['Telegram update_id as the stable authenticated delivery identity', 'unsigned GitHub delivery header', 'unsigned Shopify delivery header', 'sig:${sig}']) {
   if (!webhookReplayTests.includes(required)) throw new Error(`Webhook replay regression coverage is missing ${required}`)
 }
 const cancelExecutionLease = executionEngineReliability.slice(executionEngineReliability.indexOf('export async function cancelExecution('), executionEngineReliability.indexOf('type NodeExecutionResult'))
