@@ -132,7 +132,7 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
       !Number.isInteger(snapshot.maxTokens) || Number(snapshot.maxTokens) < 1 || Number(snapshot.maxTokens) > 16384 ||
       (snapshot.budgetTokens !== undefined && (!Number.isSafeInteger(snapshot.budgetTokens) || Number(snapshot.budgetTokens) < 1 || Number(snapshot.budgetTokens) > 327680)) ||
       (snapshot.enabledToolCount !== undefined && (!Number.isInteger(snapshot.enabledToolCount) || Number(snapshot.enabledToolCount) < 0 || Number(snapshot.enabledToolCount) > 100)) ||
-      (snapshot.maxToolCalls !== undefined && !(snapshot.maxToolCalls === null || (Number.isInteger(snapshot.maxToolCalls) && Number(snapshot.maxToolCalls) >= 1 && Number(snapshot.maxToolCalls) <= 100))) ||
+      (snapshot.maxToolCalls !== undefined && !(snapshot.maxToolCalls === null || (Number.isInteger(snapshot.maxToolCalls) && Number(snapshot.maxToolCalls) >= 1 && Number(snapshot.maxToolCalls) <= 140))) ||
       (snapshot.rootDeadlineAt !== undefined && (!Number.isSafeInteger(snapshot.rootDeadlineAt) || Number(snapshot.rootDeadlineAt) <= 0)) ||
       (snapshot.deadlineAt !== undefined && (!Number.isSafeInteger(snapshot.deadlineAt) || Number(snapshot.deadlineAt) <= 0 || (snapshot.rootDeadlineAt !== undefined && Number(snapshot.deadlineAt) > Number(snapshot.rootDeadlineAt)))) ||
       typeof snapshot.temperature !== 'number' || !Number.isFinite(snapshot.temperature) ||
