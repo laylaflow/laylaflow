@@ -187,7 +187,7 @@ export async function runWithModelRoute<T>(params: {
   plan: RoutePlan
   attempt: (candidate: RouteCandidate, attemptIndex: number) => Promise<T>
   reserve: (candidate: RouteCandidate, attemptIndex: number) => Promise<boolean>
-  finalizeFailed: (candidate: RouteCandidate, attemptIndex: number) => Promise<void>
+  finalizeFailed: (candidate: RouteCandidate, attemptIndex: number, error: unknown) => Promise<void>
 }): Promise<{ result: T; used: RouteCandidate; usedIndex: number; attempts: RouteAttempt[] }> {
   const attempts: RouteAttempt[] = []
   let lastError: unknown = new Error('No route candidates')
@@ -205,7 +205,7 @@ export async function runWithModelRoute<T>(params: {
     } catch (error) {
       lastError = error
       attempts.push({ ...base, outcome: 'failed', code: providerErrorCode(error) })
-      try { await params.finalizeFailed(candidate, index) } catch { /* settlement problems must not mask the model failure */ }
+      try { await params.finalizeFailed(candidate, index, error) } catch { /* settlement problems must not mask the model failure */ }
       const hasNext = index + 1 < params.plan.candidates.length
       if (!hasNext || !isFallbackEligibleError(error)) throw new RouteExhaustedError(attempts, error, false)
     }
