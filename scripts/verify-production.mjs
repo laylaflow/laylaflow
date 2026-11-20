@@ -1458,3 +1458,25 @@ if (!unknownOutcomeRouteV58.includes('markAiRunProviderOutcomeUnknown(ctx.orgId,
 if (!unknownOutcomeApiV58.includes("eq('provider_outcome', 'unknown')") || !unknownOutcomeApiV58.includes('unknownOutcomes')) throw new Error('Unknown provider outcomes are not exposed to governance admins')
 if (!unknownOutcomeUiV58.includes('Unresolved provider outcomes') || !unknownOutcomeUiV58.includes('Check the provider usage dashboard')) throw new Error('Unknown provider outcome admin UI is missing')
 console.log('Phase 3 unknown-provider-outcome reconciliation visibility invariants passed')
+ 
+// Phase 3 provider outcome reviews: immutable evidence closes the operator
+// queue item, while the original unknown reservation remains held and unpriced.
+const outcomeReviewMigrationV59 = read('supabase/migrations/0124_ai_provider_outcome_reviews.sql')
+const outcomeReviewRouteV59 = read('src/app/api/v1/ai/governance/invoices/outcomes/route.ts')
+const outcomeReviewListV59 = read('src/app/api/v1/ai/governance/invoices/route.ts')
+const outcomeReviewUiV59 = read('src/components/settings/ai-governance-page.tsx')
+const outcomeReviewTestsV59 = read('src/__tests__/185-ai-provider-outcome-review.test.ts')
+for (const marker of ['FOR UPDATE', "v_role NOT IN ('owner','admin')", 'UNIQUE (org_id, run_id)', 'provider outcome review records are immutable', 'ON CONFLICT (org_id, run_id) DO NOTHING', 'REVOKE ALL ON public.ai_provider_outcome_reviews']) {
+  if (!outcomeReviewMigrationV59.includes(marker)) throw new Error(`Provider outcome review migration is missing ${marker}`)
+}
+if (outcomeReviewMigrationV59.includes('UPDATE public.ai_budget_reservations') || outcomeReviewMigrationV59.includes('finalize_ai_run_cost')) throw new Error('Evidence review must not settle or release an unknown provider reservation')
+for (const marker of ['readTextBodyLimited(req, 8_192)', 'p_actor_user_id: ctx.userId', 'evidenceReference.length > 200', 'note.length < 10']) {
+  if (!outcomeReviewRouteV59.includes(marker)) throw new Error(`Provider outcome review API is missing ${marker}`)
+}
+if (!outcomeReviewListV59.includes("from('ai_provider_outcome_reviews')") || !outcomeReviewListV59.includes('reviewedOutcomes')) throw new Error('Provider outcome review history is not exposed to governance')
+for (const marker of ['Record evidence review', 'Reviewed provider outcomes', 'reservation remains held']) {
+  if (!outcomeReviewUiV59.includes(marker)) throw new Error(`Provider outcome review UI is missing ${marker}`)
+}
+if (!outcomeReviewTestsV59.includes('non-member refusal') && !outcomeReviewTestsV59.includes('non-member must not review provider outcomes')) throw new Error('Provider outcome review regression tests are missing authorization coverage')
+console.log('Phase 3 evidence-backed provider outcome review invariants passed')
+
