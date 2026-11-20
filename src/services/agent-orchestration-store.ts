@@ -212,3 +212,26 @@ export async function listAgentOrchestrationNodes(input: {
     finishedAt: row.finished_at ? String(row.finished_at) : null,
   }))
 }
+
+
+export type AgentOrchestrationReconciliation = {
+  requeued: number
+  unknownOutcomes: number
+  cancelled: number
+}
+
+/** Reconciles expired leases in bounded batches; safe checkpoints are requeued, never replaying in-flight calls. */
+export async function reconcileAgentOrchestrationLeases(limit = 100): Promise<AgentOrchestrationReconciliation> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new AgentOrchestrationError('INVALID_INPUT')
+  const { data, error } = await supabaseAdmin.rpc('reconcile_agent_orchestration_leases', { p_limit: limit })
+  if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row || !Number.isFinite(Number(row.requeued)) || !Number.isFinite(Number(row.unknown_outcomes)) || !Number.isFinite(Number(row.cancelled))) {
+    throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  }
+  return {
+    requeued: Number(row.requeued),
+    unknownOutcomes: Number(row.unknown_outcomes),
+    cancelled: Number(row.cancelled),
+  }
+}
