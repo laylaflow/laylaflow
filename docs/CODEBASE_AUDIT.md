@@ -125,3 +125,12 @@ Suggested fix: removing the pin button with finding 5 clears the first one. The 
 3. Findings 5 and 6: decide keep or delete, then finish or remove.
 4. Finding 4: only with the escaping fixed, as one slice.
 5. Finding 8 and the low items.
+
+
+## Webhook provider event-header trust boundary — 2026-11-20
+
+- GitHub `X-GitHub-Event` and Shopify `X-Shopify-Topic` are not included in the provider body HMAC. A valid signed body could therefore be paired with a different event header.
+- The webhook handler no longer uses either header for local event-filter decisions. GitHub events and Shopify topics are enforced by their managed provider subscriptions; the existing reconciliation actions check and restore provider-side configuration.
+- Stripe's payload `type` and Telegram's update property are part of the authenticated payload and remain eligible for local event filtering.
+- The Webhook Triggers UI now explains that GitHub/Shopify event selection is enforced remotely and that their headers are informational metadata, not local security filters.
+- Regression tests cover valid signed GitHub and Shopify payloads accompanied by mismatched event headers.
