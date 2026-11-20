@@ -37,6 +37,8 @@ export const AUDIT_ACTIONS = {
   STRIPE_WEBHOOK_RECONCILIATION_MISSING: 'stripe_webhook.reconciliation_missing',
   STRIPE_WEBHOOK_RECONCILIATION_IMPORTED: 'stripe_webhook.reconciliation_imported',
   STRIPE_WEBHOOK_RECONCILIATION_RESTORED: 'stripe_webhook.reconciliation_restored',
+  EXECUTION_RETRY_QUEUED: 'execution.retry_queued',
+  EXECUTION_RETRY_BLOCKED: 'execution.retry_blocked',
 } as const
 
 /** Resource types follow the existing snake_case singular convention. */
@@ -44,6 +46,7 @@ export const AUDIT_RESOURCES = {
   MEMBER: 'member',
   INVITATION: 'invitation',
   API_TOKEN: 'api_token',
+  EXECUTION: 'execution',
 } as const
 
 /**
@@ -65,7 +68,8 @@ export function isDomainAuditedRoute(pathname: string): boolean {
   if (DOMAIN_AUDITED_ROUTES.has(pathname)) return true
   // Dynamic segment: /api/v1/api-tokens/[id] (service-token revoke).
   if (pathname.startsWith('/api/v1/api-tokens/')) return true
-  return /^\/api\/v1\/webhooks\/[^/]+\/sync$/.test(pathname)
+  if (/^\\/api\\/v1\\/webhooks\\/[^/]+\\/sync$/.test(pathname)) return true
+  return /^\\/api\\/v1\\/executions\\/[^/]+\\/retry$/.test(pathname)
 }
 
 /**
