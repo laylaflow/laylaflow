@@ -325,7 +325,8 @@ export default function WebhooksPage() {
                 const providerType = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')
                 const providerLabel = providerType === 'stripe' ? 'Stripe' : providerType === 'github' ? 'GitHub' : providerType === 'shopify' ? 'Shopify' : 'Generic HMAC'
                 const isExternalProvider = ['stripe', 'github', 'shopify'].includes(providerType)
-                return <div key={webhook.id} className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
+                return <div key={webhook.id} className="contents">
+                <div className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-900">{webhook.path}</span><Badge variant={isExternalProvider ? 'default' : 'secondary'}>{providerLabel}</Badge><Badge variant={webhook.is_active ? 'outline' : 'destructive'}>{webhook.is_active ? 'Active' : 'Inactive'}</Badge></div>
                     <p className="truncate text-xs text-slate-500">Workflow: {workflows.find((workflow) => workflow.id === webhook.workflow_id)?.name || webhook.workflow_id}</p>
@@ -364,6 +365,7 @@ export default function WebhooksPage() {
                       </div>)}</div>}
                   <p className="mt-2 text-xs text-slate-400">Showing up to 50 idempotency-ledger records. Execution progress and output remain available in Executions.</p>
                 </div>}
+                </div>
               })}</div>}
         </CardContent>
       </Card>
