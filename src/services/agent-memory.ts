@@ -4,6 +4,7 @@ import logger from '@/lib/logger'
 import type { LLMConfig } from './ai-orchestrator'
 import { embedTextsWithUsage, type EmbeddingBatchResult } from './rag-service'
 import { reserveAiRunBudget, finalizeAiRunBudget, markAiRunProviderOutcomeUnknown } from './ai-budget'
+import { gateEmbeddingModel } from './ai-model-gate'
 
 /**
  * Agent memory lifecycle (Phase 3.4): tenant-scoped notes an agent may be shown
@@ -326,6 +327,15 @@ async function semanticScores(
   const missing = selected.filter(record => !vectors.has(record.id) && record.content !== null)
   const texts = [query, ...missing.map(record => record.content as string)]
   const estimatedTokens = Math.max(1, Math.ceil(texts.reduce((sum, value) => sum + value.length, 0) / 3))
+  const embeddingModel = semantic.config.embeddingModel || 'text-embedding-3-small'
+  const gate = await gateEmbeddingModel({
+    orgId: actor.orgId, provider: semantic.config.provider, model: embeddingModel,
+    estimatedTokens, task: 'generic',
+  })
+  if (!gate.ok) {
+    logger.warn({ orgId: actor.orgId, runId: semantic.runId, code: gate.code }, 'Memory embedding model is not allowed; using keyword retrieval')
+    return null
+  }
   const budgetRunId = semantic.runId + ':memory-embedding'
   const reserve = semantic.reserve ?? reserveAiRunBudget
   const settle = semantic.settle ?? (async (orgId, runId, tokens, status, usage) => finalizeAiRunBudget(orgId, runId, tokens, status, usage as Parameters<typeof finalizeAiRunBudget>[4]))
@@ -334,7 +344,7 @@ async function semanticScores(
     const reservation = await reserve(actor.orgId, budgetRunId, estimatedTokens, {
       operation: 'agent_memory_embedding',
       provider: semantic.config.provider,
-      model: semantic.config.embeddingModel || 'text-embedding-3-small',
+      model: embeddingModel,
     })
     allowed = reservation.allowed
   } catch (error) {
@@ -345,6 +355,11 @@ async function semanticScores(
 
   let embedded: EmbeddingBatchResult
   try {
+    const latestGate = await gateEmbeddingModel({ orgId: actor.orgId, provider: semantic.config.provider, model: embeddingModel, estimatedTokens, task: 'generic' })
+    if (!latestGate.ok) {
+      await settle(actor.orgId, budgetRunId, 0, 'failed')
+      return null
+    }
     embedded = await (semantic.embedBatch ?? embedTextsWithUsage)(texts, semantic.config)
   } catch (error) {
     const status = (error as { status?: unknown })?.status
@@ -376,7 +391,7 @@ async function semanticScores(
   try {
     await settle(actor.orgId, budgetRunId, actualTokens, 'completed', {
       embeddingTokens: embedded.usageTokens,
-      embeddingModel: semantic.config.embeddingModel || 'text-embedding-3-small',
+      embeddingModel,
       usageReported: embedded.usageTokens !== null,
       providerRequestIds: embedded.providerRequestIds,
       pricingRegion: embedded.pricingRegion,
