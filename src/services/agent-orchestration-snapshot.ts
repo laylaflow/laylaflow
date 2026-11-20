@@ -81,7 +81,7 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
       (snapshot.credentialIds.length > 0 && !snapshot.projectId) ||
       !Array.isArray(snapshot.messages) || snapshot.messages.length > 64 ||
       !Array.isArray(snapshot.completedToolCallIds) || snapshot.completedToolCallIds.length > 500 ||
-      !Number.isInteger(snapshot.depth) || Number(snapshot.depth) < 0 || Number(snapshot.depth) > 8 ||
+      !Number.isInteger(snapshot.depth) || Number(snapshot.depth) < 0 || Number(snapshot.depth) > 2 ||
       !Number.isInteger(snapshot.maxIterations) || Number(snapshot.maxIterations) < 1 || Number(snapshot.maxIterations) > 20 ||
       !Number.isInteger(snapshot.maxTokens) || Number(snapshot.maxTokens) < 1 || Number(snapshot.maxTokens) > 16384 ||
       typeof snapshot.temperature !== 'number' || !Number.isFinite(snapshot.temperature) ||
