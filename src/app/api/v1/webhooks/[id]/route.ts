@@ -246,7 +246,14 @@ const handlers = createHandlers({
         const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
         const token = typeof credentialData.botToken === 'string' ? credentialData.botToken : typeof credentialData.apiKey === 'string' ? credentialData.apiKey : ''
         if (!token) return serverError('Stored Telegram bot credential is invalid')
-        await deleteTelegramWebhookSubscription(token)
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL
+        if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL is not configured')
+        const expectedUrl = new URL(`/api/webhooks/${encodeURIComponent(String(resource.path))}`, appUrl).toString()
+        const remote = await getTelegramWebhookSubscription(token)
+        if (remote.url && remote.url !== expectedUrl) {
+          return serverError('Telegram webhook URL was changed outside FlowPilot. Check or restore the bot webhook before deleting this endpoint.')
+        }
+        if (remote.url === expectedUrl) await deleteTelegramWebhookSubscription(token)
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to remove Telegram bot webhook')
         return serverError('Telegram could not remove the remote webhook; the FlowPilot record was preserved')
