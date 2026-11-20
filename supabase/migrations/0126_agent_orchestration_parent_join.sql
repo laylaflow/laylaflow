@@ -310,7 +310,7 @@ CREATE TABLE IF NOT EXISTS public.agent_orchestration_tool_calls (
 
 ALTER TABLE public.agent_orchestration_tool_calls ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.agent_orchestration_tool_calls FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT, DELETE ON TABLE public.agent_orchestration_tool_calls TO service_role;
+GRANT SELECT, INSERT ON TABLE public.agent_orchestration_tool_calls TO service_role;
 
 CREATE OR REPLACE FUNCTION public.consume_agent_orchestration_tool_call(
   p_root_run_id text,
