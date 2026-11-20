@@ -112,10 +112,10 @@ const handlers = createHandlers({
           if (subscription.uri !== expectedUrl) differences.push(`destination_mismatch:${index + 1}`)
         }
         const remoteMissing = remote.some((subscription) => !subscription)
-        await writeDomainAuditEvent(req, ctx, restoredCount > 0
-          ? AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_RESTORED
-          : remoteMissing
-            ? AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_MISSING
+        await writeDomainAuditEvent(req, ctx, remoteMissing
+          ? AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_MISSING
+          : restoredCount > 0
+            ? AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_RESTORED
             : AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_CHECKED,
           'webhook', params.id, {
             provider: 'shopify',
