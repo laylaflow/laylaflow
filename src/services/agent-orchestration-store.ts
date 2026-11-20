@@ -575,13 +575,17 @@ export async function reconcileAgentOrchestrationLeases(limit = 100): Promise<Ag
   if (deadlineError) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
   const deadlineRow = Array.isArray(deadlineData) ? deadlineData[0] : deadlineData
   if (!deadlineRow || typeof deadlineRow !== 'object') throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  const { data: wakeData, error: wakeError } = await supabaseAdmin.rpc('wake_waiting_agent_orchestration_parents')
+  if (wakeError) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
+  const wakeCount = Number(wakeData)
+  if (!Number.isSafeInteger(wakeCount) || wakeCount < 0) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
   const count = (value: unknown) => {
     const number = Number(value)
     if (!Number.isSafeInteger(number) || number < 0) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
     return number
   }
   return {
-    requeued: count(leaseRow.requeued),
+    requeued: count(leaseRow.requeued) + wakeCount,
     unknownOutcomes: count(leaseRow.unknown_outcomes) + count(deadlineRow.unknown_outcomes),
     cancelled: count(leaseRow.cancelled) + count(deadlineRow.cancelled),
     failed: count(leaseRow.failed) + count(deadlineRow.failed),
