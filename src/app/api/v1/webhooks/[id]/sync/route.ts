@@ -4,6 +4,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { decryptCredentialAsync } from '@/services/credential-vault'
 import { getStripeWebhookEndpoint, updateStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
 import { createShopifyWebhookSubscription, deleteShopifyWebhookSubscription, getShopifyWebhookSubscription, normalizeShopifyWebhookTopic } from '@/services/shopify-webhook-subscriptions'
+import { createGitHubWebhookSubscription, deleteGitHubWebhookSubscription, getGitHubWebhookSubscription, updateGitHubWebhookSubscription } from '@/services/github-webhook-subscriptions'
 import logger from '@/lib/logger'
 import { AUDIT_ACTIONS, writeDomainAuditEvent } from '@/services/audit-domain-events'
 
@@ -23,13 +24,128 @@ const handlers = createHandlers({
     const webhook = await verifyOrgAccess(TABLES.webhooks, params.id, ctx.orgId)
     if (!webhook) return notFound('Webhook not found')
     const provider = String(webhook.signature_type || webhook.integration_id || '')
-    if (provider !== 'stripe' && provider !== 'shopify') return badRequest('Only Stripe- or Shopify-managed webhook endpoints can be synchronized')
+    if (!['stripe', 'shopify', 'github'].includes(provider)) return badRequest('Only Stripe-, Shopify-, or GitHub-managed webhook endpoints can be synchronized')
 
     let body: unknown
     try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('Invalid JSON body')
     const action = ((body as Record<string, unknown>).action ?? 'check') as ReconcileAction
     if (!['check', 'import', 'restore'].includes(action)) return badRequest('action must be check, import, or restore')
+
+    if (provider === 'github') {
+      if (action === 'import') return badRequest('GitHub hook settings cannot be imported; the FlowPilot configuration is canonical')
+      const credentialId = String(webhook.github_credential_id || '')
+      const owner = String(webhook.github_owner || '')
+      const repo = String(webhook.github_repo || '')
+      const hookId = Number(webhook.github_hook_id || 0)
+      if (!credentialId || !owner || !repo) return serverError('GitHub repository hook management metadata is missing')
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials).select('encrypted_data')
+          .eq('id', credentialId).eq('project_id', String(webhook.project_id)),
+      )
+      if (credentialError || typeof credential?.encrypted_data !== 'string') {
+        return serverError('GitHub API credential is unavailable; reconnect it before checking hook state')
+      }
+      const { data: secretRecord, error: secretError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.webhooks).select('secret_encrypted')
+          .eq('id', params.id).eq('project_id', String(webhook.project_id)),
+      )
+      if (secretError || typeof secretRecord?.secret_encrypted !== 'string') return serverError('GitHub webhook secret is unavailable')
+      try {
+        const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        const token = typeof credentialData.token === 'string'
+          ? credentialData.token
+          : typeof credentialData.access_token === 'string'
+            ? credentialData.access_token
+            : typeof credentialData.accessToken === 'string'
+              ? credentialData.accessToken
+              : typeof credentialData.botToken === 'string' ? credentialData.botToken : ''
+        const secretData = await decryptCredentialAsync(String(secretRecord.secret_encrypted))
+        const secret = typeof secretData.value === 'string' ? secretData.value : ''
+        if (!token || !secret) return serverError('Stored GitHub token or webhook secret is invalid')
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL
+        if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL is not configured')
+        const baseUrl = new URL(appUrl)
+        if (baseUrl.protocol !== 'https:') return serverError('GitHub webhook reconciliation requires an HTTPS NEXT_PUBLIC_APP_URL')
+        const expectedUrl = new URL(`/api/webhooks/${encodeURIComponent(String(webhook.path))}`, baseUrl).toString()
+        const eventTypes = Array.isArray(webhook.event_types)
+          ? webhook.event_types.filter((value): value is string => typeof value === 'string')
+          : []
+        if (!eventTypes.length || eventTypes.length > 20) return serverError('FlowPilot GitHub event metadata is invalid')
+        const localActive = webhook.is_active === true
+        let remote = hookId > 0 ? await getGitHubWebhookSubscription(token, owner, repo, hookId) : null
+        let restored = false
+        if (action === 'restore') {
+          if (!remote) {
+            const created = await createGitHubWebhookSubscription(token, owner, repo, expectedUrl, secret, eventTypes)
+            const { data: persisted, error: persistError } = await supabaseAdmin.from(TABLES.webhooks)
+              .update({ github_hook_id: created.id })
+              .eq('id', params.id).eq('project_id', String(webhook.project_id))
+              .select('id').maybeSingle()
+            if (persistError || !persisted) {
+              try { await deleteGitHubWebhookSubscription(token, owner, repo, created.id) } catch (rollbackError) {
+                logger.error({ rollbackError, webhookId: params.id, hookId: created.id }, 'Failed to roll back recreated GitHub hook after persistence failure')
+              }
+              return serverError('GitHub recreated the hook, but FlowPilot could not save its ID. Retry reconciliation after reviewing GitHub.')
+            }
+            restored = true
+            remote = await getGitHubWebhookSubscription(token, owner, repo, created.id)
+          } else {
+            await updateGitHubWebhookSubscription(token, owner, repo, hookId, {
+              events: eventTypes,
+              active: localActive,
+              secret,
+              url: expectedUrl,
+            })
+            restored = true
+            remote = await getGitHubWebhookSubscription(token, owner, repo, hookId)
+          }
+        }
+        const differences: string[] = []
+        if (!remote) differences.push('hook_missing_in_github')
+        else {
+          if (remote.active !== localActive) differences.push('active')
+          if (JSON.stringify([...remote.events].sort()) !== JSON.stringify([...eventTypes].sort())) differences.push('events')
+          if (remote.url !== expectedUrl) differences.push('destination_url')
+        }
+        const remoteMissing = !remote
+        await writeDomainAuditEvent(req, ctx, remoteMissing
+          ? AUDIT_ACTIONS.GITHUB_WEBHOOK_RECONCILIATION_MISSING
+          : restored
+            ? AUDIT_ACTIONS.GITHUB_WEBHOOK_RECONCILIATION_RESTORED
+            : AUDIT_ACTIONS.GITHUB_WEBHOOK_RECONCILIATION_CHECKED,
+          'webhook', params.id, {
+            provider: 'github',
+            action,
+            remoteMissing,
+            drift: differences.length > 0,
+            differences,
+            remoteHookId: remote?.id ?? hookId,
+            remoteEventCount: remote?.events.length ?? 0,
+          })
+        return ok({
+          action,
+          remoteMissing,
+          drift: differences.length > 0,
+          local: { isActive: localActive, eventTypes, destinationUrl: expectedUrl },
+          remote: remote ? { id: remote.id, isActive: remote.active, eventTypes: remote.events, destinationUrl: remote.url } : null,
+          differences,
+          checkedAt: new Date().toISOString(),
+          message: remoteMissing
+            ? 'The GitHub repository hook is missing. Restore it after confirming the repository and token permissions.'
+            : differences.length
+              ? 'GitHub hook settings differ from FlowPilot.'
+              : restored
+                ? 'GitHub hook settings were restored and verified.'
+                : 'GitHub hook settings match FlowPilot.',
+        })
+      } catch (error) {
+        logger.error({ error, webhookId: params.id, action }, 'GitHub webhook reconciliation failed')
+        return serverError(action === 'restore'
+          ? 'Unable to restore the GitHub repository hook. Check its live state before retrying.'
+          : 'Unable to check the live GitHub hook. No provider settings were changed.')
+      }
+    }
 
     if (provider === 'shopify') {
       if (action === 'import') return badRequest('Shopify subscription state cannot be imported; the FlowPilot topic list is canonical')
