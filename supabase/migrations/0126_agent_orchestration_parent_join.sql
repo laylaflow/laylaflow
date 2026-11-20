@@ -251,6 +251,7 @@ BEGIN
        AND parent.root_run_id = p_root_run_id
        AND parent.org_id = p_org_id AND parent.user_id = p_user_id
        AND parent.depth = p_depth - 1
+       AND p_deadline_at <= parent.deadline_at
        AND parent.state = 'running'
        AND parent.lease_owner = p_worker_id
        AND parent.lease_token = p_lease_token
