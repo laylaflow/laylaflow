@@ -1,10 +1,14 @@
 import crypto from 'node:crypto'
 import { describe, expect, it } from 'bun:test'
-import {
-  AgentResumeAuthorizationError,
-  buildDurableMemoryContext,
-} from '@/services/agent-orchestration-authorization'
 import type { MemoryActor, MemoryRecord } from '@/services/agent-memory'
+
+// This pure helper does not connect to Supabase, but its authorization module
+// imports the server client. Supply inert local settings before dynamic import.
+process.env.NEXT_PUBLIC_SUPABASE_URL ||= 'http://127.0.0.1:1'
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||= 'memory-test-placeholder'
+process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'memory-test-placeholder'
+
+const { AgentResumeAuthorizationError, buildDurableMemoryContext } = await import('@/services/agent-orchestration-authorization')
 
 const actor: MemoryActor = {
   orgId: 'org-1',
