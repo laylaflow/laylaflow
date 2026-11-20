@@ -3439,6 +3439,209 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection",
       "Spreadsheet and range"
     ]
+  },
+  {
+    "id": "docusign-send-contract-on-approval",
+    "name": "DocuSign send contract on approval",
+    "description": "Webhook (your CRM fires when a deal closes with `signer_email`, `signer_name`, `document_id`, `document_name`, `document_extension`) → you approve → creates and sends a DocuSign envelope for the signer. The webhook must carry document details (documentId, name, fileExtension) — DocuSign needs those to attach the file.",
+    "category": "Sales",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "mailgun-welcome-on-signup",
+    "name": "Mailgun welcome on signup",
+    "description": "Webhook (your form sends a new signup with `from_email`, `from_name`, `to_email`, `to_name`) → AI drafts a welcome subject and body → you approve → sends the email via Mailgun.",
+    "category": "Marketing",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "postmark-bounce-alert",
+    "name": "Postmark bounce alert on webhook",
+    "description": "Webhook (your delivery monitor sends a bounce event with `email`, `subject`, `type`, `bounce_id`) → AI drafts a short alert → you approve → posts to Slack and logs the bounce.",
+    "category": "Marketing",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "slack_message",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "ga4-traffic-anomaly-alert",
+    "name": "Google Analytics 4 traffic anomaly alert",
+    "description": "Schedule (run daily at 9 AM) → runs a GA4 report for yesterday with a `property_id`, `dimensions` and `metrics` → AI compares the row to the previous week → you approve → posts the anomaly alert to Slack and logs it.",
+    "category": "Analytics",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "manual_trigger",
+      "integration_action",
+      "ai_agent",
+      "human_approval",
+      "slack_message"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "plaid-transaction-alert",
+    "name": "Plaid transaction alert on large spend",
+    "description": "Webhook (your Plaid webhook fires on a new transaction with `transaction_id`, `access_token`, `account_id`, `amount`, `name`, `date`) → AI classifies whether the amount is suspicious → you approve → posts an alert to Slack and logs the transaction.",
+    "category": "Finance",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "slack_message",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "Slack connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "gitlab-issue-on-bug-report",
+    "name": "GitLab issue on bug report",
+    "description": "Webhook (your support tool forwards a bug report with `project_id`, `title`, `description`, `severity`) → AI summarizes the report into a GitLab-friendly issue body → you approve → creates the issue in GitLab.",
+    "category": "DevOps",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "vercel-rollback-on-failure",
+    "name": "Vercel rollback on deployment failure",
+    "description": "Webhook (your monitoring tool fires when the latest production deployment is erroring with `project_id`, `deployment_id`, `team_id`, `error_rate`) → you approve → cancels the deployment and logs the rollback.",
+    "category": "DevOps",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "wise-transfer-on-approval",
+    "name": "Wise transfer on approval",
+    "description": "Webhook (your payout tool requests a Wise transfer with `transfer_id`, `profile_id`) → you approve → cancels the transfer if it was misrouted (Wise transfers cannot be created via the API; this template demonstrates the cancel operation).",
+    "category": "Finance",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "amplitude-track-on-purchase",
+    "name": "Amplitude track on purchase",
+    "description": "Webhook (your checkout fires on purchase with `user_id`, `event_type`, `event_properties`) → you approve → tracks the event in Amplitude and logs it.",
+    "category": "Analytics",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "miro-sticky-note-on-feedback",
+    "name": "Miro sticky note on customer feedback",
+    "description": "Webhook (your feedback tool forwards a customer quote with `board_id`, `content`) → AI formats it as a short sticky note → you approve → creates a sticky note on the Miro board.",
+    "category": "Productivity",
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "nodeTypes": [
+      "webhook_trigger",
+      "ai_agent",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "AI provider key",
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
   }
 ]
 
