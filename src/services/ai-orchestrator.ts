@@ -458,9 +458,9 @@ export async function runReActLoop(params: {
   maxIterations?: number
   context?: Record<string, unknown>
   tools?: ToolDef[]
-  /** Cancels the run at the next iteration boundary (an in-flight provider call is not interrupted). */
+  /** Cancels the run and aborts any in-flight provider HTTP request. */
   signal?: AbortSignal
-  /** Epoch milliseconds after which no further provider request is started. */
+  /** Epoch milliseconds after which the run and any in-flight provider request are aborted. */
   deadlineAt?: number
   /**
    * Most tokens this run may spend in total. Every iteration re-sends the whole
