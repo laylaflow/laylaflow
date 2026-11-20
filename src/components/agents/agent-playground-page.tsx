@@ -367,7 +367,7 @@ export default function AgentPlaygroundPage() {
     <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
       <div>
         <h2 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Bot className="size-6 text-emerald-600" /> AI Agent Playground</h2>
-        <p className="mt-1 max-w-3xl text-sm text-slate-500">Run a project-scoped agent with reviewed read tools and proposal-only write actions. Provider keys are used for this request only; they are not saved as credentials.</p>
+        <p className="mt-1 max-w-3xl text-sm text-slate-500">Run a project-scoped agent with reviewed read tools. Use request-only API keys for synchronous runs, or stored provider credentials for durable parent/child execution and checkpoint recovery.</p>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]">
@@ -384,8 +384,15 @@ export default function AgentPlaygroundPage() {
                 <label className="space-y-1.5 text-sm font-medium">Model
                   <Input value={model} onChange={(event) => setModel(event.target.value)} maxLength={200} required />
                 </label>
-                {provider !== 'local' && <label className="space-y-1.5 text-sm font-medium sm:col-span-2">Provider API key
+                {provider !== 'local' && !durableMode && <label className="space-y-1.5 text-sm font-medium sm:col-span-2">Provider API key
                   <Input type="password" autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} maxLength={500} placeholder="Used for this request only" required />
+                </label>}
+                {provider !== 'local' && durableMode && <label className="space-y-1.5 text-sm font-medium sm:col-span-2">Stored provider credential
+                  <select value={providerCredentialId} onChange={(event) => setProviderCredentialId(event.target.value)} required className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
+                    <option value="">Select a stored {provider} API-key credential</option>
+                    {availableProviderCredentials.map(credential => <option key={credential.id} value={credential.id}>{credential.name} · {credential.integration_id}</option>)}
+                  </select>
+                  <span className="block text-xs font-normal text-slate-500">Durable workers retrieve this credential by ID after authorization checks. The key value is never included in the execution snapshot.</span>
                 </label>}
                 <label className="space-y-1.5 text-sm font-medium sm:col-span-2">System instructions
                   <textarea value={systemPrompt} onChange={(event) => setSystemPrompt(event.target.value)} maxLength={50000} rows={3} className="w-full rounded-md border border-slate-200 bg-white p-3 text-sm" />
@@ -398,10 +405,18 @@ export default function AgentPlaygroundPage() {
                     <option value={3}>3</option><option value={6}>6</option><option value={10}>10</option><option value={15}>15</option><option value={20}>20</option>
                   </select>
                 </label>
+                <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                  <input type="checkbox" checked={durableMode} onChange={(event) => { setDurableMode(event.target.checked); setResult(null); setDurableRunId(null); setDurableState(null) }} className="size-4 accent-emerald-600" />
+                  <span className="font-medium">Durable execution with parent/child recovery</span>
+                </label>
               </div>
-              <Button type="submit" disabled={running || !userMessage.trim() || (provider !== 'local' && !apiKey.trim())} className="w-full sm:w-auto">
-                {running ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Play className="mr-2 size-4" />} Run agent
+              <Button type="submit" disabled={running || Boolean(durableRunId) || !userMessage.trim() || (durableMode && provider !== 'local' && !providerCredentialId) || (!durableMode && provider !== 'local' && !apiKey.trim())} className="w-full sm:w-auto">
+                {running ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Play className="mr-2 size-4" />} {durableMode ? 'Queue durable run' : 'Run agent'}
               </Button>
+              {durableRunId && <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-xs">
+                <span>Durable run {durableRunId.slice(0, 12)} · {durableState?.replaceAll('_', ' ') || 'queued'} · status refreshes automatically</span>
+                <Button type="button" size="sm" variant="outline" onClick={() => void cancelOrchestration(durableRunId)} disabled={Boolean(cancellingOrchestrationId)}>{cancellingOrchestrationId === durableRunId ? <Loader2 className="mr-2 size-3.5 animate-spin" /> : null}Cancel tree</Button>
+              </div>}
             </form>
           </CardContent>
         </Card>
