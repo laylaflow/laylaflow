@@ -318,6 +318,9 @@ CREATE OR REPLACE FUNCTION public.consume_agent_orchestration_tool_call(
   p_org_id text,
   p_user_id uuid,
   p_tool_call_id text,
+  p_worker_id text,
+  p_lease_token uuid,
+  p_lease_generation bigint,
   p_max_tool_calls integer DEFAULT NULL
 )
 RETURNS boolean
@@ -346,8 +349,14 @@ BEGIN
     SELECT 1 FROM public.agent_orchestration_nodes node
      WHERE node.run_id = p_run_id AND node.root_run_id = p_root_run_id
        AND node.org_id = p_org_id AND node.user_id = p_user_id
+       AND node.state = 'running'
+       AND node.lease_owner = p_worker_id
+       AND node.lease_token = p_lease_token
+       AND node.lease_generation = p_lease_generation
+       AND node.lease_expires_at > clock_timestamp()
+       AND node.cancel_requested_at IS NULL
   ) THEN
-    RAISE EXCEPTION 'ORCHESTRATION_NODE_SCOPE_MISMATCH' USING ERRCODE = '23514';
+    RAISE EXCEPTION 'LEASE_FENCED' USING ERRCODE = '40001';
   END IF;
 
   IF EXISTS (
@@ -371,5 +380,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.consume_agent_orchestration_tool_call(text,text,text,uuid,text,integer) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.consume_agent_orchestration_tool_call(text,text,text,uuid,text,integer) TO service_role;
+REVOKE ALL ON FUNCTION public.consume_agent_orchestration_tool_call(text,text,text,uuid,text,text,uuid,bigint,integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_agent_orchestration_tool_call(text,text,text,uuid,text,text,uuid,bigint,integer) TO service_role;
