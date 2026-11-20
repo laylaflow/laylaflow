@@ -80,7 +80,7 @@ const handlers = createHandlers({
       // Org model policy (allowlist / cost ceiling), fail closed, before any budget is reserved.
       const modelGate = await gateAiModel({ orgId: ctx.orgId, provider: config.provider, model: config.model, estimatedInputTokens, maxOutputTokens: 2048, task: 'rag' })
       if (!modelGate.ok) return NextResponse.json({ success: false, error: modelGate.message, code: modelGate.code }, { status: modelGate.status })
-      const embeddingGate = await gateEmbeddingModel({ orgId: ctx.orgId, provider: config.provider, model: config.embeddingModel || 'text-embedding-3-small', estimatedTokens: Math.ceil(String(query).length * 1.5) })
+      const embeddingGate = await gateEmbeddingModel({ orgId: ctx.orgId, provider: config.provider, model: config.embeddingModel || 'text-embedding-3-small', estimatedTokens: Math.ceil(String(query).length * 1.5), task: 'knowledge_base' })
       if (!embeddingGate.ok) return NextResponse.json({ success: false, error: embeddingGate.message, code: embeddingGate.code }, { status: embeddingGate.status })
       const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, reservedBudgetTokens, { operation: 'rag_query', provider: providerValue, model: config.model })
       if (!reservation.allowed) return forbidden(reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)

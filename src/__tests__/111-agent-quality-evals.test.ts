@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { claimTokens, formatQualityReport, parseQualityFixture, qualityThresholdMisses, runQualityFixture, runQualitySuite, QUALITY_THRESHOLDS, type QualityFixture } from '@/services/agent-eval-quality'
+import { mockProviderDns } from './provider-test-dns'
 import { BAD_QUALITY_FIXTURES, GOOD_QUALITY_FIXTURES, QUALITY_FIXTURES } from '@/services/agent-eval-quality-fixtures'
+
+mockProviderDns()
 
 describe('quality evals over recorded turns', () => {
   test('every good fixture passes every metric, and every bad fixture is flagged for exactly its metrics', async () => {

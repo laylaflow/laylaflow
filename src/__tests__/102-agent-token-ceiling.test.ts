@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { AGENT_TOKEN_BUDGET_ERROR, runReActLoop, type ToolDef } from '@/services/ai-orchestrator'
+import { mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // Red-team: budget exhaustion by history replay. Every iteration re-sends the
 // whole conversation, including tool results, so spend grows much faster than

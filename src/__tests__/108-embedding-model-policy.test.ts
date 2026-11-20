@@ -61,8 +61,12 @@ const gate = (model = 'text-embedding-3-small', provider = 'openai', tokens = 10
 
 describe('gateEmbeddingModel', () => {
   test('no policy still enforces the knowledge-base vector dimension contract', async () => {
+    const kb = (model: string) => gateEmbeddingModel({ orgId: 'org-a', provider: 'openai', model, estimatedTokens: 1000, task: 'knowledge_base' })
     expect(await gate('text-embedding-3-small')).toEqual({ ok: true })
-    expect(await gate('text-embedding-3-large')).toMatchObject({ ok: false, status: 403, code: 'AI_EMBEDDING_DIMENSION_UNSUPPORTED' })
+    expect(await kb('text-embedding-3-small')).toEqual({ ok: true })
+    // Generic embedding work may use any verified model; only the knowledge base is tied to 1,536 dimensions.
+    expect(await gate('text-embedding-3-large')).toEqual({ ok: true })
+    expect(await kb('text-embedding-3-large')).toMatchObject({ ok: false, status: 403, code: 'AI_EMBEDDING_DIMENSION_UNSUPPORTED' })
     setPolicy({ allowed_models: ['openai:gpt-4o'] })
     expect(await gate('text-embedding-3-small')).toEqual({ ok: true })
   })
@@ -108,7 +112,10 @@ describe('policy validation for embeddings', () => {
     expect(parse({})).toMatchObject({ policy: { allowedEmbeddingModels: null } })
     expect(parse({ allowedEmbeddingModels: ['OpenAI:text-embedding-3-small', 'openai:text-embedding-3-small'] })).toMatchObject({ policy: { allowedEmbeddingModels: ['openai:text-embedding-3-small'] } })
   })
-  test.each([['a chat model', 'openai:gpt-4o'], ['another provider', 'anthropic:text-embedding-3-small'], ['an unverified embedding model', 'openai:text-embedding-9-unknown'], ['a 3,072-dimensional model incompatible with the vector index', 'openai:text-embedding-3-large'], ['the local provider', 'local:text-embedding-3-small']])('rejects %s', (_label, entry) => {
+  test('accepts a 3,072-dimensional model, which generic embedding work may use (the knowledge base still refuses it)', () => {
+    expect(parse({ allowedEmbeddingModels: ['openai:text-embedding-3-large'] })).toMatchObject({ policy: { allowedEmbeddingModels: ['openai:text-embedding-3-large'] } })
+  })
+  test.each([['a chat model', 'openai:gpt-4o'], ['another provider', 'anthropic:text-embedding-3-small'], ['an unverified embedding model', 'openai:text-embedding-9-unknown'], ['the local provider', 'local:text-embedding-3-small']])('rejects %s', (_label, entry) => {
     expect(parse({ allowedEmbeddingModels: [entry] })).toHaveProperty('error')
   })
 })

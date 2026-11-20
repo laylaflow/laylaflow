@@ -59,7 +59,7 @@ describe('model policy form helpers', () => {
   test('embedding restriction needs valid openai embedding models', () => {
     expect(payloadFromForm(form({ restrictEmbeddings: true, embeddingModels: '' }), catalog)).toHaveProperty('error')
     expect(payloadFromForm(form({ restrictEmbeddings: true, embeddingModels: 'openai:gpt-4o' }), catalog, embeddingCatalog)).toHaveProperty('error')
-    expect(payloadFromForm(form({ restrictEmbeddings: true, embeddingModels: 'openai:text-embedding-3-large' }), catalog, embeddingCatalog)).toHaveProperty('error')
+    expect(payloadFromForm(form({ restrictEmbeddings: true, embeddingModels: 'openai:text-embedding-3-large' }), catalog, embeddingCatalog)).not.toHaveProperty('error')
     expect(payload(form({ restrictEmbeddings: true, embeddingModels: 'OpenAI:text-embedding-3-small, openai:text-embedding-3-small' })).allowedEmbeddingModels).toEqual(['openai:text-embedding-3-small'])
     expect(payload(form()).allowedEmbeddingModels).toBeNull()
   })
@@ -71,7 +71,7 @@ describe('model policy form helpers', () => {
   })
   test('plain-language summary', () => {
     expect(describePolicy(null)).toContain('server-enforced task capabilities and token limits still apply')
-    expect(describePolicy({ allowedModels: [a], fallbackEnabled: true, fallbackModels: [b], maxCostPerRequestMicrousd: 250_000 })).toBe('1 model allowed · fallback to 1 model · any verified 1,536-dimensional embedding model · ceiling $0.25 per request')
+    expect(describePolicy({ allowedModels: [a], fallbackEnabled: true, fallbackModels: [b], maxCostPerRequestMicrousd: 250_000 })).toBe('1 model allowed · fallback to 1 model · any verified embedding model; knowledge-base tasks additionally require 1,536 dimensions · ceiling $0.25 per request')
   })
 })
 

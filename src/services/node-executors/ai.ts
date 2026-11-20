@@ -121,7 +121,7 @@ export const ragQueryExecutor: NodeExecutor = {
     if (!orgId) return { output: {}, error: { message: 'Knowledge-base queries require organization context', code: 'AI_BUDGET_CONTEXT_REQUIRED', retryable: false }, durationMs: 0 }
     {
       const ragProvider = process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai'
-      const embedGate = await gateEmbeddingModel({ orgId, provider: ragProvider, model: 'text-embedding-3-small', estimatedTokens: Math.ceil(query.length * 1.5) })
+      const embedGate = await gateEmbeddingModel({ orgId, provider: ragProvider, model: 'text-embedding-3-small', estimatedTokens: Math.ceil(query.length * 1.5), task: 'knowledge_base' })
       if (!embedGate.ok) return { output: {}, error: { message: embedGate.message, code: embedGate.code, retryable: false }, durationMs: 0 }
     }
     try {

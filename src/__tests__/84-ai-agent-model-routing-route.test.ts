@@ -12,8 +12,8 @@ mockProviderDns()
 // verification, real policy loading, real routing, real budget and audit calls.
 // Only the database (in memory) and the outbound provider fetch are replaced.
 
-const SONNET = 'gpt-6.1-sol'
-const HAIKU = 'gpt-6-luna'
+const SONNET = 'gpt-4o'
+const HAIKU = 'gpt-4o-mini'
 
 const tables: Tables = {}
 const budget = { denied: new Set<string>() }
@@ -178,8 +178,8 @@ describe('agent run with an organization policy', () => {
   })
 
   test('when every permitted model is unavailable the run fails after the bounded attempts and nothing stays reserved', async () => {
-    setPolicy('org-a', { fallback_enabled: true, fallback_models: [`openai:${HAIKU}`, 'openai:gpt-6-astra'] })
-    for (const model of [SONNET, HAIKU, 'gpt-6-astra']) providerBehaviour[`openai:${model}`] = { status: 529 }
+    setPolicy('org-a', { fallback_enabled: true, fallback_models: [`openai:${HAIKU}`, 'openai:gpt-4.1-mini'] })
+    for (const model of [SONNET, HAIKU, 'gpt-4.1-mini']) providerBehaviour[`openai:${model}`] = { status: 529 }
     const { token } = await signIn('member')
     expect((await runAgent(token)).status).toBe(500)
     expect(providerCalls).toHaveLength(3)
@@ -190,7 +190,7 @@ describe('agent run with an organization policy', () => {
   })
 
   test('a requested model outside the allowlist is refused before anything is reserved, called or recorded', async () => {
-    setPolicy('org-a', { allowed_models: ['openai:gpt-6-luna'] })
+    setPolicy('org-a', { allowed_models: ['openai:gpt-4o-mini'] })
     const { token } = await signIn('member')
     const response = await runAgent(token)
     expect(response.status).toBe(403)
@@ -211,7 +211,7 @@ describe('agent run with an organization policy', () => {
   })
 
   test('if the policy cannot be read the run is refused (fail closed), not run unrestricted', async () => {
-    setPolicy('org-a', { allowed_models: ['openai:gpt-6-luna'] })
+    setPolicy('org-a', { allowed_models: ['openai:gpt-4o-mini'] })
     const { token } = await signIn('member')
     failTables.add('ai_model_policies')
     const response = await runAgent(token)
@@ -263,7 +263,7 @@ describe('agent run with an organization policy', () => {
   })
 
   test('an Anthropic run under a policy routes normally, and an OpenAI fallback is dropped because the caller key is Anthropic\'s', async () => {
-    setPolicy('org-a', { fallback_enabled: true, fallback_models: ['openai:gpt-6-luna'] })
+    setPolicy('org-a', { fallback_enabled: true, fallback_models: ['openai:gpt-4o-mini'] })
     providerBehaviour['anthropic:claude-sonnet-5-5'] = { status: 503 }
     const { token } = await signIn('member')
     expect((await runAgent(token, { provider: 'anthropic', model: 'claude-sonnet-5-5' })).status).toBe(500)

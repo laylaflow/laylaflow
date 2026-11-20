@@ -30,7 +30,7 @@ describe('AI governance token budget', () => {
     // The router itself must reserve before every provider attempt (behaviour is covered in 83-ai-model-routing).
     const router = fs.readFileSync(path.join(root, 'src/services/ai-routing.ts'), 'utf8')
     expect(router.indexOf('await params.reserve(candidate, index)')).toBeLessThan(router.indexOf('await params.attempt(candidate, index)'))
-    expect(route).toContain('maxTokensValue * maxIterationsValue')
+    expect(route).toContain('maxIterationsValue * (estimatedInputTokens + maxTokensValue)')
     expect(route).toContain("'AI_DAILY_BUDGET_EXCEEDED'")
     expect(route).toContain('return budget.allowed')
     expect(route).toContain('forbidden(budgetMessage(lastBudget))')
@@ -146,7 +146,7 @@ describe('workflow AI node budget coverage', () => {
     const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
     expect(budget).toContain("['ai_agent', 'openai_completion', 'rag_query']")
     expect(budget).toContain("nodeData.knowledgeBaseId !== undefined ? 'rag_query'")
-    expect(budget).toContain('estimatedInput + maxOutput')
+    expect(budget).toContain('estimate.rounds * (estimate.estimatedInputTokens + maxOutputPerRound)')
     expect(budget).toContain('return reservedTokens')
   })
 })

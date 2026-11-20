@@ -22,6 +22,11 @@ const fake = createFakeDb(tables, {
   rpc: (name, args) => {
     rpcCalls.push({ name, args })
     if (name === 'match_knowledge_base') return { data: kbRows, error: null }
+    if (name === 'get_ai_month_usage') return { data: 0, error: null }
+    if (name === 'reserve_ai_run_budget_with_attribution') {
+      tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', operation: args.p_operation, provider: args.p_provider, model: args.p_model, created_at: new Date().toISOString() })
+      return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 1, remaining_tokens: 999_999 }], error: null }
+    }
     if (name === 'reserve_ai_run_budget') {
       tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, status: 'reserved' })
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 1, remaining_tokens: 999_999 }], error: null }

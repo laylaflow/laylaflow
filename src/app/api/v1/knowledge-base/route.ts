@@ -88,7 +88,7 @@ const handlers = createHandlers({
     let budgetReserved = false
     let budgetFinalized = false
     // Org model policy for the embedding model, fail closed, before any budget is reserved.
-    const embeddingGate = await gateEmbeddingModel({ orgId: ctx.orgId, provider: aiConfig.provider, model: embeddingModel, estimatedTokens: Math.min(8_192, Math.ceil(Math.min(content.length, 4_000) * 1.5)) })
+    const embeddingGate = await gateEmbeddingModel({ orgId: ctx.orgId, provider: aiConfig.provider, model: embeddingModel, estimatedTokens: Math.min(8_192, Math.ceil(Math.min(content.length, 4_000) * 1.5)), task: 'knowledge_base' })
     if (!embeddingGate.ok) return NextResponse.json({ success: false, error: embeddingGate.message, code: embeddingGate.code }, { status: embeddingGate.status })
     try {
       const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, requestedBudgetTokens, {
