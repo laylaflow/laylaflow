@@ -103,6 +103,19 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(reserveKeys[0]).toBe(`sig:${sig}`)
   })
 
+  it('uses Telegram update_id as the stable authenticated delivery identity', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'telegram'
+    const update = JSON.stringify({ update_id: 987654321, message: { text: 'hello' } })
+    const telegramHeaders = () => new Headers({ 'x-telegram-bot-api-secret-token': secret })
+    const first = await handleIncomingWebhook('replay-hook', update, telegramHeaders())
+    const replay = await handleIncomingWebhook('replay-hook', update, telegramHeaders())
+    expect(first.statusCode).toBe(200)
+    expect(replay.statusCode).toBe(202)
+    expect(replay.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual(['telegram:987654321'])
+    expect(attaches).toBe(1)
+  })
+
   it('does not trust the unsigned GitHub delivery header for replay identity', async () => {
     rows[TABLES.webhooks][0].signature_type = 'github'
     const sig = `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`
