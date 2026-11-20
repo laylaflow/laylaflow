@@ -108,6 +108,11 @@ describe('Telegram managed bot webhook', () => {
     expect(resolveWebhookEventType('telegram', { update_id: 102 }, headers)).toBeNull()
   })
 
+  test('redacts the bot token from network errors', async () => {
+    globalThis.fetch = (async () => { throw new Error(`request failed for ${BOT_TOKEN}`) }) as typeof fetch
+    await expect(getTelegramWebhookSubscription(BOT_TOKEN)).rejects.toThrow('Telegram Bot API network or TLS request failed')
+  })
+
   test('verifies Telegram secret-token headers exactly and rejects malformed values', () => {
     expect(verifyTelegramWebhookSecretToken('TelegramSecret_123', 'TelegramSecret_123')).toBe(true)
     expect(verifyTelegramWebhookSecretToken('TelegramSecret_123', 'TelegramSecret_124')).toBe(false)
