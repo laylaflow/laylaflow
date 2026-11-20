@@ -24,10 +24,11 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-DECLARE v_finished timestamptz;
-DECLARE v_parent_run_id text;
-DECLARE v_count integer;
-DECLARE v_effective_state text;
+DECLARE
+  v_finished timestamptz;
+  v_parent_run_id text;
+  v_count integer;
+  v_effective_state text;
 BEGIN
   IF p_next_state NOT IN ('queued','waiting_for_credentials','waiting_for_review','waiting_for_children',
                           'completed','failed','cancelled','provider_outcome_unknown') THEN
@@ -329,8 +330,9 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-DECLARE v_root public.agent_orchestration_nodes%ROWTYPE;
-DECLARE v_count integer;
+DECLARE
+  v_root public.agent_orchestration_nodes%ROWTYPE;
+  v_count integer;
 BEGIN
   IF p_tool_call_id IS NULL OR length(p_tool_call_id) < 1 OR length(p_tool_call_id) > 200
      OR (p_max_tool_calls IS NOT NULL AND (p_max_tool_calls < 1 OR p_max_tool_calls > 100)) THEN
