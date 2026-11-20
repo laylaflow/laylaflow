@@ -38,6 +38,16 @@ const handlers = createHandlers({
       return badRequest('This Stripe credential manages active or paused webhook endpoints. Delete those endpoints before removing the credential.')
     }
 
+    const { count: linkedShopifyEndpoints, error: linkedShopifyError } = await supabaseAdmin
+      .from(TABLES.webhooks)
+      .select('id', { count: 'exact', head: true })
+      .eq('shopify_credential_id', id)
+      .not('shopify_subscription_ids', 'is', null)
+    if (linkedShopifyError) return serverError('Could not verify whether this credential manages Shopify subscriptions')
+    if ((linkedShopifyEndpoints ?? 0) > 0) {
+      return badRequest('This Shopify credential manages webhook subscriptions. Delete those webhook endpoints before removing the credential.')
+    }
+
     const { error } = await supabaseAdmin.from(TABLES.credentials).delete()
       .eq('id', id)
       .eq('project_id', resource.project_id as string)
