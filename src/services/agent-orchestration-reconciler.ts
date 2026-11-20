@@ -1,5 +1,5 @@
 import logger from '@/lib/logger'
-import { listAgentOrchestrationUnknownOutcomes, reconcileAgentOrchestrationLeases } from '@/services/agent-orchestration-store'
+import { listAgentOrchestrationUnknownOutcomes, markAgentOrchestrationUnknownOutcomeReconciled, reconcileAgentOrchestrationLeases } from '@/services/agent-orchestration-store'
 import { markAiRunProviderOutcomeUnknown } from '@/services/ai-budget'
 import { finishAgentRunAudit } from '@/services/agent-run-audit'
 
@@ -28,6 +28,7 @@ export async function reconcileExpiredAgentOrchestrationLeases(): Promise<void> 
             runId: run.runId, orgId: run.orgId, userId: run.userId,
             status: 'failed', errorCode: 'PROVIDER_OUTCOME_UNKNOWN', budgetReserved: false,
           })
+          await markAgentOrchestrationUnknownOutcomeReconciled({ runId: run.runId, orgId: run.orgId })
         } catch (error) {
           logger.error({ runId: run.runId, orgId: run.orgId, error }, 'Provider-unknown durable agent billing reconciliation failed')
         }
