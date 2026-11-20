@@ -163,8 +163,9 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
     }
     const now = Date.now()
     const createdAt = Date.parse(snapshot.createdAt)
-    deadlineAt = snapshot.deadlineAt ?? snapshot.rootDeadlineAt ?? (createdAt + AGENT_RUN_DEADLINE_MS)
-    if (!Number.isFinite(createdAt) || !Number.isSafeInteger(deadlineAt) || deadlineAt <= now) {
+    const resolvedDeadlineAt = snapshot.deadlineAt ?? snapshot.rootDeadlineAt ?? (createdAt + AGENT_RUN_DEADLINE_MS)
+    deadlineAt = resolvedDeadlineAt
+    if (!Number.isFinite(createdAt) || !Number.isSafeInteger(resolvedDeadlineAt) || resolvedDeadlineAt <= now) {
       throw Object.assign(new Error('Agent run deadline expired before execution resumed'), { code: 'AGENT_DEADLINE' })
     }
 
@@ -201,7 +202,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
     })
     if (delegationTool) tools.push(delegationTool)
     const effectiveToolLimit = Math.min(snapshot.maxToolCalls ?? 140, toolPolicy.maxToolCalls ?? 140)
-    const budgetedTools = withRootToolCallBudget(tools, lease, id, toolPolicy, snapshot, effectiveToolLimit, deadlineAt)
+    const budgetedTools = withRootToolCallBudget(tools, lease, id, toolPolicy, snapshot, effectiveToolLimit, resolvedDeadlineAt)
     snapshot.enabledToolCount = budgetedTools.length
 
     await ensureRunAudit(lease, snapshot, tools.length)
