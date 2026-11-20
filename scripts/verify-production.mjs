@@ -733,7 +733,7 @@ for (const required of ['setWebhook', 'getWebhookInfo', 'deleteWebhook', 'secret
   if (!telegramWebhookService.includes(required)) throw new Error(`Telegram managed webhook service is missing ${required}`)
 }
 const telegramWebhookApi = read('src/app/api/v1/webhooks/route.ts')
-if (!telegramWebhookApi.includes("eq('integration_id', 'telegram')") || !telegramWebhookApi.includes('getTelegramWebhookSubscription') || !telegramWebhookApi.includes('createTelegramWebhookSubscription') || !telegramWebhookApi.includes('signingSecret?.trim() || generateWebhookSecret()') || !telegramWebhookApi.includes('existingRemote.url !== endpointUrl')) {
+if (!telegramWebhookApi.includes("eq('integration_id', 'telegram')") || !telegramWebhookApi.includes('getTelegramWebhookSubscription') || !telegramWebhookApi.includes('createTelegramWebhookSubscription') || !telegramWebhookApi.includes('getTelegramBotIdentity') || !telegramWebhookApi.includes('telegram_bot_id: telegramBotIdToStore') || !telegramWebhookApi.includes('signingSecret?.trim() || generateWebhookSecret()') || !telegramWebhookApi.includes('existingRemote.url !== endpointUrl')) {
   throw new Error('Telegram webhook registration must be project-credential-scoped and protect external bot webhooks')
 }
 const telegramWebhookDelete = read('src/app/api/v1/webhooks/[id]/route.ts')
@@ -754,6 +754,8 @@ const telegramCredentialDelete = read('src/app/api/v1/credentials/[id]/route.ts'
 if (!telegramCredentialDelete.includes('linkedTelegramWebhooks')) throw new Error('Telegram bot credentials must be protected while managed webhooks depend on them')
 const telegramWebhookMigration = read('supabase/migrations/0131_telegram_managed_webhook_credentials.sql')
 if (!telegramWebhookMigration.includes('telegram_credential_id') || !telegramWebhookMigration.includes('unique index')) throw new Error('Telegram managed webhook migration is incomplete')
+const telegramIdentityMigration = read('supabase/migrations/0132_telegram_unique_bot_identity.sql')
+if (!telegramIdentityMigration.includes('telegram_bot_id') || !telegramIdentityMigration.includes('unique index')) throw new Error('Telegram bot identity uniqueness migration is incomplete')
 const telegramWebhookUi = read('src/components/webhooks/webhooks-page.tsx')
 if (!telegramWebhookUi.includes('Telegram bot credential') || !telegramWebhookUi.includes('Check Telegram') || !telegramWebhookUi.includes('Restore Telegram webhook') || !telegramWebhookUi.includes('FlowPilot generates a random Telegram secret token')) {
   throw new Error('Webhook Triggers workspace must expose Telegram bot webhook management')
