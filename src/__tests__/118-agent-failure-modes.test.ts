@@ -228,14 +228,14 @@ describe('partial multi-agent failure', () => {
     expect(settled).toHaveLength(1)
     expect(settled[0].status).toBe('failed')
   })
-  test('a failing settlement or provenance hook never hides the child result from the parent', async () => {
+  test('a provenance failure fails closed even when budget settlement also errors', async () => {
     const tool = createDelegationTool({
       parentRunId: 'root', depth: 0, config: { provider: 'openai', model: 'gpt-4o', apiKey: KEY } as never, grantableTools: [],
       reserveBudget: async () => true, settleBudget: async () => { throw new Error('db down') },
       onChildFinished: async () => { throw new Error('db down') },
       runChild: (async () => ({ finalAnswer: 'still here', iterations: [], toolCalls: [], totalTokens: usage })) as never,
     } as never)!
-    expect(await tool.execute({ task: 'x' })).toMatchObject({ status: 'completed', summary: 'still here' })
+    expect(await tool.execute({ task: 'x' })).toMatchObject({ status: 'failed', code: 'DELEGATION_PROVENANCE_UNAVAILABLE' })
   })
   test('a cancelled run starts no new sub-agents', async () => {
     const controller = new AbortController(); controller.abort()
