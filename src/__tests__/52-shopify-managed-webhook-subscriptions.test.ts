@@ -141,6 +141,7 @@ describe('Shopify managed webhook subscriptions', () => {
     const credentialRoute = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/credentials/[id]/route.ts'), 'utf8')
     const ui = fs.readFileSync(path.join(ROOT, 'src/components/webhooks/webhooks-page.tsx'), 'utf8')
     const migration = fs.readFileSync(path.join(ROOT, 'supabase/migrations/0129_shopify_managed_webhook_subscriptions.sql'), 'utf8')
+    const validation = fs.readFileSync(path.join(ROOT, 'src/lib/validations.ts'), 'utf8')
 
     expect(createRoute).toContain(".eq('integration_id', 'shopify')")
     expect(createRoute).toContain('createShopifyWebhookSubscription')
@@ -153,5 +154,6 @@ describe('Shopify managed webhook subscriptions', () => {
     expect(ui).toContain('Shopify topics (required)')
     expect(migration).toContain('shopify_subscription_ids')
     expect(migration).toContain('shopify_credential_id')
+    expect(validation).toContain('Shopify does not support wildcard topic subscriptions')
   })
 })
