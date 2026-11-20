@@ -149,6 +149,7 @@ export const CreateWebhookSchema = z.object({
   provider: z.enum(['generic', 'stripe', 'github', 'shopify']).default('generic'),
   signingSecret: z.string().min(1).max(500).optional(),
   stripeCredentialId: IdSchema.optional(),
+  shopifyCredentialId: IdSchema.optional(),
   eventTypes: z.array(z.string().trim().min(1).max(200)).max(100).default([]),
 }).superRefine((value, ctx) => {
   if (value.eventTypes.includes('*') && value.eventTypes.length > 1) {
@@ -156,6 +157,12 @@ export const CreateWebhookSchema = z.object({
   }
   if (value.provider === 'stripe' && !value.stripeCredentialId) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['stripeCredentialId'], message: 'Select a saved Stripe API credential to register the endpoint automatically' })
+  }
+  if (value.provider === 'shopify' && !value.shopifyCredentialId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shopifyCredentialId'], message: 'Select a saved Shopify Admin API credential to register subscriptions automatically' })
+  }
+  if (value.provider === 'shopify' && value.eventTypes.length === 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Select at least one Shopify topic (for example orders/create)' })
   }
   if (value.provider !== 'stripe' && value.provider !== 'generic' && !value.signingSecret) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['signingSecret'], message: 'Provider webhooks require the signing secret configured by the provider' })
@@ -168,6 +175,9 @@ export const CreateWebhookSchema = z.object({
   }
   if (value.provider !== 'stripe' && value.stripeCredentialId) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['stripeCredentialId'], message: 'Stripe credentials can only be used for Stripe endpoints' })
+  }
+  if (value.provider !== 'shopify' && value.shopifyCredentialId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shopifyCredentialId'], message: 'Shopify credentials can only be used for Shopify endpoints' })
   }
 })
 
