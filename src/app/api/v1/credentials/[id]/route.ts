@@ -48,6 +48,16 @@ const handlers = createHandlers({
       return badRequest('This Shopify credential manages webhook subscriptions. Delete those webhook endpoints before removing the credential.')
     }
 
+    const { count: linkedGitHubHooks, error: linkedGitHubError } = await supabaseAdmin
+      .from(TABLES.webhooks)
+      .select('id', { count: 'exact', head: true })
+      .eq('github_credential_id', id)
+      .not('github_hook_id', 'is', null)
+    if (linkedGitHubError) return serverError('Could not verify whether this credential manages GitHub hooks')
+    if ((linkedGitHubHooks ?? 0) > 0) {
+      return badRequest('This GitHub credential manages repository webhook hooks. Delete those webhook endpoints before removing the credential.')
+    }
+
     const { error } = await supabaseAdmin.from(TABLES.credentials).delete()
       .eq('id', id)
       .eq('project_id', resource.project_id as string)
