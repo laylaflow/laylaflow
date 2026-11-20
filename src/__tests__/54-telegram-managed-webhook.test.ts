@@ -4,6 +4,7 @@ import path from 'node:path'
 import {
   createTelegramWebhookSubscription,
   deleteTelegramWebhookSubscription,
+  getTelegramBotIdentity,
   getTelegramWebhookSubscription,
 } from '@/services/telegram-webhook-subscriptions'
 import { verifyTelegramWebhookSecretToken } from '@/services/webhook-signatures'
@@ -63,6 +64,11 @@ describe('Telegram managed bot webhook', () => {
     expect(called).toBe(false)
   })
 
+  test('resolves the stable Telegram bot ID before managing its single webhook', async () => {
+    globalThis.fetch = (async () => telegramResponse({ id: 987654321, is_bot: true, first_name: 'FlowPilot Bot' })) as typeof fetch
+    await expect(getTelegramBotIdentity(BOT_TOKEN)).resolves.toMatchObject({ id: 987654321 })
+  })
+
   test('reads Telegram webhook information and removes a webhook without dropping pending updates', async () => {
     const calls: Array<{ method: string; url: string; body?: Record<string, unknown> }> = []
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -118,6 +124,7 @@ describe('Telegram managed bot webhook', () => {
     const credentialRoute = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/credentials/[id]/route.ts'), 'utf8')
     const ui = fs.readFileSync(path.join(ROOT, 'src/components/webhooks/webhooks-page.tsx'), 'utf8')
     const migration = fs.readFileSync(path.join(ROOT, 'supabase/migrations/0131_telegram_managed_webhook_credentials.sql'), 'utf8')
+    const identityMigration = fs.readFileSync(path.join(ROOT, 'supabase/migrations/0132_telegram_unique_bot_identity.sql'), 'utf8')
     const validation = fs.readFileSync(path.join(ROOT, 'src/lib/validations.ts'), 'utf8')
 
     expect(createRoute).toContain(".eq('integration_id', 'telegram')")
@@ -125,6 +132,8 @@ describe('Telegram managed bot webhook', () => {
     expect(createRoute).toContain('createTelegramWebhookSubscription')
     expect(createRoute).toContain('signingSecret?.trim() || generateWebhookSecret()')
     expect(createRoute).toContain('existingRemote.url !== endpointUrl')
+    expect(createRoute).toContain('getTelegramBotIdentity')
+    expect(createRoute).toContain('telegram_bot_id: telegramBotIdToStore')
     expect(createRoute).toContain('telegram_credential_id: telegramCredentialIdToStore')
     expect(deleteRoute).toContain('deleteTelegramWebhookSubscription')
     expect(deleteRoute).toContain('remote.url !== expectedUrl')
@@ -139,6 +148,7 @@ describe('Telegram managed bot webhook', () => {
     expect(ui).toContain('Check Telegram')
     expect(ui).toContain('Restore Telegram webhook')
     expect(migration).toContain('telegram_credential_id')
+    expect(identityMigration).toContain('telegram_bot_id')
     expect(validation).toContain('Telegram secret token must contain 1–256')
   })
 })
