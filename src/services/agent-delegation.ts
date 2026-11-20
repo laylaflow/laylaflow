@@ -84,7 +84,7 @@ export interface DelegationEnv {
   settleBudget: (childRunId: string, actualTokens: number, status: 'completed' | 'failed', usage?: ReActResult['totalTokens']) => Promise<void>
   onChildStarted?: (record: ChildRunRecord) => Promise<void> | void
   /** `trace` is the child's secret-free decision trail (tool names, argument names, outcomes; see agent-run-trace.ts). It is never part of the outcome the parent model sees. */
-  onChildFinished?: (record: ChildRunRecord, outcome: DelegationOutcome, trace?: AgentRunTrace) => Promise<void> | void
+  onChildFinished?: (record: ChildRunRecord, outcome: DelegationOutcome, trace?: AgentRunTrace) => Promise<boolean | void> | boolean | void
   signal?: AbortSignal
   /**
    * Server-built tools every child receives automatically (for example its own task-board tool, bound to that
@@ -264,8 +264,24 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
         }
       }
 
-      try { await env.settleBudget(childRunId, settledTokens, settledStatus, settledUsage) } catch { /* a settlement problem must not hide the child's result from the parent */ }
-      try { await env.onChildFinished?.(record, outcome, trace) } catch { /* provenance hooks must not break the run */ }
+      // Commit the child outcome before settling its reservation. A recovery sweep
+      // may have fenced this worker while its provider request was still in flight.
+      // If the durable row is no longer running, the child result is not authoritative
+      // and must not be presented to the parent as a successful completion.
+      try {
+        const persisted = await env.onChildFinished?.(record, outcome, trace)
+        if (persisted === false) {
+          outcome = { status: 'failed', summary: 'The delegated run was interrupted before its result could be committed', code: 'RUN_INTERRUPTED', childRunId }
+          settledStatus = 'failed'
+        }
+      } catch {
+        outcome = { status: 'failed', summary: 'The delegated run outcome could not be committed', code: 'DELEGATION_PROVENANCE_UNAVAILABLE', childRunId }
+        settledStatus = 'failed'
+      }
+
+      // finalizeAiRunBudget persists a sanitized pending settlement snapshot first;
+      // the worker-level reconciler can finish pricing/settlement after transient faults.
+      try { await env.settleBudget(childRunId, settledTokens, settledStatus, settledUsage) } catch { /* durable pending settlement is reconciled by the worker */ }
       return outcome
     },
   }
