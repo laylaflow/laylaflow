@@ -210,7 +210,10 @@ export async function handleIncomingWebhook(
       'svix-id', 'webhook-id', 'x-event-id', 'x-notion-delivery-id',
     ].map((name) => headers.get(name)?.trim()).find((value) => Boolean(value)) || null
     const payloadDeliveryKey = [payloadRecord?.id, payloadRecord?.event_id, payloadRecord?.eventId]
-      .find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim() || null
+      .find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim()
+      || (signatureType === 'telegram' && typeof payloadRecord?.update_id === 'number' && Number.isSafeInteger(payloadRecord.update_id) && payloadRecord.update_id >= 0
+        ? `telegram:${payloadRecord.update_id}`
+        : null)
     const idempotencyKey = providerDeliveryKey
       || payloadDeliveryKey
       || (timestampedSignature ? `sig:${timestampedSignature}` : null)
