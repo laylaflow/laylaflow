@@ -4,6 +4,7 @@ import { embedTextWithUsage, vectorSearch } from './rag-service'
 import { normalizeAiModelId } from './ai-models'
 import { sanitizeErrorMessage } from '@/lib/redaction'
 import { LlmProviderError } from './llm-provider-error'
+import { assertAgentSnapshotSafeData } from './agent-orchestration-snapshot'
 
 export interface LLMConfig {
   provider: 'openai' | 'anthropic' | 'local'
@@ -639,17 +640,34 @@ export async function runReActLoop(params: {
       cacheReadTotal !== null && cacheWrite5mTotal !== null && cacheWrite1hTotal !== null && cacheWrite30mTotal !== null && cacheWrite12hTotal !== null
     totalTokens.providerRequestIds = [...new Set([...totalTokens.providerRequestIds, ...response.usage.providerRequestIds])].slice(0, 100)
 
-    if (response.toolCalls.length > MAX_TOOL_CALLS_PER_STEP || allToolCalls.length + response.toolCalls.length > MAX_TOOL_CALLS_PER_RUN) {
-      throw new Error('Agent exceeded the maximum tool-call limit')
+    const rejectProviderToolTurn = async (message: string): Promise<never> => {
+      // The provider response is known. Persist only its non-tool text so a
+      // malformed/secret-bearing argument is not checkpointed and is not
+      // misclassified as an unknown provider outcome.
+      messages.push({ role: 'assistant', content: response.content })
+      await persistCheckpoint('after_provider_response', 'succeeded')
+      throw codedError(message, 'AGENT_TOOL_CALL_INVALID')
     }
+    if (response.toolCalls.length > MAX_TOOL_CALLS_PER_STEP || allToolCalls.length + response.toolCalls.length > MAX_TOOL_CALLS_PER_RUN) {
+      await rejectProviderToolTurn('Agent exceeded the maximum tool-call limit')
+    }
+
     const knownCallIds = new Set(allToolCalls.map(call => call.id))
     for (const call of response.toolCalls) {
       if (!call || call.type !== 'function' || typeof call.id !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(call.id) ||
           knownCallIds.has(call.id) || !call.function || typeof call.function.name !== 'string' ||
           !/^[A-Za-z0-9_.-]{1,128}$/.test(call.function.name) || typeof call.function.arguments !== 'string' ||
           Buffer.byteLength(call.function.arguments, 'utf8') > MAX_TOOL_ARGUMENT_BYTES) {
-        throw codedError('Agent provider returned an invalid or duplicate tool-call identity', 'AGENT_TOOL_CALL_INVALID')
+        await rejectProviderToolTurn('Agent provider returned an invalid or duplicate tool-call identity')
       }
+      let parsedArguments: unknown
+      try { parsedArguments = JSON.parse(call.function.arguments) }
+      catch { await rejectProviderToolTurn('Agent provider returned invalid tool-call arguments') }
+      if (!parsedArguments || typeof parsedArguments !== 'object' || Array.isArray(parsedArguments)) {
+        await rejectProviderToolTurn('Agent provider returned non-object tool-call arguments')
+      }
+      try { assertAgentSnapshotSafeData(parsedArguments) }
+      catch { await rejectProviderToolTurn('Agent provider returned credential-bearing tool-call arguments') }
       knownCallIds.add(call.id)
     }
 
