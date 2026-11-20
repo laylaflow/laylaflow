@@ -169,6 +169,8 @@ export function createDurableAgentDelegationTool(input: {
         allowedToolNames: toolNames,
         delegation: parentSnapshot.delegation && childDepth < 2,
         useMemory: false,
+        memoryIds: [],
+        memoryContentHash: undefined,
         usage: undefined,
         createdAt: now,
         updatedAt: now,
