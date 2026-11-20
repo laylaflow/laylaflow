@@ -36,6 +36,7 @@ const fake = createFakeDb(tables, {
 const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc, fetch: globalThis.fetch }
 let script: Array<Record<string, unknown> | (() => Response | Promise<Response>)> = []
 let providerCalls = 0
+let interruptAgentRunBeforeFinish = false
 let afterCall: Array<() => void> = []
 let auth: Awaited<ReturnType<typeof startSessionAuth>>
 let AGENT_POST: (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>
@@ -45,7 +46,22 @@ const answerTurn = (text: string) => ({ id: 'c', choices: [{ message: { content:
 
 beforeAll(async () => {
   auth = await startSessionAuth()
-  ;(supabaseAdmin as any).from = fake.from
+  const from = (table: string) => {
+    const builder = fake.from(table)
+    if (table === 'agent_runs') {
+      const update = builder.update.bind(builder)
+      builder.update = (row: Record<string, unknown>) => {
+        if (interruptAgentRunBeforeFinish && row.status === 'completed') {
+          const active = tables.agent_runs.find(item => item.status === 'running')
+          if (active) Object.assign(active, { status: 'failed', error_code: 'RUN_INTERRUPTED', finished_at: new Date().toISOString() })
+          interruptAgentRunBeforeFinish = false
+        }
+        return update(row)
+      }
+    }
+    return builder
+  }
+  ;(supabaseAdmin as any).from = from
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!isProviderApiPath(input, '/v1/chat/completions')) return original.fetch(input, init)
@@ -66,7 +82,7 @@ afterAll(() => {
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
   Object.assign(tables, { profiles: [], organization_members: [], ai_model_policies: [], ai_agent_settings: [], agent_runs: [], agent_tool_actions: [], ai_budget_reservations: [], audit_logs: [], api_tokens: [], projects: [] })
-  script = []; providerCalls = 0; afterCall = []; settlementLog.splice(0)
+  script = []; providerCalls = 0; interruptAgentRunBeforeFinish = false; afterCall = []; settlementLog.splice(0)
 })
 
 
@@ -159,6 +175,22 @@ describe('a run that fails part-way still records the requests that reached the 
     script = [json(500, { error: { message: 'PROVIDER-INTERNALS down' } })]
     await expectCleanFailure(await post(token), userId)
     expect(settlementLog.every(call => (call.p_usage.providerRequestIds ?? []).length === 0)).toBe(true)
+  })
+})
+
+describe('recovery fencing', () => {
+  test('a late root response cannot overwrite a recovery sweep interruption and is settled as failed', async () => {
+    const { token, userId } = await signIn()
+    script = [answerTurn('late answer after recovery')]
+    interruptAgentRunBeforeFinish = true
+    const res = await post(token)
+    expect(res.status).toBe(500)
+    const row = tables.agent_runs.find(item => item.user_id === userId)!
+    expect(row).toMatchObject({ status: 'failed', error_code: 'RUN_INTERRUPTED' })
+    expect(row.finished_at).toBeTruthy()
+    expect(settlementLog).toHaveLength(1)
+    expect(settlementLog[0].p_status).toBe('failed')
+    expect(settlementLog[0].p_usage.providerRequestIds).toEqual(expect.arrayContaining(['chatcmpl_1']))
   })
 })
 
