@@ -133,6 +133,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       workerId: id, parentLease: lease, parentSnapshot: snapshot, grantableTools: tools,
     })
     if (delegationTool) tools.push(delegationTool)
+    snapshot.enabledToolCount = tools.length
 
     await ensureRunAudit(lease, snapshot, tools.length)
     const recorder = createTraceRecorder()
