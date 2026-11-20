@@ -221,7 +221,7 @@ const handlers = createHandlers({
         ? credentialData.token
         : typeof credentialData.access_token === 'string'
           ? credentialData.access_token
-          : typeof credentialData.accessToken === 'string' ? credentialData.accessToken : ''
+          : typeof credentialData.accessToken === 'string' ? credentialData.accessToken : typeof credentialData.botToken === 'string' ? credentialData.botToken : ''
       if (!token.trim() || token.length > 2000) return badRequest('The selected GitHub credential does not contain a valid access token')
       const appUrl = process.env.NEXT_PUBLIC_APP_URL
       if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL must be configured before registering GitHub hooks')
@@ -296,7 +296,7 @@ const handlers = createHandlers({
           )
           if (typeof credential?.encrypted_data === 'string') {
             const data = await decryptCredentialAsync(String(credential.encrypted_data))
-            const token = typeof data.token === 'string' ? data.token : typeof data.access_token === 'string' ? data.access_token : typeof data.accessToken === 'string' ? data.accessToken : ''
+            const token = typeof data.token === 'string' ? data.token : typeof data.access_token === 'string' ? data.access_token : typeof data.accessToken === 'string' ? data.accessToken : typeof data.botToken === 'string' ? data.botToken : ''
             if (token) await deleteGitHubWebhookSubscription(token, githubOwnerToStore, githubRepoToStore, githubHookId)
           }
         } catch (rollbackError) {
