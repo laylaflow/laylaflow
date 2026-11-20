@@ -282,7 +282,7 @@ BEGIN
    FOR UPDATE;
   IF NOT FOUND OR v_root.org_id <> p_org_id OR v_root.user_id <> p_user_id
      OR v_root.depth <> 0 OR v_root.state NOT IN ('running','waiting_for_children')
-     OR v_root.cancel_requested_at IS NOT NULL OR v_root.deadline_at <= clock_timestamp() THEN
+     OR v_root.cancel_requested_at IS NOT NULL OR v_root.deadline_at IS NULL OR v_root.deadline_at <= clock_timestamp() THEN
     RAISE EXCEPTION 'LEASE_FENCED' USING ERRCODE = '40001';
   END IF;
 
@@ -292,11 +292,11 @@ BEGIN
    FOR UPDATE;
   IF NOT FOUND OR v_parent.root_run_id <> p_root_run_id
      OR v_parent.org_id <> p_org_id OR v_parent.user_id <> p_user_id
-     OR v_parent.depth <> p_depth - 1 OR p_deadline_at > v_parent.deadline_at
-     OR v_parent.state <> 'running' OR v_parent.lease_owner <> p_worker_id
-     OR v_parent.lease_token <> p_lease_token
-     OR v_parent.lease_generation <> p_lease_generation
-     OR v_parent.lease_expires_at <= clock_timestamp()
+     OR v_parent.depth <> p_depth - 1 OR v_parent.deadline_at IS NULL OR p_deadline_at > v_parent.deadline_at
+     OR v_parent.state <> 'running' OR v_parent.lease_owner IS DISTINCT FROM p_worker_id
+     OR v_parent.lease_token IS DISTINCT FROM p_lease_token
+     OR v_parent.lease_generation IS DISTINCT FROM p_lease_generation
+     OR v_parent.lease_expires_at IS NULL OR v_parent.lease_expires_at <= clock_timestamp()
      OR v_parent.cancel_requested_at IS NOT NULL THEN
     RAISE EXCEPTION 'LEASE_FENCED' USING ERRCODE = '40001';
   END IF;
