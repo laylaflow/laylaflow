@@ -49,6 +49,10 @@ function readChildResult(input: {
     runId: node.runId,
     version: node.snapshotVersion,
   })
+  if (child.rootRunId !== parentSnapshot.rootRunId || child.parentRunId !== parentSnapshot.runId ||
+      child.depth !== parentSnapshot.depth + 1 || child.userId !== parentSnapshot.userId || child.orgId !== parentSnapshot.orgId) {
+    throw Object.assign(new Error('Child snapshot identity does not match the persisted parent/child relationship'), { code: 'AGENT_RESUME_SNAPSHOT_INVALID' })
+  }
   const final = [...child.messages].reverse().find(message => message.role === 'assistant' && !message.toolCalls?.length)
   if (!final?.content) {
     return { status: 'failed', summary: 'The child completed without a final answer.', childRunId: node.runId, code: 'CHILD_RESULT_MISSING' }
