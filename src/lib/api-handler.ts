@@ -251,7 +251,7 @@ export async function verifyOrgAccess(
     [TABLES.workflows]: 'id, name, description, project_id, definition, version, is_active, is_valid, validation_errors, is_template, template_category, last_execution_at, created_at, updated_at',
     [TABLES.credentials]: 'id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, created_at, updated_at',
     [TABLES.knowledge_base]: 'id, document_id, project_id, source, source_path, chunk_index, chunk_count, content, metadata, status, created_at',
-    [TABLES.webhooks]: 'id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, created_at, updated_at',
+    [TABLES.webhooks]: 'id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, stripe_endpoint_id, stripe_credential_id, created_at, updated_at',
     [TABLES.environments]: 'id, project_id, name, key, is_secret, created_at, updated_at',
     [TABLES.executions]: 'id, workflow_id, project_id, workflow_version, workflow_definition, timeout_ms, triggered_by, trigger_data, status, context, current_node_id, finished_at, started_at, duration_ms, replay_of, created_by, error, created_at',
     [TABLES.organization_members]: 'id, org_id, user_id, email, role, status, created_at, updated_at, invited_by',

@@ -1,6 +1,9 @@
 import { createHandlers, serverError, ok, badRequest, notFound, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { encryptCredential } from '@/services/credential-vault'
+import { encryptCredential, decryptCredentialAsync } from '@/services/credential-vault'
+import { deleteStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
+import { safeSingle } from '@/lib/safe-single'
+import logger from '@/lib/logger'
 
 const handlers = createHandlers({
   async PATCH(req, ctx, params) {
@@ -27,6 +30,31 @@ const handlers = createHandlers({
     // webhook → workflow → project → org
     const resource = await verifyOrgAccess(TABLES.webhooks, id, ctx.orgId)
     if (!resource) return notFound('Webhook not found')
+
+    if (resource.stripe_endpoint_id && resource.stripe_credential_id) {
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials)
+          .select('encrypted_data')
+          .eq('id', String(resource.stripe_credential_id))
+          .eq('project_id', String(resource.project_id)),
+      )
+      if (credentialError || typeof credential?.encrypted_data !== 'string') {
+        return serverError('Stripe API credential is unavailable; reconnect it before deleting this managed endpoint')
+      }
+      try {
+        const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        const apiKey = typeof credentialData.apiKey === 'string'
+          ? credentialData.apiKey
+          : typeof credentialData.api_key === 'string' ? credentialData.api_key : ''
+        if (!/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/.test(apiKey)) {
+          return serverError('Stored Stripe API credential is invalid')
+        }
+        await deleteStripeWebhookEndpoint(apiKey, String(resource.stripe_endpoint_id))
+      } catch (error) {
+        logger.error({ error, webhookId: id }, 'Failed to remove remote Stripe webhook endpoint')
+        return serverError('Stripe could not remove the remote endpoint; the FlowPilot record was preserved')
+      }
+    }
 
     const { error } = await supabaseAdmin.from(TABLES.webhooks).delete()
       .eq('id', id)

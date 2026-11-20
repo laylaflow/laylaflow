@@ -6,6 +6,8 @@ import { generateWebhookSecret } from '@/services/webhook-handler'
 import { encryptCredential } from '@/services/credential-vault'
 import { validateInput, CreateWebhookSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
+import { decryptCredentialAsync } from '@/services/credential-vault'
+import { createStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
@@ -58,7 +60,7 @@ const handlers = createHandlers({
       return badRequest(result.error)
     }
 
-    const { workflowId, projectId, path, provider, signingSecret, eventTypes } = result.data
+    const { workflowId, projectId, path, provider, signingSecret, stripeCredentialId, eventTypes } = result.data
 
     // Verify projectId belongs to caller's org (IDOR guard)
     const orgProjectIds = await getOrgProjectIds(ctx.orgId)
@@ -91,7 +93,56 @@ const handlers = createHandlers({
     // ID generation above — add a random suffix.
     const id = `wh-${crypto.randomUUID()}`
     const externalProvider = provider !== 'generic'
-    const secret = externalProvider ? signingSecret! : generateWebhookSecret()
+    let secret = externalProvider ? signingSecret! : generateWebhookSecret()
+    let stripeEndpointId: string | null = null
+    let stripeCredentialIdToStore: string | null = null
+
+    if (provider === 'stripe') {
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials)
+          .select('id, project_id, integration_id, auth_type, encrypted_data')
+          .eq('id', stripeCredentialId!)
+          .eq('project_id', projectId)
+          .eq('integration_id', 'stripe'),
+      )
+      if (credentialError || !credential || credential.auth_type !== 'api_key' || typeof credential.encrypted_data !== 'string') {
+        return badRequest('Select a valid Stripe API-key credential belonging to this project')
+      }
+      let credentialData: Record<string, unknown>
+      try {
+        credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+      } catch (error) {
+        log.error({ error, credentialId: stripeCredentialId }, 'Failed to decrypt Stripe API credential')
+        return serverError('Unable to use the selected Stripe credential')
+      }
+      const apiKey = typeof credentialData.apiKey === 'string'
+        ? credentialData.apiKey
+        : typeof credentialData.api_key === 'string' ? credentialData.api_key : ''
+      if (!/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/.test(apiKey)) {
+        return badRequest('The selected Stripe credential does not contain a valid Stripe secret or restricted key')
+      }
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL
+      if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL must be configured before registering Stripe endpoints')
+      let endpointUrl: string
+      try {
+        const baseUrl = new URL(appUrl)
+        if (process.env.NODE_ENV === 'production' && baseUrl.protocol !== 'https:') {
+          return serverError('Stripe webhook registration requires an HTTPS NEXT_PUBLIC_APP_URL')
+        }
+        endpointUrl = new URL(`/api/webhooks/${encodeURIComponent(path)}`, baseUrl).toString()
+      } catch {
+        return serverError('NEXT_PUBLIC_APP_URL is not a valid absolute URL')
+      }
+      try {
+        const remote = await createStripeWebhookEndpoint(apiKey, endpointUrl, eventTypes)
+        stripeEndpointId = remote.id
+        secret = remote.secret
+        stripeCredentialIdToStore = String(credential.id)
+      } catch (error) {
+        log.error({ error, projectId, path }, 'Stripe webhook endpoint registration failed')
+        return serverError(error instanceof Error ? error.message : 'Stripe endpoint registration failed')
+      }
+    }
 
     const { data, error } = await safeSingle(
       supabaseAdmin
@@ -104,6 +155,8 @@ const handlers = createHandlers({
           integration_id: provider === 'generic' ? null : provider,
           signature_type: provider === 'generic' ? 'hmac_sha256' : provider,
           event_types: eventTypes,
+          stripe_endpoint_id: stripeEndpointId,
+          stripe_credential_id: stripeCredentialIdToStore,
           secret: null,
           secret_encrypted: encryptCredential({ value: secret }),
           is_active: true,
@@ -113,6 +166,21 @@ const handlers = createHandlers({
 
     if (error || !data) {
       log.error({ error, id }, 'Failed to create webhook')
+      if (stripeEndpointId && stripeCredentialIdToStore) {
+        try {
+          const { data: credential } = await safeSingle<Record<string, unknown>>(
+            supabaseAdmin.from(TABLES.credentials).select('encrypted_data').eq('id', stripeCredentialIdToStore).eq('project_id', projectId),
+          )
+          if (typeof credential?.encrypted_data === 'string') {
+            const data = await decryptCredentialAsync(String(credential.encrypted_data))
+            const key = typeof data.apiKey === 'string' ? data.apiKey : String(data.api_key || '')
+            const { deleteStripeWebhookEndpoint } = await import('@/services/stripe-webhook-endpoints')
+            await deleteStripeWebhookEndpoint(key, stripeEndpointId)
+          }
+        } catch (rollbackError) {
+          log.error({ rollbackError, stripeEndpointId }, 'Failed to roll back Stripe endpoint after local persistence failure')
+        }
+      }
       return serverError('Failed to create webhook')
     }
 

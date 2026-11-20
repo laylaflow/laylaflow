@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 
 type WorkflowOption = { id: string; name: string; isActive: boolean; isValid: boolean }
+type CredentialOption = { id: string; name: string }
 type WebhookRecord = {
   id: string
   project_id: string
@@ -41,6 +42,8 @@ export default function WebhooksPage() {
 
   const [projectId, setProjectId] = useState('')
   const [workflows, setWorkflows] = useState<WorkflowOption[]>([])
+  const [stripeCredentials, setStripeCredentials] = useState<CredentialOption[]>([])
+  const [stripeCredentialId, setStripeCredentialId] = useState('')
   const [webhooks, setWebhooks] = useState<WebhookRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -65,17 +68,25 @@ export default function WebhooksPage() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [webhookResult, workflowResult] = await Promise.all([
+      const [webhookResult, workflowResult, credentialResult] = await Promise.all([
         api.get<WebhookListResponse>('/api/v1/webhooks?pageSize=100'),
         projectId
           ? api.get<{ data?: Record<string, unknown>[] }>(`/api/v1/workflows?projectId=${encodeURIComponent(projectId)}&pageSize=100`)
           : Promise.resolve({ success: true as const, data: { data: [] as Record<string, unknown>[] } }),
+        projectId
+          ? api.get<{ data?: Record<string, unknown>[] }>(`/api/v1/credentials?projectId=${encodeURIComponent(projectId)}&pageSize=100`)
+          : Promise.resolve({ success: true as const, data: { data: [] as Record<string, unknown>[] } }),
       ])
       if (!webhookResult.success) throw new Error('Unable to load webhook endpoints')
       if (!workflowResult.success) throw new Error('Unable to load workflows')
+      if (!credentialResult.success) throw new Error('Unable to load Stripe credentials')
       const rows = webhookResult.data?.data || []
       setWebhooks(rows.filter((row) => !projectId || row.project_id === projectId))
       const workflowRows = workflowResult.data?.data || []
+      const credentialRows = credentialResult.data?.data || []
+      setStripeCredentials(credentialRows
+        .filter((row) => row.project_id === projectId && row.integration_id === 'stripe' && row.auth_type === 'api_key')
+        .map((row) => ({ id: String(row.id), name: String(row.name || 'Stripe API credential') })))
       setWorkflows(workflowRows.map((row) => ({
         id: String(row.id),
         name: String(row.name || 'Untitled workflow'),
@@ -107,7 +118,8 @@ export default function WebhooksPage() {
         workflowId,
         path: path.trim(),
         provider,
-        ...(provider !== 'generic' ? { signingSecret: signingSecret.trim() } : {}),
+        ...(provider === 'stripe' ? { stripeCredentialId } : {}),
+        ...(provider !== 'generic' && provider !== 'stripe' ? { signingSecret: signingSecret.trim() } : {}),
         eventTypes: eventTypesInput.split(',').map((item) => item.trim()).filter(Boolean),
       })
       if (!result.success || !result.data) throw new Error('Could not create webhook endpoint')
@@ -168,7 +180,7 @@ export default function WebhooksPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Webhook className="size-6 text-emerald-600" /> Webhook Triggers</h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">Receive signed app events and start an active workflow. Stripe, GitHub, and Shopify signatures are verified using each provider’s native header format. Event filters match a top-level JSON `type` field; leave blank to accept all events.</p>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">Receive signed provider events and start an active workflow. Stripe endpoints can be registered and removed directly from the selected Stripe account credential; GitHub and Shopify use their native signature formats. Event filters match a top-level JSON `type` field; leave blank to accept all events.</p>
         </div>
         <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} /> Refresh</Button>
       </div>
@@ -196,6 +208,13 @@ export default function WebhooksPage() {
                   <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="stripe-payments" pattern="[A-Za-z0-9_-]+" maxLength={200} required />
                   <span className="block text-xs font-normal text-slate-500">URL: /api/webhooks/{path.trim() || 'your-path'}</span>
                 </label>
+                {provider === 'stripe' && <label className="space-y-1.5 text-sm font-medium md:col-span-2">Stripe API credential
+                  <select value={stripeCredentialId} onChange={(event) => setStripeCredentialId(event.target.value)} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                    <option value="">Choose a saved Stripe API-key credential</option>
+                    {stripeCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
+                  </select>
+                  <span className="block text-xs font-normal text-slate-500">FlowPilot uses this project-scoped encrypted credential to register and remove the endpoint in Stripe. Add one under Integrations → Credentials if none is listed.</span>
+                </label>}
                 <label className="space-y-1.5 text-sm font-medium">Provider signature
                   <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
                     <option value="generic">Generic HMAC-SHA256</option>
@@ -204,7 +223,7 @@ export default function WebhooksPage() {
                     <option value="shopify">Shopify webhook</option>
                   </select>
                 </label>
-                {provider !== 'generic' && <>
+                {provider !== 'generic' && provider !== 'stripe' && <>
                   <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'stripe' ? 'Stripe endpoint signing secret' : provider === 'github' ? 'GitHub webhook secret' : 'Shopify webhook secret'}
                     <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder={provider === 'stripe' ? 'whsec_…' : 'Enter the secret configured in the provider'} maxLength={500} required />
                     <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'stripe' ? 'Stripe Dashboard' : provider === 'github' ? 'GitHub webhook settings' : 'Shopify webhook settings'}. FlowPilot encrypts it and never displays it again.</span>
@@ -217,7 +236,7 @@ export default function WebhooksPage() {
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                 <p className="max-w-xl text-xs text-slate-500">Only owner/admin roles can create or delete endpoints. Signature validation and deduplication happen server-side.</p>
-                <Button type="submit" disabled={saving || !canManage || !projectId || !workflowId || !path.trim() || (provider !== 'generic' && !signingSecret.trim())}>
+                <Button type="submit" disabled={saving || !canManage || !projectId || !workflowId || !path.trim() || (provider === 'stripe' && !stripeCredentialId) || (provider !== 'generic' && provider !== 'stripe' && !signingSecret.trim())}>
                   {saving ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />} Create webhook
                 </Button>
               </div>
@@ -239,7 +258,7 @@ export default function WebhooksPage() {
               <div className="flex flex-col gap-2 sm:flex-row"><Input readOnly value={lastCreated.secret} aria-label="Webhook signing secret" /><Button variant="outline" onClick={() => void copy(lastCreated.secret!, 'Signing secret')}><Copy className="mr-2 size-4" /> Copy secret</Button></div>
               <p className="text-xs text-emerald-800">Recommended: send the current Unix time in seconds in `x-webhook-timestamp`, compute HMAC-SHA256 over `{'{timestamp}'}.{'{exact request body}'}`, and send the hex digest in `x-webhook-signature`. Requests older than 5 minutes are rejected, which blocks replays. Legacy senders may still sign the body alone, but those requests never expire.</p>
             </div>}
-            {lastCreated.provider === 'stripe' && <p className="text-sm text-emerald-900">In Stripe Dashboard, configure the destination URL above and use the same Stripe signing secret you entered here. Stripe requests must include a valid `stripe-signature` header.</p>}
+            {lastCreated.provider === 'stripe' && <p className="text-sm text-emerald-900">FlowPilot registered this endpoint in your Stripe account and securely stored the signing secret returned by Stripe. Events are verified using Stripe’s `stripe-signature` header.</p>}
             {lastCreated.provider === 'github' && <p className="text-sm text-emerald-900">In GitHub webhook settings, set the payload URL above, choose JSON, use the same secret, and enable the events you want. GitHub signatures are verified from `X-Hub-Signature-256`.</p>}
             {lastCreated.provider === 'shopify' && <p className="text-sm text-emerald-900">In Shopify webhook settings, configure the destination URL above and use the same app webhook secret. Shopify signatures are verified from `X-Shopify-Hmac-Sha256`.</p>}
             <Button variant="ghost" size="sm" onClick={() => setLastCreated(null)}>Dismiss</Button>
@@ -251,7 +270,7 @@ export default function WebhooksPage() {
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" /> Configured endpoints <Badge variant="secondary">{webhooks.length}</Badge></CardTitle></CardHeader>
         <CardContent className="p-0">
           {loading ? <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500"><Loader2 className="size-4 animate-spin" /> Loading endpoints…</div>
-            : webhooks.length === 0 ? <div className="p-10 text-center"><Webhook className="mx-auto size-8 text-slate-300" /><p className="mt-3 font-medium text-slate-700">No webhook endpoints yet</p><p className="mt-1 text-sm text-slate-500">Create generic, Stripe, GitHub, or Shopify endpoints to start workflows from signed events.</p></div>
+            : webhooks.length === 0 ? <div className="p-10 text-center"><Webhook className="mx-auto size-8 text-slate-300" /><p className="mt-3 font-medium text-slate-700">No webhook endpoints yet</p><p className="mt-1 text-sm text-slate-500">Create generic, Stripe, GitHub, or Shopify endpoints to start workflows from signed events. Stripe endpoints are registered automatically when you create them.</p></div>
               : <div className="divide-y">{webhooks.map((webhook) => {
                 const endpoint = `${typeof window === 'undefined' ? '' : window.location.origin}/api/webhooks/${encodeURIComponent(webhook.path)}`
                 const providerType = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')

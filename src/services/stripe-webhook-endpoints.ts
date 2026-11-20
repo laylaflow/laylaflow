@@ -1,0 +1,72 @@
+type StripeWebhookEndpoint = {
+  id: string
+  secret: string
+}
+
+type StripeApiError = { error?: { message?: string; type?: string } }
+
+function stripeErrorMessage(payload: unknown): string {
+  if (payload && typeof payload === 'object') {
+    const message = (payload as StripeApiError).error?.message
+    if (typeof message === 'string' && message.length < 300) return message
+  }
+  return 'Stripe rejected the webhook endpoint request'
+}
+
+async function stripeRequest<T>(
+  apiKey: string,
+  method: 'POST' | 'DELETE',
+  path: string,
+  params?: URLSearchParams,
+): Promise<T> {
+  const response = await fetch(`https://api.stripe.com/v1/${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      ...(params ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+    },
+    body: params,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
+  })
+  const payload: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const message = stripeErrorMessage(payload)
+    throw new Error(`Stripe API request failed (${response.status}): ${message}`)
+  }
+  return payload as T
+}
+
+/** Register a real endpoint in the Stripe account and return its one-time signing secret. */
+export async function createStripeWebhookEndpoint(
+  apiKey: string,
+  url: string,
+  eventTypes: string[],
+): Promise<StripeWebhookEndpoint> {
+  const params = new URLSearchParams()
+  params.set('url', url)
+  params.set('description', 'Managed by FlowPilot')
+  for (const eventType of (eventTypes.length ? eventTypes : ['*'])) {
+    params.append('enabled_events[]', eventType)
+  }
+  const result = await stripeRequest<{ id?: string; secret?: string }>(
+    apiKey, 'POST', 'webhook_endpoints', params,
+  )
+  if (!result.id || !result.secret) {
+    throw new Error('Stripe created an endpoint without returning its signing secret')
+  }
+  return { id: result.id, secret: result.secret }
+}
+
+/** Remove the remote endpoint before deleting its FlowPilot record. */
+export async function deleteStripeWebhookEndpoint(apiKey: string, endpointId: string): Promise<void> {
+  try {
+    await stripeRequest<{ deleted?: boolean }>(
+      apiKey, 'DELETE', `webhook_endpoints/${encodeURIComponent(endpointId)}`,
+    )
+  } catch (error) {
+    // A manually deleted endpoint is already in the desired remote state.
+    if (error instanceof Error && /Stripe API request failed \(404\)/.test(error.message)) return
+    throw error
+  }
+}
