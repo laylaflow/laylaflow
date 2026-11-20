@@ -540,7 +540,7 @@ export async function runReActLoop(params: {
     const completedIds = new Set(messages.filter(message => message.role === 'tool' && message.tool_call_id).map(message => message.tool_call_id as string))
     const pending = lastAssistant.tool_calls.filter(call => !completedIds.has(call.id))
     if (pending.length) {
-      const observations: Array<{ toolCall: ToolCall; observation: string }> = []
+      const resumedReasoning = typeof lastAssistant.content === 'string' ? lastAssistant.content : ''
       for (const tc of pending) {
         const tool = tools.find(candidate => candidate.name === tc.function.name)
         let observation: string
@@ -566,9 +566,9 @@ export async function runReActLoop(params: {
             observation = `Error: ${sanitizeErrorMessage(error instanceof Error ? error.message : 'Tool execution failed')}`
           }
         }
-        report({ kind: 'tool', tool: tc.function.name, argKeys, outcome, resultChars: observation.length, truncated: false, reasoningChars: lastAssistant.content.length })
+        report({ kind: 'tool', tool: tc.function.name, argKeys, outcome, resultChars: observation.length, truncated: false, reasoningChars: resumedReasoning.length })
         messages.push({ role: 'tool', tool_call_id: tc.id, content: observation })
-        iterations.push({ thought: lastAssistant.content, action: `${tc.function.name}(${tc.function.arguments})`, observation })
+        iterations.push({ thought: resumedReasoning, action: `${tc.function.name}(${tc.function.arguments})`, observation })
         await persistCheckpoint('after_tool_result', 'succeeded')
       }
     }
