@@ -59,7 +59,8 @@ describe('durable agent orchestration persistence contract', () => {
   })
 
   it('cascades cancellation across the parent-child tree and preserves provider uncertainty', () => {
-    expect(migration).toContain('WITH RECURSIVE tree AS')
+    expect(migration).toContain('WITH RECURSIVE root AS')
+    expect(migration).toContain('JOIN root r ON r.root_run_id = n.run_id')
     expect(migration).toContain("THEN 'provider_outcome_unknown'")
     expect(migration).toContain("ELSE 'cancelled'")
     expect(store).toContain("rpc('request_agent_orchestration_cancel'")
