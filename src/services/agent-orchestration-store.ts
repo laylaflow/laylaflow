@@ -393,6 +393,7 @@ export type AgentOrchestrationSummary = {
   createdAt: string
   updatedAt: string
   finishedAt: string | null
+  canCancel: boolean
 }
 
 /** Returns metadata only; encrypted snapshots and lease secrets never cross the API boundary. */
@@ -405,7 +406,7 @@ export async function listAgentOrchestrationNodes(input: {
   if (!validId(input.orgId) || !validId(input.userId)) throw new AgentOrchestrationError('INVALID_INPUT')
   const limit = Math.max(1, Math.min(100, Math.trunc(input.limit ?? 50)))
   let query = supabaseAdmin.from('agent_orchestration_nodes')
-    .select('run_id,root_run_id,parent_run_id,depth,state,checkpoint_seq,checkpoint_kind,provider_call_state,attempt,lease_expires_at,last_error_code,created_at,updated_at,finished_at')
+    .select('run_id,root_run_id,parent_run_id,user_id,depth,state,checkpoint_seq,checkpoint_kind,provider_call_state,attempt,lease_expires_at,last_error_code,created_at,updated_at,finished_at')
     .eq('org_id', input.orgId)
     .order('created_at', { ascending: false })
     .limit(limit)
@@ -422,6 +423,7 @@ export async function listAgentOrchestrationNodes(input: {
     lastErrorCode: row.last_error_code ? String(row.last_error_code) : null,
     createdAt: String(row.created_at), updatedAt: String(row.updated_at),
     finishedAt: row.finished_at ? String(row.finished_at) : null,
+    canCancel: String(row.user_id) === input.userId,
   }))
 }
 
