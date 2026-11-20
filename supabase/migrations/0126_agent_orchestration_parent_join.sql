@@ -593,35 +593,49 @@ GRANT EXECUTE ON FUNCTION public.expire_agent_orchestration_deadlines(integer) T
 
 -- Wake parents in a separate transaction after reconciliation/deadline expiry.
 -- This avoids child-row -> root-row lock inversion with tree cancellation.
-CREATE OR REPLACE FUNCTION public.wake_waiting_agent_orchestration_parents()
+CREATE OR REPLACE FUNCTION public.wake_waiting_agent_orchestration_parents(p_limit integer DEFAULT 1000)
 RETURNS integer
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $$
+AS $
 DECLARE v_count integer;
 BEGIN
-  UPDATE public.agent_orchestration_nodes parent
-     SET state = 'queued',
-         finished_at = NULL,
-         last_error_code = NULL,
-         lease_generation = parent.lease_generation + 1,
-         updated_at = clock_timestamp()
-   WHERE parent.state = 'waiting_for_children'
-     AND parent.cancel_requested_at IS NULL
-     AND (parent.deadline_at IS NULL OR parent.deadline_at > clock_timestamp())
-     AND NOT EXISTS (
-       SELECT 1 FROM public.agent_orchestration_nodes child
-        WHERE child.parent_run_id = parent.run_id
-          AND child.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')
-     );
-  GET DIAGNOSTICS v_count = ROW_COUNT;
+  IF p_limit IS NULL OR p_limit < 1 OR p_limit > 1000 THEN
+    RAISE EXCEPTION 'INVALID_WAKE_BATCH' USING ERRCODE = '22023';
+  END IF;
+  WITH ready AS (
+    SELECT parent.run_id
+      FROM public.agent_orchestration_nodes parent
+     WHERE parent.state = 'waiting_for_children'
+       AND parent.cancel_requested_at IS NULL
+       AND (parent.deadline_at IS NULL OR parent.deadline_at > clock_timestamp())
+       AND NOT EXISTS (
+         SELECT 1 FROM public.agent_orchestration_nodes child
+          WHERE child.parent_run_id = parent.run_id
+            AND child.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')
+       )
+     ORDER BY parent.updated_at, parent.run_id
+     LIMIT p_limit
+     FOR UPDATE SKIP LOCKED
+  ), changed AS (
+    UPDATE public.agent_orchestration_nodes parent
+       SET state = 'queued',
+           finished_at = NULL,
+           last_error_code = NULL,
+           lease_generation = parent.lease_generation + 1,
+           updated_at = clock_timestamp()
+      FROM ready
+     WHERE parent.run_id = ready.run_id
+    RETURNING parent.run_id
+  )
+  SELECT count(*)::integer INTO v_count FROM changed;
   RETURN v_count;
 END;
-$$;
+$;
 
-REVOKE ALL ON FUNCTION public.wake_waiting_agent_orchestration_parents() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.wake_waiting_agent_orchestration_parents() TO service_role;
+REVOKE ALL ON FUNCTION public.wake_waiting_agent_orchestration_parents(integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.wake_waiting_agent_orchestration_parents(integer) TO service_role;
 
 
 -- Replace the lease sweeper with a root-first lock order. This serializes
