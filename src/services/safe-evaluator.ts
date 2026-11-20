@@ -76,14 +76,240 @@ const MAX_ARRAY_SIZE = 50_000
 const MAX_CALLBACK_ITERATIONS = 10_000
 const MAX_EVALUATION_STEPS = 100_000
 // Wall-clock cap for one evaluation. Step and size limits do not bound native
-// work done inside one call: String.match()/search() compile their string
-// argument as a regular expression, and a backtracking pattern can burn
-// hundreds of milliseconds per call. Chained inside map(), that blocked the
-// whole worker process (no timers, heartbeats or node timeouts could run).
-// The deadline is checked on every evaluation step and before every method
-// call, so a runaway expression stops after at most one regex call.
+// work done inside one call, so the pre-call guards above constrain the two
+// native surfaces that could previously stall the worker (regex compilation
+// via match()/search(), and result-size allocation via repeat()/padStart()/
+// padEnd()/concat()/split("")). The deadline remains the final backstop for
+// interpreter-level work.
 const MAX_EVALUATION_MS = 2_000
 const MAX_STRING_LENGTH = 1_000_000
+
+// Pre-call caps for the two native-call DoS surfaces that post-call size
+// guards cannot protect against:
+//
+// 1. String.match()/search() compile their string argument as a RegExp, and
+//    V8's backtracking engine can burn unbounded time in ONE call (the wall-
+//    clock deadline cannot interrupt a native call). Patterns are therefore
+//    validated before compilation: length cap, no backreferences, no
+//    lookarounds, no ambiguous quantified groups ((a|aa)+, (a+)+), no
+//    adjacent quantified units (a*a*), and the subject string is capped.
+//    Combined, these bound one call to well under the evaluation deadline.
+// 2. String.repeat()/padStart()/padEnd()/concat()/split("") allocate their
+//    full result BEFORE any post-call size check runs, so the size math is
+//    validated against the arguments first.
+const MAX_REGEX_PATTERN_LENGTH = 256
+const MAX_REGEX_SUBJECT_LENGTH = 1_000
+
+interface RegexGroupFrame {
+  /** Alternation branches seen inside this group (1 = single branch). */
+  branches: number
+  /** A quantifier was applied to an atom or nested group inside this group. */
+  quantifierInside: boolean
+  /** A group was opened inside this group. */
+  nestedGroup: boolean
+}
+
+function isBraceQuantifierAt(pattern: string, i: number): boolean {
+  if (pattern[i] !== '{') return false
+  return /^\{\d+(,\d*)?\}/.test(pattern.slice(i))
+}
+
+/**
+ * Conservative pre-compilation safety check for a regex pattern passed to
+ * String.match()/search(). The goal is not to decide general regex safety
+ * (undecidable) but to reject every pattern family that can backtrack
+ * super-linearly in V8's engine while keeping the common workflow-expression
+ * patterns (literals, classes, alternations of literals, simple quantifiers)
+ * working:
+ *
+ * - pattern length is capped;
+ * - backreferences (\1..\9) are rejected — exponentially ambiguous;
+ * - lookarounds and named groups are rejected — only (?: ) is allowed;
+ * - a quantifier applied to a GROUP is allowed only when the group is a
+ *   single, quantifier-free, group-free branch — rejecting (a|aa)+, (a+)+,
+ *   (a*b)+, (\d{2,4}-)+, the classic exponential families;
+ * - two quantified units with nothing between them (a*a*, \d*\d*, .*.*)
+ *   are rejected — the polynomial-stacking families (O(n^k) backtracking).
+ * - everything else (a+, [a-z]{2,10}, \d+, col\d*, (?:ab)+c) is allowed.
+ *
+ * Together with the subject-length cap this bounds one match()/search()
+ * call to a small multiple of the subject length.
+ */
+function assertSafeRegexPattern(pattern: string): void {
+  if (pattern.length > MAX_REGEX_PATTERN_LENGTH) {
+    throw new SafeEvalError('Regex pattern exceeds maximum length')
+  }
+  // Backreferences make matching exponentially ambiguous — reject outright.
+  if (/\\[1-9]/.test(pattern)) {
+    throw new SafeEvalError('Regex backreferences are not allowed')
+  }
+
+  const stack: RegexGroupFrame[] = [{ branches: 1, quantifierInside: false, nestedGroup: false }]
+  let pendingGroup: RegexGroupFrame | null = null
+  let lastWasQuantifier = false
+  // Unit history for the adjacency rule: a "unit" is one atom (char, class,
+  // escape or group) optionally followed by a quantifier. Two quantified
+  // units with nothing separating them create polynomial backtracking.
+  let prevUnitQuantified = false
+  let currentUnitQuantified = false
+
+  let i = 0
+  while (i < pattern.length) {
+    const ch = pattern[i]
+
+    // Escaped character: a literal atom (escapes never open groups/quantifiers).
+    if (ch === '\\') {
+      i += 2
+      pendingGroup = null
+      lastWasQuantifier = false
+      prevUnitQuantified = currentUnitQuantified
+      currentUnitQuantified = false
+      continue
+    }
+
+    // Character class: contents are literal; skip to the closing bracket.
+    if (ch === '[') {
+      i++
+      if (pattern[i] === '^') i++
+      if (pattern[i] === ']') i++
+      while (i < pattern.length && pattern[i] !== ']') {
+        if (pattern[i] === '\\') i++
+        i++
+      }
+      i++ // closing ']'
+      pendingGroup = null
+      lastWasQuantifier = false
+      prevUnitQuantified = currentUnitQuantified
+      currentUnitQuantified = false
+      continue
+    }
+
+    // Group opening. Only plain ( and non-capturing (?: are allowed;
+    // lookarounds ((?=, (?!), (?<=, (?<!) and named groups are rejected.
+    if (ch === '(') {
+      if (pattern[i + 1] === '?') {
+        if (pattern[i + 2] !== ':') {
+          throw new SafeEvalError('Regex lookarounds and named groups are not allowed')
+        }
+        i += 3
+      } else {
+        i += 1
+      }
+      stack[stack.length - 1].nestedGroup = true
+      stack.push({ branches: 1, quantifierInside: false, nestedGroup: false })
+      pendingGroup = null
+      lastWasQuantifier = false
+      prevUnitQuantified = currentUnitQuantified
+      currentUnitQuantified = false
+      continue
+    }
+
+    // Group closing: the group becomes the pending atom for a quantifier.
+    if (ch === ')') {
+      if (stack.length === 1) throw new SafeEvalError('Invalid regex pattern: unbalanced parenthesis')
+      pendingGroup = stack.pop() as RegexGroupFrame
+      lastWasQuantifier = false
+      prevUnitQuantified = currentUnitQuantified
+      currentUnitQuantified = false
+      i++
+      continue
+    }
+
+    // Alternation: branches are independent matching paths.
+    if (ch === '|') {
+      stack[stack.length - 1].branches++
+      pendingGroup = null
+      lastWasQuantifier = false
+      prevUnitQuantified = false
+      currentUnitQuantified = false
+      i++
+      continue
+    }
+
+    // Quantifiers (*, +, ?, {n,m}); a '?' directly after a quantifier is a
+    // lazy marker, not a new quantifier.
+    if (ch === '*' || ch === '+' || ch === '?' || isBraceQuantifierAt(pattern, i)) {
+      if (lastWasQuantifier) {
+        i++ // lazy marker like +? / *? / ?? — consume, no new unit
+        continue
+      }
+      if (pendingGroup) {
+        // Quantified group: only a single plain branch may be repeated.
+        if (pendingGroup.branches > 1 || pendingGroup.quantifierInside || pendingGroup.nestedGroup) {
+          throw new SafeEvalError('Regex quantified group is too ambiguous')
+        }
+        pendingGroup = null
+      }
+      if (prevUnitQuantified) {
+        throw new SafeEvalError('Regex adjacent quantified units are not allowed')
+      }
+      stack[stack.length - 1].quantifierInside = true
+      currentUnitQuantified = true
+      lastWasQuantifier = true
+      i += ch === '{' ? (/^\{\d+(,\d*)?\}/.exec(pattern.slice(i)) as RegExpExecArray)[0].length : 1
+      continue
+    }
+
+    // Any other character is a literal atom.
+    pendingGroup = null
+    lastWasQuantifier = false
+    prevUnitQuantified = currentUnitQuantified
+    currentUnitQuantified = false
+    i++
+  }
+}
+
+/**
+ * Pre-call argument guards for string methods whose native implementation
+ * allocates (or backtracks) before any post-call guard can run. Throws
+ * SafeEvalError before the native call when the arguments would amplify
+ * size or time beyond the evaluator's limits.
+ */
+function assertStringMethodPreCall(subject: string, method: string, args: unknown[]): void {
+  if (method === 'match' || method === 'search') {
+    if (subject.length > MAX_REGEX_SUBJECT_LENGTH) {
+      throw new SafeEvalError(`String exceeds the maximum length for ${method}()`)
+    }
+    const pattern = args[0]
+    if (typeof pattern === 'string') assertSafeRegexPattern(pattern)
+    return
+  }
+
+  if (method === 'repeat') {
+    const count = args[0]
+    if (
+      typeof count !== 'number' || !Number.isInteger(count) || count < 0 ||
+      subject.length * count > MAX_STRING_LENGTH
+    ) {
+      throw new SafeEvalError('repeat() would exceed the maximum string length')
+    }
+    return
+  }
+
+  if (method === 'padStart' || method === 'padEnd') {
+    const target = args[0]
+    if (typeof target !== 'number' || !Number.isInteger(target) || target < 0 || target > MAX_STRING_LENGTH) {
+      throw new SafeEvalError(`${method}() would exceed the maximum string length`)
+    }
+    return
+  }
+
+  if (method === 'concat') {
+    let total = subject.length
+    for (const arg of args) {
+      if (typeof arg === 'string') total += arg.length
+      else if (arg !== undefined && arg !== null) total += String(arg).length
+    }
+    if (total > MAX_STRING_LENGTH) {
+      throw new SafeEvalError('concat() would exceed the maximum string length')
+    }
+    return
+  }
+
+  if (method === 'split' && args[0] === '' && subject.length > MAX_ARRAY_SIZE) {
+    throw new SafeEvalError('split("") would exceed the maximum array size')
+  }
+}
 
 // ─── Tokenizer ─────────────────────────────────────────────────────────────
 
@@ -789,6 +1015,14 @@ class SafeEvaluator {
       if (!SAFE_NUMBER_METHODS.has(method)) throw new SafeEvalError(`Number."${method}"() is not available`)
     } else {
       throw new SafeEvalError(`.${method}() is not available on ${typeof obj}`)
+    }
+
+    // Size-amplifying and regex-compiling string methods are validated
+    // against their arguments BEFORE the native call runs: the wall-clock
+    // deadline cannot interrupt a native call, and post-call size checks
+    // only run after the allocation has already happened.
+    if (typeof obj === 'string') {
+      assertStringMethodPreCall(obj as string, method, args)
     }
 
     const fn = (obj as unknown as Record<string, unknown>)[method]

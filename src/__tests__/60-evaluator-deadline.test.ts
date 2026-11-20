@@ -3,17 +3,19 @@ import { safeEval, SafeEvalError } from '@/services/safe-evaluator'
 
 describe('safe evaluator wall-clock deadline', () => {
   it('aborts a chained backtracking-regex expression instead of blocking the process', () => {
-    // 200 items x ~0.8s per catastrophic match would block for minutes without a deadline.
+    // AUDIT fix (H-2): catastrophic patterns like (a+)+$ are now rejected by
+    // the pre-call regex guard before V8 ever compiles them — the expression
+    // fails fast instead of burning one native regex call per item. The
+    // wall-clock deadline remains the backstop for interpreter-level work.
     const items = Array.from({ length: 200 }, () => 'a'.repeat(30) + '!')
     const started = Date.now()
     expect(() => safeEval("input.items.map(x => x.match('(a+)+$')).length", { items })).toThrow(SafeEvalError)
-    // Deadline is 2s; allow one in-flight regex call (<~1s) of overrun plus slack.
     expect(Date.now() - started).toBeLessThan(5000)
   })
 
-  it('reports the time limit in the error message', () => {
+  it('reports the ambiguous-quantified-group guard for catastrophic patterns', () => {
     const items = Array.from({ length: 200 }, () => 'a'.repeat(30) + '!')
-    expect(() => safeEval("input.items.map(x => x.match('(a+)+$')).length", { items })).toThrow(/maximum execution time/)
+    expect(() => safeEval("input.items.map(x => x.match('(a+)+$')).length", { items })).toThrow(/too ambiguous/)
   })
 
   it('still evaluates normal expressions, including ordinary regex matches', () => {
