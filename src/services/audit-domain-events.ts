@@ -45,6 +45,9 @@ export const AUDIT_ACTIONS = {
   GITHUB_WEBHOOK_RECONCILIATION_CHECKED: 'github_webhook.reconciliation_checked',
   GITHUB_WEBHOOK_RECONCILIATION_MISSING: 'github_webhook.reconciliation_missing',
   GITHUB_WEBHOOK_RECONCILIATION_RESTORED: 'github_webhook.reconciliation_restored',
+  TELEGRAM_WEBHOOK_RECONCILIATION_CHECKED: 'telegram_webhook.reconciliation_checked',
+  TELEGRAM_WEBHOOK_RECONCILIATION_MISSING: 'telegram_webhook.reconciliation_missing',
+  TELEGRAM_WEBHOOK_RECONCILIATION_RESTORED: 'telegram_webhook.reconciliation_restored',
 } as const
 
 /** Resource types follow the existing snake_case singular convention. */
