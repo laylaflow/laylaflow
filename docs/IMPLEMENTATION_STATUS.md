@@ -1627,3 +1627,12 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - The workspace can check remote hook state and restore a missing hook or drifted event/active/destination/secret configuration. Reconciliation actions are resource-scoped audit events.
 - Migration `0130_github_managed_webhook_hooks.sql` adds the repository hook metadata. Tests and production static-verifier invariants are authored.
 - Source read-back confirms the UI/API/service/migration wiring. The new tests have not been executed; TypeScript, build, authenticated GitHub API tests, PostgreSQL/RLS, browser E2E, and deployment remain unverified. Supabase is inactive and migration 0130 has not been applied.
+
+
+## Repository checkpoint — 2026-11-20 (Telegram native bot webhooks)
+
+- Telegram bot webhooks are registered through `setWebhook`, checked through `getWebhookInfo`, and removed through `deleteWebhook`. The workspace selects a project-scoped Telegram bot credential and explicit update types; FlowPilot generates a cryptographically random Telegram `secret_token` and stores it encrypted.
+- Inbound delivery verifies `X-Telegram-Bot-Api-Secret-Token` in constant time, resolves the update type from the payload, and deduplicates using Telegram's numeric `update_id`.
+- Registration refuses to overwrite a bot webhook URL outside FlowPilot. Endpoint deletion refuses to remove a webhook whose remote URL was changed externally. Restore is explicit and preserves pending updates.
+- Migration `0131_telegram_managed_webhook_credentials.sql` adds the credential reference and enforces one managed endpoint per bot token. The endpoint workspace includes Check Telegram, Restore Telegram webhook, and secret-token rotation.
+- Tests and production static-verifier checks are authored. Source read-back confirms service/API/UI/migration wiring. Tests have not been executed; TypeScript, build, authenticated Telegram Bot API tests, PostgreSQL/RLS, browser E2E, and deployment remain unverified. Supabase is inactive and migration 0131 has not been applied.
