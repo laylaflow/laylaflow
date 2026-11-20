@@ -21,11 +21,21 @@ const handlers = createHandlers({
       : { data: [], error: null }
     if (executionsError) return serverError('Failed to load workflow execution status')
     const executionById = new Map((executions || []).map((execution) => [String(execution.id), execution]))
-    const enriched = (data || []).map((delivery) => ({
-      ...delivery,
-      execution_status: executionById.get(String(delivery.execution_id))?.status ?? 'unknown',
-      execution_finished_at: executionById.get(String(delivery.execution_id))?.finished_at ?? null,
-    }))
+    const { data: retries, error: retriesError } = executionIds.length
+      ? await supabaseAdmin.from(TABLES.executions).select('id, replay_of, status').in('replay_of', executionIds)
+      : { data: [], error: null }
+    if (retriesError) return serverError('Failed to load webhook retry status')
+    const retryByOriginalId = new Map((retries || []).map((retry) => [String(retry.replay_of), retry]))
+    const enriched = (data || []).map((delivery) => {
+      const retry = retryByOriginalId.get(String(delivery.execution_id))
+      return {
+        ...delivery,
+        execution_status: executionById.get(String(delivery.execution_id))?.status ?? 'unknown',
+        execution_finished_at: executionById.get(String(delivery.execution_id))?.finished_at ?? null,
+        retry_execution_id: retry?.id ?? null,
+        retry_status: retry?.status ?? null,
+      }
+    })
     const response = ok({ data: enriched, total: count ?? 0, limit: 50 })
     response.headers.set('Cache-Control', 'no-store, private')
     return response
