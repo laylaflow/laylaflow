@@ -682,7 +682,7 @@ for (const required of ['neither header is covered by the body HMAC', 'provider 
   if (!webhookEventFilterUi.includes(required)) throw new Error(`Webhook provider event-filter guidance is missing ${required}`)
 }
 const webhookReplayTests = read('src/__tests__/62-webhook-replay-protection.test.ts')
-for (const required of ['Telegram update_id as the stable authenticated delivery identity', 'unsigned GitHub delivery header', 'unsigned Shopify delivery header', 'does not let the unsigned GitHub event header discard a valid signed delivery', 'does not let the unsigned Shopify topic header discard a valid signed delivery', 'sig:${sig}']) {
+for (const required of ['Telegram update_id as the stable authenticated delivery identity', 'unsigned GitHub delivery header', 'unsigned Shopify delivery header', 'does not let the unsigned GitHub event header discard a valid signed delivery', 'does not let the unsigned Shopify topic header discard a valid signed delivery', 'continues enforcing local filters for event types inside authenticated generic payloads', 'sig:${sig}']) {
   if (!webhookReplayTests.includes(required)) throw new Error(`Webhook replay regression coverage is missing ${required}`)
 }
 const cancelExecutionLease = executionEngineReliability.slice(executionEngineReliability.indexOf('export async function cancelExecution('), executionEngineReliability.indexOf('type NodeExecutionResult'))
