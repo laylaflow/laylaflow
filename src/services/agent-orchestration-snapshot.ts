@@ -107,6 +107,10 @@ function assertNoSecretFields(value: unknown, depth = 0): void {
   }
 }
 
+export function assertAgentSnapshotSafeData(value: unknown): void {
+  assertNoSecretFields(value)
+}
+
 function validateSnapshot(value: unknown, expected: { orgId: string; runId: string }): AgentExecutionSnapshotV1 {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AgentSnapshotError('SNAPSHOT_INVALID')
   const snapshot = value as Record<string, unknown>
