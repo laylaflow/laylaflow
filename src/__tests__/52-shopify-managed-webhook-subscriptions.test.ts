@@ -47,7 +47,7 @@ describe('Shopify managed webhook subscriptions', () => {
       'shpat_test_access_token',
       'acme.myshopify.com',
       'https://flowpilot.example/api/webhooks/orders',
-      ['orders/create', 'products/update'],
+      ['orders/create', 'ORDERS/CREATE', 'products/update'],
     )
     expect(result).toEqual({
       id: 'gid://shopify/WebhookSubscription/1,gid://shopify/WebhookSubscription/2',
