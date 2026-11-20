@@ -377,28 +377,36 @@ export default function WebhooksPage() {
                     <Input value={githubRepo} onChange={(event) => setGithubRepo(event.target.value)} placeholder="hello-world" required />
                   </label>
                 </>}
+                {provider === 'telegram' && <label className="space-y-1.5 text-sm font-medium md:col-span-2">Telegram bot credential
+                  <select value={telegramCredentialId} onChange={(event) => setTelegramCredentialId(event.target.value)} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                    <option value="">Choose a saved Telegram bot API-key credential</option>
+                    {telegramCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
+                  </select>
+                  <span className="block text-xs font-normal text-slate-500">Each Telegram bot can have one webhook URL. Use a bot token saved under Integrations → Credentials.</span>
+                </label>}
                 <label className="space-y-1.5 text-sm font-medium">Provider signature
-                  <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
+                  <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
                     <option value="generic">Generic HMAC-SHA256</option>
                     <option value="stripe">Stripe webhook</option>
                     <option value="github">GitHub webhook</option>
                     <option value="shopify">Shopify webhook</option>
+                    <option value="telegram">Telegram bot webhook</option>
                   </select>
                 </label>
                 {provider !== 'generic' && <>
-                  <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : 'Shopify app client secret'}
+                  <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : provider === 'telegram' ? 'Telegram secret token' : 'Shopify app client secret'}
                     <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder="Enter the secret configured in the provider" maxLength={500} required />
-                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify app configuration (the app client secret)'}. FlowPilot encrypts it and never displays it again.</span>
+                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : provider === 'telegram' ? 'Telegram secret token (sent as X-Telegram-Bot-Api-Secret-Token)' : 'Shopify app configuration (the app client secret)'}. FlowPilot encrypts it and never displays it again.</span>
                   </label>
                 </>}
-                <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'shopify' ? 'Shopify topics (required)' : provider === 'github' ? 'GitHub events (required)' : 'Allowed event types (optional)'}
-                  <Input value={eventTypesInput} onChange={(event) => setEventTypesInput(event.target.value)} placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed' : provider === 'github' ? 'push, pull_request' : provider === 'shopify' ? 'orders/create, products/update' : 'invoice.created, customer.updated'} maxLength={5000} />
-                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. {provider === 'shopify' ? 'Select up to 20 explicit Shopify topics. Each is registered individually through the Admin GraphQL API; wildcard subscriptions are not supported.' : provider === 'github' ? 'Select up to 20 GitHub events such as push, pull_request, or issues. Wildcard subscriptions are not supported.' : 'Leave blank to accept all events.'} GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and Stripe uses the payload's top-level `type` field.</span>
+                <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'shopify' ? 'Shopify topics (required)' : provider === 'github' ? 'GitHub events (required)' : provider === 'telegram' ? 'Telegram update types (required)' : 'Allowed event types (optional)'}
+                  <Input value={eventTypesInput} onChange={(event) => setEventTypesInput(event.target.value)} placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed' : provider === 'github' ? 'push, pull_request' : provider === 'shopify' ? 'orders/create, products/update' : provider === 'telegram' ? 'message, callback_query' : 'invoice.created, customer.updated'} maxLength={5000} />
+                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. {provider === 'shopify' ? 'Select up to 20 explicit Shopify topics. Each is registered individually through the Admin GraphQL API; wildcard subscriptions are not supported.' : provider === 'github' ? 'Select up to 20 GitHub events such as push, pull_request, or issues. Wildcard subscriptions are not supported.' : provider === 'telegram' ? 'Select up to 20 Telegram update types such as message, callback_query, or my_chat_member.' : 'Leave blank to accept all events.'} GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and Stripe uses the payload's top-level `type` field.</span>
                 </label>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                 <p className="max-w-xl text-xs text-slate-500">Only owner/admin roles can create or delete endpoints. Signature validation and deduplication happen server-side.</p>
-                <Button type="submit" disabled={saving || !canManage || !projectId || !workflowId || !path.trim() || (provider === 'stripe' && !stripeCredentialId) || (provider === 'shopify' && (!shopifyCredentialId || !eventTypesInput.trim() || !signingSecret.trim())) || (provider === 'github' && (!githubCredentialId || !githubOwner.trim() || !githubRepo.trim() || !eventTypesInput.trim() || !signingSecret.trim()))}>
+                <Button type="submit" disabled={saving || !canManage || !projectId || !workflowId || !path.trim() || (provider === 'stripe' && !stripeCredentialId) || (provider === 'shopify' && (!shopifyCredentialId || !eventTypesInput.trim() || !signingSecret.trim())) || (provider === 'github' && (!githubCredentialId || !githubOwner.trim() || !githubRepo.trim() || !eventTypesInput.trim() || !signingSecret.trim())) || (provider === 'telegram' && (!telegramCredentialId || !eventTypesInput.trim() || !signingSecret.trim()))}>
                   {saving ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />} Create webhook
                 </Button>
               </div>
@@ -422,6 +430,7 @@ export default function WebhooksPage() {
             </div>}
             {lastCreated.provider === 'stripe' && <p className="text-sm text-emerald-900">FlowPilot registered this endpoint in your Stripe account and securely stored the signing secret returned by Stripe. Events are verified using Stripe’s `stripe-signature` header.</p>}
             {lastCreated.provider === 'github' && <p className="text-sm text-emerald-900">FlowPilot registered the GitHub repository hook with the selected events and encrypted secret. GitHub signatures are verified from `X-Hub-Signature-256`.</p>}
+            {lastCreated.provider === 'telegram' && <p className="text-sm text-emerald-900">FlowPilot registered the bot webhook with the selected update types. Telegram sends the configured secret token in `X-Telegram-Bot-Api-Secret-Token`, which FlowPilot verifies before processing updates.</p>}
             {lastCreated.provider === 'shopify' && <p className="text-sm text-emerald-900">FlowPilot registered the selected topics directly in your Shopify store. The Shopify app client secret is stored encrypted and used to verify `X-Shopify-Hmac-Sha256` deliveries. Ensure the app has the required access scope for each selected topic.</p>}
             <Button variant="ghost" size="sm" onClick={() => setLastCreated(null)}>Dismiss</Button>
           </CardContent>
