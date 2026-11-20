@@ -69,6 +69,16 @@ import gustoConnector from './gusto'
 import mixpanelConnector from './mixpanel'
 import boxConnector from './box'
 import mondayConnector from './monday'
+import docusignConnector from './docusign'
+import mailgunConnector from './mailgun'
+import postmarkConnector from './postmark'
+import ga4Connector from './google-analytics-4'
+import plaidConnector from './plaid'
+import gitlabConnector from './gitlab'
+import vercelConnector from './vercel'
+import wiseConnector from './wise'
+import amplitudeConnector from './amplitude'
+import miroConnector from './miro'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -161,6 +171,16 @@ const connectorList: ConnectorDefinition[] = [
   mixpanelConnector,
   boxConnector,
   mondayConnector,
+  docusignConnector,
+  mailgunConnector,
+  postmarkConnector,
+  ga4Connector,
+  plaidConnector,
+  gitlabConnector,
+  vercelConnector,
+  wiseConnector,
+  amplitudeConnector,
+  miroConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {

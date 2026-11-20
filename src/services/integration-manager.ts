@@ -35,6 +35,13 @@ export const CONNECTOR_CREDENTIAL_FIELDS = [
   'key_id', 'key_secret',
   // WooCommerce connector reads consumer_key/consumer_secret alongside the basic_auth fields.
   'consumer_key', 'consumer_secret',
+  // Wave-5 connectors
+  'domain', // Mailgun sending domain
+  'url', // GitLab self-hosted URL alias
+  'plaid_client_id', 'plaid_secret', // Plaid connector fallback aliases
+  'profile_id', 'profileId', // Wise connector reads profile_id/profileId
+  'secret_key', // Amplitude reads secret_key alongside the basic_auth password
+  'property_id', // GA4 fallback alias for property_id (some users paste it on the credential)
 ] as const
 
 export function pickConnectorCredentialFields(data: Record<string, unknown>): Record<string, string> {
