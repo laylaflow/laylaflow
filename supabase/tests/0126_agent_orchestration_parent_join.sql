@@ -54,7 +54,9 @@ BEGIN
      OR position('FOR UPDATE' in transition_def) = 0
      OR position('provider_call_state = ''in_flight''' in transition_def) = 0
      OR position('THEN ''provider_outcome_unknown''' in transition_def) = 0
-     OR position('cancel_requested_at IS NULL' in transition_def) = 0 THEN
+     OR position('cancel_requested_at IS NULL' in transition_def) = 0
+     OR position('WITH RECURSIVE descendants' in transition_def) = 0
+     OR position('AGENT_PARENT_TERMINAL' in transition_def) = 0 THEN
     RAISE EXCEPTION 'Transitions must lock the root first and never release an in-flight provider request as a known failure';
   END IF;
 
