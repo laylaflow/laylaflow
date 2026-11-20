@@ -62,7 +62,7 @@ Shopify subscriptions are registered per shop through the Admin GraphQL `webhook
 
 ## GitHub-managed repository webhooks
 
-GitHub repository hooks are registered through `POST /repos/{owner}/{repo}/hooks`, with an HTTPS destination, explicit event list, JSON delivery format, and encrypted HMAC secret. The selected project credential must be a GitHub bearer token with permission to administer webhooks in the target repository. FlowPilot stores the repository owner/name, remote hook ID, and credential reference; deletion removes the remote hook first. Secret rotation updates GitHub and FlowPilot with compensating rollback if local persistence fails. The Webhook Triggers workspace can check and restore missing or drifted hooks. Migration 0130 must be applied before deploying this code.
+GitHub repository hooks are registered through `POST /repos/{owner}/{repo}/hooks`, with an HTTPS destination, explicit event list, JSON delivery format, and encrypted HMAC secret. The selected project credential must be a fine-grained token or GitHub App installation token with Webhooks repository permission (write), or a classic token with `admin:repo_hook` or `repo` scope. FlowPilot stores the repository owner/name, remote hook ID, and credential reference; deletion removes the remote hook first. Secret rotation updates GitHub and FlowPilot with compensating rollback if local persistence fails. The Webhook Triggers workspace can check and restore missing or drifted hooks. Migration 0130 must be applied before deploying this code.
 
 ## Execution integrity
 
