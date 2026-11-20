@@ -30,11 +30,22 @@ DECLARE
   v_count integer;
   v_effective_state text;
   v_provider_call_state text;
+  v_root_run_id text;
 BEGIN
   IF p_next_state NOT IN ('queued','waiting_for_credentials','waiting_for_review','waiting_for_children',
                           'completed','failed','cancelled','provider_outcome_unknown') THEN
     RAISE EXCEPTION 'INVALID_ORCHESTRATION_STATE' USING ERRCODE = '22023';
   END IF;
+  -- All tree mutations lock the root first. This consistent lock order
+  -- prevents cancellation/child-transition deadlocks.
+  SELECT node.root_run_id INTO v_root_run_id
+    FROM public.agent_orchestration_nodes node
+   WHERE node.run_id = p_run_id;
+  IF NOT FOUND THEN RETURN false; END IF;
+  PERFORM 1 FROM public.agent_orchestration_nodes
+   WHERE run_id = v_root_run_id
+   FOR UPDATE;
+
   -- Lock and inspect the active lease before deciding its terminal outcome.
   SELECT node.provider_call_state INTO v_provider_call_state
     FROM public.agent_orchestration_nodes node
