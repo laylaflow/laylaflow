@@ -390,6 +390,9 @@ export type AgentOrchestrationResult = {
   state: AgentOrchestrationState
   lastErrorCode: string | null
   finalAnswer: string | null
+  totalTokens: NonNullable<AgentExecutionSnapshotV1['usage']> | null
+  toolCount: number
+  enabledToolCount: number
 }
 
 /** Returns only a completed final answer, never the encrypted checkpoint or lease secrets. */
@@ -410,6 +413,9 @@ export async function getAgentOrchestrationResult(input: {
   if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
   if (!data) return null
   let finalAnswer: string | null = null
+  let totalTokens: NonNullable<AgentExecutionSnapshotV1['usage']> | null = null
+  let toolCount = 0
+  let enabledToolCount = 0
   if (data.state === 'completed' && typeof data.snapshot_ciphertext === 'string') {
     const snapshot = openAgentExecutionSnapshot(data.snapshot_ciphertext, {
       orgId: input.orgId,
@@ -418,6 +424,9 @@ export async function getAgentOrchestrationResult(input: {
     })
     const final = [...snapshot.messages].reverse().find(message => message.role === 'assistant' && !message.toolCalls?.length)
     finalAnswer = final?.content ?? null
+    totalTokens = snapshot.usage ?? null
+    toolCount = snapshot.messages.reduce((count, message) => count + (message.toolCalls?.length ?? 0), 0)
+    enabledToolCount = snapshot.allowedToolNames?.length ?? (snapshot.credentialIds.length + snapshot.mcpServerIds.length)
   }
   return {
     runId: String(data.run_id),
@@ -427,6 +436,9 @@ export async function getAgentOrchestrationResult(input: {
     state: data.state as AgentOrchestrationState,
     lastErrorCode: data.last_error_code ? String(data.last_error_code) : null,
     finalAnswer,
+    totalTokens,
+    toolCount,
+    enabledToolCount,
   }
 }
 
