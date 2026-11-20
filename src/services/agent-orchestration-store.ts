@@ -5,6 +5,7 @@ import {
   type AgentExecutionSnapshotV1,
   type AgentSnapshotMessage,
 } from '@/services/agent-orchestration-snapshot'
+import type { ChatMessage } from '@/services/ai-orchestrator'
 
 export type AgentOrchestrationState =
   | 'queued' | 'running' | 'waiting_for_credentials' | 'waiting_for_review'
@@ -148,6 +149,58 @@ export async function checkpointAgentOrchestrationNode(input: {
     throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
   }
   return Number(data)
+}
+
+/**
+ * Adapts the live ReAct state to the encrypted, lease-fenced checkpoint store.
+ * Tool arguments and observations are stored only inside the authenticated
+ * snapshot envelope. The durable executor must supply read-only/idempotent
+ * tools; a tool whose effect is not known to be idempotent is not resumable.
+ */
+export function createAgentOrchestrationCheckpointHandler(input: {
+  workerId: string
+  lease: AgentOrchestrationLease
+  snapshot: AgentExecutionSnapshotV1
+}): (checkpoint: {
+  messages: ChatMessage[]
+  checkpointKind: 'before_provider_call' | 'after_provider_response' | 'after_tool_result'
+  providerCallState: 'in_flight' | 'succeeded'
+  usage: NonNullable<AgentExecutionSnapshotV1['usage']>
+}) => Promise<void> {
+  return async checkpoint => {
+    const messages: AgentSnapshotMessage[] = checkpoint.messages.map(message => {
+      if (typeof message.content !== 'string') throw new AgentOrchestrationError('INVALID_INPUT')
+      return {
+        role: message.role,
+        content: message.content,
+        ...(message.tool_call_id ? { toolCallId: message.tool_call_id } : {}),
+        ...(message.tool_calls?.length ? {
+          toolCalls: message.tool_calls.map(call => ({
+            id: call.id,
+            type: 'function' as const,
+            function: { name: call.function.name, arguments: call.function.arguments },
+          })),
+        } : {}),
+      }
+    })
+    const nextSnapshot: AgentExecutionSnapshotV1 = {
+      ...input.snapshot,
+      messages,
+      completedToolCallIds: messages.flatMap(message => message.role === 'tool' && message.toolCallId ? [message.toolCallId] : []),
+      usage: checkpoint.usage,
+      updatedAt: new Date().toISOString(),
+    }
+    await checkpointAgentOrchestrationNode({
+      runId: input.lease.runId,
+      workerId: input.workerId,
+      leaseToken: input.lease.leaseToken,
+      leaseGeneration: input.lease.leaseGeneration,
+      snapshot: nextSnapshot,
+      checkpointKind: checkpoint.checkpointKind,
+      providerCallState: checkpoint.providerCallState,
+    })
+    input.snapshot = nextSnapshot
+  }
 }
 
 export async function transitionAgentOrchestrationNode(input: {
