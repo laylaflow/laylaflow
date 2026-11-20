@@ -151,6 +151,9 @@ export const CreateWebhookSchema = z.object({
   stripeCredentialId: IdSchema.optional(),
   eventTypes: z.array(z.string().trim().min(1).max(200)).max(100).default([]),
 }).superRefine((value, ctx) => {
+  if (value.eventTypes.includes('*') && value.eventTypes.length > 1) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'The wildcard event subscription cannot be combined with specific event names' })
+  }
   if (value.provider === 'stripe' && !value.stripeCredentialId) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['stripeCredentialId'], message: 'Select a saved Stripe API credential to register the endpoint automatically' })
   }
