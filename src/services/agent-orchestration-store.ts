@@ -156,13 +156,11 @@ export async function requestAgentOrchestrationCancellation(input: {
   if (!validId(input.runId) || !validId(input.orgId) || !validId(input.userId)) {
     throw new AgentOrchestrationError('INVALID_INPUT')
   }
-  const { data, error } = await supabaseAdmin.from('agent_orchestration_nodes')
-    .update({ cancel_requested_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-    .eq('run_id', input.runId).eq('org_id', input.orgId).eq('user_id', input.userId)
-    .in('state', ['queued', 'running', 'waiting_for_credentials', 'waiting_for_review'])
-    .select('run_id').maybeSingle()
+  const { data, error } = await supabaseAdmin.rpc('request_agent_orchestration_cancel', {
+    p_run_id: input.runId, p_org_id: input.orgId, p_user_id: input.userId,
+  })
   if (error) throw new AgentOrchestrationError('PERSISTENCE_UNAVAILABLE')
-  return Boolean(data?.run_id)
+  return Number(data) > 0
 }
 
 export type { AgentExecutionSnapshotV1, AgentSnapshotMessage }
