@@ -1,0 +1,129 @@
+import { decryptJson, encryptJson } from '@/services/data-encryption'
+
+export const AGENT_EXECUTION_SNAPSHOT_VERSION = 1 as const
+export const AGENT_EXECUTION_SNAPSHOT_MAX_BYTES = 1_048_576
+
+export type AgentSnapshotMessage = {
+  role: 'system' | 'user' | 'assistant' | 'tool'
+  content: string
+  toolCallId?: string
+  toolName?: string
+}
+
+export type AgentExecutionSnapshotV1 = {
+  version: typeof AGENT_EXECUTION_SNAPSHOT_VERSION
+  runId: string
+  orgId: string
+  userId: string
+  parentRunId: string | null
+  depth: number
+  provider: 'openai' | 'anthropic' | 'local'
+  model: string
+  temperature: number
+  maxTokens: number
+  maxIterations: number
+  messages: AgentSnapshotMessage[]
+  completedToolCallIds: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export class AgentSnapshotError extends Error {
+  constructor(
+    public readonly code: 'SNAPSHOT_INVALID' | 'SNAPSHOT_TOO_LARGE' | 'SNAPSHOT_DECRYPT_FAILED' | 'SNAPSHOT_VERSION_UNSUPPORTED',
+  ) {
+    super(code)
+    this.name = 'AgentSnapshotError'
+  }
+}
+
+function snapshotContext(orgId: string, runId: string, version: number): string {
+  return `flowpilot:agent-orchestration:v${version}:${orgId}:${runId}`
+}
+
+function assertNoSecretFields(value: unknown, depth = 0): void {
+  if (depth > 32) throw new AgentSnapshotError('SNAPSHOT_INVALID')
+  if (Array.isArray(value)) {
+    if (value.length > 20_000) throw new AgentSnapshotError('SNAPSHOT_TOO_LARGE')
+    for (const item of value) assertNoSecretFields(item, depth + 1)
+    return
+  }
+  if (!value || typeof value !== 'object') return
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    if (/(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization|credential[_-]?value)/i.test(key)) {
+      throw new AgentSnapshotError('SNAPSHOT_INVALID')
+    }
+    assertNoSecretFields(child, depth + 1)
+  }
+}
+
+function validateSnapshot(value: unknown, expected: { orgId: string; runId: string }): AgentExecutionSnapshotV1 {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AgentSnapshotError('SNAPSHOT_INVALID')
+  const snapshot = value as Record<string, unknown>
+  if (snapshot.version !== AGENT_EXECUTION_SNAPSHOT_VERSION) {
+    throw new AgentSnapshotError('SNAPSHOT_VERSION_UNSUPPORTED')
+  }
+  if (snapshot.orgId !== expected.orgId || snapshot.runId !== expected.runId ||
+      typeof snapshot.userId !== 'string' || typeof snapshot.model !== 'string' ||
+      !['openai', 'anthropic', 'local'].includes(String(snapshot.provider)) ||
+      !Array.isArray(snapshot.messages) || snapshot.messages.length > 64 ||
+      !Array.isArray(snapshot.completedToolCallIds) || snapshot.completedToolCallIds.length > 500 ||
+      !Number.isInteger(snapshot.depth) || Number(snapshot.depth) < 0 || Number(snapshot.depth) > 8 ||
+      !Number.isInteger(snapshot.maxIterations) || Number(snapshot.maxIterations) < 1 || Number(snapshot.maxIterations) > 20 ||
+      !Number.isInteger(snapshot.maxTokens) || Number(snapshot.maxTokens) < 1 || Number(snapshot.maxTokens) > 16384 ||
+      typeof snapshot.temperature !== 'number' || !Number.isFinite(snapshot.temperature) ||
+      snapshot.temperature < 0 || snapshot.temperature > 2) {
+    throw new AgentSnapshotError('SNAPSHOT_INVALID')
+  }
+  for (const message of snapshot.messages) {
+    if (!message || typeof message !== 'object' || Array.isArray(message)) throw new AgentSnapshotError('SNAPSHOT_INVALID')
+    const item = message as Record<string, unknown>
+    if (!['system', 'user', 'assistant', 'tool'].includes(String(item.role)) ||
+        typeof item.content !== 'string' || item.content.length > 200_000 ||
+        (item.toolCallId !== undefined && (typeof item.toolCallId !== 'string' || item.toolCallId.length > 200)) ||
+        (item.toolName !== undefined && (typeof item.toolName !== 'string' || item.toolName.length > 128))) {
+      throw new AgentSnapshotError('SNAPSHOT_INVALID')
+    }
+  }
+  assertNoSecretFields(snapshot)
+  return snapshot as unknown as AgentExecutionSnapshotV1
+}
+
+/** Encrypt a complete, versioned conversation checkpoint. API credentials are structurally excluded. */
+export function sealAgentExecutionSnapshot(snapshot: AgentExecutionSnapshotV1): string {
+  const validated = validateSnapshot(snapshot, { orgId: snapshot.orgId, runId: snapshot.runId })
+  const serialized = JSON.stringify(validated)
+  if (Buffer.byteLength(serialized, 'utf8') > AGENT_EXECUTION_SNAPSHOT_MAX_BYTES) {
+    throw new AgentSnapshotError('SNAPSHOT_TOO_LARGE')
+  }
+  try {
+    return encryptJson(validated, snapshotContext(snapshot.orgId, snapshot.runId, snapshot.version))
+  } catch {
+    // Missing/invalid encryption configuration is a hard failure: never fall back to plaintext.
+    throw new AgentSnapshotError('SNAPSHOT_DECRYPT_FAILED')
+  }
+}
+
+/** Decrypt only for the exact tenant/run identity and a supported schema version. */
+export function openAgentExecutionSnapshot(
+  ciphertext: string,
+  expected: { orgId: string; runId: string; version: number },
+): AgentExecutionSnapshotV1 {
+  if (typeof ciphertext !== 'string' || ciphertext.length > AGENT_EXECUTION_SNAPSHOT_MAX_BYTES * 2) {
+    throw new AgentSnapshotError('SNAPSHOT_TOO_LARGE')
+  }
+  if (expected.version !== AGENT_EXECUTION_SNAPSHOT_VERSION) {
+    throw new AgentSnapshotError('SNAPSHOT_VERSION_UNSUPPORTED')
+  }
+  try {
+    const decoded = decryptJson(ciphertext, snapshotContext(expected.orgId, expected.runId, expected.version))
+    const snapshot = validateSnapshot(decoded, expected)
+    if (Buffer.byteLength(JSON.stringify(snapshot), 'utf8') > AGENT_EXECUTION_SNAPSHOT_MAX_BYTES) {
+      throw new AgentSnapshotError('SNAPSHOT_TOO_LARGE')
+    }
+    return snapshot
+  } catch (error) {
+    if (error instanceof AgentSnapshotError) throw error
+    throw new AgentSnapshotError('SNAPSHOT_DECRYPT_FAILED')
+  }
+}
