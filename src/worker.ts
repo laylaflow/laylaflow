@@ -4,6 +4,7 @@ import { startStuckExecutionCleanup, stopStuckExecutionCleanup } from '@/service
 import { startAgentMemorySweep, stopAgentMemorySweep } from '@/services/agent-memory-sweep'
 import { startAgentRunSweep, stopAgentRunSweep } from '@/services/agent-run-sweep'
 import { startAgentOrchestrationReconciliation, stopAgentOrchestrationReconciliation } from '@/services/agent-orchestration-reconciler'
+import { startAgentOrchestrationExecutor, stopAgentOrchestrationExecutor } from '@/services/agent-orchestration-executor'
 import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review-digest'
 import { startExecutionRetentionSweep, stopExecutionRetentionSweep } from '@/services/execution-retention-sweep'
 import { startFailureAlertSweep, stopFailureAlertSweep } from '@/services/failure-alert-sweep'
@@ -20,6 +21,7 @@ startStuckExecutionCleanup()
 startAgentMemorySweep()
 startAgentRunSweep()
 startAgentOrchestrationReconciliation()
+startAgentOrchestrationExecutor()
 startReviewDigestSweep()
 startExecutionRetentionSweep()
 startFailureAlertSweep()
@@ -49,6 +51,7 @@ const shutdown = (): Promise<void> => {
       stopStuckExecutionCleanup()
       stopAgentMemorySweep()
       stopAgentRunSweep()
+      await stopAgentOrchestrationExecutor()
       await stopAgentOrchestrationReconciliation()
       stopReviewDigestSweep()
       stopExecutionRetentionSweep()
