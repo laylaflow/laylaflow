@@ -293,3 +293,83 @@ CREATE TRIGGER agent_orchestration_child_terminal_wakeup
   EXECUTE FUNCTION public.wake_agent_orchestration_parent_after_child_terminal();
 
 REVOKE ALL ON FUNCTION public.wake_agent_orchestration_parent_after_child_terminal() FROM PUBLIC, anon, authenticated;
+
+
+-- One idempotent, tenant-scoped tool-call ledger enforces the organization's
+-- tool ceiling across the entire durable parent/child tree. A retry with the
+-- same provider tool-call id does not consume a second slot.
+CREATE TABLE IF NOT EXISTS public.agent_orchestration_tool_calls (
+  root_run_id text NOT NULL REFERENCES public.agent_orchestration_nodes(run_id) ON DELETE CASCADE,
+  run_id text NOT NULL REFERENCES public.agent_orchestration_nodes(run_id) ON DELETE CASCADE,
+  org_id text NOT NULL,
+  user_id uuid NOT NULL,
+  tool_call_id text NOT NULL CHECK (length(tool_call_id) BETWEEN 1 AND 200),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (root_run_id, run_id, tool_call_id)
+);
+
+ALTER TABLE public.agent_orchestration_tool_calls ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.agent_orchestration_tool_calls FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, DELETE ON TABLE public.agent_orchestration_tool_calls TO service_role;
+
+CREATE OR REPLACE FUNCTION public.consume_agent_orchestration_tool_call(
+  p_root_run_id text,
+  p_run_id text,
+  p_org_id text,
+  p_user_id uuid,
+  p_tool_call_id text,
+  p_max_tool_calls integer DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE v_root public.agent_orchestration_nodes%ROWTYPE;
+DECLARE v_count integer;
+BEGIN
+  IF p_tool_call_id IS NULL OR length(p_tool_call_id) < 1 OR length(p_tool_call_id) > 200
+     OR (p_max_tool_calls IS NOT NULL AND (p_max_tool_calls < 1 OR p_max_tool_calls > 100)) THEN
+    RAISE EXCEPTION 'INVALID_TOOL_CALL_RESERVATION' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_root
+    FROM public.agent_orchestration_nodes
+   WHERE run_id = p_root_run_id AND root_run_id = p_root_run_id
+     AND depth = 0 AND org_id = p_org_id AND user_id = p_user_id
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'ORCHESTRATION_ROOT_SCOPE_MISMATCH' USING ERRCODE = '23514';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.agent_orchestration_nodes node
+     WHERE node.run_id = p_run_id AND node.root_run_id = p_root_run_id
+       AND node.org_id = p_org_id AND node.user_id = p_user_id
+  ) THEN
+    RAISE EXCEPTION 'ORCHESTRATION_NODE_SCOPE_MISMATCH' USING ERRCODE = '23514';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.agent_orchestration_tool_calls
+     WHERE root_run_id = p_root_run_id AND run_id = p_run_id AND tool_call_id = p_tool_call_id
+  ) THEN
+    RETURN true;
+  END IF;
+
+  SELECT count(*)::integer INTO v_count
+    FROM public.agent_orchestration_tool_calls
+   WHERE root_run_id = p_root_run_id;
+  IF p_max_tool_calls IS NOT NULL AND v_count >= p_max_tool_calls THEN
+    RETURN false;
+  END IF;
+
+  INSERT INTO public.agent_orchestration_tool_calls (
+    root_run_id, run_id, org_id, user_id, tool_call_id
+  ) VALUES (p_root_run_id, p_run_id, p_org_id, p_user_id, p_tool_call_id);
+  RETURN true;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.consume_agent_orchestration_tool_call(text,text,text,uuid,text,integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_agent_orchestration_tool_call(text,text,text,uuid,text,integer) TO service_role;
