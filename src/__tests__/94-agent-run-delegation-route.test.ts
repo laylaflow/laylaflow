@@ -20,6 +20,7 @@ const tables: Tables = {}
 const rpcLog: Array<{ name: string; args: Row }> = []
 let actionCounter = 0
 let interruptDelegationBeforeFinish = false
+let interruptRootBeforeDelegationStart = false
 const fake = createFakeDb(tables, {
   rpc: (name, args) => {
     rpcLog.push({ name, args })
@@ -37,6 +38,18 @@ const fake = createFakeDb(tables, {
 // The shared fake does not generate ids on insert; the tool-audit helper reads one back.
 const from = (table: string) => {
   const builder = fake.from(table)
+  if (table === 'agent_runs') {
+    const select = builder.select.bind(builder)
+    builder.select = (...args: unknown[]) => {
+      if (interruptRootBeforeDelegationStart) {
+        const root = tables.agent_runs.find(item => item.status === 'running')
+        if (root) Object.assign(root, { status: 'failed', error_code: 'RUN_INTERRUPTED', finished_at: new Date().toISOString() })
+        interruptRootBeforeDelegationStart = false
+      }
+      return select(...args)
+    }
+    return builder
+  }
   if (table === 'agent_delegation_runs') {
     const update = builder.update.bind(builder)
     builder.update = (row: Row) => {
@@ -117,7 +130,7 @@ beforeEach(() => {
     // The shared fake ignores `in(...)`, so each test seeds only the project credentials it selects.
     credentials: [credential('cred-at', 'airtable'), credential('cred-b', 'airtable', 'proj-b', 'org-b')],
   })
-  rpcLog.length = 0; providerBodies = []; outbound = []; script = [{ text: 'done' }]; airtableStatus = 200; actionCounter = 0; interruptDelegationBeforeFinish = false
+  rpcLog.length = 0; providerBodies = []; outbound = []; script = [{ text: 'done' }]; airtableStatus = 200; actionCounter = 0; interruptDelegationBeforeFinish = false; interruptRootBeforeDelegationStart = false
 })
 
 async function signIn(role: 'owner' | 'admin' | 'member', orgId = 'org-a') {
@@ -178,6 +191,21 @@ describe('delegation through the real run route and real tool broker', () => {
     expect(JSON.stringify(tables.agent_delegation_runs)).not.toMatch(/Tasks table|PARENT/)
     expect(tables.agent_tool_actions).toHaveLength(1)
     expect(tables.agent_tool_actions[0]).toMatchObject({ run_id: data.runId, org_id: 'org-a', user_id: userId, tool_name: READ, status: 'succeeded' })
+  })
+
+  test('a swept root fences a child handoff before any child provider call', async () => {
+    script = [
+      { toolCalls: [{ name: 'delegate_task', args: { task: 'List the Tasks table', tools: [READ] } }] },
+      { text: 'parent should not continue after recovery' },
+    ]
+    const { token } = await signIn('owner')
+    interruptRootBeforeDelegationStart = true
+    const res = await run(token)
+    expect(res.status).toBe(500)
+    expect(providerBodies).toHaveLength(1)
+    expect(tables.agent_delegation_runs).toHaveLength(0)
+    expect(tables.agent_runs[0]).toMatchObject({ status: 'failed', error_code: 'RUN_INTERRUPTED' })
+    expect(settled().some(item => item.args.p_status === 'failed')).toBe(true)
   })
 
   test('a late child result cannot overwrite a recovery sweep interruption', async () => {
