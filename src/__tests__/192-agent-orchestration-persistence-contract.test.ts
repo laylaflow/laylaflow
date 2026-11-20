@@ -29,6 +29,12 @@ describe('durable agent orchestration persistence contract', () => {
     }
   })
 
+  it('never reclaims a lease after cancellation has been requested', () => {
+    expect(migration).toContain("AND n.cancel_requested_at IS NOT NULL")
+    expect(migration).toContain("SET state = 'cancelled'")
+    expect(migration).toContain("n.cancel_requested_at IS NULL AND n.lease_expires_at <= v_now")
+  })
+
   it('turns expired in-flight provider calls into unknown outcomes instead of replaying them', () => {
     expect(migration).toContain("provider_call_state = 'in_flight'")
     expect(migration).toContain("last_error_code = 'PROVIDER_OUTCOME_UNKNOWN'")
