@@ -89,6 +89,21 @@ import deelConnector from './deel'
 import personioConnector from './personio'
 import stripeBillingConnector from './stripe-billing'
 import supabaseConnector from './supabase'
+import smartsheetConnector from './smartsheet'
+import codaConnector from './coda'
+import copperCrmConnector from './copper-crm'
+import aircallConnector from './aircall'
+import ringcentralConnector from './ringcentral'
+import onesignalConnector from './onesignal'
+import customerioConnector from './customer-io'
+import iterableConnector from './iterable'
+import getresponseConnector from './getresponse'
+import omnisendConnector from './omnisend'
+import gotowebinarConnector from './gotowebinar'
+import pandadocConnector from './pandadoc'
+import outreachConnector from './outreach'
+import ahaConnector from './aha'
+import webflowConnector from './webflow'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -201,6 +216,21 @@ const connectorList: ConnectorDefinition[] = [
   personioConnector,
   stripeBillingConnector,
   supabaseConnector,
+  smartsheetConnector,
+  codaConnector,
+  copperCrmConnector,
+  aircallConnector,
+  ringcentralConnector,
+  onesignalConnector,
+  customerioConnector,
+  iterableConnector,
+  getresponseConnector,
+  omnisendConnector,
+  gotowebinarConnector,
+  pandadocConnector,
+  outreachConnector,
+  ahaConnector,
+  webflowConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
