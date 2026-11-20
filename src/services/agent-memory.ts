@@ -71,7 +71,6 @@ export interface MemoryStore {
   update(orgId: string, id: string, patch: Partial<MemoryRecord>): Promise<boolean>
   /** Records of one organization whose scope key is in `scopeKeys` (or any scope, for the system retention sweep) and whose status is in `statuses`. */
   list(orgId: string, filter: { scopeKeys: string[] | 'all'; statuses: MemoryStatus[] }): Promise<MemoryRecord[]>
-  listRecent?(orgId: string, filter: { scopeKeys: string[] | 'all'; statuses: MemoryStatus[] }): Promise<MemoryRecord[]>
   getEmbeddings?(orgId: string, ids: string[], model: string): Promise<Array<{ id: string; embedding: number[] }>>
   setEmbedding?(orgId: string, id: string, expectedContent: string, embedding: number[], model: string): Promise<boolean>
 }
@@ -436,10 +435,7 @@ export async function retrieveMemories(
   const query = String(input.query ?? '').slice(0, MEMORY_LIMITS.maxQueryChars)
   const limit = Math.max(1, Math.min(MEMORY_LIMITS.maxRetrieveLimit, Math.trunc(input.limit ?? MEMORY_LIMITS.defaultRetrieveLimit)))
   const queryTokens = tokens(query)
-  const scopeKeys = readableScopeKeys(actor)
-  const candidates = input.semantic && deps.store.listRecent
-    ? await deps.store.listRecent(actor.orgId, { scopeKeys, statuses: ['active'] })
-    : await deps.store.list(actor.orgId, { scopeKeys, statuses: ['active'] })
+  const candidates = await deps.store.list(actor.orgId, { scopeKeys: readableScopeKeys(actor), statuses: ['active'] })
   const authorized = candidates.filter(record => canRead(actor, record) && record.status === 'active' && record.content !== null && !isExpired(record, now))
   const semantic = input.semantic ? await semanticScores(deps, actor, query, authorized, input.semantic) : null
   const scored: Array<{ record: MemoryRecord; score: number }> = []
