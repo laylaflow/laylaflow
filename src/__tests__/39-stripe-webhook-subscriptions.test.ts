@@ -9,7 +9,7 @@ describe('Stripe webhook subscription updates', () => {
     const service = fs.readFileSync(path.join(ROOT, 'src/services/stripe-webhook-endpoints.ts'), 'utf8')
     expect(service).toContain('updateStripeWebhookEndpoint')
     expect(service).toContain("params.append('enabled_events[]'")
-    expect(service).toContain("params.set('status', updates.isActive ? 'enabled' : 'disabled')")
+    expect(service).toContain("params.set('disabled', updates.isActive ? 'false' : 'true')")
   })
 
   test('subscription changes are authenticated, validated, applied remotely, then persisted', () => {
