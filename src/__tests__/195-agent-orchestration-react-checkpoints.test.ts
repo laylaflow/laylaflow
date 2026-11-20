@@ -17,7 +17,8 @@ beforeEach(() => {
   replies = []
   providerCalls = 0
   globalThis.fetch = (async (url: string | URL | Request) => {
-    if (!isProviderApiPath(url, '/v1/chat/completions')) return realFetch(url)
+    const target = url instanceof Request ? url.url : url
+    if (!isProviderApiPath(target, '/v1/chat/completions')) return realFetch(url)
     providerCalls += 1
     const next = replies.shift()
     if (!next) throw new Error('Unexpected provider request')
