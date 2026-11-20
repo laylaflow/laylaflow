@@ -1,7 +1,7 @@
 import { createHandlers, serverError, ok, badRequest, notFound, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { encryptCredential, decryptCredentialAsync } from '@/services/credential-vault'
-import { deleteStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
+import { deleteStripeWebhookEndpoint, updateStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
 import { safeSingle } from '@/lib/safe-single'
 import logger from '@/lib/logger'
 
@@ -12,15 +12,51 @@ const handlers = createHandlers({
     const resource = await verifyOrgAccess(TABLES.webhooks, id, ctx.orgId)
     if (!resource) return notFound('Webhook not found')
     const signatureType = String(resource.signature_type || resource.integration_id || 'hmac_sha256')
-    if (!['stripe', 'github', 'shopify'].includes(signatureType)) return badRequest('Only provider-managed webhook endpoints accept provider secret updates')
+    if (!['stripe', 'github', 'shopify'].includes(signatureType)) return badRequest('Only provider-managed webhook endpoints can be updated here')
     let body: unknown
     try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('Invalid JSON body')
-    const signingSecret = (body as Record<string, unknown>).signingSecret
+    const input = body as Record<string, unknown>
+
+    if (signatureType === 'stripe' && (input.eventTypes !== undefined || input.isActive !== undefined)) {
+      if (!resource.stripe_endpoint_id || !resource.stripe_credential_id) return serverError('Stripe endpoint management metadata is missing')
+      const eventTypes = input.eventTypes
+      const isActive = input.isActive
+      if (eventTypes !== undefined && (!Array.isArray(eventTypes) || eventTypes.length > 100 || eventTypes.some((value) => typeof value !== 'string' || !value.trim() || value.length > 200))) {
+        return badRequest('eventTypes must be an array of at most 100 non-empty event names')
+      }
+      if (isActive !== undefined && typeof isActive !== 'boolean') return badRequest('isActive must be a boolean')
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials).select('encrypted_data')
+          .eq('id', String(resource.stripe_credential_id)).eq('project_id', String(resource.project_id)),
+      )
+      if (credentialError || typeof credential?.encrypted_data !== 'string') return serverError('Stripe API credential is unavailable; reconnect it before updating this endpoint')
+      try {
+        const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        const apiKey = typeof credentialData.apiKey === 'string' ? credentialData.apiKey : typeof credentialData.api_key === 'string' ? credentialData.api_key : ''
+        if (!/^(sk|rk)_(test|live)_[A-Za-z0-9]+$/.test(apiKey)) return serverError('Stored Stripe API credential is invalid')
+        await updateStripeWebhookEndpoint(apiKey, String(resource.stripe_endpoint_id), {
+          ...(Array.isArray(eventTypes) ? { eventTypes: eventTypes as string[] } : {}),
+          ...(typeof isActive === 'boolean' ? { isActive } : {}),
+        })
+      } catch (error) {
+        logger.error({ error, webhookId: id }, 'Failed to update remote Stripe webhook endpoint')
+        return serverError('Stripe could not update the remote endpoint; FlowPilot settings were not changed')
+      }
+      const updates: Record<string, unknown> = {}
+      if (Array.isArray(eventTypes)) updates.event_types = eventTypes
+      if (typeof isActive === 'boolean') updates.is_active = isActive
+      const { error } = await supabaseAdmin.from(TABLES.webhooks).update(updates)
+        .eq('id', id).eq('project_id', String(resource.project_id))
+      if (error) return serverError('Stripe was updated but FlowPilot could not persist the endpoint settings')
+      return ok({ updated: true })
+    }
+
+    if (signatureType === 'stripe') return badRequest('Stripe signing secrets are generated and rotated by Stripe; use event subscription controls instead')
+    const signingSecret = input.signingSecret
     if (typeof signingSecret !== 'string' || !signingSecret.trim() || signingSecret.length > 500) return badRequest('signingSecret must be a non-empty string of at most 500 characters')
     const { error } = await supabaseAdmin.from(TABLES.webhooks).update({ secret: null, secret_encrypted: encryptCredential({ value: signingSecret }) })
-      .eq('id', id)
-      .eq('project_id', resource.project_id as string)
+      .eq('id', id).eq('project_id', resource.project_id as string)
     if (error) return serverError('Failed to update provider webhook secret')
     return ok({ updated: true })
   },

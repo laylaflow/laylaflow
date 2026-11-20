@@ -15,7 +15,7 @@ function stripeErrorMessage(payload: unknown): string {
 
 async function stripeRequest<T>(
   apiKey: string,
-  method: 'POST' | 'DELETE',
+  method: 'POST' | 'DELETE' | 'PATCH',
   path: string,
   params?: URLSearchParams,
 ): Promise<T> {
@@ -69,4 +69,25 @@ export async function deleteStripeWebhookEndpoint(apiKey: string, endpointId: st
     if (error instanceof Error && /Stripe API request failed \(404\)/.test(error.message)) return
     throw error
   }
+}
+
+/** Update the event subscription or pause/resume an existing Stripe endpoint. */
+export async function updateStripeWebhookEndpoint(
+  apiKey: string,
+  endpointId: string,
+  updates: { eventTypes?: string[]; isActive?: boolean },
+): Promise<void> {
+  const params = new URLSearchParams()
+  if (updates.eventTypes) {
+    for (const eventType of (updates.eventTypes.length ? updates.eventTypes : ['*'])) {
+      params.append('enabled_events[]', eventType)
+    }
+  }
+  if (typeof updates.isActive === 'boolean') {
+    params.set('status', updates.isActive ? 'enabled' : 'disabled')
+  }
+  if ([...params.keys()].length === 0) throw new Error('No Stripe endpoint changes were supplied')
+  await stripeRequest<Record<string, unknown>>(
+    apiKey, 'POST', `webhook_endpoints/${encodeURIComponent(endpointId)}`, params,
+  )
 }

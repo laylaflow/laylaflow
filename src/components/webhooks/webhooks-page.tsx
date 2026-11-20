@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 
 type WorkflowOption = { id: string; name: string; isActive: boolean; isValid: boolean }
 type CredentialOption = { id: string; name: string }
+type WebhookDelivery = { execution_id: string; status: string; created_at: string; updated_at: string }
 type WebhookRecord = {
   id: string
   project_id: string
@@ -44,6 +45,9 @@ export default function WebhooksPage() {
   const [workflows, setWorkflows] = useState<WorkflowOption[]>([])
   const [stripeCredentials, setStripeCredentials] = useState<CredentialOption[]>([])
   const [stripeCredentialId, setStripeCredentialId] = useState('')
+  const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(null)
+  const [deliveriesByWebhook, setDeliveriesByWebhook] = useState<Record<string, WebhookDelivery[]>>({})
+  const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)
   const [webhooks, setWebhooks] = useState<WebhookRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -163,6 +167,33 @@ export default function WebhooksPage() {
       toast.error(getError(error))
     } finally {
       setActionId(null)
+    }
+  }
+
+  const updateStripeEndpoint = async (webhook: WebhookRecord, updates: { eventTypes?: string[]; isActive?: boolean }, message: string) => {
+    setActionId(webhook.id)
+    try {
+      const result = await api.patch(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}`, updates)
+      if (!result.success) throw new Error('Could not update Stripe webhook subscription')
+      toast.success(message)
+      await load()
+    } catch (error) {
+      toast.error(getError(error))
+    } finally {
+      setActionId(null)
+    }
+  }
+
+  const loadDeliveries = async (webhookId: string) => {
+    setDeliveryLoadingId(webhookId)
+    try {
+      const result = await api.get<{ data?: WebhookDelivery[] }>(`/api/v1/webhooks/${encodeURIComponent(webhookId)}/deliveries`)
+      if (!result.success) throw new Error('Could not load delivery history')
+      setDeliveriesByWebhook((current) => ({ ...current, [webhookId]: result.data?.data || [] }))
+    } catch (error) {
+      toast.error(getError(error))
+    } finally {
+      setDeliveryLoadingId(null)
     }
   }
 
@@ -287,10 +318,27 @@ export default function WebhooksPage() {
                   <div className="flex shrink-0 flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => void copy(endpoint, 'Endpoint URL')}><Copy className="mr-1.5 size-3.5" /> URL</Button>
                     {canManage && !isExternalProvider && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void regenerateSecret(webhook)}><RefreshCw className="mr-1.5 size-3.5" /> Rotate secret</Button>}
-                    {canManage && isExternalProvider && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={async () => { const nextSecret = window.prompt(`Enter the new ${providerLabel} webhook signing secret. Update it in the provider dashboard first.`); if (nextSecret === null) return; if (!nextSecret.trim()) { toast.error('Signing secret cannot be empty'); return } setActionId(webhook.id); try { const result = await api.patch(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}`, { signingSecret: nextSecret }); if (!result.success) throw new Error('Could not update provider signing secret'); toast.success(`${providerLabel} signing secret updated`); } catch (error) { toast.error(getError(error)) } finally { setActionId(null) } }}><ShieldCheck className="mr-1.5 size-3.5" /> Update secret</Button>}
+                    {canManage && isExternalProvider && providerType !== 'stripe' && canManage && isExternalProvider && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={async () => { const nextSecret = window.prompt(`Enter the new ${providerLabel} webhook signing secret. Update it in the provider dashboard first.`); if (nextSecret === null) return; if (!nextSecret.trim()) { toast.error('Signing secret cannot be empty'); return } setActionId(webhook.id); try { const result = await api.patch(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}`, { signingSecret: nextSecret }); if (!result.success) throw new Error('Could not update provider signing secret'); toast.success(`${providerLabel} signing secret updated`); } catch (error) { toast.error(getError(error)) } finally { setActionId(null) } }}><ShieldCheck className="mr-1.5 size-3.5" /> Update secret</Button>}
+                    {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { const value = window.prompt('Comma-separated Stripe event types. Leave blank to receive all events.', (webhook.event_types || []).join(', ')); if (value === null) return; void updateStripeEndpoint(webhook, { eventTypes: value.split(',').map((item) => item.trim()).filter(Boolean) }, 'Stripe event subscription updated') }}>Edit events</Button>}
+                    {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void updateStripeEndpoint(webhook, { isActive: !webhook.is_active }, webhook.is_active ? 'Stripe endpoint paused' : 'Stripe endpoint resumed')}>{webhook.is_active ? 'Pause' : 'Resume'}</Button>}
                     {canManage && <Button size="sm" variant="destructive" disabled={actionId === webhook.id} onClick={() => void deleteWebhook(webhook)}><Trash2 className="mr-1.5 size-3.5" /> Delete</Button>}
+                    <Button size="sm" variant="ghost" onClick={() => { const next = expandedWebhookId === webhook.id ? null : webhook.id; setExpandedWebhookId(next); if (next) void loadDeliveries(next) }}>Delivery history</Button>
                   </div>
                 </div>
+                {expandedWebhookId === webhook.id && <div className="border-t bg-slate-50 p-4">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <p className="text-sm font-semibold text-slate-800">Recent deliveries</p>
+                    <Button size="sm" variant="outline" disabled={deliveryLoadingId === webhook.id} onClick={() => void loadDeliveries(webhook.id)}>{deliveryLoadingId === webhook.id ? 'Loading…' : 'Refresh history'}</Button>
+                  </div>
+                  {deliveryLoadingId === webhook.id && !deliveriesByWebhook[webhook.id] ? <p className="text-sm text-slate-500">Loading delivery history…</p>
+                    : (deliveriesByWebhook[webhook.id] || []).length === 0 ? <p className="text-sm text-slate-500">No deduplicated delivery records have been recorded for this endpoint yet.</p>
+                      : <div className="space-y-2">{(deliveriesByWebhook[webhook.id] || []).map((delivery) => <div key={delivery.execution_id} className="flex flex-col gap-1 rounded-md border bg-white p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+                        <span className="font-mono text-slate-600">{delivery.execution_id}</span>
+                        <span className="text-slate-500">{new Date(delivery.created_at).toLocaleString()}</span>
+                        <Badge variant={delivery.status === 'failed' ? 'destructive' : delivery.status === 'queued' ? 'default' : 'secondary'}>{delivery.status}</Badge>
+                      </div>)}</div>}
+                  <p className="mt-2 text-xs text-slate-400">Showing up to 50 idempotency-ledger records. Execution progress and output remain available in Executions.</p>
+                </div>}
               })}</div>}
         </CardContent>
       </Card>
