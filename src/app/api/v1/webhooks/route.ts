@@ -9,6 +9,7 @@ import { requestLogger } from '@/lib/logger'
 import { decryptCredentialAsync } from '@/services/credential-vault'
 import { createStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
 import { createShopifyWebhookSubscription, deleteShopifyWebhookSubscription } from '@/services/shopify-webhook-subscriptions'
+import { createGitHubWebhookSubscription, deleteGitHubWebhookSubscription } from '@/services/github-webhook-subscriptions'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
@@ -27,7 +28,7 @@ const handlers = createHandlers({
 
     let query = supabaseAdmin
       .from(TABLES.webhooks)
-      .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, created_at, updated_at, projects!inner(org_id)', { count: 'exact' })
+      .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, created_at, updated_at, projects!inner(org_id)', { count: 'exact' })
       .in('project_id', projectIds)
       .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
       .range((page - 1) * pageSize, page * pageSize - 1)
@@ -61,7 +62,7 @@ const handlers = createHandlers({
       return badRequest(result.error)
     }
 
-    const { workflowId, projectId, path, provider, signingSecret, stripeCredentialId, shopifyCredentialId, eventTypes } = result.data
+    const { workflowId, projectId, path, provider, signingSecret, stripeCredentialId, shopifyCredentialId, githubCredentialId, githubOwner, githubRepo, eventTypes } = result.data
     const normalizedEventTypes = [...new Set(eventTypes)]
 
     // Verify projectId belongs to caller's org (IDOR guard)
@@ -100,6 +101,10 @@ const handlers = createHandlers({
     let stripeCredentialIdToStore: string | null = null
     let shopifySubscriptionIds: string | null = null
     let shopifyCredentialIdToStore: string | null = null
+    let githubHookId: number | null = null
+    let githubCredentialIdToStore: string | null = null
+    let githubOwnerToStore: string | null = null
+    let githubRepoToStore: string | null = null
     let persistedEventTypes = normalizedEventTypes
 
     if (provider === 'stripe') {
@@ -193,6 +198,54 @@ const handlers = createHandlers({
       }
     }
 
+    if (provider === 'github') {
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials)
+          .select('id, project_id, integration_id, auth_type, encrypted_data')
+          .eq('id', githubCredentialId!)
+          .eq('project_id', projectId)
+          .eq('integration_id', 'github')
+          .eq('auth_type', 'bearer_token'),
+      )
+      if (credentialError || !credential || typeof credential.encrypted_data !== 'string') {
+        return badRequest('Select a valid GitHub bearer-token credential belonging to this project')
+      }
+      let credentialData: Record<string, unknown>
+      try {
+        credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+      } catch (error) {
+        log.error({ error, credentialId: githubCredentialId }, 'Failed to decrypt GitHub API credential')
+        return serverError('Unable to use the selected GitHub credential')
+      }
+      const token = typeof credentialData.token === 'string'
+        ? credentialData.token
+        : typeof credentialData.access_token === 'string'
+          ? credentialData.access_token
+          : typeof credentialData.accessToken === 'string' ? credentialData.accessToken : ''
+      if (!token.trim() || token.length > 2000) return badRequest('The selected GitHub credential does not contain a valid access token')
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL
+      if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL must be configured before registering GitHub hooks')
+      let endpointUrl: string
+      try {
+        const baseUrl = new URL(appUrl)
+        if (baseUrl.protocol !== 'https:') return serverError('GitHub webhook registration requires an HTTPS NEXT_PUBLIC_APP_URL')
+        endpointUrl = new URL(`/api/webhooks/${encodeURIComponent(path)}`, baseUrl).toString()
+      } catch {
+        return serverError('NEXT_PUBLIC_APP_URL is not a valid absolute URL')
+      }
+      try {
+        const remote = await createGitHubWebhookSubscription(token, githubOwner!, githubRepo!, endpointUrl, secret, normalizedEventTypes)
+        githubHookId = remote.id
+        persistedEventTypes = remote.events
+        githubCredentialIdToStore = String(credential.id)
+        githubOwnerToStore = githubOwner!
+        githubRepoToStore = githubRepo!
+      } catch (error) {
+        log.error({ error, projectId, githubOwner, githubRepo }, 'GitHub webhook hook registration failed')
+        return serverError(error instanceof Error ? error.message : 'GitHub hook registration failed')
+      }
+    }
+
     const { data, error } = await safeSingle(
       supabaseAdmin
         .from(TABLES.webhooks)
@@ -208,11 +261,15 @@ const handlers = createHandlers({
           stripe_credential_id: stripeCredentialIdToStore,
           shopify_subscription_ids: shopifySubscriptionIds,
           shopify_credential_id: shopifyCredentialIdToStore,
+          github_hook_id: githubHookId,
+          github_credential_id: githubCredentialIdToStore,
+          github_owner: githubOwnerToStore,
+          github_repo: githubRepoToStore,
           secret: null,
           secret_encrypted: encryptCredential({ value: secret }),
           is_active: true,
         })
-        .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, created_at, updated_at'),
+        .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, created_at, updated_at'),
     )
 
     if (error || !data) {
@@ -230,6 +287,20 @@ const handlers = createHandlers({
           }
         } catch (rollbackError) {
           log.error({ rollbackError, shopifySubscriptionIds }, 'Failed to roll back Shopify subscriptions after local persistence failure')
+        }
+      }
+      if (githubHookId && githubCredentialIdToStore && githubOwnerToStore && githubRepoToStore) {
+        try {
+          const { data: credential } = await safeSingle<Record<string, unknown>>(
+            supabaseAdmin.from(TABLES.credentials).select('encrypted_data').eq('id', githubCredentialIdToStore).eq('project_id', projectId),
+          )
+          if (typeof credential?.encrypted_data === 'string') {
+            const data = await decryptCredentialAsync(String(credential.encrypted_data))
+            const token = typeof data.token === 'string' ? data.token : typeof data.access_token === 'string' ? data.access_token : typeof data.accessToken === 'string' ? data.accessToken : ''
+            if (token) await deleteGitHubWebhookSubscription(token, githubOwnerToStore, githubRepoToStore, githubHookId)
+          }
+        } catch (rollbackError) {
+          log.error({ rollbackError, githubHookId }, 'Failed to roll back GitHub hook after local persistence failure')
         }
       }
       if (stripeEndpointId && stripeCredentialIdToStore) {
