@@ -390,11 +390,6 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS agent_orchestration_child_terminal_wakeup ON public.agent_orchestration_nodes;
-CREATE TRIGGER agent_orchestration_child_terminal_wakeup
-  AFTER UPDATE OF state ON public.agent_orchestration_nodes
-  FOR EACH ROW
-  WHEN (OLD.state IS DISTINCT FROM NEW.state)
-  EXECUTE FUNCTION public.wake_agent_orchestration_parent_after_child_terminal();
 
 REVOKE ALL ON FUNCTION public.wake_agent_orchestration_parent_after_child_terminal() FROM PUBLIC, anon, authenticated;
 
@@ -582,3 +577,36 @@ $$;
 
 REVOKE ALL ON FUNCTION public.expire_agent_orchestration_deadlines(integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.expire_agent_orchestration_deadlines(integer) TO service_role;
+
+
+-- Wake parents in a separate transaction after reconciliation/deadline expiry.
+-- This avoids child-row -> root-row lock inversion with tree cancellation.
+CREATE OR REPLACE FUNCTION public.wake_waiting_agent_orchestration_parents()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE v_count integer;
+BEGIN
+  UPDATE public.agent_orchestration_nodes parent
+     SET state = 'queued',
+         finished_at = NULL,
+         last_error_code = NULL,
+         lease_generation = parent.lease_generation + 1,
+         updated_at = clock_timestamp()
+   WHERE parent.state = 'waiting_for_children'
+     AND parent.cancel_requested_at IS NULL
+     AND (parent.deadline_at IS NULL OR parent.deadline_at > clock_timestamp())
+     AND NOT EXISTS (
+       SELECT 1 FROM public.agent_orchestration_nodes child
+        WHERE child.parent_run_id = parent.run_id
+          AND child.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')
+     );
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.wake_waiting_agent_orchestration_parents() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.wake_waiting_agent_orchestration_parents() TO service_role;
