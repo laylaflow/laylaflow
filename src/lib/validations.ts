@@ -150,6 +150,9 @@ export const CreateWebhookSchema = z.object({
   signingSecret: z.string().min(1).max(500).optional(),
   stripeCredentialId: IdSchema.optional(),
   shopifyCredentialId: IdSchema.optional(),
+  githubCredentialId: IdSchema.optional(),
+  githubOwner: z.string().trim().min(1).max(100).optional(),
+  githubRepo: z.string().trim().min(1).max(100).optional(),
   eventTypes: z.array(z.string().trim().min(1).max(200)).max(100).default([]),
 }).superRefine((value, ctx) => {
   if (value.eventTypes.includes('*') && value.eventTypes.length > 1) {
@@ -170,6 +173,24 @@ export const CreateWebhookSchema = z.object({
   if (value.provider === 'shopify' && value.eventTypes.some((topic) => topic.includes('*'))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Shopify does not support wildcard topic subscriptions; select explicit topics' })
   }
+  if (value.provider === 'github' && !value.githubCredentialId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['githubCredentialId'], message: 'Select a saved GitHub bearer-token credential to register the repository hook' })
+  }
+  if (value.provider === 'github' && (!value.githubOwner || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(value.githubOwner) || value.githubOwner.endsWith('.git'))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['githubOwner'], message: 'Enter a valid GitHub user or organization name' })
+  }
+  if (value.provider === 'github' && (!value.githubRepo || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(value.githubRepo) || value.githubRepo === '.' || value.githubRepo === '..' || value.githubRepo.endsWith('.git'))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['githubRepo'], message: 'Enter a valid GitHub repository name' })
+  }
+  if (value.provider === 'github' && value.eventTypes.length === 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Select at least one GitHub event (for example push or pull_request)' })
+  }
+  if (value.provider === 'github' && value.eventTypes.length > 20) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Select no more than 20 GitHub events per endpoint' })
+  }
+  if (value.provider === 'github' && value.eventTypes.some((event) => event === '*' || !/^[a-z][a-z0-9_]*$/.test(event))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'GitHub webhook events must be explicit event names such as push or pull_request' })
+  }
   if (value.provider !== 'stripe' && value.provider !== 'generic' && !value.signingSecret) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['signingSecret'], message: 'Provider webhooks require the signing secret configured by the provider' })
   }
@@ -184,6 +205,9 @@ export const CreateWebhookSchema = z.object({
   }
   if (value.provider !== 'shopify' && value.shopifyCredentialId) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['shopifyCredentialId'], message: 'Shopify credentials can only be used for Shopify endpoints' })
+  }
+  if (value.provider !== 'github' && (value.githubCredentialId || value.githubOwner || value.githubRepo)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['githubCredentialId'], message: 'GitHub repository settings can only be used for GitHub endpoints' })
   }
 })
 
