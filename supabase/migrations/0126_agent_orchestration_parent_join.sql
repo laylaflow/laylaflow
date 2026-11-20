@@ -227,6 +227,7 @@ CREATE OR REPLACE FUNCTION public.enqueue_agent_orchestration_child(
   p_depth integer,
   p_snapshot_version integer,
   p_snapshot_ciphertext text,
+  p_deadline_at timestamptz,
   p_worker_id text,
   p_lease_token uuid,
   p_lease_generation bigint
@@ -239,7 +240,8 @@ AS $$
 DECLARE v_count integer;
 BEGIN
   IF p_depth NOT BETWEEN 1 AND 2 OR p_snapshot_version <> 1
-     OR p_snapshot_ciphertext IS NULL OR octet_length(p_snapshot_ciphertext) > 2200000 THEN
+     OR p_snapshot_ciphertext IS NULL OR octet_length(p_snapshot_ciphertext) > 2200000
+     OR p_deadline_at IS NULL OR p_deadline_at <= clock_timestamp() THEN
     RAISE EXCEPTION 'INVALID_ORCHESTRATION_CHILD' USING ERRCODE = '22023';
   END IF;
 
@@ -260,10 +262,10 @@ BEGIN
   END IF;
 
   INSERT INTO public.agent_orchestration_nodes (
-    run_id, org_id, user_id, root_run_id, parent_run_id, depth,
+    run_id, org_id, user_id, root_run_id, parent_run_id, depth, deadline_at,
     state, snapshot_version, snapshot_ciphertext, checkpoint_seq, provider_call_state
   ) VALUES (
-    p_run_id, p_org_id, p_user_id, p_root_run_id, p_parent_run_id, p_depth,
+    p_run_id, p_org_id, p_user_id, p_root_run_id, p_parent_run_id, p_depth, p_deadline_at,
     'queued', p_snapshot_version, p_snapshot_ciphertext, 0, 'idle'
   );
   GET DIAGNOSTICS v_count = ROW_COUNT;
@@ -271,8 +273,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,text,uuid,bigint) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,text,uuid,bigint) TO service_role;
+REVOKE ALL ON FUNCTION public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,timestamptz,text,uuid,bigint) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.enqueue_agent_orchestration_child(text,text,uuid,text,text,integer,integer,text,timestamptz,text,uuid,bigint) TO service_role;
 
 
 -- Also wake parents when a child becomes terminal through lease reconciliation
