@@ -430,3 +430,20 @@ $$;
 
 REVOKE ALL ON FUNCTION public.reconcile_agent_orchestration_leases(integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.reconcile_agent_orchestration_leases(integer) TO service_role;
+
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'public.agent_orchestration_nodes'::regclass
+       AND conname = 'agent_orchestration_running_lease_required'
+  ) THEN
+    ALTER TABLE public.agent_orchestration_nodes
+      ADD CONSTRAINT agent_orchestration_running_lease_required CHECK (
+        (state = 'running') =
+        (lease_owner IS NOT NULL AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL)
+      );
+  END IF;
+END;
+$$;
