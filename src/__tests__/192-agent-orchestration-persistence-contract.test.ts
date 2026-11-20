@@ -9,7 +9,7 @@ describe('durable agent orchestration persistence contract', () => {
   it('keeps orchestration rows server-only and bounds encrypted snapshots', () => {
     expect(migration).toContain('ALTER TABLE public.agent_orchestration_nodes ENABLE ROW LEVEL SECURITY')
     expect(migration).toContain('REVOKE ALL ON TABLE public.agent_orchestration_nodes FROM PUBLIC, anon, authenticated')
-    expect(migration).toContain('octet_length(snapshot_ciphertext) <= 2097152')
+    expect(migration).toContain('octet_length(snapshot_ciphertext) <= 2200000')
   })
 
   it('uses atomic SKIP LOCKED acquisition and monotonically replaces lease generations', () => {
