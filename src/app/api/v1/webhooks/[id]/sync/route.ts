@@ -55,11 +55,7 @@ const handlers = createHandlers({
       const expectedUrl = new URL(`/api/webhooks/${encodeURIComponent(String(webhook.path))}`, appUrl).toString()
       const remote = await getStripeWebhookEndpoint(apiKey, endpointId)
       if (!remote) {
-        await writeDomainAuditEvent(req, ctx, action === 'import'
-          ? AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_IMPORTED
-          : action === 'restore'
-            ? AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_RESTORED
-            : AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_CHECKED,
+        await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_MISSING,
           'webhook', params.id, { provider: 'stripe', action, remoteMissing: true, differences: ['endpoint_missing_in_stripe'] })
         return ok({
           action,
@@ -102,11 +98,7 @@ const handlers = createHandlers({
         ? await getStripeWebhookEndpoint(apiKey, endpointId)
         : remote
       if (!checkedRemote) {
-        await writeDomainAuditEvent(req, ctx, action === 'import'
-          ? AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_IMPORTED
-          : action === 'restore'
-            ? AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_RESTORED
-            : AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_CHECKED,
+        await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.STRIPE_WEBHOOK_RECONCILIATION_MISSING,
           'webhook', params.id, { provider: 'stripe', action, remoteMissing: true, differences: ['endpoint_missing_in_stripe'] })
         return ok({
           action, remoteMissing: true, drift: true,
