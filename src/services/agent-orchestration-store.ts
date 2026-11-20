@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/db'
 import {
   sealAgentExecutionSnapshot,
+  openAgentExecutionSnapshot,
   type AgentExecutionSnapshotV1,
   type AgentSnapshotMessage,
 } from '@/services/agent-orchestration-snapshot'
@@ -99,6 +100,19 @@ export async function claimAgentOrchestrationNode(workerId: string, leaseSeconds
     snapshotCiphertext: String(row.snapshot_ciphertext), checkpointSeq: Number(row.checkpoint_seq),
     leaseToken: String(row.lease_token), leaseGeneration: Number(row.lease_generation), attempt: Number(row.attempt),
   }
+}
+
+/** Decrypts a claimed lease and rechecks every row identity against the authenticated DB lease. */
+export function openAgentOrchestrationLeaseSnapshot(lease: AgentOrchestrationLease): AgentExecutionSnapshotV1 {
+  const snapshot = openAgentExecutionSnapshot(lease.snapshotCiphertext, {
+    orgId: lease.orgId,
+    runId: lease.runId,
+    version: lease.snapshotVersion,
+  })
+  if (snapshot.userId !== lease.userId || snapshot.parentRunId !== lease.parentRunId || snapshot.depth !== lease.depth) {
+    throw new AgentOrchestrationError('SNAPSHOT_REQUIRED')
+  }
+  return snapshot
 }
 
 export async function heartbeatAgentOrchestrationLease(input: {
