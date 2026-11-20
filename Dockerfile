@@ -42,20 +42,30 @@ RUN bun run build
 # plain Node, and the worker bundle is a Bun-targeted script that can
 # still run under Node with the same ECMAScript features. We install Bun
 # in the runtime stage ONLY so the worker command can run under Bun
-# (matching the bundle target) — install is via the official Bun
-# shell installer to avoid pulling in a separate toolchain.
+# (matching the bundle target) — from the pinned GitHub release, verified
+# against the upstream SHASUMS256.txt before it is placed on PATH
+# (AUDIT fix L-6: the previous `curl | bash` installer executed whatever
+# the endpoint returned, with no integrity check).
 FROM node:22-slim AS runtime
 
 # Install Bun (single static binary) for the worker command. The web
-# command (node server.js) does not need Bun.
+# command (node server.js) does not need Bun. Keep this in lockstep with
+# the build stage (oven/bun:1.3.4) and package.json packageManager.
+ARG BUN_VERSION=1.3.4
 ENV BUN_INSTALL=/usr/local/bun
 ENV PATH=${BUN_INSTALL}/bin:${PATH}
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl ca-certificates \
- && curl -fsSL https://bun.sh/install | bash \
+ && apt-get install -y --no-install-recommends curl ca-certificates unzip \
+ && curl -fsSL -o /tmp/bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-linux-x64.zip" \
+ && curl -fsSL -o /tmp/SHASUMS256.txt "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/SHASUMS256.txt" \
+ && grep "  bun-linux-x64.zip$" /tmp/SHASUMS256.txt | sha256sum -c - \
+ && unzip -q /tmp/bun.zip -d /tmp/bun \
+ && mkdir -p "${BUN_INSTALL}/bin" \
+ && install -m 0755 /tmp/bun/bun-linux-x64/bun "${BUN_INSTALL}/bin/bun" \
+ && rm -rf /tmp/bun /tmp/bun.zip /tmp/SHASUMS256.txt \
+ && bun --version \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/*
-# Bun's installer drops the binary at /usr/local/bun/bin/bun.
 
 # Non-root user. We create it with a fixed uid/gid so volume mounts
 # from the host can be permission-matched predictably.

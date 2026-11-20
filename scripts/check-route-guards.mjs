@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+/**
+ * CI guard: every API route must either go through createHandlers (JWT/API-token
+ * auth, live membership check, MFA step-up, fail-closed rate limiting, audit
+ * logging) or be on the frozen public-ingress allowlist below.
+ *
+ * AUDIT fix: proxy.ts deliberately does no edge auth, so a new route that
+ * forgets createHandlers is silently public. This script makes that a CI
+ * failure instead. The allowlist is the set of intentionally public routes
+ * (health/status/metrics/docs, provider webhooks with signature verification,
+ * OAuth callbacks with state binding, forms with rate limits) — extending it
+ * requires a deliberate, reviewable change to this file.
+ */
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+const API_ROOT = 'src/app/api'
+
+/**
+ * Routes allowed to run without createHandlers. Each entry has a reason so a
+ * reviewer can see why the route is public at a glance.
+ */
+const ALLOWLIST = new Map([
+  ['api/auth/route.ts', 'credential actions carry their own per-IP fail-closed rate limiting'],
+  ['api/v1/auth/magic-link/route.ts', '5/min/IP fail-closed + anti-enumeration'],
+  ['api/v1/auth/verify/route.ts', '30/min/IP fail-closed; token verified by GoTrue'],
+  ['api/v1/auth/oauth/route.ts', '30/min/IP fail-closed; returns a provider consent URL only'],
+  ['api/v1/health/route.ts', 'bounded, cached, no tenant data'],
+  ['api/v1/status/route.ts', 'fixed-shape payload, 30/min/IP'],
+  ['api/v1/metrics/route.ts', 'bearer-scrape-token gated in production (503 when unconfigured)'],
+  ['api/v1/docs/route.ts', 'static OpenAPI inventory'],
+  ['api/v1/docs/chat/route.ts', 'anonymous static search; AI branch re-verifies the session'],
+  ['api/webhooks/route.ts', 'provider webhook ingress: mandatory signing secret, per-IP limit, 2MB cap'],
+  ['api/webhooks/[path]/route.ts', 're-export of api/webhooks/route.ts'],
+  ['api/v1/billing/paystack/webhook/route.ts', 'HMAC-SHA512 + replay guard + provider-side re-verification'],
+  ['api/v1/billing/flutterwave/webhook/route.ts', 'verif-hash + replay guard + provider-side re-verification'],
+  ['api/v1/billing/mpesa/callback/route.ts', 'server-issued checkout binding + status re-query + replay guard'],
+  ['api/v1/oauth/callback/route.ts', 'state cookie + atomic state consume + membership revalidation'],
+  ['api/v1/mcp-oauth/callback/route.ts', 'state cookie + single use; fail-closed redirect base'],
+  ['api/forms/[path]/route.ts', 'public form renderer: only enabled form nodes on active workflows, rate limited'],
+])
+
+function walkRoutes(dir) {
+  const found = []
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry)
+    if (statSync(full).isDirectory()) {
+      found.push(...walkRoutes(full))
+    } else if (entry === 'route.ts') {
+      found.push(full)
+    }
+  }
+  return found
+}
+
+const violations = []
+const routes = walkRoutes(API_ROOT)
+
+for (const route of routes) {
+  const rel = route.replace(/\\/g, '/')
+  const src = readFileSync(route, 'utf8')
+  const guarded = src.includes('createHandlers')
+  // Re-exporting from a guarded sibling (e.g. api/webhooks/[path]) is fine.
+  const reExport = /export\s*\{[^}]*\}\s*from\s*['"]\.\.\/route['"]/.test(src)
+  if (!guarded && !reExport && !ALLOWLIST.has(rel.replace(/^src\/app\//, ''))) {
+    violations.push(rel)
+  }
+}
+
+// An allowlist entry whose file no longer exists is dead weight — flag it so
+// the list stays in sync with reality.
+for (const key of ALLOWLIST.keys()) {
+  if (!routes.some((r) => r.replace(/\\/g, '/') === `src/app/${key}`)) {
+    violations.push(`(stale allowlist entry: src/app/${key} does not exist)`)
+  }
+}
+
+if (violations.length > 0) {
+  console.error('check:routes — routes WITHOUT createHandlers and NOT on the public allowlist:')
+  for (const v of violations) console.error(`  ${v}`)
+  console.error('\nEither wrap the route in createHandlers (auth + rate limit + audit) or')
+  console.error('add it to scripts/check-route-guards.mjs ALLOWLIST with a reason.')
+  process.exit(1)
+}
+
+console.log(`check:routes — ${routes.length} routes OK (${ALLOWLIST.size} on the public allowlist).`)

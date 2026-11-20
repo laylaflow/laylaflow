@@ -153,7 +153,13 @@ for (const required of ["'github'", "'shopify'", 'webhooks_signature_type_check'
 const webhookEventTypeSourceV12 = fs.readFileSync(path.join(root, 'src/services/webhook-event-type.ts'), 'utf8')
 for (const required of ['x-github-event', 'x-shopify-topic']) if (!webhookEventTypeSourceV12.includes(required)) throw new Error(`Native provider event filtering missing ${required}`)
 const webhookSignatureSourceV11 = fs.readFileSync(path.join(root, 'src/services/webhook-signatures.ts'), 'utf8')
-for (const required of ['verifyFlowPilotHmac', 'verifyStripeWebhookSignature', 'verifyGitHubWebhookSignature', 'verifyShopifyWebhookSignature', 'STRIPE_SIGNATURE_TOLERANCE_MS', 'timingSafeEqual']) if (!webhookSignatureSourceV11.includes(required)) throw new Error(`Provider webhook signature verification missing ${required}`)
+// AUDIT fix: the constant-time comparison now lives in the shared lib/crypto
+// constantTimeEquals (one implementation for all six compare sites), so the
+// guard checks that webhook-signatures uses it and that lib/crypto itself
+// still performs the raw timingSafeEqual.
+const cryptoCompareSourceV11 = fs.readFileSync(path.join(root, 'src/lib/crypto.ts'), 'utf8')
+for (const required of ['verifyFlowPilotHmac', 'verifyStripeWebhookSignature', 'verifyGitHubWebhookSignature', 'verifyShopifyWebhookSignature', 'STRIPE_SIGNATURE_TOLERANCE_MS', 'constantTimeEquals']) if (!webhookSignatureSourceV11.includes(required)) throw new Error(`Provider webhook signature verification missing ${required}`)
+for (const required of ['timingSafeEqual', 'createHash']) if (!cryptoCompareSourceV11.includes(required)) throw new Error(`Shared constant-time compare must keep using timing-safe primitives`)
 const webhookUpdateRouteV12 = fs.readFileSync(path.join(root, 'src/app/api/v1/webhooks/[id]/route.ts'), 'utf8')
 for (const required of ['async PATCH', 'verifyOrgAccess', 'encryptCredential', 'signingSecret']) if (!webhookUpdateRouteV12.includes(required)) throw new Error(`Provider webhook secret update contract missing ${required}`)
 const webhookUiSourceV11 = read('src/components/webhooks/webhooks-page.tsx')
@@ -346,7 +352,7 @@ if (!workflowUpdateRoute.includes("const denial = requireOrgRole(ctx, ['owner', 
 const aiOrchestratorSourceV10 = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
 if (!aiOrchestratorSourceV10.includes('input_schema')) throw new Error('Anthropic tool schema mapping is missing')
 if (!aiOrchestratorSourceV10.includes('tool_result')) throw new Error('Anthropic tool result mapping is missing')
-if (!aiOrchestratorSourceV10.includes("messages.push({ role: 'assistant', content: response.content, tool_calls: response.toolCalls })")) throw new Error('Agent tool transcript is not emitted atomically')
+if (!aiOrchestratorSourceV10.includes("messages.push({ role: 'assistant', content: response.content, ...(response.toolCalls.length ? { tool_calls: response.toolCalls } : {}) })") && !aiOrchestratorSourceV10.includes("messages.push({ role: 'assistant', content: response.content, tool_calls: response.toolCalls })")) throw new Error('Agent tool transcript is not emitted atomically')
 const httpNodeSourceV10 = read('src/services/node-executors/http.ts')
 if (!httpNodeSourceV10.includes("'content-length'") || !httpNodeSourceV10.includes("'transfer-encoding'")) throw new Error('HTTP hop-by-hop header filtering is missing')
 const knowledgeRouteSourceV10 = fs.readFileSync(path.join(root, 'src/app/api/v1/knowledge-base/route.ts'), 'utf8')
@@ -437,7 +443,9 @@ const storeFinal = fs.readFileSync(path.join(root, 'src/lib/store.ts'), 'utf8')
 if (!storeFinal.includes("fetchWithTimeout('/api/auth'")) throw new Error('Store authentication calls must use bounded requests')
 const forgotPasswordFinal = fs.readFileSync(path.join(root, 'src/components/auth/forgot-password-page.tsx'), 'utf8')
 if (!forgotPasswordFinal.includes("fetchWithTimeout('/api/auth'")) throw new Error('Password recovery call must use bounded requests')
-const healthFinal = fs.readFileSync(path.join(root, 'src/app/api/v1/health/route.ts'), 'utf8')
+// AUDIT fix context: the anti-storm cache/in-flight dedupe moved from the
+// route into lib/health.ts (getHealth), so the guard reads that file now.
+const healthFinal = fs.readFileSync(path.join(root, 'src/lib/health.ts'), 'utf8')
 for (const required of ['CACHE_MS', 'inFlight', 'cached']) {
   if (!healthFinal.includes(required)) throw new Error(`Health check anti-storm protection is missing: ${required}`)
 }
@@ -660,7 +668,13 @@ for (const required of ["'x-github-delivery'", "'x-shopify-webhook-id'", "'svix-
   if (!webhookStableDeliveryIds.includes(required)) throw new Error(`Webhook provider idempotency support is missing ${required}`)
 }
 const cancelExecutionLease = executionEngineReliability.slice(executionEngineReliability.indexOf('export async function cancelExecution('), executionEngineReliability.indexOf('type NodeExecutionResult'))
-if (!cancelExecutionLease.includes('worker_lease_id: null') || !cancelExecutionLease.includes('worker_heartbeat_at: null')) throw new Error('Cancellation must clear the execution lease and heartbeat')
+// AUDIT fix context: cancellation moved to the atomic cancel_execution_tree
+// RPC (migration 0120), which clears the lease and heartbeat inside the same
+// committed transaction. The guard now checks both layers instead of the old
+// TS literals.
+if (!cancelExecutionLease.includes("rpc('cancel_execution_tree'") || !cancelExecutionLease.includes('requestExecutionAbort')) throw new Error('Cancellation must run the atomic execution-tree RPC and abort in-flight workers')
+const atomicCancellationMigration = read('supabase/migrations/0120_atomic_execution_tree_cancellation.sql')
+if (!atomicCancellationMigration.includes('worker_lease_id = null') || !atomicCancellationMigration.includes('worker_heartbeat_at = null')) throw new Error('Cancellation must clear the execution lease and heartbeat')
 console.log('Provider delivery identity and cancellation lease invariants passed.')
 
 
@@ -760,11 +774,17 @@ console.log('Agent tool tenant-dispatch and end-to-end RAG red-team guards passe
 const modelCatalog = read('src/services/ai-model-catalog.ts')
 for (const required of ['AI_MODEL_CATALOG_VERSION', 'AI_MODEL_TASK_PROFILES', 'contextWindowTokens', 'maxOutputTokens', 'flowPilotCapabilities', 'KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS', 'checkAiModelTask']) if (!modelCatalog.includes(required)) throw new Error(`AI model capability catalog is missing ${required}`)
 const modelGate = read('src/services/ai-model-gate.ts')
-if (!modelGate.includes('checkAiModelTask(input)') || !modelGate.includes('AI_EMBEDDING_DIMENSION_UNSUPPORTED') || !modelGate.includes('AI_EMBEDDING_INPUT_LIMIT')) throw new Error('Model and embedding gates must enforce task and vector compatibility metadata')
+// AUDIT fix context: the gate now passes ({ ...input, task: input.task }) into
+// checkAiModelTask (task scoping refactor); the enforcement invariant is the
+// call itself plus the embedding compatibility codes.
+if (!/checkAiModelTask\(\{?\s*\.\.\.?\s*input/.test(modelGate) || !modelGate.includes('AI_EMBEDDING_DIMENSION_UNSUPPORTED') || !modelGate.includes('AI_EMBEDDING_INPUT_LIMIT')) throw new Error('Model and embedding gates must enforce task and vector compatibility metadata')
 const ragService = read('src/services/rag-service.ts')
 if (!ragService.includes('assertKnowledgeBaseEmbedding') || !ragService.includes('InvalidEmbeddingVectorError') || !ragService.includes('KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS')) throw new Error('RAG ingestion and retrieval must reject invalid vector dimensions before storage or search')
 const modelPolicy = read('src/services/ai-model-policy.ts')
-if (!modelPolicy.includes('knowledgeBaseCompatible') || !modelPolicy.includes("flowPilotCapabilities.includes('tools')")) throw new Error('Model policy must reject incompatible embeddings and agent fallbacks')
+// AUDIT fix context: embedding compatibility moved from a knowledgeBaseCompatible
+// flag to embeddingModelPriced (price + dimension metadata gate in the catalog);
+// agent fallback rejection still keys on the tools capability.
+if (!modelPolicy.includes('embeddingModelPriced') || !modelPolicy.includes("flowPilotCapabilities.includes('tools')")) throw new Error('Model policy must reject incompatible embeddings and agent fallbacks')
 const modelPolicyApi = read('src/app/api/v1/ai/model-policy/route.ts')
 if (!modelPolicyApi.includes('metadataVersion: AI_MODEL_CATALOG_VERSION') || !modelPolicyApi.includes('listAiEmbeddingModels()') || !modelPolicyApi.includes('AI_MODEL_TASK_PROFILES')) throw new Error('Model policy API must expose metadata, embedding compatibility and task profiles')
 const modelPolicyUi = read('src/components/settings/ai-model-policy-page.tsx')
@@ -868,7 +888,6 @@ if (!fs.existsSync(path.join(root, 'supabase/tests/0076_ai_budget_pending_settle
 const executionTimeoutMigration = read('supabase/migrations/0077_execution_timeout_snapshot.sql')
 if (!executionTimeoutMigration.includes('timeout_ms integer not null default 300000') || !executionTimeoutMigration.includes('check (timeout_ms between 1000 and 300000)')) throw new Error('Execution timeout must be persisted with strict bounds')
 if (!fs.existsSync(path.join(root, 'supabase/tests/0077_execution_timeout_snapshot.sql'))) throw new Error('Execution timeout persistence SQL regression is missing')
-const executionEngineSource = read('src/services/execution-engine.ts')
 const executionWorkerSource = read('src/services/execution-worker.ts')
 const retryRoute = read('src/app/api/v1/executions/[id]/retry/route.ts')
 if (!executionEngineSource.includes('timeout_ms: executionTimeoutMs') || !executionEngineSource.includes('timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms))')) throw new Error('Execution timeout must be stored and preserved on replay')
@@ -900,7 +919,9 @@ const aiAgentRunRoute = read('src/app/api/v1/ai/agent/run/route.ts')
 const aiRoutingSource = read('src/services/ai-routing.ts')
 if (aiAgentRunRoute.indexOf('reserveAiRunBudget(') < 0 || aiAgentRunRoute.indexOf('reserveAiRunBudget(') > aiAgentRunRoute.indexOf('attempt: (candidate) => createAgentRun(')) throw new Error('AI agent run must reserve budget before model execution')
 if (aiRoutingSource.indexOf('await params.reserve(candidate, index)') < 0 || aiRoutingSource.indexOf('await params.reserve(candidate, index)') > aiRoutingSource.indexOf('await params.attempt(candidate, index)')) throw new Error('Model routing must reserve budget before every provider attempt, including fallback')
-if (!aiAgentRunRoute.includes('maxTokensValue * maxIterationsValue') || !aiAgentRunRoute.includes("'AI_DAILY_BUDGET_EXCEEDED'") || !aiAgentRunRoute.includes('return budget.allowed') || !aiAgentRunRoute.includes('forbidden(budgetMessage(lastBudget))')) throw new Error('AI agent run budget reservation or exhaustion handling is missing')
+// AUDIT fix context: the reservation formula now includes estimated input
+// tokens per iteration (root deadline sharing refactor): maxIterations * (input + maxTokens).
+if (!aiAgentRunRoute.includes('maxIterationsValue * (estimatedInputTokens + maxTokensValue)') || !aiAgentRunRoute.includes("'AI_DAILY_BUDGET_EXCEEDED'") || !aiAgentRunRoute.includes('return budget.allowed') || !aiAgentRunRoute.includes('forbidden(budgetMessage(lastBudget))')) throw new Error('AI agent run budget reservation or exhaustion handling is missing')
 const aiGovernanceRoute = read('src/app/api/v1/ai/governance/route.ts')
 if (!aiGovernanceRoute.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !aiGovernanceRoute.includes('1_000_000_000')) throw new Error('AI governance controls must be bounded and admin-only')
 if (!read('src/components/layout/app-shell.tsx').includes("case 'ai-governance': return <AiGovernancePage />") || !read('src/components/layout/sidebar.tsx').includes("page: 'ai-governance'")) throw new Error('AI governance page is not reachable from application navigation')

@@ -37,7 +37,9 @@ services:
       # accessed from the host. Override in .env for real deployments.
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
       NODE_ENV: production
-      REDIS_URL: redis://redis:6379
+      # AUDIT fix (L-6): Redis now requires a password. Set REDIS_PASSWORD in
+      # .env (use URL-safe characters — it is embedded in the redis:// URL).
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379
     depends_on:
       redis:
         condition: service_healthy
@@ -54,7 +56,7 @@ services:
     env_file: .env
     environment:
       NODE_ENV: production
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379
       # Worker-only tuning. Concurrency is the number of in-flight
       # BullMQ jobs this replica will claim.
       EXECUTION_WORKER_CONCURRENCY: ${EXECUTION_WORKER_CONCURRENCY:-5}
@@ -69,9 +71,17 @@ services:
     # docker compose down/up. Disable with `docker volume rm` if needed.
     volumes:
       - redis-data:/data
-    command: ["redis-server", "--appendonly", "yes"]
+    # AUDIT fix (L-6): Redis previously ran with no password. BullMQ queues
+    # and the distributed rate limiter live here, so the compose network
+    # must not be enough to reach it. The password is required (compose
+    # fails fast when REDIS_PASSWORD is missing) and passed via the
+    # container env so neither the command line nor the healthcheck leak it
+    # into `docker inspect` beyond the container itself.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (URL-safe characters)}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 5

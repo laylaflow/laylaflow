@@ -1,11 +1,23 @@
 # FlowPilot edge proxy.
 #
-# TLS TERMINATION REQUIRED: this listener serves plain HTTP on :81 and must sit
-# behind a TLS-terminating layer (e.g. a Caddy site with a `tls` directive on a
-# domain, or another TLS-terminating reverse proxy). Replace this listener with
-# a domain site block using `tls` once certificates are provisioned. Until TLS
-# terminates at Caddy itself, Strict-Transport-Security stays commented out in
-# the header block below — enabling HSTS over plain HTTP is harmful.
+# TWO SITE BLOCKS: pick ONE per deployment.
+#
+# ── LOCAL / UNTLS'D DEPLOYMENTS (active below) ─────────────────────────────
+# Serves plain HTTP on :81 and MUST sit behind a TLS-terminating layer.
+#
+# ── PRODUCTION (template further down; activate it) ────────────────────────
+# AUDIT fix (M-8): a ready-to-activate production site block with automatic
+# TLS and HSTS now ships in this file. To go live:
+#   1. Set FLOWPILOT_DOMAIN (e.g. app.example.com) and comment out the :81
+#      block, then uncomment the production block. Caddy provisions and
+#      renews the certificate automatically (ACME).
+#   2. HSTS is ENABLED in the production block. Never enable it on the plain-
+#      HTTP listener — sending HSTS over http tells browsers to refuse future
+#      connections.
+#
+# TLS TERMINATION REQUIRED until the production block is active: the :81
+# listener must sit behind a TLS-terminating layer (a Caddy site with `tls`
+# on a domain, or another TLS-terminating reverse proxy).
 :81 {
     request_body {
         max_size 2MB
@@ -21,10 +33,8 @@
         Permissions-Policy "camera=(), microphone=(), geolocation=()"
         Cross-Origin-Opener-Policy same-origin
         Cross-Origin-Resource-Policy same-origin
-        # Enable once this listener terminates TLS directly (switch :81 to a
-        # domain site block with a `tls` directive). Sending HSTS over plain
-        # http would tell browsers to refuse future connections.
-        # Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        # HSTS deliberately NOT set here: this listener is plain HTTP. The
+        # production block below enables it.
     }
 
     handle {
@@ -36,3 +46,33 @@
         }
     }
 }
+
+# ─── PRODUCTION SITE BLOCK (uncomment and set FLOWPILOT_DOMAIN) ───────────
+# Automatic HTTPS: Caddy obtains and renews the certificate via ACME. The
+# app itself is still reached on localhost:{$PORT} — only the edge changes.
+#
+# {$FLOWPILOT_DOMAIN} {
+#     request_body {
+#         max_size 2MB
+#     }
+#
+#     header {
+#         X-Content-Type-Options nosniff
+#         X-Frame-Options DENY
+#         Referrer-Policy strict-origin-when-cross-origin
+#         Permissions-Policy "camera=(), microphone=(), geolocation=()"
+#         Cross-Origin-Opener-Policy same-origin
+#         Cross-Origin-Resource-Policy same-origin
+#         # TLS terminates here, so HSTS is safe and enabled.
+#         Strict-Transport-Security "max-age=31536000; includeSubDomains"
+#     }
+#
+#     handle {
+#         reverse_proxy localhost:{$PORT} {
+#             header_up Host {host}
+#             header_up X-Forwarded-For {remote_host}
+#             header_up X-Forwarded-Proto https
+#             header_up X-Real-IP {remote_host}
+#         }
+#     }
+# }

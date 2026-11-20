@@ -46,7 +46,7 @@ A deployment is considered failed if any command exits non-zero.
 
 ## Migration order
 
-Apply every migration in `supabase/migrations/` in filename order. The production schema and hardening are composed of every migration in `supabase/migrations/` (currently 0001 through 0124); apply all of them in order. docs/LAUNCH_CHECKLIST.md lists what to do before going live. Migrations 0008-0036 add refresh locks, actor-bound/server-only RPC permissions, atomic workflow/member state transitions, encrypted webhook-secret support, invitation-aware auth bootstrap, integrity indexes, execution checkpoints/leases, webhook idempotency/recovery, the application-table data-plane lockdown, server-side dashboard execution aggregation, webhook delivery reconciliation, platform expansion, advanced workflow capabilities, conversation delivery, idempotent execution retries, fenced/idempotent scheduled occurrences, transactional human-approval lifecycle handling, provider-aware webhook signatures/event filters, metadata-only durable AI agent run/tool audit records, immutable proposal-only agent action approvals, one-time approved action execution, and metadata-only durable execution event history.
+Apply every migration in `supabase/migrations/` in filename order. The production schema and hardening are composed of every migration in `supabase/migrations/` (currently 0001 through 0127); apply all of them in order. docs/LAUNCH_CHECKLIST.md lists what to do before going live. Migrations 0008-0036 add refresh locks, actor-bound/server-only RPC permissions, atomic workflow/member state transitions, encrypted webhook-secret support, invitation-aware auth bootstrap, integrity indexes, execution checkpoints/leases, webhook idempotency/recovery, the application-table data-plane lockdown, server-side dashboard execution aggregation, webhook delivery reconciliation, platform expansion, advanced workflow capabilities, conversation delivery, idempotent execution retries, fenced/idempotent scheduled occurrences, transactional human-approval lifecycle handling, provider-aware webhook signatures/event filters, metadata-only durable AI agent run/tool audit records, immutable proposal-only agent action approvals, one-time approved action execution, and metadata-only durable execution event history.
 
 ## AI workflow drafts and knowledge-base queries
 
@@ -150,6 +150,14 @@ User-controlled URLs (HTTP node, custom connector node, custom connector execute
 ## Client IP trust
 
 Per-IP rate limits (login, public webhooks) and audit log IP addresses come from `src/lib/client-ip.ts`. `X-Forwarded-For` is read from the right, counting `TRUSTED_PROXY_HOPS` proxies (default 1, matching the bundled Caddy, which overwrites the header). Behind an extra proxy or CDN, set the real number of hops. Set 0 only when the app has no proxy in front; forwarding headers are then ignored.
+
+## Metrics scraping, Redis auth, and CSP nonces
+
+Three hardening defaults to configure at deploy time:
+
+- **Metrics**: `/api/v1/metrics` requires `METRICS_SCRAPE_TOKEN` in production — configure Prometheus with `Authorization: Bearer <METRICS_SCRAPE_TOKEN>`. With the token unset the endpoint answers 503 rather than exposing process internals to anonymous scrapers. (Development stays open for local stacks.)
+- **Redis auth**: the compose Redis service requires `REDIS_PASSWORD` and compose builds `REDIS_URL` from it (`redis://:<password>@redis:6379` — URL-safe characters only). A platform-managed Redis should equally require auth; put the password in the URL.
+- **CSP**: script-src is nonce-based (per-request nonce from `proxy.ts`; every page renders dynamically, so do not add static prerendering or ISR without revisiting `src/proxy.ts` and the root layout). Inline scripts added by third-party code must be given the request nonce via `headers()` — see the Next.js CSP guide.
 
 ## Google Gemini in AI Agent nodes
 
