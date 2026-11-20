@@ -1636,3 +1636,12 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - Registration refuses to overwrite a bot webhook URL outside FlowPilot. Endpoint deletion refuses to remove a webhook whose remote URL was changed externally. Restore is explicit and preserves pending updates.
 - Migrations `0131_telegram_managed_webhook_credentials.sql` and `0132_telegram_unique_bot_identity.sql` add the credential reference and enforce one managed endpoint per Telegram bot identity, even when the same token is duplicated across credential records. The endpoint workspace includes Check Telegram, Restore Telegram webhook, and secret-token rotation.
 - Tests and production static-verifier checks are authored. Source read-back confirms service/API/UI/migration wiring. Tests have not been executed; TypeScript, build, authenticated Telegram Bot API tests, PostgreSQL/RLS, browser E2E, and deployment remain unverified. Supabase is inactive and migration 0131 has not been applied.
+
+
+## Repository checkpoint — 2026-11-20 (authenticated provider replay hardening)
+
+- Found a replay-bypass risk: GitHub `X-GitHub-Delivery` and Shopify `X-Shopify-Webhook-Id` are not covered by their body HMAC signatures. Trusting those headers as the idempotency key allowed a replayed signed body to evade deduplication by changing only the header.
+- Delivery identity now comes only from authenticated material: signed payload event IDs where available, Stripe event IDs, Telegram `update_id`, timestamped/body HMAC signatures, and verified GitHub/Shopify body signatures as deterministic fallback keys. Unsigned delivery headers are ignored.
+- Added regression tests proving that changing GitHub or Shopify delivery headers cannot cause a second workflow execution for the same signed body. Updated the production source verifier to pin the authenticated-key contract and reject future use of those unsigned headers.
+- Commits on `main`: `741bc541` (authenticated idempotency keys), `c2b8059f` (remove obsolete state), `4d4bd657` (GitHub/Shopify replay regression tests), `b6547b98` (production verifier).
+- Tests have been authored but not executed; TypeScript/build/runtime and deployment checks remain unverified. Supabase remains inactive and untouched.
