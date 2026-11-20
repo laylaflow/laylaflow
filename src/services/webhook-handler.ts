@@ -76,6 +76,7 @@ export async function handleIncomingWebhook(
     const signatureType = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')
     let isValid = false
     let timestampedSignature: string | null = null
+    let verifiedSignature: string | null = null
 
     if (signatureType === 'stripe') {
       const stripeHeader = headers.get('stripe-signature')
@@ -96,6 +97,7 @@ export async function handleIncomingWebhook(
         // Replay-protected contract: the timestamp is part of the signed data.
         isValid = verifyFlowPilotTimestampedHmac(secret, body, signature, timestampHeader)
         timestampedSignature = isValid ? signature.toLowerCase() : null
+        verifiedSignature = isValid ? signature.toLowerCase() : null
         if (!isValid) return { success: false, message: 'Invalid or expired signature', statusCode: 401 }
       } else if (process.env.WEBHOOK_REQUIRE_TIMESTAMP === 'false') {
         // Explicit opt-out for senders that have not migrated to the timestamped
@@ -103,17 +105,22 @@ export async function handleIncomingWebhook(
         // can be replayed — warn on every accepted delivery so the opt-out stays visible.
         logger.warn({ webhookId: webhook.id }, 'Webhook accepted a legacy body-only signature because WEBHOOK_REQUIRE_TIMESTAMP=false; migrate the sender to sign {timestamp}.{body} with the x-webhook-timestamp header')
         isValid = verifyFlowPilotHmac(secret, body, signature)
+        verifiedSignature = isValid ? signature.toLowerCase() : null
       } else {
         // Default: legacy body-only signatures are rejected. Senders must include
         // x-webhook-timestamp and sign {timestamp}.{body} (see .env.example).
         return { success: false, message: 'Missing timestamp header (x-webhook-timestamp)', statusCode: 401 }
       }
     } else if (signatureType === 'github') {
-      isValid = verifyGitHubWebhookSignature(secret, body, headers.get('x-hub-signature-256'))
-      if (!headers.get('x-hub-signature-256')) return { success: false, message: 'Missing GitHub signature header (x-hub-signature-256)', statusCode: 401 }
+      const githubSignature = headers.get('x-hub-signature-256')
+      if (!githubSignature) return { success: false, message: 'Missing GitHub signature header (x-hub-signature-256)', statusCode: 401 }
+      isValid = verifyGitHubWebhookSignature(secret, body, githubSignature)
+      verifiedSignature = isValid ? githubSignature.toLowerCase() : null
     } else if (signatureType === 'shopify') {
-      isValid = verifyShopifyWebhookSignature(secret, body, headers.get('x-shopify-hmac-sha256'))
-      if (!headers.get('x-shopify-hmac-sha256')) return { success: false, message: 'Missing Shopify signature header (x-shopify-hmac-sha256)', statusCode: 401 }
+      const shopifySignature = headers.get('x-shopify-hmac-sha256')
+      if (!shopifySignature) return { success: false, message: 'Missing Shopify signature header (x-shopify-hmac-sha256)', statusCode: 401 }
+      isValid = verifyShopifyWebhookSignature(secret, body, shopifySignature)
+      verifiedSignature = isValid ? shopifySignature : null
     } else if (signatureType === 'telegram') {
       const telegramSecretHeader = headers.get('x-telegram-bot-api-secret-token')
       if (!telegramSecretHeader) return { success: false, message: 'Missing Telegram secret-token header (x-telegram-bot-api-secret-token)', statusCode: 401 }
@@ -197,27 +204,24 @@ export async function handleIncomingWebhook(
       logger.error({ planError, webhookId: webhook.id }, 'Plan limit check failed; accepting the webhook')
     }
 
-    // Deduplicate deliveries when the sender supplies a stable delivery key.
-    // A missing key remains supported for legacy webhook senders.
-    // Prefer provider delivery IDs, which remain stable across transport retries.
-    // Do not deduplicate on a payload hash: two legitimate events may have identical bodies.
-    // With the timestamped contract, delivery headers such as x-webhook-id are NOT
-    // signed, so a replayer could change them to dodge deduplication. Use only
-    // signed material: an id inside the signed body, else the signature itself
-    // (identical for a replay of the same request, different for a new event).
-    const providerDeliveryKey = timestampedSignature ? null : [
-      'x-webhook-id', 'idempotency-key', 'x-github-delivery', 'x-shopify-webhook-id',
-      'svix-id', 'webhook-id', 'x-event-id', 'x-notion-delivery-id',
-    ].map((name) => headers.get(name)?.trim()).find((value) => Boolean(value)) || null
-    const payloadDeliveryKey = [payloadRecord?.id, payloadRecord?.event_id, payloadRecord?.eventId]
-      .find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim()
-      || (signatureType === 'telegram' && typeof payloadRecord?.update_id === 'number' && Number.isSafeInteger(payloadRecord.update_id) && payloadRecord.update_id >= 0
+    // Delivery identity must be derived from authenticated material. GitHub's
+    // X-GitHub-Delivery and Shopify's X-Shopify-Webhook-Id are useful transport
+    // identifiers but are not covered by their body HMAC, so a replay can alter
+    // those headers to evade deduplication. Prefer signed event IDs; otherwise
+    // use the verified body signature for deterministic native-provider retries.
+    const payloadEventId = [payloadRecord?.event_id, payloadRecord?.eventId]
+      .find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim() || null
+    const payloadDeliveryKey = signatureType === 'telegram'
+      ? (typeof payloadRecord?.update_id === 'number' && Number.isSafeInteger(payloadRecord.update_id) && payloadRecord.update_id >= 0
         ? `telegram:${payloadRecord.update_id}`
         : null)
-    const idempotencyKey = providerDeliveryKey
-      || payloadDeliveryKey
-      || (timestampedSignature ? `sig:${timestampedSignature}` : null)
-      || (webhook.integration_id === 'stripe' && typeof payloadRecord?.id === 'string' ? payloadRecord.id : null)
+      : signatureType === 'stripe'
+        ? (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : payloadEventId)
+        : signatureType === 'github' || signatureType === 'shopify'
+          ? (payloadEventId || (verifiedSignature ? `sig:${verifiedSignature}` : null))
+          : (payloadEventId || (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : null))
+    const idempotencyKey = payloadDeliveryKey
+      || (verifiedSignature ? `sig:${verifiedSignature}` : null)
     let executionId = `exec-${crypto.randomUUID()}`
     let deliveryReserved = false
     let deliveryAttached = false
