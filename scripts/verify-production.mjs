@@ -1501,3 +1501,56 @@ for (const marker of ['Record evidence review', 'Reviewed provider outcomes', 'r
 if (!outcomeReviewTestsV59.includes('non-member refusal') && !outcomeReviewTestsV59.includes('non-member must not review provider outcomes')) throw new Error('Provider outcome review regression tests are missing authorization coverage')
 console.log('Phase 3 evidence-backed provider outcome review invariants passed')
 
+
+
+// Phase 3 durable parent/child orchestration: submission, encrypted snapshots,
+// fenced workers, parent joins, deadlines, uncertainty and workspace controls.
+const durableAgentMigrationV60 = read('supabase/migrations/0125_durable_agent_orchestration.sql')
+const durableAgentJoinMigrationV60 = read('supabase/migrations/0126_agent_orchestration_parent_join.sql')
+const durableAgentSnapshotV60 = read('src/services/agent-orchestration-snapshot.ts')
+const durableAgentStoreV60 = read('src/services/agent-orchestration-store.ts')
+const durableAgentAuthorizationV60 = read('src/services/agent-orchestration-authorization.ts')
+const durableAgentDelegationV60 = read('src/services/agent-orchestration-delegation.ts')
+const durableAgentExecutorV60 = read('src/services/agent-orchestration-executor.ts')
+const durableAgentReconcilerV60 = read('src/services/agent-orchestration-reconciler.ts')
+const durableAgentRouteV60 = read('src/app/api/v1/ai/agent/orchestration/route.ts')
+const durableAgentWorkerV60 = read('src/worker.ts')
+const durableAgentUiV60 = read('src/components/agents/agent-playground-page.tsx')
+for (const marker of ['version: 1', 'encryptJson', 'decryptJson', 'rootRunId', 'assertNoSecretFields']) {
+  if (!durableAgentSnapshotV60.includes(marker)) throw new Error(`Durable agent snapshot contract is missing ${marker}`)
+}
+for (const marker of ['claim_agent_orchestration_node', 'lease_generation', 'lease_token', 'checkpoint_agent_orchestration_node', 'openAgentOrchestrationLeaseSnapshot', 'expire_agent_orchestration_deadlines', 'wake_waiting_agent_orchestration_parents']) {
+  if (!durableAgentStoreV60.includes(marker)) throw new Error(`Durable agent lease/store contract is missing ${marker}`)
+}
+for (const marker of ['revalidateAgentResumeAuthorization', 'loadStoredProviderCredential', 'AGENT_RESUME_PROVIDER_CREDENTIAL_REQUIRED']) {
+  if (!durableAgentAuthorizationV60.includes(marker)) throw new Error(`Durable agent resume authorization is missing ${marker}`)
+}
+for (const marker of ['enqueueAgentOrchestrationChildNode', 'readAgentOrchestrationChildNode', 'rootRunId', 'deadlineAt', 'allowedToolNames']) {
+  if (!durableAgentDelegationV60.includes(marker)) throw new Error(`Durable parent/child delegation is missing ${marker}`)
+}
+for (const marker of ['createAgentRun', 'createAgentOrchestrationCheckpointHandler', 'withRootToolCallBudget', 'heartbeatAgentOrchestrationLease', 'AGENT_DEADLINE', 'transitionAgentOrchestrationNode']) {
+  if (!durableAgentExecutorV60.includes(marker)) throw new Error(`Durable AI-agent execution worker is missing ${marker}`)
+}
+for (const marker of ['reconcileAgentOrchestrationLeases', 'listAgentOrchestrationUnfinalizedTerminalNodes', 'markAgentOrchestrationAuditFinalized', 'markAiRunProviderOutcomeUnknown']) {
+  if (!durableAgentReconcilerV60.includes(marker)) throw new Error(`Durable agent recovery/accounting reconciler is missing ${marker}`)
+}
+if (!durableAgentRouteV60.includes('enqueueAgentOrchestrationNode') || !durableAgentRouteV60.includes('reserveAiRunBudget') || !durableAgentRouteV60.includes('providerCredentialId')) throw new Error('Durable agent submission must reserve budget and enqueue encrypted credential references')
+if (!durableAgentWorkerV60.includes('startAgentOrchestrationExecutor') || !durableAgentWorkerV60.includes('stopAgentOrchestrationExecutor')) throw new Error('The worker lifecycle must start and drain the AI-agent executor')
+for (const marker of ['Durable execution', 'Cancel tree', 'waiting_for_children', 'canCancel', 'provider_outcome_unknown']) {
+  if (!durableAgentUiV60.includes(marker)) throw new Error(`Agent Playground durable recovery UI is missing ${marker}`)
+}
+for (const marker of ['provider_outcome_unknown', 'waiting_for_children', 'deadline_at', 'expire_agent_orchestration_deadlines', 'wake_waiting_agent_orchestration_parents', 'FOR UPDATE']) {
+  if (!durableAgentJoinMigrationV60.includes(marker)) throw new Error(`Durable parent/child database contract is missing ${marker}`)
+}
+for (const relative of [
+  'src/__tests__/191-agent-orchestration-snapshot.test.ts',
+  'src/__tests__/192-agent-orchestration-persistence-contract.test.ts',
+  'src/__tests__/193-agent-orchestration-worker-ui.test.ts',
+  'src/__tests__/194-agent-orchestration-resume-authorization.test.ts',
+  'src/__tests__/195-agent-orchestration-react-checkpoints.test.ts',
+  'supabase/tests/0126_agent_orchestration_parent_join.sql',
+]) {
+  if (!fs.existsSync(path.join(root, relative))) throw new Error(`Durable agent orchestration regression coverage is missing ${relative}`)
+}
+if (!read('scripts/test-disposable-db.mjs').includes('supabase/tests/0126_agent_orchestration_parent_join.sql')) throw new Error('Durable orchestration SQL contract is not registered in the disposable database suite')
+console.log('Phase 3 durable parent/child orchestration source and regression guards passed')
