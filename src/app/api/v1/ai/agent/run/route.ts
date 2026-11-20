@@ -274,6 +274,9 @@ const handlers = createHandlers({
     }
     const primaryModel = plan.candidates[0].model
 
+    // One absolute deadline governs the root loop and every delegated descendant.
+    const runDeadlineAt = Date.now() + AGENT_RUN_DEADLINE_MS
+
     // Delegation: children use the model the policy approved for the parent and
     // may only be lent this run's read tools.
     if (body.delegation === true) {
@@ -283,7 +286,7 @@ const handlers = createHandlers({
       const delegationTool = buildRunDelegationTool({
         orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: lendableReadTools,
         beforeModelCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: config.provider, model: primaryModel, estimatedInputTokens, maxOutputTokens: maxTokensValue, task: 'agent' }),
-        signal: req.signal, board })
+        signal: req.signal, deadlineAt: runDeadlineAt, board })
       if (delegationTool) serverTools = [...serverTools, delegationTool, buildRunTaskBoardTool({ orgId: ctx.orgId, runId, store: board })]
     }
 
@@ -314,7 +317,6 @@ const handlers = createHandlers({
         model: primaryModel,
         enabledToolCount: serverTools.length,
       })
-      const runDeadlineAt = Date.now() + AGENT_RUN_DEADLINE_MS
       const routed = await runWithModelRoute({
         plan,
         reserve: async (candidate, attemptIndex) => {
