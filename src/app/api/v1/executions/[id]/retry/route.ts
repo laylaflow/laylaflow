@@ -4,6 +4,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { NextResponse } from 'next/server'
 import { findUnsafeWorkflowRetryNode } from '@/services/execution-retry-policy'
 import { decodeSensitiveField } from '@/services/data-encryption'
+import { writeDomainAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCES } from '@/services/audit-domain-events'
 
 const handlers = createHandlers({
   async POST(req, ctx, params) {
@@ -32,6 +33,10 @@ const handlers = createHandlers({
     }))
     const unsafeCompletedNode = findUnsafeWorkflowRetryNode(priorNodes || [])
     if (unsafeCompletedNode) {
+      await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.EXECUTION_RETRY_BLOCKED, AUDIT_RESOURCES.EXECUTION, id, {
+        reason: 'potential_duplicate_side_effect',
+        nodeType: String(unsafeCompletedNode.node_type || 'unknown'),
+      })
       return NextResponse.json({
         success: false,
         error: 'Automatic full-workflow retry is blocked because a previous node may already have performed an external side effect. Use Resume from failed step to continue without repeating completed steps, or reconcile the provider outcome first.',
@@ -62,6 +67,11 @@ const handlers = createHandlers({
       timeoutMs: typeof execution.timeout_ms === 'number' ? execution.timeout_ms : undefined,
       replayOf: id,
       retryRequestKey,
+    })
+    await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.EXECUTION_RETRY_QUEUED, AUDIT_RESOURCES.EXECUTION, newId, {
+      originalExecutionId: id,
+      retryExecutionId: newId,
+      triggeredBy: 'webhook_delivery_or_execution_workspace',
     })
 
     return ok({ executionId: newId })
