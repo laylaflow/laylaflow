@@ -94,6 +94,8 @@ BEGIN
            updated_at = clock_timestamp()
      WHERE parent.run_id = v_parent_run_id
        AND parent.state = 'waiting_for_children'
+       AND (parent.deadline_at IS NULL OR parent.deadline_at > clock_timestamp())
+       AND parent.cancel_requested_at IS NULL
        AND NOT EXISTS (
          SELECT 1
            FROM public.agent_orchestration_nodes child
