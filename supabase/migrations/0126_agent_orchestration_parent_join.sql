@@ -56,6 +56,7 @@ BEGIN
      AND lease_owner = p_worker_id AND lease_token = p_lease_token
      AND lease_generation = p_lease_generation
      AND lease_expires_at > clock_timestamp()
+     AND cancel_requested_at IS NULL
   RETURNING parent_run_id INTO v_parent_run_id;
 
   GET DIAGNOSTICS v_count = ROW_COUNT;
