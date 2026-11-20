@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS public.agent_orchestration_nodes (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   root_run_id text NOT NULL,
   parent_run_id text,
-  depth integer NOT NULL DEFAULT 0 CHECK (depth BETWEEN 0 AND 8),
+  depth integer NOT NULL DEFAULT 0 CHECK (depth BETWEEN 0 AND 2),
   state text NOT NULL DEFAULT 'queued'
     CHECK (state IN ('queued','running','waiting_for_credentials','waiting_for_review','completed','failed','cancelled','provider_outcome_unknown')),
   snapshot_version integer NOT NULL DEFAULT 1 CHECK (snapshot_version > 0),
@@ -316,6 +316,9 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE v_parent public.agent_orchestration_nodes%ROWTYPE;
+DECLARE v_root public.agent_orchestration_nodes%ROWTYPE;
+DECLARE v_child_count integer;
+DECLARE v_descendant_count integer;
 BEGIN
   IF NEW.depth = 0 THEN
     IF NEW.parent_run_id IS NOT NULL OR NEW.root_run_id <> NEW.run_id THEN
@@ -324,8 +327,18 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF NEW.parent_run_id IS NULL OR NEW.root_run_id = NEW.run_id THEN
+  IF NEW.parent_run_id IS NULL OR NEW.root_run_id = NEW.run_id OR NEW.depth > 2 THEN
     RAISE EXCEPTION 'INVALID_ORCHESTRATION_CHILD' USING ERRCODE = '23514';
+  END IF;
+
+  -- Serialize all inserts within one root tree so concurrent workers cannot
+  -- exceed the same fan-out or descendant budget.
+  SELECT * INTO v_root
+    FROM public.agent_orchestration_nodes
+   WHERE run_id = NEW.root_run_id
+   FOR UPDATE;
+  IF NOT FOUND OR v_root.depth <> 0 OR v_root.org_id <> NEW.org_id OR v_root.user_id <> NEW.user_id THEN
+    RAISE EXCEPTION 'ORCHESTRATION_ROOT_SCOPE_MISMATCH' USING ERRCODE = '23514';
   END IF;
 
   SELECT * INTO v_parent
@@ -336,6 +349,20 @@ BEGIN
   IF NOT FOUND OR v_parent.org_id <> NEW.org_id OR v_parent.user_id <> NEW.user_id
      OR v_parent.root_run_id <> NEW.root_run_id OR NEW.depth <> v_parent.depth + 1 THEN
     RAISE EXCEPTION 'ORCHESTRATION_PARENT_SCOPE_MISMATCH' USING ERRCODE = '23514';
+  END IF;
+
+  SELECT count(*)::integer INTO v_child_count
+    FROM public.agent_orchestration_nodes
+   WHERE parent_run_id = NEW.parent_run_id;
+  IF v_child_count >= 3 THEN
+    RAISE EXCEPTION 'ORCHESTRATION_CHILD_FANOUT_LIMIT' USING ERRCODE = '23514';
+  END IF;
+
+  SELECT count(*)::integer INTO v_descendant_count
+    FROM public.agent_orchestration_nodes
+   WHERE root_run_id = NEW.root_run_id AND run_id <> NEW.root_run_id;
+  IF v_descendant_count >= 6 THEN
+    RAISE EXCEPTION 'ORCHESTRATION_DESCENDANT_LIMIT' USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
 END;
