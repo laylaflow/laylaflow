@@ -176,6 +176,25 @@ const handlers = createHandlers({
       }
     }
 
+    if (resource.telegram_credential_id) {
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials).select('encrypted_data')
+          .eq('id', String(resource.telegram_credential_id)).eq('project_id', String(resource.project_id)),
+      )
+      if (credentialError || typeof credential?.encrypted_data !== 'string') {
+        return serverError('Telegram bot credential is unavailable; reconnect it before deleting this webhook')
+      }
+      try {
+        const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        const token = typeof credentialData.botToken === 'string' ? credentialData.botToken : typeof credentialData.apiKey === 'string' ? credentialData.apiKey : ''
+        if (!token) return serverError('Stored Telegram bot credential is invalid')
+        await deleteTelegramWebhookSubscription(token)
+      } catch (error) {
+        logger.error({ error, webhookId: id }, 'Failed to remove Telegram bot webhook')
+        return serverError('Telegram could not remove the remote webhook; the FlowPilot record was preserved')
+      }
+    }
+
     if (resource.github_hook_id && resource.github_credential_id && resource.github_owner && resource.github_repo) {
       const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
         supabaseAdmin.from(TABLES.credentials)
