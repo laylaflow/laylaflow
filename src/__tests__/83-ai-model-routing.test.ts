@@ -146,7 +146,8 @@ describe('planModelRoute', () => {
 
 describe('fallback eligibility', () => {
   test('only transient provider failures are eligible', () => {
-    for (const status of [null, 408, 429, 500, 502, 503, 529]) expect(isFallbackEligibleError(new LlmProviderError('x', status))).toBe(true)
+    for (const status of [408, 429, 500, 502, 503, 529]) expect(isFallbackEligibleError(new LlmProviderError('x', status))).toBe(true)
+    expect(isFallbackEligibleError(new LlmProviderError('network timeout', null))).toBe(false)
     for (const status of [400, 401, 403, 404, 413, 422]) expect(isFallbackEligibleError(new LlmProviderError('x', status))).toBe(false)
   })
 
@@ -161,7 +162,7 @@ describe('fallback eligibility', () => {
   test('audit codes are stable and carry no provider message', () => {
     expect(providerErrorCode(new LlmProviderError('secret sk-123', 503))).toBe('PROVIDER_UNAVAILABLE')
     expect(providerErrorCode(new LlmProviderError('secret', 429))).toBe('PROVIDER_RATE_LIMITED')
-    expect(providerErrorCode(new LlmProviderError('secret', null))).toBe('PROVIDER_UNREACHABLE')
+    expect(providerErrorCode(new LlmProviderError('secret', null))).toBe('PROVIDER_OUTCOME_UNKNOWN')
     expect(providerErrorCode(new LlmProviderError('secret', 401))).toBe('PROVIDER_HTTP_401')
     expect(providerErrorCode(new Error('secret'))).toBe('AGENT_EXECUTION_FAILED')
     const afterTool = new LlmProviderError('secret', 500)
@@ -201,6 +202,15 @@ describe('runWithModelRoute', () => {
     const result = await h.run()
     expect(h.log).toEqual(['reserve0', 'attempt0'])
     expect(result.used.role).toBe('primary')
+  })
+
+  test('a request with no provider response is not replayed on a fallback model', async () => {
+    const h = harness({ fail: { 0: new LlmProviderError('network timeout', null) } })
+    const error = await h.run().catch(e => e)
+    expect(error).toBeInstanceOf(RouteExhaustedError)
+    expect(error.attempts).toHaveLength(1)
+    expect(error.attempts[0].code).toBe('PROVIDER_OUTCOME_UNKNOWN')
+    expect(h.log).toEqual(['reserve0', 'attempt0', 'finalize0'])
   })
 
   test('an authentication failure is not papered over by another model', async () => {
