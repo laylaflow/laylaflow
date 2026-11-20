@@ -78,7 +78,7 @@ DECLARE
   v_token uuid := gen_random_uuid();
 BEGIN
   IF p_worker_id IS NULL OR length(trim(p_worker_id)) = 0 OR length(p_worker_id) > 128
-     OR p_lease_seconds < 10 OR p_lease_seconds > 300 THEN
+     OR p_lease_seconds IS NULL OR p_lease_seconds < 10 OR p_lease_seconds > 300 THEN
     RAISE EXCEPTION 'INVALID_LEASE_REQUEST' USING ERRCODE = '22023';
   END IF;
 
@@ -101,8 +101,8 @@ BEGIN
    WHERE n.state = 'queued'
       OR (n.state = 'running' AND n.lease_expires_at <= v_now AND n.provider_call_state IN ('idle','succeeded','failed'))
    ORDER BY CASE WHEN n.state = 'queued' THEN 0 ELSE 1 END, n.created_at
-   FOR UPDATE SKIP LOCKED
-   LIMIT 1;
+   LIMIT 1
+   FOR UPDATE SKIP LOCKED;
 
   IF NOT FOUND THEN RETURN; END IF;
 
@@ -134,7 +134,7 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE v_count integer;
 BEGIN
-  IF p_lease_seconds < 10 OR p_lease_seconds > 300 THEN
+  IF p_lease_seconds IS NULL OR p_lease_seconds < 10 OR p_lease_seconds > 300 THEN
     RAISE EXCEPTION 'INVALID_LEASE_REQUEST' USING ERRCODE = '22023';
   END IF;
   UPDATE public.agent_orchestration_nodes
