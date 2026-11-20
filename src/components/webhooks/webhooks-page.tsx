@@ -35,6 +35,7 @@ type StripeSyncResult = { drift: boolean; remoteMissing: boolean; differences: s
 type ShopifySyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string; subscriptionIds?: string[] }; remote?: Array<{ id: string; topic: string; uri: string } | null> }
 type GitHubSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { isActive: boolean; eventTypes: string[]; destinationUrl: string }; remote?: { id: number; isActive: boolean; eventTypes: string[]; destinationUrl: string } | null }
 type TelegramSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string }; remote?: { destinationUrl: string; allowedUpdates: string[]; pendingUpdateCount: number; lastErrorDate: number | null } }
+type TelegramSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string }; remote?: { destinationUrl: string; allowedUpdates: string[]; pendingUpdateCount: number; lastErrorDate: number | null } }
 type WebhookListResponse = { data?: WebhookRecord[] }
 type CreateWebhookResponse = WebhookRecord & { secret?: string; secretConfigured?: boolean }
 
@@ -69,6 +70,7 @@ export default function WebhooksPage() {
   const [stripeSyncByWebhook, setStripeSyncByWebhook] = useState<Record<string, StripeSyncResult>>({})
   const [shopifySyncByWebhook, setShopifySyncByWebhook] = useState<Record<string, ShopifySyncResult>>({})
   const [githubSyncByWebhook, setGithubSyncByWebhook] = useState<Record<string, GitHubSyncResult>>({})
+  const [telegramSyncByWebhook, setTelegramSyncByWebhook] = useState<Record<string, TelegramSyncResult>>({})
   const [telegramSyncByWebhook, setTelegramSyncByWebhook] = useState<Record<string, TelegramSyncResult>>({})
   const [webhooks, setWebhooks] = useState<WebhookRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -232,6 +234,22 @@ export default function WebhooksPage() {
       if (result.data.remoteMissing) toast.warning('Stripe endpoint is missing; the FlowPilot record was preserved')
       else if (result.data.drift) toast.warning(`Stripe configuration differs: ${result.data.differences.join(', ')}`)
       else toast.success(action === 'import' ? 'Stripe settings imported into FlowPilot' : action === 'restore' ? 'FlowPilot settings restored in Stripe' : 'Stripe endpoint is synchronized')
+    } catch (error) {
+      toast.error(getError(error))
+    } finally {
+      setActionId(null)
+    }
+  }
+
+  const syncTelegramEndpoint = async (webhook: WebhookRecord, action: 'check' | 'restore' = 'check') => {
+    setActionId(webhook.id)
+    try {
+      const result = await api.post<TelegramSyncResult>(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}/sync`, { action })
+      if (!result.success || !result.data) throw new Error('Could not retrieve Telegram webhook state')
+      setTelegramSyncByWebhook((current) => ({ ...current, [webhook.id]: result.data! }))
+      if (result.data.remoteMissing) toast.warning('Telegram bot webhook is not configured.')
+      else if (result.data.drift) toast.warning(`Telegram webhook differences: ${result.data.differences.join(', ')}`)
+      else toast.success(action === 'restore' ? 'Telegram webhook settings were restored' : 'Telegram webhook settings match FlowPilot')
     } catch (error) {
       toast.error(getError(error))
     } finally {
@@ -455,17 +473,20 @@ export default function WebhooksPage() {
                     <p className="break-all text-xs text-slate-500">{endpoint}</p>
                     {(webhook.event_types || []).length > 0 && <p className="text-xs text-slate-500">Events: {(webhook.event_types || []).join(', ')}</p>}
                     {providerType === 'shopify' && <p className="text-xs text-slate-500">{webhook.shopify_subscription_ids ? `Managed Shopify subscriptions: ${webhook.shopify_subscription_ids.split(',').filter(Boolean).length}` : 'Shopify subscription metadata unavailable'}</p>}
+                    {providerType === 'telegram' && <p className="text-xs text-slate-500">Managed Telegram bot webhook · credential {webhook.telegram_credential_id ? 'connected' : 'metadata unavailable'}</p>}
                     {providerType === 'github' && <p className="text-xs text-slate-500">{webhook.github_hook_id ? `Managed GitHub hook: ${webhook.github_owner}/${webhook.github_repo} · #${webhook.github_hook_id}` : 'GitHub hook metadata unavailable'}</p>}
                     <p className="text-xs text-slate-400">{webhook.trigger_count || 0} accepted · {webhook.last_triggered_at ? `Last event ${new Date(webhook.last_triggered_at).toLocaleString()}` : 'No events yet'}</p>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => void copy(endpoint, 'Endpoint URL')}><Copy className="mr-1.5 size-3.5" /> URL</Button>
                     {canManage && !isExternalProvider && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void regenerateSecret(webhook)}><RefreshCw className="mr-1.5 size-3.5" /> Rotate secret</Button>}
-                    {canManage && isExternalProvider && providerType !== 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={async () => { const nextSecret = window.prompt(providerType === 'github' ? 'Enter the new GitHub webhook secret. FlowPilot will update the managed repository hook and encrypted local secret.' : 'Enter the new Shopify app client secret after rotating it in the Shopify app configuration.'); if (nextSecret === null) return; if (!nextSecret.trim()) { toast.error('Signing secret cannot be empty'); return } setActionId(webhook.id); try { const result = await api.patch(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}`, { signingSecret: nextSecret }); if (!result.success) throw new Error('Could not update provider signing secret'); toast.success(`${providerLabel} signing secret updated`); } catch (error) { toast.error(getError(error)) } finally { setActionId(null) } }}><ShieldCheck className="mr-1.5 size-3.5" /> Update secret</Button>}
+                    {canManage && isExternalProvider && providerType !== 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={async () => { const nextSecret = window.prompt(providerType === 'github' ? 'Enter the new GitHub webhook secret. FlowPilot will update the managed repository hook and encrypted local secret.' : providerType === 'telegram' ? 'Enter a new Telegram secret token. FlowPilot will update the bot webhook and encrypted local secret.' : 'Enter the new Shopify app client secret after rotating it in the Shopify app configuration.'); if (nextSecret === null) return; if (!nextSecret.trim()) { toast.error('Signing secret cannot be empty'); return } setActionId(webhook.id); try { const result = await api.patch(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}`, { signingSecret: nextSecret }); if (!result.success) throw new Error('Could not update provider signing secret'); toast.success(`${providerLabel} signing secret updated`); } catch (error) { toast.error(getError(error)) } finally { setActionId(null) } }}><ShieldCheck className="mr-1.5 size-3.5" /> Update secret</Button>}
                     {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { const value = window.prompt('Comma-separated Stripe event types. Leave blank to receive all events.', (webhook.event_types || []).join(', ')); if (value === null) return; void updateStripeEndpoint(webhook, { eventTypes: value.split(',').map((item) => item.trim()).filter(Boolean) }, 'Stripe event subscription updated') }}>Edit events</Button>}
                     {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void updateStripeEndpoint(webhook, { isActive: !webhook.is_active }, webhook.is_active ? 'Stripe endpoint paused' : 'Stripe endpoint resumed')}>{webhook.is_active ? 'Pause' : 'Resume'}</Button>}
                     {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncStripeEndpoint(webhook)}><RefreshCw className={`mr-1.5 size-3.5 ${actionId === webhook.id ? 'animate-spin' : ''}`} /> Check Stripe</Button>}
                     {canManage && providerType === 'github' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncGitHubEndpoint(webhook)}><RefreshCw className={`mr-1.5 size-3.5 ${actionId === webhook.id ? 'animate-spin' : ''}`} /> Check GitHub</Button>}
+                    {canManage && providerType === 'telegram' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncTelegramEndpoint(webhook)}><RefreshCw className={`mr-1.5 size-3.5 ${actionId === webhook.id ? 'animate-spin' : ''}`} /> Check Telegram</Button>}
+                    {canManage && providerType === 'telegram' && telegramSyncByWebhook[webhook.id]?.drift && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Restore this Telegram bot webhook to the FlowPilot destination, update types, and stored secret token? Pending updates will be preserved.')) void syncTelegramEndpoint(webhook, 'restore') }}>Restore Telegram webhook</Button>}
                     {canManage && providerType === 'github' && githubSyncByWebhook[webhook.id]?.drift && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Restore the GitHub repository hook to the FlowPilot events, URL, active state, and stored secret?')) void syncGitHubEndpoint(webhook, 'restore') }}>Restore GitHub settings</Button>}
                     {canManage && providerType === 'shopify' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncShopifyEndpoint(webhook)}><RefreshCw className={`mr-1.5 size-3.5 ${actionId === webhook.id ? 'animate-spin' : ''}`} /> Check Shopify</Button>}
                     {canManage && providerType === 'shopify' && shopifySyncByWebhook[webhook.id]?.remoteMissing && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Recreate the Shopify subscriptions that Shopify removed? Fix endpoint delivery errors first; Shopify may remove them again after repeated failed deliveries. Existing subscriptions will be preserved.')) void syncShopifyEndpoint(webhook, 'restore') }}>Restore missing topics</Button>}
@@ -476,6 +497,12 @@ export default function WebhooksPage() {
                     {canManage && <Button size="sm" variant="destructive" disabled={actionId === webhook.id} onClick={() => void deleteWebhook(webhook)}><Trash2 className="mr-1.5 size-3.5" /> Delete</Button>}
                     <Button size="sm" variant="ghost" onClick={() => { const next = expandedWebhookId === webhook.id ? null : webhook.id; setExpandedWebhookId(next); if (next) void loadDeliveries(next) }}>Delivery history</Button>
                   </div>
+                  {providerType === 'telegram' && telegramSyncByWebhook[webhook.id] && <div className="rounded-md border bg-slate-50 p-3 text-xs">
+                    <p className="font-semibold text-slate-800">{telegramSyncByWebhook[webhook.id].remoteMissing ? 'Telegram webhook not configured' : telegramSyncByWebhook[webhook.id].drift ? 'Telegram webhook drift detected' : 'Telegram webhook matches FlowPilot'}</p>
+                    <p className="mt-1 text-slate-600">{telegramSyncByWebhook[webhook.id].message || telegramSyncByWebhook[webhook.id].differences.join(', ')}</p>
+                    {telegramSyncByWebhook[webhook.id].remote && <p className="mt-1 break-all text-slate-500">Remote: {telegramSyncByWebhook[webhook.id].remote!.destinationUrl || 'not set'} · {telegramSyncByWebhook[webhook.id].remote!.pendingUpdateCount} pending updates · {telegramSyncByWebhook[webhook.id].remote!.allowedUpdates.join(', ')}</p>}
+                    {telegramSyncByWebhook[webhook.id].checkedAt && <p className="mt-1 text-slate-400">Checked {new Date(telegramSyncByWebhook[webhook.id].checkedAt!).toLocaleString()}</p>}
+                  </div>}
                   {providerType === 'github' && githubSyncByWebhook[webhook.id] && <div className="rounded-md border bg-slate-50 p-3 text-xs">
                     <p className="font-semibold text-slate-800">{githubSyncByWebhook[webhook.id].remoteMissing ? 'GitHub repository hook missing' : githubSyncByWebhook[webhook.id].drift ? 'GitHub hook drift detected' : 'GitHub hook matches FlowPilot'}</p>
                     <p className="mt-1 text-slate-600">{githubSyncByWebhook[webhook.id].message || githubSyncByWebhook[webhook.id].differences.join(', ')}</p>
