@@ -71,7 +71,7 @@ const handlers = createHandlers({
     await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.EXECUTION_RETRY_QUEUED, AUDIT_RESOURCES.EXECUTION, newId, {
       originalExecutionId: id,
       retryExecutionId: newId,
-      triggeredBy: 'webhook_delivery_or_execution_workspace',
+      source: 'execution_retry_api',
     })
 
     return ok({ executionId: newId })
