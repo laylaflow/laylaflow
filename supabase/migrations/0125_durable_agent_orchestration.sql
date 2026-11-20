@@ -363,3 +363,66 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.validate_agent_orchestration_tree() FROM PUBLIC, anon, authenticated;
+
+
+-- Periodic worker reconciliation makes lease recovery independent of a later
+-- queue claim. Safe checkpoints return to queued; ambiguous provider calls are
+-- terminally classified; requested cancellations are terminally closed.
+CREATE OR REPLACE FUNCTION public.reconcile_agent_orchestration_leases(p_limit integer DEFAULT 100)
+RETURNS TABLE(requeued integer, unknown_outcomes integer, cancelled integer)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE v_now timestamptz := clock_timestamp();
+DECLARE v_requeued integer := 0;
+DECLARE v_unknown integer := 0;
+DECLARE v_cancelled integer := 0;
+BEGIN
+  IF p_limit IS NULL OR p_limit < 1 OR p_limit > 1000 THEN
+    RAISE EXCEPTION 'INVALID_RECONCILIATION_LIMIT' USING ERRCODE = '22023';
+  END IF;
+
+  WITH stale AS (
+    SELECT n.run_id
+      FROM public.agent_orchestration_nodes n
+     WHERE n.state = 'running' AND n.lease_expires_at <= v_now
+     ORDER BY n.lease_expires_at, n.created_at
+     LIMIT p_limit
+     FOR UPDATE SKIP LOCKED
+  ), changed AS (
+    UPDATE public.agent_orchestration_nodes n
+       SET state = CASE
+             WHEN n.provider_call_state = 'in_flight' THEN 'provider_outcome_unknown'
+             WHEN n.cancel_requested_at IS NOT NULL THEN 'cancelled'
+             ELSE 'queued'
+           END,
+           provider_call_state = CASE WHEN n.provider_call_state = 'in_flight' THEN 'unknown' ELSE n.provider_call_state END,
+           last_error_code = CASE
+             WHEN n.provider_call_state = 'in_flight' THEN 'PROVIDER_OUTCOME_UNKNOWN'
+             WHEN n.cancel_requested_at IS NOT NULL THEN 'AGENT_CANCELLED'
+             ELSE NULL
+           END,
+           finished_at = CASE
+             WHEN n.provider_call_state = 'in_flight' OR n.cancel_requested_at IS NOT NULL THEN v_now
+             ELSE NULL
+           END,
+           lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
+           lease_generation = n.lease_generation + 1,
+           updated_at = v_now
+      FROM stale
+     WHERE n.run_id = stale.run_id
+     RETURNING n.state
+  )
+  SELECT count(*) FILTER (WHERE state = 'queued')::integer,
+         count(*) FILTER (WHERE state = 'provider_outcome_unknown')::integer,
+         count(*) FILTER (WHERE state = 'cancelled')::integer
+    INTO v_requeued, v_unknown, v_cancelled
+    FROM changed;
+
+  RETURN QUERY SELECT v_requeued, v_unknown, v_cancelled;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.reconcile_agent_orchestration_leases(integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reconcile_agent_orchestration_leases(integer) TO service_role;
