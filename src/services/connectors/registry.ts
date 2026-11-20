@@ -104,6 +104,10 @@ import pandadocConnector from './pandadoc'
 import outreachConnector from './outreach'
 import ahaConnector from './aha'
 import webflowConnector from './webflow'
+import outlookConnector from './outlook'
+import whatsappConnector from './whatsapp'
+import posthogConnector from './posthog'
+import zohoBooksConnector from './zoho-books'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import { clearProbeFailure, takeProbeFailure } from './probe-diagnostics'
@@ -232,6 +236,10 @@ const connectorList: ConnectorDefinition[] = [
   outreachConnector,
   ahaConnector,
   webflowConnector,
+  outlookConnector,
+  whatsappConnector,
+  posthogConnector,
+  zohoBooksConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {

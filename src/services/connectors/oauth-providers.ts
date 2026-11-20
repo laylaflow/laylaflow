@@ -264,6 +264,17 @@ export function getOAuthProviders(): Record<string, OAuthProviderConfig> {
         scopes: ['https://graph.microsoft.com/Channel.ReadBasic.All', 'https://graph.microsoft.com/ChannelMessage.Send', 'https://graph.microsoft.com/Team.ReadBasic.All', 'https://graph.microsoft.com/OnlineMeetings.ReadWrite'],
       },
     },
+    outlook: {
+      key: 'outlook',
+      name: 'Microsoft Outlook',
+      config: {
+        authorizeUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
+        tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+        clientId: env('OUTLOOK_CLIENT_ID'),
+        clientSecret: env('OUTLOOK_CLIENT_SECRET'),
+        scopes: ['https://graph.microsoft.com/Mail.Send', 'https://graph.microsoft.com/Mail.ReadBasic', 'https://graph.microsoft.com/Calendars.ReadWrite', 'offline_access'],
+      },
+    },
   }
 }
 

@@ -45,6 +45,12 @@ export const CONNECTOR_CREDENTIAL_FIELDS = [
   // Wave-6 connectors
   'cloud_name', // Cloudinary cloud name (admin/upload API base URL identifier)
   'store_hash', // BigCommerce store hash (URL path identifier, alias of shop)
+  // Wave-7 connectors
+  'phone_number_id', // WhatsApp Business Cloud sender phone number id
+  'waba_id', // WhatsApp Business Account id (template/phone-number endpoints)
+  'project_id', // PostHog numeric project id
+  'host', // PostHog data residency (us/eu cloud domain)
+  'organization_id', // Zoho Books organization id
 ] as const
 
 export function pickConnectorCredentialFields(data: Record<string, unknown>): Record<string, string> {

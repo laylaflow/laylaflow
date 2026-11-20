@@ -2009,6 +2009,59 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_orders', name: 'List Orders', description: 'List Webflow ecommerce orders', inputs: [{ name: 'site_id', type: 'string', label: 'Site ID', required: true }], outputs: { orders: 'array' } },
     ], triggers: [], inputFields: [],
   },
+  {
+    key: 'outlook', name: 'Microsoft Outlook', description: 'Send mail, read messages, and manage calendar events in Microsoft 365 via the Graph API', category: 'communication', logoUrl: '/integrations/outlook.svg', isPremium: false, authTypes: ['oauth2'],
+    operations: [
+      { key: 'send_mail', name: 'Send Mail', description: 'Send an email from the connected mailbox. Writes data — put a Human Approval step before this.', inputs: [{ name: 'to', type: 'array', label: 'To (email addresses)', required: true }, { name: 'subject', type: 'string', label: 'Subject', required: true }, { name: 'body', type: 'string', label: 'Body', required: true }, { name: 'body_type', type: 'select', label: 'Body type', options: ['HTML', 'Text'] }, { name: 'cc', type: 'array', label: 'Cc' }, { name: 'bcc', type: 'array', label: 'Bcc' }, { name: 'save_to_sent_items', type: 'boolean', label: 'Save to Sent Items' }], outputs: { sent: 'boolean' } },
+      { key: 'list_messages', name: 'List Messages', description: 'List recent messages from a mailbox folder', inputs: [{ name: 'folder', type: 'string', label: 'Folder (default inbox)' }, { name: 'limit', type: 'number', label: 'Limit (max 50)' }], outputs: { messages: 'array' } },
+      { key: 'get_message', name: 'Get Message', description: 'Get a single message by id, including its body', inputs: [{ name: 'message_id', type: 'string', label: 'Message ID', required: true }], outputs: { message: 'object' } },
+      { key: 'list_events', name: 'List Events', description: 'List upcoming calendar events', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 50)' }], outputs: { events: 'array' } },
+      { key: 'create_event', name: 'Create Event', description: 'Create a calendar event, optionally inviting attendees and adding a Teams meeting. Writes data — put a Human Approval step before this.', inputs: [{ name: 'subject', type: 'string', label: 'Title', required: true }, { name: 'start', type: 'string', label: 'Start (ISO 8601)', required: true }, { name: 'end', type: 'string', label: 'End (ISO 8601)', required: true }, { name: 'timezone', type: 'string', label: 'Time zone' }, { name: 'attendees', type: 'array', label: 'Attendee emails' }, { name: 'location', type: 'string', label: 'Location' }, { name: 'body', type: 'string', label: 'Description' }, { name: 'teams_meeting', type: 'boolean', label: 'Add Teams meeting' }], outputs: { eventId: 'string', onlineMeeting: 'object' } },
+    ],
+    triggers: [],
+    inputFields: [],
+  },
+  {
+    key: 'whatsapp', name: 'WhatsApp Business', description: 'Send WhatsApp messages through the Meta WhatsApp Business Cloud API', category: 'messaging', logoUrl: '/integrations/whatsapp.svg', isPremium: false, authTypes: ['api_key'],
+    operations: [
+      { key: 'send_text', name: 'Send Text Message', description: 'Send a free-form WhatsApp text message. Writes data — put a Human Approval step before this.', inputs: [{ name: 'to', type: 'string', label: 'To (international format)', required: true }, { name: 'text', type: 'string', label: 'Message', required: true }, { name: 'phone_number_id', type: 'string', label: 'Phone number ID (or on credential)' }], outputs: { messageId: 'string' } },
+      { key: 'send_template', name: 'Send Template Message', description: 'Send an approved template with variables — required outside the 24-hour service window. Writes data — put a Human Approval step before this.', inputs: [{ name: 'to', type: 'string', label: 'To (international format)', required: true }, { name: 'template', type: 'string', label: 'Template name', required: true }, { name: 'language', type: 'string', label: 'Template language code' }, { name: 'body_params', type: 'array', label: 'Body variable values' }, { name: 'phone_number_id', type: 'string', label: 'Phone number ID (or on credential)' }], outputs: { messageId: 'string' } },
+      { key: 'get_phone_numbers', name: 'Get Phone Numbers', description: 'List business phone numbers registered to the WhatsApp Business Account', inputs: [{ name: 'waba_id', type: 'string', label: 'WABA ID (or on credential)' }], outputs: { phoneNumbers: 'array' } },
+      { key: 'list_templates', name: 'List Templates', description: 'List approved message templates', inputs: [{ name: 'waba_id', type: 'string', label: 'WABA ID (or on credential)' }, { name: 'limit', type: 'number', label: 'Limit' }], outputs: { templates: 'array' } },
+    ],
+    triggers: [],
+    inputFields: [
+      { name: 'phone_number_id', type: 'string', label: 'Phone number ID', description: 'The sender phone number id from the WhatsApp Cloud API setup' },
+      { name: 'waba_id', type: 'string', label: 'WhatsApp Business Account ID' },
+    ],
+  },
+  {
+    key: 'posthog', name: 'PostHog', description: 'Capture product analytics events and query PostHog data with HogQL', category: 'analytics', logoUrl: '/integrations/posthog.svg', isPremium: false, authTypes: ['api_key'],
+    operations: [
+      { key: 'capture_event', name: 'Capture Event', description: 'Capture a product analytics event. Writes data — put a Human Approval step before this.', inputs: [{ name: 'event', type: 'string', label: 'Event name', required: true }, { name: 'distinct_id', type: 'string', label: 'Distinct ID', required: true }, { name: 'properties', type: 'object', label: 'Event properties' }, { name: 'timestamp', type: 'string', label: 'Timestamp (ISO)' }, { name: 'project_id', type: 'string', label: 'Project ID (or on credential)' }], outputs: { captured: 'boolean' } },
+      { key: 'run_query', name: 'Run Query', description: 'Run a HogQL query and return the result rows', inputs: [{ name: 'query', type: 'string', label: 'HogQL query', required: true }, { name: 'project_id', type: 'string', label: 'Project ID (or on credential)' }], outputs: { columns: 'array', rows: 'array', types: 'array' } },
+      { key: 'list_insights', name: 'List Insights', description: 'List saved insights in the project', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 100)' }, { name: 'project_id', type: 'string', label: 'Project ID (or on credential)' }], outputs: { insights: 'array' } },
+      { key: 'get_insight', name: 'Get Insight', description: 'Get a saved insight by id with its latest result', inputs: [{ name: 'insight_id', type: 'string', label: 'Insight ID', required: true }, { name: 'project_id', type: 'string', label: 'Project ID (or on credential)' }], outputs: { insight: 'object' } },
+    ],
+    triggers: [],
+    inputFields: [
+      { name: 'project_id', type: 'string', label: 'Project ID', description: 'Numeric project id from the PostHog project settings URL' },
+      { name: 'host', type: 'select', label: 'Data residency', options: ['us', 'eu'], description: 'us.posthog.com or eu.posthog.com' },
+    ],
+  },
+  {
+    key: 'zoho_books', name: 'Zoho Books', description: 'Manage Zoho Books invoices and customers', category: 'accounting', logoUrl: '/integrations/zoho-books.svg', isPremium: false, authTypes: ['oauth2'],
+    operations: [
+      { key: 'list_invoices', name: 'List Invoices', description: 'List invoices in the organization', inputs: [{ name: 'per_page', type: 'number', label: 'Per page (max 200)' }, { name: 'organization_id', type: 'string', label: 'Organization ID (or on credential)' }], outputs: { invoices: 'array' } },
+      { key: 'get_invoice', name: 'Get Invoice', description: 'Get an invoice by id', inputs: [{ name: 'invoice_id', type: 'string', label: 'Invoice ID', required: true }, { name: 'organization_id', type: 'string', label: 'Organization ID (or on credential)' }], outputs: { invoice: 'object' } },
+      { key: 'create_invoice', name: 'Create Invoice', description: 'Create an invoice for a customer. Writes data — put a Human Approval step before this.', inputs: [{ name: 'customer_id', type: 'string', label: 'Customer ID', required: true }, { name: 'line_items', type: 'array', label: 'Line items', required: true }, { name: 'invoice_number', type: 'string', label: 'Invoice number' }, { name: 'notes', type: 'string', label: 'Notes' }, { name: 'organization_id', type: 'string', label: 'Organization ID (or on credential)' }], outputs: { invoiceId: 'string', number: 'string' } },
+      { key: 'list_customers', name: 'List Customers', description: 'List customers (contacts) in the organization', inputs: [{ name: 'per_page', type: 'number', label: 'Per page (max 200)' }, { name: 'organization_id', type: 'string', label: 'Organization ID (or on credential)' }], outputs: { customers: 'array' } },
+    ],
+    triggers: [],
+    inputFields: [
+      { name: 'organization_id', type: 'string', label: 'Organization ID', description: 'Zoho Books organization id from the settings URL' },
+    ],
+  },
 ]
 
 // Inline operations are implemented outside the connector registry:
