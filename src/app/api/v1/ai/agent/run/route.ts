@@ -360,7 +360,7 @@ const handlers = createHandlers({
         const toolName = separator < 0 ? iteration.action : iteration.action.slice(0, separator)
         return [{ toolName, observation: iteration.observation || '' }]
       })
-      await finishAgentRunAudit({
+      const auditCommitted = await finishAgentRunAudit({
         runId, orgId: ctx.orgId, userId: ctx.userId, status: 'completed', toolCount: actions.length,
         promptTokens: result.totalTokens.promptTokens, completionTokens: result.totalTokens.completionTokens,
         totalTokens: result.totalTokens.totalTokens, cacheReadInputTokens: result.totalTokens.cacheReadInputTokens, cacheWrite5mInputTokens: result.totalTokens.cacheWrite5mInputTokens, cacheWrite1hInputTokens: result.totalTokens.cacheWrite1hInputTokens, cacheWrite30mInputTokens: result.totalTokens.cacheWrite30mInputTokens, cacheWrite12hInputTokens: result.totalTokens.cacheWrite12hInputTokens, usageReported: result.totalTokens.usageReported, providerRequestIds: result.totalTokens.providerRequestIds, pricingRegion: result.totalTokens.pricingRegion, pricingTier: result.totalTokens.pricingTier, pricingRateType: result.totalTokens.pricingRateType, allowServerPricingScopeFallback: false, budgetReserved: true,
@@ -368,6 +368,7 @@ const handlers = createHandlers({
         trace: traceRecorder.build({ stopReason: 'answered', usageReported: result.totalTokens.usageReported, attempts }),
         ...(policy ? { provider: agentRunProvider(used.provider), model: used.model, routing: attempts } : {}),
       })
+      if (!auditCommitted) return serverError('Agent run was interrupted before its result could be committed')
       logger.info({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, provider: used.provider, model: used.model, attempts: attempts.length, toolCount: serverTools.length, iterations: result.iterations.length, totalTokens: result.totalTokens.totalTokens }, 'AI agent run completed')
       return ok({
         finalAnswer: result.finalAnswer, actions, runId, totalTokens: result.totalTokens,
