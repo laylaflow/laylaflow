@@ -55,6 +55,13 @@ describe('encrypted durable agent execution snapshots', () => {
     expect(() => sealAgentExecutionSnapshot(value)).toThrow('SNAPSHOT_INVALID')
   })
 
+  it('rejects provider tokens, session credentials and cookie fields', () => {
+    for (const field of ['providerToken', 'sessionToken', 'sessionCookie', 'oauthSecret', 'bearerAuthorization']) {
+      const value = { ...snapshot(), [field]: 'must-not-persist' } as unknown as AgentExecutionSnapshotV1
+      expect(() => sealAgentExecutionSnapshot(value)).toThrow('SNAPSHOT_INVALID')
+    }
+  })
+
   it('fails closed when the encryption key is missing', () => {
     delete process.env.DATA_ENCRYPTION_KEY
     expect(() => sealAgentExecutionSnapshot(snapshot())).toThrow('SNAPSHOT_ENCRYPTION_UNAVAILABLE')
