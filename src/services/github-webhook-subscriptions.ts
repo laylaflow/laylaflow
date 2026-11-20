@@ -140,9 +140,12 @@ export async function updateGitHubWebhookSubscription(
   const body: Record<string, unknown> = {}
   if (updates.events) body.events = validateEvents(updates.events)
   if (updates.active !== undefined) body.active = updates.active
-  if (updates.secret !== undefined) {
-    if (!updates.secret.trim() || updates.secret.length > 500) throw new Error('GitHub webhook secret must contain 1 to 500 characters')
-    const config: Record<string, string> = { secret: updates.secret, content_type: 'json', insecure_ssl: '0' }
+  if (updates.secret !== undefined || updates.url !== undefined) {
+    const config: Record<string, string> = { content_type: 'json', insecure_ssl: '0' }
+    if (updates.secret !== undefined) {
+      if (!updates.secret.trim() || updates.secret.length > 500) throw new Error('GitHub webhook secret must contain 1 to 500 characters')
+      config.secret = updates.secret
+    }
     if (updates.url !== undefined) {
       const parsedUrl = new URL(updates.url)
       if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password) throw new Error('GitHub webhook destination must be a valid HTTPS URL')
