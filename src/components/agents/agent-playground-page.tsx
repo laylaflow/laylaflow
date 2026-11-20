@@ -96,7 +96,7 @@ export default function AgentPlaygroundPage() {
   }, [projectId, projects, selectedProjectId])
 
   const loadCredentials = useCallback(async () => {
-    if (!projectId) { setCredentials([]); setCredentialIds([]); return }
+    if (!projectId) { setCredentials([]); setCredentialIds([]) }
     setCredentialsLoading(true)
     try {
       const response = await api.get<{ data?: CredentialOption[] }>('/api/v1/credentials?pageSize=100')
@@ -266,6 +266,56 @@ export default function AgentPlaygroundPage() {
     setCredentialIds((current) => current.includes(id) ? current.filter((item) => item !== id) : current.length >= 10 ? current : [...current, id])
     setResult(null)
   }
+
+  useEffect(() => {
+    if (!durableRunId) return
+    let active = true
+    let pollFailed = false
+    const poll = async () => {
+      try {
+        const response = await api.get<{
+          runId: string; state: string; lastErrorCode: string | null; finalAnswer: string | null;
+          totalTokens: AgentRunResponse['totalTokens'] | null; toolCount: number; enabledToolCount: number;
+        }>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(durableRunId)}`)
+        if (!response.success || !response.data) throw new Error(response.error || 'Could not load durable agent result')
+        if (!active) return
+        const node = response.data
+        setDurableState(node.state)
+        if (node.state === 'completed') {
+          setResult({
+            finalAnswer: node.finalAnswer || '',
+            actions: [],
+            runId: node.runId,
+            totalTokens: node.totalTokens || { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+            toolPolicy: { directWritesEnabled: false, approvalProposalsEnabled: false, enabledToolCount: node.enabledToolCount, enabledTools: [] },
+          })
+          setDurableRunId(null)
+          toast.success('Durable agent run completed')
+          void loadRunHistory()
+          void loadOrchestration()
+        } else if (['failed', 'cancelled', 'provider_outcome_unknown'].includes(node.state)) {
+          setRefusal({
+            code: node.lastErrorCode || node.state.toUpperCase(),
+            message: node.state === 'provider_outcome_unknown'
+              ? 'The provider may have processed the request. FlowPilot fenced this run and will not replay it automatically.'
+              : node.state === 'cancelled' ? 'The durable execution tree was cancelled.' : 'The durable agent run failed.',
+          })
+          setDurableRunId(null)
+          void loadRunHistory()
+          void loadOrchestration()
+        }
+      } catch (error) {
+        if (active && !pollFailed) {
+          pollFailed = true
+          toast.error(errorMessage(error))
+          setDurableRunId(null)
+        }
+      }
+    }
+    const timer = window.setInterval(() => { void poll() }, 2_000)
+    void poll()
+    return () => { active = false; window.clearInterval(timer) }
+  }, [durableRunId, loadOrchestration, loadRunHistory])
 
   const runAgent = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
