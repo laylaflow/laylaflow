@@ -1424,3 +1424,20 @@ if (!gitSyncTestsV59.includes('refuses credentials that belong to another organi
 if (!read('src/app/api/v1/git-sync/export/route.ts').includes("requireOrgRole(ctx, ['owner', 'admin'])")) throw new Error('Git Sync export route lacks the owner/admin gate')
 if (!read('src/app/api/v1/git-sync/import/route.ts').includes('dryRun')) throw new Error('Git Sync import route lost its dry-run contract')
 console.log('Git Sync environment-promotion invariants passed')
+
+
+// Phase 3 semantic memory: bounded embedding retrieval must remain wired to the
+// existing memory store, budget ledger, and session-derived authorization.
+const semanticMemoryServiceV58 = read('src/services/agent-memory.ts')
+const semanticMemoryStoreV58 = read('src/services/agent-memory-supabase-store.ts')
+const semanticMemoryMigrationV58 = read('supabase/migrations/0117_agent_memory_semantic_embeddings.sql')
+const semanticMemoryRouteV58 = read('src/app/api/v1/ai/agent/run/route.ts')
+for (const marker of ['semanticScores', 'reserveAiRunBudget', 'finalizeAiRunBudget', 'cosineSimilarity', 'slice(0, 40)', 'canRead(actor, record)']) {
+  if (!semanticMemoryServiceV58.includes(marker)) throw new Error(`Semantic memory service is missing ${marker}`)
+}
+for (const marker of ['getEmbeddings', 'setEmbedding', "eq('org_id', orgId)", "eq('status', 'active')", "eq('embedding_model', model)"]) {
+  if (!semanticMemoryStoreV58.includes(marker)) throw new Error(`Semantic memory store is missing ${marker}`)
+}
+if (!semanticMemoryMigrationV58.includes('extensions.vector(1536)') || !semanticMemoryMigrationV58.includes('agent_memories_embedding_pair_valid')) throw new Error('Semantic memory vector migration is incomplete')
+if (!semanticMemoryRouteV58.includes('prepareRunMemory({ ctx, query: userMessage, context, config, runId })')) throw new Error('Agent route is not passing governed provider config into semantic memory retrieval')
+console.log('Phase 3 semantic-memory retrieval invariants passed')
