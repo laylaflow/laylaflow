@@ -28,6 +28,7 @@ type WebhookRecord = {
   created_at: string
 }
 type StripeSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { isActive: boolean; eventTypes: string[]; destinationUrl?: string }; remote?: { status: string; eventTypes: string[]; destinationUrl: string } | null }
+type ShopifySyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string }; remote?: Array<{ id: string; topic: string; uri: string } | null> }
 type WebhookListResponse = { data?: WebhookRecord[] }
 type CreateWebhookResponse = WebhookRecord & { secret?: string; secretConfigured?: boolean }
 
@@ -54,6 +55,7 @@ export default function WebhooksPage() {
   const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)
   const [retryingExecutionId, setRetryingExecutionId] = useState<string | null>(null)
   const [stripeSyncByWebhook, setStripeSyncByWebhook] = useState<Record<string, StripeSyncResult>>({})
+  const [shopifySyncByWebhook, setShopifySyncByWebhook] = useState<Record<string, ShopifySyncResult>>({})
   const [webhooks, setWebhooks] = useState<WebhookRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -208,6 +210,22 @@ export default function WebhooksPage() {
       if (result.data.remoteMissing) toast.warning('Stripe endpoint is missing; the FlowPilot record was preserved')
       else if (result.data.drift) toast.warning(`Stripe configuration differs: ${result.data.differences.join(', ')}`)
       else toast.success(action === 'import' ? 'Stripe settings imported into FlowPilot' : action === 'restore' ? 'FlowPilot settings restored in Stripe' : 'Stripe endpoint is synchronized')
+    } catch (error) {
+      toast.error(getError(error))
+    } finally {
+      setActionId(null)
+    }
+  }
+
+  const syncShopifyEndpoint = async (webhook: WebhookRecord) => {
+    setActionId(webhook.id)
+    try {
+      const result = await api.post<ShopifySyncResult>(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}/sync`, { action: 'check' })
+      if (!result.success || !result.data) throw new Error('Could not retrieve Shopify subscription state')
+      setShopifySyncByWebhook((current) => ({ ...current, [webhook.id]: result.data! }))
+      if (result.data.remoteMissing) toast.warning('Shopify removed one or more subscriptions. Review the result and recreate the endpoint if needed.')
+      else if (result.data.drift) toast.warning(`Shopify subscription differences: ${result.data.differences.join(', ')}`)
+      else toast.success('All Shopify subscriptions match FlowPilot')
     } catch (error) {
       toast.error(getError(error))
     } finally {
@@ -376,6 +394,7 @@ export default function WebhooksPage() {
                     {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { const value = window.prompt('Comma-separated Stripe event types. Leave blank to receive all events.', (webhook.event_types || []).join(', ')); if (value === null) return; void updateStripeEndpoint(webhook, { eventTypes: value.split(',').map((item) => item.trim()).filter(Boolean) }, 'Stripe event subscription updated') }}>Edit events</Button>}
                     {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void updateStripeEndpoint(webhook, { isActive: !webhook.is_active }, webhook.is_active ? 'Stripe endpoint paused' : 'Stripe endpoint resumed')}>{webhook.is_active ? 'Pause' : 'Resume'}</Button>}
                     {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncStripeEndpoint(webhook)}><RefreshCw className={`mr-1.5 size-3.5 ${actionId === webhook.id ? 'animate-spin' : ''}`} /> Check Stripe</Button>}
+                    {canManage && providerType === 'shopify' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncShopifyEndpoint(webhook)}><RefreshCw className={`mr-1.5 size-3.5 ${actionId === webhook.id ? 'animate-spin' : ''}`} /> Check Shopify</Button>}
                     {canManage && providerType === 'stripe' && stripeSyncByWebhook[webhook.id]?.drift && !stripeSyncByWebhook[webhook.id]?.remoteMissing && <>
                       <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncStripeEndpoint(webhook, 'import')}>Import Stripe settings</Button>
                       <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Overwrite the Stripe endpoint status, event subscriptions, and destination URL with the current FlowPilot configuration?')) void syncStripeEndpoint(webhook, 'restore') }}>Restore FlowPilot settings</Button>
@@ -383,6 +402,12 @@ export default function WebhooksPage() {
                     {canManage && <Button size="sm" variant="destructive" disabled={actionId === webhook.id} onClick={() => void deleteWebhook(webhook)}><Trash2 className="mr-1.5 size-3.5" /> Delete</Button>}
                     <Button size="sm" variant="ghost" onClick={() => { const next = expandedWebhookId === webhook.id ? null : webhook.id; setExpandedWebhookId(next); if (next) void loadDeliveries(next) }}>Delivery history</Button>
                   </div>
+                  {providerType === 'shopify' && shopifySyncByWebhook[webhook.id] && <div className="rounded-md border bg-slate-50 p-3 text-xs">
+                    <p className="font-semibold text-slate-800">{shopifySyncByWebhook[webhook.id].remoteMissing ? 'Shopify subscription missing' : shopifySyncByWebhook[webhook.id].drift ? 'Shopify subscription drift detected' : 'Shopify subscriptions match FlowPilot'}</p>
+                    <p className="mt-1 text-slate-600">{shopifySyncByWebhook[webhook.id].message || shopifySyncByWebhook[webhook.id].differences.join(', ')}</p>
+                    {shopifySyncByWebhook[webhook.id].remote && <p className="mt-1 break-all text-slate-500">Remote subscriptions: {shopifySyncByWebhook[webhook.id].remote!.filter(Boolean).map((item) => item!.topic).join(', ')}</p>}
+                    {shopifySyncByWebhook[webhook.id].checkedAt && <p className="mt-1 text-slate-400">Checked {new Date(shopifySyncByWebhook[webhook.id].checkedAt!).toLocaleString()}</p>}
+                  </div>}
                   {providerType === 'stripe' && stripeSyncByWebhook[webhook.id] && <div className="rounded-md border bg-slate-50 p-3 text-xs">
                     <p className="font-semibold text-slate-800">{stripeSyncByWebhook[webhook.id].remoteMissing ? 'Stripe endpoint missing' : stripeSyncByWebhook[webhook.id].drift ? 'Configuration drift detected' : 'Stripe configuration matches FlowPilot'}</p>
                     <p className="mt-1 text-slate-600">{stripeSyncByWebhook[webhook.id].remoteMissing ? stripeSyncByWebhook[webhook.id].message : stripeSyncByWebhook[webhook.id].differences.length ? `Differences: ${stripeSyncByWebhook[webhook.id].differences.join(', ')}` : 'Provider status, subscribed events, and destination URL match.'}</p>
