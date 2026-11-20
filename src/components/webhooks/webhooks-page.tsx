@@ -409,12 +409,13 @@ export default function WebhooksPage() {
                     <option value="telegram">Telegram bot webhook</option>
                   </select>
                 </label>
-                {provider !== 'generic' && <>
+                {provider !== 'generic' && provider !== 'telegram' && <>
                   <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : provider === 'telegram' ? 'Telegram secret token' : 'Shopify app client secret'}
                     <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder="Enter the secret configured in the provider" maxLength={500} required />
                     <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : provider === 'telegram' ? 'Telegram secret token (sent as X-Telegram-Bot-Api-Secret-Token)' : 'Shopify app configuration (the app client secret)'}. FlowPilot encrypts it and never displays it again.</span>
                   </label>
                 </>}
+                {provider === 'telegram' && <p className="text-xs text-slate-500 md:col-span-2">FlowPilot generates a random Telegram secret token, stores it encrypted, and configures it with the bot automatically.</p>}
                 <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'shopify' ? 'Shopify topics (required)' : provider === 'github' ? 'GitHub events (required)' : provider === 'telegram' ? 'Telegram update types (required)' : 'Allowed event types (optional)'}
                   <Input value={eventTypesInput} onChange={(event) => setEventTypesInput(event.target.value)} placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed' : provider === 'github' ? 'push, pull_request' : provider === 'shopify' ? 'orders/create, products/update' : provider === 'telegram' ? 'message, callback_query' : 'invoice.created, customer.updated'} maxLength={5000} />
                   <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. {provider === 'shopify' ? 'Select up to 20 explicit Shopify topics. Each is registered individually through the Admin GraphQL API; wildcard subscriptions are not supported.' : provider === 'github' ? 'Select up to 20 GitHub events such as push, pull_request, or issues. Wildcard subscriptions are not supported.' : provider === 'telegram' ? 'Select up to 20 Telegram update types such as message, callback_query, or my_chat_member.' : 'Leave blank to accept all events.'} GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and Stripe uses the payload's top-level `type` field.</span>
@@ -422,7 +423,7 @@ export default function WebhooksPage() {
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                 <p className="max-w-xl text-xs text-slate-500">Only owner/admin roles can create or delete endpoints. Signature validation and deduplication happen server-side.</p>
-                <Button type="submit" disabled={saving || !canManage || !projectId || !workflowId || !path.trim() || (provider === 'stripe' && !stripeCredentialId) || (provider === 'shopify' && (!shopifyCredentialId || !eventTypesInput.trim() || !signingSecret.trim())) || (provider === 'github' && (!githubCredentialId || !githubOwner.trim() || !githubRepo.trim() || !eventTypesInput.trim() || !signingSecret.trim())) || (provider === 'telegram' && (!telegramCredentialId || !eventTypesInput.trim() || !signingSecret.trim()))}>
+                <Button type="submit" disabled={saving || !canManage || !projectId || !workflowId || !path.trim() || (provider === 'stripe' && !stripeCredentialId) || (provider === 'shopify' && (!shopifyCredentialId || !eventTypesInput.trim() || !signingSecret.trim())) || (provider === 'github' && (!githubCredentialId || !githubOwner.trim() || !githubRepo.trim() || !eventTypesInput.trim() || !signingSecret.trim())) || (provider === 'telegram' && (!telegramCredentialId || !eventTypesInput.trim()))}>
                   {saving ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />} Create webhook
                 </Button>
               </div>
