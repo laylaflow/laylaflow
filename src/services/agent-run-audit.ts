@@ -72,7 +72,7 @@ export async function finishAgentRunAudit(params: {
   /** Secret-free decision trail (see agent-run-trace.ts). */
   trace?: AgentRunTrace
 }) {
-  const { error } = await supabaseAdmin.from('agent_runs').update({
+  const { data, error } = await supabaseAdmin.from('agent_runs').update({
     status: params.status,
     tool_count: Math.max(0, Math.min(20, Math.trunc(params.toolCount || 0))),
     prompt_tokens: Math.max(0, Math.trunc(params.promptTokens || 0)),
@@ -84,14 +84,29 @@ export async function finishAgentRunAudit(params: {
     ...(params.provider ? { provider: params.provider } : {}),
     ...(params.model ? { model: params.model.slice(0, 120) } : {}),
     ...(params.routing ? { routing: params.routing.slice(0, 6).map(attempt => ({ provider: attempt.provider, model: attempt.model, role: attempt.role, outcome: attempt.outcome, ...(attempt.code ? { code: attempt.code } : {}) })) } : {}),
-  }).eq('id', params.runId).eq('org_id', params.orgId).eq('user_id', params.userId)
+  }).eq('id', params.runId).eq('org_id', params.orgId).eq('user_id', params.userId).eq('status', 'running').select('id').maybeSingle()
   if (error) {
     logger.error({ runId: params.runId, error }, 'Could not finalize durable agent run audit record')
+    // Try to preserve billing evidence even when the audit write itself failed. The
+    // pending-settlement record is durable and can be reconciled by the worker.
+    if (params.budgetReserved) {
+      try {
+        await finalizeAiRunBudget(params.orgId, params.budgetRunId || params.runId, params.totalTokens || 0, 'failed', { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, cacheWrite30mInputTokens: params.cacheWrite30mInputTokens, cacheWrite12hInputTokens: params.cacheWrite12hInputTokens, usageReported: params.usageReported, providerRequestIds: params.providerRequestIds, pricingRegion: params.pricingRegion, pricingTier: params.pricingTier, pricingRateType: params.pricingRateType, allowServerPricingScopeFallback: params.allowServerPricingScopeFallback })
+      } catch (settlementError) {
+        logger.error({ runId: params.runId, settlementError }, 'Failed run budget settlement will require reconciliation')
+      }
+    }
     throw new Error('Could not finalize agent run audit record')
   }
+  const committed = Boolean(data?.id)
+  // A recovery sweep may have closed this run while its original request was still
+  // in flight. The conditional UPDATE above is the fence: a late response cannot
+  // replace RUN_INTERRUPTED with completed. Its reservation still needs settlement.
   if (params.budgetReserved) {
-    await finalizeAiRunBudget(params.orgId, params.budgetRunId || params.runId, params.totalTokens || 0, params.status, { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, cacheWrite30mInputTokens: params.cacheWrite30mInputTokens, cacheWrite12hInputTokens: params.cacheWrite12hInputTokens, usageReported: params.usageReported, providerRequestIds: params.providerRequestIds, pricingRegion: params.pricingRegion, pricingTier: params.pricingTier, pricingRateType: params.pricingRateType, allowServerPricingScopeFallback: params.allowServerPricingScopeFallback })
+    await finalizeAiRunBudget(params.orgId, params.budgetRunId || params.runId, params.totalTokens || 0, committed ? params.status : 'failed', { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, cacheWrite30mInputTokens: params.cacheWrite30mInputTokens, cacheWrite12hInputTokens: params.cacheWrite12hInputTokens, usageReported: params.usageReported, providerRequestIds: params.providerRequestIds, pricingRegion: params.pricingRegion, pricingTier: params.pricingTier, pricingRateType: params.pricingRateType, allowServerPricingScopeFallback: params.allowServerPricingScopeFallback })
   }
+  if (!committed) logger.warn({ runId: params.runId, orgId: params.orgId }, 'Late agent completion fenced by recovery or cancellation')
+  return committed
 }
 
 export async function startAgentToolAction(params: {
