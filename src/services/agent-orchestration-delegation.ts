@@ -141,7 +141,8 @@ export function createDurableAgentDelegationTool(input: {
           provider: parentSnapshot.provider,
           model: parentSnapshot.model,
         })
-      } catch {
+      } catch (error) {
+        logger.error({ runId, orgId: parentSnapshot.orgId, error }, 'Could not reserve durable child AI budget')
         return { status: 'failed', summary: 'AI usage budget is unavailable; the child was not started.', code: 'AI_BUDGET_UNAVAILABLE' }
       }
       if (!reservation.allowed) {
