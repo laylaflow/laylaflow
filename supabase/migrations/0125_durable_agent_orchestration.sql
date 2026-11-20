@@ -112,8 +112,8 @@ BEGIN
 
   SELECT * INTO v_node
     FROM public.agent_orchestration_nodes n
-   WHERE n.state = 'queued'
-      OR (n.state = 'running' AND n.cancel_requested_at IS NULL AND n.lease_expires_at <= v_now AND n.provider_call_state IN ('idle','succeeded','failed'))
+   WHERE (n.state = 'queued' AND n.attempt < 5)
+      OR (n.state = 'running' AND n.attempt < 5 AND n.cancel_requested_at IS NULL AND n.lease_expires_at <= v_now AND n.provider_call_state IN ('idle','succeeded','failed'))
    ORDER BY CASE WHEN n.state = 'queued' THEN 0 ELSE 1 END, n.created_at
    LIMIT 1
    FOR UPDATE SKIP LOCKED;
@@ -369,7 +369,7 @@ REVOKE ALL ON FUNCTION public.validate_agent_orchestration_tree() FROM PUBLIC, a
 -- queue claim. Safe checkpoints return to queued; ambiguous provider calls are
 -- terminally classified; requested cancellations are terminally closed.
 CREATE OR REPLACE FUNCTION public.reconcile_agent_orchestration_leases(p_limit integer DEFAULT 100)
-RETURNS TABLE(requeued integer, unknown_outcomes integer, cancelled integer)
+RETURNS TABLE(requeued integer, unknown_outcomes integer, cancelled integer, failed integer)
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -378,6 +378,7 @@ DECLARE v_now timestamptz := clock_timestamp();
 DECLARE v_requeued integer := 0;
 DECLARE v_unknown integer := 0;
 DECLARE v_cancelled integer := 0;
+DECLARE v_failed integer := 0;
 BEGIN
   IF p_limit IS NULL OR p_limit < 1 OR p_limit > 1000 THEN
     RAISE EXCEPTION 'INVALID_RECONCILIATION_LIMIT' USING ERRCODE = '22023';
@@ -395,16 +396,18 @@ BEGIN
        SET state = CASE
              WHEN n.provider_call_state = 'in_flight' THEN 'provider_outcome_unknown'
              WHEN n.cancel_requested_at IS NOT NULL THEN 'cancelled'
+             WHEN n.attempt >= 5 THEN 'failed'
              ELSE 'queued'
            END,
            provider_call_state = CASE WHEN n.provider_call_state = 'in_flight' THEN 'unknown' ELSE n.provider_call_state END,
            last_error_code = CASE
              WHEN n.provider_call_state = 'in_flight' THEN 'PROVIDER_OUTCOME_UNKNOWN'
              WHEN n.cancel_requested_at IS NOT NULL THEN 'AGENT_CANCELLED'
+             WHEN n.attempt >= 5 THEN 'RECOVERY_ATTEMPTS_EXHAUSTED'
              ELSE NULL
            END,
            finished_at = CASE
-             WHEN n.provider_call_state = 'in_flight' OR n.cancel_requested_at IS NOT NULL THEN v_now
+             WHEN n.provider_call_state = 'in_flight' OR n.cancel_requested_at IS NOT NULL OR n.attempt >= 5 THEN v_now
              ELSE NULL
            END,
            lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
@@ -416,11 +419,12 @@ BEGIN
   )
   SELECT count(*) FILTER (WHERE state = 'queued')::integer,
          count(*) FILTER (WHERE state = 'provider_outcome_unknown')::integer,
-         count(*) FILTER (WHERE state = 'cancelled')::integer
-    INTO v_requeued, v_unknown, v_cancelled
+         count(*) FILTER (WHERE state = 'cancelled')::integer,
+         count(*) FILTER (WHERE state = 'failed')::integer
+    INTO v_requeued, v_unknown, v_cancelled, v_failed
     FROM changed;
 
-  RETURN QUERY SELECT v_requeued, v_unknown, v_cancelled;
+  RETURN QUERY SELECT v_requeued, v_unknown, v_cancelled, v_failed;
 END;
 $$;
 
