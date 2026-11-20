@@ -46,6 +46,8 @@ export default function WebhooksPage() {
   const [workflows, setWorkflows] = useState<WorkflowOption[]>([])
   const [stripeCredentials, setStripeCredentials] = useState<CredentialOption[]>([])
   const [stripeCredentialId, setStripeCredentialId] = useState('')
+  const [shopifyCredentials, setShopifyCredentials] = useState<CredentialOption[]>([])
+  const [shopifyCredentialId, setShopifyCredentialId] = useState('')
   const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(null)
   const [deliveriesByWebhook, setDeliveriesByWebhook] = useState<Record<string, WebhookDelivery[]>>({})
   const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)
@@ -94,6 +96,9 @@ export default function WebhooksPage() {
       setStripeCredentials(credentialRows
         .filter((row) => row.project_id === projectId && row.integration_id === 'stripe' && row.auth_type === 'api_key')
         .map((row) => ({ id: String(row.id), name: String(row.name || 'Stripe API credential') })))
+      setShopifyCredentials(credentialRows
+        .filter((row) => row.project_id === projectId && row.integration_id === 'shopify' && row.auth_type === 'api_key')
+        .map((row) => ({ id: String(row.id), name: String(row.name || 'Shopify API credential') })))
       setWorkflows(workflowRows.map((row) => ({
         id: String(row.id),
         name: String(row.name || 'Untitled workflow'),
@@ -126,6 +131,7 @@ export default function WebhooksPage() {
         path: path.trim(),
         provider,
         ...(provider === 'stripe' ? { stripeCredentialId } : {}),
+        ...(provider === 'shopify' ? { shopifyCredentialId } : {}),
         ...(provider !== 'generic' && provider !== 'stripe' ? { signingSecret: signingSecret.trim() } : {}),
         eventTypes: eventTypesInput.split(',').map((item) => item.trim()).filter(Boolean),
       })
@@ -249,7 +255,7 @@ export default function WebhooksPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Webhook className="size-6 text-emerald-600" /> Webhook Triggers</h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">Receive signed provider events and start an active workflow. Stripe endpoints can be registered and removed directly from the selected Stripe account credential; GitHub and Shopify use their native signature formats. Event filters match a top-level JSON `type` field; leave blank to accept all events.</p>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">Receive signed provider events and start an active workflow. Stripe and Shopify subscriptions can be registered and removed through their provider APIs. GitHub and Shopify use their native signature formats; Shopify subscriptions require a shop credential, app client secret, and explicit topics.</p>
         </div>
         <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} /> Refresh</Button>
       </div>
@@ -284,6 +290,13 @@ export default function WebhooksPage() {
                   </select>
                   <span className="block text-xs font-normal text-slate-500">FlowPilot uses this project-scoped encrypted credential to register and remove the endpoint in Stripe. Add one under Integrations → Credentials if none is listed.</span>
                 </label>}
+                {provider === 'shopify' && <label className="space-y-1.5 text-sm font-medium md:col-span-2">Shopify Admin API credential
+                  <select value={shopifyCredentialId} onChange={(event) => setShopifyCredentialId(event.target.value)} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                    <option value="">Choose a saved Shopify API-key credential</option>
+                    {shopifyCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
+                  </select>
+                  <span className="block text-xs font-normal text-slate-500">The credential must contain the Admin API access token and shop domain. FlowPilot uses it to register and remove subscriptions.</span>
+                </label>}
                 <label className="space-y-1.5 text-sm font-medium">Provider signature
                   <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
                     <option value="generic">Generic HMAC-SHA256</option>
@@ -293,19 +306,19 @@ export default function WebhooksPage() {
                   </select>
                 </label>
                 {provider !== 'generic' && <>
-                  <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : 'Shopify webhook secret'}
+                  <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : 'Shopify app client secret'}
                     <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder="Enter the secret configured in the provider" maxLength={500} required />
-                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify webhook settings'}. FlowPilot encrypts it and never displays it again.</span>
+                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify app configuration (the app client secret)'}. FlowPilot encrypts it and never displays it again.</span>
                   </label>
                 </>}
-                <label className="space-y-1.5 text-sm font-medium md:col-span-2">Allowed event types (optional)
+                <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'shopify' ? 'Shopify topics (required)' : 'Allowed event types (optional)'}
                   <Input value={eventTypesInput} onChange={(event) => setEventTypesInput(event.target.value)} placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed' : provider === 'github' ? 'push, pull_request' : provider === 'shopify' ? 'orders/create, products/update' : 'invoice.created, customer.updated'} maxLength={5000} />
-                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. Leave blank to accept all events. GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and Stripe uses the payload's top-level `type` field.</span>
+                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. {provider === 'shopify' ? 'Shopify topics are registered one-by-one through the Admin GraphQL API; wildcard subscriptions are not supported.' : 'Leave blank to accept all events.'} GitHub uses `X-GitHub-Event`, Shopify uses `X-Shopify-Topic`, and Stripe uses the payload's top-level `type` field.</span>
                 </label>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                 <p className="max-w-xl text-xs text-slate-500">Only owner/admin roles can create or delete endpoints. Signature validation and deduplication happen server-side.</p>
-                <Button type="submit" disabled={saving || !canManage || !projectId || !workflowId || !path.trim() || (provider === 'stripe' && !stripeCredentialId) || (provider !== 'generic' && provider !== 'stripe' && !signingSecret.trim())}>
+                <Button type="submit" disabled={saving || !canManage || !projectId || !workflowId || !path.trim() || (provider === 'stripe' && !stripeCredentialId) || (provider === 'shopify' && (!shopifyCredentialId || !eventTypesInput.trim() || !signingSecret.trim())) || (provider === 'github' && !signingSecret.trim())}>
                   {saving ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />} Create webhook
                 </Button>
               </div>
