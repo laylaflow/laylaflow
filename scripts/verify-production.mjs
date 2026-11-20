@@ -667,8 +667,15 @@ if (!executionEngineReliability.includes('if (executionAbortController.signal.ab
 console.log('Worker authorization and crash-recovery invariants passed.')
 
 const webhookStableDeliveryIds = read('src/services/webhook-handler.ts')
-for (const required of ["'x-github-delivery'", "'x-shopify-webhook-id'", "'svix-id'", 'payloadRecord?.event_id', 'Do not deduplicate on a payload hash']) {
-  if (!webhookStableDeliveryIds.includes(required)) throw new Error(`Webhook provider idempotency support is missing ${required}`)
+for (const required of ['verifiedSignature', 'payloadRecord?.event_id', "signatureType === 'telegram'", "signatureType === 'stripe'", 'X-GitHub-Delivery', 'X-Shopify-Webhook-Id']) {
+  if (!webhookStableDeliveryIds.includes(required)) throw new Error(`Webhook authenticated replay protection is missing ${required}`)
+}
+for (const unsignedHeader of ["headers.get('x-github-delivery')", "headers.get('x-shopify-webhook-id')", "headers.get('idempotency-key')"]) {
+  if (webhookStableDeliveryIds.includes(unsignedHeader)) throw new Error(`Webhook replay protection must not trust unsigned delivery header ${unsignedHeader}`)
+}
+const webhookReplayTests = read('src/__tests__/62-webhook-replay-protection.test.ts')
+for (const required of ['unsigned GitHub delivery header', 'unsigned Shopify delivery header', 'sig:${sig}']) {
+  if (!webhookReplayTests.includes(required)) throw new Error(`Webhook replay regression coverage is missing ${required}`)
 }
 const cancelExecutionLease = executionEngineReliability.slice(executionEngineReliability.indexOf('export async function cancelExecution('), executionEngineReliability.indexOf('type NodeExecutionResult'))
 // AUDIT fix context: cancellation moved to the atomic cancel_execution_tree
