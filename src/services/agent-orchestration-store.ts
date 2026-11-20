@@ -57,6 +57,7 @@ export async function enqueueAgentOrchestrationNode(input: {
   if (!validId(snapshot.runId) || !validId(snapshot.orgId) || !validId(snapshot.userId) ||
       !validId(input.rootRunId) || (input.parentRunId !== null && !validId(input.parentRunId)) ||
       snapshot.depth < 0 || snapshot.depth > 2 ||
+      snapshot.rootRunId !== input.rootRunId ||
       (snapshot.depth === 0 ? snapshot.runId !== input.rootRunId || input.parentRunId !== null
         : snapshot.parentRunId !== input.parentRunId || snapshot.runId === input.rootRunId)) {
     throw new AgentOrchestrationError('INVALID_INPUT')
@@ -92,7 +93,7 @@ export async function enqueueAgentOrchestrationChildNode(input: {
   const snapshot = input.snapshot
   if (!validId(snapshot.runId) || snapshot.parentRunId !== input.parentLease.runId ||
       snapshot.orgId !== input.parentLease.orgId || snapshot.userId !== input.parentLease.userId ||
-      snapshot.depth !== input.parentLease.depth + 1 || snapshot.depth > 2 ||
+      snapshot.rootRunId !== input.rootRunId || snapshot.depth !== input.parentLease.depth + 1 || snapshot.depth > 2 ||
       input.rootRunId !== input.parentLease.rootRunId || !validId(input.workerId)) {
     throw new AgentOrchestrationError('INVALID_INPUT')
   }
@@ -147,7 +148,8 @@ export function openAgentOrchestrationLeaseSnapshot(lease: AgentOrchestrationLea
     runId: lease.runId,
     version: lease.snapshotVersion,
   })
-  if (snapshot.userId !== lease.userId || snapshot.parentRunId !== lease.parentRunId || snapshot.depth !== lease.depth) {
+  if (snapshot.userId !== lease.userId || snapshot.rootRunId !== lease.rootRunId ||
+      snapshot.parentRunId !== lease.parentRunId || snapshot.depth !== lease.depth) {
     throw new AgentOrchestrationError('SNAPSHOT_REQUIRED')
   }
   return snapshot
@@ -443,7 +445,7 @@ export async function getAgentOrchestrationResult(input: {
     throw new AgentOrchestrationError('INVALID_INPUT')
   }
   let query = supabaseAdmin.from('agent_orchestration_nodes')
-    .select('run_id,root_run_id,parent_run_id,depth,state,snapshot_version,snapshot_ciphertext,last_error_code')
+    .select('run_id,root_run_id,parent_run_id,depth,user_id,state,snapshot_version,snapshot_ciphertext,last_error_code')
     .eq('run_id', input.runId).eq('org_id', input.orgId)
   if (!input.isAdmin) query = query.eq('user_id', input.userId)
   const { data, error } = await query.maybeSingle()
@@ -459,6 +461,11 @@ export async function getAgentOrchestrationResult(input: {
       runId: input.runId,
       version: Number(data.snapshot_version),
     })
+    if (snapshot.rootRunId !== String(data.root_run_id) ||
+        snapshot.parentRunId !== (data.parent_run_id ? String(data.parent_run_id) : null) ||
+        snapshot.depth !== Number(data.depth) || snapshot.userId !== String(data.user_id)) {
+      throw new AgentOrchestrationError('SNAPSHOT_REQUIRED')
+    }
     const final = [...snapshot.messages].reverse().find(message => message.role === 'assistant' && !message.toolCalls?.length)
     finalAnswer = final?.content ?? null
     totalTokens = snapshot.usage ?? null
