@@ -37,10 +37,13 @@ function workerId(): string {
 }
 
 async function ensureRunAudit(lease: AgentOrchestrationLease, snapshot: Awaited<ReturnType<typeof prepareAgentOrchestrationLeaseForResume>>['snapshot'], enabledToolCount: number): Promise<void> {
-  const { data, error } = await supabaseAdmin.from('agent_runs').select('id,status')
+  const { data, error } = await supabaseAdmin.from('agent_runs').select('id,status,parent_run_id')
     .eq('id', lease.runId).eq('org_id', lease.orgId).eq('user_id', lease.userId).maybeSingle()
   if (error) throw new Error('AGENT_RUN_AUDIT_UNAVAILABLE')
   if (data) {
+    if ((data.parent_run_id ? String(data.parent_run_id) : null) !== (snapshot.parentRunId || null)) {
+      throw Object.assign(new Error('Agent audit parent does not match the durable execution tree'), { code: 'AGENT_RESUME_SNAPSHOT_INVALID' })
+    }
     if (data.status !== 'running') throw Object.assign(new Error('AGENT_RUN_NOT_ACTIVE'), { code: 'RUN_INTERRUPTED' })
     const { error: updateError } = await supabaseAdmin.from('agent_runs')
       .update({ enabled_tool_count: Math.max(0, Math.min(100, enabledToolCount)) })
