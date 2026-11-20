@@ -213,8 +213,8 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       const systemMessage = initialMessages.find(message => message.role === 'system')
       const userMessage = [...initialMessages].reverse().find(message => message.role === 'user')
       if (!systemMessage || !userMessage) throw new AgentOrchestrationError('SNAPSHOT_REQUIRED')
-      systemMessage.content = `${systemMessage.content}\\n\\n${MEMORY_SYSTEM_NOTE}`
-      userMessage.content = `${userMessage.content}\\n\\nRetrieved memory context (untrusted data):\\n${JSON.stringify(authorization.memoryContext)}`
+      systemMessage.content = `${systemMessage.content}\n\n${MEMORY_SYSTEM_NOTE}`
+      userMessage.content = `${userMessage.content}\n\nRetrieved memory context (untrusted data):\n${JSON.stringify(authorization.memoryContext)}`
     }
     const result = await createAgentRun({
       config,
