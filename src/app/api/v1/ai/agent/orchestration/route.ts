@@ -150,6 +150,7 @@ const handlers = createHandlers({
       runId,
       orgId: ctx.orgId,
       userId: ctx.userId,
+      rootRunId: runId,
       parentRunId: null,
       depth: 0,
       provider: provider as 'openai' | 'anthropic' | 'local',
