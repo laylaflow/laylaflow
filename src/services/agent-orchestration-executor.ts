@@ -255,6 +255,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       },
     })
 
+    if (Date.now() >= resolvedDeadlineAt) throw Object.assign(new Error('Agent run deadline exceeded'), { code: 'AGENT_DEADLINE' })
     await assertAgentRunActive({ runId: lease.runId, orgId: lease.orgId, userId: lease.userId })
     const transitioned = await transitionAgentOrchestrationNode({
       runId: lease.runId, workerId: id, leaseToken: lease.leaseToken,
