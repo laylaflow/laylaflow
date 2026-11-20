@@ -367,25 +367,33 @@ const handlers = createHandlers({
             supabaseAdmin.from(TABLES.credentials).select('encrypted_data').eq('id', telegramCredentialIdToStore).eq('project_id', projectId),
           )
           const { data: winningEndpoint } = await safeSingle<Record<string, unknown>>(
-            supabaseAdmin.from(TABLES.webhooks).select('path, secret_encrypted, event_types')
+            supabaseAdmin.from(TABLES.webhooks).select('path, secret_encrypted, event_types, telegram_credential_id')
               .eq('telegram_bot_id', telegramBotIdToStore),
           )
           if (typeof credential?.encrypted_data === 'string') {
             const data = await decryptCredentialAsync(String(credential.encrypted_data))
             const token = typeof data.botToken === 'string' ? data.botToken : typeof data.apiKey === 'string' ? data.apiKey : ''
-            if (token && winningEndpoint && typeof winningEndpoint.path === 'string' && typeof winningEndpoint.secret_encrypted === 'string') {
-              // A concurrent create may have won the unique bot-credential index
-              // after this request changed Telegram's single webhook URL. Restore
-              // that persisted endpoint instead of deleting the winning webhook.
+            if (winningEndpoint && typeof winningEndpoint.path === 'string' && typeof winningEndpoint.secret_encrypted === 'string') {
+              // A concurrent create may have won the unique bot-ID index after
+              // this request changed Telegram's single webhook URL. Restore the
+              // persisted endpoint using its own credential instead of deleting it.
+              const winningCredentialId = String(winningEndpoint.telegram_credential_id || telegramCredentialIdToStore)
+              const { data: winningCredential } = await safeSingle<Record<string, unknown>>(
+                supabaseAdmin.from(TABLES.credentials).select('encrypted_data')
+                  .eq('id', winningCredentialId).eq('project_id', projectId),
+              )
+              if (typeof winningCredential?.encrypted_data !== 'string') throw new Error('Winning Telegram bot credential is unavailable')
+              const winningCredentialData = await decryptCredentialAsync(String(winningCredential.encrypted_data))
+              const winningToken = typeof winningCredentialData.botToken === 'string' ? winningCredentialData.botToken : typeof winningCredentialData.apiKey === 'string' ? winningCredentialData.apiKey : ''
               const storedSecret = await decryptCredentialAsync(String(winningEndpoint.secret_encrypted))
               const winningSecret = typeof storedSecret.value === 'string' ? storedSecret.value : ''
               const winningEvents = Array.isArray(winningEndpoint.event_types)
                 ? winningEndpoint.event_types.filter((value): value is string => typeof value === 'string')
                 : []
               const appUrl = process.env.NEXT_PUBLIC_APP_URL
-              if (winningSecret && winningEvents.length && appUrl) {
+              if (winningToken && winningSecret && winningEvents.length && appUrl) {
                 const winningUrl = new URL(`/api/webhooks/${encodeURIComponent(winningEndpoint.path)}`, appUrl).toString()
-                await createTelegramWebhookSubscription(token, winningUrl, winningSecret, winningEvents)
+                await createTelegramWebhookSubscription(winningToken, winningUrl, winningSecret, winningEvents)
               } else {
                 throw new Error('Winning Telegram webhook record is incomplete')
               }
