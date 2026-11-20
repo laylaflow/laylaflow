@@ -8,13 +8,14 @@ import { list as listNodeExecutors } from '@/services/node-executor-registry'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { readBoundedRequestJson } from '@/services/http-utils'
+import { classifyNodeSideEffect } from '@/services/workflow-side-effects'
+import { analyzeCredentialGaps, buildDraftReview } from '@/services/ai/draft-review'
 import type { WorkflowDefinition } from '@/lib/types'
 import crypto from 'node:crypto'
 import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 
 const MAX_DESCRIPTION_CHARS = 12_000
 const EXECUTABLE_NODE_TYPES = new Set([...listNodeExecutors().map(executor => executor.type).filter(type => type !== 'merge' && type !== 'transform' && type !== 'mcp_tool'), 'manual_trigger', 'human_approval', 'sub_workflow'])
-const SIDE_EFFECT_TYPES = new Set(['http_request', 'gmail_send', 'slack_message', 'whatsapp_message', 'integration_action', 'custom_connector', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation'])
 
 const SYSTEM_PROMPT = `You are FlowPilot's workflow designer. Return only a JSON object matching this exact shape:
 {"nodes":[{"id":"node-1","type":"...","position":{"x":0,"y":0},"data":{}}],"edges":[{"id":"edge-1","source":"node-1","target":"node-2","sourceHandle":"true"}],"variables":[]}
@@ -132,9 +133,6 @@ const handlers = createHandlers({
       // Never let model output carry a credential reference into the user's workflow.
       if ('credentialId' in node.data || ['ai_agent', 'openai_completion', 'rag_query', 'gmail_send', 'slack_message', 'whatsapp_message', 'integration_action', 'custom_connector', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation'].includes(node.type)) node.data.credentialId = ''
       delete node.data.credential_id
-      if (['gmail_send', 'slack_message', 'whatsapp_message', 'integration_action', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation'].includes(node.type)) {
-        configurationWarnings.push(`${String(node.data.label || node.type)} needs a matching project credential selected before execution.`)
-      }
     }
 
     const customConnectorNodes = definition.nodes.filter(node => node.type === 'custom_connector')
@@ -178,6 +176,42 @@ const handlers = createHandlers({
       }
     }
 
+    // Credential gap analysis against the project's real vault (Track 3):
+    // the model never returns credential IDs, so every credential-bearing
+    // node starts empty — the user deserves to know exactly which
+    // integration credentials the draft will need before they open the
+    // editor. Gaps are reported per node against the executor-enforced
+    // integration/auth-type contract; satisfied requirements stay silent.
+    const [credentialsResult, reviewConnectorsResult, reviewWorkflowsResult] = await Promise.all([
+      supabaseAdmin.from(TABLES.credentials)
+        .select('id,integration_id,name,auth_type,is_valid')
+        .eq('project_id', projectId),
+      supabaseAdmin.from(TABLES.custom_connectors)
+        .select('id,name,base_url,auth_type,status,operations')
+        .eq('org_id', ctx.orgId),
+      supabaseAdmin.from(TABLES.workflows)
+        .select('id,name,is_active,is_valid')
+        .eq('project_id', projectId),
+    ])
+    if (credentialsResult.error || reviewConnectorsResult.error || reviewWorkflowsResult.error) {
+      return serverError('Unable to analyze the draft credential requirements')
+    }
+    const draftReviewData = {
+      credentials: credentialsResult.data || [],
+      customConnectors: reviewConnectorsResult.data || [],
+      workflows: reviewWorkflowsResult.data || [],
+      excludeWorkflowId: currentWorkflowId || undefined,
+      localRagProvider: Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL),
+    }
+    const { gaps, missingConfiguration } = analyzeCredentialGaps(definition, draftReviewData)
+    for (const gap of gaps) {
+      if (!gap.satisfied) configurationWarnings.push(`${gap.nodeLabel}: ${gap.reason}.`)
+    }
+    // Missing connector/operation/sub-workflow references that the repair
+    // pass above did not clear (e.g. an integration_action whose manifest op
+    // does not exist) surface as configuration warnings alongside the gaps.
+    for (const message of missingConfiguration) configurationWarnings.push(`${message}.`)
+
     // Ensure every generated workflow has a real executable start node.
     const triggerTypes = new Set(['trigger', 'manual_trigger', 'webhook_trigger'])
     if (!definition.nodes.some(node => triggerTypes.has(node.type))) {
@@ -199,11 +233,12 @@ const handlers = createHandlers({
 
     // External side effects from AI-generated drafts are always gated by the
     // engine's real human-approval pause node; the model cannot opt out.
-    const sideEffectNodes = [...definition.nodes].filter(node => {
-      if (!SIDE_EFFECT_TYPES.has(node.type)) return false
-      // Even GET requests can exfiltrate workflow data through query strings.
-      return true
-    })
+    // The set of approval-gated nodes comes from the canonical side-effect
+    // classifier (workflow-side-effects.ts) — the same classification the
+    // review endpoint and the publish gate use, so insertion policy can
+    // never drift from review policy. Even GET requests gate: they can
+    // exfiltrate workflow data through query strings.
+    const sideEffectNodes = [...definition.nodes].filter(node => classifyNodeSideEffect(node).requiresApproval)
     const allNodeIds = new Set(definition.nodes.map(node => node.id))
     const allEdgeIds = new Set(definition.edges.map(edge => edge.id))
     for (const sideEffect of sideEffectNodes) {
@@ -234,11 +269,20 @@ const handlers = createHandlers({
     const validation = validateWorkflowDAG(definition, { allowIncompleteConfig: true })
     if (!validation.isValid) return serverError('The generated workflow failed structural validation. Please retry with a simpler request.')
 
+    // The review the user sees alongside the draft — built on the final,
+    // repaired and approval-inserted definition, with the same evidence
+    // loaded above. publishRequirements.unapprovedWrites is empty here by
+    // construction (the generator inserts approval nodes); user edits can
+    // change that, which is what POST /ai/workflows/review re-computes.
+    const review = buildDraftReview(definition, draftReviewData)
+
     return ok({
       definition,
       validation: { isValid: validation.isValid, warnings: validation.warnings },
       reviewRequired: sideEffectNodes.map(node => ({ nodeId: node.id, label: String(node.data.label || node.type), type: node.type })),
       configurationWarnings: [...configurationWarnings, ...validation.warnings],
+      review,
+      publishRequirements: review.publishRequirements,
       saved: false,
       executed: false,
     })

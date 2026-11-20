@@ -290,10 +290,18 @@ describe('whatsapp_message source contract: write-side-effect lists', () => {
     expect(source).toContain("'whatsapp_message'")
   })
 
-  it('AI workflow generator route treats whatsapp_message as a side effect and in the allowed type list', () => {
+  it('AI workflow generator route gates whatsapp_message through the canonical side-effect classifier', () => {
     const source = read('src/app/api/v1/ai/workflows/generate/route.ts')
-    expect(source).toMatch(/SIDE_EFFECT_TYPES\s*=\s*new Set\(\[[^\]]*'whatsapp_message'[^\]]*\]\)/)
-    expect(source).toMatch(/whatsapp_message/)
+    // Track 3: the generator no longer keeps a local side-effect list —
+    // approval gating comes from the shared side-effect classifier, so the
+    // generator's insertion policy and the draft-review endpoint can never
+    // drift apart. The classifier is where whatsapp_message is pinned as a
+    // gated external write.
+    expect(source).toContain("import { classifyNodeSideEffect } from '@/services/workflow-side-effects'")
+    expect(source).toContain('filter(node => classifyNodeSideEffect(node).requiresApproval)')
+    expect(source).not.toContain('SIDE_EFFECT_TYPES')
+    const classifier = read('src/services/workflow-side-effects.ts')
+    expect(classifier).toMatch(/whatsapp_message: \{ effect: 'external_write'[^}]*requiresApproval: true/)
     // The credential-clearing list must include it too, or a generated WhatsApp
     // node could ship a real credentialId to the browser.
     expect(source).toMatch(/'whatsapp_message'/)

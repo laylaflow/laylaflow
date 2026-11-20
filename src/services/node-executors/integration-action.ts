@@ -23,13 +23,11 @@
  */
 import { loadIntegrationManifest } from '@/services/connector-sdk'
 import { executeIntegrationOperation } from '@/services/integration-manager'
+// WRITE_PREFIXES is the canonical mutation list from the side-effect
+// classifier — the same list the AI draft review uses to decide which
+// operations are writes, so retry policy and review can never drift.
+import { WRITE_PREFIXES } from '@/services/workflow-side-effects'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './types'
-
-/** Operation-key prefixes that mutate data and must never be retried. */
-const WRITE_PREFIXES = [
-  'create_', 'update_', 'delete_', 'send_', 'post_', 'add_',
-  'complete_', 'upload_', 'charge_', 'refund_', 'pay_', 'transfer_',
-] as const
 
 function isWriteOperation(op: string): boolean {
   return WRITE_PREFIXES.some(prefix => op.startsWith(prefix))
