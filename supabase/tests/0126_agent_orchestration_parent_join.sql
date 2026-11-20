@@ -30,7 +30,7 @@ BEGIN
      OR to_regprocedure('public.read_agent_orchestration_child_node(text,text,text,uuid,text,uuid,bigint)') IS NULL
      OR to_regprocedure('public.consume_agent_orchestration_tool_call(text,text,text,uuid,text,text,uuid,bigint,integer)') IS NULL
      OR to_regprocedure('public.expire_agent_orchestration_deadlines(integer)') IS NULL
-     OR to_regprocedure('public.wake_waiting_agent_orchestration_parents()') IS NULL THEN
+     OR to_regprocedure('public.wake_waiting_agent_orchestration_parents(integer)') IS NULL THEN
     RAISE EXCEPTION 'A durable child, tool-ledger, deadline, or parent-wake RPC is missing';
   END IF;
 
@@ -96,7 +96,7 @@ BEGIN
     RAISE EXCEPTION 'Claim must not sweep unrelated nodes outside the root-ordered reconciler';
   END IF;
 
-  IF to_regprocedure('public.wake_waiting_agent_orchestration_parents()') IS NULL THEN
+  IF to_regprocedure('public.wake_waiting_agent_orchestration_parents(integer)') IS NULL THEN
     RAISE EXCEPTION 'The reconciler must have a parent wake operation';
   END IF;
 END $$;
