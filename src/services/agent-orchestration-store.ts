@@ -291,7 +291,7 @@ export async function consumeAgentOrchestrationToolCall(input: {
 }): Promise<boolean> {
   if (!validId(input.rootRunId) || !validId(input.runId) || !validId(input.workerId) ||
       !validId(input.toolCallId) || (input.maxToolCalls !== null &&
-      (!Number.isInteger(input.maxToolCalls) || input.maxToolCalls < 1 || input.maxToolCalls > 100))) {
+      (!Number.isInteger(input.maxToolCalls) || input.maxToolCalls < 1 || input.maxToolCalls > 140))) {
     throw new AgentOrchestrationError('INVALID_INPUT')
   }
   const { data, error } = await supabaseAdmin.rpc('consume_agent_orchestration_tool_call', {
