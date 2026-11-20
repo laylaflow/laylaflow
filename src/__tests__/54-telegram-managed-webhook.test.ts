@@ -58,6 +58,7 @@ describe('Telegram managed bot webhook', () => {
     await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'http://flowpilot.example/hooks', 'secret', ['message'])).rejects.toThrow()
     await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://flowpilot.example/hooks', 'invalid secret', ['message'])).rejects.toThrow()
     await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://flowpilot.example/hooks', 'valid_secret', ['*'])).rejects.toThrow()
+    await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://flowpilot.example/hooks', 'valid_secret', ['update_id'])).rejects.toThrow()
     await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://flowpilot.example/hooks', 'valid_secret', [])).rejects.toThrow()
     expect(called).toBe(false)
   })
