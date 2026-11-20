@@ -202,12 +202,23 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
 
       const estimatedTokens = estimateChildTokens(task.length, typeof context === 'string' ? context.length : 0, limits)
       let reserved: boolean
+      const releaseUnstartedSlot = () => {
+        // The counters reserve capacity before awaiting the budget ledger so
+        // concurrent tool calls cannot overshoot. A denied/failed reservation
+        // never created a child, so return both slots for a later valid attempt.
+        startedByThisAgent = Math.max(0, startedByThisAgent - 1)
+        tree.started = Math.max(0, tree.started - 1)
+      }
       try {
         reserved = await env.reserveBudget(childRunId, estimatedTokens)
       } catch {
+        releaseUnstartedSlot()
         return { status: 'refused', summary: 'AI usage budget is unavailable; the sub-agent was not started', code: 'AI_BUDGET_UNAVAILABLE' }
       }
-      if (!reserved) return { status: 'refused', summary: 'Daily AI token budget reached; the sub-agent was not started', code: 'AI_DAILY_BUDGET_EXCEEDED' }
+      if (!reserved) {
+        releaseUnstartedSlot()
+        return { status: 'refused', summary: 'Daily AI token budget reached; the sub-agent was not started', code: 'AI_DAILY_BUDGET_EXCEEDED' }
+      }
 
       let outcome: DelegationOutcome
       let childProvenanceStarted = false
