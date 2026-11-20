@@ -151,6 +151,22 @@ export async function checkpointAgentOrchestrationNode(input: {
   return Number(data)
 }
 
+/** Restores the validated encrypted checkpoint into the provider's conversation shape. */
+export function restoreAgentOrchestrationMessages(snapshot: AgentExecutionSnapshotV1): ChatMessage[] {
+  return snapshot.messages.map(message => ({
+    role: message.role,
+    content: message.content,
+    ...(message.toolCallId ? { tool_call_id: message.toolCallId } : {}),
+    ...(message.toolCalls?.length ? {
+      tool_calls: message.toolCalls.map(call => ({
+        id: call.id,
+        type: 'function' as const,
+        function: { name: call.function.name, arguments: call.function.arguments },
+      })),
+    } : {}),
+  }))
+}
+
 /**
  * Adapts the live ReAct state to the encrypted, lease-fenced checkpoint store.
  * Tool arguments and observations are stored only inside the authenticated
