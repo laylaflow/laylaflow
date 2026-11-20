@@ -56,7 +56,7 @@ const handlers = createHandlers({
         if (!eventTypes.length || eventTypes.length > 20) return serverError('FlowPilot Shopify topic metadata is invalid')
         let subscriptionIds = String(webhook.shopify_subscription_ids || '').split(',').map((value) => value.trim()).filter(Boolean)
         if (subscriptionIds.length > eventTypes.length) return serverError('Shopify subscription metadata contains more IDs than configured topics; reconcile manually before restoring')
-        const metadataCountMismatch = subscriptionIds.length !== eventTypes.length
+        let metadataCountMismatch = subscriptionIds.length !== eventTypes.length
         while (subscriptionIds.length < eventTypes.length) subscriptionIds.push('')
 
         const readRemote = async () => {
@@ -85,6 +85,7 @@ const handlers = createHandlers({
             subscriptionIds[missingIndexes[index]] = createdIds[index]
           }
           restoredCount = createdIds.length
+          metadataCountMismatch = false
           const { data: persisted, error: persistError } = await supabaseAdmin.from(TABLES.webhooks)
             .update({ shopify_subscription_ids: subscriptionIds.join(',') })
             .eq('id', params.id).eq('project_id', String(webhook.project_id))
