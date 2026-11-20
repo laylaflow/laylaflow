@@ -125,7 +125,7 @@ export async function getStripeWebhookEndpoint(
     }
   } catch (error) {
     // A provider-side deletion is a valid reconciliation result, not an API outage.
-    if (error instanceof Error && /Stripe API request failed \\(404\\)/.test(error.message)) return null
+    if (error instanceof Error && /Stripe API request failed \(404\)/.test(error.message)) return null
     throw error
   }
 }
