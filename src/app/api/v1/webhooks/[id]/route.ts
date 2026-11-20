@@ -3,7 +3,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { encryptCredential, decryptCredentialAsync } from '@/services/credential-vault'
 import { deleteStripeWebhookEndpoint, updateStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
 import { deleteShopifyWebhookSubscription } from '@/services/shopify-webhook-subscriptions'
-import { deleteGitHubWebhookSubscription } from '@/services/github-webhook-subscriptions'
+import { deleteGitHubWebhookSubscription, updateGitHubWebhookSubscription } from '@/services/github-webhook-subscriptions'
 import { safeSingle } from '@/lib/safe-single'
 import logger from '@/lib/logger'
 
@@ -73,6 +73,55 @@ const handlers = createHandlers({
         }
         logger.error({ error, webhookId: id }, 'Stripe endpoint update was rolled back after local persistence failed')
         return serverError('FlowPilot could not save the endpoint settings; Stripe was rolled back to the previous configuration')
+      }
+      return ok({ updated: true })
+    }
+
+    if (signatureType === 'github' && input.signingSecret !== undefined) {
+      const signingSecret = input.signingSecret
+      if (typeof signingSecret !== 'string' || !signingSecret.trim() || signingSecret.length > 500) return badRequest('signingSecret must be a non-empty string of at most 500 characters')
+      if (!resource.github_hook_id || !resource.github_credential_id || !resource.github_owner || !resource.github_repo) {
+        return serverError('GitHub repository hook management metadata is missing')
+      }
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials).select('encrypted_data')
+          .eq('id', String(resource.github_credential_id)).eq('project_id', String(resource.project_id)),
+      )
+      if (credentialError || typeof credential?.encrypted_data !== 'string') return serverError('GitHub API credential is unavailable; reconnect it before rotating the hook secret')
+      const { data: currentWebhook, error: webhookError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.webhooks).select('secret_encrypted')
+          .eq('id', id).eq('project_id', String(resource.project_id)),
+      )
+      if (webhookError || typeof currentWebhook?.secret_encrypted !== 'string') return serverError('Current GitHub webhook secret is unavailable for safe rotation')
+      let token = ''
+      let previousSecret = ''
+      try {
+        const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        token = typeof credentialData.token === 'string'
+          ? credentialData.token
+          : typeof credentialData.access_token === 'string'
+            ? credentialData.access_token
+            : typeof credentialData.accessToken === 'string' ? credentialData.accessToken : ''
+        const secretData = await decryptCredentialAsync(String(currentWebhook.secret_encrypted))
+        previousSecret = typeof secretData.value === 'string' ? secretData.value : ''
+        if (!token || !previousSecret) return serverError('Stored GitHub credential or webhook secret is invalid')
+        await updateGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id), { secret: signingSecret })
+      } catch (error) {
+        logger.error({ error, webhookId: id }, 'Failed to rotate remote GitHub webhook secret')
+        return serverError('GitHub could not update the repository hook secret; FlowPilot settings were not changed')
+      }
+      const { error } = await supabaseAdmin.from(TABLES.webhooks).update({
+        secret: null,
+        secret_encrypted: encryptCredential({ value: signingSecret }),
+      }).eq('id', id).eq('project_id', String(resource.project_id))
+      if (error) {
+        try {
+          await updateGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id), { secret: previousSecret })
+        } catch (rollbackError) {
+          logger.error({ rollbackError, webhookId: id }, 'Failed to restore GitHub webhook secret after local persistence failure')
+          return serverError('GitHub accepted the new secret, but FlowPilot could not save it and rollback failed. Reconcile the hook secret manually.')
+        }
+        return serverError('FlowPilot could not save the new secret; GitHub was rolled back to the previous secret')
       }
       return ok({ updated: true })
     }
