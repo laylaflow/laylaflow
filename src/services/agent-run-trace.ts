@@ -121,6 +121,7 @@ export function stopReasonFor(error: unknown, budgetRefused = false): TraceStopR
   const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined
   const message = error instanceof Error ? error.message : ''
   if (error instanceof Error && error.name === 'AiModelPolicyRefusedError') return 'policy_refused'
+  if (code === 'RUN_INTERRUPTED') return 'interrupted'
   if (code === 'AGENT_MAX_ITERATIONS') return 'max_iterations'
   if (code === 'AGENT_CANCELLED') return 'cancelled'
   if (code === 'AGENT_DEADLINE') return 'deadline'
