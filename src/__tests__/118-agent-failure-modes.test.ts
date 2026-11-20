@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
 import { createDelegationTool } from '@/services/agent-delegation'
+import { runReActLoop } from '@/services/ai-orchestrator'
 import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 import { createFakeDb, startSessionAuth, type Tables } from './session-route-fixture'
 import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
@@ -224,6 +225,23 @@ describe('cancellation', () => {
     expect(providerCalls).toBe(1)
     expect(run.error_code).toBe('AGENT_DEADLINE')
     expect((run.trace as any).stopReason).toBe('deadline')
+  })
+  test('the run deadline aborts an in-flight provider request with the deadline error code', async () => {
+    script = [async init => await new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal
+      if (!signal) return reject(new Error('provider request did not receive an abort signal'))
+      const abort = () => reject(signal.reason ?? new Error('provider request aborted'))
+      if (signal.aborted) abort()
+      else signal.addEventListener('abort', abort, { once: true })
+    })]
+    const error = await runReActLoop({
+      config: { provider: 'openai', model: 'gpt-4o', apiKey: KEY, maxTokens: 20 },
+      systemPrompt: 'Be concise',
+      userMessage: 'Answer',
+      deadlineAt: Date.now() + 20,
+    }).catch(value => value as Error & { code?: string })
+    expect(providerCalls).toBe(1)
+    expect(error).toMatchObject({ code: 'AGENT_DEADLINE' })
   })
   test('the deadline is a bounded, sensible length and the route passes both the cancel signal and the deadline', () => {
     expect(AGENT_RUN_DEADLINE_MS).toBeGreaterThanOrEqual(5 * 60_000)
