@@ -10,7 +10,7 @@ import { decryptCredentialAsync } from '@/services/credential-vault'
 import { createStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
 import { createShopifyWebhookSubscription, deleteShopifyWebhookSubscription } from '@/services/shopify-webhook-subscriptions'
 import { createGitHubWebhookSubscription, deleteGitHubWebhookSubscription } from '@/services/github-webhook-subscriptions'
-import { createTelegramWebhookSubscription, deleteTelegramWebhookSubscription } from '@/services/telegram-webhook-subscriptions'
+import { createTelegramWebhookSubscription, deleteTelegramWebhookSubscription, getTelegramWebhookSubscription } from '@/services/telegram-webhook-subscriptions'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
@@ -288,6 +288,10 @@ const handlers = createHandlers({
         return serverError('NEXT_PUBLIC_APP_URL is not a valid absolute URL')
       }
       try {
+        const existingRemote = await getTelegramWebhookSubscription(token)
+        if (existingRemote.url && existingRemote.url !== endpointUrl) {
+          return badRequest('This Telegram bot already has a webhook URL outside this FlowPilot endpoint. Remove that webhook in Telegram or use a different bot token before continuing.')
+        }
         const remote = await createTelegramWebhookSubscription(token, endpointUrl, secret, normalizedEventTypes)
         persistedEventTypes = remote.allowedUpdates
         telegramCredentialIdToStore = String(credential.id)
