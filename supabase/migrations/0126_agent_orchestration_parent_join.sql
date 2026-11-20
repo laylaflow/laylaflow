@@ -211,8 +211,13 @@ AS $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.agent_orchestration_nodes parent
+     JOIN public.agent_orchestration_nodes root ON root.run_id = parent.root_run_id
      WHERE parent.run_id = p_parent_run_id
        AND parent.org_id = p_org_id AND parent.user_id = p_user_id
+       AND root.state IN ('running','waiting_for_children')
+       AND root.deadline_at > clock_timestamp()
+       AND root.cancel_requested_at IS NULL
+       AND parent.deadline_at > clock_timestamp()
        AND parent.state = 'running'
        AND parent.lease_owner = p_worker_id
        AND parent.lease_token = p_lease_token
