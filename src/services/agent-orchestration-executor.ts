@@ -21,6 +21,7 @@ import {
   prepareAgentOrchestrationLeaseForResume,
   restoreAgentOrchestrationMessages,
   transitionAgentOrchestrationNode,
+  markAgentOrchestrationAuditFinalized,
   type AgentOrchestrationLease,
 } from '@/services/agent-orchestration-store'
 import type { LLMConfig, ReActResult, ToolDef } from '@/services/ai-orchestrator'
@@ -208,7 +209,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       leaseGeneration: lease.leaseGeneration, state: 'completed',
     })
     if (!transitioned) throw new AgentOrchestrationError('LEASE_FENCED')
-    await finishAgentRunAudit({
+    const auditFinalized = await finishAgentRunAudit({
       runId: lease.runId, orgId: lease.orgId, userId: lease.userId,
       status: 'completed', toolCount: result.toolCalls.length,
       promptTokens: result.totalTokens.promptTokens, completionTokens: result.totalTokens.completionTokens,
@@ -220,6 +221,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       pricingRateType: result.totalTokens.pricingRateType, allowServerPricingScopeFallback: false,
       budgetReserved: Boolean(snapshot.budgetTokens), trace: recorder.build({ stopReason: 'answered', usageReported: result.totalTokens.usageReported }),
     })
+    if (auditFinalized) await markAgentOrchestrationAuditFinalized({ runId: lease.runId, orgId: lease.orgId })
     logger.info({ runId: lease.runId, rootRunId: lease.rootRunId, depth: lease.depth, attempt: lease.attempt, totalTokens: result.totalTokens.totalTokens }, 'Durable agent orchestration node completed')
   } catch (error) {
     if (error instanceof AgentChildPendingError) {
@@ -245,7 +247,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
           leaseGeneration: lease.leaseGeneration, state: 'failed', errorCode: code,
         })
         if (!transitioned) return
-        await finishAgentRunAudit({
+        const auditFinalized = await finishAgentRunAudit({
           runId: lease.runId, orgId: lease.orgId, userId: lease.userId,
           status: 'failed', errorCode: code, budgetReserved: Boolean(lease.snapshotCiphertext),
           ...(liveUsage ? {
@@ -257,6 +259,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
             pricingRateType: liveUsage.pricingRateType,
           } : {}),
         })
+        if (auditFinalized) await markAgentOrchestrationAuditFinalized({ runId: lease.runId, orgId: lease.orgId })
       }
     } catch (finalizeError) {
       logger.error({ runId: lease.runId, code, finalizeError }, 'Durable agent orchestration failure finalization failed')
