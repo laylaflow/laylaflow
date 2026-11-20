@@ -10,7 +10,7 @@ import { decryptCredentialAsync } from '@/services/credential-vault'
 import { createStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
 import { createShopifyWebhookSubscription, deleteShopifyWebhookSubscription } from '@/services/shopify-webhook-subscriptions'
 import { createGitHubWebhookSubscription, deleteGitHubWebhookSubscription } from '@/services/github-webhook-subscriptions'
-import { createTelegramWebhookSubscription, deleteTelegramWebhookSubscription, getTelegramWebhookSubscription } from '@/services/telegram-webhook-subscriptions'
+import { createTelegramWebhookSubscription, deleteTelegramWebhookSubscription, getTelegramBotIdentity, getTelegramWebhookSubscription } from '@/services/telegram-webhook-subscriptions'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
@@ -29,7 +29,7 @@ const handlers = createHandlers({
 
     let query = supabaseAdmin
       .from(TABLES.webhooks)
-      .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, created_at, updated_at, projects!inner(org_id)', { count: 'exact' })
+      .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, created_at, updated_at, projects!inner(org_id)', { count: 'exact' })
       .in('project_id', projectIds)
       .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
       .range((page - 1) * pageSize, page * pageSize - 1)
@@ -107,6 +107,7 @@ const handlers = createHandlers({
     let githubOwnerToStore: string | null = null
     let githubRepoToStore: string | null = null
     let telegramCredentialIdToStore: string | null = null
+    let telegramBotIdToStore: number | null = null
     let persistedEventTypes = normalizedEventTypes
 
     if (provider === 'stripe') {
@@ -277,6 +278,20 @@ const handlers = createHandlers({
         ? credentialData.botToken
         : typeof credentialData.apiKey === 'string' ? credentialData.apiKey : ''
       if (!token.trim()) return badRequest('The selected Telegram credential does not contain a bot token')
+      let botIdentity: { id: number; username?: string }
+      try {
+        botIdentity = await getTelegramBotIdentity(token)
+      } catch (error) {
+        log.error({ error, credentialId: telegramCredentialId }, 'Failed to resolve Telegram bot identity')
+        return badRequest('The selected Telegram credential does not contain a valid Telegram bot token')
+      }
+      const { data: existingBotIdentity, error: existingBotIdentityError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.webhooks).select('id')
+          .eq('telegram_bot_id', botIdentity.id),
+      )
+      if (existingBotIdentityError) return serverError('Could not verify whether this Telegram bot already has a managed webhook')
+      if (existingBotIdentity) return badRequest('This Telegram bot already has a managed FlowPilot webhook, possibly through another saved credential. Delete the existing endpoint first.')
+      telegramBotIdToStore = botIdentity.id
       const appUrl = process.env.NEXT_PUBLIC_APP_URL
       if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL must be configured before registering Telegram webhooks')
       let endpointUrl: string
@@ -321,11 +336,12 @@ const handlers = createHandlers({
           github_owner: githubOwnerToStore,
           github_repo: githubRepoToStore,
           telegram_credential_id: telegramCredentialIdToStore,
+          telegram_bot_id: telegramBotIdToStore,
           secret: null,
           secret_encrypted: encryptCredential({ value: secret }),
           is_active: true,
         })
-        .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, created_at, updated_at'),
+        .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, created_at, updated_at'),
     )
 
     if (error || !data) {
@@ -352,7 +368,7 @@ const handlers = createHandlers({
           )
           const { data: winningEndpoint } = await safeSingle<Record<string, unknown>>(
             supabaseAdmin.from(TABLES.webhooks).select('path, secret_encrypted, event_types')
-              .eq('telegram_credential_id', telegramCredentialIdToStore),
+              .eq('telegram_bot_id', telegramBotIdToStore),
           )
           if (typeof credential?.encrypted_data === 'string') {
             const data = await decryptCredentialAsync(String(credential.encrypted_data))
