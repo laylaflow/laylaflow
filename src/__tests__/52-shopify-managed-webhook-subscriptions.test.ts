@@ -4,6 +4,7 @@ import path from 'node:path'
 import {
   createShopifyWebhookSubscription,
   deleteShopifyWebhookSubscription,
+  getShopifyWebhookSubscription,
   normalizeShopifyWebhookTopic,
 } from '@/services/shopify-webhook-subscriptions'
 
@@ -109,6 +110,24 @@ describe('Shopify managed webhook subscriptions', () => {
     expect(called).toBe(false)
   })
 
+  test('reads the live Shopify subscription topic and destination', async () => {
+    globalThis.fetch = (async () => graphqlResponse({ webhookSubscription: {
+      id: 'gid://shopify/WebhookSubscription/1',
+      topic: 'ORDERS_CREATE',
+      uri: 'https://flowpilot.example/hooks',
+    } })) as typeof fetch
+    await expect(getShopifyWebhookSubscription('shpat_test_access_token', 'acme.myshopify.com', 'gid://shopify/WebhookSubscription/1')).resolves.toEqual({
+      id: 'gid://shopify/WebhookSubscription/1',
+      topic: 'ORDERS_CREATE',
+      uri: 'https://flowpilot.example/hooks',
+    })
+  })
+
+  test('reports a subscription deleted by Shopify as missing', async () => {
+    globalThis.fetch = (async () => graphqlResponse({ webhookSubscription: null })) as typeof fetch
+    await expect(getShopifyWebhookSubscription('shpat_test_access_token', 'acme.myshopify.com', 'gid://shopify/WebhookSubscription/missing')).resolves.toBeNull()
+  })
+
   test('deletes every persisted Shopify subscription id', async () => {
     const deleted: string[] = []
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -147,6 +166,7 @@ describe('Shopify managed webhook subscriptions', () => {
   test('workspace and API create/delete paths consume the Shopify credential and encrypted app secret', () => {
     const createRoute = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/route.ts'), 'utf8')
     const deleteRoute = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/route.ts'), 'utf8')
+    const syncRoute = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/sync/route.ts'), 'utf8')
     const credentialRoute = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/credentials/[id]/route.ts'), 'utf8')
     const ui = fs.readFileSync(path.join(ROOT, 'src/components/webhooks/webhooks-page.tsx'), 'utf8')
     const migration = fs.readFileSync(path.join(ROOT, 'supabase/migrations/0129_shopify_managed_webhook_subscriptions.sql'), 'utf8')
@@ -161,6 +181,9 @@ describe('Shopify managed webhook subscriptions', () => {
     expect(ui).toContain('Shopify Admin API credential')
     expect(ui).toContain('Shopify app client secret')
     expect(ui).toContain('Shopify topics (required)')
+    expect(ui).toContain('Check Shopify')
+    expect(syncRoute).toContain('getShopifyWebhookSubscription')
+    expect(syncRoute).toContain('SHOPIFY_WEBHOOK_RECONCILIATION_MISSING')
     expect(migration).toContain('shopify_subscription_ids')
     expect(migration).toContain('shopify_credential_id')
     expect(validation).toContain('Shopify does not support wildcard topic subscriptions')
