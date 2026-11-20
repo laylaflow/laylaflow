@@ -56,6 +56,10 @@ Set `OPENAI_API_KEY` to enable server-side AI workflow draft generation and the 
 
 API authorization uses the live `organization_members` row tied to the user's `profiles.org_id`. JWT `app_metadata` is not trusted for authorization decisions. Supabase RLS remains enabled as defense in depth. Direct PostgREST table privileges for anon/authenticated clients are revoked for application tables; application routes perform explicit tenant/resource and role checks before service-role operations, and sensitive SECURITY DEFINER RPCs are restricted to service_role.
 
+## Shopify-managed webhook subscriptions
+
+Shopify subscriptions are registered per shop through the Admin GraphQL `webhookSubscriptionCreate` mutation and removed through `webhookSubscriptionDelete`. The selected project credential must contain the shop's Admin API access token and `shop` domain, and its app must have the `write_webhooks` scope. The Shopify app client secret is stored separately in the encrypted webhook-secret field and is used for `X-Shopify-Hmac-Sha256` verification. Shopify topic filters use delivery names such as `orders/create`; each selected topic is registered individually and persisted with its remote subscription ID. Migration 0129 must be applied before deploying this code.
+
 ## Execution integrity
 
 Each execution persists the exact workflow definition and version used for that run. Later workflow edits do not mutate already queued executions. Workflow revisions and version history are committed atomically through `save_workflow_revision`. Workers periodically reconcile durable `pending` executions so a crash between database insertion and queue publication cannot strand an execution permanently.
