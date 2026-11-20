@@ -75,7 +75,7 @@ export async function deleteStripeWebhookEndpoint(apiKey: string, endpointId: st
 export async function updateStripeWebhookEndpoint(
   apiKey: string,
   endpointId: string,
-  updates: { eventTypes?: string[]; isActive?: boolean },
+  updates: { eventTypes?: string[]; isActive?: boolean; url?: string },
 ): Promise<void> {
   const params = new URLSearchParams()
   if (updates.eventTypes) {
@@ -85,6 +85,13 @@ export async function updateStripeWebhookEndpoint(
   }
   if (typeof updates.isActive === 'boolean') {
     params.set('status', updates.isActive ? 'enabled' : 'disabled')
+  }
+  if (typeof updates.url === 'string') {
+    const parsedUrl = new URL(updates.url)
+    if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password) {
+      throw new Error('Stripe webhook destination must be a valid HTTPS URL')
+    }
+    params.set('url', parsedUrl.toString())
   }
   if ([...params.keys()].length === 0) throw new Error('No Stripe endpoint changes were supplied')
   await stripeRequest<Record<string, unknown>>(
