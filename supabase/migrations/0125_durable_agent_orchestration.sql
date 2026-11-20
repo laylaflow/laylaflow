@@ -258,10 +258,15 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE v_count integer;
 BEGIN
-  WITH RECURSIVE tree AS (
-    SELECT n.run_id
+  WITH RECURSIVE root AS (
+    SELECT n.root_run_id
       FROM public.agent_orchestration_nodes n
      WHERE n.run_id = p_run_id AND n.org_id = p_org_id AND n.user_id = p_user_id
+  ), tree AS (
+    SELECT n.run_id
+      FROM public.agent_orchestration_nodes n
+      JOIN root r ON r.root_run_id = n.run_id
+     WHERE n.org_id = p_org_id
     UNION
     SELECT child.run_id
       FROM public.agent_orchestration_nodes child
