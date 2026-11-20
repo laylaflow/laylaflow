@@ -45,7 +45,7 @@ async function shopifyGraphql<T>(
 ): Promise<T> {
   const shop = normalizeShopDomain(shopDomain)
   if (!accessToken.trim() || accessToken.length > 1000) throw new Error('Shopify Admin API access token is invalid')
-  const response = await fetch(`https://${shop}/admin/api/2026-07/graphql.json`, {
+  const response = await fetch(`https://${shop}/admin/api/2026-10/graphql.json`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -89,29 +89,31 @@ export async function createShopifyWebhookSubscription(
   }`
   const created: string[] = []
   const storedTopics: string[] = []
-  for (const item of topics) {
-    const result = await shopifyGraphql<ShopifyMutationResult>(accessToken, shopDomain, mutation, {
-      topic: item.topic,
-      webhookSubscription: { uri: parsedUrl.toString(), format: 'JSON' },
-    })
-    const payload = result.data?.webhookSubscriptionCreate
-    if (payload?.userErrors?.length) {
-      const message = payload.userErrors.map((error) => error.message).filter(Boolean).join('; ')
-      // Roll back earlier topic subscriptions if a later topic fails.
-      for (const id of created.reverse()) {
-        try { await deleteShopifyWebhookSubscription(accessToken, shopDomain, id) } catch { /* caller receives original failure; orphan is recoverable by Shopify admin */ }
+  try {
+    for (const item of topics) {
+      const result = await shopifyGraphql<ShopifyMutationResult>(accessToken, shopDomain, mutation, {
+        topic: item.topic,
+        webhookSubscription: { uri: parsedUrl.toString(), format: 'JSON' },
+      })
+      const payload = result.data?.webhookSubscriptionCreate
+      if (payload?.userErrors?.length) {
+        const message = payload.userErrors.map((error) => error.message).filter(Boolean).join('; ')
+        throw new Error(message || 'Shopify rejected a webhook topic')
       }
-      throw new Error(message || 'Shopify rejected a webhook topic')
-    }
-    const subscription = payload?.webhookSubscription
-    if (!subscription?.id || subscription.uri !== parsedUrl.toString()) {
-      for (const id of created.reverse()) {
-        try { await deleteShopifyWebhookSubscription(accessToken, shopDomain, id) } catch { /* best-effort compensation */ }
+      const subscription = payload?.webhookSubscription
+      if (!subscription?.id || subscription.uri !== parsedUrl.toString()) {
+        throw new Error('Shopify did not confirm the requested webhook subscription')
       }
-      throw new Error('Shopify did not confirm the requested webhook subscription')
+      created.push(subscription.id)
+      storedTopics.push(item.deliveryTopic)
     }
-    created.push(subscription.id)
-    storedTopics.push(item.deliveryTopic)
+  } catch (error) {
+    // A later topic can fail after earlier subscriptions were committed remotely.
+    // Compensate all known subscriptions before returning the original failure.
+    for (const id of [...created].reverse()) {
+      try { await deleteShopifyWebhookSubscription(accessToken, shopDomain, id) } catch { /* orphan remains visible in Shopify admin for manual cleanup */ }
+    }
+    throw error
   }
   return { id: created.join(','), eventTypes: storedTopics }
 }
