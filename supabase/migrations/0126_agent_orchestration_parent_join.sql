@@ -116,12 +116,23 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-DECLARE v_count integer;
+DECLARE
+  v_count integer;
+  v_root_run_id text;
 BEGIN
+  -- Serialize cancellation against child insertion. The recursive tree query
+  -- runs as a second statement after the root lock, so it sees any child that
+  -- committed while cancellation was waiting for that lock.
+  SELECT n.root_run_id INTO v_root_run_id
+    FROM public.agent_orchestration_nodes n
+   WHERE n.run_id = p_run_id AND n.org_id = p_org_id AND n.user_id = p_user_id;
+  IF NOT FOUND THEN RETURN 0; END IF;
+  PERFORM 1 FROM public.agent_orchestration_nodes
+   WHERE run_id = v_root_run_id
+   FOR UPDATE;
+
   WITH RECURSIVE root AS (
-    SELECT n.root_run_id
-      FROM public.agent_orchestration_nodes n
-     WHERE n.run_id = p_run_id AND n.org_id = p_org_id AND n.user_id = p_user_id
+    SELECT v_root_run_id AS root_run_id
   ), tree AS (
     SELECT n.run_id
       FROM public.agent_orchestration_nodes n
