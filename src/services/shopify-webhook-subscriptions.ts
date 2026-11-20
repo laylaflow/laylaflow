@@ -136,7 +136,7 @@ export async function deleteShopifyWebhookSubscription(
     const result = await shopifyGraphql<ShopifyMutationResult>(accessToken, shopDomain, mutation, { id })
     const payload = result.data?.webhookSubscriptionDelete
     if (payload?.userErrors?.length) failures.push(...payload.userErrors.map((error) => error.message || 'Shopify rejected webhook deletion'))
-    else if (payload?.deletedWebhookSubscriptionId !== id) failures.push('Shopify did not confirm deletion of a webhook subscription')
+    else if (payload?.deletedWebhookSubscriptionId && payload.deletedWebhookSubscriptionId !== id) failures.push('Shopify returned a different deleted subscription ID')
   }
   if (failures.length) throw new Error(failures.join('; ').slice(0, 500))
 }
