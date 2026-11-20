@@ -4,7 +4,7 @@ import { supabaseAdmin } from '@/lib/db'
 import { createAgentRun } from '@/services/agent-service'
 import { buildReadOnlyAgentTools } from '@/services/agent-tool-broker'
 import { buildMcpReadOnlyAgentTools } from '@/services/agent-mcp-tools'
-import { loadAgentToolPolicy } from '@/services/agent-tool-policy'
+import { loadAgentToolPolicy, type AgentToolPolicy } from '@/services/agent-tool-policy'
 import { loadStoredProviderCredential } from '@/services/ai-fallback-credentials'
 import { assertAgentRunActive, finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { assertModelStillAllowed } from '@/services/ai-model-gate'
@@ -74,12 +74,20 @@ function withRootToolCallBudget(
   tools: ToolDef[],
   lease: AgentOrchestrationLease,
   worker: string,
-  maxToolCalls: number | null,
+  expectedPolicy: AgentToolPolicy,
+  maxToolCalls: number,
 ): ToolDef[] {
+  const expectedPolicyJson = JSON.stringify(expectedPolicy)
   return tools.map(tool => ({
     ...tool,
     execute: async (args, context) => {
       if (!context?.toolCallId) throw Object.assign(new Error('Stable provider tool-call identity is required'), { code: 'AGENT_TOOL_CALL_ID_MISSING' })
+      let currentPolicy: AgentToolPolicy
+      try { currentPolicy = await loadAgentToolPolicy(lease.orgId) }
+      catch { throw Object.assign(new Error('Agent tool policy is unavailable'), { code: 'PERSISTENCE_UNAVAILABLE' }) }
+      if (JSON.stringify(currentPolicy) !== expectedPolicyJson) {
+        throw Object.assign(new Error('Agent tool policy changed while the durable run was executing'), { code: 'AGENT_RESUME_TOOL_POLICY_CHANGED' })
+      }
       const allowed = await consumeAgentOrchestrationToolCall({
         rootRunId: lease.rootRunId,
         runId: lease.runId,
@@ -126,6 +134,12 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
     const prepared = await prepareAgentOrchestrationLeaseForResume(lease)
     const { snapshot, authorization } = prepared
     const toolPolicy = await loadAgentToolPolicy(lease.orgId)
+    if (toolPolicy.maxIterations !== null && snapshot.maxIterations > toolPolicy.maxIterations) {
+      throw Object.assign(new Error('The current organization policy permits fewer agent iterations than this queued run'), { code: 'AGENT_RESUME_TOOL_POLICY_CHANGED' })
+    }
+    if (snapshot.mcpServerIds.length > 0 && !toolPolicy.mcpEnabled) {
+      throw Object.assign(new Error('MCP tools were disabled before this durable run resumed'), { code: 'AGENT_RESUME_TOOL_POLICY_CHANGED' })
+    }
     const now = Date.now()
     const createdAt = Date.parse(snapshot.createdAt)
     const deadlineAt = snapshot.deadlineAt ?? snapshot.rootDeadlineAt ?? (createdAt + AGENT_RUN_DEADLINE_MS)
@@ -165,7 +179,8 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
       workerId: id, parentLease: lease, parentSnapshot: snapshot, grantableTools: tools,
     })
     if (delegationTool) tools.push(delegationTool)
-    const budgetedTools = withRootToolCallBudget(tools, lease, id, snapshot.maxToolCalls ?? 100)
+    const effectiveToolLimit = Math.min(snapshot.maxToolCalls ?? 100, toolPolicy.maxToolCalls ?? 100)
+    const budgetedTools = withRootToolCallBudget(tools, lease, id, toolPolicy, effectiveToolLimit)
     snapshot.enabledToolCount = budgetedTools.length
 
     await ensureRunAudit(lease, snapshot, tools.length)
@@ -189,6 +204,10 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
         if (controller.signal.aborted) throw new AgentOrchestrationError('LEASE_FENCED')
         await assertAgentRunActive({ runId: lease.runId, orgId: lease.orgId, userId: lease.userId })
         const refreshed = await prepareAgentOrchestrationLeaseForResume(lease)
+        const refreshedToolPolicy = await loadAgentToolPolicy(lease.orgId)
+        if (JSON.stringify(refreshedToolPolicy) !== JSON.stringify(toolPolicy)) {
+          throw Object.assign(new Error('Agent tool policy changed while the durable run was executing'), { code: 'AGENT_RESUME_TOOL_POLICY_CHANGED' })
+        }
         if (snapshot.provider !== 'local') {
           if (!refreshed.authorization.providerCredentialId) throw Object.assign(new Error('Stored provider credential is no longer available'), { code: 'AGENT_RESUME_PROVIDER_CREDENTIAL_REQUIRED' })
           config.apiKey = await loadStoredProviderCredential({
