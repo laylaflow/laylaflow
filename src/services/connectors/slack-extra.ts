@@ -2,6 +2,7 @@ import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
+import { recordProbeFailure } from './probe-diagnostics'
 
 import { readBoundedJson } from '@/services/http-utils'
 /**
@@ -74,6 +75,25 @@ const slackExtraConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Without this probe, testCredential falls through to "Unknown integration"
+  // for the whole 'slack' key: slack-extra is slack's only registry module
+  // (send_message is an inline adapter), so credential validation never worked.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const token = ctx.auth.botToken || ctx.auth.accessToken
+    if (!token) return false
+    try {
+      const response = await fetchWithoutRedirects('https://slack.com/api/auth.test', {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: ctx.signal ?? AbortSignal.timeout(10000),
+      })
+      const data = await readBoundedJson(response) as Record<string, unknown>
+      return data.ok === true
+    } catch (probeError) {
+      recordProbeFailure('slack', probeError)
+      return false
+    }
   },
 }
 

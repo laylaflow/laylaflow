@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { recordProbeFailure } from './probe-diagnostics'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { assertLoopbackHttpUrl } from '@/lib/url-safety'
@@ -157,6 +158,24 @@ const openaiExtraConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Without this probe, testCredential falls through to "Unknown integration"
+  // for the whole 'openai' key: openai-extra is openai's only registry module
+  // (chat_completion is an inline adapter), so credential validation never worked.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const token = ctx.auth.apiKey
+    if (!token) return false
+    try {
+      const response = await fetchWithoutRedirects('https://api.openai.com/v1/models?limit=1', {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: ctx.signal ?? AbortSignal.timeout(10000),
+      })
+      return response.ok
+    } catch (probeError) {
+      recordProbeFailure('openai', probeError)
+      return false
+    }
   },
 }
 
