@@ -369,37 +369,6 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.wake_agent_orchestration_parent_after_child_terminal()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-BEGIN
-  IF NEW.parent_run_id IS NULL OR NEW.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')
-     OR OLD.state = NEW.state OR NEW.cancel_requested_at IS NOT NULL THEN
-    RETURN NEW;
-  END IF;
-
-  UPDATE public.agent_orchestration_nodes parent
-     SET state = 'queued',
-         finished_at = NULL,
-         last_error_code = NULL,
-         lease_generation = parent.lease_generation + 1,
-         updated_at = clock_timestamp()
-   WHERE parent.run_id = NEW.parent_run_id
-     AND parent.state = 'waiting_for_children'
-     AND (parent.deadline_at IS NULL OR parent.deadline_at > clock_timestamp())
-     AND parent.cancel_requested_at IS NULL
-     AND NOT EXISTS (
-       SELECT 1 FROM public.agent_orchestration_nodes child
-        WHERE child.parent_run_id = parent.run_id
-          AND child.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')
-     );
-  RETURN NEW;
-END;
-$$;
-
 DROP TRIGGER IF EXISTS agent_orchestration_child_terminal_wakeup ON public.agent_orchestration_nodes;
 
 REVOKE ALL ON FUNCTION public.wake_agent_orchestration_parent_after_child_terminal() FROM PUBLIC, anon, authenticated;
