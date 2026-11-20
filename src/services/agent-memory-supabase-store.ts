@@ -15,6 +15,14 @@ export class MemoryStoreError extends Error {
 }
 
 type Row = Record<string, unknown>
+
+const EMBEDDING_DIMENSIONS = 1536
+function parseEmbedding(value: unknown): number[] | null {
+  let parsed = value
+  if (typeof value === 'string') { try { parsed = JSON.parse(value) } catch { return null } }
+  if (!Array.isArray(parsed) || parsed.length !== EMBEDDING_DIMENSIONS || parsed.some(item => typeof item !== 'number' || !Number.isFinite(item))) return null
+  return parsed as number[]
+}
 const str = (value: unknown) => (typeof value === 'string' ? value : null)
 
 function scopeOf(row: Row): MemoryScope {
@@ -72,6 +80,28 @@ export class SupabaseMemoryStore implements MemoryStore {
     const { data, error } = await supabaseAdmin.from(TABLES.agent_memories).update(row).eq('org_id', orgId).eq('id', id).select('id')
     if (error) throw new MemoryStoreError('Failed to update memory')
     return Array.isArray(data) && data.length > 0
+  }
+
+  async getEmbeddings(orgId: string, ids: string[]): Promise<Array<{ id: string; embedding: number[] }>> {
+    const boundedIds = [...new Set(ids)].slice(0, 40)
+    if (!boundedIds.length) return []
+    const { data, error } = await supabaseAdmin.from(TABLES.agent_memories).select('id,embedding')
+      .eq('org_id', orgId).eq('status', 'active').in('id', boundedIds)
+    if (error) throw new MemoryStoreError('Failed to load memory embeddings')
+    return ((data ?? []) as Row[]).flatMap(row => {
+      const embedding = parseEmbedding(row.embedding)
+      return embedding ? [{ id: String(row.id), embedding }] : []
+    })
+  }
+
+  async setEmbedding(orgId: string, id: string, expectedContent: string, embedding: number[]): Promise<boolean> {
+    if (embedding.length !== EMBEDDING_DIMENSIONS || embedding.some(value => !Number.isFinite(value))) throw new MemoryStoreError('Invalid memory embedding')
+    const vector = `[${embedding.join(',')}]`
+    const { data, error } = await supabaseAdmin.from(TABLES.agent_memories).update({ embedding: vector })
+      .eq('org_id', orgId).eq('id', id).eq('status', 'active').eq('content', expectedContent).is('embedding', null)
+      .select('id').maybeSingle()
+    if (error) throw new MemoryStoreError('Failed to persist memory embedding')
+    return Boolean(data?.id)
   }
 
   async list(orgId: string, filter: { scopeKeys: string[] | 'all'; statuses: MemoryStatus[] }): Promise<MemoryRecord[]> {
