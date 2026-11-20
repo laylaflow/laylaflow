@@ -62,6 +62,11 @@ BEGIN
   -- Also close the child-finished-before-parent-yield race.
   v_effective_state := CASE
     WHEN v_provider_call_state = 'in_flight' THEN 'provider_outcome_unknown'
+    WHEN p_next_state = 'completed' AND EXISTS (
+      SELECT 1 FROM public.agent_orchestration_nodes child
+       WHERE child.parent_run_id = p_run_id
+         AND child.state NOT IN ('completed','failed','cancelled','provider_outcome_unknown')
+    ) THEN 'failed'
     WHEN p_next_state = 'waiting_for_children' AND NOT EXISTS (
       SELECT 1 FROM public.agent_orchestration_nodes child
        WHERE child.parent_run_id = p_run_id
@@ -75,6 +80,7 @@ BEGIN
      SET state = v_effective_state,
          last_error_code = CASE
            WHEN v_effective_state = 'provider_outcome_unknown' THEN 'PROVIDER_OUTCOME_UNKNOWN'
+           WHEN v_effective_state = 'failed' AND p_next_state = 'completed' THEN 'AGENT_CHILDREN_UNRESOLVED'
            WHEN p_error_code IS NULL THEN NULL
            ELSE left(p_error_code, 80)
          END,
@@ -92,6 +98,33 @@ BEGIN
 
   GET DIAGNOSTICS v_count = ROW_COUNT;
   IF v_count <> 1 THEN RETURN false; END IF;
+
+  -- A parent that fails, is cancelled, or becomes provider-unknown cannot
+  -- leave descendants running outside the parent join. Fence the entire
+  -- descendant subtree; in-flight provider calls remain unknown.
+  IF v_effective_state IN ('failed','cancelled','provider_outcome_unknown') THEN
+    WITH RECURSIVE descendants(run_id) AS (
+      SELECT child.run_id
+        FROM public.agent_orchestration_nodes child
+       WHERE child.parent_run_id = p_run_id
+      UNION ALL
+      SELECT child.run_id
+        FROM public.agent_orchestration_nodes child
+        JOIN descendants parent ON child.parent_run_id = parent.run_id
+    )
+    UPDATE public.agent_orchestration_nodes node
+       SET state = CASE WHEN node.provider_call_state = 'in_flight' THEN 'provider_outcome_unknown' ELSE 'cancelled' END,
+           provider_call_state = CASE WHEN node.provider_call_state = 'in_flight' THEN 'unknown' ELSE node.provider_call_state END,
+           last_error_code = CASE WHEN node.provider_call_state = 'in_flight' THEN 'PROVIDER_OUTCOME_UNKNOWN' ELSE 'AGENT_PARENT_TERMINAL' END,
+           cancel_requested_at = COALESCE(node.cancel_requested_at, clock_timestamp()),
+           finished_at = clock_timestamp(),
+           lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL,
+           lease_generation = node.lease_generation + 1,
+           updated_at = clock_timestamp()
+      FROM descendants
+     WHERE node.run_id = descendants.run_id
+       AND node.state IN ('queued','running','waiting_for_credentials','waiting_for_review','waiting_for_children');
+  END IF;
 
   -- A child terminal transition wakes its parent only when all direct children
   -- are terminal. The parent snapshot still contains the pending delegate tool
