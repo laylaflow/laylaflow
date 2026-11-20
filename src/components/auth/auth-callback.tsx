@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
+import { MfaStep } from '@/components/auth/mfa-step'
 import { describeAuthLinkError, parseAuthLinkHash } from '@/lib/auth-link-params'
 
 /** Where a magic link or "Sign in with Google/GitHub" lands. Trades the link's tokens for a FlowPilot session. */
 export function AuthCallback() {
   const [error, setError] = useState<string | null>(null)
+  const [ticket, setTicket] = useState<string | null>(null)
 
   const started = useRef(false)
 
@@ -26,8 +28,9 @@ export function AuthCallback() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'exchange-session', refreshToken: link.refreshToken }),
         })
+        const body = await res.json().catch(() => ({})) as { data?: { mfaRequired?: boolean; ticket?: string }; error?: string; message?: string }
+        if (res.ok && body.data?.mfaRequired && body.data.ticket) { setTicket(body.data.ticket); return }
         if (res.ok) { window.location.replace('/app'); return }
-        const body = await res.json().catch(() => ({})) as { error?: string; message?: string }
         setError(body.error || body.message || 'Sign-in could not be completed. Please try again.')
       } catch {
         setError('Could not reach the server. Please try again.')
@@ -37,7 +40,9 @@ export function AuthCallback() {
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
-      {error ? (
+      {ticket ? (
+        <MfaStep ticket={ticket} onCancel={() => window.location.replace('/app')} onSuccess={() => window.location.replace('/app')} />
+      ) : error ? (
         <div role="alert" className="max-w-sm space-y-3 text-center" data-testid="auth-callback-error">
           <p className="text-sm">{error}</p>
           <a href="/app" className="text-sm font-medium text-emerald-600 underline">Back to sign in</a>

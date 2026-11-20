@@ -49,7 +49,7 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
     let payload: Row | Row[] | null = null
     let upsertKey: string | null = null
     let countRequested = false
-    const matches = () => (tables[table] || []).filter(row => filters.every(([field, value]) => getPath(row, field) === value))
+    const matches = () => (tables[table] || []).filter(row => filters.every(([field, value]) => (value === null ? getPath(row, field) == null : getPath(row, field) === value)))
     const run = (single: 'none' | 'maybe' | 'one') => {
       const failure = options.failure?.(table, op)
       if (failure) return Promise.resolve({ data: null, error: failure })

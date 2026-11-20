@@ -140,7 +140,7 @@ export function listPricedChatModels(): Array<{ provider: string; model: string;
       const index = key.indexOf(':')
       const provider = key.slice(0, index)
       const model = key.slice(index + 1)
-      return { provider, model, inputUsdPerMillion: price.inputUsdPerMillion, outputUsdPerMillion: price.outputUsdPerMillion, ...getAiModelMetadata(provider, model) }
+      return { ...getAiModelMetadata(provider, model), provider, model, inputUsdPerMillion: price.inputUsdPerMillion, outputUsdPerMillion: price.outputUsdPerMillion }
     })
 }
 

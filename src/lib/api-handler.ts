@@ -1,3 +1,4 @@
+import { MfaRequiredError, mustStepUp } from '@/lib/mfa'
 import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp } from '@/lib/client-ip'
 import { createHash } from 'node:crypto'
@@ -136,6 +137,9 @@ async function verifyToken(token: string): Promise<AuthContext> {
 
   const userId = payload.sub as string
   if (!userId) throw new Error('Invalid token: missing sub')
+
+  // A person with two-factor turned on must have completed the second step. A password-only token is not enough.
+  if (await mustStepUp(userId, token)) throw new MfaRequiredError()
 
   const { data: profile, error: profileError } = await safeSingle(
     supabaseAdmin
@@ -448,6 +452,12 @@ export function createHandlers(config: RouteConfig) {
         },
         'Authentication context extraction failed',
       )
+      if (authError instanceof MfaRequiredError) {
+        return NextResponse.json(
+          { success: false, error: 'Two-factor sign-in required', code: 'MFA_REQUIRED' },
+          { status: 401 },
+        )
+      }
       return NextResponse.json(
         { success: false, error: 'Authentication required' },
         { status: 401 },

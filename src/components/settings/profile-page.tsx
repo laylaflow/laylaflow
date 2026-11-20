@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { DataPrivacyCard } from '@/components/settings/data-privacy-card'
+import { TwoFactorCard } from '@/components/settings/two-factor-card'
 
 export default function ProfilePage() {
   const { user } = useAppStore()
@@ -232,6 +233,8 @@ export default function ProfilePage() {
             </div>
           </CardContent>
         </Card>
+
+        <TwoFactorCard />
 
         <DataPrivacyCard />
 

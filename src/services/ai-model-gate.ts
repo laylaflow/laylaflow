@@ -36,7 +36,7 @@ export async function gateAiModel(input: {
     return { ok: false, status: 503, code: 'AI_MODEL_POLICY_UNAVAILABLE', message: unavailable ? 'AI model policy is temporarily unavailable' : 'Unable to evaluate the AI model policy' }
   }
   if (input.task) {
-    const taskGate = checkAiModelTask(input)
+    const taskGate = checkAiModelTask({ ...input, task: input.task })
     if (!taskGate.ok) return { ok: false, status: 403, code: taskGate.code, message: taskGate.message }
   }
   if (!policy) return { ok: true }

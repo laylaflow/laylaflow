@@ -7,6 +7,10 @@ import { ok, badRequest, forbidden, serviceUnavailable } from '@/lib/api-handler
 import { LoginSchema, RegisterSchema, ChangePasswordSchema } from '@/lib/validations'
 import { checkAuthRateLimit } from '@/services/rate-limiter'
 import { tokenCameFromOneTimeLink } from '@/lib/auth-links'
+import { REFRESH_COOKIE, clearRefreshCookie, sessionPayload, setRefreshCookie } from '@/lib/auth-session'
+import { clearRecoveryCodes, consumeRecoveryCode, mustStepUp, removeAllFactors, verifiedFactorIds, verifyTotp } from '@/lib/mfa'
+import { issueMfaTicket, openMfaTicket } from '@/services/mfa-ticket'
+import { checkRateLimit } from '@/services/rate-limiter'
 
 // AUDIT-FOLLOWUP fix: this endpoint is unauthenticated by nature (it's how
 // a user gets a session in the first place), which meant it was the one
@@ -18,42 +22,26 @@ function getClientIp(req: NextRequest): string {
   return resolveClientIp(req.headers)
 }
 
-const REFRESH_COOKIE = 'fp_refresh_token'
 
+type FreshSession = { access_token: string; refresh_token: string; expires_at?: number | null; expires_in?: number | null; token_type?: string | null }
 
-
-function setRefreshCookie(response: NextResponse, refreshToken: string) {
-  response.cookies.set({
-    name: REFRESH_COOKIE,
-    value: refreshToken,
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 30,
-  })
+/**
+ * If this person has two-factor turned on and the session only proves the password, hold the session
+ * back and hand out an encrypted ticket instead. Returns null when no second step is needed.
+ */
+async function secondStepResponse(session: FreshSession, userId: string): Promise<NextResponse | null> {
+  if (!(await mustStepUp(userId, session.access_token))) return null
+  const [factorId] = await verifiedFactorIds(userId)
+  const response = ok({ mfaRequired: true, ticket: issueMfaTicket({ userId, factorId, session }) }) as NextResponse
+  response.headers.set('Cache-Control', 'no-store, private')
+  return response
 }
 
-function clearRefreshCookie(response: NextResponse) {
-  response.cookies.set({
-    name: REFRESH_COOKIE,
-    value: '',
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 0,
-  })
-}
-
-function sessionPayload(session: { access_token?: string | null; expires_at?: number | null; expires_in?: number | null; token_type?: string | null } | null) {
-  if (!session?.access_token) return null
-  return {
-    access_token: session.access_token,
-    expires_at: session.expires_at ?? null,
-    expires_in: session.expires_in ?? null,
-    token_type: session.token_type ?? 'bearer',
-  }
+function signedIn(session: FreshSession, user: unknown): NextResponse {
+  const response = ok({ user, session: sessionPayload(session) }) as NextResponse
+  response.headers.set('Cache-Control', 'no-store, private')
+  setRefreshCookie(response, session.refresh_token)
+  return response
 }
 
 export async function POST(req: NextRequest) {
@@ -64,7 +52,7 @@ export async function POST(req: NextRequest) {
     // Refresh/logout use a server-held HttpOnly token and should not consume
     // the credential-stuffing budget. Login, registration and password reset
     // remain IP-rate-limited.
-    if (action === 'login' || action === 'register' || action === 'forgot-password' || action === 'exchange-session' || action === 'reset-password' || action === 'resend-verification') {
+    if (action === 'login' || action === 'register' || action === 'forgot-password' || action === 'exchange-session' || action === 'reset-password' || action === 'resend-verification' || action === 'mfa-verify' || action === 'mfa-recover') {
       const ip = getClientIp(req)
       let rateLimit
       try {
@@ -115,6 +103,13 @@ export async function POST(req: NextRequest) {
         clearRefreshCookie(response)
         return response
       }
+      // A session that only proves the password (made before two-factor was turned on) is not enough any more.
+      if (await mustStepUp(data.user?.id ?? '', data.session.access_token)) {
+        const response = forbidden('Session expired. Please log in again.') as NextResponse
+        response.headers.set('Cache-Control', 'no-store, private')
+        clearRefreshCookie(response)
+        return response
+      }
       const response = ok({ session: sessionPayload(data.session), user: data.user }) as NextResponse
       response.headers.set('Cache-Control', 'no-store, private')
       setRefreshCookie(response, data.session.refresh_token)
@@ -128,10 +123,36 @@ export async function POST(req: NextRequest) {
       const refreshToken = typeof body.refreshToken === 'string' ? body.refreshToken.trim() : ''
       if (!refreshToken || refreshToken.length > 2048) return badRequest('This sign-in link is not valid')
       const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
-      if (error || !data.session?.access_token || !data.session.refresh_token) return forbidden('This sign-in link has expired. Please sign in again.')
-      const response = ok({ session: sessionPayload(data.session), user: data.user }) as NextResponse
-      response.headers.set('Cache-Control', 'no-store, private')
-      setRefreshCookie(response, data.session.refresh_token)
+      if (error || !data.session?.access_token || !data.session.refresh_token || !data.user) return forbidden('This sign-in link has expired. Please sign in again.')
+      const held = await secondStepResponse(data.session as FreshSession, data.user.id)
+      if (held) return held
+      return signedIn(data.session as FreshSession, data.user)
+    }
+
+    // Second step of a two-factor sign-in: the ticket from the password step plus a code from the authenticator app.
+    if (action === 'mfa-verify' || action === 'mfa-recover') {
+      const ticket = await openMfaTicket(body.ticket)
+      if (!ticket) return forbidden('This sign-in has expired. Please sign in again.')
+      const limit = await checkRateLimit(`rl:mfa:${ticket.userId}`, 6, 60_000)
+      if (!limit.allowed) return NextResponse.json({ success: false, message: 'Too many attempts. Please wait a minute and try again.' }, { status: 429, headers: { 'Retry-After': '60' } })
+
+      if (action === 'mfa-verify') {
+        const code = typeof body.code === 'string' ? body.code.replace(/\s/g, '') : ''
+        if (!/^\d{6}$/.test(code)) return badRequest('Enter the 6-digit code from your authenticator app')
+        const result = await verifyTotp(ticket.session.access_token, ticket.factorId, code)
+        if (!result.ok) return forbidden(result.status >= 500 ? 'Could not check the code. Please try again.' : 'That code is not right. Check the app and try again.')
+        const { data: userData } = await supabase.auth.getUser(result.session.access_token)
+        return signedIn(result.session, userData.user ?? null)
+      }
+
+      // A recovery code works once, and turns two-factor off so the person can set it up again on a new device.
+      const recovery = typeof body.recoveryCode === 'string' ? body.recoveryCode : ''
+      if (!(await consumeRecoveryCode(ticket.userId, recovery))) return forbidden('That recovery code is not valid or was already used.')
+      await removeAllFactors(ticket.userId)
+      await clearRecoveryCodes(ticket.userId)
+      logger.warn({ userId: ticket.userId }, 'Two-factor turned off with a recovery code')
+      const { data: userData } = await supabase.auth.getUser(ticket.session.access_token)
+      const response = signedIn(ticket.session, userData.user ?? null)
       return response
     }
 
@@ -209,6 +230,10 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) return badRequest(parsed.error.issues[0]?.message || 'Invalid login data')
     try {
       const data = await signInWithEmail(parsed.data.email, parsed.data.password)
+      if (data.session?.access_token && data.session.refresh_token && data.user) {
+        const held = await secondStepResponse(data.session as FreshSession, data.user.id)
+        if (held) return held
+      }
       const response = ok({ user: data.user, session: sessionPayload(data.session) }) as NextResponse
       response.headers.set('Cache-Control', 'no-store, private')
       if (data.session?.refresh_token) setRefreshCookie(response, data.session.refresh_token)

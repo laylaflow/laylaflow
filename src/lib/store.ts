@@ -33,7 +33,10 @@ interface AppState {
   user: UserState | null
   org: Organization | null
   members: OrgMember[]
-  login: (email: string, password: string) => Promise<boolean>
+  /** true when signed in; { mfaTicket } when a two-factor code is still needed; false on a failed sign-in. */
+  login: (email: string, password: string) => Promise<boolean | { mfaTicket: string }>
+  /** Adopt a session the browser just earned (after the two-factor step) and load the app. */
+  completeSignIn: (accessToken: string) => Promise<void>
   register: (email: string, password: string, orgName: string) => Promise<boolean>
   logout: () => Promise<void>
   restoreSession: () => Promise<void>
@@ -226,6 +229,11 @@ export const useAppStore = create<AppState>((set, get) => ({
         return false
       }
 
+      if (json.data?.mfaRequired && typeof json.data.ticket === 'string') {
+        set({ isLoading: false })
+        return { mfaTicket: json.data.ticket as string }
+      }
+
       const { session, user: _authUser } = json.data
       setTokens(session.access_token)
 
@@ -237,6 +245,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ isLoading: false })
       return false
     }
+  },
+
+  completeSignIn: async (accessToken) => {
+    setTokens(accessToken)
+    await get().restoreSession()
   },
 
   register: async (email, password, orgName) => {

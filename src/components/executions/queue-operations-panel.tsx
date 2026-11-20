@@ -128,6 +128,7 @@ export default function QueueOperationsPanel() {
   }, [selectedProjectId])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch on mount; load() guards against stale responses
     void load()
     return () => { requestSequence.current += 1 }
   }, [load])

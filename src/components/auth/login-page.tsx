@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SsoLogin } from './sso-login'
+import { MfaStep } from './mfa-step'
 import {
   Card,
   CardContent,
@@ -42,6 +43,8 @@ const item = {
 
 export default function LoginPage() {
   const login = useAppStore((s) => s.login)
+  const completeSignIn = useAppStore((s) => s.completeSignIn)
+  const [mfaTicket, setMfaTicket] = useState<string | null>(null)
   const navigate = useAppStore((s) => s.navigate)
 
   const [form, setForm] = useState<LoginForm>({ email: '', password: '' })
@@ -80,7 +83,9 @@ export default function LoginPage() {
       const success = await login(form.email, form.password)
       setIsSubmitting(false)
 
-      if (success) {
+      if (typeof success === 'object') {
+        setMfaTicket(success.mfaTicket)
+      } else if (success) {
         toast.success('Welcome back to FlowPilot!')
         navigate('dashboard')
       } else {
@@ -90,6 +95,18 @@ export default function LoginPage() {
       setIsSubmitting(false)
       toast.error(err instanceof ApiClientError ? err.message : 'Invalid email or password')
     }
+  }
+
+  if (mfaTicket) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+        <MfaStep
+          ticket={mfaTicket}
+          onCancel={() => setMfaTicket(null)}
+          onSuccess={async token => { await completeSignIn(token); toast.success('Welcome back to FlowPilot!'); navigate('dashboard') }}
+        />
+      </div>
+    )
   }
 
   return (
