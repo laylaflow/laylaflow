@@ -96,6 +96,11 @@ describe('the trace recorder', () => {
   test('a run that never answered says so', () => {
     expect(createTraceRecorder().build({ stopReason: 'max_iterations' }).uncertainty).toEqual(['no_answer'])
   })
+  test('an ambiguous provider outcome is recorded without storing provider text', () => {
+    const trace = createTraceRecorder().build({ stopReason: 'error', attempts: [{ provider: 'openai', model: 'gpt-6.1-sol', role: 'primary', outcome: 'failed', code: 'PROVIDER_OUTCOME_UNKNOWN' }] })
+    expect(trace.uncertainty).toContain('provider_outcome_unknown')
+    expect(JSON.stringify(trace)).not.toContain('provider message')
+  })
   test('steps are capped and the overflow is counted', () => {
     const recorder = createTraceRecorder()
     for (let i = 0; i < TRACE_MAX_STEPS + 7; i++) recorder.onStep({ kind: 'tool', tool: 't', argKeys: [], outcome: 'ok' })
