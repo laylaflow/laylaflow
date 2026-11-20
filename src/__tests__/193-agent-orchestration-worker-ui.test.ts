@@ -58,6 +58,16 @@ describe('durable agent orchestration worker and workspace integration', () => {
     expect(executor).toContain('beforeProviderCall')
   })
 
+  it('rehydrates authorized memory in the worker but strips it from encrypted checkpoints', () => {
+    expect(executor).toContain('authorization.memoryContext')
+    expect(executor).toContain('MEMORY_SYSTEM_NOTE')
+    expect(executor).toContain('AGENT_RESUME_MEMORY_CHANGED')
+    expect(statusRoute).toContain('memoryContentHash')
+    expect(statusRoute).toContain('memoryIds')
+    expect(readFileSync('src/services/agent-orchestration-store.ts', 'utf8')).toContain('baseUserContent')
+    expect(readFileSync('src/services/agent-orchestration-store.ts', 'utf8')).toContain('baseSystemContent')
+  })
+
   it('submits durable runs only with stored provider credential references and a reserved budget', () => {
     expect(statusRoute).toContain('async POST(req, ctx)')
     expect(statusRoute).toContain('body.apiKey !== undefined')
