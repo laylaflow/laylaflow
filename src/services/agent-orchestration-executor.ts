@@ -234,10 +234,11 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
           leaseGeneration: lease.leaseGeneration, state: 'provider_outcome_unknown', errorCode: code,
         })
       } else {
-        await transitionAgentOrchestrationNode({
+        const transitioned = await transitionAgentOrchestrationNode({
           runId: lease.runId, workerId: id, leaseToken: lease.leaseToken,
           leaseGeneration: lease.leaseGeneration, state: 'failed', errorCode: code,
         })
+        if (!transitioned) return
         await finishAgentRunAudit({
           runId: lease.runId, orgId: lease.orgId, userId: lease.userId,
           status: 'failed', errorCode: code, budgetReserved: Boolean(lease.snapshotCiphertext),
