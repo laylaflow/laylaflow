@@ -219,7 +219,7 @@ export const CreateWebhookSchema = z.object({
   if (value.provider === 'telegram' && value.eventTypes.length > 20) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Select no more than 20 Telegram update types per endpoint' })
   }
-  if (value.provider === 'telegram' && value.eventTypes.some((event) => event === '*' || !/^[a-z][a-z0-9_]*$/.test(event))) {
+  if (value.provider === 'telegram' && value.eventTypes.some((event) => event === '*' || event === 'update_id' || !/^[a-z][a-z0-9_]*$/.test(event))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Telegram update types must be explicit names such as message or callback_query' })
   }
   if (value.provider === 'telegram' && value.signingSecret && !/^[A-Za-z0-9_-]{1,256}$/.test(value.signingSecret)) {
