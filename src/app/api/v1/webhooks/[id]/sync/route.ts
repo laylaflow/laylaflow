@@ -69,6 +69,7 @@ const handlers = createHandlers({
           return states
         }
         let remote = await readRemote()
+        let restoredCount = 0
         let missingIndexes = remote.map((item, index) => item ? -1 : index).filter((index) => index >= 0)
         if (action === 'restore' && missingIndexes.length) {
           const missingTopics = missingIndexes.map((index) => eventTypes[index])
@@ -83,6 +84,7 @@ const handlers = createHandlers({
           for (let index = 0; index < missingIndexes.length; index += 1) {
             subscriptionIds[missingIndexes[index]] = createdIds[index]
           }
+          restoredCount = createdIds.length
           const { data: persisted, error: persistError } = await supabaseAdmin.from(TABLES.webhooks)
             .update({ shopify_subscription_ids: subscriptionIds.join(',') })
             .eq('id', params.id).eq('project_id', String(webhook.project_id))
@@ -109,7 +111,7 @@ const handlers = createHandlers({
           if (subscription.uri !== expectedUrl) differences.push(`destination_mismatch:${index + 1}`)
         }
         const remoteMissing = remote.some((subscription) => !subscription)
-        await writeDomainAuditEvent(req, ctx, action === 'restore'
+        await writeDomainAuditEvent(req, ctx, restoredCount > 0
           ? AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_RESTORED
           : remoteMissing
             ? AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_MISSING
@@ -134,7 +136,7 @@ const handlers = createHandlers({
             ? 'One or more Shopify subscriptions are still missing. Review the subscription errors and try restoration again.'
             : differences.length
               ? 'Shopify subscriptions exist but some topic or destination settings differ. Review the provider configuration.'
-              : action === 'restore'
+              : restoredCount > 0
                 ? 'Missing Shopify subscriptions were recreated and verified.'
                 : 'All Shopify subscriptions exist and match the FlowPilot topics and destination.',
         })
