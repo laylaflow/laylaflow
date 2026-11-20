@@ -1,4 +1,4 @@
-import { createHandlers, serverError, ok, notFound, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, serverError, ok, badRequest, notFound, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { credentialCache } from '@/services/credential-cache'
 

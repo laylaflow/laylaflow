@@ -255,9 +255,9 @@ export default function WebhooksPage() {
                   </select>
                 </label>
                 {provider !== 'generic' && provider !== 'stripe' && <>
-                  <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'stripe' ? 'Stripe endpoint signing secret' : provider === 'github' ? 'GitHub webhook secret' : 'Shopify webhook secret'}
-                    <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder={provider === 'stripe' ? 'whsec_…' : 'Enter the secret configured in the provider'} maxLength={500} required />
-                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'stripe' ? 'Stripe Dashboard' : provider === 'github' ? 'GitHub webhook settings' : 'Shopify webhook settings'}. FlowPilot encrypts it and never displays it again.</span>
+                  <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : 'Shopify webhook secret'}
+                    <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder="Enter the secret configured in the provider" maxLength={500} required />
+                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify webhook settings'}. FlowPilot encrypts it and never displays it again.</span>
                   </label>
                 </>}
                 <label className="space-y-1.5 text-sm font-medium md:col-span-2">Allowed event types (optional)
