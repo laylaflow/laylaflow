@@ -382,3 +382,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.consume_agent_orchestration_tool_call(text,text,text,uuid,text,text,uuid,bigint,integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.consume_agent_orchestration_tool_call(text,text,text,uuid,text,text,uuid,bigint,integer) TO service_role;
+
+
+ALTER TABLE public.agent_orchestration_nodes
+  ADD COLUMN IF NOT EXISTS provider_unknown_reconciled_at timestamptz;
