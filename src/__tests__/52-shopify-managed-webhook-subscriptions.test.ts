@@ -105,6 +105,7 @@ describe('Shopify managed webhook subscriptions', () => {
     await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'https://flowpilot.example/hooks', ['*'])).rejects.toThrow()
     await expect(createShopifyWebhookSubscription('token', 'evil.example', 'https://flowpilot.example/hooks', ['orders/create'])).rejects.toThrow()
     await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'http://flowpilot.example/hooks', ['orders/create'])).rejects.toThrow()
+    await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'https://flowpilot.example/hooks', Array.from({ length: 21 }, (_, i) => `orders/topic_${i}`))).rejects.toThrow('20 Shopify webhook topics')
     expect(called).toBe(false)
   })
 
@@ -155,5 +156,6 @@ describe('Shopify managed webhook subscriptions', () => {
     expect(migration).toContain('shopify_subscription_ids')
     expect(migration).toContain('shopify_credential_id')
     expect(validation).toContain('Shopify does not support wildcard topic subscriptions')
+    expect(validation).toContain('no more than 20 Shopify topics per endpoint')
   })
 })
