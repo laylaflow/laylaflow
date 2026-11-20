@@ -335,7 +335,7 @@ DECLARE
   v_count integer;
 BEGIN
   IF p_tool_call_id IS NULL OR length(p_tool_call_id) < 1 OR length(p_tool_call_id) > 200
-     OR (p_max_tool_calls IS NOT NULL AND (p_max_tool_calls < 1 OR p_max_tool_calls > 100)) THEN
+     OR (p_max_tool_calls IS NOT NULL AND (p_max_tool_calls < 1 OR p_max_tool_calls > 140)) THEN
     RAISE EXCEPTION 'INVALID_TOOL_CALL_RESERVATION' USING ERRCODE = '22023';
   END IF;
 
