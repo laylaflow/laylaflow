@@ -387,8 +387,9 @@ BEGIN
   WITH stale AS (
     SELECT n.run_id
       FROM public.agent_orchestration_nodes n
-     WHERE n.state = 'running' AND n.lease_expires_at <= v_now
-     ORDER BY n.lease_expires_at, n.created_at
+     WHERE n.state = 'running'
+       AND (n.lease_expires_at <= v_now OR (n.cancel_requested_at IS NOT NULL AND n.provider_call_state <> 'in_flight'))
+     ORDER BY n.lease_expires_at NULLS FIRST, n.created_at
      LIMIT p_limit
      FOR UPDATE SKIP LOCKED
   ), changed AS (
