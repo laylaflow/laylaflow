@@ -874,17 +874,18 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
     "name": "Low inventory → supplier PO draft",
     "description": "Low-stock webhook (from Shopify or your sheet) → AI drafts a purchase order email to your supplier with the items that need reordering → you approve → sends the email and logs the PO.",
     "category": "E-commerce",
-    "nodeCount": 6,
-    "edgeCount": 5,
+    "nodeCount": 7,
+    "edgeCount": 6,
     "nodeTypes": [
       "webhook_trigger",
+      "integration_action",
       "ai_agent",
       "mapper",
-      "human_approval",
-      "gmail_send"
+      "human_approval"
     ],
     "needs": [
       "AI provider key",
+      "App connection",
       "Gmail connection",
       "Google Sheets connection",
       "Spreadsheet and range"
@@ -916,17 +917,18 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
     "name": "Order shipped → tracking link broadcast",
     "description": "Order shipped webhook → formats a WhatsApp and email with the tracking link → you approve → sends both to the customer and logs the shipment.",
     "category": "E-commerce",
-    "nodeCount": 7,
-    "edgeCount": 7,
+    "nodeCount": 8,
+    "edgeCount": 8,
     "nodeTypes": [
       "webhook_trigger",
+      "integration_action",
       "set_variable",
       "set_variable",
-      "human_approval",
-      "whatsapp_message"
+      "human_approval"
     ],
     "needs": [
       "Twilio (WhatsApp) connection",
+      "App connection",
       "Gmail connection",
       "Google Sheets connection",
       "Spreadsheet and range"
@@ -1300,8 +1302,8 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
     "name": "Bug report → Jira ticket (with duplicate check)",
     "description": "Bug report webhook → AI checks for duplicates against your existing issues sheet → if unique, generates a Jira-formatted bug ticket → you approve → logs the ticket draft in your sheet and alerts the dev team in Slack.",
     "category": "Enterprise",
-    "nodeCount": 11,
-    "edgeCount": 10,
+    "nodeCount": 12,
+    "edgeCount": 11,
     "nodeTypes": [
       "webhook_trigger",
       "spreadsheet",
@@ -1312,6 +1314,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
     "needs": [
       "AI provider key",
       "Slack connection",
+      "App connection",
       "Google Sheets connection (3 steps)",
       "Spreadsheet and range (3 steps)"
     ]
@@ -1635,18 +1638,19 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
     "name": "Failed payment → recovery flow",
     "description": "Failed payment webhook (Paystack/Flutterwave/Stripe) → AI generates a fresh payment link and a recovery message → you approve → sends the link via email and WhatsApp and logs the recovery attempt.",
     "category": "Finance",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 8,
+    "edgeCount": 7,
     "nodeTypes": [
       "webhook_trigger",
+      "integration_action",
       "ai_agent",
       "mapper",
-      "human_approval",
-      "gmail_send"
+      "human_approval"
     ],
     "needs": [
       "AI provider key",
       "Twilio (WhatsApp) connection",
+      "App connection",
       "Gmail connection",
       "Google Sheets connection",
       "Spreadsheet and range"
