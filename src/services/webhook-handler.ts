@@ -160,7 +160,13 @@ export async function handleIncomingWebhook(
       ? parsedBody as Record<string, unknown>
       : null
     const eventType = resolveWebhookEventType(signatureType, parsedBody, headers)
-    if (eventTypes.length > 0 && (!eventType || !eventTypes.includes(eventType))) {
+    // GitHub's X-GitHub-Event and Shopify's X-Shopify-Topic are transport
+    // headers, not part of the provider's body HMAC. Never use either as a
+    // local authorization/filter boundary: a valid signed body can be paired
+    // with a forged header. These managed providers enforce selected events
+    // at registration time through their own APIs; reconciliation detects drift.
+    const locallyAuthenticatedEventType = signatureType !== 'github' && signatureType !== 'shopify'
+    if (eventTypes.length > 0 && locallyAuthenticatedEventType && (!eventType || !eventTypes.includes(eventType))) {
       return { success: true, message: 'Provider event ignored by configured event filter', statusCode: 202 }
     }
 
