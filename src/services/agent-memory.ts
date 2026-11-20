@@ -1,5 +1,9 @@
 import crypto from 'node:crypto'
 import { redactSecrets } from '@/lib/redaction'
+import logger from '@/lib/logger'
+import type { LLMConfig } from './ai-orchestrator'
+import { embedTextsWithUsage, type EmbeddingBatchResult } from './rag-service'
+import { reserveAiRunBudget, finalizeAiRunBudget } from './ai-budget'
 
 /**
  * Agent memory lifecycle (Phase 3.4): tenant-scoped notes an agent may be shown
@@ -66,6 +70,8 @@ export interface MemoryStore {
   update(orgId: string, id: string, patch: Partial<MemoryRecord>): Promise<boolean>
   /** Records of one organization whose scope key is in `scopeKeys` (or any scope, for the system retention sweep) and whose status is in `statuses`. */
   list(orgId: string, filter: { scopeKeys: string[] | 'all'; statuses: MemoryStatus[] }): Promise<MemoryRecord[]>
+  getEmbeddings?(orgId: string, ids: string[]): Promise<Array<{ id: string; embedding: number[] }>>
+  setEmbedding?(orgId: string, id: string, expectedContent: string, embedding: number[]): Promise<boolean>
 }
 
 export interface MemoryDeps {
@@ -279,24 +285,137 @@ function tokens(text: string): Set<string> {
   return new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter(token => token.length >= 3 && !STOP_WORDS.has(token)))
 }
 
+
+export interface MemorySemanticOptions {
+  runId: string
+  config: LLMConfig
+  embedBatch?: (texts: string[], config: LLMConfig) => Promise<EmbeddingBatchResult>
+  reserve?: (orgId: string, runId: string, tokens: number, attribution: { operation: string; provider?: string; model?: string }) => Promise<{ allowed: boolean }>
+  settle?: (orgId: string, runId: string, tokens: number, status: 'completed' | 'failed', usage?: Record<string, unknown>) => Promise<void>
+}
+
+export function cosineSimilarity(a: number[], b: number[]): number {
+  if (a.length !== 1536 || b.length !== 1536 || a.some(v => !Number.isFinite(v)) || b.some(v => !Number.isFinite(v))) return -1
+  let dot = 0, normA = 0, normB = 0
+  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; normA += a[i] * a[i]; normB += b[i] * b[i] }
+  if (normA === 0 || normB === 0) return -1
+  return dot / Math.sqrt(normA * normB)
+}
+
 /**
- * Select memories relevant to `query` that this actor may read right now: active,
- * unexpired, in a readable scope. Ordered by keyword overlap, then recency.
+ * Semantic retrieval is bounded to the newest 40 authorized active memories.
+ * Missing vectors are embedded in one batch and cached with a content/status
+ * compare-and-set, so concurrent edits/deletes cannot attach stale vectors.
+ * A separate budget reservation pays for the embedding request. If the budget
+ * refuses, deterministic keyword retrieval remains available.
  */
-export async function retrieveMemories(deps: MemoryDeps, actor: MemoryActor, input: { query: string; limit?: number }): Promise<{ entries: RetrievedMemory[]; context: { retrieved_memory: Array<{ id: string; scope: string; kind: MemoryKind; content: string; source: MemorySource; saved_at: string }> }; systemNote: string }> {
+async function semanticScores(
+  deps: MemoryDeps,
+  actor: MemoryActor,
+  query: string,
+  candidates: MemoryRecord[],
+  semantic: MemorySemanticOptions,
+): Promise<Map<string, number> | null> {
+  if (!deps.store.getEmbeddings || !deps.store.setEmbedding || !['openai', 'local'].includes(semantic.config.provider)) return null
+  const selected = candidates.slice().sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id)).slice(0, 40)
+  if (!selected.length) return new Map()
+  const cached = await deps.store.getEmbeddings(actor.orgId, selected.map(record => record.id))
+  const vectors = new Map(cached.map(item => [item.id, item.embedding]))
+  const missing = selected.filter(record => !vectors.has(record.id) && record.content !== null)
+  const texts = [query, ...missing.map(record => record.content as string)]
+  const estimatedTokens = Math.max(1, Math.ceil(texts.reduce((sum, value) => sum + value.length, 0) / 3))
+  const budgetRunId = semantic.runId + ':memory-embedding'
+  const reserve = semantic.reserve ?? reserveAiRunBudget
+  const settle = semantic.settle ?? (async (orgId, runId, tokens, status, usage) => finalizeAiRunBudget(orgId, runId, tokens, status, usage as Parameters<typeof finalizeAiRunBudget>[4]))
+  let allowed = false
+  try {
+    const reservation = await reserve(actor.orgId, budgetRunId, estimatedTokens, {
+      operation: 'agent_memory_embedding',
+      provider: semantic.config.provider,
+      model: semantic.config.embeddingModel || 'text-embedding-3-small',
+    })
+    allowed = reservation.allowed
+  } catch (error) {
+    logger.warn({ orgId: actor.orgId, runId: semantic.runId, error }, 'Memory embedding budget could not be reserved; using keyword retrieval')
+    return null
+  }
+  if (!allowed) return null
+
+  let embedded: EmbeddingBatchResult
+  try {
+    embedded = await (semantic.embedBatch ?? embedTextsWithUsage)(texts, semantic.config)
+  } catch (error) {
+    const status = (error as { status?: unknown })?.status
+    const outcomeUnknown = (error as { outcomeUnknown?: unknown })?.outcomeUnknown === true || status === null || status === undefined || (typeof status === 'number' && (status === 408 || status >= 500))
+    if (!outcomeUnknown) {
+      try { await settle(actor.orgId, budgetRunId, 0, 'failed') } catch (settlementError) {
+        logger.error({ orgId: actor.orgId, runId: semantic.runId, settlementError }, 'Failed memory embedding reservation settlement')
+      }
+    } else {
+      logger.warn({ orgId: actor.orgId, runId: semantic.runId, budgetRunId }, 'Memory embedding provider outcome is unknown; reservation retained')
+    }
+    return null
+  }
+
+  const queryEmbedding = embedded.embeddings[0]
+  for (let index = 0; index < missing.length; index++) {
+    const record = missing[index]
+    const vector = embedded.embeddings[index + 1]
+    vectors.set(record.id, vector)
+    try { await deps.store.setEmbedding(actor.orgId, record.id, record.content as string, vector) } catch (error) {
+      logger.warn({ orgId: actor.orgId, memoryId: record.id, error }, 'Could not cache memory embedding; current retrieval can still use its vector')
+    }
+  }
+
+  const actualTokens = embedded.usageTokens ?? estimatedTokens
+  try {
+    await settle(actor.orgId, budgetRunId, actualTokens, 'completed', {
+      embeddingTokens: embedded.usageTokens,
+      embeddingModel: semantic.config.embeddingModel || 'text-embedding-3-small',
+      usageReported: embedded.usageTokens !== null,
+      providerRequestIds: embedded.providerRequestIds,
+      pricingRegion: embedded.pricingRegion,
+      pricingTier: embedded.pricingTier,
+      pricingRateType: embedded.pricingRateType,
+      allowServerPricingScopeFallback: false,
+    })
+  } catch (error) {
+    logger.error({ orgId: actor.orgId, runId: semantic.runId, budgetRunId, error }, 'Memory embedding budget settlement failed; durable snapshot will be reconciled')
+  }
+
+  return new Map(selected.flatMap(record => {
+    const vector = vectors.get(record.id)
+    if (!vector) return []
+    const score = cosineSimilarity(queryEmbedding, vector)
+    return score >= 0 ? [[record.id, score] as [string, number]] : []
+  }))
+}
+
+/**
+ * Select memories relevant to query that this actor may read right now: active,
+ * unexpired, in a readable scope. Semantic similarity is preferred when a
+ * governed embedding provider and budget are available; keyword overlap is
+ * retained as a deterministic fallback for unsupported providers or budget refusal.
+ */
+export async function retrieveMemories(
+  deps: MemoryDeps,
+  actor: MemoryActor,
+  input: { query: string; limit?: number; semantic?: MemorySemanticOptions },
+): Promise<{ entries: RetrievedMemory[]; context: { retrieved_memory: Array<{ id: string; scope: string; kind: MemoryKind; content: string; source: MemorySource; saved_at: string }> }; systemNote: string }> {
   const now = nowOf(deps)
   const query = String(input.query ?? '').slice(0, MEMORY_LIMITS.maxQueryChars)
   const limit = Math.max(1, Math.min(MEMORY_LIMITS.maxRetrieveLimit, Math.trunc(input.limit ?? MEMORY_LIMITS.defaultRetrieveLimit)))
   const queryTokens = tokens(query)
-
   const candidates = await deps.store.list(actor.orgId, { scopeKeys: readableScopeKeys(actor), statuses: ['active'] })
+  const authorized = candidates.filter(record => canRead(actor, record) && record.status === 'active' && record.content !== null && !isExpired(record, now))
+  const semantic = input.semantic ? await semanticScores(deps, actor, query, authorized, input.semantic) : null
   const scored: Array<{ record: MemoryRecord; score: number }> = []
-  for (const record of candidates) {
-    // Re-check everything the store was asked to filter: a faulty store must not widen access.
-    if (!canRead(actor, record) || record.status !== 'active' || record.content === null || isExpired(record, now)) continue
-    let score = 0
-    for (const token of tokens(record.content)) if (queryTokens.has(token)) score += 1
-    if (score > 0) scored.push({ record, score })
+  for (const record of authorized) {
+    let keywordScore = 0
+    for (const token of tokens(record.content as string)) if (queryTokens.has(token)) keywordScore += 1
+    const vectorScore = semantic?.get(record.id)
+    const score = vectorScore === undefined ? keywordScore : vectorScore + Math.min(0.1, keywordScore * 0.02)
+    if ((vectorScore !== undefined && vectorScore >= 0.18) || keywordScore > 0) scored.push({ record, score })
   }
   scored.sort((a, b) => b.score - a.score || Date.parse(b.record.createdAt) - Date.parse(a.record.createdAt) || a.record.id.localeCompare(b.record.id))
 
