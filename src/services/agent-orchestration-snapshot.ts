@@ -57,6 +57,10 @@ export type AgentExecutionSnapshotV1 = {
   /** Maximum token reservation associated with this node; the key itself is never persisted. */
   budgetTokens?: number
   enabledToolCount?: number
+  /** Absolute wall-clock deadline inherited from the root orchestration. */
+  rootDeadlineAt?: number
+  /** This node's own deadline, always bounded by rootDeadlineAt. */
+  deadlineAt?: number
   messages: AgentSnapshotMessage[]
   completedToolCallIds: string[]
   usage?: AgentSnapshotUsage
@@ -120,6 +124,8 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
       !Number.isInteger(snapshot.maxTokens) || Number(snapshot.maxTokens) < 1 || Number(snapshot.maxTokens) > 16384 ||
       (snapshot.budgetTokens !== undefined && (!Number.isSafeInteger(snapshot.budgetTokens) || Number(snapshot.budgetTokens) < 1 || Number(snapshot.budgetTokens) > 327680)) ||
       (snapshot.enabledToolCount !== undefined && (!Number.isInteger(snapshot.enabledToolCount) || Number(snapshot.enabledToolCount) < 0 || Number(snapshot.enabledToolCount) > 100)) ||
+      (snapshot.rootDeadlineAt !== undefined && (!Number.isSafeInteger(snapshot.rootDeadlineAt) || Number(snapshot.rootDeadlineAt) <= 0)) ||
+      (snapshot.deadlineAt !== undefined && (!Number.isSafeInteger(snapshot.deadlineAt) || Number(snapshot.deadlineAt) <= 0 || (snapshot.rootDeadlineAt !== undefined && Number(snapshot.deadlineAt) > Number(snapshot.rootDeadlineAt)))) ||
       typeof snapshot.temperature !== 'number' || !Number.isFinite(snapshot.temperature) ||
       snapshot.temperature < 0 || snapshot.temperature > 2) {
     throw new AgentSnapshotError('SNAPSHOT_INVALID')
