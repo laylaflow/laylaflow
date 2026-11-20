@@ -3,11 +3,34 @@ import { decryptJson, encryptJson } from '@/services/data-encryption'
 export const AGENT_EXECUTION_SNAPSHOT_VERSION = 1 as const
 export const AGENT_EXECUTION_SNAPSHOT_MAX_BYTES = 1_048_576
 
+export type AgentSnapshotToolCall = {
+  id: string
+  type: 'function'
+  function: { name: string; arguments: string }
+}
+
 export type AgentSnapshotMessage = {
   role: 'system' | 'user' | 'assistant' | 'tool'
   content: string
   toolCallId?: string
   toolName?: string
+  toolCalls?: AgentSnapshotToolCall[]
+}
+
+export type AgentSnapshotUsage = {
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  cacheReadInputTokens: number
+  cacheWrite5mInputTokens: number
+  cacheWrite1hInputTokens: number
+  cacheWrite30mInputTokens: number
+  cacheWrite12hInputTokens: number
+  usageReported: boolean
+  providerRequestIds: string[]
+  pricingRegion?: string | null
+  pricingTier?: string | null
+  pricingRateType?: string | null
 }
 
 export type AgentExecutionSnapshotV1 = {
@@ -31,6 +54,7 @@ export type AgentExecutionSnapshotV1 = {
   maxIterations: number
   messages: AgentSnapshotMessage[]
   completedToolCallIds: string[]
+  usage?: AgentSnapshotUsage
   createdAt: string
   updatedAt: string
 }
@@ -98,7 +122,27 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
     if (!['system', 'user', 'assistant', 'tool'].includes(String(item.role)) ||
         typeof item.content !== 'string' || item.content.length > 200_000 ||
         (item.toolCallId !== undefined && (typeof item.toolCallId !== 'string' || item.toolCallId.length > 200)) ||
-        (item.toolName !== undefined && (typeof item.toolName !== 'string' || item.toolName.length > 128))) {
+        (item.toolName !== undefined && (typeof item.toolName !== 'string' || item.toolName.length > 128)) ||
+        (item.toolCalls !== undefined && (!Array.isArray(item.toolCalls) || item.toolCalls.length > 8))) {
+      throw new AgentSnapshotError('SNAPSHOT_INVALID')
+    }
+    for (const rawCall of (item.toolCalls || []) as unknown[]) {
+      if (!rawCall || typeof rawCall !== 'object' || Array.isArray(rawCall)) throw new AgentSnapshotError('SNAPSHOT_INVALID')
+      const call = rawCall as Record<string, unknown>
+      const fn = call.function as Record<string, unknown> | null
+      if (typeof call.id !== 'string' || !call.id.length || call.id.length > 200 ||
+          call.type !== 'function' || !fn || typeof fn.name !== 'string' || fn.name.length < 1 || fn.name.length > 128 ||
+          typeof fn.arguments !== 'string' || Buffer.byteLength(fn.arguments, 'utf8') > 32_768) {
+        throw new AgentSnapshotError('SNAPSHOT_INVALID')
+      }
+    }
+  }
+  if (snapshot.usage !== undefined) {
+    const usage = snapshot.usage as Record<string, unknown>
+    const numeric = ['promptTokens','completionTokens','totalTokens','cacheReadInputTokens','cacheWrite5mInputTokens','cacheWrite1hInputTokens','cacheWrite30mInputTokens','cacheWrite12hInputTokens']
+    if (!usage || typeof usage !== 'object' || numeric.some(key => !Number.isSafeInteger(usage[key]) || Number(usage[key]) < 0) ||
+        typeof usage.usageReported !== 'boolean' || !Array.isArray(usage.providerRequestIds) ||
+        usage.providerRequestIds.length > 100 || usage.providerRequestIds.some(id => typeof id !== 'string' || id.length > 200)) {
       throw new AgentSnapshotError('SNAPSHOT_INVALID')
     }
   }
