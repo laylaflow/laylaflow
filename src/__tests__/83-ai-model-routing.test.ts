@@ -213,6 +213,17 @@ describe('runWithModelRoute', () => {
     expect(h.log).toEqual(['reserve0', 'attempt0', 'finalize0'])
   })
 
+  test('the settlement hook receives the original provider error for billing policy', async () => {
+    const failure = new LlmProviderError('network timeout', null)
+    let received: unknown
+    await runWithModelRoute({
+      plan: threeModels(), reserve: async () => true,
+      attempt: async () => { throw failure },
+      finalizeFailed: async (_candidate, _index, error) => { received = error },
+    }).catch(() => undefined)
+    expect(received).toBe(failure)
+  })
+
   test('an authentication failure is not papered over by another model', async () => {
     const h = harness({ fail: { 0: new LlmProviderError('bad key', 401) } })
     const error = await h.run().catch(e => e)
