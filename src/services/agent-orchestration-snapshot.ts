@@ -133,6 +133,8 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
       snapshot.temperature < 0 || snapshot.temperature > 2) {
     throw new AgentSnapshotError('SNAPSHOT_INVALID')
   }
+  const seenToolCallIds = new Set<string>()
+  const observedToolCallIds = new Set<string>()
   for (const message of snapshot.messages) {
     if (!message || typeof message !== 'object' || Array.isArray(message)) throw new AgentSnapshotError('SNAPSHOT_INVALID')
     const item = message as Record<string, unknown>
@@ -143,16 +145,31 @@ function validateSnapshot(value: unknown, expected: { orgId: string; runId: stri
         (item.toolCalls !== undefined && (!Array.isArray(item.toolCalls) || item.toolCalls.length > 8))) {
       throw new AgentSnapshotError('SNAPSHOT_INVALID')
     }
+    if (item.role === 'tool') {
+      if (typeof item.toolCallId !== 'string' || !seenToolCallIds.has(item.toolCallId) || observedToolCallIds.has(item.toolCallId)) {
+        throw new AgentSnapshotError('SNAPSHOT_INVALID')
+      }
+      observedToolCallIds.add(item.toolCallId)
+    } else if (item.toolCallId !== undefined) {
+      throw new AgentSnapshotError('SNAPSHOT_INVALID')
+    }
+    if (item.role !== 'assistant' && item.toolCalls !== undefined) throw new AgentSnapshotError('SNAPSHOT_INVALID')
     for (const rawCall of (item.toolCalls || []) as unknown[]) {
       if (!rawCall || typeof rawCall !== 'object' || Array.isArray(rawCall)) throw new AgentSnapshotError('SNAPSHOT_INVALID')
       const call = rawCall as Record<string, unknown>
       const fn = call.function as Record<string, unknown> | null
-      if (typeof call.id !== 'string' || !call.id.length || call.id.length > 200 ||
-          call.type !== 'function' || !fn || typeof fn.name !== 'string' || fn.name.length < 1 || fn.name.length > 128 ||
+      if (typeof call.id !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(call.id) || seenToolCallIds.has(call.id) ||
+          call.type !== 'function' || !fn || typeof fn.name !== 'string' || !/^[A-Za-z0-9_.-]{1,128}$/.test(fn.name) ||
           typeof fn.arguments !== 'string' || Buffer.byteLength(fn.arguments, 'utf8') > 32_768) {
         throw new AgentSnapshotError('SNAPSHOT_INVALID')
       }
+      seenToolCallIds.add(call.id)
     }
+  }
+  const completedIds = snapshot.completedToolCallIds as unknown[]
+  if (completedIds.some(id => typeof id !== 'string' || !observedToolCallIds.has(id)) ||
+      new Set(completedIds).size !== completedIds.length || completedIds.length !== observedToolCallIds.size) {
+    throw new AgentSnapshotError('SNAPSHOT_INVALID')
   }
   if (snapshot.usage !== undefined) {
     const usage = snapshot.usage as Record<string, unknown>
