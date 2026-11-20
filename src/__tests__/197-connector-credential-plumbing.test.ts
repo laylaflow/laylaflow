@@ -1,0 +1,88 @@
+// The connectors written for the template library read bring-your-own-app OAuth values and tenant
+// identifiers (clientId, clientSecret, refreshToken, realmId, tenantId, shop, site ...) from ctx.auth.
+// Their own tests hand them a fake ctx, so nothing proved the REAL path delivers those fields. These
+// tests run the real executeIntegrationOperation with an encrypted stored credential.
+
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { supabaseAdmin } from '@/lib/db'
+import { decryptCredentialAsync, encryptCredential } from '@/services/credential-vault'
+import { executeIntegrationOperation, pickConnectorCredentialFields } from '@/services/integration-manager'
+import { getOAuthProvider } from '@/services/connectors/oauth-providers'
+import { createFakeDb, type Row, type Tables } from './session-route-fixture'
+
+const tables: Tables = {}
+const fake = createFakeDb(tables, { rpc: () => undefined })
+const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc, fetch: globalThis.fetch }
+let calls: Array<{ url: string; body: string }> = []
+
+beforeAll(() => {
+  ;(supabaseAdmin as any).from = fake.from
+  ;(supabaseAdmin as any).rpc = fake.rpc
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    calls.push({ url, body: init?.body ? String(init.body) : '' })
+    if (url.includes('identity.xero.com')) return new Response(JSON.stringify({ access_token: 'xero-access', refresh_token: 'rt-ROTATED', expires_in: 1800 }), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url.includes('/oauth2/token')) return new Response(JSON.stringify({ access_token: 'fresh-dropbox-token', expires_in: 14400 }), { status: 200, headers: { 'content-type': 'application/json' } })
+    return new Response(JSON.stringify({ entries: [], has_more: false }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as typeof fetch
+})
+afterAll(() => {
+  ;(supabaseAdmin as any).from = original.from
+  ;(supabaseAdmin as any).rpc = original.rpc
+  globalThis.fetch = original.fetch
+})
+beforeEach(() => {
+  for (const key of Object.keys(tables)) delete tables[key]
+  Object.assign(tables, { credentials: [] })
+  calls = []
+})
+const store = (integration: string, authType: string, data: Row) =>
+  tables.credentials.push({ id: 'cred-1', integration_id: integration, auth_type: authType, project_id: 'p1', is_valid: true, projects: { org_id: 'org-a' }, encrypted_data: encryptCredential(data) })
+const run = (integration: string, operation: string, input: Row = {}) =>
+  executeIntegrationOperation('cred-1', operation, input, undefined, { projectId: 'p1', integrationId: integration, orgId: 'org-a' })
+
+describe('bring-your-own-app OAuth credentials reach their connector', () => {
+  test('Dropbox with client id, secret and refresh token (no expiry stored) is NOT blocked, and the connector receives them', async () => {
+    store('dropbox', 'oauth2', { client_id: 'cid', client_secret: 'csecret', refresh_token: 'rt-1' })
+    const result = await run('dropbox', 'list_folder', { path: '' })
+    expect(result.error).toBeUndefined()
+    const tokenCall = calls.find(c => c.url.includes('/oauth2/token'))
+    expect(tokenCall).toBeDefined()
+    expect(tokenCall!.body).toContain('refresh_token=rt-1')
+    expect(tokenCall!.body).toContain('client_id=cid')
+    expect(calls.some(c => c.url.includes('list_folder'))).toBe(true)
+  })
+
+  test('an oauth2 credential with NO app values and no platform provider still refuses with a reconnect message', async () => {
+    store('dropbox', 'oauth2', { access_token: 'stale' })
+    const result = await run('dropbox', 'list_folder', { path: '' })
+    expect(result.code).toBe('OAUTH_REFRESH_UNSUPPORTED')
+    expect(calls).toHaveLength(0)
+  })
+})
+
+describe('whitelisted credential fields', () => {
+  test('only the named fields are copied, as strings', () => {
+    const picked = pickConnectorCredentialFields({ realm_id: 12345, tenantId: 't', shop: 'x.myshopify.com', password: 'p', evil: 'nope', clientSecret: '', nested: { a: 1 } })
+    expect(picked).toEqual({ realm_id: '12345', tenantId: 't', shop: 'x.myshopify.com' })
+  })
+})
+
+describe('Google Forms has a platform OAuth provider', () => {
+  test('connect and refresh use the Google endpoints with read-only form scopes', () => {
+    const provider = getOAuthProvider('google_forms')
+    expect(provider?.config.tokenUrl).toBe('https://oauth2.googleapis.com/token')
+    expect(provider?.config.scopes.every(scope => scope.includes('readonly'))).toBe(true)
+  })
+})
+
+describe('rotating refresh tokens are saved', () => {
+  test('Xero issues a new refresh token on every refresh; the stored credential is updated so the next call works', async () => {
+    store('xero', 'oauth2', { client_id: 'cid', client_secret: 'csecret', refresh_token: 'rt-OLD', tenant_id: 'tenant-1' })
+    await run('xero', 'list_invoices', {})
+    const saved = await decryptCredentialAsync(String(tables.credentials[0].encrypted_data))
+    expect(saved.refresh_token).toBe('rt-ROTATED')
+    expect(saved.client_secret).toBe('csecret')
+    expect(saved.tenant_id).toBe('tenant-1')
+  })
+})

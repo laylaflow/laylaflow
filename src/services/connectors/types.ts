@@ -8,9 +8,13 @@ export interface ConnectorContext {
     botToken?: string
     username?: string
     password?: string
+    /** Whitelisted credential fields some connectors read (see CONNECTOR_CREDENTIAL_FIELDS). */
+    [field: string]: unknown
   }
   env: Record<string, string | undefined>
   signal?: AbortSignal
+  /** Save credential values the connector rotated during the call (e.g. a new refresh token). Best effort. */
+  persistCredentialFields?: (fields: Record<string, string>) => Promise<void>
 }
 
 export interface ConnectorRequest {

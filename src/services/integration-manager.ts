@@ -16,6 +16,57 @@ import { normalizeAiModelId } from './ai-models'
 import { readBoundedJson } from '@/services/http-utils'
 import { assertLoopbackHttpUrl } from '@/lib/url-safety'
 /**
+ * Extra credential fields connectors read from ctx.auth beyond the common
+ * token/key/username/password set: bring-your-own-app OAuth values (QuickBooks,
+ * Xero, Zoom, Dropbox), tenant/realm/shop/site identifiers and M-Pesa shortcode
+ * values. An explicit whitelist: only these named string/number fields are
+ * copied, so a credential can never smuggle arbitrary keys into a connector.
+ */
+export const CONNECTOR_CREDENTIAL_FIELDS = [
+  'clientId', 'client_id', 'clientSecret', 'client_secret', 'refreshToken', 'refresh_token',
+  'realmId', 'realm_id', 'tenantId', 'tenant_id', 'accountId', 'account_id',
+  'shop', 'site', 'shortcode', 'passkey',
+] as const
+
+export function pickConnectorCredentialFields(data: Record<string, unknown>): Record<string, string> {
+  const picked: Record<string, string> = {}
+  for (const field of CONNECTOR_CREDENTIAL_FIELDS) {
+    const value = data[field]
+    if ((typeof value === 'string' && value) || typeof value === 'number') picked[field] = String(value)
+  }
+  return picked
+}
+
+/**
+ * Lets a connector save values it rotated during a call (Xero and QuickBooks issue a NEW refresh
+ * token on every refresh; the old one soon stops working). Merges only the named string fields
+ * into the stored, encrypted credential. A failed save is logged and never fails the call — the
+ * old token is still valid for a grace period.
+ */
+function credentialFieldPersister(credentialId: string, data: Record<string, unknown>) {
+  return async (fields: Record<string, string>): Promise<void> => {
+    const allowed = Object.entries(fields).filter(([key, value]) => (CONNECTOR_CREDENTIAL_FIELDS as readonly string[]).includes(key) && typeof value === 'string' && value)
+    if (allowed.length === 0) return
+    try {
+      const { data: current } = await supabaseAdmin.from(TABLES.credentials).select('encrypted_data').eq('id', credentialId).single()
+      const base = current?.encrypted_data ? await decryptCredentialAsync(String(current.encrypted_data)) : { ...data }
+      const merged = { ...base, ...Object.fromEntries(allowed) }
+      const { error } = await supabaseAdmin.from(TABLES.credentials).update({ encrypted_data: encryptCredential(merged) }).eq('id', credentialId)
+      if (error) throw error
+    } catch (error) {
+      logger.warn({ credentialId, error }, 'Could not persist a connector-rotated credential value')
+    }
+  }
+}
+
+/** A credential that carries its own OAuth app values refreshes itself inside its connector. */
+function hasSelfManagedOAuth(data: Record<string, unknown>): boolean {
+  const id = data.clientId ?? data.client_id
+  const secret = data.clientSecret ?? data.client_secret
+  return typeof id === 'string' && id.length > 0 && typeof secret === 'string' && secret.length > 0
+}
+
+/**
  * Decrypt a stored credential and, for OAuth2, refresh it when it is expiring
  * (lock-guarded so two workers never rotate the same refresh token). Shared by
  * executeIntegrationOperation and the event-trigger poller so every path that
@@ -41,6 +92,12 @@ export async function loadFreshCredentialData(
     const expiresAt = decryptedData.expires_at ? Number(decryptedData.expires_at) : null
     if (isTokenExpiringSoon(expiresAt, 300)) {
       const provider = getOAuthProvider(providerKey)
+      if (!provider && hasSelfManagedOAuth(decryptedData)) {
+        // Bring-your-own-app credential (client id/secret stored on the credential): the connector
+        // exchanges its refresh token or client credentials on every call, so there is no platform
+        // provider to ask and nothing for the platform to refresh.
+        return { ok: true, data: decryptedData }
+      }
       if (!provider) {
         return { ok: false, error: 'OAuth provider cannot refresh this credential; reconnect it before execution', code: 'OAUTH_REFRESH_UNSUPPORTED', retryable: false }
       }
@@ -218,9 +275,11 @@ export async function executeIntegrationOperation(
       botToken: String(decryptedData.bot_token || ''),
       username: String(decryptedData.username || ''),
       password: String(decryptedData.password || ''),
+      ...pickConnectorCredentialFields(decryptedData),
     },
     env: { SALESFORCE_INSTANCE_URL: process.env.SALESFORCE_INSTANCE_URL, S3_TEST_BUCKET: process.env.S3_TEST_BUCKET },
     signal,
+    persistCredentialFields: credentialFieldPersister(String(cred.id), decryptedData),
   }
 
   const aiOperation = getMeteredAiOperation(manifest.key, operation, inputRecord)
@@ -442,8 +501,10 @@ export async function testCredential(
       botToken: String(decryptedData.bot_token || ''),
       username: String(decryptedData.username || ''),
       password: String(decryptedData.password || ''),
+      ...pickConnectorCredentialFields(decryptedData),
     },
     env: { SALESFORCE_INSTANCE_URL: process.env.SALESFORCE_INSTANCE_URL, S3_TEST_BUCKET: process.env.S3_TEST_BUCKET },
+    persistCredentialFields: credentialFieldPersister(String(cred.id), decryptedData),
   }
 
   const success = await testConnection(cred.integration_id as string, ctx)

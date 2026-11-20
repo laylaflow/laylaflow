@@ -63,6 +63,18 @@ export function getOAuthProviders(): Record<string, OAuthProviderConfig> {
         extraParams: { access_type: 'offline', prompt: 'consent' },
       },
     },
+    google_forms: {
+      key: 'google_forms',
+      name: 'Google Forms',
+      config: {
+        authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+        tokenUrl: 'https://oauth2.googleapis.com/token',
+        clientId: env('GOOGLE_CLIENT_ID'),
+        clientSecret: env('GOOGLE_CLIENT_SECRET'),
+        scopes: ['https://www.googleapis.com/auth/forms.body.readonly', 'https://www.googleapis.com/auth/forms.responses.readonly', 'https://www.googleapis.com/auth/drive.metadata.readonly'],
+        extraParams: { access_type: 'offline', prompt: 'consent' },
+      },
+    },
     google_calendar: {
       key: 'google_calendar',
       name: 'Google Calendar',

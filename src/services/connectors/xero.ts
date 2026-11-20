@@ -288,6 +288,11 @@ async function refreshXeroToken(ctx: ConnectorContext): Promise<string | Connect
       return { data: null, error: msg || `Xero OAuth error ${response.status}` }
     }
     const accessToken = (data as Record<string, unknown>).access_token
+    const rotated = (data as Record<string, unknown>).refresh_token
+    if (typeof rotated === 'string' && rotated && rotated !== refreshToken) {
+      // Xero issues a NEW refresh token on every refresh; keep the stored one current.
+      await ctx.persistCredentialFields?.({ refresh_token: rotated })
+    }
     return typeof accessToken === 'string' ? accessToken : { data: null, error: 'Xero OAuth did not return an access token' }
   } catch (err) {
     return { data: null, error: err instanceof Error ? err.message : 'Xero OAuth request failed' }

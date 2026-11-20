@@ -16,7 +16,7 @@ import { readBoundedJson } from '@/services/http-utils'
  *   - clientId: the customer's QuickBooks app client id
  *   - clientSecret: the customer's QuickBooks app client secret
  *   - refreshToken: a long-lived refresh token (QuickBooks refresh tokens
- *     last 100 days; the connector does not persist the rotated token —
+ *     last 100 days; a rotated token is saved through ctx.persistCredentialFields —
  *     the customer must update their credential when it expires)
  *   - realmId: the QuickBooks company id (the API URL path includes it)
  * API: https://developer.intuit.com/app/developer/qbo/docs/api
@@ -292,6 +292,11 @@ async function refreshQuickBooksToken(ctx: ConnectorContext): Promise<string | C
       return { data: null, error: msg || `QuickBooks OAuth error ${response.status}` }
     }
     const accessToken = (data as Record<string, unknown>).access_token
+    const rotated = (data as Record<string, unknown>).refresh_token
+    if (typeof rotated === 'string' && rotated && rotated !== refreshToken) {
+      // QuickBooks issues a NEW refresh token on every refresh; keep the stored one current.
+      await ctx.persistCredentialFields?.({ refresh_token: rotated })
+    }
     return typeof accessToken === 'string' ? accessToken : { data: null, error: 'QuickBooks OAuth did not return an access token' }
   } catch (err) {
     return { data: null, error: err instanceof Error ? err.message : 'QuickBooks OAuth request failed' }
