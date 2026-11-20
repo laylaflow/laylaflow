@@ -50,8 +50,7 @@ BEGIN
   -- the provider may have accepted and billed it before the worker lost its response.
   -- Also close the child-finished-before-parent-yield race.
   v_effective_state := CASE
-    WHEN p_next_state IN ('completed','failed','cancelled') AND v_provider_call_state = 'in_flight'
-      THEN 'provider_outcome_unknown'
+    WHEN v_provider_call_state = 'in_flight' THEN 'provider_outcome_unknown'
     WHEN p_next_state = 'waiting_for_children' AND NOT EXISTS (
       SELECT 1 FROM public.agent_orchestration_nodes child
        WHERE child.parent_run_id = p_run_id
