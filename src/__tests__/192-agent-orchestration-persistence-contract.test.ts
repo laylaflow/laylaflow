@@ -70,7 +70,7 @@ describe('durable agent orchestration persistence contract', () => {
     expect(snapshots).toContain('encryptJson(validated, snapshotContext')
     expect(snapshots).toContain('decryptJson(ciphertext, snapshotContext')
     expect(snapshots).toContain('SNAPSHOT_VERSION_UNSUPPORTED')
-    expect(snapshots).toContain('api[_-]?key')
+    expect(snapshots).toContain('api.?key')
     expect(store).toContain('sealAgentExecutionSnapshot(snapshot)')
   })
 })
