@@ -12,14 +12,13 @@ import { providerErrorCode } from '@/services/llm-provider-error'
 import { createTraceRecorder } from '@/services/agent-run-trace'
 import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 import { AgentChildPendingError, createDurableAgentDelegationTool } from '@/services/agent-orchestration-delegation'
-import { revalidateAgentResumeAuthorization } from '@/services/agent-orchestration-authorization'
+import { revalidateAgentResumeAuthorization, prepareAgentOrchestrationLeaseForResume } from '@/services/agent-orchestration-authorization'
 import {
   AgentOrchestrationError,
   claimAgentOrchestrationNode,
   consumeAgentOrchestrationToolCall,
   heartbeatAgentOrchestrationLease,
   createAgentOrchestrationCheckpointHandler,
-  prepareAgentOrchestrationLeaseForResume,
   restoreAgentOrchestrationMessages,
   transitionAgentOrchestrationNode,
   markAgentOrchestrationAuditFinalized,

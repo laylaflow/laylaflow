@@ -280,7 +280,8 @@ export default function AgentPlaygroundPage() {
           runId: string; state: string; lastErrorCode: string | null; finalAnswer: string | null;
           totalTokens: AgentRunResponse['totalTokens'] | null; toolCount: number; enabledToolCount: number;
         }>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(durableRunId)}`)
-        if (!response.success || !response.data) throw new Error(response.error || 'Could not load durable agent result')
+        if (!response.success) throw new Error(response.error || 'Could not load durable agent result')
+        if (!response.data) throw new Error('Could not load durable agent result')
         if (!active) return
         const node = response.data
         setDurableState(node.state)

@@ -113,7 +113,6 @@ export function buildRunDelegationTool(input: {
     grantableTools: input.readTools,
     signal: input.signal,
     deadlineAt: input.deadlineAt,
-    beforeModelCall: input.beforeModelCall,
     reserveBudget: async (childRunId, tokens) => {
       try {
         const result = await reserveAiRunBudget(orgId, childRunId, tokens, { operation: 'agent_delegation', provider: config.provider, model: config.model })
