@@ -561,7 +561,8 @@ export async function runReActLoop(params: {
             observation = JSON.stringify(result)
             if (observation.length > MAX_TOOL_OBSERVATION_CHARS) observation = observation.slice(0, MAX_TOOL_OBSERVATION_CHARS)
           } catch (error) {
-            if (['AGENT_CHILD_PENDING', 'LEASE_FENCED', 'PERSISTENCE_UNAVAILABLE', 'AGENT_RESUME_TOOL_POLICY_CHANGED'].includes(String((error as { code?: unknown } | null)?.code || ''))) throw error
+            const controlCode = String((error as { code?: unknown } | null)?.code || '')
+            if (['AGENT_CHILD_PENDING', 'LEASE_FENCED', 'PERSISTENCE_UNAVAILABLE'].includes(controlCode) || controlCode.startsWith('AGENT_RESUME_')) throw error
             outcome = parsed ? 'error' : 'invalid_arguments'
             observation = `Error: ${sanitizeErrorMessage(error instanceof Error ? error.message : 'Tool execution failed')}`
           }
@@ -692,7 +693,8 @@ export async function runReActLoop(params: {
             truncated = true
           }
         } catch (err) {
-          if (['AGENT_CHILD_PENDING', 'LEASE_FENCED', 'PERSISTENCE_UNAVAILABLE', 'AGENT_RESUME_TOOL_POLICY_CHANGED'].includes(String((err as { code?: unknown } | null)?.code || ''))) throw err
+          const controlCode = String((err as { code?: unknown } | null)?.code || '')
+          if (['AGENT_CHILD_PENDING', 'LEASE_FENCED', 'PERSISTENCE_UNAVAILABLE'].includes(controlCode) || controlCode.startsWith('AGENT_RESUME_')) throw err
           outcome = parsed ? 'error' : 'invalid_arguments'
           observation = `Error: ${sanitizeErrorMessage(err instanceof Error ? err.message : 'Tool execution failed')}`
         }
