@@ -93,6 +93,16 @@ const handlers = createHandlers({
           .eq('id', id).eq('project_id', String(resource.project_id)),
       )
       if (webhookError || typeof currentWebhook?.secret_encrypted !== 'string') return serverError('Current GitHub webhook secret is unavailable for safe rotation')
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL
+      if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL is not configured')
+      let expectedUrl: string
+      try {
+        const baseUrl = new URL(appUrl)
+        if (baseUrl.protocol !== 'https:') return serverError('GitHub webhook rotation requires an HTTPS NEXT_PUBLIC_APP_URL')
+        expectedUrl = new URL(`/api/webhooks/${encodeURIComponent(String(resource.path))}`, baseUrl).toString()
+      } catch {
+        return serverError('NEXT_PUBLIC_APP_URL is not a valid absolute URL')
+      }
       let token = ''
       let previousSecret = ''
       try {
@@ -105,7 +115,7 @@ const handlers = createHandlers({
         const secretData = await decryptCredentialAsync(String(currentWebhook.secret_encrypted))
         previousSecret = typeof secretData.value === 'string' ? secretData.value : ''
         if (!token || !previousSecret) return serverError('Stored GitHub credential or webhook secret is invalid')
-        await updateGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id), { secret: signingSecret })
+        await updateGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id), { secret: signingSecret, url: expectedUrl })
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to rotate remote GitHub webhook secret')
         return serverError('GitHub could not update the repository hook secret; FlowPilot settings were not changed')
@@ -116,7 +126,7 @@ const handlers = createHandlers({
       }).eq('id', id).eq('project_id', String(resource.project_id))
       if (error) {
         try {
-          await updateGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id), { secret: previousSecret })
+          await updateGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id), { secret: previousSecret, url: expectedUrl })
         } catch (rollbackError) {
           logger.error({ rollbackError, webhookId: id }, 'Failed to restore GitHub webhook secret after local persistence failure')
           return serverError('GitHub accepted the new secret, but FlowPilot could not save it and rollback failed. Reconcile the hook secret manually.')
