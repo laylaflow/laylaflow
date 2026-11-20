@@ -18,8 +18,14 @@ function loadTypeScript(relativePath, mocks = {}) {
   return sandbox.exports
 }
 
-const { AI_PRICING_CATALOG_VERSION, estimateAiCostMicrousd } = loadTypeScript('src/services/ai-pricing.ts')
-const { normalizeAiModelId } = loadTypeScript('src/services/ai-models.ts')
+// src/services/ai-models.ts is dependency-free; load it once and share it.
+const aiModelsModule = loadTypeScript('src/services/ai-models.ts')
+const { normalizeAiModelId } = aiModelsModule
+// ai-pricing imports ./ai-model-catalog (model metadata gate); the catalog is
+// dependency-free apart from ./ai-models, so load it for real inside the same
+// sandbox require map instead of letting the sandbox fall back to node require.
+const aiModelCatalog = loadTypeScript('src/services/ai-model-catalog.ts', { './ai-models': aiModelsModule })
+const { AI_PRICING_CATALOG_VERSION, estimateAiCostMicrousd } = loadTypeScript('src/services/ai-pricing.ts', { './ai-model-catalog': aiModelCatalog })
 // src/lib/sub-nodes.ts is dependency-free (type-only imports), so the real
 // module is loaded and the real readToolBindings/constants are exercised.
 const subNodes = loadTypeScript('src/lib/sub-nodes.ts')
