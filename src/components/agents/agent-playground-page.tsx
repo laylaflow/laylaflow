@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 
-type CredentialOption = { id: string; project_id: string; integration_id: string; name: string; is_valid: boolean }
+type CredentialOption = { id: string; project_id: string; integration_id: string; name: string; auth_type?: string; is_valid: boolean }
 type AgentAction = { toolName: string; observation: string }
 type AgentRunHistoryAction = { id: string; tool_name: string; integration_id: string; operation: string; status: 'running' | 'succeeded' | 'failed'; duration_ms: number | null; error_code: string | null; created_at: string }
 type AgentBoardTask = { seq: number; title: string; details: string | null; status: 'todo' | 'in_progress' | 'done' | 'blocked'; created_by: 'Root agent' | 'Sub-agent'; owner: 'Root agent' | 'Sub-agent' | null; result: string | null }
@@ -57,6 +57,8 @@ export default function AgentPlaygroundPage() {
   const fetchProjects = useAppStore((state) => state.fetchProjects)
   const [projectId, setProjectId] = useState('')
   const [credentials, setCredentials] = useState<CredentialOption[]>([])
+  const [providerCredentials, setProviderCredentials] = useState<CredentialOption[]>([])
+  const [providerCredentialId, setProviderCredentialId] = useState('')
   const [credentialIds, setCredentialIds] = useState<string[]>([])
   const [credentialsLoading, setCredentialsLoading] = useState(false)
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
@@ -70,6 +72,9 @@ export default function AgentPlaygroundPage() {
   const [userMessage, setUserMessage] = useState('')
   const [maxIterations, setMaxIterations] = useState(6)
   const [running, setRunning] = useState(false)
+  const [durableMode, setDurableMode] = useState(false)
+  const [durableRunId, setDurableRunId] = useState<string | null>(null)
+  const [durableState, setDurableState] = useState<string | null>(null)
   const [result, setResult] = useState<AgentRunResponse | null>(null)
   const [refusal, setRefusal] = useState<{ code: string; message: string } | null>(null)
   const navigate = useAppStore((state) => state.navigate)
@@ -97,6 +102,7 @@ export default function AgentPlaygroundPage() {
       const response = await api.get<{ data?: CredentialOption[] }>('/api/v1/credentials?pageSize=100')
       if (!response.success) throw new Error('Could not load project credentials')
       const rows = response.data?.data || []
+      setProviderCredentials(rows.filter(credential => credential.is_valid && credential.auth_type === 'api_key' && ['openai', 'anthropic'].includes(credential.integration_id)))
       const available = rows.filter((credential) => credential.project_id === projectId && credential.is_valid && TOOL_ENABLED_INTEGRATIONS.has(credential.integration_id))
       setCredentials(available)
       setCredentialIds((current) => current.filter((id) => available.some((credential) => credential.id === id)))
@@ -144,6 +150,13 @@ export default function AgentPlaygroundPage() {
   }
 
   const selectedCredentials = useMemo(() => credentials.filter((credential) => credentialIds.includes(credential.id)), [credentials, credentialIds])
+  const availableProviderCredentials = useMemo(() => providerCredentials.filter(credential => credential.integration_id === provider), [providerCredentials, provider])
+  useEffect(() => {
+    if (provider === 'local') { setProviderCredentialId(''); return }
+    if (!availableProviderCredentials.some(credential => credential.id === providerCredentialId)) {
+      setProviderCredentialId(availableProviderCredentials.length === 1 ? availableProviderCredentials[0].id : '')
+    }
+  }, [availableProviderCredentials, provider, providerCredentialId])
 
   const loadRunHistory = useCallback(async () => {
     setHistoryLoading(true)
@@ -257,26 +270,39 @@ export default function AgentPlaygroundPage() {
   const runAgent = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!userMessage.trim()) { toast.error('Enter a message for the agent.'); return }
-    if (provider !== 'local' && !apiKey.trim()) { toast.error('Enter an API key for the selected provider.'); return }
+    if (durableMode && provider !== 'local' && !providerCredentialId) { toast.error('Select a stored provider credential for durable execution.'); return }
+    if (!durableMode && provider !== 'local' && !apiKey.trim()) { toast.error('Enter an API key for the selected provider.'); return }
     setRunning(true)
     setResult(null)
     setRefusal(null)
+    setDurableRunId(null)
+    setDurableState(null)
     try {
-      const response = await api.post<AgentRunResponse>('/api/v1/ai/agent/run', {
-        provider,
-        model: model.trim(),
-        ...(provider === 'local' ? {} : { apiKey: apiKey.trim() }),
-        systemPrompt,
-        userMessage: userMessage.trim(),
-        maxIterations,
-        ...(credentialIds.length > 0 ? { projectId, credentialIds } : {}),
-        ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
-      })
-      if (!response.success || !response.data) throw new Error(!response.success && response.error ? response.error : 'The agent did not return a result.')
-      setResult(response.data)
-      void loadRunHistory()
-      if (user?.role === 'owner' || user?.role === 'admin') void loadProposals()
-      toast.success('Agent run completed')
+      if (durableMode) {
+        const response = await api.post<{ runId: string; state: string; durable: boolean }>('/api/v1/ai/agent/orchestration', {
+          provider, model: model.trim(), providerCredentialId: provider === 'local' ? null : providerCredentialId,
+          systemPrompt, userMessage: userMessage.trim(), maxIterations,
+          ...(credentialIds.length > 0 ? { projectId, credentialIds } : {}),
+          ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
+        })
+        if (!response.success || !response.data) throw new Error(!response.success && response.error ? response.error : 'The durable agent run could not be queued.')
+        setDurableRunId(response.data.runId)
+        setDurableState(response.data.state)
+        toast.success('Durable agent run queued')
+        void loadOrchestration()
+      } else {
+        const response = await api.post<AgentRunResponse>('/api/v1/ai/agent/run', {
+          provider, model: model.trim(), ...(provider === 'local' ? {} : { apiKey: apiKey.trim() }),
+          systemPrompt, userMessage: userMessage.trim(), maxIterations,
+          ...(credentialIds.length > 0 ? { projectId, credentialIds } : {}),
+          ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
+        })
+        if (!response.success || !response.data) throw new Error(!response.success && response.error ? response.error : 'The agent did not return a result.')
+        setResult(response.data)
+        void loadRunHistory()
+        if (user?.role === 'owner' || user?.role === 'admin') void loadProposals()
+        toast.success('Agent run completed')
+      }
     } catch (error) {
       const code = refusalCodeOf(error)
       if (code && describeRefusal(code)) setRefusal({ code, message: errorMessage(error) })
