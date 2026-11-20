@@ -15,6 +15,7 @@ import {
   Phone,
   ShoppingCart,
   Calculator,
+  Briefcase,
   Search,
   X,
   Zap,
@@ -50,6 +51,7 @@ const CATEGORY_ICON_MAP: Record<IntegrationCategory, LucideIcon> = {
   communication: Phone,
   ecommerce: ShoppingCart,
   accounting: Calculator,
+  productivity: Briefcase,
 }
 
 const CATEGORY_COLORS: Record<IntegrationCategory, string> = {
@@ -65,6 +67,7 @@ const CATEGORY_COLORS: Record<IntegrationCategory, string> = {
   communication: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
   ecommerce: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
   accounting: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
+  productivity: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
 }
 
 const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
@@ -80,6 +83,7 @@ const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
   communication: 'bg-sky-500',
   ecommerce: 'bg-emerald-600',
   accounting: 'bg-indigo-500',
+  productivity: 'bg-orange-500',
 }
 
 const ALL_CATEGORIES: { value: IntegrationCategory | 'all'; label: string }[] = [
@@ -96,6 +100,7 @@ const ALL_CATEGORIES: { value: IntegrationCategory | 'all'; label: string }[] = 
   { value: 'communication', label: 'Communication' },
   { value: 'ecommerce', label: 'E-Commerce' },
   { value: 'accounting', label: 'Accounting' },
+  { value: 'productivity', label: 'Productivity' },
 ]
 
 // ===== Detail Dialog =====

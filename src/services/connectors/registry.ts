@@ -39,6 +39,11 @@ import instagramConnector from './instagram'
 import facebookLeadAdsConnector from './facebook-lead-ads'
 import youtubeConnector from './youtube'
 import tiktokConnector from './tiktok'
+import mailchimpConnector from './mailchimp'
+import asanaConnector from './asana'
+import trelloConnector from './trello'
+import clickupConnector from './clickup'
+import klaviyoConnector from './klaviyo'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import logger from '@/lib/logger'
@@ -101,6 +106,11 @@ const connectorList: ConnectorDefinition[] = [
   facebookLeadAdsConnector,
   youtubeConnector,
   tiktokConnector,
+  mailchimpConnector,
+  asanaConnector,
+  trelloConnector,
+  clickupConnector,
+  klaviyoConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
