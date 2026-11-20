@@ -70,6 +70,7 @@ export interface MemoryStore {
   update(orgId: string, id: string, patch: Partial<MemoryRecord>): Promise<boolean>
   /** Records of one organization whose scope key is in `scopeKeys` (or any scope, for the system retention sweep) and whose status is in `statuses`. */
   list(orgId: string, filter: { scopeKeys: string[] | 'all'; statuses: MemoryStatus[] }): Promise<MemoryRecord[]>
+  listRecent?(orgId: string, filter: { scopeKeys: string[] | 'all'; statuses: MemoryStatus[] }): Promise<MemoryRecord[]>
   getEmbeddings?(orgId: string, ids: string[], model: string): Promise<Array<{ id: string; embedding: number[] }>>
   setEmbedding?(orgId: string, id: string, expectedContent: string, embedding: number[], model: string): Promise<boolean>
 }
