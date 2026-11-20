@@ -86,7 +86,7 @@ describe('WORKFLOW_TEMPLATES — static catalog', () => {
     // custom_connector) in AI-generated workflows. Templates that include
     // those should follow the same convention so they pass validation
     // without modification.
-    const SIDE_EFFECTS = new Set(['http_request', 'gmail_send', 'slack_message', 'custom_connector'])
+    const SIDE_EFFECTS = new Set(['http_request', 'gmail_send', 'slack_message', 'whatsapp_message', 'integration_action', 'custom_connector'])
     for (const t of WORKFLOW_TEMPLATES) {
       for (const node of t.definition.nodes) {
         if (!SIDE_EFFECTS.has(node.type)) continue
@@ -105,7 +105,12 @@ describe('WORKFLOW_TEMPLATES — static catalog', () => {
         if (!hasApprovalBefore) {
           // For now, only fail if the template uses slack_message or
           // gmail_send (write side-effects) without an approval in front.
-          if (node.type === 'slack_message' || node.type === 'gmail_send') {
+          // whatsapp_message and integration_action write-ops are checked
+          // by the 139 wiring test's "nothing that sends" check, which
+          // has the complete write-prefix logic.
+          const iaWritePrefixes = ['create_', 'update_', 'delete_', 'send_', 'post_', 'add_', 'complete_', 'upload_', 'charge_', 'refund_', 'pay_', 'transfer_']
+          const isIaWrite = node.type === 'integration_action' && iaWritePrefixes.some(p => String(node.data.operation || '').startsWith(p))
+          if (node.type === 'slack_message' || node.type === 'gmail_send' || isIaWrite) {
             expect(hasApprovalBefore as boolean).toBe(true)
           }
         }

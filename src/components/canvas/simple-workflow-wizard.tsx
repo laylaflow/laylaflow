@@ -25,7 +25,7 @@ import { useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import { resolveCanvasDropConfig } from '@/lib/canvas-graph'
 import type { WorkflowNode, WorkflowEdge, WorkflowDefinition } from '@/lib/types'
-import { ChevronLeft, Wand2, X, Zap, ArrowRight, Mail, MessageSquare, Globe, Brain, Play, Check } from 'lucide-react'
+import { ChevronLeft, Wand2, X, Zap, ArrowRight, Mail, MessageSquare, Globe, Brain, Play, Check, Puzzle } from 'lucide-react'
 import { toast } from 'sonner'
 
 const TRIGGER_OPTIONS = [
@@ -36,6 +36,7 @@ const TRIGGER_OPTIONS = [
 const ACTION_OPTIONS = [
   { type: 'slack_message', label: 'Send a Slack message', icon: MessageSquare, color: '#3b82f6' },
   { type: 'whatsapp_message', label: 'Send a WhatsApp message', icon: MessageSquare, color: '#25D366' },
+  { type: 'integration_action', label: 'Call a connected app', icon: Puzzle, color: '#6366f1' },
   { type: 'gmail_send', label: 'Send an email', icon: Mail, color: '#3b82f6' },
   { type: 'http_request', label: 'Call an API', icon: Globe, color: '#3b82f6' },
   { type: 'ai_agent', label: 'Use AI to process data', icon: Brain, color: '#8b5cf6' },
