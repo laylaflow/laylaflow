@@ -186,7 +186,43 @@ async function readProviderJson(response: Response): Promise<Record<string, unkn
   }
 }
 
-async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDef[] = []): Promise<LLMResponse> {
+interface ProviderRequestControl {
+  signal: AbortSignal
+  rethrow(error: unknown): never
+}
+
+/** Every provider request is bounded by its own timeout, the run deadline, and caller cancellation. */
+function createProviderRequestControl(signal?: AbortSignal, deadlineAt?: number): ProviderRequestControl {
+  const providerTimeout = AbortSignal.timeout(300_000)
+  const deadlineTimeout = deadlineAt === undefined
+    ? undefined
+    : AbortSignal.timeout(Math.max(1, deadlineAt - Date.now()))
+  const signals = [providerTimeout, ...(deadlineTimeout ? [deadlineTimeout] : []), ...(signal ? [signal] : [])]
+  return {
+    signal: AbortSignal.any(signals),
+    rethrow(error: unknown): never {
+      if (signal?.aborted) throw codedError('Agent run was cancelled', AGENT_CANCELLED_ERROR)
+      if (deadlineTimeout?.aborted) throw codedError('Agent run exceeded its time limit', AGENT_DEADLINE_ERROR)
+      throw error
+    },
+  }
+}
+
+async function controlledProviderFetch(
+  url: string,
+  init: RequestInit,
+  opts: SafeFetchOptions,
+  control: ProviderRequestControl,
+): Promise<Response> {
+  try {
+    return await providerFetch(url, { ...init, signal: control.signal }, opts)
+  } catch (error) {
+    return control.rethrow(error)
+  }
+}
+
+async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDef[] = [], signal?: AbortSignal, deadlineAt?: number): Promise<LLMResponse> {
+  const requestControl = createProviderRequestControl(signal, deadlineAt)
   const { provider, apiKey, baseUrl, temperature = 0.7, maxTokens = 2048 } = config
   const model = provider === 'local' ? config.model : normalizeAiModelId(provider, config.model)
 
@@ -204,7 +240,7 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
     // would fetch whatever URL an attacker supplies, including internal
     // network addresses, and reflect the response back to them (SSRF).
     assertSafeOutboundUrl(`${url}/chat/completions`, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
-    const response = await providerFetch(`${url}/chat/completions`, {
+    const response = await controlledProviderFetch(`${url}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -217,9 +253,8 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         max_tokens: maxTokens,
         tools: tools.length > 0 ? tools.map(t => ({ type: 'function' as const, function: { name: t.name, description: t.description, parameters: t.parameters } })) : undefined,
       }),
-      signal: AbortSignal.timeout(300000),
       redirect: 'manual',
-    }, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
+    }, { allowPrivate: provider === 'local', allowHttp: provider === 'local' }, requestControl)
     if (response.status >= 300 && response.status < 400) throw new Error('LLM provider redirects are not followed for authenticated requests')
     const data = await readProviderJson(response)
     if (!response.ok) {
@@ -309,7 +344,7 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         input_schema: t.parameters,
       }))
     }
-    const response = await providerFetch(`${url}/messages`, {
+    const response = await controlledProviderFetch(`${url}/messages`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -317,9 +352,8 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(300000),
       redirect: 'manual',
-    }, {})
+    }, {}, requestControl)
     if (response.status >= 300 && response.status < 400) throw new Error('LLM provider redirects are not followed for authenticated requests')
     const data = await readProviderJson(response)
     if (!response.ok) {
@@ -484,7 +518,7 @@ export async function runReActLoop(params: {
     if (i > 0 && beforeProviderCall) await beforeProviderCall(i)
     let response: LLMResponse
     try {
-      response = await callLLM(config, messages, tools)
+      response = await callLLM(config, messages, tools, signal, deadlineAt)
     } catch (error) {
       // A tool already ran in an earlier iteration: re-running this request on
       // another model would repeat it, so mark the failure as not retryable.
