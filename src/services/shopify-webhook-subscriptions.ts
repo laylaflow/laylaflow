@@ -1,0 +1,140 @@
+type ShopifyGraphqlError = { message?: string; extensions?: { code?: string } }
+type ShopifyMutationResult = {
+  data?: Record<string, {
+    webhookSubscription?: { id?: string; topic?: string; uri?: string } | null
+    deletedWebhookSubscriptionId?: string | null
+    userErrors?: Array<{ field?: string[] | null; message?: string }>
+  } | null>
+  errors?: ShopifyGraphqlError[]
+}
+
+function normalizeShopDomain(raw: string): string {
+  let value = raw.trim().toLowerCase()
+  if (!value) throw new Error('Shopify shop domain is required')
+  if (value.includes('://')) {
+    const parsed = new URL(value)
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+      throw new Error('Shopify shop must be a bare HTTPS myshopify.com domain')
+    }
+    value = parsed.hostname
+  }
+  value = value.replace(/\/+$/, '')
+  if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(value)) {
+    throw new Error('Shopify shop must be a valid *.myshopify.com domain')
+  }
+  return value
+}
+
+/** Convert Shopify's delivery header topic (orders/create) to the Admin GraphQL enum. */
+export function normalizeShopifyWebhookTopic(raw: string): { topic: string; deliveryTopic: string } {
+  const value = raw.trim()
+  const deliveryTopic = value.includes('/')
+    ? value.toLowerCase()
+    : value.replace(/_/g, '/').toLowerCase()
+  if (!/^[a-z][a-z0-9_]*\/[a-z][a-z0-9_]*$/.test(deliveryTopic)) {
+    throw new Error(`Invalid Shopify webhook topic: ${raw}`)
+  }
+  return { topic: deliveryTopic.replace('/', '_').toUpperCase(), deliveryTopic }
+}
+
+async function shopifyGraphql<T>(
+  accessToken: string,
+  shopDomain: string,
+  query: string,
+  variables: Record<string, unknown>,
+): Promise<T> {
+  const shop = normalizeShopDomain(shopDomain)
+  if (!accessToken.trim() || accessToken.length > 1000) throw new Error('Shopify Admin API access token is invalid')
+  const response = await fetch(`https://${shop}/admin/api/2026-07/graphql.json`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Shopify-Access-Token': accessToken,
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ query, variables }),
+    cache: 'no-store',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(12_000),
+  })
+  const payload = await response.json().catch(() => null) as ShopifyMutationResult | null
+  if (!response.ok) throw new Error(`Shopify Admin API request failed (${response.status})`)
+  if (!payload || !payload.data || payload.errors?.length) {
+    const message = payload?.errors?.[0]?.message
+    throw new Error(typeof message === 'string' && message.length < 250 ? message : 'Shopify GraphQL request failed')
+  }
+  return payload as T
+}
+
+/** Register one shop-scoped webhook subscription using the Shopify Admin GraphQL API. */
+export async function createShopifyWebhookSubscription(
+  accessToken: string,
+  shopDomain: string,
+  url: string,
+  eventTypes: string[],
+): Promise<{ id: string; eventTypes: string[] }> {
+  const parsedUrl = new URL(url)
+  if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password) {
+    throw new Error('Shopify webhook destination must be a valid HTTPS URL')
+  }
+  if (!eventTypes.length || eventTypes.length > 100) {
+    throw new Error('Select between 1 and 100 Shopify webhook topics')
+  }
+  const topics = [...new Set(eventTypes.map(normalizeShopifyWebhookTopic))]
+  const mutation = `mutation webhookSubscriptionCreate($topic: WebhookSubscriptionTopic!, $webhookSubscription: WebhookSubscriptionInput!) {
+    webhookSubscriptionCreate(topic: $topic, webhookSubscription: $webhookSubscription) {
+      webhookSubscription { id topic uri }
+      userErrors { field message }
+    }
+  }`
+  const created: string[] = []
+  const storedTopics: string[] = []
+  for (const item of topics) {
+    const result = await shopifyGraphql<ShopifyMutationResult>(accessToken, shopDomain, mutation, {
+      topic: item.topic,
+      webhookSubscription: { uri: parsedUrl.toString(), format: 'JSON' },
+    })
+    const payload = result.data?.webhookSubscriptionCreate
+    if (payload?.userErrors?.length) {
+      const message = payload.userErrors.map((error) => error.message).filter(Boolean).join('; ')
+      // Roll back earlier topic subscriptions if a later topic fails.
+      for (const id of created.reverse()) {
+        try { await deleteShopifyWebhookSubscription(accessToken, shopDomain, id) } catch { /* caller receives original failure; orphan is recoverable by Shopify admin */ }
+      }
+      throw new Error(message || 'Shopify rejected a webhook topic')
+    }
+    const subscription = payload?.webhookSubscription
+    if (!subscription?.id || subscription.uri !== parsedUrl.toString()) {
+      for (const id of created.reverse()) {
+        try { await deleteShopifyWebhookSubscription(accessToken, shopDomain, id) } catch { /* best-effort compensation */ }
+      }
+      throw new Error('Shopify did not confirm the requested webhook subscription')
+    }
+    created.push(subscription.id)
+    storedTopics.push(item.deliveryTopic)
+  }
+  return { id: created.join(','), eventTypes: storedTopics }
+}
+
+/** Delete all topic subscriptions associated with one FlowPilot endpoint. */
+export async function deleteShopifyWebhookSubscription(
+  accessToken: string,
+  shopDomain: string,
+  subscriptionIds: string,
+): Promise<void> {
+  const ids = subscriptionIds.split(',').map((value) => value.trim()).filter(Boolean)
+  const mutation = `mutation webhookSubscriptionDelete($id: ID!) {
+    webhookSubscriptionDelete(id: $id) {
+      deletedWebhookSubscriptionId
+      userErrors { field message }
+    }
+  }`
+  const failures: string[] = []
+  for (const id of ids) {
+    const result = await shopifyGraphql<ShopifyMutationResult>(accessToken, shopDomain, mutation, { id })
+    const payload = result.data?.webhookSubscriptionDelete
+    if (payload?.userErrors?.length) failures.push(...payload.userErrors.map((error) => error.message || 'Shopify rejected webhook deletion'))
+    else if (payload?.deletedWebhookSubscriptionId !== id) failures.push('Shopify did not confirm deletion of a webhook subscription')
+  }
+  if (failures.length) throw new Error(failures.join('; ').slice(0, 500))
+}
