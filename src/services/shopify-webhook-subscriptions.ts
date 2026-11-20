@@ -27,14 +27,11 @@ function normalizeShopDomain(raw: string): string {
 
 /** Convert Shopify's delivery header topic (orders/create) to the Admin GraphQL enum. */
 export function normalizeShopifyWebhookTopic(raw: string): { topic: string; deliveryTopic: string } {
-  const value = raw.trim()
-  const deliveryTopic = value.includes('/')
-    ? value.toLowerCase()
-    : value.replace(/_/g, '/').toLowerCase()
-  if (!/^[a-z][a-z0-9_]*\/[a-z][a-z0-9_]*$/.test(deliveryTopic)) {
-    throw new Error(`Invalid Shopify webhook topic: ${raw}`)
+  const deliveryTopic = raw.trim().toLowerCase()
+  if (!/^[a-z][a-z0-9_]*(?:\/[a-z][a-z0-9_]*)+$/.test(deliveryTopic)) {
+    throw new Error(`Shopify topics must use the delivery topic format, such as orders/create: ${raw}`)
   }
-  return { topic: deliveryTopic.replace('/', '_').toUpperCase(), deliveryTopic }
+  return { topic: deliveryTopic.replace(/\//g, '_').toUpperCase(), deliveryTopic }
 }
 
 async function shopifyGraphql<T>(
