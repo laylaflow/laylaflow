@@ -96,8 +96,8 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
     const toolPolicy = await loadAgentToolPolicy(lease.orgId)
     const now = Date.now()
     const createdAt = Date.parse(snapshot.createdAt)
-    const deadlineAt = createdAt + AGENT_RUN_DEADLINE_MS
-    if (!Number.isFinite(createdAt) || deadlineAt <= now) {
+    const deadlineAt = snapshot.deadlineAt ?? snapshot.rootDeadlineAt ?? (createdAt + AGENT_RUN_DEADLINE_MS)
+    if (!Number.isFinite(createdAt) || !Number.isSafeInteger(deadlineAt) || deadlineAt <= now) {
       throw Object.assign(new Error('Agent run deadline expired before execution resumed'), { code: 'AGENT_DEADLINE' })
     }
 
