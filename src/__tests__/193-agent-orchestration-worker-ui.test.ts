@@ -2,11 +2,14 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'bun:test'
 
 const migration = readFileSync('supabase/migrations/0125_durable_agent_orchestration.sql', 'utf8')
+const parentJoinMigration = readFileSync('supabase/migrations/0126_agent_orchestration_parent_join.sql', 'utf8')
 const worker = readFileSync('src/worker.ts', 'utf8')
 const reconciler = readFileSync('src/services/agent-orchestration-reconciler.ts', 'utf8')
 const playground = readFileSync('src/components/agents/agent-playground-page.tsx', 'utf8')
 const statusRoute = readFileSync('src/app/api/v1/ai/agent/orchestration/route.ts', 'utf8')
 const cancelRoute = readFileSync('src/app/api/v1/ai/agent/orchestration/[runId]/route.ts', 'utf8')
+const executor = readFileSync('src/services/agent-orchestration-executor.ts', 'utf8')
+const delegation = readFileSync('src/services/agent-orchestration-delegation.ts', 'utf8')
 
 describe('durable agent orchestration worker and workspace integration', () => {
   it('requeues only expired safe checkpoints and fences uncertain provider calls', () => {
@@ -40,6 +43,50 @@ describe('durable agent orchestration worker and workspace integration', () => {
   it('renders parent waiting-for-children state as an active cancellable tree', () => {
     expect(playground).toContain("'waiting_for_children'")
     expect(playground).toContain("'waiting_for_review', 'waiting_for_children'")
+  })
+
+  it('starts the actual model-executing worker and drains it during shutdown', () => {
+    expect(worker).toContain('startAgentOrchestrationExecutor()')
+    expect(worker).toContain('await stopAgentOrchestrationExecutor()')
+    expect(executor).toContain('claimAgentOrchestrationNode')
+    expect(executor).toContain('prepareAgentOrchestrationLeaseForResume')
+    expect(executor).toContain('createAgentOrchestrationCheckpointHandler')
+    expect(executor).toContain('buildReadOnlyAgentTools')
+    expect(executor).toContain('buildMcpReadOnlyAgentTools')
+    expect(executor).toContain('loadStoredProviderCredential')
+    expect(executor).toContain('withRootToolCallBudget')
+    expect(executor).toContain('beforeProviderCall')
+  })
+
+  it('submits durable runs only with stored provider credential references and a reserved budget', () => {
+    expect(statusRoute).toContain('async POST(req, ctx)')
+    expect(statusRoute).toContain('body.apiKey !== undefined')
+    expect(statusRoute).toContain('providerCredentialId')
+    expect(statusRoute).toContain('reserveAiRunBudget')
+    expect(statusRoute).toContain('enqueueAgentOrchestrationNode')
+    expect(statusRoute).toContain('rootDeadlineAt')
+    expect(statusRoute).toContain('revalidateAgentResumeAuthorization')
+    expect(playground).toContain('durableMode')
+    expect(playground).toContain('providerCredentialId')
+    expect(playground).toContain('Queue durable run')
+  })
+
+  it('suspends parents for durable children and resumes from the same tool-call identity', () => {
+    expect(delegation).toContain('AgentChildPendingError')
+    expect(delegation).toContain('enqueueAgentOrchestrationChildNode')
+    expect(delegation).toContain('readAgentOrchestrationChildNode')
+    expect(delegation).toContain('toolCallId')
+    expect(delegation).toContain('openAgentExecutionSnapshot')
+    expect(parentJoinMigration).toContain('enqueue_agent_orchestration_child')
+    expect(parentJoinMigration).toContain('read_agent_orchestration_child_node')
+    expect(parentJoinMigration).toContain('wake_agent_orchestration_parent_after_child_terminal')
+  })
+
+  it('reconciles uncertain provider billing and audit state after a worker is lost', () => {
+    expect(reconciler).toContain('listAgentOrchestrationUnknownOutcomes')
+    expect(reconciler).toContain('markAiRunProviderOutcomeUnknown')
+    expect(reconciler).toContain('finishAgentRunAudit')
+    expect(parentJoinMigration).toContain('provider_unknown_reconciled_at')
   })
 
   it('allows a user to cancel only their own tree through an authenticated API', () => {
