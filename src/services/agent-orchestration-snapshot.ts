@@ -50,7 +50,7 @@ function assertNoSecretFields(value: unknown, depth = 0): void {
   }
   if (!value || typeof value !== 'object') return
   for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if (/(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization|credential[_-]?value)/i.test(key)) {
+    if (/(?:api.?key|token|secret|password|authorization|credential|cookie|session)/i.test(key)) {
       throw new AgentSnapshotError('SNAPSHOT_INVALID')
     }
     assertNoSecretFields(child, depth + 1)
