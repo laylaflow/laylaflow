@@ -3,7 +3,7 @@ import { safeSingle } from '@/lib/safe-single'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { decryptCredentialAsync } from '@/services/credential-vault'
 import { getStripeWebhookEndpoint, updateStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints'
-import { getShopifyWebhookSubscription, normalizeShopifyWebhookTopic } from '@/services/shopify-webhook-subscriptions'
+import { createShopifyWebhookSubscription, deleteShopifyWebhookSubscription, getShopifyWebhookSubscription, normalizeShopifyWebhookTopic } from '@/services/shopify-webhook-subscriptions'
 import logger from '@/lib/logger'
 import { AUDIT_ACTIONS, writeDomainAuditEvent } from '@/services/audit-domain-events'
 
@@ -32,10 +32,9 @@ const handlers = createHandlers({
     if (!['check', 'import', 'restore'].includes(action)) return badRequest('action must be check, import, or restore')
 
     if (provider === 'shopify') {
-      if (action !== 'check') return badRequest('Shopify reconciliation currently supports the read-only check action')
-      const subscriptionIds = String(webhook.shopify_subscription_ids || '').split(',').map((value) => value.trim()).filter(Boolean)
+      if (action === 'import') return badRequest('Shopify subscription state cannot be imported; the FlowPilot topic list is canonical')
       const credentialId = String(webhook.shopify_credential_id || '')
-      if (!subscriptionIds.length || !credentialId) return serverError('Shopify subscription management metadata is missing')
+      if (!credentialId) return serverError('Shopify subscription credential metadata is missing')
       const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
         supabaseAdmin.from(TABLES.credentials).select('encrypted_data')
           .eq('id', credentialId).eq('project_id', String(webhook.project_id)),
@@ -54,34 +53,77 @@ const handlers = createHandlers({
         const eventTypes = Array.isArray(webhook.event_types)
           ? webhook.event_types.filter((value): value is string => typeof value === 'string')
           : []
+        if (!eventTypes.length || eventTypes.length > 20) return serverError('FlowPilot Shopify topic metadata is invalid')
+        let subscriptionIds = String(webhook.shopify_subscription_ids || '').split(',').map((value) => value.trim()).filter(Boolean)
+        if (subscriptionIds.length > eventTypes.length) return serverError('Shopify subscription metadata contains more IDs than configured topics; reconcile manually before restoring')
+        const metadataCountMismatch = subscriptionIds.length !== eventTypes.length
+        while (subscriptionIds.length < eventTypes.length) subscriptionIds.push('')
+
+        const readRemote = async () => {
+          const states: Array<{ id: string; topic: string; uri: string } | null> = []
+          for (const subscriptionId of subscriptionIds) {
+            states.push(subscriptionId
+              ? await getShopifyWebhookSubscription(accessToken, shopDomain, subscriptionId)
+              : null)
+          }
+          return states
+        }
+        let remote = await readRemote()
+        let missingIndexes = remote.map((item, index) => item ? -1 : index).filter((index) => index >= 0)
+        if (action === 'restore' && missingIndexes.length) {
+          const missingTopics = missingIndexes.map((index) => eventTypes[index])
+          const created = await createShopifyWebhookSubscription(accessToken, shopDomain, expectedUrl, missingTopics)
+          const createdIds = created.id.split(',').filter(Boolean)
+          if (createdIds.length !== missingIndexes.length) {
+            try { await deleteShopifyWebhookSubscription(accessToken, shopDomain, created.id) } catch (rollbackError) {
+              logger.error({ rollbackError, webhookId: params.id }, 'Failed to roll back incomplete Shopify subscription restoration')
+            }
+            return serverError('Shopify did not create every missing topic subscription')
+          }
+          for (let index = 0; index < missingIndexes.length; index += 1) {
+            subscriptionIds[missingIndexes[index]] = createdIds[index]
+          }
+          const { data: persisted, error: persistError } = await supabaseAdmin.from(TABLES.webhooks)
+            .update({ shopify_subscription_ids: subscriptionIds.join(',') })
+            .eq('id', params.id).eq('project_id', String(webhook.project_id))
+            .select('id').maybeSingle()
+          if (persistError || !persisted) {
+            try { await deleteShopifyWebhookSubscription(accessToken, shopDomain, created.id) } catch (rollbackError) {
+              logger.error({ rollbackError, webhookId: params.id }, 'Failed to roll back Shopify subscriptions after local persistence failure')
+            }
+            return serverError('Shopify recreated the missing subscriptions, but FlowPilot could not save their IDs. Retry reconciliation after reviewing Shopify.')
+          }
+          remote = await readRemote()
+        }
+
         const differences: string[] = []
-        const remote: Array<{ id: string; topic: string; uri: string } | null> = []
-        if (subscriptionIds.length !== eventTypes.length) differences.push('subscription_metadata_count')
-        for (let index = 0; index < subscriptionIds.length; index += 1) {
-          const subscription = await getShopifyWebhookSubscription(accessToken, shopDomain, subscriptionIds[index])
-          remote.push(subscription)
+        if (metadataCountMismatch) differences.push('subscription_metadata_count')
+        for (let index = 0; index < remote.length; index += 1) {
+          const subscription = remote[index]
           if (!subscription) {
             differences.push(`subscription_missing:${index + 1}`)
             continue
           }
-          const expectedTopic = eventTypes[index] ? normalizeShopifyWebhookTopic(eventTypes[index]).topic : null
-          if (expectedTopic && subscription.topic !== expectedTopic) differences.push(`topic_mismatch:${index + 1}`)
+          const expectedTopic = normalizeShopifyWebhookTopic(eventTypes[index]).topic
+          if (subscription.topic !== expectedTopic) differences.push(`topic_mismatch:${index + 1}`)
           if (subscription.uri !== expectedUrl) differences.push(`destination_mismatch:${index + 1}`)
         }
         const remoteMissing = remote.some((subscription) => !subscription)
-        await writeDomainAuditEvent(req, ctx, remoteMissing
-          ? AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_MISSING
-          : AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_CHECKED,
+        await writeDomainAuditEvent(req, ctx, action === 'restore'
+          ? AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_RESTORED
+          : remoteMissing
+            ? AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_MISSING
+            : AUDIT_ACTIONS.SHOPIFY_WEBHOOK_RECONCILIATION_CHECKED,
           'webhook', params.id, {
             provider: 'shopify',
-            action: 'check',
+            action,
             remoteMissing,
             drift: differences.length > 0,
             differences,
             remoteSubscriptionCount: remote.filter(Boolean).length,
           })
         return ok({
-          action: 'check',
+          action,
           remoteMissing,
           drift: differences.length > 0,
           local: { eventTypes, destinationUrl: expectedUrl },
@@ -89,14 +131,18 @@ const handlers = createHandlers({
           differences,
           checkedAt: new Date().toISOString(),
           message: remoteMissing
-            ? 'Shopify removed one or more subscriptions. Review the failed-delivery history, then recreate the endpoint to restore delivery.'
+            ? 'One or more Shopify subscriptions are still missing. Review the subscription errors and try restoration again.'
             : differences.length
-              ? 'Shopify subscription settings differ from the FlowPilot endpoint. Review the differences before changing provider settings.'
-              : 'All Shopify subscriptions exist and match the FlowPilot topics and destination.',
+              ? 'Shopify subscriptions exist but some topic or destination settings differ. Review the provider configuration.'
+              : action === 'restore'
+                ? 'Missing Shopify subscriptions were recreated and verified.'
+                : 'All Shopify subscriptions exist and match the FlowPilot topics and destination.',
         })
       } catch (error) {
-        logger.error({ error, webhookId: params.id }, 'Shopify subscription reconciliation failed')
-        return serverError('Unable to check the live Shopify subscriptions. No provider settings were changed.')
+        logger.error({ error, webhookId: params.id, action }, 'Shopify subscription reconciliation failed')
+        return serverError(action === 'restore'
+          ? 'Unable to restore missing Shopify subscriptions. Check the live Shopify state before retrying.'
+          : 'Unable to check the live Shopify subscriptions. No provider settings were changed.')
       }
     }
 
