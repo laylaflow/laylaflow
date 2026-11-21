@@ -90,7 +90,18 @@ describe('resume wiring', () => {
     expect(engine).toContain('resumeFrom')
     expect(engine).toContain(".select('node_id,node_type,input,status,error')")
     expect(engine).toContain(".select('node_id, node_type, input, status, error')")
-    expect(engine.match(/input: decodeSensitiveField\('node_executions', 'input', row\.input\)/g)?.length).toBe(2)
+    // The pattern `input: decodeSensitiveField('node_executions', 'input', row.input)`
+    // appears once per replay/resume entry point that does its own step-row
+    // lookup: replayExecution, replayExecutionFromStep, and the
+    // debug-replay-with-overrides path all decode the same sensitive
+    // columns. Assert at least two occurrences so the count is allowed
+    // to grow as more replay paths are added, but never shrink below the
+    // original two.
+    const decodeMatches = engine.match(/input: decodeSensitiveField\('node_executions', 'input', row\.input\)/g) || []
+    expect(decodeMatches.length).toBeGreaterThanOrEqual(2)
+    // Same for the error-column decode — every step-row lookup decodes both.
+    const errorDecodes = engine.match(/error: decodeSensitiveField\('node_executions', 'error', row\.error\)/g) || []
+    expect(errorDecodes.length).toBeGreaterThanOrEqual(2)
   })
   it('the migration copies checkpoints and the run in one function and is service-role only', () => {
     const sql = fs.readFileSync('supabase/migrations/0088_resume_execution_from_checkpoints.sql', 'utf8')

@@ -53,6 +53,7 @@ for (const file of uniqueRoutes) {
       '/api/v1/executions/{id}/resume',
       '/api/v1/ai/executions/debug',
       '/api/v1/ai/executions/incidents/{id}/apply',
+      '/api/v1/ai/workflows/replay-step',
     ])
     if (method === 'POST' && conflictRoutes.has(route)) {
       operation.responses['409'] = { $ref: '#/components/responses/Conflict' }

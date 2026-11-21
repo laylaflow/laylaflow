@@ -6,6 +6,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { enqueue } from './queue-manager'
 import { decryptCredentialAsync } from './credential-vault'
 import type { WorkflowDefinition, ExecutionStatus } from '@/lib/types'
+import { WorkflowDefinitionSchema } from '@/lib/validations'
 import { safeSingle } from '@/lib/safe-single'
 import { validateTriggerData } from './execution-validator'
 import { validateWorkflowDAG } from './dag-validator'
@@ -607,6 +608,333 @@ export async function replayExecutionFromStep(
     resumeNodeFilter: checkpointedCarried,
     retryRequestKey: `replay-step:${crypto.createHash('sha256').update(JSON.stringify([executionId, fromNodeId])).digest('hex')}`,
   })
+}
+
+/**
+ * The set of node types whose parameters may be patched on a debug replay.
+ *
+ * Time-travel debugging is for AI/LLM iteration: tweak a prompt, swap a model,
+ * change a temperature or max-tokens cap. It is *not* a license to swap the
+ * integration a node talks to or to inject a credential/reference the user
+ * could not have selected in the editor. The allowlist below keeps the
+ * patched draft inside the AI/LLM/branch surface area; everything else
+ * (custom_connector, integration_action, sub_workflow, http_request, etc.)
+ * keeps the saved workflow's parameters, so a debug replay can never be
+ * used to talk to a different external system than the original run did.
+ */
+export const DEBUG_REPLAY_PATCHABLE_NODE_TYPES = new Set([
+  'ai_agent',
+  'openai_completion',
+  'rag_query',
+  'condition',
+  'code',
+  'set_variable',
+  'formula',
+])
+
+/**
+ * Fields a debug-replay patch may set on a patchable node's `data`.
+ *
+ * `credentialId` is intentionally absent: the saved workflow's credential
+ * selection is what authorizes the node to talk to a given external system,
+ * and a debug replay never re-selects it. Same for `connectorId`,
+ * `operation`, `workflowId`, and other reference fields — the saved workflow
+ * is the source of truth for cross-resource references.
+ */
+const DEBUG_REPLAY_ALLOWED_DATA_KEYS = new Set([
+  // AI / LLM nodes
+  'systemPrompt',
+  'userMessage',
+  'model',
+  'temperature',
+  'maxTokens',
+  'topP',
+  'frequencyPenalty',
+  'presencePenalty',
+  'stopSequences',
+  'responseFormat',
+  'tools',
+  'toolChoice',
+  'maxIterations',
+  // RAG query tuning
+  'query',
+  'topK',
+  'similarityThreshold',
+  // Condition / branching
+  'conditions',
+  'expression',
+  'combinator',
+  // Code / set-variable / formula tuning
+  'code',
+  'expressionLanguage',
+  'assignments',
+  'value',
+  // Common label/note fields (cosmetic only, never executed)
+  'label',
+  'note',
+])
+
+/**
+ * Secret patterns a debug-replay patch is never allowed to carry. Even
+ * though the field allowlist above already excludes credential payloads,
+ * a user could paste a key directly into a `systemPrompt` or `code` field;
+ * strip those values before the patched definition reaches the engine.
+ * Mirrors the generator route's SECRET_VALUE pattern so the two surfaces
+ * cannot drift on what counts as a leaked secret.
+ */
+const DEBUG_REPLAY_SECRET_VALUE = /(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{15,}|AIza[0-9A-Za-z_-]{30,}|-----BEGIN [A-Z]+ PRIVATE KEY-----)/
+
+const DEBUG_REPLAY_MAX_OVERRIDES = 25
+const DEBUG_REPLAY_MAX_OVERRIDE_BYTES = 200_000
+
+function sanitizeDebugReplayOverride(value: unknown, depth = 0): unknown {
+  if (depth > 12) return undefined
+  if (typeof value === 'string') {
+    if (DEBUG_REPLAY_SECRET_VALUE.test(value)) return ''
+    return value.slice(0, 20_000)
+  }
+  if (Array.isArray(value)) {
+    if (value.length > 200) return undefined
+    return value.map(item => sanitizeDebugReplayOverride(item, depth + 1)).filter(item => item !== undefined)
+  }
+  if (value && typeof value === 'object') {
+    const output: Record<string, unknown> = {}
+    let count = 0
+    for (const [key, childValue] of Object.entries(value as Record<string, unknown>)) {
+      if (count++ > 200) break
+      if (!DEBUG_REPLAY_ALLOWED_DATA_KEYS.has(key)) continue
+      const sanitized = sanitizeDebugReplayOverride(childValue, depth + 1)
+      if (sanitized !== undefined) output[key] = sanitized
+    }
+    return output
+  }
+  return value
+}
+
+export interface DebugReplayNodeOverride {
+  nodeId: string
+  data: Record<string, unknown>
+}
+
+export interface DebugReplayResult {
+  executionId: string
+  fromNodeId: string
+  patchedDefinition: WorkflowDefinition
+  appliedOverrides: Array<{ nodeId: string; type: string; fields: string[] }>
+}
+
+/**
+ * Replay a run from a chosen step as a NEW execution, with inline per-node
+ * overrides applied to a *copy* of the saved workflow definition. The saved
+ * workflow is never modified — this is the "time-travel debugging" surface
+ * for AI Agent Observability: click any past trace, tweak the system prompt
+ * or tool schema at that step, replay from there, and inspect the new run
+ * without re-running upstream steps and without touching the saved draft.
+ *
+ * Unlike {@link replayExecutionFromStep}, this accepts any *terminal* run
+ * (completed/failed/timeout/cancelled), because the goal is iteration on a
+ * past AI step — not retrying a failed run. The carried-upstream contract
+ * is the same: only steps that feed the chosen step keep their recorded
+ * result, and an unknown-outcome step anywhere in the run blocks the
+ * replay (its side effect may or may not have happened).
+ *
+ * Patches are restricted by {@link DEBUG_REPLAY_PATCHABLE_NODE_TYPES} and
+ * {@link DEBUG_REPLAY_ALLOWED_DATA_KEYS}; secret values are stripped by
+ * {@link sanitizeDebugReplayOverride}. The patched definition is validated
+ * against the workflow schema and the DAG validator before the new run
+ * is created.
+ *
+ * Idempotent per (source, chosen step, overrides digest): the same
+ * combination returns the run created first.
+ */
+export async function replayExecutionFromStepWithOverrides(
+  executionId: string,
+  userId: string,
+  fromNodeId: string,
+  options: {
+    confirmSideEffects: boolean
+    nodeOverrides?: DebugReplayNodeOverride[]
+  },
+): Promise<DebugReplayResult> {
+  if (options?.confirmSideEffects !== true) {
+    throw new Error('Explicit confirmation is required before replaying external side effects')
+  }
+  if (typeof fromNodeId !== 'string' || fromNodeId.length < 1 || fromNodeId.length > 200) {
+    throw new Error('A valid step id is required')
+  }
+  const overrides = Array.isArray(options.nodeOverrides) ? options.nodeOverrides : []
+  if (overrides.length > DEBUG_REPLAY_MAX_OVERRIDES) {
+    throw new Error(`Too many node overrides (max ${DEBUG_REPLAY_MAX_OVERRIDES})`)
+  }
+
+  const { data: origExec, error: originalExecutionLookupError } = await safeSingle(
+    supabaseAdmin
+      .from(TABLES.executions)
+      .select('id, workflow_id, project_id, trigger_data, workflow_definition, workflow_version, timeout_ms, status')
+      .eq('id', executionId),
+  )
+  if (originalExecutionLookupError) {
+    logger.error({ executionId, error: originalExecutionLookupError }, 'Debug replay source lookup failed')
+    throw new Error('Execution replay source is temporarily unavailable')
+  }
+  if (!origExec) throw new Error('Execution not found')
+
+  const exec = origExec as Record<string, unknown>
+  // Debug replay is for iteration on a past step, not retry of a failure;
+  // accept any terminal status so completed runs can be re-explored.
+  const status = String(exec.status)
+  if (!['completed', 'failed', 'timeout', 'cancelled'].includes(status)) {
+    throw new Error('Only terminal executions can be replayed from a step')
+  }
+
+  const snapshot = exec.workflow_definition as WorkflowDefinition | null
+  if (!snapshot || !Array.isArray(snapshot.nodes) || !Array.isArray(snapshot.edges)) {
+    throw new Error('The run has no valid workflow snapshot and cannot be replayed from a step')
+  }
+  if (!definitionHasNode(snapshot, fromNodeId)) {
+    throw new Error('The chosen step is not part of this run\'s workflow snapshot')
+  }
+
+  // The saved workflow drives the new run; overrides patch a CLONE of it.
+  const { data: workflow, error: workflowLookupError } = await safeSingle(
+    supabaseAdmin
+      .from(TABLES.workflows)
+      .select('definition, version')
+      .eq('id', String(exec.workflow_id))
+      .eq('project_id', String(exec.project_id))
+      .maybeSingle(),
+  )
+  if (workflowLookupError) {
+    logger.error({ executionId, error: workflowLookupError }, 'Debug replay workflow lookup failed')
+    throw new Error('Workflow lookup is temporarily unavailable')
+  }
+  if (!workflow || !isWorkflowDefinition(workflow.definition)) {
+    throw new Error('The workflow no longer exists and the run cannot be replayed from a step')
+  }
+  const currentDefinition = structuredClone(workflow.definition as WorkflowDefinition)
+
+  // Apply overrides to the cloned definition. Patches are restricted to
+  // the AI/LLM/branch surface area; secret values are stripped; the
+  // credential/connector/workflow references the saved workflow holds are
+  // preserved verbatim. The applied-fields list is returned to the caller
+  // so the UI can show exactly what changed in the debug run.
+  const appliedOverrides: DebugReplayResult['appliedOverrides'] = []
+  const snapshotNodeById = new Map(snapshot.nodes.map(node => [node.id, node.type]))
+  const overridesByNodeId = new Map<string, DebugReplayNodeOverride>()
+  for (const override of overrides) {
+    if (!override || typeof override.nodeId !== 'string' || override.nodeId.length < 1 || override.nodeId.length > 200) {
+      throw new Error('Each override must reference a valid nodeId')
+    }
+    if (!snapshotNodeById.has(override.nodeId)) {
+      throw new Error(`Override references a node that is not part of this run: ${override.nodeId}`)
+    }
+    if (overridesByNodeId.has(override.nodeId)) {
+      throw new Error(`Duplicate override for node: ${override.nodeId}`)
+    }
+    const dataBytes = Buffer.byteLength(JSON.stringify(override.data || {}), 'utf8')
+    if (dataBytes > DEBUG_REPLAY_MAX_OVERRIDE_BYTES) {
+      throw new Error(`Override for node ${override.nodeId} exceeds the 200 KB limit`)
+    }
+    overridesByNodeId.set(override.nodeId, override)
+  }
+  for (const node of currentDefinition.nodes) {
+    const override = overridesByNodeId.get(node.id)
+    if (!override) continue
+    if (!DEBUG_REPLAY_PATCHABLE_NODE_TYPES.has(node.type)) {
+      throw new Error(`Node ${node.id} (type ${node.type}) does not support debug-replay overrides`)
+    }
+    const sanitized = sanitizeDebugReplayOverride(override.data) as Record<string, unknown> | undefined
+    if (!sanitized || typeof sanitized !== 'object') {
+      continue
+    }
+    const appliedFields: string[] = []
+    for (const [key, value] of Object.entries(sanitized)) {
+      // Merge per-key so a patch can update the system prompt without
+      // wiping the existing model selection. Reference fields the
+      // allowlist excludes (credentialId, connectorId, workflowId, …)
+      // stay whatever the saved workflow already has.
+      node.data[key] = value
+      appliedFields.push(key)
+    }
+    if (appliedFields.length) {
+      appliedOverrides.push({ nodeId: node.id, type: node.type, fields: appliedFields })
+    }
+  }
+
+  // Validate the patched definition against the schema and DAG before any
+  // external state is touched. A patch that breaks the workflow shape is
+  // rejected at the boundary; the engine never sees it.
+  const patchedValidation = WorkflowDefinitionSchema.safeParse(currentDefinition)
+  if (!patchedValidation.success) {
+    throw new Error('The patched workflow definition failed schema validation')
+  }
+  const patchedDefinition = patchedValidation.data as WorkflowDefinition
+  const dagValidation = validateWorkflowDAG(patchedDefinition)
+  if (!dagValidation.isValid) {
+    throw new Error(`The patched workflow failed structural validation: ${dagValidation.errors.slice(0, 3).join('; ')}`)
+  }
+
+  // Carry only the chosen step's upstream, exactly like the strict replay:
+  // an unknown-outcome step anywhere blocks the replay, and a carried step
+  // that changed in the saved workflow would have a stale result reused.
+  const upstreamIds = computeUpstreamNodeIds(snapshot, fromNodeId)
+  const { data: stepRows, error: stepRowsError } = await supabaseAdmin
+    .from(TABLES.node_executions)
+    .select('node_id, node_type, input, status, error')
+    .eq('execution_id', executionId)
+  if (stepRowsError) {
+    logger.error({ executionId, error: stepRowsError }, 'Debug replay prior-steps lookup failed')
+    throw new Error('Execution replay source is temporarily unavailable')
+  }
+  const steps = (stepRows || []).map((row: Record<string, unknown>) => ({
+    ...row,
+    input: decodeSensitiveField('node_executions', 'input', row.input),
+    error: decodeSensitiveField('node_executions', 'error', row.error),
+  }))
+  if (findUnknownOutcomeStep(steps)) {
+    throw new Error('A step in this run may already have acted on an outside service and its outcome is unknown. Check the result with the provider first.')
+  }
+  const checkpointedCarried = carriedStepIds(steps).filter((nodeId) => upstreamIds.includes(nodeId))
+  if (checkpointedCarried.length < 1) {
+    throw new Error('The chosen step has no completed upstream steps to carry; use replay from the start instead')
+  }
+  const changed = findChangedCarriedSteps(snapshot, currentDefinition, checkpointedCarried)
+  if (changed.length) {
+    throw new Error(`These carried steps have since changed in the workflow: ${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ` and ${changed.length - 5} more` : ''}. Run from the start instead.`)
+  }
+
+  // The overrides digest binds the idempotency key to the exact patch the
+  // caller applied, so two debug replays with different prompts produce
+  // two different runs (and two identical patches converge on one run).
+  const overridesDigest = overrides.length === 0
+    ? 'none'
+    : crypto.createHash('sha256').update(JSON.stringify(overrides.map(o => ({ nodeId: o.nodeId, data: o.data })))).digest('hex').slice(0, 32)
+  const replayTriggerData = decodeSensitiveField('executions', 'trigger_data', exec.trigger_data)
+  const newId = await startExecution({
+    workflowId: String(exec.workflow_id),
+    projectId: String(exec.project_id),
+    userId,
+    triggeredBy: 'replay',
+    triggerData: {
+      ...(replayTriggerData && typeof replayTriggerData === 'object' ? replayTriggerData as Record<string, unknown> : {}),
+      __laylaflow_debug_replay: true,
+      __laylaflow_debug_replay_overrides: appliedOverrides.map(o => ({ nodeId: o.nodeId, type: o.type, fields: o.fields })),
+      __laylaflow_debug_replay_from: fromNodeId,
+    },
+    workflowDefinition: patchedDefinition,
+    workflowVersion: typeof workflow.version === 'number' ? workflow.version : undefined,
+    timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
+    replayOf: executionId,
+    resumeFrom: executionId,
+    resumeNodeFilter: checkpointedCarried,
+    retryRequestKey: `debug-replay-step:${crypto.createHash('sha256').update(JSON.stringify([executionId, fromNodeId, overridesDigest])).digest('hex')}`,
+  })
+  return {
+    executionId: newId,
+    fromNodeId,
+    patchedDefinition,
+    appliedOverrides,
+  }
 }
 
 export async function cancelExecution(executionId: string): Promise<void> {
