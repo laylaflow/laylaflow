@@ -1803,3 +1803,8 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 
 
 - Follow-up hardening: numeric watermark selection compares decimal strings instead of converting IDs to JavaScript numbers, preventing precision loss for large provider identifiers. Regression coverage includes IDs above Number.MAX_SAFE_INTEGER. Commit: `9088aa13` (helper) and `ca96f406` (large-ID test).
+
+
+- Updated the ten provider header comments to describe the actual baseline snapshot behavior (bounded read, newest-ID watermark, zero emitted events); removed the stale claim that no API request occurs.
+- Latest push-triggered CI runs for this fix (`44918365011` and `44918365038`) again failed before runner allocation: all quality/database/runtime jobs and the image job report `runner_id: 0`, zero steps. No source checks ran.
+- The Wave 8 baseline replay fix is committed on `main`; test execution remains blocked by GitHub runner provisioning. No deployment or hosted Supabase operation was performed.
