@@ -30,7 +30,7 @@ function safeAuditData(value: unknown): unknown {
     if (!input || typeof input !== 'object') return input
     const output: Record<string, unknown> = {}
     for (const [key, nested] of Object.entries(input as Record<string, unknown>)) {
-      if (/(api.?key|access.?token|refresh.?token|secret|password|authorization|credential|private.?key)/i.test(key)) continue
+      if (/(api.?key|token|secret|password|authorization|credential|private.?key)/i.test(key)) continue
       output[key] = redact(nested, depth + 1)
     }
     return output
@@ -48,6 +48,7 @@ export function parseCustomerIoEventsResponse(
 ): { events: CustomerIoEvent[] } {
   const root = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
   const rows = Array.isArray(root.data) ? root.data as Record<string, unknown>[] : []
+  const seen = new Set<string>()
   const candidates: { id: string; entry: Record<string, unknown> }[] = []
   for (const entry of rows) {
     if (!entry || typeof entry !== 'object') continue
