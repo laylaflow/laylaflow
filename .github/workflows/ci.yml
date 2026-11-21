@@ -95,61 +95,20 @@ jobs:
 
   database-integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          # Pinned deliberately: the v3.x line changed local GoTrue's JWKS
-          # behavior — with v3.2.0 the app's createRemoteJWKSet got a non-200
-          # from /auth/v1/jwks.json and every authenticated request 401'd
-          # ("Expected 200 OK from the JSON Web Key Set HTTP response").
-          # v2.122.1 is the version CI last verified green (2026-11-05).
-          # Bump only after verifying the new line serves the JWKS endpoint.
+          # Keep the GoTrue/JWKS-compatible CLI version pinned until a newer
+          # release has passed the authenticated runtime suite.
           version: v2.122.1
-      - name: Start disposable local Supabase
-        run: supabase start
-      - name: Apply all migrations and run Phase 1 accounting, recovery, and concurrency SQL tests
+      - name: Install PostgreSQL client tools
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-          supabase db reset --local
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0053_virtual_office_workspace.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0056_api_token_mcp_workflow_allowlist.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0059_mcp_servers.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0060_mcp_server_tool_grants.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0061_mcp_tool_call_requests.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0067_mcp_agent_proposals.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0068_mcp_reviewer_rule.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0069_agent_memories.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0070_agent_settings_and_delegation_runs.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0071_mcp_oauth.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0072_purge_expired_agent_memories.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0073_human_approval_reviewer_rule.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0074_review_email_digests.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0078_mcp_run_approval_gate.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0079_review_digest_counts_run_requests.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0100_paystack_webhook_replay_guard.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0101_execution_queue_fairness.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0102_snippet_versioning.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0103_durable_delays.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0104_event_triggers.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0105_invitation_lifecycle.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0106_member_suspension.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0107_execution_ai_incidents.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0062_ai_model_policy.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0043_ai_provider_invoice_reconciliation.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0063_ai_invoice_match_classification.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0064_ai_organization_pricing_profiles.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0075_ai_budget_atomic_attribution.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0076_ai_budget_pending_settlement.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0077_execution_timeout_snapshot.sql
-          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/0046_stale_execution_recovery.sql
-          bash scripts/test-execution-lease-concurrency.sh
-          bash scripts/test-sql-ci.sh
-      - name: Stop disposable local Supabase
-        if: always()
-        run: supabase stop --no-backup
+      - name: Apply the complete migration chain and run every disposable SQL regression
+        run: node scripts/check-migration-versions.mjs && node scripts/test-disposable-db.mjs
 
 
   runtime-integration:
