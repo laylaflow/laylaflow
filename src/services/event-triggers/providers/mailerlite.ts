@@ -6,8 +6,8 @@
 // newest-first so we reverse the page to deliver oldest-first and skip the
 // id we have already seen. Auth uses the `X-Auth-Token` header.
 //
-// Baseline (cursor null): cursor at "now", nothing fires, no API call — a
-// new trigger never replays the account's existing subscribers.
+// The first poll snapshots the newest subscribers. Normal polls follow the
+// API's opaque cursor until the previous subscriber id is found.
 //
 // Payload: subscriber id, email, status, source, created at. Never carries
 // the MailerLite API token.
@@ -76,14 +76,35 @@ export const mailerliteEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${MAILERLITE_BASE}/api/subscribers?limit=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}`, {
-      method: 'GET',
-      headers: { 'X-Auth-Token': token, Accept: 'application/json' },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('MailerLite', response, body, { notFoundIsPermanent: true })
-    const { events } = parseMailerLiteSubscribersResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    const allSubscribers: Record<string, unknown>[] = []
+    let pageCursor = ''
+    let foundCursor = !lastId
+    for (let page = 0; page < (baseline ? 1 : 20); page++) {
+      const query = new URLSearchParams({ limit: '1000', sort: '-id' })
+      if (pageCursor) query.set('cursor', pageCursor)
+      const response = await fetchWithoutRedirects(`${MAILERLITE_BASE}/api/subscribers?${query.toString()}`, {
+        method: 'GET',
+        headers: { 'X-Auth-Token': token, Accept: 'application/json' },
+        signal: ctx.signal ?? AbortSignal.timeout(20_000),
+      })
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('MailerLite', response, body, { notFoundIsPermanent: true })
+      const root = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+      const data = Array.isArray(root.data) ? root.data as Record<string, unknown>[] : []
+      allSubscribers.push(...data)
+      if (lastId && data.some(sub => sub && String(sub.id) === lastId)) {
+        foundCursor = true
+        break
+      }
+      const meta = root.meta && typeof root.meta === 'object' ? root.meta as Record<string, unknown> : {}
+      pageCursor = typeof meta.next_cursor === 'string' ? meta.next_cursor : ''
+      if (baseline || !pageCursor) break
+    }
+
+    if (!baseline && lastId && !foundCursor && pageCursor) {
+      throw new EventTriggerPollError('server', 'MailerLite subscriber backlog exceeds the bounded pagination window; retrying without advancing the cursor')
+    }
+    const { events } = parseMailerLiteSubscribersResponse({ data: allSubscribers }, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
     if (baseline) {
       return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
     }
