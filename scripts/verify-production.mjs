@@ -1672,7 +1672,7 @@ const deliveryIdentityTestsV63 = read('src/__tests__/63-webhook-delivery-identit
 for (const marker of ['delivery_identity_hash text', 'provider_delivery_id text', "provider_delivery_id_trust in ('untrusted')", 'enable row level security', 'revoke all on public.webhook_deliveries']) {
   if (!deliveryIdentityMigrationV63.includes(marker)) throw new Error(`Webhook delivery identity migration is missing ${marker}`)
 }
-for (const marker of ["crypto.createHash('sha256').update(idempotencyKey).digest('hex')", "headers.get('x-github-delivery')", "headers.get('x-shopify-webhook-id')", "provider_delivery_id_trust: 'untrusted'"]) {
+for (const marker of ["crypto.createHash('sha256').update(idempotencyKey).digest('hex')", "headers.get('x-github-delivery')", "headers.get('x-shopify-webhook-id')", "provider_delivery_id_trust: 'untrusted'", 'providerDeliveryId.length <= 200']) {
   if (!deliveryIdentityHandlerV63.includes(marker)) throw new Error(`Webhook delivery identity handler is missing ${marker}`)
 }
 if (!deliveryIdentityHandlerV63.includes('const idempotencyKey = payloadDeliveryKey') || deliveryIdentityHandlerV63.includes("const idempotencyKey = headers.get('x-github-delivery')") || deliveryIdentityHandlerV63.includes("const idempotencyKey = headers.get('x-shopify-webhook-id')")) throw new Error('Unsigned provider delivery headers must never determine replay identity')
