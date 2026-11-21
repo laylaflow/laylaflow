@@ -43,6 +43,17 @@ describe('template setup credential matching', () => {
 
 describe('setup patches', () => {
 
+  it('treats legacy credential_id values as already configured and never overwrites them', () => {
+    const definition = {
+      nodes: [
+        { id: 'legacy', type: 'integration_action', position: { x: 0, y: 0 }, data: { integration: 'hubspot', operation: 'get_contact', credential_id: 'existing-credential' } },
+      ],
+      edges: [],
+    } as never
+    expect(templateSetup(definition)).toEqual([])
+    expect(setupPatches(definition, { integrationCredentialIds: { hubspot: 'replacement-credential' } })).toEqual([])
+  })
+
   it('exposes setup requirements and applies credentials for WhatsApp and generic app actions', () => {
     const definition = {
       nodes: [
