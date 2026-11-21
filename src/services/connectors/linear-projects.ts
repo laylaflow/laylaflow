@@ -9,18 +9,18 @@ import { recordProbeFailure } from './probe-diagnostics'
 /**
  * Linear Projects connector — complements the core linear connector with a
  * focused project surface (list, get, create, update, plus project updates).
- * Auth is a Linear Personal API Key (Bearer); every operation is a GraphQL
+ * Auth is a Linear Personal API Key (sent verbatim in Authorization) or OAuth Bearer token; every operation is a GraphQL
  * query or mutation against the single https://api.linear.app/graphql endpoint.
  * API: https://developers.linear.app/docs/graphql/
  */
 const LINEAR_GRAPHQL = 'https://api.linear.app/graphql'
 
 function linearToken(ctx: ConnectorContext): string {
-  return String(ctx.auth.apiKey || ctx.auth.accessToken || '')
+  return String(ctx.auth.apiKey || '')
 }
 
 function linearHeaders(token: string): Record<string, string> {
-  return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' }
+  return { Authorization: token, 'Content-Type': 'application/json', Accept: 'application/json' }
 }
 
 /** Pull the first Linear GraphQL error message out of the {errors:[{message}]} shape. */
@@ -81,8 +81,8 @@ const linearProjectsConnector: ConnectorDefinition = {
         const first = clampPageSize(input.first ?? input.limit ?? 50, { fallback: 50, max: 50 })
         const teamId = String(input.team_id || '').trim()
         const query = teamId
-          ? `query ListProjects($first: Int!, $teamId: String!) { projects(filter: { team: { id: { eq: $teamId } } }, first: $first) { nodes { id name description state { name } team { id key name } progress createdAt updatedAt } } }`
-          : `query ListProjects($first: Int!) { projects(first: $first) { nodes { id name description state { name } team { id key name } progress createdAt updatedAt } } }`
+          ? `query ListProjects($first: Int!, $teamId: String!) { projects(filter: { team: { id: { eq: $teamId } } }, first: $first) { nodes { id name description status { name } teams { nodes { id key name } } progress createdAt updatedAt } } }`
+          : `query ListProjects($first: Int!) { projects(first: $first) { nodes { id name description status { name } teams { nodes { id key name } } progress createdAt updatedAt } } }`
         return linearGraphQL(ctx, query, teamId ? { first, teamId } : { first })
       },
     },
@@ -92,7 +92,7 @@ const linearProjectsConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const projectId = String(input.project_id || input.id || '')
         if (!projectId) return { data: null, error: 'project_id is required' }
-        const query = `query GetProject($projectId: String!) { project(id: $projectId) { id name description state { name } team { id key name } progress startDate targetDate createdAt updatedAt } }`
+        const query = `query GetProject($projectId: String!) { project(id: $projectId) { id name description status { name } teams { nodes { id key name } } progress startDate targetDate createdAt updatedAt } }`
         return linearGraphQL(ctx, query, { projectId })
       },
     },
@@ -100,18 +100,21 @@ const linearProjectsConnector: ConnectorDefinition = {
       name: 'Create Project',
       description: 'Create a Linear project. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const teamId = String(input.team_id || '')
-        if (!teamId) return { data: null, error: 'team_id is required (use the linear list_teams operation to find it)' }
-        const name = String(input.name || '')
+        const teamIds = Array.isArray(input.team_ids)
+          ? input.team_ids.map(value => String(value).trim()).filter(Boolean)
+          : String(input.team_id || '').trim() ? [String(input.team_id).trim()] : []
+        if (teamIds.length === 0) return { data: null, error: 'team_id or team_ids is required (use the linear list_teams operation to find them)' }
+        const name = String(input.name || '').trim()
         if (!name) return { data: null, error: 'name is required' }
-        const variables: Record<string, unknown> = { teamId, name: String(name) }
+        const variables: Record<string, unknown> = { teamIds, name }
         if (input.description) variables.description = String(input.description)
-        if (input.project_state_id) variables.stateId = String(input.project_state_id)
+        const statusId = String(input.project_status_id || input.project_state_id || '').trim()
+        if (statusId) variables.statusId = statusId
         if (input.start_date) variables.startDate = String(input.start_date)
         if (input.target_date) variables.targetDate = String(input.target_date)
         if (input.lead_id) variables.leadId = String(input.lead_id)
         if (input.priority !== undefined) { const priority = linearPriority(input.priority); if (priority === null) return { data: null, error: 'priority must be 0–4 or none, urgent, high, medium, low' }; variables.priority = priority }
-        const mutation = `mutation CreateProject($teamId: String!, $name: String!, $description: String, $stateId: String, $startDate: Date, $targetDate: Date, $leadId: String, $priority: Int) { projectCreate(input: { teamId: $teamId, name: $name, description: $description, stateId: $stateId, startDate: $startDate, targetDate: $targetDate, leadId: $leadId, priority: $priority }) { success project { id name description state { name } team { id key name } progress createdAt updatedAt } } }`
+        const mutation = `mutation CreateProject($teamIds: [String!]!, $name: String!, $description: String, $statusId: String, $startDate: TimelessDate, $targetDate: TimelessDate, $leadId: String, $priority: Int) { projectCreate(input: { teamIds: $teamIds, name: $name, description: $description, statusId: $statusId, startDate: $startDate, targetDate: $targetDate, leadId: $leadId, priority: $priority }) { success project { id name description status { name } teams { nodes { id key name } } progress createdAt updatedAt } } }`
         return linearGraphQL(ctx, mutation, variables)
       },
     },
@@ -130,7 +133,7 @@ const linearProjectsConnector: ConnectorDefinition = {
         if (input.lead_id) variables.leadId = String(input.lead_id)
         if (input.priority !== undefined) { const priority = linearPriority(input.priority); if (priority === null) return { data: null, error: 'priority must be 0–4 or none, urgent, high, medium, low' }; variables.priority = priority }
         if (Object.keys(variables).length <= 1) return { data: null, error: 'at least one updatable field is required (name, description, project_state_id, start_date, target_date, lead_id, priority)' }
-        const mutation = `mutation UpdateProject($projectId: String!, $name: String, $description: String, $stateId: String, $startDate: Date, $targetDate: Date, $leadId: String, $priority: Int) { projectUpdate(id: $projectId, input: { name: $name, description: $description, stateId: $stateId, startDate: $startDate, targetDate: $targetDate, leadId: $leadId, priority: $priority }) { success project { id name description state { name } team { id key name } progress updatedAt } } }`
+        const mutation = `mutation UpdateProject($projectId: String!, $name: String, $description: String, $stateId: String, $startDate: Date, $targetDate: Date, $leadId: String, $priority: Int) { projectUpdate(id: $projectId, input: { name: $name, description: $description, stateId: $stateId, startDate: $startDate, targetDate: $targetDate, leadId: $leadId, priority: $priority }) { success project { id name description status { name } teams { nodes { id key name } } progress updatedAt } } }`
         return linearGraphQL(ctx, mutation, variables)
       },
     },
@@ -154,8 +157,8 @@ const linearProjectsConnector: ConnectorDefinition = {
         const body = String(input.body || '')
         if (!body) return { data: null, error: 'body (update text) is required' }
         const variables: Record<string, unknown> = { projectId, body: String(body) }
-        if (input.health) { const health = String(input.health); if (!['onTrack', 'atRisk', 'offTrack', 'completed', 'paused'].includes(health)) return { data: null, error: 'health must be onTrack, atRisk, offTrack, completed, or paused' }; variables.health = health }
-        const mutation = `mutation CreateProjectUpdate($projectId: String!, $body: String!, $health: ProjectUpdateHealth, $updateName: String) { projectUpdateCreate(input: { projectId: $projectId, body: $body, health: $health, updateName: $updateName }) { success projectUpdate { id body user { name email } createdAt updatedAt } } }`
+        if (input.health) { const health = String(input.health); if (!['onTrack', 'atRisk', 'offTrack'].includes(health)) return { data: null, error: 'health must be onTrack, atRisk, or offTrack' }; variables.health = health }
+        const mutation = `mutation CreateProjectUpdate($projectId: String!, $body: String!, $health: ProjectUpdateHealthType) { projectUpdateCreate(input: { projectId: $projectId, body: $body, health: $health }) { success projectUpdate { id body user { name email } createdAt updatedAt } } }`
         return linearGraphQL(ctx, mutation, variables)
       },
     },
