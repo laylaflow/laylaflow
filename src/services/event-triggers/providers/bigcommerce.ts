@@ -91,7 +91,7 @@ export const bigcommerceEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${BIGCOMMERCE_BASE}/stores/${encodeURIComponent(storeHash)}/v2/orders?limit=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}&sort=date&direction=desc`, {
+    const response = await fetchWithoutRedirects(`${BIGCOMMERCE_BASE}/stores/${encodeURIComponent(storeHash)}/v2/orders?limit=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}&page=1&sort=date_created%3Adesc`, {
       method: 'GET',
       headers: { 'X-Auth-Token': token, 'X-Auth-Client': clientId, Accept: 'application/json' },
       signal: ctx.signal ?? AbortSignal.timeout(20_000),
