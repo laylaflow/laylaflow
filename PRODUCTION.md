@@ -185,3 +185,8 @@ Supported, priced models: `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gem
 ### Migration 0124 — atomic revocation of approved agent action proposals
 
 Apply `supabase/migrations/0124_agent_action_proposal_revocation.sql` after migrations 0035–0037, 0085, 0086, 0090 and the intervening migrations. Owners/admins can revoke an approved proposal only while its execution remains `not_started`. Revocation and the one-time execution claim lock the same proposal row, so only one can win: a committed revocation prevents the provider call; a committed claim makes revocation fail closed. The append-only metadata ledger records the revoking actor and payload digest without storing action arguments or provider responses. The Agent Playground exposes the action and a revoked-history view. The API is at `POST /api/v1/ai/agent/proposals/{id}/revoke`.
+
+
+### Webhook delivery identity ledger
+
+Migration `0133_webhook_delivery_identity_ledger.sql` adds a SHA-256 fingerprint of the authenticated idempotency identity to each reserved delivery. The raw idempotency key remains server-side in the existing ledger; the API exposes only the fingerprint. GitHub `X-GitHub-Delivery` and Shopify `X-Shopify-Webhook-Id` may be retained as informational provider metadata, explicitly marked untrusted, and are never used for deduplication. Delivery history scopes both original executions and retry executions to the webhook's project. Retries remain execution records linked to the original execution through `replay_of`; they do not create a second provider delivery row.
