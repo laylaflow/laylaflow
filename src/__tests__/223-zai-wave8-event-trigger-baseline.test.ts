@@ -11,6 +11,7 @@ import { splitEventTriggerProvider } from '@/services/event-triggers/providers/s
 import { linearProjectsEventTriggerProvider } from '@/services/event-triggers/providers/linear-projects'
 import { mondayUpdatesEventTriggerProvider } from '@/services/event-triggers/providers/monday-updates'
 import { freshdeskTicketsEventTriggerProvider } from '@/services/event-triggers/providers/freshdesk-tickets'
+import { getBaselineCursorId } from '@/services/event-triggers/providers/shared'
 
 const originalFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = originalFetch })
@@ -50,6 +51,10 @@ async function expectBaselineThenOnlyNew(
 }
 
 describe('Z.ai Wave 8 event-trigger baseline watermark regressions', () => {
+  it('preserves large numeric provider IDs without JavaScript number precision loss', () => {
+    expect(getBaselineCursorId([{ id: '9007199254740993' }, { id: '9007199254740992' }], [], 'id', true)).toBe('9007199254740993')
+  })
+
   it('Attentive snapshots existing subscribers instead of replaying them', async () => {
     await expectBaselineThenOnlyNew(attentiveEventTriggerProvider, {},
       { subscribers: [{ id: 'sub-2' }, { id: 'sub-1' }] },
