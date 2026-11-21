@@ -93,12 +93,13 @@ export function getBaselineCursorId(
     if (id) ids.push(id)
   }
   if (!numeric) return ids[0] || ''
-  let max = -Infinity
+  let maxDigits = ''
   let maxId = ''
   for (const id of ids) {
-    const parsed = Number(id)
-    if (Number.isSafeInteger(parsed) && parsed > max) {
-      max = parsed
+    if (!/^\\d+$/.test(id)) continue
+    const digits = id.replace(/^0+(?=\\d)/, '')
+    if (digits.length > maxDigits.length || (digits.length === maxDigits.length && digits > maxDigits)) {
+      maxDigits = digits
       maxId = id
     }
   }
