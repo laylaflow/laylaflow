@@ -349,7 +349,8 @@ describe('migration 0141 — atomic marketplace publish', () => {
   })
 
   it('restricts the RPC to service_role', () => {
-    expect(migration).toContain('from public, anon, authenticated')
+    expect(migration).toContain('from public;')
+    expect(migration).toContain('from anon, authenticated')
     expect(migration).toContain('to service_role')
   })
 
