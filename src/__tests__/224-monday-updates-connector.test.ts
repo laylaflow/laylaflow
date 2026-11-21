@@ -5,9 +5,9 @@ import type { ConnectorContext } from '@/services/connectors/types'
 describe('Monday.com Updates connection probe', () => {
   it('sends the correct API token and version headers', async () => {
     const originalFetch = globalThis.fetch
-    let captured: Headers | null = null
+    const captured: Headers[] = []
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      captured = new Headers(init?.headers)
+      captured.push(new Headers(init?.headers))
       return new Response(JSON.stringify({ data: { me: { id: '1', name: 'Test' } } }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -22,7 +22,7 @@ describe('Monday.com Updates connection probe', () => {
     try {
       const result = await testConnection('monday_updates', context)
       expect(result.ok).toBe(true)
-      expect(captured?.get('authorization')).toBe('monday-test-token')
+      expect(captured[0]?.get('authorization')).toBe('monday-test-token')
       expect(captured?.get('api-version')).toBe('2026-10')
       expect(captured?.get('content-type')).toBe('application/json')
     } finally {
