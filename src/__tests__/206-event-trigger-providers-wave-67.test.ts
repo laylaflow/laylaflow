@@ -276,138 +276,217 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     return { auth: { type: 'api_key' as const, ...auth } as ConnectorContext['auth'], env: {} }
   }
 
-  it('Stripe Billing: baseline returns zero; subsequent poll returns new subscriptions', async () => {
+  it('Stripe Billing: baseline snapshots existing subscriptions; later polls only emit newer ones', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('api.stripe.com/v1/subscriptions')
-      return new Response(JSON.stringify({ data: [{ id: 'sub_3', status: 'active', customer: 'cus_3' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      calls++
+      const data = calls === 1
+        ? [{ id: 'sub_2', status: 'active', customer: 'cus_2', created: 1700000020 }]
+        : [
+          { id: 'sub_3', status: 'active', customer: 'cus_3', created: 1700000030 },
+          { id: 'sub_2', status: 'active', customer: 'cus_2', created: 1700000020 },
+        ]
+      return new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ accessToken: 'sk_test_123' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.stripe_billing!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: 'sub_2' })
     const result = await EVENT_TRIGGER_PROVIDERS.stripe_billing!.poll(ctx, {}, baseline.nextCursor)
-    expect(result.events.length).toBe(1)
-    expect(result.events[0].id).toBe('sub_3')
+    expect(result.events.map(event => event.id)).toEqual(['sub_3'])
   })
 
-  it('BigCommerce: baseline returns zero; subsequent poll returns new orders', async () => {
+  it('BigCommerce: baseline snapshots existing orders and resumes by numeric id', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('/stores/abc123/v2/orders')
-      return new Response(JSON.stringify([{ id: 103, status: 'Pending', total_inc_tax: '29.99', date_created: '2024-01-03T00:00:00Z' }]), { status: 200, headers: { 'content-type': 'application/json' } })
+      expect(String(input)).toContain('sort=date_created%3Adesc')
+      calls++
+      const rows = calls === 1
+        ? [{ id: 102, status: 'Pending', date_created: '2024-01-02T00:00:00Z' }]
+        : [
+          { id: 102, status: 'Pending', date_created: '2024-01-02T00:00:00Z' },
+          { id: 103, status: 'Pending', total_inc_tax: '29.99', date_created: '2024-01-03T00:00:00Z' },
+        ]
+      return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
-    const ctx = makeCtx({ apiKey: 'bc-token', clientId: 'bc-client-id', clientSecret: 'bc-token', store_hash: 'abc123' })
+    const ctx = makeCtx({ apiKey: 'bc-token', clientId: 'bc-client-id', store_hash: 'abc123' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.bigcommerce!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: '102' })
     const result = await EVENT_TRIGGER_PROVIDERS.bigcommerce!.poll(ctx, {}, baseline.nextCursor)
-    if (result.events.length > 0) {
-      expect(result.events[0].id).toBe('103')
-    }
+    expect(result.events.map(event => event.id)).toEqual(['103'])
   })
 
-  it('Segment: baseline returns zero; subsequent poll returns new destinations', async () => {
+  it('Segment: baseline snapshots existing destinations and later emits new ones', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('api.segmentapis.com/sources/src_123/connected-destinations')
-      return new Response(JSON.stringify({ data: { destinations: [{ id: 'dest_3', name: 'Mixpanel', enabled: true }], pagination: { current: 'MA==', totalEntries: 1 } } }), { status: 200, headers: { 'content-type': 'application/json' } })
+      calls++
+      const destinations = calls === 1
+        ? [{ id: 'dest_2', name: 'Existing', enabled: true }]
+        : [
+          { id: 'dest_3', name: 'Mixpanel', enabled: true },
+          { id: 'dest_2', name: 'Existing', enabled: true },
+        ]
+      return new Response(JSON.stringify({ data: { destinations, pagination: { current: 'MA==', totalEntries: destinations.length } } }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
-    const ctx = makeCtx({ accessToken: 'segment-write-key' })
+    const ctx = makeCtx({ accessToken: 'segment-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.segment!.poll(ctx, { sourceId: 'src_123' }, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: 'dest_2' })
     const result = await EVENT_TRIGGER_PROVIDERS.segment!.poll(ctx, { sourceId: 'src_123' }, baseline.nextCursor)
-    expect(result.events.length).toBe(1)
-    expect(result.events[0].id).toBe('dest_3')
+    expect(result.events.map(event => event.id)).toEqual(['dest_3'])
   })
 
-  it('Webflow: baseline returns zero; subsequent poll returns new collection items', async () => {
+  it('Webflow: baseline snapshots existing collection items and emits later additions', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('/collections/col_123/items')
-      return new Response(JSON.stringify({ items: [{ _id: 'item_3', name: 'Blog Post C', slug: 'blog-post-c' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      calls++
+      const items = calls === 1
+        ? [{ _id: 'item_2', name: 'Existing', slug: 'existing' }]
+        : [
+          { _id: 'item_3', name: 'Blog Post C', slug: 'blog-post-c' },
+          { _id: 'item_2', name: 'Existing', slug: 'existing' },
+        ]
+      return new Response(JSON.stringify({ items }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ accessToken: 'webflow-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.webflow!.poll(ctx, { collectionId: 'col_123' }, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: 'item_2' })
     const result = await EVENT_TRIGGER_PROVIDERS.webflow!.poll(ctx, { collectionId: 'col_123' }, baseline.nextCursor)
-    expect(result.events.length).toBe(1)
-    expect(result.events[0].id).toBe('item_3')
+    expect(result.events.map(event => event.id)).toEqual(['item_3'])
   })
 
-  it('Close CRM: baseline returns zero; subsequent poll returns new leads', async () => {
+  it('Close CRM: baseline snapshots existing leads and emits later additions', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('api.close.com/api/v1/lead/')
-      return new Response(JSON.stringify({ data: [{ id: 'lead_3', name: 'Initech', status: 'open' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      calls++
+      const data = calls === 1
+        ? [{ id: 'lead_2', name: 'Existing', status: 'open' }]
+        : [
+          { id: 'lead_3', name: 'Initech', status: 'open' },
+          { id: 'lead_2', name: 'Existing', status: 'open' },
+        ]
+      return new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ apiKey: 'close-api-key' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.close_crm!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: 'lead_2' })
     const result = await EVENT_TRIGGER_PROVIDERS.close_crm!.poll(ctx, {}, baseline.nextCursor)
-    expect(result.events.length).toBe(1)
-    expect(result.events[0].id).toBe('lead_3')
+    expect(result.events.map(event => event.id)).toEqual(['lead_3'])
   })
 
-  it('Outreach: baseline returns zero; subsequent poll returns new prospects', async () => {
+  it('Outreach: baseline snapshots existing prospects and emits later additions', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('api.outreach.io/api/v2/prospects')
-      return new Response(JSON.stringify({ data: [{ id: '203', type: 'prospect', attributes: { firstName: 'Carol', emails: ['carol@example.com'] } }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      calls++
+      const data = calls === 1
+        ? [{ id: '202', type: 'prospect', attributes: { firstName: 'Old' } }]
+        : [
+          { id: '203', type: 'prospect', attributes: { firstName: 'Carol', emails: ['carol@example.com'] } },
+          { id: '202', type: 'prospect', attributes: { firstName: 'Old' } },
+        ]
+      return new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ accessToken: 'outreach-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.outreach!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: '202' })
     const result = await EVENT_TRIGGER_PROVIDERS.outreach!.poll(ctx, {}, baseline.nextCursor)
-    expect(result.events.length).toBe(1)
-    expect(result.events[0].id).toBe('203')
+    expect(result.events.map(event => event.id)).toEqual(['203'])
   })
 
-  it('MailerLite: baseline returns zero; subsequent poll returns new subscribers', async () => {
+  it('MailerLite: baseline snapshots existing subscribers and emits later additions', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('connect.mailerlite.com/api/subscribers')
-      return new Response(JSON.stringify({ data: [{ id: 'sub_3', email: 'c@example.com', name: 'Carol' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      calls++
+      const data = calls === 1
+        ? [{ id: 'sub_2', email: 'old@example.com', name: 'Old' }]
+        : [
+          { id: 'sub_3', email: 'c@example.com', name: 'Carol' },
+          { id: 'sub_2', email: 'old@example.com', name: 'Old' },
+        ]
+      return new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ apiKey: 'ml-token', accessToken: 'ml-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.mailerlite!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: 'sub_2' })
     const result = await EVENT_TRIGGER_PROVIDERS.mailerlite!.poll(ctx, {}, baseline.nextCursor)
-    if (result.events.length > 0) {
-      expect(result.events[0].id).toBe('sub_3')
-    }
+    expect(result.events.map(event => event.id)).toEqual(['sub_3'])
   })
 
-  it('Customer.io: baseline returns zero; subsequent poll returns new events', async () => {
+  it('Customer.io: snapshots the workspace audit log and reads entries after the id cursor', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      expect(String(input)).toContain('track.customer.io/api/v1/events')
-      return new Response(JSON.stringify({ events: [{ id: 'evt_3', type: 'purchase', customer_id: 'u3', timestamp: 1700000030 }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      const url = new URL(String(input))
+      expect(url.pathname).toBe('/v1/audit_logs')
+      calls++
+      if (calls === 1) {
+        expect(url.searchParams.get('sort_order')).toBe('desc')
+        return new Response(JSON.stringify({ data: [{ id: 200, action: 'created', object_type: 'Segment', object_id: 's-1', timestamp: 1700000020 }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      expect(url.searchParams.get('sort_order')).toBe('asc')
+      expect(url.searchParams.get('cursor')).toBe('200')
+      return new Response(JSON.stringify({ data: [{ id: 201, action: 'updated', object_type: 'Segment', object_id: 's-1', timestamp: 1700000030 }] }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
-    const ctx = makeCtx({ username: 'site-id', password: 'api-key' })
+    const ctx = makeCtx({ apiKey: 'customer-io-app-private-key' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.customer_io!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: '200' })
     const result = await EVENT_TRIGGER_PROVIDERS.customer_io!.poll(ctx, {}, baseline.nextCursor)
-    expect(result.events.length).toBe(1)
-    expect(result.events[0].id).toBe('evt_3')
+    expect(result.events.map(event => event.id)).toEqual(['201'])
+    expect(result.events[0].payload.objectType).toBe('Segment')
   })
 
-  it('Iterable: baseline returns zero; subsequent poll returns new lists', async () => {
+  it('Iterable: baseline snapshots existing lists and emits later additions', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('api.iterable.com/api/v1/lists')
-      return new Response(JSON.stringify({ lists: [{ id: 'list_3', name: 'New tier' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      calls++
+      const lists = calls === 1
+        ? [{ id: 'list_2', name: 'Existing' }]
+        : [
+          { id: 'list_3', name: 'New tier' },
+          { id: 'list_2', name: 'Existing' },
+        ]
+      return new Response(JSON.stringify({ lists }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ apiKey: 'iterable-key' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.iterable!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: 'list_2' })
     const result = await EVENT_TRIGGER_PROVIDERS.iterable!.poll(ctx, {}, baseline.nextCursor)
-    if (result.events.length > 0) {
-      expect(result.events[0].id).toBe('list_3')
-    }
+    expect(result.events.map(event => event.id)).toEqual(['list_3'])
   })
 
-  it('Smartsheet: baseline returns zero; subsequent poll returns new rows', async () => {
+  it('Smartsheet: baseline snapshots existing rows and emits later rows', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('api.smartsheet.com/2.0/sheets/123/rows')
-      return new Response(JSON.stringify({ data: [{ id: 3, rowNumber: 3, cells: [{ columnId: 1, value: 'C' }] }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      calls++
+      const data = calls === 1
+        ? [{ id: 2, rowNumber: 2, cells: [{ columnId: 1, value: 'B' }] }]
+        : [
+          { id: 2, rowNumber: 2, cells: [{ columnId: 1, value: 'B' }] },
+          { id: 3, rowNumber: 3, cells: [{ columnId: 1, value: 'C' }] },
+        ]
+      return new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ accessToken: 'smartsheet-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.smartsheet!.poll(ctx, { sheetId: '123' }, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: '2' })
     const result = await EVENT_TRIGGER_PROVIDERS.smartsheet!.poll(ctx, { sheetId: '123' }, baseline.nextCursor)
-    if (result.events.length > 0) {
-      expect(result.events[0].id).toBe('3')
-    }
+    expect(result.events.map(event => event.id)).toEqual(['3'])
   })
 
   it('Coda: baseline returns zero; subsequent poll returns new rows', async () => {
@@ -429,55 +508,75 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     }
   })
 
-  it('Supabase: baseline returns zero; subsequent poll returns new rows', async () => {
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      expect(String(input)).toContain('rest/v1/users')
-      return new Response(JSON.stringify([{ id: 'uuid-3', name: 'Carol', created_at: '2024-01-03T00:00:00Z' }]), { status: 200, headers: { 'content-type': 'application/json' } })
+  it('Supabase: rejects loopback project URLs before making an outbound request', async () => {
+    globalThis.fetch = (async () => {
+      throw new Error('fetch must not be reached for loopback URLs')
     }) as unknown as typeof fetch
-    const ctx = makeCtx({ apiKey: 'sb-anon-key', accessToken: 'sb-anon-key', site: 'https://abc.supabase.co' })
-    const baseline = await EVENT_TRIGGER_PROVIDERS.supabase!.poll(ctx, { table: 'users' }, null)
-    expect(baseline.events).toEqual([])
-    const result = await EVENT_TRIGGER_PROVIDERS.supabase!.poll(ctx, { table: 'users' }, baseline.nextCursor)
-    expect(result.events.length).toBe(1)
-    expect(result.events[0].id).toBe('uuid-3')
+    const ctx = makeCtx({ apiKey: 'sb-service-key', site: 'https://127.0.0.1' })
+    await expect(EVENT_TRIGGER_PROVIDERS.supabase!.poll(ctx, { table: 'users' }, { lastId: '' })).rejects.toThrow(/private\/internal IP/)
   })
 
-  it('Aircall: baseline returns zero; subsequent poll returns new calls', async () => {
+  it('Aircall: baseline snapshots existing calls and emits later calls', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('api.aircall.io/v1/calls')
-      return new Response(JSON.stringify({ calls: [{ id: 203, direction: 'inbound', status: 'done', duration: 180, started_at: '2024-01-03T00:00:00Z' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      calls++
+      const data = calls === 1
+        ? [{ id: 202, direction: 'inbound', status: 'done', duration: 120 }]
+        : [
+          { id: 203, direction: 'inbound', status: 'done', duration: 180, started_at: '2024-01-03T00:00:00Z' },
+          { id: 202, direction: 'inbound', status: 'done', duration: 120 },
+        ]
+      return new Response(JSON.stringify({ calls: data }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ username: 'api-id', password: 'api-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.aircall!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: '202' })
     const result = await EVENT_TRIGGER_PROVIDERS.aircall!.poll(ctx, {}, baseline.nextCursor)
-    expect(result.events.length).toBe(1)
-    expect(result.events[0].id).toBe('203')
+    expect(result.events.map(event => event.id)).toEqual(['203'])
   })
 
-  it('RingCentral: baseline returns zero; subsequent poll returns new call log entries', async () => {
+  it('RingCentral: baseline snapshots existing call records and emits later calls', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('platform.ringcentral.com/restapi')
-      return new Response(JSON.stringify({ records: [{ id: 'call_3', direction: 'Outbound', duration: 300, result: 'Connected', startTime: '2024-01-03T00:00:00Z' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      calls++
+      const records = calls === 1
+        ? [{ id: 'call_2', direction: 'Inbound', duration: 120, result: 'Connected', startTime: '2024-01-02T00:00:00Z' }]
+        : [
+          { id: 'call_3', direction: 'Outbound', duration: 300, result: 'Connected', startTime: '2024-01-03T00:00:00Z' },
+          { id: 'call_2', direction: 'Inbound', duration: 120, result: 'Connected', startTime: '2024-01-02T00:00:00Z' },
+        ]
+      return new Response(JSON.stringify({ records }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ accessToken: 'rc-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.ringcentral!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: 'call_2' })
     const result = await EVENT_TRIGGER_PROVIDERS.ringcentral!.poll(ctx, {}, baseline.nextCursor)
-    expect(result.events.length).toBe(1)
-    expect(result.events[0].id).toBe('call_3')
+    expect(result.events.map(event => event.id)).toEqual(['call_3'])
   })
 
-  it('GetResponse: baseline returns zero; subsequent poll returns new contacts', async () => {
+  it('GetResponse: baseline snapshots existing contacts and emits later additions', async () => {
+    let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('api.getresponse.com/v3/contacts')
-      return new Response(JSON.stringify([{ contactId: 'c_3', email: 'c@example.com', name: 'Carol', createdAt: '2024-01-03T00:00:00Z' }]), { status: 200, headers: { 'content-type': 'application/json' } })
+      calls++
+      const rows = calls === 1
+        ? [{ contactId: 'c_2', email: 'old@example.com', name: 'Old', createdAt: '2024-01-02T00:00:00Z' }]
+        : [
+          { contactId: 'c_3', email: 'c@example.com', name: 'Carol', createdAt: '2024-01-03T00:00:00Z' },
+          { contactId: 'c_2', email: 'old@example.com', name: 'Old', createdAt: '2024-01-02T00:00:00Z' },
+        ]
+      return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ apiKey: 'gr-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.getresponse!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: 'c_2' })
     const result = await EVENT_TRIGGER_PROVIDERS.getresponse!.poll(ctx, {}, baseline.nextCursor)
-    expect(result.events.length).toBe(1)
-    expect(result.events[0].id).toBe('c_3')
+    expect(result.events.map(event => event.id)).toEqual(['c_3'])
+  })
   })
 })
