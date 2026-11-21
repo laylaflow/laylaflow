@@ -15,6 +15,7 @@ const sqlTests = [
   'supabase/tests/0087_workflow_snippets.sql',
   'supabase/tests/0088_resume_execution_from_checkpoints.sql',
   'supabase/tests/0091_erase_removed_member_memories.sql',
+  'supabase/tests/0100_paystack_webhook_replay_guard.sql',
   'supabase/tests/0048_fenced_skipped_node_checkpoints.sql',
   'supabase/tests/0049_provider_action_reconciliation.sql',
   'supabase/tests/0046_stale_execution_recovery.sql',
