@@ -55,8 +55,10 @@ export function parseCodaRowsResponse(
   const start = cursor.offset && cursor.offset > 0 ? cursor.offset : cursorIndex >= 0 ? cursorIndex + 1 : 0
   const candidates = rows.slice(start)
   const events: CodaEvent[] = []
+  const seen = new Set<string>()
   for (const row of candidates.slice(0, EVENT_TRIGGER_MAX_EVENTS_PER_POLL)) {
-    if (!row || typeof row !== 'object' || typeof row.id !== 'string' || !row.id) continue
+    if (!row || typeof row !== 'object' || typeof row.id !== 'string' || !row.id || seen.has(row.id)) continue
+    seen.add(row.id)
     const name = typeof row.name === 'string' ? row.name : ''
     const values = redactValues(row.values)
     let payload: Record<string, unknown> = {
