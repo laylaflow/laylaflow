@@ -1,0 +1,21 @@
+# LaylaFlow brand migration
+
+The public product brand is **LaylaFlow**. The existing automation platform, workflow runtime, database, integrations, and execution history remain the same product and must be preserved.
+
+## Migration rules
+
+- Use LaylaFlow in customer-facing UI, page metadata, emails, documentation, examples, and new developer-facing surfaces.
+- Keep the existing GitHub repository slug `jyinka66/flowpilot-automation` until a separately planned repository rename is approved; changing it can affect links and integrations.
+- Keep the existing FlowPilot SDK entry point and exported names as deprecated compatibility aliases. New SDK consumers should use `src/sdk/laylaflow-client.ts`.
+- Keep existing `FLOWPILOT_*` environment variables working while adding LaylaFlow-prefixed aliases. Do not silently invalidate deployed Railway or other environments.
+- Preserve persisted identifiers such as `__flowpilot_*` execution-context keys, database migration history, idempotency keys, browser storage keys, audit records, and existing Prometheus metric names unless a versioned compatibility migration is implemented.
+- Historical remediation reports retain the product name used when they were written. Do not rewrite historical records merely to make a global text search empty.
+- The existing license terms are retained; only the product name in the license document was updated. Legal review is still recommended before public launch.
+
+## Deployment follow-up
+
+Before pointing production traffic at `https://laylaflow.com`, configure the domain's DNS at the registrar, add and verify the custom domain in Railway, provision HTTPS, update `NEXT_PUBLIC_APP_URL`, and verify authentication callbacks, webhook URLs, email links, OAuth redirects, and any external allowlists.
+
+## Verification status
+
+The source edits have been committed to `main` through GitHub. This rename pass has not yet been validated by a dependency-installed TypeScript check, lint, unit/integration tests, production build, live Railway deployment, or live Supabase migration. Do not treat the rebrand as a production release until those checks pass.
