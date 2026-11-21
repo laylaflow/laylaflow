@@ -15,7 +15,8 @@ import { listConnectors } from '../src/services/connectors/registry'
 import * as connectorSdk from '../src/services/connector-sdk'
 import { EVENT_TRIGGER_PROVIDERS } from '../src/services/event-triggers'
 import { INTEGRATION_EVENTS } from '../src/services/event-triggers/types'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 
 interface Op { key: string; name: string; description: string; runtimeAvailable?: boolean }
 interface Trigger { key: string; name: string; description?: string }
@@ -85,6 +86,7 @@ if (process.argv.includes('--check')) {
   }
   console.log('matrix up to date')
 } else {
+  mkdirSync(dirname(OUT), { recursive: true })
   writeFileSync(OUT, content)
   console.log(`wrote ${OUT}: ${rows.length} integrations`)
 }
