@@ -8,7 +8,7 @@ import { parseStripeBillingSubscriptionsResponse } from '@/services/event-trigge
 import { parseBigCommerceOrdersResponse } from '@/services/event-triggers/providers/bigcommerce'
 import { parseSegmentDestinationsResponse } from '@/services/event-triggers/providers/segment'
 import { parseWebflowItemsResponse } from '@/services/event-triggers/providers/webflow'
-import { parseCloseCrmLeadsResponse } from '@/services/event-triggers/providers/close-crm'
+import { parseCloseCrmEventsResponse } from '@/services/event-triggers/providers/close-crm'
 import { parseOutreachProspectsResponse } from '@/services/event-triggers/providers/outreach'
 import { parseMailerLiteSubscribersResponse } from '@/services/event-triggers/providers/mailerlite'
 import { parseCustomerIoEventsResponse } from '@/services/event-triggers/providers/customer-io'
@@ -85,14 +85,15 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
     expect(events[0].id).toBe('item_1')
   })
 
-  it('Close CRM: parses two new leads', () => {
+  it('Close CRM: parses lead-created event log entries oldest-first', () => {
     const body = { data: [
-      { id: 'lead_2', name: 'Acme Corp', status: 'open', contacts: [{ email: 'a@acme.com' }] },
-      { id: 'lead_1', name: 'Globex Inc', status: 'open', contacts: [{ email: 'b@globex.com' }] },
+      { id: 'evt_2', action: 'created', object_type: 'lead', object_id: 'lead_2', date_updated: '2024-01-02T00:00:00Z' },
+      { id: 'evt_1', action: 'created', object_type: 'lead', object_id: 'lead_1', date_updated: '2024-01-01T00:00:00Z' },
     ] }
-    const { events } = parseCloseCrmLeadsResponse(body, { lastId: '' })
+    const { events } = parseCloseCrmEventsResponse(body, { lastId: '' })
     expect(events.length).toBe(2)
-    expect(events[0].id).toBe('lead_1')
+    expect(events[0].id).toBe('evt_1')
+    expect(events[0].payload.objectType).toBe('lead')
   })
 
   it('Outreach: parses two new prospects (JSON:API format)', () => {
@@ -363,25 +364,28 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     expect(result.events.map(event => event.id)).toEqual(['item_3'])
   })
 
-  it('Close CRM: baseline snapshots existing leads and emits later additions', async () => {
+  it('Close CRM: reads the lead-created event log and resumes from its cursor', async () => {
     let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      expect(String(input)).toContain('api.close.com/api/v1/lead/')
+      const url = new URL(String(input))
+      expect(url.pathname).toBe('/api/v1/event/')
+      expect(url.searchParams.get('object_type')).toBe('lead')
+      expect(url.searchParams.get('action')).toBe('created')
       calls++
       const data = calls === 1
-        ? [{ id: 'lead_2', name: 'Existing', status: 'open' }]
+        ? [{ id: 'evt_2', action: 'created', object_type: 'lead', object_id: 'lead_2', date_updated: '2024-01-02T00:00:00Z' }]
         : [
-          { id: 'lead_3', name: 'Initech', status: 'open' },
-          { id: 'lead_2', name: 'Existing', status: 'open' },
+          { id: 'evt_3', action: 'created', object_type: 'lead', object_id: 'lead_3', date_updated: '2024-01-03T00:00:00Z' },
+          { id: 'evt_2', action: 'created', object_type: 'lead', object_id: 'lead_2', date_updated: '2024-01-02T00:00:00Z' },
         ]
-      return new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } })
+      return new Response(JSON.stringify({ data, cursor_next: null, cursor_previous: null }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ apiKey: 'close-api-key' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.close_crm!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
-    expect(baseline.nextCursor).toEqual({ lastId: 'lead_2' })
+    expect(baseline.nextCursor).toEqual({ lastId: 'evt_2', lastDateUpdated: '2024-01-02T00:00:00Z' })
     const result = await EVENT_TRIGGER_PROVIDERS.close_crm!.poll(ctx, {}, baseline.nextCursor)
-    expect(result.events.map(event => event.id)).toEqual(['lead_3'])
+    expect(result.events.map(event => event.id)).toEqual(['evt_3'])
   })
 
   it('Outreach: baseline snapshots existing prospects and emits later additions', async () => {
