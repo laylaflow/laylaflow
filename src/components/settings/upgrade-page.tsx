@@ -37,7 +37,7 @@ export default function UpgradePage() {
         <Card className={unlocked ? '' : 'border-slate-300'}>
           <CardHeader>
             <CardTitle className="text-base">Free</CardTitle>
-            <CardDescription>For trying FlowPilot</CardDescription>
+            <CardDescription>For trying LaylaFlow</CardDescription>
           </CardHeader>
           <CardContent className="space-y-1.5 text-sm text-slate-600">
             <Line>All {TEMPLATE_CATALOG.length - premium.length} starter templates</Line>
@@ -83,7 +83,7 @@ export default function UpgradePage() {
           </Button>
         ) : (
           <p className="text-sm text-slate-500" data-testid="upgrade-pending">
-            Use Plans and billing to upgrade online. If it does not work yet, contact the FlowPilot team to upgrade.
+            Use Plans and billing to upgrade online. If it does not work yet, contact the LaylaFlow team to upgrade.
           </p>
         )}
         <Button variant="outline" onClick={() => navigate('billing')} data-testid="open-billing">Plans and billing</Button>
