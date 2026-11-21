@@ -326,22 +326,17 @@ export async function reviewConnectorSubmission(params: {
     return { success: false, error: 'The submission has no valid staged semver — ask the publisher to resubmit' }
   }
 
-  // Version lineage: supersede any currently published listing for this
-  // connector before publishing the new one (the partial unique index
-  // in 0140 would reject a second published listing otherwise).
-  const { data: priorPublished } = await supabaseAdmin
-    .from('marketplace_listings')
-    .select('id')
-    .eq('connector_id', connector.id)
-    .eq('status', 'published')
-
-  const priorIds = (priorPublished ?? []).map(row => String(row.id))
-
-  const { data: listing, error: listingError } = await supabaseAdmin
-    .from('marketplace_listings')
-    .insert({
-      connector_id: connector.id,
-      publisher_org_id: connector.org_id,
+  // Publish through one database transaction. The RPC locks the connector,
+  // verifies that the validated manifest snapshot is still current, retires
+  // the previous listing, inserts the replacement and updates the connector
+  // pointer atomically. This also serializes concurrent approvals.
+  const trustTier = params.trustTier ?? 'community'
+  const { data: listingId, error: publishError } = await supabaseAdmin.rpc('publish_marketplace_listing', {
+    p_connector_id: connector.id,
+    p_reviewer_id: params.reviewerId,
+    p_review_notes: params.reviewNotes ?? null,
+    p_listing: {
+      org_id: connector.org_id,
       name: connector.name,
       key: connector.key,
       description: connector.marketplace_description ?? '',
@@ -351,48 +346,20 @@ export async function reviewConnectorSubmission(params: {
       auth_type: connector.auth_type,
       operations: Array.isArray(connector.operations) ? connector.operations : [],
       semver: stagedSemver,
-      trust_tier: params.trustTier ?? 'community',
-      connector_version: Number(connector.version ?? 1),
+      trust_tier: trustTier,
       security_review: securityReview.manifestValidation,
       side_effects: securityReview.sideEffects,
-      status: 'published',
-      published_at: now,
-    })
-    .select('id')
-    .single()
+    },
+  })
 
-  if (listingError || !listing) {
-    logger.error({ err: listingError, connectorId: params.connectorId }, 'Marketplace: listing creation failed')
-    return { success: false, error: 'Could not create marketplace listing' }
-  }
-
-  // Mark the superseded lineage (best-effort bookkeeping; the unique
-  // index already guarantees at most one published listing).
-  if (priorIds.length > 0) {
-    const { error: supersedeError } = await supabaseAdmin
-      .from('marketplace_listings')
-      .update({ status: 'superseded', superseded_at: now, superseded_by_listing_id: listing.id })
-      .in('id', priorIds)
-    if (supersedeError) {
-      logger.warn({ err: supersedeError, listingId: listing.id }, 'Marketplace: could not mark prior listings superseded')
+  if (publishError || typeof listingId !== 'string' || !listingId) {
+    logger.error({ err: publishError, connectorId: params.connectorId }, 'Marketplace: atomic listing publish failed')
+    return {
+      success: false,
+      error: publishError?.message?.includes('changed after manifest validation')
+        ? 'The connector changed during review — ask the publisher to resubmit'
+        : 'Could not publish marketplace listing',
     }
-  }
-
-  const { error: connectorUpdateError } = await supabaseAdmin
-    .from(TABLES.custom_connectors)
-    .update({
-      marketplace_status: 'approved',
-      marketplace_listing_id: listing.id,
-      reviewed_at: now,
-      reviewed_by: params.reviewerId,
-      review_notes: params.reviewNotes ?? null,
-    })
-    .eq('id', params.connectorId)
-    .eq('org_id', connector.org_id)
-
-  if (connectorUpdateError) {
-    logger.error({ err: connectorUpdateError, connectorId: params.connectorId }, 'Marketplace: connector status update failed')
-    return { success: false, error: 'Listing created but the connector status could not be updated' }
   }
 
   return {
