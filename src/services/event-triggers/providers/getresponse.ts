@@ -41,6 +41,8 @@ export function parseGetResponseContactsResponse(
     const contact = raw as Record<string, unknown>
     const id = typeof contact.contactId === 'string' ? contact.contactId : (typeof contact.contactId === 'number' ? String(contact.contactId) : '')
     if (!id || seen.has(id)) continue
+    seen.add(id)
+
     candidates.push({ id, contact })
   }
   // GetResponse returns newest-first; reverse to oldest-first.
