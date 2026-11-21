@@ -88,7 +88,7 @@ export const segmentEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${SEGMENT_BASE}/sources/${encodeURIComponent(sourceId)}/connected-destinations`, {
+    const response = await fetchWithoutRedirects(`${SEGMENT_BASE}/sources/${encodeURIComponent(sourceId)}/connected-destinations?pagination=pagination.count=100`, {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.segment.v1+json' },
       signal: ctx.signal ?? AbortSignal.timeout(20_000),
