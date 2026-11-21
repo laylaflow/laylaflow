@@ -153,7 +153,7 @@ const podiumConnector: ConnectorDefinition = {
         const body: Record<string, unknown> = { name, locations }
         if (input.phone_number) {
           const phoneNumber = String(input.phone_number).trim()
-          if (!/^\\+[1-9]\\d{1,15}$/.test(phoneNumber)) return { data: null, error: 'phone_number must use E.164 format' }
+          if (!/^\+[1-9]\d{1,15}$/.test(phoneNumber)) return { data: null, error: 'phone_number must use E.164 format' }
           body.phoneNumber = phoneNumber
         }
         if (input.email) body.email = String(input.email)
@@ -182,7 +182,7 @@ const podiumConnector: ConnectorDefinition = {
         if (input.email !== undefined) body.email = String(input.email)
         if (input.phone_number !== undefined) {
           const phoneNumber = String(input.phone_number).trim()
-          if (phoneNumber && !/^\\+[1-9]\\d{1,15}$/.test(phoneNumber)) return { data: null, error: 'phone_number must use E.164 format' }
+          if (phoneNumber && !/^\+[1-9]\d{1,15}$/.test(phoneNumber)) return { data: null, error: 'phone_number must use E.164 format' }
           body.phoneNumber = phoneNumber || null
         }
         if (Array.isArray(input.locations)) body.locations = input.locations
@@ -226,7 +226,7 @@ const podiumConnector: ConnectorDefinition = {
         if (input.cursor) query.set('cursor', String(input.cursor))
         if (!input.cursor && input.location_uid) query.set('locationUid', String(input.location_uid))
         if (!input.cursor && input.since) query.set('since', String(input.since))
-        if (!input.cursor && input.order === 'asc' || !input.cursor && input.order === 'desc') query.set('order', String(input.order))
+        if (!input.cursor && (input.order === 'asc' || input.order === 'desc')) query.set('order', String(input.order))
         else if (!input.cursor && input.since) query.set('order', 'asc')
         try {
           const { response, data } = await podiumRequest(ctx, token, `/conversations?${query.toString()}`)
