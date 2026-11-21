@@ -2,7 +2,7 @@
 DO $$
 DECLARE
   v_rls boolean;
-  v_fk record;
+  v_delete_action "char";
 BEGIN
   IF to_regclass('public.mfa_recovery_codes') IS NULL THEN
     RAISE EXCEPTION 'mfa_recovery_codes table is missing';
@@ -35,12 +35,12 @@ BEGIN
       AND pg_get_constraintdef(oid) LIKE '%(user_id, code_hash)%'
   ) THEN RAISE EXCEPTION 'Recovery codes must be unique per user and hash'; END IF;
 
-  SELECT c.confdeltype INTO v_fk
+  SELECT c.confdeltype INTO v_delete_action
   FROM pg_constraint c
   WHERE c.conrelid='public.mfa_recovery_codes'::regclass
     AND c.contype='f'
     AND c.confrelid='auth.users'::regclass;
-  IF NOT FOUND OR v_fk.confdeltype <> 'c' THEN
+  IF v_delete_action IS DISTINCT FROM 'c' THEN
     RAISE EXCEPTION 'Deleting an auth user must cascade-delete recovery codes';
   END IF;
 
