@@ -1,6 +1,6 @@
 # Launch checklist
 
-A list to work through top to bottom before real customers use FlowPilot. Everything here was checked against the code, but the product itself has only been tested against fakes, so the steps marked **Prove it** are there to catch what fakes cannot. Tick each box in a copy of this file or in an issue.
+A list to work through top to bottom before real customers use LaylaFlow. Everything here was checked against the code, but the product itself has only been tested against fakes, so the steps marked **Prove it** are there to catch what fakes cannot. Tick each box in a copy of this file or in an issue.
 
 ## 1. Database (Supabase)
 
