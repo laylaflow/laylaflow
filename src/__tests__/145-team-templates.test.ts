@@ -56,6 +56,7 @@ const node = (id: string, type: string, data: Row = {}) => ({ id, type, position
 const def = () => ({
   nodes: [
     node('t', 'manual_trigger'),
+    node('legacy', 'spreadsheet', { credential_id: 'legacy-credential-secret', spreadsheet: 'legacy-sheet-id', operation: 'read_rows' }),
     node('s', 'spreadsheet', { credentialId: 'cred-1', spreadsheet: 'https://docs.google.com/spreadsheets/d/abc123/edit', operation: 'read_rows' }),
     node('m', 'gmail_send', { credentialId: 'cred-2', to: 'boss@example.com', subject: 'Hi' }),
     node('g', 'gmail_send', { to: '{{ s.records }}' }),
@@ -73,6 +74,7 @@ describe('stripTemplateSecrets', () => {
   test('clears connections, sheet links, recipients, connectors and sub-workflows', () => {
     const { definition, cleared } = stripTemplateSecrets(def() as any)
     expect(byId(definition, 's')).toMatchObject({ credentialId: '', spreadsheet: '', operation: 'read_rows' })
+    expect(byId(definition, 'legacy')).toMatchObject({ credential_id: '', spreadsheet: 'legacy-sheet-id' })
     expect(byId(definition, 'm')).toMatchObject({ credentialId: '', to: '', subject: 'Hi' })
     expect(byId(definition, 'c')).toMatchObject({ connectorId: '', operation: '' })
     expect(byId(definition, 'sub').workflowId).toBe('')
@@ -141,6 +143,7 @@ describe('team template routes', () => {
     expect(row).toMatchObject({ org_id: 'org-a', is_public: false, created_by: 'u1', category: 'Team' })
     expect(row.id.startsWith('tpl-')).toBe(true)
     expect(JSON.stringify(row.definition)).not.toContain('cred-1')
+    expect(JSON.stringify(row.definition)).not.toContain('legacy-credential-secret')
     expect(JSON.stringify(row.definition)).not.toContain('SECRET')
     expect(JSON.stringify(row.definition)).not.toContain('boss@example.com')
   })
