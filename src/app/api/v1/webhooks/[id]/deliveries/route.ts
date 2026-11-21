@@ -9,7 +9,7 @@ const handlers = createHandlers({
 
     const { data, count, error } = await supabaseAdmin
       .from('webhook_deliveries')
-      .select('execution_id, status, created_at, updated_at', { count: 'exact' })
+      .select('execution_id, status, created_at, updated_at, delivery_identity_hash, provider_delivery_id, provider_delivery_id_trust', { count: 'exact' })
       .eq('webhook_id', webhookId)
       .order('created_at', { ascending: false })
       .limit(50)
@@ -17,12 +17,12 @@ const handlers = createHandlers({
     if (error) return serverError('Failed to load webhook delivery history')
     const executionIds = (data || []).map((row) => String(row.execution_id))
     const { data: executions, error: executionsError } = executionIds.length
-      ? await supabaseAdmin.from(TABLES.executions).select('id, status, finished_at').in('id', executionIds)
+      ? await supabaseAdmin.from(TABLES.executions).select('id, status, finished_at').eq('project_id', String(webhook.project_id)).in('id', executionIds)
       : { data: [], error: null }
     if (executionsError) return serverError('Failed to load workflow execution status')
     const executionById = new Map((executions || []).map((execution) => [String(execution.id), execution]))
     const { data: retries, error: retriesError } = executionIds.length
-      ? await supabaseAdmin.from(TABLES.executions).select('id, replay_of, status, created_at').in('replay_of', executionIds).order('created_at', { ascending: false })
+      ? await supabaseAdmin.from(TABLES.executions).select('id, replay_of, status, created_at').eq('project_id', String(webhook.project_id)).in('replay_of', executionIds).order('created_at', { ascending: false })
       : { data: [], error: null }
     if (retriesError) return serverError('Failed to load webhook retry status')
     const retryByOriginalId = new Map<string, { id: string; status: string | null }>()
