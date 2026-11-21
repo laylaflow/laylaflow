@@ -168,9 +168,12 @@ const notionDatabasesConnector: ConnectorDefinition = {
           resolvedParentId = sources[0].id
           parentType = 'data_source_id'
         }
+        if (input.properties !== undefined && (!input.properties || typeof input.properties !== 'object' || Array.isArray(input.properties))) {
+          return { data: null, error: 'properties must be a JSON object when provided' }
+        }
         const pageBody: Record<string, unknown> = {
           parent: parentType === 'page_id' ? { page_id: resolvedParentId } : { data_source_id: resolvedParentId },
-          properties: input.properties && typeof input.properties === 'object' && !Array.isArray(input.properties) ? input.properties : {},
+          properties: input.properties || {},
         }
         if (input.icon) pageBody.icon = input.icon
         if (input.cover) pageBody.cover = input.cover
@@ -202,11 +205,16 @@ const notionDatabasesConnector: ConnectorDefinition = {
         const pageId = String(input.page_id || '')
         if (!pageId) return { data: null, error: 'page_id is required' }
         const body: Record<string, unknown> = {}
-        if (input.properties) body.properties = input.properties
+        if (input.properties !== undefined) {
+          if (!input.properties || typeof input.properties !== 'object' || Array.isArray(input.properties)) {
+            return { data: null, error: 'properties must be a JSON object when provided' }
+          }
+          body.properties = input.properties
+        }
         if (input.icon) body.icon = input.icon
         if (input.cover) body.cover = input.cover
         if (input.in_trash !== undefined || input.archived !== undefined) body.in_trash = Boolean(input.in_trash ?? input.archived)
-        if (Object.keys(body).length === 0) return { data: null, error: 'at least one updatable field is required (properties, icon, cover, archived)' }
+        if (Object.keys(body).length === 0) return { data: null, error: 'at least one updatable field is required (properties, icon, cover, in_trash)' }
         try {
           const response = await fetchWithoutRedirects(`${NOTION_BASE}/pages/${encodeURIComponent(pageId)}`, {
             method: 'PATCH',
@@ -219,7 +227,7 @@ const notionDatabasesConnector: ConnectorDefinition = {
             return { data, error: notionError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const root = data as Record<string, unknown>
-          return { data: { pageId: root.id, url: root.url, archived: root.archived } }
+          return { data: { pageId: root.id, url: root.url, archived: root.in_trash } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Notion request failed' }
         }
@@ -246,7 +254,7 @@ const notionDatabasesConnector: ConnectorDefinition = {
             return { data, error: notionError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const root = data as Record<string, unknown>
-          return { data: { pageId: root.id, archived: root.archived } }
+          return { data: { pageId: root.id, archived: root.in_trash } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Notion request failed' }
         }
