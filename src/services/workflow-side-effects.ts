@@ -17,9 +17,9 @@
  * well-typed fields and treats everything else as absent.
  *
  * Effects:
- *   'none'              — stays inside FlowPilot (logic, storage, triggers)
+ *   'none'              — stays inside LaylaFlow (logic, storage, triggers)
  *   'external_read'     — calls out to a provider and brings data in
- *   'external_write'    — mutates state outside FlowPilot (or could: any
+ *   'external_write'    — mutates state outside LaylaFlow (or could: any
  *                          HTTP call with a user-controlled URL/headers can
  *                          carry data out, so reads still require approval)
  *   'external_transfer' — sends workflow data to a third party without
@@ -148,7 +148,7 @@ const NODE_PROFILES: Record<string, StaticProfile> = {
     summary: 'Publishes a public webhook endpoint that can start this workflow',
   },
 
-  // Composition / logic — stays inside FlowPilot.
+  // Composition / logic — stays inside LaylaFlow.
   condition: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Branches the workflow' },
   set_variable: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Sets a workflow variable' },
   code: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Runs a restricted expression on workflow data' },
@@ -161,7 +161,7 @@ const NODE_PROFILES: Record<string, StaticProfile> = {
   aggregator: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Aggregates a list' },
   formula: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Evaluates a formula' },
   mapper: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Maps fields between nodes' },
-  data_store: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Reads or writes FlowPilot data store records' },
+  data_store: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Reads or writes LaylaFlow data store records' },
   human_approval: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Pauses for a human approval' },
   sub_workflow: {
     effect: 'none', riskTier: LOW, categories: [], requiresApproval: false,
