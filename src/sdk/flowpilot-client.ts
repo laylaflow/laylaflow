@@ -1,7 +1,7 @@
 /**
- * FlowPilot TypeScript SDK — a typed client for the FlowPilot REST API.
+ * LaylaFlow TypeScript SDK — a typed client for the LaylaFlow REST API.
  *
- * Strictly additive: a new file. No existing code is modified.
+ * Legacy module path retained for backwards compatibility. New consumers should import from @laylaflow/sdk.
  *
  * Usage:
  *   import { LaylaFlowClient } from '@laylaflow/sdk'

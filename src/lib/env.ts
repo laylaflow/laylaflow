@@ -16,6 +16,42 @@ const envSpecs: EnvSpec[] = [
   { key: 'RATE_LIMIT_PER_MIN', required: false, description: 'Rate limit per user per minute (default: 100)' },
 ] as const
 
+/**
+ * Bridge renamed deployment variables without breaking existing Railway or
+ * self-hosted environments. LaylaFlow-prefixed values take precedence when
+ * both names are present; legacy values remain accepted as a fallback.
+ */
+const environmentAliases = {
+  FLOWPILOT_WORKFLOW_GENERATION_MODEL: 'LAYLAFLOW_WORKFLOW_GENERATION_MODEL',
+  FLOWPILOT_AI_OPENAI_PRICING_REGION: 'LAYLAFLOW_AI_OPENAI_PRICING_REGION',
+  FLOWPILOT_AI_OPENAI_PRICING_TIER: 'LAYLAFLOW_AI_OPENAI_PRICING_TIER',
+  FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE: 'LAYLAFLOW_AI_OPENAI_PRICING_RATE_TYPE',
+  FLOWPILOT_AI_ANTHROPIC_PRICING_REGION: 'LAYLAFLOW_AI_ANTHROPIC_PRICING_REGION',
+  FLOWPILOT_AI_ANTHROPIC_PRICING_TIER: 'LAYLAFLOW_AI_ANTHROPIC_PRICING_TIER',
+  FLOWPILOT_AI_ANTHROPIC_PRICING_RATE_TYPE: 'LAYLAFLOW_AI_ANTHROPIC_PRICING_RATE_TYPE',
+  FLOWPILOT_AI_GEMINI_PRICING_REGION: 'LAYLAFLOW_AI_GEMINI_PRICING_REGION',
+  FLOWPILOT_AI_GEMINI_PRICING_TIER: 'LAYLAFLOW_AI_GEMINI_PRICING_TIER',
+  FLOWPILOT_AI_GEMINI_PRICING_RATE_TYPE: 'LAYLAFLOW_AI_GEMINI_PRICING_RATE_TYPE',
+  FLOWPILOT_LOCAL_AI_BASE_URL: 'LAYLAFLOW_LOCAL_AI_BASE_URL',
+  FLOWPILOT_PURE_NODE_CONCURRENCY: 'LAYLAFLOW_PURE_NODE_CONCURRENCY',
+  FLOWPILOT_RUN_BROWSER_E2E: 'LAYLAFLOW_RUN_BROWSER_E2E',
+} as const
+
+export function applyEnvironmentAliases(): void {
+  for (const [legacyKey, currentKey] of Object.entries(environmentAliases)) {
+    const currentValue = process.env[currentKey]
+    const legacyValue = process.env[legacyKey]
+    if (currentValue !== undefined) {
+      process.env[legacyKey] = currentValue
+    } else if (legacyValue !== undefined) {
+      process.env[currentKey] = legacyValue
+    }
+  }
+}
+
+// Apply at import time and again at server instrumentation startup.
+applyEnvironmentAliases()
+
 let _validated = false
 
 export function validateEnv(): { valid: boolean; missing: string[] } {
@@ -45,6 +81,7 @@ export function validateEnv(): { valid: boolean; missing: string[] } {
  * Call this once at application startup (e.g. instrumentation.ts).
  */
 export function requireValidEnv(): void {
+  applyEnvironmentAliases()
   const { valid, missing } = validateEnv()
   if (!valid) {
     throw new Error(

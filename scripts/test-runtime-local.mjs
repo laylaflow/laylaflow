@@ -110,7 +110,7 @@ for (const [command, args] of [
 if (!existsSync(resolve(root, 'node_modules/next'))) {
   throw new Error('Project dependencies are missing. Run bun install --frozen-lockfile before the local runtime suite.')
 }
-const runBrowserE2E = process.argv.includes('--browser') || process.env.FLOWPILOT_RUN_BROWSER_E2E === '1'
+const runBrowserE2E = process.argv.includes('--browser') || process.env.LAYLAFLOW_RUN_BROWSER_E2E === '1'
 let globalNodeModules = ''
 if (runBrowserE2E) {
   if (!await available('npm', ['--version'])) {
@@ -189,7 +189,7 @@ try {
     REDIS_URL: 'redis://127.0.0.1:6379',
     NEXT_PUBLIC_APP_URL: 'http://127.0.0.1:3000',
     LOCAL_LLM_BASE_URL: 'http://127.0.0.1:4010/v1',
-    FLOWPILOT_LOCAL_AI_BASE_URL: 'http://127.0.0.1:4010/v1',
+    LAYLAFLOW_LOCAL_AI_BASE_URL: 'http://127.0.0.1:4010/v1',
     OPENAI_API_KEY: 'phase1-local-instrumented-key',
     E2E_BASE_URL: 'http://127.0.0.1:3000',
     E2E_EMAIL: 'owner-' + runId + '@example.test',

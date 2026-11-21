@@ -50,7 +50,7 @@ Apply every migration in `supabase/migrations/` in filename order. The productio
 
 ## AI workflow drafts and knowledge-base queries
 
-Set `OPENAI_API_KEY` to enable server-side AI workflow draft generation and the default OpenAI provider. `FLOWPILOT_WORKFLOW_GENERATION_MODEL` optionally selects the draft-generation model. Users may instead select a project-scoped OpenAI API-key credential for RAG and AI workflow nodes where supported. The workflow-draft endpoint validates the generated schema and DAG, adds a manual start node when needed, and inserts human-approval gates before email, Slack, custom-connector, and HTTP actions. Drafts are returned to the editor but are not saved or executed automatically. Configure `ANTHROPIC_API_KEY` only if using Anthropic-backed AI nodes with server-managed credentials.
+Set `OPENAI_API_KEY` to enable server-side AI workflow draft generation and the default OpenAI provider. `LAYLAFLOW_WORKFLOW_GENERATION_MODEL` optionally selects the draft-generation model. The previous FLOWPILOT_WORKFLOW_GENERATION_MODEL name remains supported during the transition. Users may instead select a project-scoped OpenAI API-key credential for RAG and AI workflow nodes where supported. The workflow-draft endpoint validates the generated schema and DAG, adds a manual start node when needed, and inserts human-approval gates before email, Slack, custom-connector, and HTTP actions. Drafts are returned to the editor but are not saved or executed automatically. Configure `ANTHROPIC_API_KEY` only if using Anthropic-backed AI nodes with server-managed credentials.
 
 ## Security model
 
