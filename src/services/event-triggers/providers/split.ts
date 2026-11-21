@@ -3,8 +3,8 @@
 // GET /v2/splits returns splits newest-first. Split's stable identifier is
 // its name (string), so the cursor is the split name.
 //
-// Baseline (cursor null): cursor at '', nothing fires, no API call — a
-// new trigger never replays the workspace's existing splits.
+// Baseline (cursor null): read one bounded page, save its newest record ID,
+// and emit nothing. The next poll therefore sees only records after creation.
 //
 // Payload: split name (id), description, status, trafficType. Never
 // carries the Split admin API token.
