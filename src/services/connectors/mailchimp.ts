@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { mailchimpDataCenter } from './host-safety'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -120,7 +121,8 @@ function mailchimpAuth(ctx: ConnectorContext): { token: string; dc: string } {
   const token = String(ctx.auth.apiKey || '')
   // The data center is the suffix of the API key (e.g. "us21" from "key-us21")
   // OR stored separately on the credential as "dc"
-  const dc = String((ctx.auth as Record<string, unknown>).dc || '')
+  // It becomes the host prefix (https://<dc>.api.mailchimp.com), so only "us21"-style values pass.
+  const dc = mailchimpDataCenter((ctx.auth as Record<string, unknown>).dc || '')
   return { token, dc }
 }
 

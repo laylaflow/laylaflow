@@ -1,5 +1,6 @@
 import { createHandlers, ok } from '@/lib/api-handler'
 import { browseMarketplace } from '@/services/marketplace-service'
+import { boundedInt } from '@/lib/postgrest-search'
 
 /**
  * GET /api/v1/marketplace/browse
@@ -15,8 +16,8 @@ const handlers = createHandlers({
     const url = new URL(req.url)
     const category = url.searchParams.get('category') ?? undefined
     const search = url.searchParams.get('search') ?? undefined
-    const limit = parseInt(url.searchParams.get('limit') ?? '50', 10)
-    const offset = parseInt(url.searchParams.get('offset') ?? '0', 10)
+    const limit = boundedInt(url.searchParams.get('limit'), 50, 1, 100)
+    const offset = boundedInt(url.searchParams.get('offset'), 0, 0, 100000)
 
     const result = await browseMarketplace({ category, search, limit, offset })
     return ok(result)

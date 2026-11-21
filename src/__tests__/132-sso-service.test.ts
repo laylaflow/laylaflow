@@ -83,8 +83,9 @@ describe('Session verification (auth/verify)', () => {
 
   it('the verify route rate-limits per IP and fails closed like the sibling auth routes', () => {
     const route = readFileSync('src/app/api/v1/auth/verify/route.ts', 'utf8')
-    expect(route).toContain('getClientIp(req.headers)')
-    expect(route).toContain('checkRateLimit(`auth-verify:${getClientIp(req.headers)}`')
+    // The subject is the resolved client IP; only when no IP can be trusted is it narrowed to the token.
+    expect(route).toContain('rateLimitSubject(req.headers, bearer)')
+    expect(route).toContain('checkRateLimit(`auth-verify:${subject.key}`')
     expect(route).toContain("serviceUnavailable('Authentication service temporarily unavailable')")
     expect(route).toContain("startsWith('Bearer ')")
   })

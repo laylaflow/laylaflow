@@ -19,6 +19,7 @@
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
+import { sanitizeSearchTerm } from '@/lib/postgrest-search'
 
 export type MarketplaceStatus =
   | 'private'
@@ -29,6 +30,28 @@ export type MarketplaceStatus =
   | 'disabled'
 
 export type ListingStatus = 'pending' | 'published' | 'disabled' | 'revoked'
+
+/** Connector states a platform reviewer may act on. Anything else was never submitted, or is already decided. */
+const REVIEWABLE_STATUSES: MarketplaceStatus[] = ['submitted', 'reviewing']
+
+/**
+ * Marketplace review decides what every tenant can install, so it is a PLATFORM
+ * operator action, not an organisation one: every user owns their own org, so an org
+ * role proves nothing here. Reviewers are an explicit server-side allowlist of user ids
+ * in MARKETPLACE_REVIEWER_USER_IDS (comma- or semicolon-separated). Unset or empty means
+ * nobody can review (fail closed).
+ */
+export function isMarketplaceReviewer(
+  userId: string,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!userId) return false
+  const allowed = (env.MARKETPLACE_REVIEWER_USER_IDS || '')
+    .split(/[,;]/)
+    .map(entry => entry.trim().toLowerCase())
+    .filter(Boolean)
+  return allowed.includes(userId.toLowerCase())
+}
 
 export interface MarketplaceListing {
   id: string
@@ -115,12 +138,41 @@ export async function reviewConnectorSubmission(params: {
   // Fetch the connector.
   const { data: connector, error } = await supabaseAdmin
     .from(TABLES.custom_connectors)
-    .select('id, org_id, name, key, marketplace_description, marketplace_category, marketplace_icon_url, base_url, auth_type, operations, version')
+    .select('id, org_id, name, key, marketplace_description, marketplace_category, marketplace_icon_url, base_url, auth_type, operations, version, marketplace_status')
     .eq('id', params.connectorId)
     .maybeSingle()
 
   if (error || !connector) {
     return { success: false, error: 'Connector not found' }
+  }
+
+  // Only a connector that was actually submitted can be reviewed.
+  const previousStatus = connector.marketplace_status as MarketplaceStatus
+  if (!REVIEWABLE_STATUSES.includes(previousStatus)) {
+    return { success: false, error: 'Connector is not awaiting review' }
+  }
+
+  // Claim the decision atomically: of two concurrent reviews only one still matches the
+  // reviewable status, so a connector can never be approved (and listed) twice.
+  const { data: claimed, error: claimError } = await supabaseAdmin
+    .from(TABLES.custom_connectors)
+    .update({
+      marketplace_status: params.approved ? 'approved' : 'rejected',
+      reviewed_at: new Date().toISOString(),
+      reviewed_by: params.reviewerId,
+      review_notes: params.reviewNotes ?? null,
+    })
+    .eq('id', params.connectorId)
+    .in('marketplace_status', REVIEWABLE_STATUSES)
+    .select('id')
+    .maybeSingle()
+
+  if (claimError) {
+    logger.error({ error: claimError }, 'Marketplace: could not record review decision')
+    return { success: false, error: 'Could not record review decision' }
+  }
+  if (!claimed) {
+    return { success: false, error: 'Connector is not awaiting review' }
   }
 
   if (params.approved) {
@@ -146,36 +198,24 @@ export async function reviewConnectorSubmission(params: {
       .single()
 
     if (listingError || !listing) {
+      // Put the connector back so it can be reviewed again.
+      await supabaseAdmin
+        .from(TABLES.custom_connectors)
+        .update({ marketplace_status: previousStatus, reviewed_at: null, reviewed_by: null, review_notes: null })
+        .eq('id', params.connectorId)
       return { success: false, error: 'Could not create marketplace listing' }
     }
 
-    // Update the connector's marketplace status to 'approved'.
+    // Link the connector to its listing.
     await supabaseAdmin
       .from(TABLES.custom_connectors)
-      .update({
-        marketplace_status: 'approved',
-        marketplace_listing_id: listing.id,
-        reviewed_at: new Date().toISOString(),
-        reviewed_by: params.reviewerId,
-        review_notes: params.reviewNotes ?? null,
-      })
+      .update({ marketplace_listing_id: listing.id })
       .eq('id', params.connectorId)
 
     return { success: true, listingId: listing.id }
-  } else {
-    // Reject: set status back to 'private'.
-    await supabaseAdmin
-      .from(TABLES.custom_connectors)
-      .update({
-        marketplace_status: 'rejected',
-        reviewed_at: new Date().toISOString(),
-        reviewed_by: params.reviewerId,
-        review_notes: params.reviewNotes ?? null,
-      })
-      .eq('id', params.connectorId)
-
-    return { success: true }
   }
+
+  return { success: true }
 }
 
 /**
@@ -188,8 +228,9 @@ export async function browseMarketplace(params: {
   limit?: number
   offset?: number
 }): Promise<{ listings: MarketplaceListing[]; total: number }> {
-  const limit = Math.min(params.limit ?? 50, 100)
-  const offset = params.offset ?? 0
+  const limit = Number.isFinite(params.limit) ? Math.min(Math.max(Math.trunc(params.limit as number), 1), 100) : 50
+  const offset = Number.isFinite(params.offset) ? Math.max(Math.trunc(params.offset as number), 0) : 0
+  const search = sanitizeSearchTerm(params.search)
 
   let query = supabaseAdmin
     .from('marketplace_listings')
@@ -200,8 +241,8 @@ export async function browseMarketplace(params: {
     query = query.eq('category', params.category)
   }
 
-  if (params.search) {
-    query = query.or(`name.ilike.%${params.search}%,description.ilike.%${params.search}%,key.ilike.%${params.search}%`)
+  if (search) {
+    query = query.or(`name.ilike.%${search}%,description.ilike.%${search}%,key.ilike.%${search}%`)
   }
 
   query = query.order('install_count', { ascending: false }).range(offset, offset + limit - 1)

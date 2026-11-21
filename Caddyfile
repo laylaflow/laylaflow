@@ -8,7 +8,9 @@
 # the header block below — enabling HSTS over plain HTTP is harmful.
 :81 {
     request_body {
-        max_size 2MB
+        # Must be >= the largest per-route limit (workflow definitions allow 4 MiB),
+        # otherwise the proxy rejects bodies the app would accept.
+        max_size 4MB
     }
 
     header {

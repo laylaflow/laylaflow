@@ -80,8 +80,29 @@ export async function createComment(params: {
   return rowToComment(data)
 }
 
-/** Update a comment's body (edit) or status (resolve/reopen). */
+/**
+ * Fetch one comment, but only if it belongs to the given workflow. supabaseAdmin bypasses
+ * RLS, so every comment lookup MUST be scoped by workflow_id (the caller has already
+ * verified that workflow belongs to their org); a bare comment id is never enough.
+ */
+export async function getComment(workflowId: string, commentId: string): Promise<NodeComment | null> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLE)
+    .select('*')
+    .eq('id', commentId)
+    .eq('workflow_id', workflowId)
+    .maybeSingle()
+
+  if (error || !data) return null
+  return rowToComment(data)
+}
+
+/**
+ * Update a comment's body (edit) or status (resolve/reopen). Scoped to the workflow;
+ * returns false when no comment of that workflow matched.
+ */
 export async function updateComment(
+  workflowId: string,
   commentId: string,
   updates: { body?: string; status?: 'open' | 'resolved' },
 ): Promise<boolean> {
@@ -89,22 +110,26 @@ export async function updateComment(
   if (updates.body !== undefined) updateData.body = updates.body
   if (updates.status !== undefined) updateData.status = updates.status
 
-  const { error } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from(TABLE)
     .update(updateData)
     .eq('id', commentId)
+    .eq('workflow_id', workflowId)
+    .select('id')
 
-  return !error
+  return !error && (data?.length ?? 0) > 0
 }
 
-/** Delete a comment (and its replies via FK cascade). */
-export async function deleteComment(commentId: string): Promise<boolean> {
-  const { error } = await supabaseAdmin
+/** Delete a comment (and its replies via FK cascade). Scoped to the workflow. */
+export async function deleteComment(workflowId: string, commentId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
     .from(TABLE)
     .delete()
     .eq('id', commentId)
+    .eq('workflow_id', workflowId)
+    .select('id')
 
-  return !error
+  return !error && (data?.length ?? 0) > 0
 }
 
 /** Count open comments per node in a workflow. Returns a Map<nodeId, count>. */

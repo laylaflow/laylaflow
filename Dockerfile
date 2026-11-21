@@ -42,20 +42,20 @@ RUN bun run build
 # plain Node, and the worker bundle is a Bun-targeted script that can
 # still run under Node with the same ECMAScript features. We install Bun
 # in the runtime stage ONLY so the worker command can run under Bun
-# (matching the bundle target) — install is via the official Bun
-# shell installer to avoid pulling in a separate toolchain.
+# (matching the bundle target) — the binary is copied from the build stage
+# so no separate toolchain or remote installer is needed.
 FROM node:22-slim AS runtime
 
 # Install Bun (single static binary) for the worker command. The web
 # command (node server.js) does not need Bun.
-ENV BUN_INSTALL=/usr/local/bun
-ENV PATH=${BUN_INSTALL}/bin:${PATH}
+# Copied from the pinned oven/bun build stage instead of piping an unpinned
+# remote install script into a shell; the runtime runs exactly the Bun that
+# built the worker bundle. curl stays only for the HEALTHCHECK below.
+COPY --from=build /usr/local/bin/bun /usr/local/bin/bun
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates \
- && curl -fsSL https://bun.sh/install | bash \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/*
-# Bun's installer drops the binary at /usr/local/bun/bin/bun.
 
 # Non-root user. We create it with a fixed uid/gid so volume mounts
 # from the host can be permission-matched predictably.

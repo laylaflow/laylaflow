@@ -88,6 +88,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: false, error: 'Replay guard unavailable' }, { status: 500 })
   }
 
+  // Release the replay record when processing fails transiently, or Daraja's retry of the
+  // same body would hit the unique index and be answered as a duplicate without ever
+  // activating the subscription (same contract as the Paystack and Flutterwave webhooks).
+  const releaseReplayRecord = async () => {
+    try {
+      await supabaseAdmin.from(MPESA_CALLBACK_EVENTS_TABLE).delete().eq('event_hash', eventHash)
+    } catch (releaseError) {
+      logger.warn({ err: releaseError }, 'M-Pesa callback: could not release the replay record')
+    }
+  }
+
   // ── Server-side verification: the callback body alone never grants ──
   let paid = false
   try {
@@ -95,30 +106,27 @@ export async function POST(req: Request) {
     paid = status.ResultCode === '0'
   } catch (verifyError) {
     logger.error({ err: verifyError }, 'M-Pesa callback: status verification failed')
+    await releaseReplayRecord()
     return NextResponse.json({ success: false, error: 'Verification unavailable' }, { status: 500 })
   }
 
   if (!paid) {
+    // Only a still-pending request may be marked failed; a settled one is never overwritten.
     await supabaseAdmin
       .from('mpesa_stk_requests')
       .update({ status: parsed.resultCode === 0 ? 'failed' : `failed:${parsed.resultCode}`, updated_at: new Date().toISOString() })
       .eq('id', String(issued.id))
+      .eq('status', 'pending')
     logger.info({ checkoutRequestId: parsed.checkoutRequestId.slice(0, 12) }, 'M-Pesa callback: not paid per Daraja status query')
     return NextResponse.json({ success: true })
   }
 
   try {
-    const { error: orgError } = await supabaseAdmin
-      .from(TABLES.organizations)
-      .update({
-        plan: String(issued.plan),
-        subscription_status: 'active',
-        current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-      })
-      .eq('id', String(issued.org_id))
-    if (orgError) throw orgError
-
-    const { error: ledgerError } = await supabaseAdmin
+    // Claim the payment exactly once. The body hash only dedupes byte-identical deliveries; the
+    // same paid CheckoutRequestID re-sent with different whitespace gets a new hash and would
+    // otherwise extend the period again on every delivery. Of any number of concurrent or
+    // repeated deliveries, only one flips the row from 'pending' and may activate the plan.
+    const { data: claimed, error: claimError } = await supabaseAdmin
       .from('mpesa_stk_requests')
       .update({
         status: 'succeeded',
@@ -127,9 +135,34 @@ export async function POST(req: Request) {
       })
       .eq('id', String(issued.id))
       .eq('status', 'pending')
-    if (ledgerError) throw ledgerError
+      .select('id')
+      .maybeSingle()
+    if (claimError) throw claimError
+    if (!claimed) {
+      logger.info({ checkoutRequestId: parsed.checkoutRequestId.slice(0, 12) }, 'M-Pesa callback: payment already processed, subscription not extended again')
+      return NextResponse.json({ success: true, duplicate: true }, { status: 200 })
+    }
+
+    const { error: orgError } = await supabaseAdmin
+      .from(TABLES.organizations)
+      .update({
+        plan: String(issued.plan),
+        subscription_status: 'active',
+        current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      })
+      .eq('id', String(issued.org_id))
+    if (orgError) {
+      // Hand the claim back so Daraja's retry can try again.
+      await supabaseAdmin
+        .from('mpesa_stk_requests')
+        .update({ status: 'pending', updated_at: new Date().toISOString() })
+        .eq('id', String(issued.id))
+        .eq('status', 'succeeded')
+      throw orgError
+    }
   } catch (error) {
     logger.error({ err: error }, 'M-Pesa callback: handler error')
+    await releaseReplayRecord()
     return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
   }
 

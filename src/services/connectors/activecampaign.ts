@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { vendorSubdomain } from './host-safety'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
@@ -20,7 +21,7 @@ const activecampaignConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const apiKey = String(ctx.auth.apiKey || '')
         if (!apiKey) return { data: null, error: 'ActiveCampaign API key is required' }
-        const account = String((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
+        const account = vendorSubdomain((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
         if (!account) return { data: null, error: 'ActiveCampaign account name is required (set as "account" field)' }
         const limit = clampPageSize(Number(input.limit || 20), { fallback: 20, max: 100 })
         try {
@@ -44,7 +45,7 @@ const activecampaignConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const apiKey = String(ctx.auth.apiKey || '')
         if (!apiKey) return { data: null, error: 'ActiveCampaign API key is required' }
-        const account = String((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
+        const account = vendorSubdomain((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
         if (!account) return { data: null, error: 'ActiveCampaign account name is required' }
         const email = String(input.email || '')
         if (!email) return { data: null, error: 'email is required' }
@@ -74,7 +75,7 @@ const activecampaignConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext): Promise<ConnectorResponse> {
         const apiKey = String(ctx.auth.apiKey || '')
         if (!apiKey) return { data: null, error: 'ActiveCampaign API key is required' }
-        const account = String((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
+        const account = vendorSubdomain((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
         if (!account) return { data: null, error: 'ActiveCampaign account name is required' }
         try {
           const response = await fetchWithoutRedirects(`https://${account}.api-us1.com/api/3/lists?limit=100`, {
@@ -94,7 +95,7 @@ const activecampaignConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const apiKey = String(ctx.auth.apiKey || '')
         if (!apiKey) return { data: null, error: 'ActiveCampaign API key is required' }
-        const account = String((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
+        const account = vendorSubdomain((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
         if (!account) return { data: null, error: 'ActiveCampaign account name is required' }
         const listId = String(input.list_id || '')
         if (!listId) return { data: null, error: 'list_id is required' }
@@ -119,7 +120,7 @@ const activecampaignConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const apiKey = String(ctx.auth.apiKey || '')
         if (!apiKey) return { data: null, error: 'ActiveCampaign API key is required' }
-        const account = String((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
+        const account = vendorSubdomain((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
         if (!account) return { data: null, error: 'ActiveCampaign account name is required' }
         const contactId = String(input.contact_id || '')
         if (!contactId) return { data: null, error: 'contact_id is required' }
@@ -145,7 +146,7 @@ const activecampaignConnector: ConnectorDefinition = {
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
     const apiKey = String(ctx.auth.apiKey || '')
     if (!apiKey) return false
-    const account = String((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
+    const account = vendorSubdomain((ctx.auth as Record<string, unknown>).account || (ctx.auth as Record<string, unknown>).subdomain || '')
     if (!account) return false
     try {
       const response = await fetchWithoutRedirects(`https://${account}.api-us1.com/api/3/contacts?limit=1`, {

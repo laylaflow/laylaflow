@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { verifyMagicLinkSession } from '@/services/sso-service'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { rateLimited, serviceUnavailable } from '@/lib/api-handler'
-import { getClientIp } from '@/lib/client-ip'
+import { rateLimitSubject, UNRESOLVED_CLIENT_CEILING_PER_MIN } from '@/lib/rate-limit-subject'
 import logger from '@/lib/logger'
 
 /**
@@ -25,7 +25,13 @@ const VERIFY_WINDOW_MS = 60_000
 
 export async function GET(req: NextRequest) {
   try {
-    const rate = await checkRateLimit(`auth-verify:${getClientIp(req.headers)}`, VERIFY_LIMIT, VERIFY_WINDOW_MS)
+    // Unresolved client address: bucket per session token (hashed) instead of one shared bucket.
+    const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
+    const subject = rateLimitSubject(req.headers, bearer)
+    let rate = await checkRateLimit(`auth-verify:${subject.key}`, VERIFY_LIMIT, VERIFY_WINDOW_MS)
+    if (rate.allowed && subject.unresolved) {
+      rate = await checkRateLimit('auth-verify:unresolved-ceiling', UNRESOLVED_CLIENT_CEILING_PER_MIN, VERIFY_WINDOW_MS)
+    }
     if (!rate.allowed) {
       return rateLimited(Math.ceil((rate.resetAt - Date.now()) / 1000))
     }

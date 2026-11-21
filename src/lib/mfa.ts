@@ -26,7 +26,11 @@ export function tokenAal(token: string): 'aal1' | 'aal2' | null {
 
 // ─── Which people have a verified factor ────────────────
 
+// The cache is per process. A stale "no factors" answer is the unsafe direction (a session that has not
+// stepped up would pass for as long as it lives, on a replica that has not seen the enrolment), so it is
+// kept very short; a stale "has factors" answer only forces a step-up and can live longer.
 const CACHE_MS = 30_000
+const NEGATIVE_CACHE_MS = 3_000
 const cache = new Map<string, { at: number; factorIds: string[] }>()
 
 export function invalidateMfaCache(userId?: string) {
@@ -37,9 +41,9 @@ export function invalidateMfaCache(userId?: string) {
 interface AdminFactor { id: string; status?: string; factor_type?: string }
 
 /** Ids of the person's verified authenticator-app factors. Throws if Supabase cannot answer, so callers fail closed. */
-export async function verifiedFactorIds(userId: string): Promise<string[]> {
-  const hit = cache.get(userId)
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.factorIds
+export async function verifiedFactorIds(userId: string, opts: { fresh?: boolean } = {}): Promise<string[]> {
+  const hit = opts.fresh ? undefined : cache.get(userId)
+  if (hit && Date.now() - hit.at < (hit.factorIds.length > 0 ? CACHE_MS : NEGATIVE_CACHE_MS)) return hit.factorIds
   const { data, error } = await supabaseAdmin.auth.admin.mfa.listFactors({ userId })
   if (error) throw error
   const factorIds = ((data?.factors ?? []) as AdminFactor[])

@@ -29,7 +29,6 @@ interface ExecutionJobData {
   projectId: string
   userId?: string
   triggeredBy: string
-  triggerData: Record<string, unknown>
   timeoutMs?: number
 }
 
@@ -40,8 +39,6 @@ function isJobData(value: unknown): value is ExecutionJobData {
     && typeof job.workflowId === 'string'
     && typeof job.projectId === 'string'
     && typeof job.triggeredBy === 'string'
-    && typeof job.triggerData === 'object'
-    && job.triggerData !== null
 }
 
 /**
@@ -324,12 +321,13 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
 
   try {
     // The DB-sourced trigger_data is sealed at rest; the queue payload is
-    // plaintext transport data, so only the persisted value is decoded.
+    // plaintext transport data and deliberately carries no trigger data (it
+    // would sit unencrypted in Redis), so the persisted value is the only source.
     const persistedTriggerData = decodeSensitiveField('executions', 'trigger_data', execution.trigger_data)
     await runWorkflowExecution(
       executionId,
       parsed.data as import('@/lib/types').WorkflowDefinition,
-      (persistedTriggerData || job.data.triggerData) as Record<string, unknown>,
+      (persistedTriggerData || {}) as Record<string, unknown>,
       typeof job.data.timeoutMs === 'number' ? job.data.timeoutMs : undefined,
       String(execution.project_id),
       WORKER_ID,
@@ -541,7 +539,6 @@ async function recoverPendingExecutions(): Promise<void> {
       projectId: String(execution.project_id),
       userId: execution.created_by ? String(execution.created_by) : undefined,
       triggeredBy,
-      triggerData,
       timeoutMs: Number.isSafeInteger(Number(execution.timeout_ms)) ? Number(execution.timeout_ms) : DEFAULT_EXECUTION_TIMEOUT_MS,
     }
 
@@ -614,7 +611,6 @@ async function recoverPendingExecutions(): Promise<void> {
       projectId: String(execution.project_id),
       userId: execution.created_by ? String(execution.created_by) : undefined,
       triggeredBy,
-      triggerData,
       timeoutMs: Number.isSafeInteger(Number(execution.timeout_ms)) ? Number(execution.timeout_ms) : DEFAULT_EXECUTION_TIMEOUT_MS,
     }
 
@@ -665,7 +661,6 @@ async function resumeDueDelayWaits(): Promise<void> {
       projectId: String(execution.project_id),
       userId: execution.created_by ? String(execution.created_by) : undefined,
       triggeredBy,
-      triggerData,
       timeoutMs: Number.isSafeInteger(Number(execution.timeout_ms)) ? Number(execution.timeout_ms) : DEFAULT_EXECUTION_TIMEOUT_MS,
     }
     try {

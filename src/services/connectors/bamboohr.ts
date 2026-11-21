@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { vendorSubdomain } from './host-safety'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
@@ -12,7 +13,8 @@ import { readBoundedJson } from '@/services/http-utils'
  * API: https://documentation.bamboohr.com/reference
  */
 function bamboohrBase(ctx: ConnectorContext): string {
-  const subdomain = String((ctx.auth as Record<string, unknown>).site || (ctx.auth as Record<string, unknown>).subdomain || '')
+  // The subdomain is spliced into the URL path, so it must be a single DNS label (no '/', '..', '?', '#').
+  const subdomain = vendorSubdomain((ctx.auth as Record<string, unknown>).site || (ctx.auth as Record<string, unknown>).subdomain || '')
   return subdomain ? `https://api.bamboohr.com/api/gateway.php/${subdomain}/v1` : ''
 }
 

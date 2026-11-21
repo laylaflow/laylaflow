@@ -2,10 +2,11 @@ import crypto from 'node:crypto'
 import { createHandlers, ok, created, badRequest, serverError } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, CreateContactSchema } from '@/lib/validations'
+import { sanitizeSearchTerm } from '@/lib/postgrest-search'
 
 export const { GET, POST } = createHandlers({
   async GET(req, ctx) {
-    const search = new URL(req.url).searchParams.get('search')
+    const search = sanitizeSearchTerm(new URL(req.url).searchParams.get('search'))
     let query = supabaseAdmin.from(TABLES.contacts).select('id,name,email,phone,metadata,updated_at').eq('org_id', ctx.orgId).order('updated_at',{ascending:false}).limit(100)
     if (search) query = query.or(`name.ilike.%${search}%,email.ilike.%${search}%,phone.ilike.%${search}%`)
     const { data, error } = await query

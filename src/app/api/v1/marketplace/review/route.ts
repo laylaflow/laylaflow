@@ -1,10 +1,13 @@
-import { createHandlers, badRequest, ok, requireOrgRole } from '@/lib/api-handler'
-import { reviewConnectorSubmission } from '@/services/marketplace-service'
+import { createHandlers, badRequest, ok, forbidden } from '@/lib/api-handler'
+import { isMarketplaceReviewer, reviewConnectorSubmission } from '@/services/marketplace-service'
 
 /**
  * POST /api/v1/marketplace/review
  *
- * Admin-only: approve or reject a connector submission.
+ * Platform-reviewer-only: approve or reject a connector submission. An organisation
+ * role is NOT enough (every user owns their own org); the caller must be listed in
+ * MARKETPLACE_REVIEWER_USER_IDS. Only connectors in 'submitted' or 'reviewing' state
+ * can be reviewed.
  *
  * Body:
  *   { connectorId, approved: boolean, reviewNotes?: string }
@@ -12,8 +15,7 @@ import { reviewConnectorSubmission } from '@/services/marketplace-service'
 
 const handlers = createHandlers({
   async POST(req, ctx) {
-    const denied = requireOrgRole(ctx, ['owner', 'admin'])
-    if (denied) return denied
+    if (!isMarketplaceReviewer(ctx.userId)) return forbidden('Marketplace review is restricted to platform reviewers')
 
     let body: Record<string, unknown>
     try { body = await req.json() } catch { return badRequest('Invalid JSON body') }

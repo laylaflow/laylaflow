@@ -24,6 +24,7 @@ import { parseLinearIssuesResponse } from '@/services/event-triggers/providers/l
 import { parseJiraIssuesResponse } from '@/services/event-triggers/providers/jira'
 import { parseAsanaTasksResponse } from '@/services/event-triggers/providers/asana'
 import type { ConnectorContext } from '@/services/connectors/types'
+import { setPublicHostFetchForTest } from '@/services/connectors/http-client'
 
 // ── Provider registration ──────────────────────────────────────────────
 
@@ -299,7 +300,10 @@ describe('event-trigger config validators for the new providers', () => {
 
 describe('event-trigger providers poll end-to-end with a fake fetch', () => {
   const originalFetch = globalThis.fetch
-  afterEach(() => { globalThis.fetch = originalFetch })
+  // WooCommerce polls a customer-chosen host through the DNS-pinned transport; point it at the
+  // fake fetch so the test never touches DNS.
+  beforeEach(() => { setPublicHostFetchForTest((url, init) => globalThis.fetch(url, init)) })
+  afterEach(() => { globalThis.fetch = originalFetch; setPublicHostFetchForTest(null) })
 
   function makeCtx(auth: Record<string, unknown>): ConnectorContext {
     return {

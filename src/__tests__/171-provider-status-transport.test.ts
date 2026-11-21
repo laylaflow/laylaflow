@@ -70,7 +70,7 @@ describe('connector module adoption contract', () => {
     }
   })
   it('new connector modules must adopt the transport too', () => {
-    const exclusions = new Set(['registry.ts', 'types.ts', 'provider-error.ts', 'pagination.ts', 'http-client.ts', 'oauth-providers.ts'])
+    const exclusions = new Set(['registry.ts', 'types.ts', 'provider-error.ts', 'pagination.ts', 'http-client.ts', 'oauth-providers.ts', 'host-safety.ts'])
     const modules = fs.readdirSync('src/services/connectors').filter(f => f.endsWith('.ts') && !exclusions.has(f))
     for (const file of modules) {
       const src = fs.readFileSync(`src/services/connectors/${file}`, 'utf8')

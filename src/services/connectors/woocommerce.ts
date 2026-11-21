@@ -1,4 +1,5 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
+import { publicHttpsBaseUrl } from './host-safety'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
@@ -10,12 +11,14 @@ import { readBoundedJson } from '@/services/http-utils'
  * Auth: consumer_key + consumer_secret (HTTP Basic). Store URL is provided
  * on the credential as `shop` or `site` and used to build the endpoint.
  * API: https://woocommerce.github.io/woocommerce-rest-api-docs/
+ *
+ * The store is a host the customer chose, so it is https-only and must be a public host
+ * (publicHttpsBaseUrl), and every request goes through the DNS-pinned fetchToPublicHost.
+ * An invalid URL is treated as a missing one.
  */
 function woocommerceBase(ctx: ConnectorContext): string {
-  const shop = String((ctx.auth as Record<string, unknown>).shop || (ctx.auth as Record<string, unknown>).site || '')
-  if (!shop) return ''
-  const normalized = shop.replace(/\/+$/, '')
-  return `${normalized}/wp-json/wc/v3`
+  const store = publicHttpsBaseUrl((ctx.auth as Record<string, unknown>).shop || (ctx.auth as Record<string, unknown>).site || '')
+  return store ? `${store}/wp-json/wc/v3` : ''
 }
 
 const woocommerceConnector: ConnectorDefinition = {
@@ -33,7 +36,7 @@ const woocommerceConnector: ConnectorDefinition = {
         if (!key || !secret) return { data: null, error: 'WooCommerce consumer_key and consumer_secret are required' }
         const perPage = clampPageSize(Number(input.per_page || 20), { fallback: 20, max: 100 })
         try {
-          const response = await fetchWithoutRedirects(`${base}/orders?per_page=${perPage}`, {
+          const response = await fetchToPublicHost(`${base}/orders?per_page=${perPage}`, {
             method: 'GET',
             headers: { Authorization: 'Basic ' + Buffer.from(`${key}:${secret}`).toString('base64'), Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -59,7 +62,7 @@ const woocommerceConnector: ConnectorDefinition = {
         const orderId = String(input.order_id || '')
         if (!orderId) return { data: null, error: 'order_id is required' }
         try {
-          const response = await fetchWithoutRedirects(`${base}/orders/${encodeURIComponent(orderId)}`, {
+          const response = await fetchToPublicHost(`${base}/orders/${encodeURIComponent(orderId)}`, {
             method: 'GET',
             headers: { Authorization: 'Basic ' + Buffer.from(`${key}:${secret}`).toString('base64'), Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -85,7 +88,7 @@ const woocommerceConnector: ConnectorDefinition = {
         if (input.status) body.status = String(input.status)
         if (input.note) body.customer_note = String(input.note)
         try {
-          const response = await fetchWithoutRedirects(`${base}/orders/${encodeURIComponent(orderId)}`, {
+          const response = await fetchToPublicHost(`${base}/orders/${encodeURIComponent(orderId)}`, {
             method: 'PUT',
             headers: { Authorization: 'Basic ' + Buffer.from(`${key}:${secret}`).toString('base64'), 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify(body),
@@ -108,7 +111,7 @@ const woocommerceConnector: ConnectorDefinition = {
         if (!key || !secret) return { data: null, error: 'WooCommerce consumer_key and consumer_secret are required' }
         const perPage = clampPageSize(Number(input.per_page || 20), { fallback: 20, max: 100 })
         try {
-          const response = await fetchWithoutRedirects(`${base}/products?per_page=${perPage}`, {
+          const response = await fetchToPublicHost(`${base}/products?per_page=${perPage}`, {
             method: 'GET',
             headers: { Authorization: 'Basic ' + Buffer.from(`${key}:${secret}`).toString('base64'), Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -130,7 +133,7 @@ const woocommerceConnector: ConnectorDefinition = {
         if (!key || !secret) return { data: null, error: 'WooCommerce consumer_key and consumer_secret are required' }
         const perPage = clampPageSize(Number(input.per_page || 20), { fallback: 20, max: 100 })
         try {
-          const response = await fetchWithoutRedirects(`${base}/customers?per_page=${perPage}`, {
+          const response = await fetchToPublicHost(`${base}/customers?per_page=${perPage}`, {
             method: 'GET',
             headers: { Authorization: 'Basic ' + Buffer.from(`${key}:${secret}`).toString('base64'), Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -155,7 +158,7 @@ const woocommerceConnector: ConnectorDefinition = {
         const body: Record<string, unknown> = { name, type: String(input.type || 'simple'), regular_price: String(input.regular_price || '0') }
         if (input.description) body.description = String(input.description)
         try {
-          const response = await fetchWithoutRedirects(`${base}/products`, {
+          const response = await fetchToPublicHost(`${base}/products`, {
             method: 'POST',
             headers: { Authorization: 'Basic ' + Buffer.from(`${key}:${secret}`).toString('base64'), 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify(body),
@@ -175,7 +178,7 @@ const woocommerceConnector: ConnectorDefinition = {
     const secret = String(ctx.auth.password || (ctx.auth as Record<string, unknown>).consumer_secret || '')
     if (!key || !secret) return false
     try {
-      const response = await fetchWithoutRedirects(`${base}/system_status`, {
+      const response = await fetchToPublicHost(`${base}/system_status`, {
         headers: { Authorization: 'Basic ' + Buffer.from(`${key}:${secret}`).toString('base64'), Accept: 'application/json' },
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })

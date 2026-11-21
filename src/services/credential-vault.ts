@@ -2,6 +2,7 @@ import crypto from 'crypto'
 
 const ALGORITHM = 'aes-256-gcm'
 const IV_LENGTH = 12
+const AUTH_TAG_LENGTH = 16
 const ENVELOPE_VERSION = 'v1'
 const KEY_ID_LENGTH = 8
 
@@ -18,7 +19,7 @@ const DEFAULT_AAD = 'flowpilot:aes-256-gcm:v1'
 
 function currentKeyHex(): string {
   const keyHex = process.env.CREDENTIAL_ENCRYPTION_KEY
-  if (!keyHex || keyHex.length !== 64) {
+  if (!keyHex || !/^[0-9a-fA-F]{64}$/.test(keyHex)) {
     throw new Error('CREDENTIAL_ENCRYPTION_KEY must be a 32-byte hex string (64 chars)')
   }
   return keyHex
@@ -52,6 +53,9 @@ function keyForKeyId(keyId: string): Buffer | null {
 function openEnvelope(key: Buffer, ivHex: string, authTagHex: string, encryptedHex: string, aad: string | undefined): string {
   const iv = Buffer.from(ivHex, 'hex')
   const authTag = Buffer.from(authTagHex, 'hex')
+  // A truncated tag would let GCM accept a short, forgeable authentication tag; reject it explicitly.
+  if (iv.length !== IV_LENGTH) throw new Error('Invalid IV length')
+  if (authTag.length !== AUTH_TAG_LENGTH) throw new Error('Invalid auth tag length')
   const decipher = crypto.createDecipheriv(ALGORITHM, key, iv)
   if (aad !== undefined) decipher.setAAD(Buffer.from(aad, 'utf8'))
   decipher.setAuthTag(authTag)

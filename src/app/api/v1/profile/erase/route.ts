@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server'
 import { assessErasure, deleteAuthAccount, deleteOrganizations, eraseUserData } from '@/services/gdpr-service'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { requestLogger } from '@/lib/logger'
+import { hashEmailForLog } from '@/lib/email-log-hash'
+import { clearRefreshCookie } from '@/lib/auth-session'
 
 /**
  * POST /api/v1/profile/erase
@@ -75,7 +77,7 @@ const handlers = createHandlers({
       try {
         await supabaseAdmin.from('gdpr_erasure_log').insert({
           user_id: ctx.userId,
-          user_email: userEmail,
+          user_email: hashEmailForLog(userEmail), // hash only: the log must not retain the erased address
           deleted_tables: result.deleted,
           anonymized: result.anonymized,
         })
@@ -92,11 +94,14 @@ const handlers = createHandlers({
 
       log.info({ userId: ctx.userId, deleted: result.deleted }, 'GDPR data erasure completed')
 
-      return ok({
+      const response = ok({
         message: 'Your account and personal data have been deleted.',
         deleted: result.deleted,
         anonymized: result.anonymized,
-      })
+      }) as NextResponse
+      // The sign-in account is gone; do not leave its refresh token in the browser.
+      clearRefreshCookie(response)
+      return response
     } catch (error) {
       log.error({ error }, 'GDPR data erasure failed')
       return serverError('Could not erase your data. Please contact support.')

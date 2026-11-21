@@ -396,7 +396,8 @@ export async function startExecution(params: {
         projectId: params.projectId,
         userId: params.userId,
         triggeredBy: params.triggeredBy,
-        triggerData: safeTriggerData,
+        // No triggerData: it is persisted (sealed) on the execution row and the worker loads it
+        // from there, so it never sits in plaintext in Redis. Routing only needs it here.
         timeoutMs: executionTimeoutMs,
       }, { jobId: id })
     } catch (error) {

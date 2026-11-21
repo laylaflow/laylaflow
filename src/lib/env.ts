@@ -13,6 +13,7 @@ const envSpecs: EnvSpec[] = [
   { key: 'REDIS_URL', required: process.env.NODE_ENV === 'production', description: 'Redis URL for durable BullMQ queues and distributed rate limiting' },
   { key: 'NEXT_PUBLIC_APP_URL', required: process.env.NODE_ENV === 'production', description: 'Canonical public application URL' },
   { key: 'TRUSTED_PROXY_HOPS', required: false, description: 'Number of trusted reverse proxies in front of the app (default 1). Controls which X-Forwarded-For entry is believed' },
+  { key: 'MARKETPLACE_REVIEWER_USER_IDS', required: false, description: 'Comma-separated user ids allowed to approve/reject connector marketplace submissions (unset = nobody can review)' },
   { key: 'RATE_LIMIT_PER_MIN', required: false, description: 'Rate limit per user per minute (default: 100)' },
 ] as const
 

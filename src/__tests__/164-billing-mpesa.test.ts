@@ -43,17 +43,30 @@ afterEach(() => {
   resetMpesaTokenForTest()
 })
 
-function makeDb(tables: Record<string, Row[]>, opts: { insertError?: Row } = {}) {
+function makeDb(
+  tables: Record<string, Row[]>,
+  opts: { insertError?: Row; updateError?: (table: string, patch: Row) => boolean } = {},
+) {
   return (table: string) => {
     const filters: Array<(r: Row) => boolean> = []
     let patch: Row | null = null
     let mode: 'select' | 'update' | 'insert' | 'delete' = 'select'
     let insertRow: Row | null = null
     let maybe = false
+    let returning = false
     const run = () => {
       if (mode === 'update' && patch) {
         const rows = tables[table] ?? (tables[table] = [])
-        tables[table] = rows.map(r => (filters.every(f => f(r)) ? { ...r, ...patch } : r))
+        if (opts.updateError?.(table, patch)) return { data: null, error: { message: 'update failed' } }
+        const updated: Row[] = []
+        tables[table] = rows.map(r => {
+          if (!filters.every(f => f(r))) return r
+          const next = { ...r, ...patch }
+          updated.push(next)
+          return next
+        })
+        // Like PostgREST: update().select() returns the rows that were actually changed.
+        if (returning) return { data: maybe ? (updated[0] ?? null) : updated, error: null }
         return { data: null, error: null }
       }
       if (mode === 'insert' && insertRow) {
@@ -75,7 +88,11 @@ function makeDb(tables: Record<string, Row[]>, opts: { insertError?: Row } = {})
       return { data: hit, error: null }
     }
     const b: any = {
-      select(_c?: string) { mode = 'select'; return b },
+      select(_c?: string) {
+        if (mode === 'update') returning = true
+        else mode = 'select'
+        return b
+      },
       maybeSingle() { maybe = true; return b },
       eq(f: string, v: unknown) { filters.push(r => r[f] === v); return b },
       lt(f: string, v: string) { filters.push(r => String(r[f]) < v); return b },
@@ -321,6 +338,70 @@ describe('mpesa callback route', () => {
     const body = await res.json()
     expect(body.duplicate).toBe(true)
     expect(tables.organizations[0].plan).toBe('free')
+  })
+
+  it('does not extend the subscription again when the same paid payment is re-sent with a different body hash', async () => {
+    const tables: Record<string, Row[]> = {
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      organizations: [{ id: 'org1', plan: 'free' }],
+    }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0' })) as never)
+
+    const first = await callback(mpesaRequest(successCallback))
+    expect(first.status).toBe(200)
+    const periodEnd = tables.organizations[0].current_period_end
+    expect(periodEnd).toBeDefined()
+
+    // Same paid CheckoutRequestID, re-serialised with extra whitespace => a different sha256.
+    const reformatted = new NextRequest('http://localhost/api/v1/billing/mpesa/callback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(successCallback, null, 2),
+    })
+    await new Promise(resolve => setTimeout(resolve, 5))
+    const second = await callback(reformatted)
+    expect(second.status).toBe(200)
+    expect((await second.json()).duplicate).toBe(true)
+    expect(tables.organizations[0].current_period_end).toBe(periodEnd)
+  })
+
+  it('releases the replay record when activation fails so Daraja can retry the same body', async () => {
+    const tables: Record<string, Row[]> = {
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      organizations: [{ id: 'org1', plan: 'free' }],
+    }
+    let failOrgUpdate = true
+    ;(supabaseAdmin as any).from = makeDb(tables, {
+      updateError: (table, patch) => failOrgUpdate && table === 'organizations' && patch.subscription_status === 'active',
+    })
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0' })) as never)
+
+    const failed = await callback(mpesaRequest(successCallback))
+    expect(failed.status).toBe(500)
+    expect(tables.mpesa_callback_events ?? []).toHaveLength(0)
+    expect(tables.mpesa_stk_requests[0].status).toBe('pending')
+    expect(tables.organizations[0].plan).toBe('free')
+
+    // The retry of the identical body now succeeds instead of being swallowed as a duplicate.
+    failOrgUpdate = false
+    const retry = await callback(mpesaRequest(successCallback))
+    expect(retry.status).toBe(200)
+    expect(tables.organizations[0].plan).toBe('pro')
+    expect(tables.mpesa_stk_requests[0].status).toBe('succeeded')
+  })
+
+  it('releases the replay record when status verification is unavailable', async () => {
+    const tables: Record<string, Row[]> = {
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      organizations: [{ id: 'org1', plan: 'free' }],
+    }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    setStatusQueryForTest((async () => { throw new Error('daraja down') }) as never)
+
+    const res = await callback(mpesaRequest(successCallback))
+    expect(res.status).toBe(500)
+    expect(tables.mpesa_callback_events ?? []).toHaveLength(0)
   })
 
   it('fails closed when the replay guard cannot record the event', async () => {

@@ -160,7 +160,13 @@ export function assessPaystackPayment(verified: PaystackVerifyResult, reference:
  */
 export function verifyWebhookSignature(rawBody: string, signature: string | null): boolean {
   if (!signature) return false
-  const expected = createHmac('sha512', getSecretKey()).update(rawBody).digest('hex')
+  let expected: string
+  try {
+    expected = createHmac('sha512', getSecretKey()).update(rawBody).digest('hex')
+  } catch {
+    // Secret not configured: reject the delivery (as Flutterwave's verifyWebhookHash does) rather than throw.
+    return false
+  }
   // Constant-time comparison to prevent timing attacks.
   if (expected.length !== signature.length) return false
   let match = 0

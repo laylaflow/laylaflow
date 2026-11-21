@@ -37,6 +37,13 @@ const handlers = createHandlers({
         return serverError('Failed to update password')
       }
 
+      // A changed password should end every other session (a thief's included). 'others' keeps this one.
+      const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
+      if (token) {
+        const { error: signOutError } = await supabaseAdmin.auth.admin.signOut(token, 'others')
+        if (signOutError) logger.warn({ err: signOutError, userId: ctx.userId }, 'Could not sign out other sessions after a password change')
+      }
+
       logger.info({ userId: ctx.userId }, 'Password updated')
       return ok({ updated: true })
     } catch (err) {
