@@ -41,9 +41,9 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
   })
 
   it('creates projects with teamIds, statusId, TimelessDate, and integer priority variables', async () => {
-    let request: { query: string; variables: Record<string, unknown> } | null = null
+    const requests: Array<{ query: string; variables: Record<string, unknown> }> = []
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      request = JSON.parse(String(init?.body))
+      requests.push(JSON.parse(String(init?.body)))
       return new Response(JSON.stringify({ data: { projectCreate: { success: true, project: { id: 'project-1' } } } }), { status: 200 })
     }) as typeof fetch
 
@@ -57,7 +57,7 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
     })
 
     expect(result.error).toBeUndefined()
-    expect(request?.variables).toEqual({
+    expect(requests[0]?.variables).toEqual({
       teamIds: ['team-1'],
       name: 'Launch',
       statusId: 'status-1',
@@ -65,11 +65,11 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
       targetDate: '2026-12-01',
       priority: 2,
     })
-    expect(request?.query).toContain('$teamIds: [String!]!')
+    expect(requests[0]?.query).toContain('$teamIds: [String!]!')
     expect(request?.query).toContain('$startDate: TimelessDate')
     expect(request?.query).toContain('$targetDate: TimelessDate')
     expect(request?.query).toContain('$priority: Int')
-    expect(request?.query).not.toContain('stateId')
+    expect(requests[0]?.query).not.toContain('stateId')
     expect(request?.query).toContain('status { name }')
   })
 
