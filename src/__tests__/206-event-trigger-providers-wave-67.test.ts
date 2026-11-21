@@ -214,9 +214,9 @@ describe('Wave 6/7 config validators', () => {
   it('Stripe Billing accepts an empty config', () => {
     expect(validateEventTriggerConfig('stripe_billing', {})).toEqual([])
   })
-  it('BigCommerce warns when store_hash is not on the credential', () => {
+  it('BigCommerce does not require credential metadata in node config', () => {
+    expect(validateEventTriggerConfig('bigcommerce', {})).toEqual([])
     expect(validateEventTriggerConfig('bigcommerce', { store_hash: 'abc' })).toEqual([])
-    expect(validateEventTriggerConfig('bigcommerce', {}).length).toBeGreaterThan(0)
   })
   it('Segment requires sourceId', () => {
     expect(validateEventTriggerConfig('segment', { sourceId: 'src_123' })).toEqual([])
