@@ -38,6 +38,7 @@ type StripeSyncResult = { drift: boolean; remoteMissing: boolean; differences: s
 type ShopifySyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string; subscriptionIds?: string[] }; remote?: Array<{ id: string; topic: string; uri: string } | null> }
 type GitHubSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { isActive: boolean; eventTypes: string[]; destinationUrl: string }; remote?: { id: number; isActive: boolean; eventTypes: string[]; destinationUrl: string } | null }
 type TelegramSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string }; remote?: { destinationUrl: string; allowedUpdates: string[]; pendingUpdateCount: number; lastErrorDate: number | null } }
+type WebhookTestResult = { accepted: boolean; message: string; statusCode: number; executionId: string | null; provider: string; eventType: string; recordedInDeliveryHistory: boolean }
 type WebhookListResponse = { data?: WebhookRecord[] }
 type CreateWebhookResponse = WebhookRecord & { secret?: string; secretConfigured?: boolean }
 
@@ -71,6 +72,8 @@ export default function WebhooksPage() {
   const [reconcilingDeliveryId, setReconcilingDeliveryId] = useState<string | null>(null)
   const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)
   const [retryingExecutionId, setRetryingExecutionId] = useState<string | null>(null)
+  const [testingWebhookId, setTestingWebhookId] = useState<string | null>(null)
+  const [testResultByWebhook, setTestResultByWebhook] = useState<Record<string, WebhookTestResult>>({})
   const [stripeSyncByWebhook, setStripeSyncByWebhook] = useState<Record<string, StripeSyncResult>>({})
   const [shopifySyncByWebhook, setShopifySyncByWebhook] = useState<Record<string, ShopifySyncResult>>({})
   const [githubSyncByWebhook, setGithubSyncByWebhook] = useState<Record<string, GitHubSyncResult>>({})
@@ -300,6 +303,39 @@ export default function WebhooksPage() {
     }
   }
 
+  const sendTestEvent = async (webhook: WebhookRecord) => {
+    setTestingWebhookId(webhook.id)
+    setExpandedWebhookId(webhook.id)
+    try {
+      const result = await api.post<WebhookTestResult>(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}/test-event`, {})
+      if (!result.success || !result.data) throw new Error('Could not process webhook test event')
+      setTestResultByWebhook((current) => ({ ...current, [webhook.id]: result.data! }))
+      if (result.data.accepted && result.data.executionId) {
+        toast.success(`Test event queued as ${result.data.executionId}`)
+      } else {
+        toast.warning(`Test event was not queued: ${result.data.message}`)
+      }
+      await loadDeliveries(webhook.id)
+    } catch (error) {
+      const message = getError(error)
+      setTestResultByWebhook((current) => ({
+        ...current,
+        [webhook.id]: {
+          accepted: false,
+          message,
+          statusCode: 500,
+          executionId: null,
+          provider: String(webhook.signature_type || 'hmac_sha256'),
+          eventType: webhook.event_types?.[0] || 'test',
+          recordedInDeliveryHistory: false,
+        },
+      }))
+      toast.error(message)
+    } finally {
+      setTestingWebhookId(null)
+    }
+  }
+
   const loadDeliveries = async (webhookId: string) => {
     setDeliveryLoadingId(webhookId)
     try {
@@ -521,6 +557,9 @@ export default function WebhooksPage() {
                       <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Overwrite the Stripe endpoint status, event subscriptions, and destination URL with the current FlowPilot configuration?')) void syncStripeEndpoint(webhook, 'restore') }}>Restore FlowPilot settings</Button>
                     </>}
                     {canManage && <Button size="sm" variant="destructive" disabled={actionId === webhook.id} onClick={() => void deleteWebhook(webhook)}><Trash2 className="mr-1.5 size-3.5" /> Delete</Button>}
+                    {canManage && <Button size="sm" variant="outline" disabled={testingWebhookId === webhook.id || !webhook.is_active} onClick={() => void sendTestEvent(webhook)}>
+                      {testingWebhookId === webhook.id ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <Activity className="mr-1.5 size-3.5" />} Send test event
+                    </Button>}
                     <Button size="sm" variant="ghost" onClick={() => { const next = expandedWebhookId === webhook.id ? null : webhook.id; setExpandedWebhookId(next); if (next) void loadDeliveries(next) }}>Delivery history</Button>
                   </div>
                   {providerType === 'telegram' && telegramSyncByWebhook[webhook.id] && <div className="rounded-md border bg-slate-50 p-3 text-xs">
@@ -549,6 +588,13 @@ export default function WebhooksPage() {
                   </div>}
                 </div>
                 {expandedWebhookId === webhook.id && <div className="border-t bg-slate-50 p-4">
+                  {testResultByWebhook[webhook.id] && <div role="status" className={`mb-3 rounded-md border p-3 text-xs ${testResultByWebhook[webhook.id].accepted ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-rose-200 bg-rose-50 text-rose-900'}`}>
+                    <p className="font-semibold">Last test event · {testResultByWebhook[webhook.id].accepted ? 'Accepted' : 'Not accepted'}</p>
+                    <p className="mt-1">{testResultByWebhook[webhook.id].provider} · {testResultByWebhook[webhook.id].eventType} · HTTP {testResultByWebhook[webhook.id].statusCode}</p>
+                    <p className="mt-1">{testResultByWebhook[webhook.id].message}</p>
+                    {testResultByWebhook[webhook.id].executionId && <p className="mt-1 break-all font-mono">Execution: {testResultByWebhook[webhook.id].executionId}</p>}
+                    <p className="mt-1">{testResultByWebhook[webhook.id].recordedInDeliveryHistory ? 'Accepted test event is recorded in the delivery history below.' : 'No execution was created; this event is not present in delivery history.'}</p>
+                  </div>}
                   <div className="mb-3 flex items-center justify-between gap-3">
                     <p className="text-sm font-semibold text-slate-800">Recent deliveries</p>
                     <Button size="sm" variant="outline" disabled={deliveryLoadingId === webhook.id} onClick={() => void loadDeliveries(webhook.id)}>{deliveryLoadingId === webhook.id ? 'Loading…' : 'Refresh history'}</Button>
