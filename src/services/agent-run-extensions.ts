@@ -113,8 +113,7 @@ export function buildRunDelegationTool(input: {
     grantableTools: input.readTools,
     signal: input.signal,
     deadlineAt: input.deadlineAt,
-    // beforeModelCall is defined below — do NOT pass through here (would
-    // cause a duplicate-property error in the object literal).
+    // beforeModelCall is defined below — do NOT pass through here (duplicate-property).
     reserveBudget: async (childRunId, tokens) => {
       try {
         const result = await reserveAiRunBudget(orgId, childRunId, tokens, { operation: 'agent_delegation', provider: config.provider, model: config.model })

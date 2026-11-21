@@ -161,9 +161,7 @@ export function openAgentOrchestrationLeaseSnapshot(lease: AgentOrchestrationLea
 
 /**
  * Open the lease snapshot and return it with authorization info, for use
- * by the executor when resuming an orchestration node. This is a pure
- * convenience wrapper around openAgentOrchestrationLeaseSnapshot that
- * packages the snapshot and the provider credential id together.
+ * by the executor when resuming an orchestration node.
  */
 export async function prepareAgentOrchestrationLeaseForResume(lease: AgentOrchestrationLease): Promise<{
   snapshot: AgentExecutionSnapshotV1
