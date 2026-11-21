@@ -3,8 +3,8 @@
 // GET /v1/subscribers returns subscribers newest-first. We use the
 // subscriber id (string) as the cursor.
 //
-// Baseline (cursor null): cursor at '', nothing fires, no API call — a
-// new trigger never replays the audience's existing subscribers.
+// Baseline (cursor null): read one bounded page, save its newest record ID,
+// and emit nothing. The next poll therefore sees only records after creation.
 //
 // Payload: subscriber id, email, phone, createdAt. Never carries the
 // Attentive API token.
