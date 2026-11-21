@@ -9,7 +9,7 @@ export interface AiModelMetadata {
   contextWindowTokens: number | null
   maxOutputTokens: number | null
   providerCapabilities: AiModelCapability[]
-  /** Capabilities supported by FlowPilot's current provider adapter, not merely by the upstream API. */
+  /** Capabilities supported by LaylaFlow's current provider adapter, not merely by the upstream API. */
   flowPilotCapabilities: AiModelCapability[]
   availability: AiModelAvailability
   metadataVerified: boolean
@@ -54,28 +54,28 @@ const VERIFIED_MODELS: Readonly<Record<string, Omit<AiModelMetadata, 'provider' 
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output', 'reasoning'],
     flowPilotCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
     availability: 'active', metadataVerified: true, sourceUrl: OPENAI + 'gpt-6-astra', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT,
-    adapterNote: 'Provider tool calling requires the Responses API; FlowPilot currently uses Chat Completions for agents.',
+    adapterNote: 'Provider tool calling requires the Responses API; LaylaFlow currently uses Chat Completions for agents.',
   },
   'openai:gpt-6.1-sol': {
     contextWindowTokens: 1_050_000, maxOutputTokens: 128_000,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output', 'reasoning'],
     flowPilotCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
     availability: 'active', metadataVerified: true, sourceUrl: OPENAI + 'gpt-6.1-sol', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT,
-    adapterNote: 'Provider tool calling requires the Responses API; FlowPilot currently uses Chat Completions for agents.',
+    adapterNote: 'Provider tool calling requires the Responses API; LaylaFlow currently uses Chat Completions for agents.',
   },
   'openai:gpt-6.1-terra': {
     contextWindowTokens: 1_050_000, maxOutputTokens: 128_000,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output', 'reasoning'],
     flowPilotCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
     availability: 'active', metadataVerified: true, sourceUrl: OPENAI + 'gpt-6.1-terra', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT,
-    adapterNote: 'Provider tool calling requires the Responses API; FlowPilot currently uses Chat Completions for agents.',
+    adapterNote: 'Provider tool calling requires the Responses API; LaylaFlow currently uses Chat Completions for agents.',
   },
   'openai:gpt-6-luna': {
     contextWindowTokens: 1_050_000, maxOutputTokens: 128_000,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output', 'reasoning'],
     flowPilotCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
     availability: 'active', metadataVerified: true, sourceUrl: OPENAI + 'gpt-6-luna', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT,
-    adapterNote: 'Chat Completions tool calling requires reasoning_effort=none; the current FlowPilot adapter does not set that option.',
+    adapterNote: 'Chat Completions tool calling requires reasoning_effort=none; the current LaylaFlow adapter does not set that option.',
   },
   'openai:gpt-4o': {
     contextWindowTokens: 128_000, maxOutputTokens: 16_384,
@@ -157,7 +157,7 @@ const EMBEDDING_MODELS: Readonly<Record<string, Omit<AiEmbeddingMetadata, 'provi
 })
 
 export const AI_MODEL_TASK_PROFILES: Readonly<Record<AiModelTask, AiModelTaskProfile>> = Object.freeze({
-  agent: { task: 'agent', label: 'Agent runs', requiredCapabilities: ['chat', 'tools'], maxInputTokens: 120_000, maxOutputTokens: 16_000, description: 'Requires tool calling supported by FlowPilot’s current provider adapter.' },
+  agent: { task: 'agent', label: 'Agent runs', requiredCapabilities: ['chat', 'tools'], maxInputTokens: 120_000, maxOutputTokens: 16_000, description: 'Requires tool calling supported by LaylaFlow’s current provider adapter.' },
   workflow: { task: 'workflow', label: 'Workflow AI nodes', requiredCapabilities: ['chat'], maxInputTokens: 64_000, maxOutputTokens: 8_192, description: 'Single model call inside a workflow execution.' },
   rag: { task: 'rag', label: 'RAG answers', requiredCapabilities: ['chat'], maxInputTokens: 32_000, maxOutputTokens: 4_096, description: 'Retrieval context and the user query share this input budget.' },
   workflow_generation: { task: 'workflow_generation', label: 'Workflow generation and explanation', requiredCapabilities: ['chat'], maxInputTokens: 64_000, maxOutputTokens: 8_192, description: 'Generated workflow definitions and explanations.' },
@@ -222,7 +222,7 @@ export function checkAiModelTask(input: {
   })
   if (missingCapabilities.length > 0) {
     const toolsRequired = missingCapabilities.includes('tools')
-    return { ok: false, code: toolsRequired ? 'AI_MODEL_TOOLS_UNSUPPORTED' : 'AI_MODEL_CAPABILITY_UNSUPPORTED', message: metadata.adapterNote || `This model does not provide the required FlowPilot capabilities: ${missingCapabilities.join(', ')}.` }
+    return { ok: false, code: toolsRequired ? 'AI_MODEL_TOOLS_UNSUPPORTED' : 'AI_MODEL_CAPABILITY_UNSUPPORTED', message: metadata.adapterNote || `This model does not provide the required LaylaFlow capabilities: ${missingCapabilities.join(', ')}.` }
   }
   if (metadata.contextWindowTokens !== null && estimatedInputTokens + maxOutputTokens > metadata.contextWindowTokens) {
     return { ok: false, code: 'AI_MODEL_CONTEXT_WINDOW_EXCEEDED', message: 'The estimated input and output exceed this model’s context window.' }
