@@ -43,7 +43,7 @@ export const { GET, POST } = createHandlers({
     }
     const expiryDays = Number(body.expiryDays ?? 90)
     if (!Number.isInteger(expiryDays) || expiryDays < 1 || expiryDays > 365) return badRequest('expiryDays must be an integer from 1 to 365')
-    const token = `fp_live_${randomBytes(32).toString('base64url')}`
+    const token = `lf_live_${randomBytes(32).toString('base64url')}`
     const tokenHash = createHash('sha256').update(token).digest('hex')
     const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000).toISOString()
     const { data, error } = await supabaseAdmin.from(TABLES.api_tokens).insert({
