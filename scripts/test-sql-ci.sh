@@ -10,7 +10,7 @@
 #
 # Needs psql, pg_dump and a source database with every migration applied (CI:
 # `supabase db reset --local`). Exits non-zero when any script fails or cannot start.
-set -u
+set -uo pipefail
 SRC_URL="${SRC_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
 command -v psql >/dev/null && command -v pg_dump >/dev/null || { echo "psql and pg_dump are required" >&2; exit 2; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,10 +28,12 @@ run_one() {
   local db="$1" script="$2" probe="$3"
   echo "=== $script (database $db)"
   PGDATABASE="$SRC_DB" psql -q -v ON_ERROR_STOP=1 -c "drop database if exists $db" -c "create database $db" || { echo "FAIL  could not create $db"; FAILED=1; return; }
-  PGDATABASE="$db" psql -q -v ON_ERROR_STOP=1 -c "create schema if not exists extensions" -c "create extension if not exists pgcrypto schema extensions" || { echo "FAIL  could not prepare $db"; FAILED=1; return; }
-  PGDATABASE="$SRC_DB" pg_dump --schema-only --no-owner -n public -n auth | PGDATABASE="$db" psql -q -v ON_ERROR_STOP=0 >/dev/null 2>"$WORK/${db}.restore.err"
+  PGDATABASE="$db" psql -q -v ON_ERROR_STOP=1 -c "create schema if not exists extensions" -c "create extension if not exists pgcrypto schema extensions" -c "create extension if not exists vector schema extensions" || { echo "FAIL  could not prepare $db"; FAILED=1; PGDATABASE="$SRC_DB" psql -q -c "drop database if exists $db" >/dev/null 2>&1; return; }
+  if ! PGDATABASE="$SRC_DB" pg_dump --schema-only --no-owner -n public -n auth | PGDATABASE="$db" psql -q -v ON_ERROR_STOP=1 >/dev/null 2>"$WORK/${db}.restore.err"; then
+    echo "FAIL  schema copy into $db failed"; head -10 "$WORK/${db}.restore.err"; FAILED=1; PGDATABASE="$SRC_DB" psql -q -c "drop database if exists $db" >/dev/null 2>&1; return
+  fi
   if ! PGDATABASE="$db" psql -q -t -A -c "select $probe" | grep -qx t; then
-    echo "FAIL  schema copy into $db is incomplete"; head -5 "$WORK/${db}.restore.err"; FAILED=1; return
+    echo "FAIL  schema copy into $db is incomplete"; head -10 "$WORK/${db}.restore.err"; FAILED=1; PGDATABASE="$SRC_DB" psql -q -c "drop database if exists $db" >/dev/null 2>&1; return
   fi
   local out
   out="$(PGDATABASE="$db" PGOPTIONS="-c request.jwt.claim.role=service_role" bash "$ROOT/scripts/$script" 2>&1)"; local status=$?
