@@ -19,8 +19,9 @@ function mondayToken(ctx: ConnectorContext): string {
   return String(ctx.auth.accessToken || ctx.auth.apiKey || '')
 }
 
-function mondayHeaders(token: string): Record<string, string> {
-  return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'API-Version': '2026-10' }
+function mondayHeaders(ctx: ConnectorContext, token: string): Record<string, string> {
+  const authorization = ctx.auth.accessToken ? `Bearer ${token}` : token
+  return { Authorization: authorization, 'Content-Type': 'application/json', Accept: 'application/json', 'API-Version': '2026-10' }
 }
 
 /** Pull the first Monday GraphQL error message out of the {errors:[{message}]} shape. */
@@ -44,7 +45,7 @@ async function mondayGraphQL(ctx: ConnectorContext, query: string, variables: Re
   try {
     const response = await fetchWithoutRedirects(MONDAY_GRAPHQL, {
       method: 'POST',
-      headers: mondayHeaders(token),
+      headers: mondayHeaders(ctx, token),
       body: JSON.stringify({ query, variables }),
       signal: ctx.signal ?? AbortSignal.timeout(30000),
     })
