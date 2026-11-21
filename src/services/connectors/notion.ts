@@ -136,12 +136,12 @@ const notionConnector: ConnectorDefinition = {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
         if (!token) return { data: null, error: 'Notion access token or API key is required' }
 
-        const { page_id, properties, archived } = input
+        const { page_id, properties, archived, in_trash } = input
         if (!page_id) return { data: null, error: 'page_id is required' }
 
         const body: Record<string, unknown> = {}
         if (properties) body.properties = properties
-        if (archived !== undefined) body.in_trash = Boolean(archived)
+        if (in_trash !== undefined || archived !== undefined) body.in_trash = Boolean(in_trash ?? archived)
 
         try {
           const response = await fetchWithoutRedirects(`https://api.notion.com/v1/pages/${page_id}`, {
