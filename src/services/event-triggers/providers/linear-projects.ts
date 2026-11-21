@@ -14,7 +14,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus, getBaselineCursorId } from './shared'
 
 const LINEAR_BASE = 'https://api.linear.app/graphql'
 const MAX_STRING_CHARS = 4_000
@@ -75,13 +75,9 @@ export const linearProjectsEventTriggerProvider: EventTriggerProvider = {
     const token = String(ctx.auth.apiKey || ctx.auth.accessToken || '')
     if (!token) throw new EventTriggerPollError('auth', 'Linear credential has no API key', 401)
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
-
+    const baseline = cursor === null || cursor === undefined
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
+    let lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const query = `query { projects(first: ${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}, orderBy: createdAt) { nodes { id name description state } } }`
     const response = await fetchWithoutRedirects(LINEAR_BASE, {
@@ -92,6 +88,9 @@ export const linearProjectsEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Linear', response, body)
+    if (baseline) {
+      return { events: [], nextCursor: { lastId: getBaselineCursorId(body, ['data', 'projects', 'nodes']) } }
+    }
     const { events } = parseLinearProjectsResponse(body, { lastId })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
