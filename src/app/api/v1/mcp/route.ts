@@ -16,7 +16,7 @@ function allowedOrigins(): string[] {
   return (process.env.MCP_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean)
 }
 
-// FlowPilot as an MCP server: one JSON-RPC 2.0 message per POST, JSON responses.
+// LaylaFlow as an MCP server: one JSON-RPC 2.0 message per POST, JSON responses.
 // Auth is a service API token carrying mcp:access; each tool re-checks the
 // token's own resource scopes. Only POST is exposed (no SSE stream yet).
 export const { POST } = createHandlers({
