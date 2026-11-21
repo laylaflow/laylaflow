@@ -388,7 +388,7 @@ describe('/api/v1/ai/model-policy', () => {
   test('unauthenticated and API-token callers cannot reach it (session login only)', async () => {
     expect((await call(POLICY.GET, URL, 'GET', null)).status).toBe(401)
     expect((await call(POLICY.PUT, URL, 'PUT', null, valid)).status).toBe(401)
-    const raw = `fp_live_${'z'.repeat(44)}`
+    const raw = `lf_live_${'z'.repeat(44)}`
     const { createHash } = await import('node:crypto')
     const admin = await signIn('admin')
     tables.api_tokens.push({ id: 'tok', org_id: 'org-a', user_id: admin.userId, scopes: ['workflows:write', 'projects:write', 'credentials:write'], token_hash: createHash('sha256').update(raw).digest('hex'), expires_at: null, revoked_at: null })
