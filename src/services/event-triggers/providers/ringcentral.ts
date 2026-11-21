@@ -1,18 +1,11 @@
 // RingCentral "new call" event trigger provider.
 //
-// GET /restapi/v1.0/account/~/extension/~/call-log?perPage=N&view=Detailed
-// returns call-log records newest-first (RingCentral's default sort is by
-// startTime desc). We use the call record id (string) as the cursor —
-// RingCentral record ids are unique; the API returns newest-first so we
-// reverse the page to deliver oldest-first and skip the id we have
-// already seen.
+// Uses the detailed call-log endpoint with a dateFrom overlap derived from
+// the last delivered call. Follows navigation.nextPage until the previous
+// record id is found, avoiding the default 24-hour window as a hard cursor.
 //
-// Baseline (cursor null): cursor at "now", nothing fires, no API call — a
-// new trigger never replays the extension's existing call-log records.
-//
-// Payload: record id, direction, type, result, start time, duration,
-// from/to phone numbers. Never carries the RingCentral access token.
-
+// The first poll snapshots the latest call-log page. Payloads never contain
+// the RingCentral access token.
 import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
