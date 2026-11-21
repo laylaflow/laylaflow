@@ -28,13 +28,15 @@ describe('spreadsheet id parser', () => {
 describe('template setup credential matching', () => {
   it('matches generic app credentials by exact connector key, case-insensitively', () => {
     const credentials = [
-      { id: 'hubspot', integrationId: 'hubspot' },
-      { id: 'hubspot-old', integrationId: 'hubspot_legacy' },
-      { id: 'stripe', integrationId: 'stripe' },
-      { id: 'upper', integrationId: 'HubSpot' },
+      { id: 'hubspot', integrationId: 'hubspot', authType: 'oauth2' },
+      { id: 'hubspot-old', integrationId: 'hubspot_legacy', authType: 'oauth2' },
+      { id: 'stripe', integrationId: 'stripe', authType: 'api_key' },
+      { id: 'upper', integrationId: 'HubSpot', authType: 'oauth2' },
     ]
     expect(matchingIntegrationCredentials(credentials, 'hubspot').map(c => c.id)).toEqual(['hubspot', 'upper'])
     expect(matchingIntegrationCredentials(credentials, 'hub').map(c => c.id)).toEqual([])
+    expect(matchingIntegrationCredentials(credentials, 'hubspot', 'api_key').map(c => c.id)).toEqual([])
+    expect(matchingIntegrationCredentials(credentials, 'hubspot', 'OAUTH2').map(c => c.id)).toEqual(['hubspot', 'upper'])
     expect(matchingIntegrationCredentials(credentials, '').map(c => c.id)).toEqual([])
   })
 })
