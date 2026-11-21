@@ -19,7 +19,7 @@ import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerPr
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
 import { throwForProviderStatus } from './shared'
 
-const SEGMENT_BASE = 'https://platform.segmentapis.com'
+const SEGMENT_BASE = 'https://api.segmentapis.com'
 const MAX_NAME_CHARS = 200
 
 export interface SegmentTriggerConfig {
@@ -35,7 +35,9 @@ export function parseSegmentDestinationsResponse(
   body: unknown,
   cursor: SegmentCursor,
 ): { events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] } {
-  const data = (body && typeof body === 'object' ? (body as Record<string, unknown>).destinations : null) as Record<string, unknown>[] | null
+  const root = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+  const envelope = root.data && typeof root.data === 'object' && !Array.isArray(root.data) ? root.data as Record<string, unknown> : root
+  const data = envelope.destinations as Record<string, unknown>[] | null
   if (!Array.isArray(data)) return { events: [] }
   const seen = new Set<string>([cursor.lastId])
   const candidates: { id: string; destination: Record<string, unknown> }[] = []
@@ -89,9 +91,9 @@ export const segmentEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${SEGMENT_BASE}/v1/sources/${encodeURIComponent(sourceId)}/connected_destinations`, {
+    const response = await fetchWithoutRedirects(`${SEGMENT_BASE}/sources/${encodeURIComponent(sourceId)}/connected-destinations`, {
       method: 'GET',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.segment.v1+json' },
       signal: ctx.signal ?? AbortSignal.timeout(20_000),
     })
     const body = await readBoundedJson<unknown>(response)
