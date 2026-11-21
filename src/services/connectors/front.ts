@@ -13,6 +13,20 @@ import { recordProbeFailure } from './probe-diagnostics'
  */
 const FRONT_BASE = 'https://api2.frontapp.com'
 
+const FRONT_CONTACT_HANDLE_SOURCES = new Set(['email', 'phone', 'twitter', 'facebook', 'intercom', 'front_chat', 'custom'])
+
+function isFrontRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+function validFrontHandles(value: unknown): value is Array<{ handle: string; source: string }> {
+  return Array.isArray(value) && value.length > 0 && value.every((item) =>
+    isFrontRecord(item)
+    && typeof item.handle === 'string' && item.handle.trim().length > 0
+    && typeof item.source === 'string' && FRONT_CONTACT_HANDLE_SOURCES.has(item.source),
+  )
+}
+
 function frontToken(ctx: ConnectorContext): string {
   return String(ctx.auth.apiKey || ctx.auth.accessToken || '')
 }
@@ -124,11 +138,14 @@ const frontConnector: ConnectorDefinition = {
         const token = frontToken(ctx)
         if (!token) return { data: null, error: 'Front API key is required' }
         const handles = input.handles
-        if (!Array.isArray(handles) || handles.length === 0) return { data: null, error: 'handles (array of {handle, source}) is required' }
+        if (!validFrontHandles(handles)) return { data: null, error: 'handles must be a non-empty array of {handle, source} using a supported Front source' }
         const body: Record<string, unknown> = { handles }
         if (input.name) body.name = String(input.name)
         if (input.description) body.description = String(input.description)
-        if (input.custom_fields && typeof input.custom_fields === 'object') body.custom_fields = input.custom_fields
+        if (input.custom_fields !== undefined) {
+          if (!isFrontRecord(input.custom_fields)) return { data: null, error: 'custom_fields must be a JSON object' }
+          body.custom_fields = input.custom_fields
+        }
         try {
           const response = await fetchWithoutRedirects(`${FRONT_BASE}/api/v1/contacts`, {
             method: 'POST',
@@ -172,6 +189,35 @@ const frontConnector: ConnectorDefinition = {
             return { data, error: frontError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           return { data: { contact: data } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Front request failed' }
+        }
+      },
+    },
+    add_contact_handle: {
+      name: 'Add Contact Handle',
+      description: 'Add an email, phone, or social handle to an existing Front contact. Writes data — put a Human Approval step before this.',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = frontToken(ctx)
+        if (!token) return { data: null, error: 'Front API key is required' }
+        const contactId = String(input.contact_id || input.id || '').trim()
+        if (!contactId) return { data: null, error: 'contact_id is required' }
+        const handle = String(input.handle || '').trim()
+        const source = String(input.source || '').trim()
+        if (!handle) return { data: null, error: 'handle is required' }
+        if (!FRONT_CONTACT_HANDLE_SOURCES.has(source)) return { data: null, error: 'source must be email, phone, twitter, facebook, intercom, front_chat, or custom' }
+        try {
+          const response = await fetchWithoutRedirects(`${FRONT_BASE}/api/v1/contacts/${encodeURIComponent(contactId)}/handles`, {
+            method: 'POST',
+            headers: frontHeaders(token, true),
+            body: JSON.stringify({ handle, source }),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) {
+            return { data, error: frontError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          }
+          return { data: { contact_id: contactId, handle, source, added: true, result: data } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Front request failed' }
         }
