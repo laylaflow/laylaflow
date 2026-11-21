@@ -15,6 +15,8 @@ const sqlTests = [
   'supabase/tests/0087_workflow_snippets.sql',
   'supabase/tests/0088_resume_execution_from_checkpoints.sql',
   'supabase/tests/0091_erase_removed_member_memories.sql',
+  'supabase/tests/0048_fenced_skipped_node_checkpoints.sql',
+  'supabase/tests/0049_provider_action_reconciliation.sql',
   'supabase/tests/0046_stale_execution_recovery.sql',
   'supabase/tests/0056_api_token_mcp_workflow_allowlist.sql',
   'supabase/tests/0062_ai_model_policy.sql',
@@ -39,7 +41,13 @@ const sqlTests = [
   'supabase/tests/0106_member_suspension.sql',
   'supabase/tests/0107_execution_ai_incidents.sql',
   'supabase/tests/0119_atomic_execution_checkpoints.sql',
+  'supabase/tests/0127_webhook_deliveries_rls.sql',
+  'supabase/tests/0134_agent_memory_semantic_embeddings.sql',
+  'supabase/tests/0135_ai_provider_unknown_outcome_tracking.sql',
   'supabase/tests/0136_ai_provider_outcome_reviews.sql',
+  'supabase/tests/0137_mfa_recovery_codes.sql',
+  'supabase/tests/0138_webhook_delivery_identity_ledger.sql',
+  'supabase/tests/0139_webhook_delivery_lifecycle_reconciliation.sql',
   'supabase/tests/0120_atomic_execution_tree_cancellation.sql',
   'supabase/tests/0121_atomic_parallel_node_start.sql',
   'supabase/tests/0122_safe_parallel_checkpoint_recovery.sql',
@@ -144,6 +152,7 @@ try {
     await run('psql', [databaseUrl, '-v', 'ON_ERROR_STOP=1', '-f', file])
   }
   await run('bash', ['scripts/test-execution-lease-concurrency.sh'])
+  await run('bash', ['scripts/test-sql-ci.sh'])
   console.log('\nDisposable database suite passed: ' + sqlTests.length + ' SQL files plus execution-lease concurrency.')
 } catch (error) {
   testFailure = error
