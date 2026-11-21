@@ -333,10 +333,12 @@ describe('manifest validation — route wiring contracts', () => {
     // Validation must run before the submission is persisted.
     expect(route.indexOf('validateConnectorManifest({')).toBeLessThan(route.indexOf('submitConnectorToMarketplace({'))
     // 400 contract: errors reject, warnings ride along without blocking.
+    // (Track 4 uses the standard badRequest helper — it returns the same
+    // 400 + { success:false, error, errors, warnings } envelope.)
     expect(route).toContain("'Connector manifest failed validation'")
     expect(route).toContain('errors: validation.errors')
     expect(route).toContain('warnings: validation.warnings')
-    expect(route).toContain('status: 400')
+    expect(route).toContain('return badRequest(')
   })
 
   test('POST /api/v1/custom-connectors validates the manifest before insert', () => {

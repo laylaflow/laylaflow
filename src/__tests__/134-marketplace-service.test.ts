@@ -46,9 +46,9 @@ describe('Marketplace lifecycle state machine', () => {
 })
 
 describe('ListingStatus', () => {
-  it('has 4 valid statuses', () => {
-    const valid: ListingStatus[] = ['pending', 'published', 'disabled', 'revoked']
-    expect(valid.length).toBe(4)
+  it('has 5 valid statuses — Track 4 adds superseded for version lineage', () => {
+    const valid: ListingStatus[] = ['pending', 'published', 'disabled', 'revoked', 'superseded']
+    expect(valid.length).toBe(5)
   })
 
   it('published is the only status visible in browse', () => {
@@ -56,10 +56,20 @@ describe('ListingStatus', () => {
     const visibleStatus: ListingStatus = 'published'
     expect(visibleStatus).toBe('published')
   })
+
+  it('superseded marks a listing replaced by a newer approved version', () => {
+    // Re-approval never stacks a second published listing (the partial
+    // unique index in migration 0140 enforces one active listing per
+    // connector) — the old one becomes superseded and stays queryable
+    // as lineage.
+    const superseded: ListingStatus = 'superseded'
+    expect(superseded).not.toBe('published')
+    expect(superseded).not.toBe('revoked')
+  })
 })
 
 describe('MarketplaceListing shape', () => {
-  it('has all required fields', () => {
+  it('has all required fields — including the Track 4 trust model', () => {
     const listing: MarketplaceListing = {
       id: 'ml-1',
       connectorId: 'cc-1',
@@ -72,7 +82,11 @@ describe('MarketplaceListing shape', () => {
       baseUrl: 'https://api.example.com',
       authType: 'api_key',
       operations: [],
-      version: 1,
+      semver: '1.0.0',
+      trustTier: 'community',
+      connectorVersion: 1,
+      securityReview: {},
+      sideEffects: {},
       status: 'published',
       publishedAt: '2026-01-01T00:00:00Z',
       installCount: 42,
@@ -87,7 +101,11 @@ describe('MarketplaceListing shape', () => {
     expect(listing.baseUrl).toBeDefined()
     expect(listing.authType).toBeDefined()
     expect(listing.operations).toBeDefined()
-    expect(listing.version).toBeDefined()
+    expect(listing.semver).toBeDefined()
+    expect(listing.trustTier).toBeDefined()
+    expect(listing.connectorVersion).toBeDefined()
+    expect(listing.securityReview).toBeDefined()
+    expect(listing.sideEffects).toBeDefined()
     expect(listing.status).toBeDefined()
     expect(listing.installCount).toBeDefined()
   })
@@ -105,7 +123,11 @@ describe('MarketplaceListing shape', () => {
       baseUrl: 'https://api.example.com',
       authType: 'none',
       operations: [],
-      version: 1,
+      semver: '0.1.0',
+      trustTier: 'community',
+      connectorVersion: 1,
+      securityReview: {},
+      sideEffects: {},
       status: 'published',
       publishedAt: null,
       installCount: 0,
@@ -147,5 +169,19 @@ describe('Install semantics', () => {
     // installer doesn't accidentally publish someone else's connector.
     const installedMarketplaceStatus: MarketplaceStatus = 'private'
     expect(installedMarketplaceStatus).toBe('private')
+  })
+
+  it('installed copies record their provenance (Track 4)', () => {
+    // Migration 0140 gives custom_connectors installed_from_listing_id,
+    // installed_from_semver and installed_from_trust_tier — the
+    // platform kill-switch finds installed copies through these
+    // columns, so an install without provenance would be invisible to
+    // it. The install function always sets all three.
+    const provenanceColumns = [
+      'installed_from_listing_id',
+      'installed_from_semver',
+      'installed_from_trust_tier',
+    ]
+    expect(provenanceColumns.length).toBe(3)
   })
 })
