@@ -440,7 +440,7 @@ const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'close_crm', label: 'Close CRM — new lead', event: 'new_lead', defaultConfig: {} },
   { id: 'outreach', label: 'Outreach — new prospect', event: 'new_prospect', defaultConfig: {} },
   { id: 'mailerlite', label: 'MailerLite — new subscriber', event: 'new_subscriber', defaultConfig: {} },
-  { id: 'customer_io', label: 'Customer.io — new event', event: 'new_event', defaultConfig: {} },
+  { id: 'customer_io', label: 'Customer.io — new workspace audit activity', event: 'new_event', defaultConfig: {} },
   { id: 'iterable', label: 'Iterable — new list', event: 'new_list', defaultConfig: {} },
   { id: 'smartsheet', label: 'Smartsheet — new row', event: 'new_row', defaultConfig: { sheetId: '' } },
   { id: 'coda', label: 'Coda — new row', event: 'new_row', defaultConfig: { docId: '', tableId: '' } },
