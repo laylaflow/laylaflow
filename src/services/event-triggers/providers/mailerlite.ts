@@ -40,6 +40,8 @@ export function parseMailerLiteSubscribersResponse(
     const sub = raw as Record<string, unknown>
     const id = typeof sub.id === 'string' ? sub.id : (typeof sub.id === 'number' ? String(sub.id) : '')
     if (!id || seen.has(id)) continue
+    seen.add(id)
+
     candidates.push({ id, sub })
   }
   // MailerLite returns newest-first; reverse to oldest-first.
