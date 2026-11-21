@@ -33,6 +33,8 @@ describe('webhook delivery lifecycle reconciliation', () => {
       'source_webhook_id',
       'safe_to_reconcile',
       'source_execution_scan_limit',
+      'sourceLedgerRows',
+      'ageMs < STALE_RESERVATION_MS',
     ]) expect(route).toContain(marker)
     expect(route).toContain(".eq('project_id', String(webhook.project_id))")
     expect(route).toContain(".eq('source_webhook_id', webhookId)")
