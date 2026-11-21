@@ -83,7 +83,7 @@ export const getResponseEventTriggerProvider: EventTriggerProvider = {
     let lastPageWasFull = false
     let totalCount = 0
     for (let page = 1; page <= (baseline ? 1 : 20); page++) {
-      const query = new URLSearchParams({ perPage: '1000', page: String(page), 'sort[createdOn]': 'DESC' })
+      const query = new URLSearchParams({ perPage: '1000', page: String(page), 'sort[createdOn]': 'desc' })
       const response = await fetchWithoutRedirects(`${GETRESPONSE_BASE}/v3/contacts?${query.toString()}`, {
         method: 'GET',
         headers: { 'X-Auth-Token': `api-key ${token}`, Accept: 'application/json' },
