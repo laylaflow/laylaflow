@@ -40,6 +40,8 @@ export function parseAircallCallsResponse(
     if (!id || seen.has(id)) continue
     const numericId = Number(id)
     if (!Number.isFinite(numericId)) continue
+    seen.add(id)
+
     candidates.push({ id, numericId, call })
   }
   // Oldest first.
