@@ -2,7 +2,7 @@
  * n8n migration wedge — the difference between "we can import your JSON"
  * and "we can move your automation off n8n with evidence".
  *
- * The importer (src/lib/n8n-importer.ts) converts structure: nodes, edges,
+ * The importer (src/lib/external-workflow-importer.ts) converts structure: nodes, edges,
  * parameters. It is deliberately mechanical and untouched by this module.
  * What a migration team actually needs to decide a cutover is everything the
  * conversion does NOT tell them:
@@ -46,8 +46,8 @@ import {
 } from '@/services/ai/draft-review'
 import { scanWorkflowRisk, type WorkflowRiskScan } from '@/services/workflow-governance'
 import { listConnectors, listOperations } from '@/services/connectors/registry'
-import { MAX_IMPORT_NODES } from '@/lib/n8n-importer'
-import type { N8nWorkflow } from '@/lib/n8n-importer'
+import { MAX_IMPORT_NODES } from '@/lib/external-workflow-importer'
+import type { ExternalWorkflow } from '@/lib/external-workflow-importer'
 import type { WorkflowDefinition } from '@/lib/types'
 
 // ─── Inputs ──────────────────────────────────────────────────────────────
@@ -65,8 +65,8 @@ export interface N8nMigrationFixture {
 
 export interface N8nMigrationInput {
   /** The raw n8n export (for node names and types). */
-  n8n: N8nWorkflow
-  /** The converted definition from importN8nWorkflow. */
+  n8n: ExternalWorkflow
+  /** The converted definition from importExternalWorkflow. */
   definition: WorkflowDefinition
   /** Importer warnings, surfaced verbatim in the report. */
   warnings: string[]

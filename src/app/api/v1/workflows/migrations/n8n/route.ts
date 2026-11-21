@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import { createHandlers, badRequest, ok, rateLimited, requireOrgRole, serverError, serviceUnavailable, getOrgProjectIds } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { importN8nWorkflow, MAX_IMPORT_NODES, MAX_IMPORT_NODE_DATA_BYTES, type N8nWorkflow } from '@/lib/n8n-importer'
+import { importExternalWorkflow, MAX_IMPORT_NODES, MAX_IMPORT_NODE_DATA_BYTES, type ExternalWorkflow } from '@/lib/external-workflow-importer'
 import { WorkflowDefinitionSchema } from '@/lib/validations'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { readBoundedRequestJson } from '@/services/http-utils'
@@ -83,7 +83,7 @@ const handlers = createHandlers({
     const parsed = MigrationBodySchema.safeParse(body)
     if (!parsed.success) return badRequest('Invalid migration request', parsed.error.issues)
 
-    const workflow = parsed.data.workflow as unknown as N8nWorkflow
+    const workflow = parsed.data.workflow as unknown as ExternalWorkflow
     if (!workflow || typeof workflow !== 'object' || !Array.isArray(workflow.nodes)) {
       return badRequest('Invalid n8n workflow: missing nodes array.')
     }
@@ -100,7 +100,7 @@ const handlers = createHandlers({
     // report never re-implements it.
     let converted
     try {
-      converted = importN8nWorkflow(workflow)
+      converted = importExternalWorkflow(workflow)
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
       return badRequest(message.startsWith('n8n workflow') ? message : 'Invalid n8n workflow: could not be converted.')

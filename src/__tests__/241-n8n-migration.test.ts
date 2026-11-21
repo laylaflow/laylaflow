@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { importN8nWorkflow, type N8nWorkflow } from '@/lib/n8n-importer'
+import { importExternalWorkflow, type ExternalWorkflow } from '@/lib/external-workflow-importer'
 import {
   analyzeN8nMigration,
   compareFixtureToNode,
@@ -17,7 +17,7 @@ const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), '
 
 // ─── Fixtures ────────────────────────────────────────────────────────────
 
-const n8nWorkflow = (nodes: N8nWorkflow['nodes'], connections: N8nWorkflow['connections'] = {}): N8nWorkflow =>
+const n8nWorkflow = (nodes: ExternalWorkflow['nodes'], connections: ExternalWorkflow['connections'] = {}): ExternalWorkflow =>
   ({ name: 'Charge and notify', nodes, connections })
 
 const credentialData = (credentials: DraftReviewData['credentials']): DraftReviewData => ({
@@ -25,8 +25,8 @@ const credentialData = (credentials: DraftReviewData['credentials']): DraftRevie
   credentials,
 })
 
-const run = (n8n: N8nWorkflow, over: Partial<N8nMigrationInput> = {}) => {
-  const converted = importN8nWorkflow(n8n)
+const run = (n8n: ExternalWorkflow, over: Partial<N8nMigrationInput> = {}) => {
+  const converted = importExternalWorkflow(n8n)
   return analyzeN8nMigration({
     n8n,
     definition: converted.definition,
@@ -149,7 +149,7 @@ describe('migration analysis', () => {
       { id: '1', name: 'Start', type: 'n8n-nodes-base.manualTrigger' },
       { id: '2', name: 'Charge', type: 'n8n-nodes-base.stripe', parameters: {} },
     ])
-    const converted = importN8nWorkflow(n8n)
+    const converted = importExternalWorkflow(n8n)
     const report = analyzeN8nMigration({
       n8n,
       definition,
@@ -284,7 +284,7 @@ describe('migration route wiring', () => {
   })
 
   test('converts only through the importer and persists only through the atomic RPC', () => {
-    expect(route).toContain('importN8nWorkflow(workflow)')
+    expect(route).toContain('importExternalWorkflow(workflow)')
     expect(route).toContain("'n8n workflow'")
     expect(route).toContain('create_workflow_with_version')
     expect(route).toContain('WorkflowDefinitionSchema.safeParse')
