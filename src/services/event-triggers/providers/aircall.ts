@@ -45,7 +45,7 @@ export function parseAircallCallsResponse(
     candidates.push({ id, numericId, call })
   }
   // Oldest first.
-  candidates.sort((a, b) => a.numericId - b.numericId)
+  candidates.reverse()
   const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
