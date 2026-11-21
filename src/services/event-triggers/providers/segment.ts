@@ -47,6 +47,8 @@ export function parseSegmentDestinationsResponse(
     const destination = raw as Record<string, unknown>
     const id = typeof destination.id === 'string' ? destination.id : ''
     if (!id || seen.has(id)) continue
+    seen.add(id)
+
     candidates.push({ id, destination })
   }
   // Segment's API returns destinations newest-first; reverse to oldest-first.
