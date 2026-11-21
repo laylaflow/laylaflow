@@ -23,6 +23,7 @@ const RINGCENTRAL_BASE = 'https://platform.ringcentral.com'
 
 export interface RingCentralCursor {
   lastId: string
+  lastStartTime?: string
 }
 
 /** Parse a RingCentral call-log response against the cursor. Exported for tests. */
@@ -66,7 +67,7 @@ export function parseRingCentralCallLogResponse(
         toPhoneNumber: typeof to.phoneNumber === 'string' ? to.phoneNumber : '',
         toName: typeof to.name === 'string' ? to.name : '',
       },
-      cursor: { lastId: candidate.id },
+      cursor: { lastId: candidate.id, lastStartTime: typeof record.startTime === 'string' ? record.startTime : undefined },
     })
   }
   return { events }
@@ -82,18 +83,49 @@ export const ringcentralEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${RINGCENTRAL_BASE}/restapi/v1.0/account/~/extension/~/call-log?perPage=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}&view=Detailed`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('RingCentral', response, body, { notFoundIsPermanent: true })
-    const { events } = parseRingCentralCallLogResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
-    if (baseline) {
-      return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
+    const lastStartTime = typeof parsed.lastStartTime === 'string' ? parsed.lastStartTime : ''
+    const dateFrom = lastStartTime
+      ? new Date(Math.max(0, Date.parse(lastStartTime) - 5 * 60_000)).toISOString()
+      : ''
+    const allRecords: Record<string, unknown>[] = []
+    const query = new URLSearchParams({ perPage: '1000', page: '1', view: 'Detailed' })
+    if (dateFrom) query.set('dateFrom', dateFrom)
+    let nextUrl = `${RINGCENTRAL_BASE}/restapi/v1.0/account/~/extension/~/call-log?${query.toString()}`
+    let foundCursor = !lastId
+    for (let page = 0; page < (baseline ? 1 : 20) && nextUrl; page++) {
+      const parsedUrl = new URL(nextUrl)
+      if (parsedUrl.origin !== RINGCENTRAL_BASE || !parsedUrl.pathname.endsWith('/call-log')) {
+        throw new EventTriggerPollError('server', 'RingCentral returned an unexpected pagination URL')
+      }
+      const response = await fetchWithoutRedirects(parsedUrl.toString(), {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        signal: ctx.signal ?? AbortSignal.timeout(20_000),
+      })
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('RingCentral', response, body, { notFoundIsPermanent: true })
+      const root = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+      const records = Array.isArray(root.records) ? root.records as Record<string, unknown>[] : []
+      allRecords.push(...records)
+      if (lastId && records.some(record => record && String(record.id) === lastId)) {
+        foundCursor = true
+        break
+      }
+      const navigation = root.navigation && typeof root.navigation === 'object' ? root.navigation as Record<string, unknown> : {}
+      const nextPage = navigation.nextPage && typeof navigation.nextPage === 'object' ? navigation.nextPage as Record<string, unknown> : {}
+      nextUrl = typeof nextPage.uri === 'string' ? nextPage.uri : ''
+      if (baseline) break
     }
-    const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
+
+    if (!baseline && lastId && !foundCursor && nextUrl) {
+      throw new EventTriggerPollError('server', 'RingCentral call-log backlog exceeds the bounded pagination window; retrying without advancing the cursor')
+    }
+    const { events } = parseRingCentralCallLogResponse({ records: allRecords }, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    if (baseline) {
+      const newest = events.length > 0 ? events[events.length - 1].cursor : { lastId: '', lastStartTime: new Date().toISOString() }
+      return { events: [], nextCursor: newest }
+    }
+    const nextCursor = events.length > 0 ? events[events.length - 1].cursor : parsed
     return { events, nextCursor }
   },
 }
