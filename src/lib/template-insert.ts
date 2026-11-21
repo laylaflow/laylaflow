@@ -12,6 +12,7 @@ export interface TemplateSetupItem {
 }
 
 const blank = (value: unknown) => typeof value !== 'string' || value.trim() === ''
+const hasCredential = (data: Record<string, unknown>) => !blank(data.credentialId) || !blank(data.credential_id)
 
 /** Steps whose model is a plugged-in Chat Model, so the step's own key is never used. */
 export function stepsWithPluggedModel(definition: { nodes: WorkflowNode[]; edges?: WorkflowEdge[] }): Set<string> {
@@ -20,7 +21,7 @@ export function stepsWithPluggedModel(definition: { nodes: WorkflowNode[]; edges
 }
 
 const RULES: Array<{ kind: TemplateSetupItem['kind']; label: string; applies: (node: WorkflowNode, pluggedModel: Set<string>) => boolean }> = [
-  { kind: 'ai_key', label: 'AI provider key', applies: (n, plugged) => (n.type === 'ai_agent' && !plugged.has(n.id) && blank(n.data.credentialId)) || (n.type === 'chat_model' && blank(n.data.credentialId)) },
+  { kind: 'ai_key', label: 'AI provider key', applies: (n, plugged) => (n.type === 'ai_agent' && !plugged.has(n.id) && !hasCredential(n.data)) || (n.type === 'chat_model' && blank(n.data.credentialId)) },
   { kind: 'tool', label: 'App connection for the AI\'s tool', applies: n => n.type === 'tool' && blank(n.data.credentialId) },
   { kind: 'slack', label: 'Slack connection', applies: n => n.type === 'slack_message' && blank(n.data.credentialId) },
   { kind: 'whatsapp', label: 'Twilio (WhatsApp) connection', applies: n => n.type === 'whatsapp_message' && blank(n.data.credentialId) },
