@@ -36,19 +36,19 @@ function hubspotError(data: unknown, status: number): string {
   return `HubSpot API error ${status}`
 }
 
-/** Apply the legacy hapikey query fallback when the credential is an API key. */
-function hubspotUrl(path: string, token: string, input: Record<string, unknown>): string {
+/** Build a HubSpot URL without ever placing credentials in query strings. */
+function hubspotUrl(path: string, input: Record<string, unknown>): string {
   const url = new URL(`${HUBSPOT_BASE}${path}`)
-  // If the credential looks like a legacy hapikey (not a Bearer/JWT token), apply it.
-  if (!/^(pat|pt|ci)_|^[A-Za-z0-9+/=]{60,}$/.test(token) && token.length > 0 && token.length < 100) {
-    url.searchParams.set('hapikey', token)
-  }
   if (input.after) url.searchParams.set('after', String(input.after))
   if (input.limit) url.searchParams.set('limit', String(input.limit))
   if (Array.isArray(input.properties)) url.searchParams.set('properties', (input.properties as string[]).join(','))
   if (Array.isArray(input.properties_with_history)) url.searchParams.set('propertiesWithHistory', (input.properties_with_history as string[]).join(','))
   if (input.archived !== undefined) url.searchParams.set('archived', String(Boolean(input.archived)))
   return url.toString()
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }
 
 const hubspotDealsConnector: ConnectorDefinition = {
@@ -60,9 +60,9 @@ const hubspotDealsConnector: ConnectorDefinition = {
       description: 'List HubSpot deals with optional property projection and pagination cursor',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = hubspotToken(ctx)
-        if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
+        if (!token) return { data: null, error: 'HubSpot Private App or OAuth access token is required' }
         const limit = clampPageSize(input.limit ?? 10, { fallback: 10, max: 100 })
-        const url = hubspotUrl('/crm/v3/objects/deals', token, { ...input, limit })
+        const url = hubspotUrl('/crm/v3/objects/deals', { ...input, limit })
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
@@ -90,7 +90,7 @@ const hubspotDealsConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
         const dealId = String(input.deal_id || input.id || '')
         if (!dealId) return { data: null, error: 'deal_id is required' }
-        const url = hubspotUrl(`/crm/v3/objects/deals/${encodeURIComponent(dealId)}`, token, input)
+        const url = hubspotUrl(`/crm/v3/objects/deals/${encodeURIComponent(dealId)}`, input)
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
@@ -114,10 +114,10 @@ const hubspotDealsConnector: ConnectorDefinition = {
         const token = hubspotToken(ctx)
         if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
         const properties = input.properties
-        if (!properties || typeof properties !== 'object') return { data: null, error: 'properties (deal fields as an object) is required' }
+        if (!isRecord(properties)) return { data: null, error: 'properties (deal fields as an object) is required' }
         const body: Record<string, unknown> = { properties }
         if (Array.isArray(input.associations)) body.associations = input.associations
-        const url = hubspotUrl('/crm/v3/objects/deals', token, input)
+        const url = hubspotUrl('/crm/v3/objects/deals', input)
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'POST',
@@ -145,7 +145,7 @@ const hubspotDealsConnector: ConnectorDefinition = {
         if (!dealId) return { data: null, error: 'deal_id is required' }
         const properties = input.properties
         if (!properties || typeof properties !== 'object') return { data: null, error: 'properties (object of fields to update) is required' }
-        const url = hubspotUrl(`/crm/v3/objects/deals/${encodeURIComponent(dealId)}`, token, input)
+        const url = hubspotUrl(`/crm/v3/objects/deals/${encodeURIComponent(dealId)}`, input)
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'PATCH',
@@ -171,9 +171,6 @@ const hubspotDealsConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
         const url = new URL(`${HUBSPOT_BASE}/crm/v3/pipelines`)
         url.searchParams.set('objectType', String(input.object_type || 'deals'))
-        if (!/^(pat|pt|ci)_|^[A-Za-z0-9+/=]{60,}$/.test(token) && token.length > 0 && token.length < 100) {
-          url.searchParams.set('hapikey', token)
-        }
         if (input.archived !== undefined) url.searchParams.set('archived', String(Boolean(input.archived)))
         try {
           const response = await fetchWithoutRedirects(url.toString(), {
@@ -262,9 +259,6 @@ const hubspotDealsConnector: ConnectorDefinition = {
     try {
       const url = new URL(`${HUBSPOT_BASE}/crm/v3/objects/deals`)
       url.searchParams.set('limit', '1')
-      if (!/^(pat|pt|ci)_|^[A-Za-z0-9+/=]{60,}$/.test(token) && token.length > 0 && token.length < 100) {
-        url.searchParams.set('hapikey', token)
-      }
       const response = await fetchWithoutRedirects(url.toString(), {
         headers: hubspotHeaders(token),
         signal: ctx.signal ?? AbortSignal.timeout(10000),
