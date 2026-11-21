@@ -1,4 +1,4 @@
-# FlowPilot execution worker
+# LaylaFlow execution worker
 
 Workflow execution is durable only when Redis/BullMQ is available. Production requires `REDIS_URL`.
 
