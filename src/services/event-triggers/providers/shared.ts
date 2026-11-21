@@ -44,3 +44,21 @@ export function throwForProviderStatus(
   }
   throw new EventTriggerPollError('permanent', `${provider} request failed (HTTP ${status})`, status)
 }
+
+/**
+ * Keep an ordered provider page cursor-safe. Providers normalize their API
+ * response to oldest-first before calling this helper. If the previous cursor
+ * is still on the page, only later items are returned; this prevents the
+ * previous exact-ID-only logic from replaying the page prefix on every poll.
+ * A missing cursor means the provider's bounded page has moved beyond it, so
+ * all returned items are newer than the stored watermark.
+ */
+export function selectEventsAfterCursor<T extends { id: string }>(
+  ordered: T[],
+  lastId: string,
+  limit = 25,
+): T[] {
+  const cursorIndex = lastId ? ordered.findIndex(item => item.id === lastId) : -1
+  const start = cursorIndex >= 0 ? cursorIndex + 1 : 0
+  return ordered.slice(start, start + limit)
+}
