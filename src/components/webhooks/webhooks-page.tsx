@@ -12,7 +12,8 @@ import { Input } from '@/components/ui/input'
 
 type WorkflowOption = { id: string; name: string; isActive: boolean; isValid: boolean }
 type CredentialOption = { id: string; name: string }
-type WebhookDelivery = { execution_id: string; status: string; created_at: string; updated_at: string; delivery_identity_hash?: string | null; provider_delivery_id?: string | null; provider_delivery_id_trust?: 'untrusted' | null; execution_status?: string; execution_finished_at?: string | null; retry_execution_id?: string | null; retry_status?: string | null; retry_chain?: Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string; depth: number }>; retry_chain_truncated?: boolean }
+type WebhookDelivery = { execution_id: string | null; status: string; created_at: string; updated_at: string; delivery_identity_hash?: string | null; provider_delivery_id?: string | null; provider_delivery_id_trust?: 'untrusted' | null; execution_status?: string | null; execution_finished_at?: string | null; lifecycle?: string; lifecycle_issue?: string | null; retry_execution_id?: string | null; retry_status?: string | null; retry_chain?: Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string; depth: number }>; retry_chain_truncated?: boolean }
+type WebhookLifecycle = { counts: Record<string, number>; issues: Array<{ id: string; type: string; severity: 'warning' | 'critical'; message: string; age_minutes: number; safe_to_reconcile: boolean }>; checked_at: string; source_execution_scan_limit: number }
 type WebhookRecord = {
   id: string
   project_id: string
@@ -65,6 +66,8 @@ export default function WebhooksPage() {
   const [telegramCredentialId, setTelegramCredentialId] = useState('')
   const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(null)
   const [deliveriesByWebhook, setDeliveriesByWebhook] = useState<Record<string, WebhookDelivery[]>>({})
+  const [lifecycleByWebhook, setLifecycleByWebhook] = useState<Record<string, WebhookLifecycle>>({})
+  const [reconcilingDeliveryId, setReconcilingDeliveryId] = useState<string | null>(null)
   const [deliveryLoadingId, setDeliveryLoadingId] = useState<string | null>(null)
   const [retryingExecutionId, setRetryingExecutionId] = useState<string | null>(null)
   const [stripeSyncByWebhook, setStripeSyncByWebhook] = useState<Record<string, StripeSyncResult>>({})
@@ -299,13 +302,28 @@ export default function WebhooksPage() {
   const loadDeliveries = async (webhookId: string) => {
     setDeliveryLoadingId(webhookId)
     try {
-      const result = await api.get<{ data?: WebhookDelivery[] }>(`/api/v1/webhooks/${encodeURIComponent(webhookId)}/deliveries`)
+      const result = await api.get<{ data?: WebhookDelivery[]; lifecycle?: WebhookLifecycle }>(`/api/v1/webhooks/${encodeURIComponent(webhookId)}/deliveries`)
       if (!result.success) throw new Error('Could not load delivery history')
       setDeliveriesByWebhook((current) => ({ ...current, [webhookId]: result.data?.data || [] }))
+      if (result.data?.lifecycle) setLifecycleByWebhook((current) => ({ ...current, [webhookId]: result.data!.lifecycle! }))
     } catch (error) {
       toast.error(getError(error))
     } finally {
       setDeliveryLoadingId(null)
+    }
+  }
+
+  const reconcileDeliveries = async (webhookId: string) => {
+    setReconcilingDeliveryId(webhookId)
+    try {
+      const result = await api.post<{ repaired?: number }>(`/api/v1/webhooks/${encodeURIComponent(webhookId)}/deliveries`)
+      if (!result.success) throw new Error('Could not reconcile webhook delivery reservations')
+      toast.success(result.data?.repaired ? `Reconciled ${result.data.repaired} safe reservation(s)` : 'No safe reservation repairs were needed')
+      await loadDeliveries(webhookId)
+    } catch (error) {
+      toast.error(getError(error))
+    } finally {
+      setReconcilingDeliveryId(null)
     }
   }
 
@@ -527,13 +545,32 @@ export default function WebhooksPage() {
                     <p className="text-sm font-semibold text-slate-800">Recent deliveries</p>
                     <Button size="sm" variant="outline" disabled={deliveryLoadingId === webhook.id} onClick={() => void loadDeliveries(webhook.id)}>{deliveryLoadingId === webhook.id ? 'Loading…' : 'Refresh history'}</Button>
                   </div>
+                  {lifecycleByWebhook[webhook.id] && <div className="mb-3 space-y-3 rounded-md border bg-white p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-slate-800">Delivery lifecycle</p>
+                        <p className="text-xs text-slate-500">Accepted {lifecycleByWebhook[webhook.id].counts.accepted || 0} · Queued {lifecycleByWebhook[webhook.id].counts.queued || 0} · Running {lifecycleByWebhook[webhook.id].counts.running || 0} · Completed {lifecycleByWebhook[webhook.id].counts.completed || 0} · Failed {lifecycleByWebhook[webhook.id].counts.failed || 0} · Ambiguous {lifecycleByWebhook[webhook.id].counts.ambiguous || 0}</p>
+                      </div>
+                      {canManage && <Button size="sm" variant="outline" disabled={reconcilingDeliveryId === webhook.id} onClick={() => void reconcileDeliveries(webhook.id)}>
+                        {reconcilingDeliveryId === webhook.id ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 size-3.5" />} Reconcile safe reservations
+                      </Button>}
+                    </div>
+                    {lifecycleByWebhook[webhook.id].issues.length > 0
+                      ? <div className="space-y-2">{lifecycleByWebhook[webhook.id].issues.map((issue) => <div key={issue.id + issue.type} className="rounded border border-amber-200 bg-amber-50 p-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold text-amber-900">{issue.type.replaceAll('_', ' ')}</span><Badge variant={issue.severity === 'critical' ? 'destructive' : 'secondary'}>{issue.severity}</Badge></div>
+                        <p className="mt-1 text-amber-900">{issue.message}</p>
+                        <p className="mt-1 text-amber-700">Age: {issue.age_minutes} min{issue.safe_to_reconcile ? ' · eligible for safe reconciliation' : ' · manual review required'}</p>
+                      </div>)}</div>
+                      : <p className="text-xs text-emerald-700">No delivery lifecycle inconsistencies detected in the inspected window.</p>}
+                    <p className="text-[11px] text-slate-400">Reverse integrity scan checks up to {lifecycleByWebhook[webhook.id].source_execution_scan_limit} original webhook executions. Stale queued and missing-ledger states are never automatically re-enqueued.</p>
+                  </div>}
                   {deliveryLoadingId === webhook.id && !deliveriesByWebhook[webhook.id] ? <p className="text-sm text-slate-500">Loading delivery history…</p>
                     : (deliveriesByWebhook[webhook.id] || []).length === 0 ? <p className="text-sm text-slate-500">No deduplicated delivery records have been recorded for this endpoint yet.</p>
-                      : <div className="space-y-2">{(deliveriesByWebhook[webhook.id] || []).map((delivery) => <div key={delivery.execution_id} className="flex flex-col gap-2 rounded-md border bg-white p-3 text-xs">
+                      : <div className="space-y-2">{(deliveriesByWebhook[webhook.id] || []).map((delivery) => <div key={delivery.execution_id || delivery.created_at} className="flex flex-col gap-2 rounded-md border bg-white p-3 text-xs">
                         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                          <span className="font-mono text-slate-600">{delivery.execution_id}</span>
+                          <span className="font-mono text-slate-600">{delivery.execution_id || 'Reservation awaiting execution'}</span>
                           <span className="text-slate-500">{new Date(delivery.created_at).toLocaleString()}</span>
-                          <Badge variant={delivery.execution_status === 'failed' ? 'destructive' : delivery.execution_status === 'completed' ? 'default' : 'secondary'}>{delivery.execution_status || delivery.status}</Badge>
+                          <Badge variant={delivery.execution_status === 'failed' ? 'destructive' : delivery.execution_status === 'completed' ? 'default' : 'secondary'}>{delivery.lifecycle || delivery.execution_status || delivery.status}</Badge>
                         </div>
                         {(delivery.delivery_identity_hash || delivery.provider_delivery_id) && <div className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-2 text-slate-500">
                           {delivery.delivery_identity_hash && <span>Authenticated identity SHA-256: <span className="font-mono">{delivery.delivery_identity_hash.slice(0, 16)}…</span></span>}
@@ -548,7 +585,7 @@ export default function WebhooksPage() {
                           </div>)}
                           {delivery.retry_chain_truncated && <p className="text-amber-700">Retry history reached the display safety limit; older descendants may be omitted.</p>}
                         </div>}
-                        {canManage && delivery.execution_status === 'failed' && !delivery.retry_execution_id && <div className="border-t pt-2">
+                        {canManage && delivery.execution_id && delivery.execution_status === 'failed' && !delivery.retry_execution_id && <div className="border-t pt-2">
                           <Button size="sm" variant="outline" disabled={retryingExecutionId === delivery.execution_id} onClick={() => void retryDelivery(webhook.id, delivery.execution_id)}>
                             {retryingExecutionId === delivery.execution_id ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 size-3.5" />} Retry workflow
                           </Button>
