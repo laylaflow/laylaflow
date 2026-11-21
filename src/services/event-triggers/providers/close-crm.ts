@@ -112,11 +112,12 @@ export const closeCrmEventTriggerProvider: EventTriggerProvider = {
     if (!apiKey) throw new EventTriggerPollError('auth', 'Close CRM credential has no API key', 401)
 
     const baseline = cursor === null || cursor === undefined
+    const now = new Date().toISOString()
     const parsed: CloseCrmCursor = cursor && typeof cursor === 'object' && typeof (cursor as CloseCrmCursor).watermark === 'string'
       ? cursor as CloseCrmCursor
-      : { watermark: new Date(Date.now() - OVERLAP_MS).toISOString(), seen: [] }
-    const now = new Date().toISOString()
-    const windowStart = new Date(Math.max(0, Date.parse(parsed.watermark) - OVERLAP_MS)).toISOString()
+      : { watermark: now, seen: [] }
+    const watermarkMs = Date.parse(parsed.watermark)
+    const windowStart = new Date(Number.isFinite(watermarkMs) ? Math.max(0, watermarkMs - OVERLAP_MS) : Date.now() - OVERLAP_MS).toISOString()
     const allEvents: Record<string, unknown>[] = []
     let pageCursor = ''
     let hasMoreInWindow = false
