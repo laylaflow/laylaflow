@@ -28,6 +28,8 @@ import { validateWorkflowDAG } from './dag-validator'
 import { MAX_IMPORT_NODE_DATA_BYTES } from '@/lib/n8n-importer'
 import { safeFetch } from '@/lib/safe-fetch'
 import type { WorkflowDefinition } from '@/lib/types'
+import { computeWorkflowPrDiff, serializePrDiffForGitSyncRun } from './workflow-pr-diff'
+import { emptyDraftReviewData, type DraftReviewData } from './ai/draft-review'
 import logger from '@/lib/logger'
 
 const GITHUB_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/
@@ -297,6 +299,94 @@ async function recordRun(orgId: string, userId: string, run: GitSyncRunInput): P
   })
 }
 
+/**
+ * Compute the production-side PR diff for each exported workflow. For
+ * each workflow, the diff is computed against the previous published
+ * version (workflow_versions row with version = current_version - 1,
+ * or the current definition if no previous version exists). The diff
+ * is serialized via serializePrDiffForGitSyncRun so the git_sync_runs
+ * row carries a compact, reviewable record of what changed.
+ *
+ * The diff is bounded: at most GIT_SYNC_MAX_WORKFLOWS_PER_EXPORT
+ * entries, one per exported workflow. The evidence data for the
+ * credential-gap analyzer (project credentials, custom connectors,
+ * available workflows) is loaded once per export.
+ */
+async function computeExportDiffs(orgId: string, selected: Array<Record<string, unknown>>): Promise<Array<{ workflowId: string; workflowName: string; version: number; previousVersion: number | null; diff: Record<string, unknown> }>> {
+  // Load the evidence data the credential-gap analyzer needs. Loading
+  // once per export keeps the cost linear in the number of exported
+  // workflows rather than quadratic.
+  let evidenceData: DraftReviewData = emptyDraftReviewData()
+  try {
+    const [credentialsResult, connectorsResult, workflowsResult] = await Promise.all([
+      supabaseAdmin.from(TABLES.credentials)
+        .select('id, integration_id, name, auth_type, is_valid')
+        .in('project_id', (await supabaseAdmin.from(TABLES.projects).select('id').eq('org_id', orgId)).data?.map(p => String(p.id)) ?? []),
+      supabaseAdmin.from(TABLES.custom_connectors)
+        .select('id, name, base_url, auth_type, status, operations')
+        .eq('org_id', orgId),
+      supabaseAdmin.from(TABLES.workflows)
+        .select('id, name, is_active, is_valid')
+        .in('project_id', (await supabaseAdmin.from(TABLES.projects).select('id').eq('org_id', orgId)).data?.map(p => String(p.id)) ?? []),
+    ])
+    evidenceData = {
+      credentials: credentialsResult.data ?? [],
+      customConnectors: connectorsResult.data ?? [],
+      workflows: workflowsResult.data ?? [],
+      localRagProvider: Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL),
+    }
+  } catch (error) {
+    logger.warn({ orgId, error: error instanceof Error ? error.message : String(error) }, 'Failed to load evidence data for git-sync export diffs; diffs will be computed with empty evidence')
+  }
+
+  const diffs: Array<{ workflowId: string; workflowName: string; version: number; previousVersion: number | null; diff: Record<string, unknown> }> = []
+  for (const row of selected) {
+    const workflowId = String(row.id)
+    const workflowName = String(row.name)
+    const version = Number(row.version ?? 1)
+    const headDefinition = row.definition as WorkflowDefinition | null
+    if (!headDefinition || !Array.isArray(headDefinition.nodes) || !Array.isArray(headDefinition.edges)) {
+      continue
+    }
+    // Look up the previous published version. The workflow_versions
+    // table holds the version history; we want the row with version =
+    // current - 1. If no previous version exists (first publish), the
+    // base is an empty definition.
+    let baseDefinition: WorkflowDefinition = { nodes: [], edges: [], variables: [] }
+    let previousVersion: number | null = null
+    try {
+      const { data: prevVersionRow, error: prevVersionError } = await supabaseAdmin
+        .from(TABLES.workflow_versions)
+        .select('definition, version')
+        .eq('workflow_id', workflowId)
+        .eq('version', version - 1)
+        .maybeSingle()
+      if (!prevVersionError && prevVersionRow) {
+        const def = prevVersionRow.definition as WorkflowDefinition | null
+        if (def && Array.isArray(def.nodes) && Array.isArray(def.edges)) {
+          baseDefinition = def
+          previousVersion = Number(prevVersionRow.version ?? (version - 1))
+        }
+      }
+    } catch (error) {
+      logger.warn({ workflowId, error: error instanceof Error ? error.message : String(error) }, 'Failed to load previous workflow version for git-sync diff')
+    }
+    try {
+      const prDiff = computeWorkflowPrDiff(baseDefinition, headDefinition, evidenceData)
+      diffs.push({
+        workflowId,
+        workflowName,
+        version,
+        previousVersion,
+        diff: serializePrDiffForGitSyncRun(prDiff),
+      })
+    } catch (error) {
+      logger.warn({ workflowId, error: error instanceof Error ? error.message : String(error) }, 'Failed to compute workflow PR diff for git-sync export')
+    }
+  }
+  return diffs
+}
+
 export interface GitSyncResult {
   ok: boolean
   workflowCount: number
@@ -358,15 +448,29 @@ export async function exportWorkflowsToGit(params: {
 
     const commitSha = await commitFiles(ctx, files, orphanPaths, `laylaflow: export ${files.length} workflow${files.length === 1 ? '' : 's'} (${new Date().toISOString().slice(0, 10)})`)
 
+    // Compute the production-side PR diff for each exported workflow so
+    // the git-sync run row carries a reviewable record of what changed
+    // between the previous published version and the version being
+    // committed now. The diff is bounded (one entry per workflow, max
+    // GIT_SYNC_MAX_WORKFLOWS_PER_EXPORT entries) and stored in the
+    // report.diffs field of the git_sync_runs row. A reviewer opens the
+    // run via the new GET /api/v1/git-sync/runs/{id}/diff route and sees
+    // the full structured diff.
+    const diffs = await computeExportDiffs(params.orgId, selected)
+
     await recordRun(params.orgId, params.userId, {
       connectionId: params.connectionId,
       direction: 'export',
       status: 'success',
       workflowCount: files.length,
       commitSha,
-      report: { exported: files.map(f => f.path).slice(0, MAX_REPORT_ENTRIES), deleted: orphanPaths.slice(0, MAX_REPORT_ENTRIES) },
+      report: {
+        exported: files.map(f => f.path).slice(0, MAX_REPORT_ENTRIES),
+        deleted: orphanPaths.slice(0, MAX_REPORT_ENTRIES),
+        diffs,
+      },
     })
-    return { ok: true, workflowCount: files.length, commitSha, report: { deleted: orphanPaths.length } }
+    return { ok: true, workflowCount: files.length, commitSha, report: { deleted: orphanPaths.length, diffs: diffs.length } }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Git Sync export failed'
     logger.error({ error: message }, 'Git Sync export failed')
