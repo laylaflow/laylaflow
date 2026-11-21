@@ -13,7 +13,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus, getBaselineCursorId } from './shared'
 
 const ATTENTIVE_BASE = 'https://api.attentivemobile.com'
 const MAX_STRING_CHARS = 200
@@ -75,13 +75,9 @@ export const attentiveEventTriggerProvider: EventTriggerProvider = {
     const token = String(ctx.auth.apiKey || ctx.auth.accessToken || '')
     if (!token) throw new EventTriggerPollError('auth', 'Attentive credential has no API token', 401)
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
-
+    const baseline = cursor === null || cursor === undefined
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
+    let lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const response = await fetchWithoutRedirects(`${ATTENTIVE_BASE}/v1/subscribers?limit=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}`, {
       method: 'GET',
@@ -90,6 +86,9 @@ export const attentiveEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Attentive', response, body, { notFoundIsPermanent: true })
+    if (baseline) {
+      return { events: [], nextCursor: { lastId: getBaselineCursorId(body, ['subscribers']) || getBaselineCursorId(body, []) } }
+    }
     const { events } = parseAttentiveSubscribersResponse(body, { lastId })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
