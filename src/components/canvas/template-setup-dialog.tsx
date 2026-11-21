@@ -55,8 +55,7 @@ export function TemplateSetupDialog({ open, onClose }: { open: boolean; onClose:
   const items = useMemo(() => templateSetup(definition), [definition])
   const kinds = new Set(items.map(i => i.kind))
   const mine = credentials.filter(c => c.projectId === projectId)
-  const options = (integration: string, authType: string) => mine
-    .filter(c => c.integrationId.toLowerCase().includes(integration) && String(c.authType).toLowerCase() === authType)
+  const options = (integration: string, authType: string) => matchingIntegrationCredentials(mine, integration, authType)
     .map(c => ({ id: c.id, name: c.name, note: c.isValid ? undefined : 'needs attention' }))
   // A step with a plugged-in Chat Model uses that model's key, so only the models that still need a key are asked about.
   const needsKey = new Set(items.find(i => i.kind === 'ai_key')?.nodeIds ?? [])
