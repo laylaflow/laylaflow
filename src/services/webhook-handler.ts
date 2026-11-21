@@ -7,7 +7,7 @@ import { enqueue } from './queue-manager'
 import { safeSingle } from '@/lib/safe-single'
 import { validateTriggerData } from './execution-validator'
 import { decryptCredentialAsync, encryptCredential } from './credential-vault'
-import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken } from './webhook-signatures'
+import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken, verifyCalendlyWebhookSignature, verifyTypeformWebhookSignature, verifyTwilioWebhookSignature, verifyRazorpayWebhookSignature, verifyBigCommerceWebhookSignature, verifyMailchimpWebhookSignature, verifyKlaviyoWebhookSignature, verifyIntercomWebhookSignature, verifyWebflowWebhookSignature } from './webhook-signatures'
 import { resolveWebhookEventType } from './webhook-event-type'
 import { encodeSensitiveField } from './data-encryption'
 
@@ -123,6 +123,42 @@ export async function handleIncomingWebhook(
       const telegramSecretHeader = headers.get('x-telegram-bot-api-secret-token')
       if (!telegramSecretHeader) return { success: false, message: 'Missing Telegram secret-token header (x-telegram-bot-api-secret-token)', statusCode: 401 }
       isValid = verifyTelegramWebhookSecretToken(secret, telegramSecretHeader)
+    } else if (signatureType === 'calendly') {
+      const calendlySig = headers.get('calendly-webhook-signature')
+      if (!calendlySig) return { success: false, message: 'Missing Calendly signature header', statusCode: 401 }
+      isValid = verifyCalendlyWebhookSignature(secret, body, calendlySig)
+    } else if (signatureType === 'typeform') {
+      const typeformSig = headers.get('typeform-signature')
+      if (!typeformSig) return { success: false, message: 'Missing Typeform signature header', statusCode: 401 }
+      isValid = verifyTypeformWebhookSignature(secret, body, typeformSig)
+    } else if (signatureType === 'twilio') {
+      const twilioSig = headers.get('x-twilio-signature')
+      if (!twilioSig) return { success: false, message: 'Missing Twilio signature header (x-twilio-signature)', statusCode: 401 }
+      isValid = verifyTwilioWebhookSignature(secret, String(headers.get('x-forwarded-proto') || 'https') + '://' + String(headers.get('host') || '') + '/api/webhooks/' + path, body, twilioSig)
+    } else if (signatureType === 'razorpay') {
+      const razorpaySig = headers.get('x-razorpay-signature')
+      if (!razorpaySig) return { success: false, message: 'Missing Razorpay signature header', statusCode: 401 }
+      isValid = verifyRazorpayWebhookSignature(secret, body, razorpaySig)
+    } else if (signatureType === 'bigcommerce') {
+      const bcSig = headers.get('x-bc-webhook-signature')
+      if (!bcSig) return { success: false, message: 'Missing BigCommerce signature header', statusCode: 401 }
+      isValid = verifyBigCommerceWebhookSignature(secret, body, bcSig)
+    } else if (signatureType === 'mailchimp') {
+      const mcSig = headers.get('x-mailchimp-signature')
+      if (!mcSig) return { success: false, message: 'Missing Mailchimp signature header', statusCode: 401 }
+      isValid = verifyMailchimpWebhookSignature(secret, body, mcSig)
+    } else if (signatureType === 'klaviyo') {
+      const klaviyoSig = headers.get('klaviyo-signature')
+      if (!klaviyoSig) return { success: false, message: 'Missing Klaviyo signature header', statusCode: 401 }
+      isValid = verifyKlaviyoWebhookSignature(secret, body, klaviyoSig)
+    } else if (signatureType === 'intercom') {
+      const intercomSig = headers.get('x-hub-signature-256')
+      if (!intercomSig) return { success: false, message: 'Missing Intercom signature header (x-hub-signature-256)', statusCode: 401 }
+      isValid = verifyIntercomWebhookSignature(secret, body, intercomSig)
+    } else if (signatureType === 'webflow') {
+      const webflowSig = headers.get('x-webflow-signature')
+      if (!webflowSig) return { success: false, message: 'Missing Webflow signature header', statusCode: 401 }
+      isValid = verifyWebflowWebhookSignature(secret, body, webflowSig)
     } else {
       logger.error({ webhookId: webhook.id, signatureType }, 'Unsupported webhook signature type')
       return { success: false, message: 'Webhook misconfigured', statusCode: 500 }

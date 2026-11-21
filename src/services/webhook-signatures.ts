@@ -79,6 +79,75 @@ export function verifyShopifyWebhookSignature(secret: string, rawBody: string, s
   return constantTimeEquals(signatureHeader, expected.toString('base64'))
 }
 
+/** Verify Calendly's Calendly-Webhook-Signature header (HMAC-SHA256, hex). */
+export function verifyCalendlyWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null, nowMs = Date.now()): boolean {
+  if (!signatureHeader) return false
+  const parts = signatureHeader.split(',').map(p => p.trim())
+  const timestampText = parts.find(p => p.startsWith('t='))?.slice(2)
+  const signatures = parts.filter(p => p.startsWith('v1=')).map(p => p.slice(3))
+  if (!timestampText || signatures.length === 0) return false
+  const timestamp = Number(timestampText)
+  if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return false
+  if (Math.abs(nowMs - timestamp * 1000) > STRIPE_SIGNATURE_TOLERANCE_MS) return false
+  const expected = crypto.createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest()
+  return signatures.some(s => timingSafeHexEqual(s, expected))
+}
+
+/** Verify Typeform's Typeform-Signature header (HMAC-SHA256, base64). */
+export function verifyTypeformWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!signatureHeader || signatureHeader.length > 512) return false
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
+  return constantTimeEquals(signatureHeader, expected.toString('base64'))
+}
+
+/** Verify Twilio's X-Twilio-Signature header (HMAC-SHA1, base64). */
+export function verifyTwilioWebhookSignature(authToken: string, url: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!signatureHeader || signatureHeader.length > 512) return false
+  const expected = crypto.createHmac('sha1', authToken).update(url + rawBody).digest()
+  return constantTimeEquals(signatureHeader, expected.toString('base64'))
+}
+
+/** Verify Razorpay's X-Razorpay-Signature header (HMAC-SHA256, hex). */
+export function verifyRazorpayWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!signatureHeader || !/^[a-f0-9]{64}$/i.test(signatureHeader)) return false
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
+  return timingSafeHexEqual(signatureHeader, expected)
+}
+
+/** Verify BigCommerce's X-BC-Webhook-Signature header (HMAC-SHA256, hex). */
+export function verifyBigCommerceWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!signatureHeader || !/^[a-f0-9]{64}$/i.test(signatureHeader)) return false
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
+  return timingSafeHexEqual(signatureHeader, expected)
+}
+
+/** Verify Mailchimp's X-Mailchimp-Signature header (HMAC-SHA256, base64). */
+export function verifyMailchimpWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!signatureHeader || signatureHeader.length > 512) return false
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
+  return constantTimeEquals(signatureHeader, expected.toString('base64'))
+}
+
+/** Verify Klaviyo's Klaviyo-Signature header (HMAC-SHA256, base64). */
+export function verifyKlaviyoWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!signatureHeader || signatureHeader.length > 512) return false
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
+  return constantTimeEquals(signatureHeader, expected.toString('base64'))
+}
+
+/** Verify Intercom's X-Hub-Signature-256 header (sha256=<hex>, same as GitHub). */
+export function verifyIntercomWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!signatureHeader || !signatureHeader.startsWith('sha256=')) return false
+  return timingSafeHexEqual(signatureHeader.slice('sha256='.length), crypto.createHmac('sha256', secret).update(rawBody).digest())
+}
+
+/** Verify Webflow's X-Webflow-Signature header (HMAC-SHA256, hex). */
+export function verifyWebflowWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!signatureHeader || !/^[a-f0-9]{64}$/i.test(signatureHeader)) return false
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
+  return timingSafeHexEqual(signatureHeader, expected)
+}
+
 /**
  * Sign an outbound event delivery for native webhook subscriptions.
  *
