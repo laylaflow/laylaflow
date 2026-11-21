@@ -2,7 +2,7 @@
  * AI Agent Time-Travel Debugging — POST /api/v1/ai/workflows/replay-step
  * source-level contract (Track 4, increment 1).
  *
- * The route closes the n8n gap on "step-by-step time-travel debugging" by
+ * The route provides "step-by-step time-travel debugging" by
  * letting users click any past AI/LLM trace, tweak a narrow allowlist of
  * node parameters (system prompt / tool schema / model / temperature /
  * maxTokens / etc.) at that exact step, and replay from there as a NEW

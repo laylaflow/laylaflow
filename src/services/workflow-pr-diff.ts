@@ -1,8 +1,7 @@
 /**
  * Workflow PR diff — production-side visual diff for Git sync PR review.
  *
- * Closes Gap #3 item 2 from the n8n competitive breakdown: "Workflow
- * Diff & PR Reviews — Build visual diffing directly into your Git sync
+ * Purpose: "Workflow Diff & PR Reviews" — build visual diffing directly into your Git sync
  * flow so teams can review node parameter changes before promoting
  * workflows to production."
  *

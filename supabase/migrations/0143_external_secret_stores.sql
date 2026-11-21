@@ -1,7 +1,7 @@
 -- 0143_external_secret_stores.sql
 -- External Secret Stores — bring-your-own-vault for credentials (Track 3).
 --
--- Closes the n8n gap on enterprise governance: organizations that already
+-- Enterprise governance: organizations that already
 -- operate HashiCorp Vault, AWS Secrets Manager or Doppler as their central
 -- secret store can keep doing so instead of duplicating every secret into
 -- the LaylaFlow database. A LaylaFlow credential may now point at one of

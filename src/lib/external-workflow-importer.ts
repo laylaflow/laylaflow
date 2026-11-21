@@ -48,7 +48,7 @@ export interface ExternalWorkflow {
 }
 
 /** Source node type → LaylaFlow node type mapping. */
-const N8N_TYPE_MAP: Record<string, NodeType> = {
+const SOURCE_TYPE_MAP: Record<string, NodeType> = {
   // Triggers
   'n8n-nodes-base.webhook': 'webhook_trigger',
   'n8n-nodes-base.manualTrigger': 'manual_trigger',
@@ -205,8 +205,8 @@ export function importExternalWorkflow(source: ExternalWorkflow): ExternalImport
   const nameToFlowId = new Map<string, string>()
 
   for (const sourceNode of sourceNodes) {
-    const flowType = N8N_TYPE_MAP[sourceNode.type] ?? 'http_request'
-    if (!N8N_TYPE_MAP[sourceNode.type]) {
+    const flowType = SOURCE_TYPE_MAP[sourceNode.type] ?? 'http_request'
+    if (!SOURCE_TYPE_MAP[sourceNode.type]) {
       unmappedTypes.push(sourceNode.type)
       warnings.push(`Node "${sourceNode.name}" (${sourceNode.type}) was mapped to a generic HTTP Request node — configure it manually.`)
     }

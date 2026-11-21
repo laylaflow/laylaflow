@@ -3,12 +3,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { importExternalWorkflow, type ExternalWorkflow } from '@/lib/external-workflow-importer'
 import {
-  analyzeN8nMigration,
+  analyzeWorkflowMigration,
   compareFixtureToNode,
-  N8N_GENERIC_TYPE_UPGRADES,
-  type N8nMigrationFixture,
-  type N8nMigrationInput,
-} from '@/services/n8n-migration'
+  SOURCE_GENERIC_TYPE_UPGRADES,
+  type MigrationFixture,
+  type MigrationInput,
+} from '@/services/workflow-migration'
 import { listConnectors, listOperations } from '@/services/connectors/registry'
 import { NODE_CREDENTIAL_REQUIREMENTS, emptyDraftReviewData, type DraftReviewData } from '@/services/ai/draft-review'
 import type { WorkflowDefinition } from '@/lib/types'
@@ -17,7 +17,7 @@ const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), '
 
 // ─── Fixtures ────────────────────────────────────────────────────────────
 
-const n8nWorkflow = (nodes: ExternalWorkflow['nodes'], connections: ExternalWorkflow['connections'] = {}): ExternalWorkflow =>
+const sourceWorkflow = (nodes: ExternalWorkflow['nodes'], connections: ExternalWorkflow['connections'] = {}): ExternalWorkflow =>
   ({ name: 'Charge and notify', nodes, connections })
 
 const credentialData = (credentials: DraftReviewData['credentials']): DraftReviewData => ({
@@ -25,10 +25,10 @@ const credentialData = (credentials: DraftReviewData['credentials']): DraftRevie
   credentials,
 })
 
-const run = (n8n: ExternalWorkflow, over: Partial<N8nMigrationInput> = {}) => {
-  const converted = importExternalWorkflow(n8n)
-  return analyzeN8nMigration({
-    n8n,
+const run = (source: ExternalWorkflow, over: Partial<MigrationInput> = {}) => {
+  const converted = importExternalWorkflow(source)
+  return analyzeWorkflowMigration({
+    source,
     definition: converted.definition,
     warnings: converted.warnings,
     dagValid: true,
@@ -44,15 +44,15 @@ const run = (n8n: ExternalWorkflow, over: Partial<N8nMigrationInput> = {}) => {
 describe('first-class upgrade table', () => {
   test('every suggested integration exists in the connector registry', () => {
     const registryKeys = new Set(listConnectors().map(connector => connector.key))
-    for (const [n8nType, upgrade] of Object.entries(N8N_GENERIC_TYPE_UPGRADES)) {
+    for (const [sourceType, upgrade] of Object.entries(SOURCE_GENERIC_TYPE_UPGRADES)) {
       expect(registryKeys.has(upgrade.integration)).toBe(true)
       expect(listOperations(upgrade.integration).length).toBeGreaterThan(0)
-      expect(n8nType).toStartWith('n8n-nodes-base.')
+      expect(sourceType).toStartWith('n8n-nodes-base.')
     }
   })
 
   test('every suggested native node type enforces credentials via the canonical contract', () => {
-    for (const upgrade of Object.values(N8N_GENERIC_TYPE_UPGRADES)) {
+    for (const upgrade of Object.values(SOURCE_GENERIC_TYPE_UPGRADES)) {
       if (upgrade.nativeNodeType) {
         expect(NODE_CREDENTIAL_REQUIREMENTS[upgrade.nativeNodeType]).toBeDefined()
       }
@@ -60,7 +60,7 @@ describe('first-class upgrade table', () => {
   })
 
   test('the generic importer stand-ins never upgrade to themselves', () => {
-    for (const upgrade of Object.values(N8N_GENERIC_TYPE_UPGRADES)) {
+    for (const upgrade of Object.values(SOURCE_GENERIC_TYPE_UPGRADES)) {
       expect(upgrade.integration).not.toBe('http_request')
     }
   })
@@ -69,19 +69,19 @@ describe('first-class upgrade table', () => {
 // ─── Migration analysis ──────────────────────────────────────────────────
 
 describe('migration analysis', () => {
-  test('rows follow n8n node order and name the converted type', () => {
-    const report = run(n8nWorkflow([
+  test('rows follow source node order and name the converted type', () => {
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Start', type: 'n8n-nodes-base.manualTrigger' },
       { id: '2', name: 'Charge', type: 'n8n-nodes-base.httpRequest', parameters: { method: 'POST', url: 'https://api.stripe.com/v1/charges' } },
       { id: '3', name: 'Tell the team', type: 'n8n-nodes-base.slack', parameters: { channelId: 'C1', text: 'Charged' } },
     ]))
-    expect(report.nodes.map(row => row.n8nName)).toEqual(['Start', 'Charge', 'Tell the team'])
+    expect(report.nodes.map(row => row.sourceName)).toEqual(['Start', 'Charge', 'Tell the team'])
     expect(report.nodes.map(row => row.laylaNodeType)).toEqual(['manual_trigger', 'http_request', 'slack_message'])
     expect(report.workflowName).toBe('Charge and notify')
   })
 
   test('slack converts first-class and demands its canonical credential', () => {
-    const report = run(n8nWorkflow([
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Tell the team', type: 'n8n-nodes-base.slack', parameters: { text: 'hi' } },
     ]))
     const row = report.nodes[0]
@@ -94,7 +94,7 @@ describe('migration analysis', () => {
   })
 
   test('a matching credential satisfies the requirement through the canonical gap analysis', () => {
-    const report = run(n8nWorkflow([
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Tell the team', type: 'n8n-nodes-base.slack', parameters: { text: 'hi' } },
     ]), {
       data: credentialData([{ id: 'cred-1', integration_id: 'slack', name: 'Team Slack', auth_type: 'oauth2', is_valid: true }]),
@@ -105,7 +105,7 @@ describe('migration analysis', () => {
   })
 
   test('the stripe stand-in gets a registry-verified upgrade suggestion with a known operation', () => {
-    const report = run(n8nWorkflow([
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Charge', type: 'n8n-nodes-base.stripe', parameters: { operation: 'Create Charge' } },
     ]))
     const row = report.nodes[0]
@@ -118,15 +118,15 @@ describe('migration analysis', () => {
   })
 
   test('a connector operation the registry does not know is reported as pick-one, never guessed', () => {
-    const report = run(n8nWorkflow([
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Charge', type: 'n8n-nodes-base.stripe', parameters: { operation: 'refunderize' } },
     ]))
     expect(report.nodes[0].suggestedOperationKnown).toBe(false)
     expect(report.nodes[0].suggestedOperation).toBeNull()
   })
 
-  test('an unknown n8n type upgrades only when its suffix names a real connector', () => {
-    const report = run(n8nWorkflow([
+  test('an unknown source type upgrades only when its suffix names a real connector', () => {
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Task', type: 'n8n-nodes-base.asana', parameters: {} },
       { id: '2', name: 'Mystery', type: 'n8n-nodes-base.hyperspaceEngine', parameters: {} },
     ]))
@@ -145,13 +145,13 @@ describe('migration analysis', () => {
       edges: [{ id: 'e-1', source: 'node-a', target: 'node-b' }],
       variables: [],
     }
-    const n8n = n8nWorkflow([
+    const sourceExport = sourceWorkflow([
       { id: '1', name: 'Start', type: 'n8n-nodes-base.manualTrigger' },
       { id: '2', name: 'Charge', type: 'n8n-nodes-base.stripe', parameters: {} },
     ])
-    const converted = importExternalWorkflow(n8n)
-    const report = analyzeN8nMigration({
-      n8n,
+    const converted = importExternalWorkflow(sourceExport)
+    const report = analyzeWorkflowMigration({
+      source: sourceExport,
       definition,
       warnings: converted.warnings,
       dagValid: true,
@@ -166,7 +166,7 @@ describe('migration analysis', () => {
   })
 
   test('an invalid DAG is a cutover blocker with the validator\'s message', () => {
-    const report = run(n8nWorkflow([
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Start', type: 'n8n-nodes-base.manualTrigger' },
     ]), { dagValid: false, dagErrors: ['Cycle detected between 2 nodes'] })
     expect(report.cutover.ready).toBe(false)
@@ -175,7 +175,7 @@ describe('migration analysis', () => {
   })
 
   test('a node that did not convert at all is a blocker, never a silent skip', () => {
-    const report = run(n8nWorkflow([
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Ghost', type: 'n8n-nodes-base.httpRequest', parameters: {} },
     ]), {
       definition: { nodes: [], edges: [], variables: [] },
@@ -190,7 +190,7 @@ describe('migration analysis', () => {
 
 describe('shadow compare', () => {
   test('a recorded request that survived conversion verbatim is verified', () => {
-    const row = run(n8nWorkflow([
+    const row = run(sourceWorkflow([
       { id: '1', name: 'Charge', type: 'n8n-nodes-base.httpRequest', parameters: { method: 'POST', url: 'https://api.stripe.com/v1/charges' } },
     ]), { fixtures: [{ node: 'Charge', request: { method: 'POST', url: 'https://api.stripe.com/v1/charges' } }] }).nodes[0]
     expect(row.shadow).toBe('verified')
@@ -199,8 +199,8 @@ describe('shadow compare', () => {
   })
 
   test('a conversion that changes method or host diverges and blocks cutover', () => {
-    const fixture: N8nMigrationFixture = { node: 'Charge', request: { method: 'GET', url: 'https://api.stripe.com/v1/charges' } }
-    const report = run(n8nWorkflow([
+    const fixture: MigrationFixture = { node: 'Charge', request: { method: 'GET', url: 'https://api.stripe.com/v1/charges' } }
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Charge', type: 'n8n-nodes-base.httpRequest', parameters: { method: 'POST', url: 'https://api.stripe.com/v1/charges' } },
     ]), { fixtures: [fixture] })
     expect(report.nodes[0].shadow).toBe('diverged')
@@ -208,18 +208,18 @@ describe('shadow compare', () => {
     expect(report.cutover.blockers.join(' ')).toContain('Charge')
     expect(report.cutover.ready).toBe(false)
 
-    const hostChange = run(n8nWorkflow([
+    const hostChange = run(sourceWorkflow([
       { id: '1', name: 'Charge', type: 'n8n-nodes-base.httpRequest', parameters: { method: 'POST', url: 'https://api.other.com/v1/charges' } },
     ]), { fixtures: [fixture] })
     expect(hostChange.nodes[0].shadow).toBe('diverged')
     expect(hostChange.nodes[0].shadowDetail).toContain('host')
   })
 
-  test('a recorded n8n error is reported, not hidden, and is a manual step', () => {
-    const report = run(n8nWorkflow([
+  test('a recorded source tool error is reported, not hidden, and is a manual step', () => {
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Charge', type: 'n8n-nodes-base.httpRequest', parameters: { method: 'POST', url: 'https://api.stripe.com/v1/charges' } },
     ]), { fixtures: [{ node: 'Charge', error: '402 card declined' }] })
-    expect(report.nodes[0].shadow).toBe('errored_in_n8n')
+    expect(report.nodes[0].shadow).toBe('errored_in_source')
     expect(report.cutover.manualSteps.join(' ')).toContain('errored')
   })
 
@@ -236,7 +236,7 @@ describe('shadow compare', () => {
   })
 
   test('nodes without recordings say so — unverified is honest, not failure', () => {
-    const report = run(n8nWorkflow([
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Charge', type: 'n8n-nodes-base.httpRequest', parameters: { method: 'POST', url: 'https://api.stripe.com/v1/charges' } },
     ]))
     expect(report.nodes[0].shadow).toBe('not_recorded')
@@ -244,7 +244,7 @@ describe('shadow compare', () => {
   })
 
   test('duplicate fixture names keep the first record and junk names are dropped', () => {
-    const report = run(n8nWorkflow([
+    const report = run(sourceWorkflow([
       { id: '1', name: 'Charge', type: 'n8n-nodes-base.httpRequest', parameters: { method: 'GET', url: 'https://api.stripe.com/v1/charges' } },
     ]), {
       fixtures: [
@@ -260,16 +260,16 @@ describe('shadow compare', () => {
 // ─── Route wiring ────────────────────────────────────────────────────────
 
 describe('migration route wiring', () => {
-  const route = read('src/app/api/v1/workflows/migrations/n8n/route.ts')
+  const route = read('src/app/api/v1/workflows/migrations/external/route.ts')
 
   test('is registered in the OpenAPI inventory', () => {
     const openapi = read('src/app/api/v1/docs/openapi.generated.json')
-    expect(openapi).toContain('/api/v1/workflows/migrations/n8n')
+    expect(openapi).toContain('/api/v1/workflows/migrations/external')
   })
 
   test('gates roles, rate-limits fail-closed and bounds the untrusted body', () => {
     expect(route).toContain("requireOrgRole(ctx, ['owner', 'admin', 'member'])")
-    expect(route).toContain('checkRateLimit(`n8n-migration:${ctx.userId}`, 10, 60_000)')
+    expect(route).toContain('checkRateLimit(`workflow-migration:${ctx.userId}`, 10, 60_000)')
     expect(route).toContain('readBoundedRequestJson(req, MAX_REQUEST_BYTES)')
     expect(route).toContain('MAX_REQUEST_BYTES = 6 * 1024 * 1024')
     expect(route).toContain('MAX_FIXTURES = 500')
@@ -285,7 +285,7 @@ describe('migration route wiring', () => {
 
   test('converts only through the importer and persists only through the atomic RPC', () => {
     expect(route).toContain('importExternalWorkflow(workflow)')
-    expect(route).toContain("'n8n workflow'")
+    expect(route).toContain("'source workflow'")
     expect(route).toContain('create_workflow_with_version')
     expect(route).toContain('WorkflowDefinitionSchema.safeParse')
     expect(route).toContain('validateWorkflowDAG')
@@ -295,7 +295,7 @@ describe('migration route wiring', () => {
     expect(route).not.toContain('runWorkflowExecution')
     expect(route).not.toContain('fetch(')
     expect(route).toContain('RECORDED fixtures only')
-    const service = read('src/services/n8n-migration.ts')
+    const service = read('src/services/workflow-migration.ts')
     expect(service).not.toContain('fetch(')
     expect(service).not.toContain('supabaseAdmin')
     expect(service).not.toContain('runWorkflowExecution')
@@ -306,11 +306,11 @@ describe('migration route wiring', () => {
 
 describe('migration ui wiring', () => {
   const modal = read('src/components/canvas/import-workflow-modal.tsx')
-  const report = read('src/components/canvas/n8n-migration-report.tsx')
+  const report = read('src/components/canvas/workflow-migration-report.tsx')
 
   test('the import modal calls the migration route and renders the report', () => {
-    expect(modal).toContain("'/api/v1/workflows/migrations/n8n'")
-    expect(modal).toContain('N8nMigrationReportView')
+    expect(modal).toContain("'/api/v1/workflows/migrations/external'")
+    expect(modal).toContain('MigrationReportView')
     expect(modal).toContain('Migration report')
     expect(modal).not.toContain('dangerouslySetInnerHTML')
   })

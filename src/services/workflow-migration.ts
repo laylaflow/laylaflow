@@ -1,6 +1,6 @@
 /**
- * n8n migration wedge — the difference between "we can import your JSON"
- * and "we can move your automation off n8n with evidence".
+ * workflow migration — the difference between "we can import your JSON"
+ * and "we can move your automation off the source tool with evidence".
  *
  * The importer (src/lib/external-workflow-importer.ts) converts structure: nodes, edges,
  * parameters. It is deliberately mechanical and untouched by this module.
@@ -12,7 +12,7 @@
  *      registry-verified connector? A generic http_request stand-in is honest
  *      but manual — the report says which of them could instead be a
  *      first-class integration_action on a registry connector.
- *   2. Credential re-map — n8n credentials do not transfer. Which LaylaFlow
+ *   2. Credential re-map — source credentials do not transfer. Which LaylaFlow
  *      credentials must be attached where, answered by the canonical
  *      analyzeCredentialGaps (the same contract the publish gate and the
  *      executors enforce).
@@ -21,7 +21,7 @@
  *      (classifyNodeSideEffect) and the canonical portfolio scan
  *      (scanWorkflowRisk). Nothing here re-derives risk from node shapes.
  *   4. Shadow compare — optional, recorded-fixture-only: the caller may
- *      attach per-node records from real n8n executions (what n8n sent and
+ *      attach per-node records from real source tool executions (what the source tool sent and
  *      whether it produced output). For HTTP nodes the compare checks that
  *      the converted node still sends the same method to the same host — the
  *      strongest thing that can be verified without executing anything.
@@ -52,10 +52,10 @@ import type { WorkflowDefinition } from '@/lib/types'
 
 // ─── Inputs ──────────────────────────────────────────────────────────────
 
-/** One recorded observation from a real n8n execution, keyed by n8n node name. */
-export interface N8nMigrationFixture {
+/** One recorded observation from a real source tool execution, keyed by source node name. */
+export interface MigrationFixture {
   node: string
-  /** What n8n actually sent, when the platform recorded it. */
+  /** What the source tool actually sent, when the platform recorded it. */
   request?: { method?: string; url?: string }
   /** The recorded run produced output at this node. */
   outputPresent?: boolean
@@ -63,9 +63,9 @@ export interface N8nMigrationFixture {
   error?: string
 }
 
-export interface N8nMigrationInput {
-  /** The raw n8n export (for node names and types). */
-  n8n: ExternalWorkflow
+export interface MigrationInput {
+  /** The raw source export (for node names and types). */
+  source: ExternalWorkflow
   /** The converted definition from importExternalWorkflow. */
   definition: WorkflowDefinition
   /** Importer warnings, surfaced verbatim in the report. */
@@ -74,7 +74,7 @@ export interface N8nMigrationInput {
   dagValid: boolean
   /** DAG errors, surfaced verbatim when dagValid is false. */
   dagErrors: string[]
-  fixtures: N8nMigrationFixture[]
+  fixtures: MigrationFixture[]
   /** Org evidence, exactly the shape the portfolio scan consumes. */
   data: DraftReviewData
 }
@@ -89,11 +89,11 @@ export type MigrationMappingStatus =
 
 export type MigrationCredentialStatus = 'required' | 'attach' | 'not_required'
 
-export type MigrationShadowStatus = 'not_recorded' | 'verified' | 'diverged' | 'errored_in_n8n'
+export type MigrationShadowStatus = 'not_recorded' | 'verified' | 'diverged' | 'errored_in_source'
 
 export interface MigrationNodeRow {
-  n8nName: string
-  n8nType: string
+  sourceName: string
+  sourceType: string
   laylaNodeType: string
   laylaNodeId: string | null
   mappingStatus: MigrationMappingStatus
@@ -135,14 +135,14 @@ export interface MigrationCutover {
     recorded: number
     verified: number
     diverged: number
-    erroredInN8n: number
+    erroredInSource: number
     financialNodes: number
     destructiveNodes: number
     unguardedWrites: number
   }
 }
 
-export interface N8nMigrationReport {
+export interface MigrationReport {
   workflowName: string
   nodeCount: number
   edgeCount: number
@@ -158,7 +158,7 @@ export interface N8nMigrationReport {
 // ─── First-class upgrade table ───────────────────────────────────────────
 
 /**
- * n8n node types the generic importer maps to a bare http_request, paired
+ * source node types the generic importer maps to a bare http_request, paired
  * with the LaylaFlow integration (registry key) they should run as instead.
  * Native node types (slack_message, gmail_send, openai_completion,
  * spreadsheet, ...) are NOT here — the importer already converts those to
@@ -166,10 +166,10 @@ export interface N8nMigrationReport {
  *
  * A test keeps every entry pinned against the connector registry, so a
  * connector renamed or removed cannot leave the migration report suggesting
- * a ghost integration. Types are matched case-insensitively on the n8n
+ * a ghost integration. Types are matched case-insensitively on the source tool
  * suffix (n8n-nodes-base.stripe → stripe).
  */
-export const N8N_GENERIC_TYPE_UPGRADES: Record<string, { integration: string; nativeNodeType?: string }> = {
+export const SOURCE_GENERIC_TYPE_UPGRADES: Record<string, { integration: string; nativeNodeType?: string }> = {
   'n8n-nodes-base.stripe': { integration: 'stripe' },
   'n8n-nodes-base.googleSheets': { integration: 'google_sheets', nativeNodeType: 'spreadsheet' },
   'n8n-nodes-base.hubspot': { integration: 'hubspot' },
@@ -213,7 +213,7 @@ function urlHost(url: string): string | null {
   try { return new URL(url).hostname.toLowerCase() } catch { return null }
 }
 
-function fixtureRequestSignature(fixture: N8nMigrationFixture): { method: string; host: string } | null {
+function fixtureRequestSignature(fixture: MigrationFixture): { method: string; host: string } | null {
   const method = typeof fixture.request?.method === 'string' ? fixture.request.method.trim().toUpperCase() : ''
   const url = typeof fixture.request?.url === 'string' ? fixture.request.url : ''
   if (!method || !url) return null
@@ -223,20 +223,20 @@ function fixtureRequestSignature(fixture: N8nMigrationFixture): { method: string
 }
 
 /**
- * Compare one converted node against its recorded n8n observation. The
+ * Compare one converted node against its recorded source tool observation. The
  * strongest check is on http_request nodes: method + destination host must
  * survive conversion unchanged. Everything else verifies presence: the node
- * ran in n8n and produced output, so the cutover claim is "the same step
+ * ran in the source tool and produced output, so the cutover claim is "the same step
  * exists here with the converted configuration" — parameter-level review is
  * listed as a manual step, never asserted.
  */
 export function compareFixtureToNode(
-  fixture: N8nMigrationFixture,
+  fixture: MigrationFixture,
   laylaNodeType: string,
   laylaData: Record<string, unknown>,
 ): { status: MigrationShadowStatus; detail: string | null } {
   if (fixture.error) {
-    return { status: 'errored_in_n8n', detail: `The recorded n8n run errored at this node${fixture.error ? `: ${String(fixture.error).slice(0, 200)}` : ''}` }
+    return { status: 'errored_in_source', detail: `The recorded source tool run errored at this node${fixture.error ? `: ${String(fixture.error).slice(0, 200)}` : ''}` }
   }
   if (laylaNodeType === 'http_request') {
     const recorded = fixtureRequestSignature(fixture)
@@ -265,7 +265,7 @@ export function compareFixtureToNode(
 
 // ─── Analysis ────────────────────────────────────────────────────────────
 
-function normalizedN8nSuffix(type: string): string {
+function normalizedSourceSuffix(type: string): string {
   const suffix = type.includes('.') ? type.slice(type.lastIndexOf('.') + 1) : type
   return suffix.trim().toLowerCase().replace(/-/g, '_')
 }
@@ -281,7 +281,7 @@ function buildConnectorIndex(): { byKey: Map<string, string>; normalized: Map<st
   return { byKey, normalized }
 }
 
-/** Clean, bounded n8n type for reporting: never echo raw attacker-shaped strings longer than needed. */
+/** Clean, bounded source type for reporting: never echo raw attacker-shaped strings longer than needed. */
 function safeType(type: unknown): string {
   return typeof type === 'string' ? type.slice(0, 200) : ''
 }
@@ -290,23 +290,23 @@ function safeName(name: unknown): string {
   return typeof name === 'string' && name.trim() ? name.trim().slice(0, 200) : '(unnamed node)'
 }
 
-/** Node label the importer produced for an n8n node (importer sets label = n8n name when both exist). */
-function labelFor(n8nName: string): string {
-  return n8nName
+/** Node label the importer produced for a source node (importer sets label = source name when both exist). */
+function labelFor(sourceName: string): string {
+  return sourceName
 }
 
-export function analyzeN8nMigration(input: N8nMigrationInput): N8nMigrationReport {
-  const { n8n, definition, warnings, dagValid, dagErrors, data } = input
+export function analyzeWorkflowMigration(input: MigrationInput): MigrationReport {
+  const { source, definition, warnings, dagValid, dagErrors, data } = input
 
   const connectorIndex = buildConnectorIndex()
   const { gaps: credentialGaps } = analyzeCredentialGaps(definition, data)
   const gapByNode = new Map(credentialGaps.map(gap => [gap.nodeId, gap]))
 
   const nodesByLabel = new Map(definition.nodes.map(node => [String(node.data?.label || ''), node]))
-  const n8nNodes = (n8n.nodes || []).slice(0, MAX_IMPORT_NODES)
+  const sourceNodes = (source.nodes || []).slice(0, MAX_IMPORT_NODES)
 
-  // Fixture index: one record per n8n node name, first occurrence wins, names bounded.
-  const fixtureByName = new Map<string, N8nMigrationFixture>()
+  // Fixture index: one record per source node name, first occurrence wins, names bounded.
+  const fixtureByName = new Map<string, MigrationFixture>()
   for (const fixture of input.fixtures.slice(0, MAX_IMPORT_NODES)) {
     const name = typeof fixture?.node === 'string' ? fixture.node.trim().slice(0, 200) : ''
     if (!name || fixtureByName.has(name)) continue
@@ -315,10 +315,10 @@ export function analyzeN8nMigration(input: N8nMigrationInput): N8nMigrationRepor
 
   const rows: MigrationNodeRow[] = []
 
-  for (const n8nNode of n8nNodes) {
-    const n8nType = safeType(n8nNode.type)
-    const n8nName = safeName(n8nNode.name)
-    const converted = nodesByLabel.get(labelFor(n8nName))
+  for (const sourceNode of sourceNodes) {
+    const sourceType = safeType(sourceNode.type)
+    const sourceName = safeName(sourceNode.name)
+    const converted = nodesByLabel.get(labelFor(sourceName))
     const laylaNodeType = converted ? String(converted.type) : 'missing'
     const laylaData = (converted?.data ?? {}) as Record<string, unknown>
 
@@ -341,12 +341,12 @@ export function analyzeN8nMigration(input: N8nMigrationInput): N8nMigrationRepor
     } else if (converted && ['webhook_trigger', 'manual_trigger', 'schedule_trigger', 'event_trigger', 'condition', 'router', 'merge', 'iterator', 'aggregator', 'delay', 'set_variable', 'code', 'transform', 'loop'].includes(String(converted.type))) {
       mappingStatus = 'native_logic'
     } else if (converted && String(converted.type) === 'http_request') {
-      const upgrade = N8N_GENERIC_TYPE_UPGRADES[n8nType]
-        || (IMPORTER_FIRST_CLASS_TYPES.has(n8nType) ? undefined : (() => {
-          // Unknown n8n type — offer a registry-verified connector when the
+      const upgrade = SOURCE_GENERIC_TYPE_UPGRADES[sourceType]
+        || (IMPORTER_FIRST_CLASS_TYPES.has(sourceType) ? undefined : (() => {
+          // Unknown source type — offer a registry-verified connector when the
           // suffix names one (n8n-nodes-base.asana → asana). Conservative:
           // only exact normalized key matches, never substring guessing.
-          const slug = normalizedN8nSuffix(n8nType)
+          const slug = normalizedSourceSuffix(sourceType)
           const connectorKey = connectorIndex.normalized.get(slug)
           return connectorKey ? { integration: connectorKey } : undefined
         })())
@@ -354,8 +354,8 @@ export function analyzeN8nMigration(input: N8nMigrationInput): N8nMigrationRepor
         mappingStatus = 'registry_connector'
         suggestedIntegration = upgrade.integration
         suggestedNativeNodeType = upgrade.nativeNodeType ?? null
-        const n8nParams = (n8nNode.parameters ?? {}) as Record<string, unknown>
-        const rawOperation = typeof n8nParams.operation === 'string' ? n8nParams.operation.trim().toLowerCase().replace(/[\s-]+/g, '_') : ''
+        const sourceParams = (sourceNode.parameters ?? {}) as Record<string, unknown>
+        const rawOperation = typeof sourceParams.operation === 'string' ? sourceParams.operation.trim().toLowerCase().replace(/[\s-]+/g, '_') : ''
         if (rawOperation && listOperations(upgrade.integration).includes(rawOperation)) {
           suggestedOperation = rawOperation
           suggestedOperationKnown = true
@@ -386,7 +386,7 @@ export function analyzeN8nMigration(input: N8nMigrationInput): N8nMigrationRepor
     }
 
     // Shadow compare — recorded fixtures only, never an execution.
-    const fixture = fixtureByName.get(n8nName)
+    const fixture = fixtureByName.get(sourceName)
     let shadow: MigrationShadowStatus = 'not_recorded'
     let shadowDetail: string | null = null
     if (converted && fixture) {
@@ -396,8 +396,8 @@ export function analyzeN8nMigration(input: N8nMigrationInput): N8nMigrationRepor
     }
 
     rows.push({
-      n8nName,
-      n8nType,
+      sourceName,
+      sourceType,
       laylaNodeType,
       laylaNodeId: converted?.id ?? null,
       mappingStatus,
@@ -426,8 +426,8 @@ export function analyzeN8nMigration(input: N8nMigrationInput): N8nMigrationRepor
   // workflow has not cut over yet.
   const risk = scanWorkflowRisk(
     {
-      id: 'n8n-migration-preview',
-      name: n8n.name ? String(n8n.name).slice(0, 200) : 'n8n import preview',
+      id: 'workflow-migration-preview',
+      name: source.name ? String(source.name).slice(0, 200) : 'source import preview',
       project_id: '',
       is_active: false,
       is_valid: dagValid,
@@ -449,7 +449,7 @@ export function analyzeN8nMigration(input: N8nMigrationInput): N8nMigrationRepor
     recorded: rows.filter(row => row.shadow !== 'not_recorded').length,
     verified: rows.filter(row => row.shadow === 'verified').length,
     diverged: rows.filter(row => row.shadow === 'diverged').length,
-    erroredInN8n: rows.filter(row => row.shadow === 'errored_in_n8n').length,
+    erroredInSource: rows.filter(row => row.shadow === 'errored_in_source').length,
     financialNodes: risk.financialNodes.length,
     destructiveNodes: risk.destructiveNodes.length,
     unguardedWrites: risk.unguardedWrites.length,
@@ -460,11 +460,11 @@ export function analyzeN8nMigration(input: N8nMigrationInput): N8nMigrationRepor
     blockers.push(`The converted graph is not a valid workflow: ${dagErrors.slice(0, 3).join('; ') || 'DAG validation failed'}`)
   }
   if (rows.some(row => row.laylaNodeId === null)) {
-    blockers.push('Some n8n nodes did not convert at all — they are missing from the LaylaFlow definition and must be rebuilt by hand')
+    blockers.push('Some source nodes did not convert at all — they are missing from the LaylaFlow definition and must be rebuilt by hand')
   }
   const diverged = rows.filter(row => row.shadow === 'diverged')
   for (const row of diverged.slice(0, 5)) {
-    blockers.push(`${row.n8nName}: ${row.shadowDetail || 'converted request differs from the recorded n8n request'}`)
+    blockers.push(`${row.sourceName}: ${row.shadowDetail || 'converted request differs from the recorded source tool request'}`)
   }
 
   const manualSteps: string[] = []
@@ -478,8 +478,8 @@ export function analyzeN8nMigration(input: N8nMigrationInput): N8nMigrationRepor
   for (const row of upgradeRows.slice(0, 8)) {
     manualSteps.push(
       row.suggestedOperationKnown === true
-        ? `${row.n8nName}: replace the generic HTTP node with a first-class ${row.suggestedIntegration} integration_action (operation "${row.suggestedOperation}")`
-        : `${row.n8nName}: replace the generic HTTP node with a first-class ${row.suggestedIntegration} integration_action and pick one of its operations`,
+        ? `${row.sourceName}: replace the generic HTTP node with a first-class ${row.suggestedIntegration} integration_action (operation "${row.suggestedOperation}")`
+        : `${row.sourceName}: replace the generic HTTP node with a first-class ${row.suggestedIntegration} integration_action and pick one of its operations`,
     )
   }
   const manualHttp = rows.filter(row => row.mappingStatus === 'generic_http' && row.suggestedIntegration === null)
@@ -492,12 +492,12 @@ export function analyzeN8nMigration(input: N8nMigrationInput): N8nMigrationRepor
   if (risk.requiresExplicitConfirmation) {
     manualSteps.push('External writes lack a human approval step — decide whether to insert one or accept the risk explicitly')
   }
-  if (rows.some(row => row.shadow === 'errored_in_n8n')) {
-    manualSteps.push('Recorded n8n runs errored at some nodes — those paths may already be broken upstream of the migration')
+  if (rows.some(row => row.shadow === 'errored_in_source')) {
+    manualSteps.push('Recorded source runs errored at some nodes — those paths may already be broken upstream of the migration')
   }
 
   return {
-    workflowName: n8n.name ? String(n8n.name).slice(0, 200) : 'n8n import preview',
+    workflowName: source.name ? String(source.name).slice(0, 200) : 'source import preview',
     nodeCount: definition.nodes.length,
     edgeCount: definition.edges.length,
     warnings,

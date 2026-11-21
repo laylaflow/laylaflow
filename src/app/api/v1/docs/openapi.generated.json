@@ -11500,13 +11500,13 @@
         }
       }
     },
-    "/api/v1/workflows/migrations/n8n": {
+    "/api/v1/workflows/migrations/external": {
       "post": {
         "tags": [
           "Api"
         ],
-        "summary": "POST /api/v1/workflows/migrations/n8n",
-        "operationId": "post_api_v1_workflows_migrations_n8n",
+        "summary": "POST /api/v1/workflows/migrations/external",
+        "operationId": "post_api_v1_workflows_migrations_external",
         "security": [
           {
             "bearerAuth": []

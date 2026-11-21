@@ -2,9 +2,9 @@
  * AI LLM guardrails — structured JSON output validation + self-healing
  * retries for every LLM node.
  *
- * Closes Gap #4 item 2 ("Guardrails & Schema Enforcement: Make structured
- * JSON output validation and automatic self-healing retries first-class
- * toggles on every LLM node") from the n8n competitive breakdown.
+ * Purpose: "Guardrails & Schema Enforcement" — structured JSON output
+ * validation and automatic self-healing retries as first-class toggles on
+ * every LLM node.
  *
  * Two responsibilities, both pure functions so they can be unit-tested in
  * isolation and shared by the openai_completion, ai_agent and rag_query

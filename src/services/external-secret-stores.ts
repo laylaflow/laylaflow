@@ -1,8 +1,7 @@
 /**
  * External Secret Stores — bring-your-own-vault for credentials.
  *
- * Closes Gap #3 item 1 from the n8n competitive breakdown: "Allow
- * enterprises to bring their own secret vaults rather than storing
+ * Purpose: "Allow enterprises to bring their own secret vaults rather than storing
  * encrypted credentials solely in your database."
  *
  * Three providers are supported end-to-end, each wired to the same

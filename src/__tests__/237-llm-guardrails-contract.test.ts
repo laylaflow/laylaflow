@@ -4,9 +4,9 @@
  *
  * Source-level contract tests for the new guardrail service
  * (src/services/ai-llm-guardrails.ts) and the openai_completion executor
- * (src/services/node-executors/ai.ts) integration. Closes the n8n gap:
- * "Make structured JSON output validation and automatic self-healing
- * retries first-class toggles on every LLM node."
+ * (src/services/node-executors/ai.ts) integration: structured JSON output
+ * validation and automatic self-healing retries as first-class toggles
+ * on every LLM node.
  *
  * Conventions:
  *   - These tests are pure source-level assertions (the repo's established

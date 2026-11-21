@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * n8n migration report — renders the cutover report returned by
- * POST /api/v1/workflows/migrations/n8n inside the import modal: readiness,
+ * workflow migration report — renders the cutover report returned by
+ * POST /api/v1/workflows/migrations/external inside the import modal: readiness,
  * blockers, manual steps, and the per-node conformance/risk/credential rows.
  * Pure presentation over the API shape; the report's own invariants are
  * tested server-side (suite 241) and its rendering contract in 242.
@@ -10,7 +10,7 @@
 
 import { useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, ArrowRight, KeyRound, ShieldAlert, Copy } from 'lucide-react'
-import type { MigrationNodeRow, MigrationMappingStatus, N8nMigrationReport } from '@/services/n8n-migration'
+import type { MigrationNodeRow, MigrationMappingStatus, MigrationReport } from '@/services/workflow-migration'
 
 const MAPPING_LABELS: Record<MigrationMappingStatus, { label: string; className: string }> = {
   first_class: { label: 'First-party', className: 'bg-emerald-100 text-emerald-700' },
@@ -21,9 +21,9 @@ const MAPPING_LABELS: Record<MigrationMappingStatus, { label: string; className:
 
 const SHADOW_LABELS: Record<MigrationNodeRow['shadow'], { label: string; className: string }> = {
   not_recorded: { label: 'No recording', className: 'text-slate-400' },
-  verified: { label: 'Matches n8n', className: 'text-emerald-700' },
+  verified: { label: 'Matches the original', className: 'text-emerald-700' },
   diverged: { label: 'Diverged', className: 'text-red-700' },
-  errored_in_n8n: { label: 'Errored in n8n', className: 'text-amber-700' },
+  errored_in_source: { label: 'Errored in the original', className: 'text-amber-700' },
 }
 
 const RISK_CLASS: Record<string, string> = {
@@ -34,7 +34,7 @@ const RISK_CLASS: Record<string, string> = {
   critical: 'bg-red-100 text-red-700',
 }
 
-export function N8nMigrationReportView({ report }: { report: N8nMigrationReport }) {
+export function MigrationReportView({ report }: { report: MigrationReport }) {
   const [nodesOpen, setNodesOpen] = useState(false)
   const totals = report.cutover.totals
 
@@ -110,7 +110,7 @@ export function N8nMigrationReportView({ report }: { report: N8nMigrationReport 
           <table className="w-full text-left text-[11px]">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
-                <th className="px-2 py-1.5 font-medium">n8n node</th>
+                <th className="px-2 py-1.5 font-medium">source node</th>
                 <th className="px-2 py-1.5 font-medium">Maps to</th>
                 <th className="px-2 py-1.5 font-medium">Standing</th>
                 <th className="px-2 py-1.5 font-medium">Credentials</th>
@@ -123,10 +123,10 @@ export function N8nMigrationReportView({ report }: { report: N8nMigrationReport 
                 const mapping = MAPPING_LABELS[node.mappingStatus]
                 const shadow = SHADOW_LABELS[node.shadow]
                 return (
-                  <tr key={`${node.n8nName}-${index}`} className="align-top">
+                  <tr key={`${node.sourceName}-${index}`} className="align-top">
                     <td className="max-w-[140px] px-2 py-1.5">
-                      <p className="truncate font-medium text-slate-700" title={node.n8nName}>{node.n8nName}</p>
-                      <p className="truncate text-[10px] text-slate-400" title={node.n8nType}>{node.n8nType}</p>
+                      <p className="truncate font-medium text-slate-700" title={node.sourceName}>{node.sourceName}</p>
+                      <p className="truncate text-[10px] text-slate-400" title={node.sourceType}>{node.sourceType}</p>
                     </td>
                     <td className="max-w-[150px] px-2 py-1.5">
                       <p className="flex items-center gap-1 text-slate-700">

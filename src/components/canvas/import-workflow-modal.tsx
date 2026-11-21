@@ -13,8 +13,8 @@ import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { Upload, X, FileJson, AlertTriangle, CheckCircle2, Loader2, ClipboardList } from 'lucide-react'
 import { toast } from 'sonner'
-import { N8nMigrationReportView } from '@/components/canvas/n8n-migration-report'
-import type { N8nMigrationReport } from '@/services/n8n-migration'
+import { MigrationReportView } from '@/components/canvas/workflow-migration-report'
+import type { MigrationReport } from '@/services/workflow-migration'
 
 interface ImportResult {
   definition: unknown
@@ -27,7 +27,7 @@ interface ImportResult {
 export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [jsonText, setJsonText] = useState('')
   const [result, setResult] = useState<ImportResult | null>(null)
-  const [migrationReport, setMigrationReport] = useState<N8nMigrationReport | null>(null)
+  const [migrationReport, setMigrationReport] = useState<MigrationReport | null>(null)
   const [migrating, setMigrating] = useState(false)
   const [importing, setImporting] = useState(false)
   const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
@@ -63,10 +63,10 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
     setMigrating(true)
     setMigrationReport(null)
     try {
-      const n8nWorkflow = JSON.parse(jsonText)
-      const res = await api.post<N8nMigrationReport>('/api/v1/workflows/migrations/n8n', {
-        format: 'n8n',
-        workflow: n8nWorkflow,
+      const sourceWorkflow = JSON.parse(jsonText)
+      const res = await api.post<MigrationReport>('/api/v1/workflows/migrations/external', {
+        format: 'workflow_json',
+        workflow: sourceWorkflow,
       })
       if (res.success && res.data) {
         setMigrationReport(res.data)
@@ -177,7 +177,7 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
           </div>
 
           {/* Migration report (independent of conversion) */}
-          {migrationReport && <N8nMigrationReportView report={migrationReport} />}
+          {migrationReport && <MigrationReportView report={migrationReport} />}
 
           {/* Result */}
           {result && (

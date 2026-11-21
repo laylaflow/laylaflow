@@ -6,20 +6,20 @@ import { WorkflowDefinitionSchema } from '@/lib/validations'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { checkRateLimit } from '@/services/rate-limiter'
-import { analyzeN8nMigration, type N8nMigrationFixture } from '@/services/n8n-migration'
+import { analyzeWorkflowMigration, type MigrationFixture } from '@/services/workflow-migration'
 import { requestLogger } from '@/lib/logger'
 import { z } from 'zod'
 
 /**
- * POST /api/v1/workflows/migrations/n8n — the n8n migration report.
+ * POST /api/v1/workflows/migrations/external — workflow migration report.
  *
- * One call answers the cutover question for an n8n workflow: does every node
+ * One call answers the cutover question for a source workflow: does every node
  * stand on real LaylaFlow ground (first-party node, registry-verified
  * connector, or honest generic HTTP stand-in), which credentials must be
  * re-mapped where (canonical credential-gap analysis), what the workflow
  * will do to the outside world once live (canonical side-effect classifier
  * and portfolio scan), and — when the caller attaches per-node records from
- * real n8n executions — whether conversion preserved the requests the
+ * real source tool executions — whether conversion preserved the requests the
  * workflow actually made.
  *
  * The shadow compare consumes RECORDED fixtures only. Nothing here executes
@@ -29,7 +29,7 @@ import { z } from 'zod'
  * the same atomic create_workflow_with_version RPC the import route uses —
  * still inactive until the team chooses to cut over.
  *
- * Every query is org/project-scoped; untrusted n8n payloads are hard-capped
+ * Every query is org/project-scoped; untrusted source payloads are hard-capped
  * before conversion (same caps as the import route).
  */
 
@@ -49,7 +49,7 @@ const FixtureSchema = z.object({
 }).strict()
 
 const MigrationBodySchema = z.object({
-  format: z.literal('n8n'),
+  format: z.literal('workflow_json'),
   workflow: z.record(z.string(), z.unknown()),
   name: z.string().trim().min(1).max(200).optional(),
   projectId: z.string().min(1).max(200).optional(),
@@ -67,7 +67,7 @@ const handlers = createHandlers({
     // connector registry — bounded CPU, but heavy enough to deserve its own
     // fail-closed limit on top of the handler's default per-user rate limit.
     try {
-      const limit = await checkRateLimit(`n8n-migration:${ctx.userId}`, 10, 60_000)
+      const limit = await checkRateLimit(`workflow-migration:${ctx.userId}`, 10, 60_000)
       if (!limit.allowed) return rateLimited(Math.max(1, Math.ceil((limit.resetAt - Date.now()) / 1000)))
     } catch {
       return serviceUnavailable('Migration analysis is temporarily unavailable')
@@ -85,15 +85,15 @@ const handlers = createHandlers({
 
     const workflow = parsed.data.workflow as unknown as ExternalWorkflow
     if (!workflow || typeof workflow !== 'object' || !Array.isArray(workflow.nodes)) {
-      return badRequest('Invalid n8n workflow: missing nodes array.')
+      return badRequest('Invalid source workflow: missing nodes array.')
     }
 
     // Enforce the importer's caps before doing any conversion work.
     if (workflow.nodes.length > MAX_IMPORT_NODES) {
-      return badRequest(`n8n workflow exceeds the ${MAX_IMPORT_NODES}-node import limit (${workflow.nodes.length} nodes).`)
+      return badRequest(`source workflow exceeds the ${MAX_IMPORT_NODES}-node import limit (${workflow.nodes.length} nodes).`)
     }
     if (Buffer.byteLength(JSON.stringify(workflow.nodes), 'utf8') > MAX_IMPORT_NODE_DATA_BYTES) {
-      return badRequest('n8n workflow node data exceeds the 2 MB import limit.')
+      return badRequest('source workflow node data exceeds the 2 MB import limit.')
     }
 
     // Convert — the importer is the only conversion path; the migration
@@ -103,7 +103,7 @@ const handlers = createHandlers({
       converted = importExternalWorkflow(workflow)
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
-      return badRequest(message.startsWith('n8n workflow') ? message : 'Invalid n8n workflow: could not be converted.')
+      return badRequest(message.startsWith('source workflow') ? message : 'Invalid source workflow: could not be converted.')
     }
 
     // Org-scoped evidence, the same shape the portfolio scan loads. A
@@ -135,19 +135,19 @@ const handlers = createHandlers({
         credentials: credentialsResult.error,
         connectors: connectorsResult.error,
         workflows: workflowsResult.error,
-      }, 'n8n migration report failed to load evidence')
+      }, 'workflow migration report failed to load evidence')
       return serverError('Unable to load your organization data for the migration report')
     }
 
     const dag = validateWorkflowDAG(converted.definition as Parameters<typeof validateWorkflowDAG>[0])
 
-    const report = analyzeN8nMigration({
-      n8n: workflow,
+    const report = analyzeWorkflowMigration({
+      source: workflow,
       definition: converted.definition,
       warnings: converted.warnings,
       dagValid: dag.isValid,
       dagErrors: dag.errors,
-      fixtures: (parsed.data.fixtures || []) as N8nMigrationFixture[],
+      fixtures: (parsed.data.fixtures || []) as MigrationFixture[],
       data: {
         credentials: credentialsResult.data || [],
         customConnectors: connectorsResult.data || [],
@@ -172,7 +172,7 @@ const handlers = createHandlers({
         p_workflow_id: id,
         p_project_id: projectId,
         p_name: name,
-        p_description: `Migrated from n8n. ${report.cutover.ready ? 'Cutover-ready.' : `Cutover blocked: ${report.cutover.blockers.length} blocker(s).`}`,
+        p_description: `Migrated from another workflow tool. ${report.cutover.ready ? 'Cutover-ready.' : `Cutover blocked: ${report.cutover.blockers.length} blocker(s).`}`,
         p_definition: schemaParsed.data,
         p_is_valid: dag.isValid,
         p_validation_errors: dag.errors,
@@ -188,7 +188,7 @@ const handlers = createHandlers({
 
     log.info(
       { nodeCount: converted.nodeCount, ready: report.cutover.ready, upgrades: report.cutover.totals.upgradesAvailable, saved: Boolean(workflowId) },
-      'n8n migration report generated',
+      'workflow migration report generated',
     )
 
     return ok({ ...report, ...(workflowId ? { workflowId } : {}) })
