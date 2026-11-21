@@ -31,6 +31,13 @@ export interface SetupValues {
 
 export interface NodePatch { nodeId: string; patch: Record<string, unknown> }
 
+/** Match a saved connection to the connector key exactly; substring matches can leak another app's credentials into setup. */
+export function matchingIntegrationCredentials<T extends { integrationId: string }>(credentials: T[], integration: string): T[] {
+  const key = integration.trim().toLowerCase()
+  if (!key) return []
+  return credentials.filter(credential => credential.integrationId.trim().toLowerCase() === key)
+}
+
 const blank = (value: unknown) => typeof value !== 'string' || value.trim() === ''
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
