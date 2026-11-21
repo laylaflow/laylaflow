@@ -48,7 +48,7 @@ export function Header() {
     await logout()
   }
 
-  const pageTitle = PAGE_TITLES[currentPage] || 'FlowPilot'
+  const pageTitle = PAGE_TITLES[currentPage] || 'LaylaFlow'
   const hasBack = previousPages.length > 0 && !['dashboard'].includes(currentPage)
 
   return (

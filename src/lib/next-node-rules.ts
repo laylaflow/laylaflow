@@ -5,7 +5,7 @@
  * Retool: none of those offer contextual next-node suggestions. Users
  * have to scan the full node palette every time they finish a node,
  * which is the #1 reason new users abandon automation platforms ("blank
- * canvas paralysis"). FlowPilot now ranks the 2-3 most likely next
+ * canvas paralysis"). LaylaFlow now ranks the 2-3 most likely next
  * nodes for the currently-selected node and surfaces them inline; press
  * Tab (or click) to accept. Pure client-side, no AI calls — the table
  * encodes the most common workflow patterns observed in real-world
@@ -33,7 +33,7 @@ export interface NextNodeSuggestion {
  * The common-patterns table. Each entry maps a node type to the list of
  * node types most commonly added after it, in priority order. The
  * reasons are short and human-readable so the user understands *why*
- * FlowPilot suggests each option.
+ * LaylaFlow suggests each option.
  *
  * The table is intentionally conservative — it only suggests patterns
  * that are unambiguous and useful. Anything fuzzy is omitted so the

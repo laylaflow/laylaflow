@@ -134,20 +134,20 @@ function AddCredentialDialog({
   const [showPassword, setShowPassword] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
 
-  /** Integrations that have a FlowPilot-level OAuth app configured via
+  /** Integrations that have a LaylaFlow-level OAuth app configured via
    *  oauth-providers.ts and use the redirect-based OAuth flow. Integrations
    *  NOT in this set (QuickBooks, Xero, Zoom, Dropbox) use OAuth2 authType
    *  but require the user to manually enter their own app credentials
    *  (clientId, clientSecret, refreshToken) via the inputFields. */
-  const FLOWPILOT_OAUTH_INTEGRATIONS = new Set([
+  const LAYLAFLOW_OAUTH_INTEGRATIONS = new Set([
     'slack', 'gmail', 'google_sheets', 'google_calendar', 'hubspot', 'notion', 'salesforce', 'github',
   ])
 
   const selectedIntegration = integrations.find(i => i.key === integrationId)
   const inputFields = selectedIntegration?.inputFields ?? []
-  const hasFlowPilotOAuth = FLOWPILOT_OAUTH_INTEGRATIONS.has(integrationId)
-  /** True when this OAuth2 integration needs manual field entry (no FlowPilot-level OAuth app). */
-  const needsManualOAuthFields = authType === 'oauth2' && !hasFlowPilotOAuth
+  const hasLaylaFlowOAuth = LAYLAFLOW_OAUTH_INTEGRATIONS.has(integrationId)
+  /** True when this OAuth2 integration needs manual field entry (no LaylaFlow-level OAuth app). */
+  const needsManualOAuthFields = authType === 'oauth2' && !hasLaylaFlowOAuth
 
   const resetForm = () => {
     setIntegrationId('')
@@ -344,7 +344,7 @@ function AddCredentialDialog({
             </div>
           )}
 
-          {authType === 'oauth2' && hasFlowPilotOAuth && (
+          {authType === 'oauth2' && hasLaylaFlowOAuth && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
@@ -358,7 +358,7 @@ function AddCredentialDialog({
             </motion.div>
           )}
 
-          {authType === 'oauth2' && !hasFlowPilotOAuth && (
+          {authType === 'oauth2' && !hasLaylaFlowOAuth && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
@@ -366,7 +366,7 @@ function AddCredentialDialog({
               className="rounded-md border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40 p-3"
             >
               <p className="text-sm text-amber-700 dark:text-amber-300">
-                This integration uses OAuth2 but does not have a FlowPilot-managed
+                This integration uses OAuth2 but does not have a LaylaFlow-managed
                 OAuth app. Enter your own app credentials below — you need to
                 create an OAuth app on the provider&rsquo;s developer portal first.
               </p>
@@ -482,7 +482,7 @@ function AddCredentialDialog({
           <Button variant="outline" onClick={() => handleOpenChange(false)}>
             Cancel
           </Button>
-          {authType === 'oauth2' && hasFlowPilotOAuth ? (
+          {authType === 'oauth2' && hasLaylaFlowOAuth ? (
             <Button
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
               onClick={handleConnectOAuth}

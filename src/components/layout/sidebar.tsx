@@ -147,7 +147,7 @@ export function Sidebar() {
               exit={{ opacity: 0, width: 0 }}
               className="overflow-hidden"
             >
-              <h1 className="font-bold text-slate-900 text-lg leading-tight whitespace-nowrap">FlowPilot</h1>
+              <h1 className="font-bold text-slate-900 text-lg leading-tight whitespace-nowrap">LaylaFlow</h1>
               <p className="text-[10px] text-slate-400 leading-tight">AI Automation</p>
             </motion.div>
           )}

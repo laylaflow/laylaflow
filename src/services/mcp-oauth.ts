@@ -131,7 +131,7 @@ async function metadataUrlFromChallenge(serverUrl: string, deps: OAuthDeps): Pro
   try {
     const response = await oauthFetch(serverUrl, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'User-Agent': 'LaylaFlow-MCP-Client/1.0' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'flowpilot', version: '1.0.0' } } }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'laylaflow', version: '1.0.0' } } }),
     }, deps, 'discovery')
     await response.body?.cancel().catch(() => undefined)
     return response.status === 401 ? parseResourceMetadataUrl(response.headers.get('www-authenticate')) : null

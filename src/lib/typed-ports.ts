@@ -5,7 +5,7 @@
  * Retool: n8n and Make are loosely typed (everything is "data"); Zapier
  * hides types behind "Formatter" steps; Workato has typed input/output but
  * no on-canvas mismatch indication; Tray and ActivePieces have no type
- * surface; Retool types only at the SQL layer. FlowPilot now keeps a
+ * surface; Retool types only at the SQL layer. LaylaFlow now keeps a
  * typed port registry per (node-type, handle), computes a per-edge
  * compatibility verdict, and the overlay component renders a red chip on
  * every incompatible edge with a tooltip explaining the mismatch.
@@ -57,7 +57,7 @@ interface PortSpec {
  *
  * Sources are kept conservative: we only add types when the node actually
  * emits that shape. Targets are kept liberal: many targets accept `any`
- * because FlowPilot nodes commonly consume raw upstream output.
+ * because LaylaFlow nodes commonly consume raw upstream output.
  */
 export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortSpec[] }> = {
   // ── Triggers ──────────────────────────────────────────────────────────────

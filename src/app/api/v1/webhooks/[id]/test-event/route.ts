@@ -13,19 +13,19 @@ function buildTestDelivery(provider: Provider, eventType: string, secret: string
   const payload: Record<string, unknown> = provider === 'stripe'
     ? { id: `evt_test_${unique.replaceAll('-', '')}`, object: 'event', type: eventType, livemode: false, created: now, data: { object: { id: `test_${unique}`, object: 'test_object' } } }
     : provider === 'github'
-      ? { action: 'opened', sender: { login: 'flowpilot-test' }, repository: { full_name: 'flowpilot/test' }, test: true, event_id: unique }
+      ? { action: 'opened', sender: { login: 'laylaflow-test' }, repository: { full_name: 'laylaflow/test' }, test: true, event_id: unique }
       : provider === 'shopify'
-        ? { id: Date.now(), test: true, event_id: unique, topic: eventType, shop_domain: 'flowpilot-test.myshopify.com' }
+        ? { id: Date.now(), test: true, event_id: unique, topic: eventType, shop_domain: 'laylaflow-test.myshopify.com' }
         : provider === 'telegram'
           ? {
             update_id: Date.now(),
             [eventType]: eventType === 'callback_query'
-              ? { id: `test_${unique}`, from: { id: 1, is_bot: false, first_name: 'FlowPilot Test' }, data: 'flowpilot_test', message: { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'FlowPilot test event' } }
-              : { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'FlowPilot test event', from: { id: 1, is_bot: false, first_name: 'FlowPilot Test' }, test: true },
+              ? { id: `test_${unique}`, from: { id: 1, is_bot: false, first_name: 'LaylaFlow Test' }, data: 'laylaflow_test', message: { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'FlowPilot test event' } }
+              : { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'FlowPilot test event', from: { id: 1, is_bot: false, first_name: 'LaylaFlow Test' }, test: true },
           }
-          : { id: `test_${unique}`, type: eventType, test: true, event_id: unique, data: { message: 'FlowPilot webhook test event' } }
+          : { id: `test_${unique}`, type: eventType, test: true, event_id: unique, data: { message: 'LaylaFlow webhook test event' } }
   const body = JSON.stringify(payload)
-  const headers = new Headers({ 'content-type': 'application/json', 'user-agent': 'FlowPilot-Webhook-Test/1.0' })
+  const headers = new Headers({ 'content-type': 'application/json', 'user-agent': 'LaylaFlow-Webhook-Test/1.0' })
 
   if (provider === 'stripe') {
     const signature = crypto.createHmac('sha256', secret).update(`${now}.${body}`).digest('hex')
@@ -77,7 +77,7 @@ const handlers = createHandlers({
           ? 'orders/create'
           : provider === 'telegram'
             ? 'message'
-            : 'flowpilot.test')
+            : 'laylaflow.test')
 
     const { data: secretRow, error: secretError } = await supabaseAdmin
       .from(TABLES.webhooks)
