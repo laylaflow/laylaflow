@@ -6,8 +6,9 @@
 // newest-first, so we reverse the page to deliver oldest-first and skip the
 // id we have already seen.
 //
-// Baseline (cursor null): cursor at "now", nothing fires, no API call — a
-// new trigger never replays the account's existing subscriptions.
+// The first poll snapshots the latest subscriptions without emitting them.
+// Normal polls use Stripe's starting_after pagination until the prior cursor
+// is found, so bursts larger than one page are not dropped.
 //
 // Payload: subscription id, customer id, status, plan id, quantity, current
 // period start/end, cancel at, created timestamp. Never carries the Stripe
@@ -86,14 +87,43 @@ export const stripeBillingEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${STRIPE_BASE}/v1/subscriptions?limit=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('Stripe Billing', response, body, { notFoundIsPermanent: true })
-    const { events } = parseStripeBillingSubscriptionsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    const allSubscriptions: Record<string, unknown>[] = []
+    let startingAfter = ''
+    let hasMore = false
+    let foundCursor = !lastId
+
+    for (let page = 0; page < (baseline ? 1 : 20); page++) {
+      const query = new URLSearchParams({ limit: '100' })
+      if (startingAfter) query.set('starting_after', startingAfter)
+      const response = await fetchWithoutRedirects(`${STRIPE_BASE}/v1/subscriptions?${query.toString()}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        signal: ctx.signal ?? AbortSignal.timeout(20_000),
+      })
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('Stripe Billing', response, body, { notFoundIsPermanent: true })
+      const root = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+      const data = Array.isArray(root.data) ? root.data as Record<string, unknown>[] : []
+      allSubscriptions.push(...data)
+      if (lastId && data.some(item => item && item.id === lastId)) {
+        foundCursor = true
+        break
+      }
+      hasMore = root.has_more === true
+      const oldest = data[data.length - 1]
+      const oldestId = oldest && typeof oldest.id === 'string' ? oldest.id : ''
+      if (baseline || !hasMore || !oldestId) break
+      startingAfter = oldestId
+    }
+
+    if (!baseline && lastId && !foundCursor && hasMore) {
+      throw new EventTriggerPollError('server', 'Stripe subscription backlog exceeds the bounded pagination window; retrying without advancing the cursor')
+    }
+    const { events } = parseStripeBillingSubscriptionsResponse(
+      { data: allSubscriptions },
+      { lastId },
+      baseline ? Number.POSITIVE_INFINITY : undefined,
+    )
     if (baseline) {
       return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
     }
