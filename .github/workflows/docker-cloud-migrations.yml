@@ -1,6 +1,6 @@
 name: Docker Cloud migration verification
 
-on:
+'on':
   workflow_dispatch:
     inputs:
       compute_size:
@@ -27,7 +27,6 @@ jobs:
       DOCKER_ID: ${{ secrets.DOCKER_ID }}
       DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
       DOCKER_SANDBOX_SIZE: ${{ inputs.compute_size }}
-      DOCKER_SDK_DIR: ${{ runner.temp }}/docker-sandboxes-sdk
     steps:
       - name: Check out LaylaFlow
         uses: actions/checkout@v4
@@ -40,4 +39,6 @@ jobs:
       - name: Stage the runner beside the isolated SDK install
         run: cp scripts/run-docker-cloud-migrations.mjs "$DOCKER_SDK_DIR/runner.mjs"
       - name: Run disposable migration and SQL regression suite in Docker Cloud
+        env:
+          DOCKER_SDK_DIR: ${{ runner.temp }}/docker-sandboxes-sdk
         run: node "$DOCKER_SDK_DIR/runner.mjs"
