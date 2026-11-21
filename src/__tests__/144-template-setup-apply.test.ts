@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { WORKFLOW_TEMPLATES } from '@/lib/workflow-templates'
 import { templateSetup } from '@/lib/template-insert'
-import { remainingSetup, setupPatches, setupProblems, type SetupValues } from '@/lib/template-setup-apply'
+import { matchingIntegrationCredentials, remainingSetup, setupPatches, setupProblems, type SetupValues } from '@/lib/template-setup-apply'
 import { parseSpreadsheetId } from '@/lib/spreadsheet-id'
 
 const SHEET = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abc'
@@ -22,6 +22,20 @@ describe('spreadsheet id parser', () => {
     expect(parseSpreadsheetId(SHEET)).toBe(SHEET)
     expect(parseSpreadsheetId(`https://docs.google.com/spreadsheets/d/${SHEET}/edit`)).toBe(SHEET)
     expect(parseSpreadsheetId('https://evil.example/spreadsheets/d/' + SHEET)).toBeNull()
+  })
+})
+
+describe('template setup credential matching', () => {
+  it('matches generic app credentials by exact connector key, case-insensitively', () => {
+    const credentials = [
+      { id: 'hubspot', integrationId: 'hubspot' },
+      { id: 'hubspot-old', integrationId: 'hubspot_legacy' },
+      { id: 'stripe', integrationId: 'stripe' },
+      { id: 'upper', integrationId: 'HubSpot' },
+    ]
+    expect(matchingIntegrationCredentials(credentials, 'hubspot').map(c => c.id)).toEqual(['hubspot', 'upper'])
+    expect(matchingIntegrationCredentials(credentials, 'hub').map(c => c.id)).toEqual([])
+    expect(matchingIntegrationCredentials(credentials, '').map(c => c.id)).toEqual([])
   })
 })
 
