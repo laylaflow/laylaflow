@@ -66,7 +66,7 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md) for the master 
 ### Latest main verification — 2026-11-05
 
 - **Commit:** `5cc8372e6a3f9b5c616899bd96f1a5678ab41285`
-- **CI run #120:** https://github.com/jyinka66/flowpilot-automation/actions/runs/42112886753
+- **CI run #120:** https://github.com/jyinka66/laylaflow/actions/runs/42112886753
 - **Quality job:** passed — production verification, lint, TypeScript, focused AI pricing/invoice/money/request-body/retry/monitor tests, full Bun suite, and production build.
 - **Database integration job:** passed — disposable local Supabase started, all migrations applied, invoice/stale-recovery/concurrent-lease SQL tests passed, and local Supabase stopped cleanly.
 - **Production smoke:** skipped due missing staging deployment/secrets.
