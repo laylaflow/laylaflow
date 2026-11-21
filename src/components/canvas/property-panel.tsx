@@ -248,7 +248,6 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
             data={data}
             label="Connection"
             integrationIds={[eventIntegration]}
-            authTypes={eventIntegration === 'github' ? ['oauth2', 'bearer_token'] : ['oauth2']}
           />
           {eventIntegration === 'gmail' && (
             <FieldWrapper>
@@ -319,6 +318,44 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
                 />
               </FieldWrapper>
             </>
+          )}
+          {eventIntegration === 'segment' && (
+            <FieldWrapper>
+              <Label className="text-xs text-slate-500">Segment source ID</Label>
+              <Input value={String(eventConfig.sourceId ?? '')} onChange={e => updateConfig({ sourceId: e.target.value })} className="h-8 text-xs font-mono" placeholder="source_..." aria-invalid={!String(eventConfig.sourceId ?? '').trim()} />
+              <p className="text-[10px] text-slate-500">The source whose connected destinations should be monitored.</p>
+            </FieldWrapper>
+          )}
+          {eventIntegration === 'webflow' && (
+            <FieldWrapper>
+              <Label className="text-xs text-slate-500">Webflow collection ID</Label>
+              <Input value={String(eventConfig.collectionId ?? '')} onChange={e => updateConfig({ collectionId: e.target.value })} className="h-8 text-xs font-mono" placeholder="Collection ID" aria-invalid={!String(eventConfig.collectionId ?? '').trim()} />
+            </FieldWrapper>
+          )}
+          {eventIntegration === 'smartsheet' && (
+            <FieldWrapper>
+              <Label className="text-xs text-slate-500">Smartsheet sheet ID</Label>
+              <Input value={String(eventConfig.sheetId ?? '')} onChange={e => updateConfig({ sheetId: e.target.value })} className="h-8 text-xs font-mono" placeholder="Numeric sheet ID" aria-invalid={!String(eventConfig.sheetId ?? '').trim()} />
+            </FieldWrapper>
+          )}
+          {eventIntegration === 'coda' && (
+            <>
+              <FieldWrapper>
+                <Label className="text-xs text-slate-500">Coda document ID</Label>
+                <Input value={String(eventConfig.docId ?? '')} onChange={e => updateConfig({ docId: e.target.value })} className="h-8 text-xs font-mono" placeholder="Document ID" aria-invalid={!String(eventConfig.docId ?? '').trim()} />
+              </FieldWrapper>
+              <FieldWrapper>
+                <Label className="text-xs text-slate-500">Coda table ID</Label>
+                <Input value={String(eventConfig.tableId ?? '')} onChange={e => updateConfig({ tableId: e.target.value })} className="h-8 text-xs font-mono" placeholder="Grid/table ID" aria-invalid={!String(eventConfig.tableId ?? '').trim()} />
+              </FieldWrapper>
+            </>
+          )}
+          {eventIntegration === 'supabase' && (
+            <FieldWrapper>
+              <Label className="text-xs text-slate-500">Supabase table</Label>
+              <Input value={String(eventConfig.table ?? '')} onChange={e => updateConfig({ table: e.target.value })} className="h-8 text-xs font-mono" placeholder="public_table" aria-invalid={!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(String(eventConfig.table ?? ''))} />
+              <p className="text-[10px] text-slate-500">The table must contain an id column and created_at timestamp.</p>
+            </FieldWrapper>
           )}
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Poll interval (seconds)</Label>
