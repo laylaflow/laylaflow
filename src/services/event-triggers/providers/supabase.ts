@@ -1,20 +1,12 @@
 // Supabase "new row" event trigger provider.
 //
-// GET {site}/rest/v1/{table}?select=*&order=created_at.desc&limit=50
-// returns rows newest-first (PostgREST sorts by created_at desc). We use
-// the row id (from the `id` column, string or numeric) as the cursor — the
-// API returns newest-first so we reverse the page to deliver oldest-first
-// and skip the id we have already seen. The site URL comes from the
-// credential's `site` field; the table name comes from the trigger config.
-// Auth uses both `apikey` and `Authorization: Bearer` headers (the
-// PostgREST convention).
+// Uses PostgREST with created_at/id descending order and offset pagination.
+// The first poll snapshots the newest page; subsequent polls scan older pages
+// until the previous row id is found. The configured project URL is validated
+// and fetched through safeFetch to block private-network and redirect SSRF.
 //
-// Baseline (cursor null): cursor at "now", nothing fires, no API call — a
-// new trigger never replays the table's existing rows.
-//
-// Payload: row id, created_at, and the row's columns. Never carries the
-// Supabase service-role key.
-
+// Payloads recursively redact secret-like column names, including nested JSON
+// fields. The Supabase service-role key is never included in emitted data.
 import { safeFetch } from '@/lib/safe-fetch'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
