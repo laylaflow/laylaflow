@@ -3642,6 +3642,292 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
       "Google Sheets connection",
       "Spreadsheet and range"
     ]
+  },
+  {
+    "id": "segment-track-on-purchase",
+    "name": "Segment track on purchase",
+    "description": "Webhook (your checkout fires on purchase with `user_id`, `event_name`, `properties`) → you approve → tracks the event in Segment.",
+    "category": "Analytics",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "cloudinary-upload-on-form",
+    "name": "Cloudinary upload on form submission",
+    "description": "Webhook (your form sends `file_url` and optional `public_id`) → you approve → uploads the image to Cloudinary.",
+    "category": "Marketing",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "bigcommerce-fulfill-order",
+    "name": "BigCommerce fulfill order on webhook",
+    "description": "Webhook (your fulfillment tool sends `order_id` and `status`) → you approve → updates the BigCommerce order status.",
+    "category": "Ecommerce",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "mailerlite-welcome-on-signup",
+    "name": "MailerLite welcome on signup",
+    "description": "Webhook (your form sends a new signup with `email`, `name`, `group_id`) → you approve → adds the subscriber to a MailerLite group.",
+    "category": "Marketing",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "close-crm-lead-on-form",
+    "name": "Close CRM lead on form submission",
+    "description": "Webhook (your Typeform or webform sends `company_name`, `contact_email`, `contact_name`) → you approve → creates a lead in Close CRM with a contact.",
+    "category": "Sales",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "workable-candidate-from-referral",
+    "name": "Workable candidate from referral",
+    "description": "Webhook (your referral form sends `job_shortcode`, `name`, `email`, `resume_url`) → you approve → creates a candidate in Workable.",
+    "category": "HR",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "deel-payment-on-approval",
+    "name": "Deel payment on approval",
+    "description": "Webhook (your payroll tool sends `contract_id`, `amount`, `currency`) → you approve → creates a Deel payment.",
+    "category": "Finance",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "stripe-billing-cancel-on-churn",
+    "name": "Stripe Billing cancel on churn signal",
+    "description": "Webhook (your analytics tool fires a churn signal with `subscription_id`) → you approve → cancels the Stripe subscription.",
+    "category": "Ecommerce",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "supabase-insert-on-webhook",
+    "name": "Supabase insert row on webhook",
+    "description": "Webhook (your external tool sends `table` and `row` data) → you approve → inserts the row into a Supabase table.",
+    "category": "Database",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "smartsheet-add-row-on-form",
+    "name": "Smartsheet add row on form submission",
+    "description": "Webhook (your form sends `sheet_id` and `cells` array with columnId/value pairs) → you approve → adds the row to Smartsheet.",
+    "category": "Productivity",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "coda-add-row-on-task",
+    "name": "Coda add row on task creation",
+    "description": "Webhook (your task tool sends `doc_id`, `table_id`, and `row` data) → you approve → inserts the row into a Coda table.",
+    "category": "Productivity",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "onesignal-push-on-alert",
+    "name": "OneSignal push on alert",
+    "description": "Webhook (your monitoring tool sends `title`, `body`, `included_segments`) → you approve → sends a push notification via OneSignal.",
+    "category": "DevOps",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "customer-io-identify-on-signup",
+    "name": "Customer.io identify on signup",
+    "description": "Webhook (your form sends `customer_id`, `email`, `name`, `traits`) → you approve → creates/updates the customer in Customer.io.",
+    "category": "Marketing",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "pandadoc-send-on-deal-close",
+    "name": "PandaDoc send on deal close",
+    "description": "Webhook (your CRM fires when a deal closes with `template_id`, `document_name`, `recipient_email`, `recipient_name`) → you approve → creates and sends a PandaDoc document for e-signature.",
+    "category": "Sales",
+    "nodeCount": 6,
+    "edgeCount": 5,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "human_approval",
+      "integration_action"
+    ],
+    "needs": [
+      "App connection (2 steps)",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
+  },
+  {
+    "id": "webflow-publish-on-update",
+    "name": "Webflow publish CMS item on update",
+    "description": "Webhook (your content tool sends `collection_id` and `fields`) → you approve → creates a new CMS collection item in Webflow.",
+    "category": "Ecommerce",
+    "nodeCount": 4,
+    "edgeCount": 3,
+    "nodeTypes": [
+      "webhook_trigger",
+      "human_approval",
+      "integration_action",
+      "spreadsheet"
+    ],
+    "needs": [
+      "App connection",
+      "Google Sheets connection",
+      "Spreadsheet and range"
+    ]
   }
 ]
 
