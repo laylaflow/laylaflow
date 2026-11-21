@@ -1739,3 +1739,14 @@ Latest source commit: `5eb022b81c5a52676d8f63c49a46f8fa9bfc3153`. Latest CI run:
 Updated remaining active AI governance UI strings, export/invoice filenames, transient connector test identities, Git Sync's new-write user-agent and commit-message prefix, container hostname override, and E2E/browser fixture labels. Existing persisted/API field names and external formats were intentionally retained. The browser fixture was corrected to preserve the API's existing `laylaFlowCapabilities` field and catalog version after a source-only rename would have broken its mock contract.
 
 Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run `44900693213` again failed before runner assignment (zero steps; runner_id 0) for quality, runtime integration and database integration. No tests or build steps executed. The brand migration remains unverified; no Railway deployment, DNS change or live Supabase migration has been performed.
+
+
+## Repository checkpoint — 2026-11-21 (LaylaFlow provider test-event parity)
+
+- Continued in the renamed repository `jyinka66/laylaflow` on `main`; no changes were made to the former repository name.
+- The production ingress now supports 14 signature-verifying provider types: LaylaFlow timestamped HMAC, Stripe, GitHub, Shopify, Telegram, Calendly, Typeform, Twilio, Razorpay, BigCommerce, Mailchimp, Klaviyo, Intercom, and Webflow. The test-event route previously generated valid signatures for only the original five.
+- Expanded the test-event generator to build provider-specific payloads and native signature headers for all 14 providers. Twilio test signatures use the exact host, forwarded protocol, and webhook path that the production ingress verifier reconstructs. BigCommerce test events include its event-type header; Typeform emits the `form_response` shape; Telegram retains its configured update key and callback-query payload.
+- Kept PayPal out of the supported test-provider list because the current production ingress has no PayPal signature verifier; a body event-type resolver alone is not sufficient to claim provider support.
+- Expanded `src/__tests__/168-webhook-test-events.test.ts` with a verifier-parity matrix that builds a test request for each supported provider and passes its signature through the same production verifier functions. Added event resolver coverage for BigCommerce, Typeform, Twilio, GitHub, Shopify, Stripe, Telegram, and generic HMAC.
+- Commits on `main`: `e440c20d` (provider test-event parity) and `5f9352f1` (provider signature regression matrix).
+- Verification status: GitHub file read-back and commit creation are confirmed. The Bun test suite, TypeScript, lint, production build, disposable PostgreSQL/Supabase integration, browser E2E, CI runner execution, and deployment have NOT been run in this continuation. No hosted Supabase project or migration was touched. Do not mark this slice production-ready until those gates pass.
