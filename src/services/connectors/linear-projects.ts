@@ -128,9 +128,9 @@ const linearProjectsConnector: ConnectorDefinition = {
         if (input.start_date) variables.startDate = String(input.start_date)
         if (input.target_date) variables.targetDate = String(input.target_date)
         if (input.lead_id) variables.leadId = String(input.lead_id)
-        if (input.priority !== undefined) variables.priority = Number(input.priority)
+        if (input.priority !== undefined) { const priority = linearPriority(input.priority); if (priority === null) return { data: null, error: 'priority must be 0–4 or none, urgent, high, medium, low' }; variables.priority = priority }
         if (Object.keys(variables).length <= 1) return { data: null, error: 'at least one updatable field is required (name, description, project_state_id, start_date, target_date, lead_id, priority)' }
-        const mutation = `mutation UpdateProject($projectId: String!, $name: String, $description: String, $stateId: String, $startDate: Date, $targetDate: Date, $leadId: String, $priority: ProjectPriority) { projectUpdate(id: $projectId, input: { name: $name, description: $description, stateId: $stateId, startDate: $startDate, targetDate: $targetDate, leadId: $leadId, priority: $priority }) { success project { id name description state { name } team { id key name } progress updatedAt } } }`
+        const mutation = `mutation UpdateProject($projectId: String!, $name: String, $description: String, $stateId: String, $startDate: Date, $targetDate: Date, $leadId: String, $priority: Int) { projectUpdate(id: $projectId, input: { name: $name, description: $description, stateId: $stateId, startDate: $startDate, targetDate: $targetDate, leadId: $leadId, priority: $priority }) { success project { id name description state { name } team { id key name } progress updatedAt } } }`
         return linearGraphQL(ctx, mutation, variables)
       },
     },
@@ -170,7 +170,9 @@ const linearProjectsConnector: ConnectorDefinition = {
         body: JSON.stringify({ query: 'query { viewer { id email name } }' }),
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
-      return response.ok
+      if (!response.ok) return false
+      const data = await readBoundedJson<unknown>(response)
+      return Boolean(data && typeof data === 'object' && !Array.isArray(data) && !(data as Record<string, unknown>).errors)
     } catch (probeError) {
       recordProbeFailure('linear_projects', probeError)
       return false
