@@ -119,7 +119,7 @@ function wellKnownCandidates(base: URL, name: string, openIdVariant = false): st
 
 async function firstJson(candidates: string[], deps: OAuthDeps): Promise<Record<string, unknown> | null> {
   for (const candidate of candidates) {
-    const response = await oauthFetch(candidate, { method: 'GET', headers: { Accept: 'application/json', 'User-Agent': 'FlowPilot-MCP-Client/1.0' } }, deps, 'discovery')
+    const response = await oauthFetch(candidate, { method: 'GET', headers: { Accept: 'application/json', 'User-Agent': 'LaylaFlow-MCP-Client/1.0' } }, deps, 'discovery')
     if (response.ok) return readJson(response, 'discovery')
     await response.body?.cancel().catch(() => undefined)
   }
@@ -130,7 +130,7 @@ async function firstJson(candidates: string[], deps: OAuthDeps): Promise<Record<
 async function metadataUrlFromChallenge(serverUrl: string, deps: OAuthDeps): Promise<string | null> {
   try {
     const response = await oauthFetch(serverUrl, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'User-Agent': 'FlowPilot-MCP-Client/1.0' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'User-Agent': 'LaylaFlow-MCP-Client/1.0' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'flowpilot', version: '1.0.0' } } }),
     }, deps, 'discovery')
     await response.body?.cancel().catch(() => undefined)
@@ -205,12 +205,12 @@ function cleanClientValue(value: unknown, what: string): string {
 export async function registerOAuthClient(meta: OAuthMetadata, redirectUri: string, deps: OAuthDeps = {}): Promise<OAuthClient> {
   if (!meta.registrationEndpoint) throw new McpOAuthError('This server does not offer automatic client registration. Enter a client ID from the provider instead.', 'registration')
   const response = await oauthFetch(meta.registrationEndpoint, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'FlowPilot-MCP-Client/1.0' },
-    body: JSON.stringify({ client_name: 'FlowPilot', redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'LaylaFlow-MCP-Client/1.0' },
+    body: JSON.stringify({ client_name: 'LaylaFlow', redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }),
   }, deps, 'registration')
   if (!response.ok) {
     const body = await readJson(response, 'registration').catch(() => ({} as Record<string, unknown>))
-    throw new McpOAuthError('The authorization server refused to register FlowPilot', 'registration', safeOAuthErrorCode(body.error))
+    throw new McpOAuthError('The authorization server refused to register LaylaFlow', 'registration', safeOAuthErrorCode(body.error))
   }
   const body = await readJson(response, 'registration')
   const redirects = Array.isArray(body.redirect_uris) ? body.redirect_uris : null
@@ -283,7 +283,7 @@ export function parseTokenResponse(body: Record<string, unknown>, kind: 'exchang
 }
 
 async function tokenRequest(meta: OAuthMetadata, client: OAuthClient, form: URLSearchParams, kind: 'exchange' | 'refresh', deps: OAuthDeps): Promise<OAuthTokens> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', 'User-Agent': 'FlowPilot-MCP-Client/1.0' }
+  const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', 'User-Agent': 'LaylaFlow-MCP-Client/1.0' }
   form.set('resource', meta.resource)
   clientAuth(meta, client, form, headers)
   const response = await oauthFetch(meta.tokenEndpoint, { method: 'POST', headers, body: form.toString() }, deps, kind)
