@@ -74,7 +74,7 @@ if [ -f "./next-service-dist/server.js" ]; then
     export PORT="${PORT:-3000}"
     # Container platforms commonly predefine HOSTNAME; do not accidentally bind
     # Next.js to the container name. Allow an explicit FLOWPILOT_HOSTNAME override.
-    export HOSTNAME="${FLOWPILOT_HOSTNAME:-127.0.0.1}"
+    export HOSTNAME="${LAYLAFLOW_HOSTNAME:-${FLOWPILOT_HOSTNAME:-127.0.0.1}}"
 
     if [ -z "${NEXT_PUBLIC_SUPABASE_URL:-}" ] || [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
         echo "❌ Missing Supabase production environment configuration"
@@ -97,7 +97,7 @@ if [ -f "./next-service-dist/server.js" ]; then
         exit 1
     fi
     if [ -f "./worker.js" ]; then
-        echo "🚀 Starting FlowPilot execution worker..."
+        echo "🚀 Starting LaylaFlow execution worker..."
         bun worker.js &
         WORKER_PID=$!
         pids="$pids $WORKER_PID"
@@ -108,11 +108,11 @@ if [ -f "./next-service-dist/server.js" ]; then
     fi
     sleep 1
     if ! kill -0 "$WORKER_PID" 2>/dev/null; then
-        echo "❌ FlowPilot execution worker failed to start"
+        echo "❌ LaylaFlow execution worker failed to start"
         kill -TERM "$NEXT_PID" 2>/dev/null || true
         exit 1
     else
-        echo "✅ FlowPilot execution worker started (PID: $WORKER_PID)"
+        echo "✅ LaylaFlow execution worker started (PID: $WORKER_PID)"
     fi
     
     # 等待一小段时间检查进程是否成功启动
@@ -167,7 +167,7 @@ fi
 
 echo "✅ Caddy started (PID: $CADDY_PID)"
 echo ""
-echo "🎉 All FlowPilot services started"
+echo "🎉 All LaylaFlow services started"
 echo ""
 
 # Keep the supervisor alive and fail the container if any required service dies.
