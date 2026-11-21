@@ -58,11 +58,18 @@ export function parseWebflowItemsResponse(
     const rawSlug = typeof fieldData.slug === 'string' ? fieldData.slug : item.slug
     const createdOn = typeof item.createdOn === 'string' ? item.createdOn : typeof item['created-on'] === 'string' ? item['created-on'] : ''
     const updatedOn = typeof item.lastUpdated === 'string' ? item.lastUpdated : typeof item.updatedOn === 'string' ? item.updatedOn : typeof item['updated-on'] === 'string' ? item['updated-on'] : ''
-    const safeFieldData: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(fieldData)) {
-      if (/(api.?key|token|secret|password|authorization|credential|private.?key)/i.test(key)) continue
-      safeFieldData[key] = value
+    const redactFieldData = (value: unknown, depth = 0): unknown => {
+      if (depth > 8) return '[truncated]'
+      if (Array.isArray(value)) return value.slice(0, 100).map(item => redactFieldData(item, depth + 1))
+      if (!value || typeof value !== 'object') return value
+      const safe: Record<string, unknown> = {}
+      for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+        if (/(api.?key|token|secret|password|authorization|credential|private.?key)/i.test(key)) continue
+        safe[key] = redactFieldData(nested, depth + 1)
+      }
+      return safe
     }
+    const safeFieldData = redactFieldData(fieldData) as Record<string, unknown>
     if (Buffer.byteLength(JSON.stringify(safeFieldData) ?? '', 'utf8') > 8 * 1024) {
       events.push({ id: candidate.id, payload: { id: candidate.id, name: name.slice(0, MAX_NAME_CHARS), slug: typeof rawSlug === 'string' ? rawSlug : '', createdOn, updatedOn, truncated: true }, cursor: { lastId: candidate.id } })
       continue
