@@ -48,6 +48,7 @@ export const AUDIT_ACTIONS = {
   TELEGRAM_WEBHOOK_RECONCILIATION_CHECKED: 'telegram_webhook.reconciliation_checked',
   TELEGRAM_WEBHOOK_RECONCILIATION_MISSING: 'telegram_webhook.reconciliation_missing',
   TELEGRAM_WEBHOOK_RECONCILIATION_RESTORED: 'telegram_webhook.reconciliation_restored',
+  WEBHOOK_DELIVERY_RECONCILED: 'webhook_delivery.reconciled',
 } as const
 
 /** Resource types follow the existing snake_case singular convention. */
@@ -78,6 +79,7 @@ export function isDomainAuditedRoute(pathname: string): boolean {
   // Dynamic segment: /api/v1/api-tokens/[id] (service-token revoke).
   if (pathname.startsWith('/api/v1/api-tokens/')) return true
   if (/^\/api\/v1\/webhooks\/[^/]+\/sync$/.test(pathname)) return true
+  if (/^\\/api\\/v1\\/webhooks\\/[^/]+\\/deliveries$/.test(pathname)) return true
   return /^\/api\/v1\/executions\/[^/]+\/retry$/.test(pathname)
 }
 
