@@ -521,6 +521,9 @@ export default function WebhooksPage() {
                 const providerLabel = providerType === 'stripe' ? 'Stripe' : providerType === 'github' ? 'GitHub' : providerType === 'shopify' ? 'Shopify' : providerType === 'telegram' ? 'Telegram' : 'Generic HMAC'
                 const isExternalProvider = ['stripe', 'github', 'shopify', 'telegram'].includes(providerType)
                 const workflowHealth = webhook.workflow || workflows.find((workflow) => workflow.id === webhook.workflow_id)
+                const testExecution = testResultByWebhook[webhook.id]?.executionId
+                  ? (deliveriesByWebhook[webhook.id] || []).find((delivery) => delivery.execution_id === testResultByWebhook[webhook.id].executionId)
+                  : undefined
                 return <div key={webhook.id} className="contents">
                 <div className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
                   <div className="min-w-0 space-y-1">
@@ -593,6 +596,7 @@ export default function WebhooksPage() {
                     <p className="mt-1">{testResultByWebhook[webhook.id].provider} · {testResultByWebhook[webhook.id].eventType} · HTTP {testResultByWebhook[webhook.id].statusCode}</p>
                     <p className="mt-1">{testResultByWebhook[webhook.id].message}</p>
                     {testResultByWebhook[webhook.id].executionId && <p className="mt-1 break-all font-mono">Execution: {testResultByWebhook[webhook.id].executionId}</p>}
+                    {testResultByWebhook[webhook.id].executionId && <p className="mt-1">Execution status: <span className="font-semibold">{testExecution?.execution_status || 'Queued / awaiting history refresh'}</span>{testExecution?.execution_status === 'failed' ? ' · Workflow execution failed; inspect this execution in Executions.' : testExecution?.execution_status === 'completed' ? ' · Workflow execution completed.' : ''}</p>}
                     <p className="mt-1">{testResultByWebhook[webhook.id].recordedInDeliveryHistory ? 'Accepted test event is recorded in the delivery history below.' : 'No execution was created; this event is not present in delivery history.'}</p>
                   </div>}
                   <div className="mb-3 flex items-center justify-between gap-3">
