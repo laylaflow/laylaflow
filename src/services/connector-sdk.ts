@@ -231,7 +231,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'update_ticket', name: 'Update Ticket', description: 'Add a reply or note, change status, priority or tags', inputs: [{ name: 'domain', type: 'string', label: 'Domain', required: true }, { name: 'ticket_id', type: 'number', label: 'Ticket number', required: true }, { name: 'comment', type: 'string', label: 'Comment' }], outputs: { status: 'string', url: 'string' } },
     ],
     triggers: [],
-    inputFields: [],
+    inputFields: [{ name: 'subdomain', type: 'string', label: 'Freshdesk subdomain', description: 'Your Freshdesk host prefix, e.g. acme for acme.freshdesk.com' }],
   },
   {
     key: 'helpscout',
@@ -325,7 +325,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     authTypes: ['api_key'],
     operations: [
       { key: 'get_order', name: 'Get Order', description: 'Get a single Shopify order by id', inputs: [{ name: 'order_id', type: 'string', label: 'Order ID', required: true }], outputs: { order: 'object' } },
-      { key: 'list_orders', name: 'List Orders', description: 'List recent Shopify orders', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 250)' }, { name: 'status', type: 'string', label: 'Status filter' }, { name: 'financial_status', type: 'string', label: 'Financial status filter' }], outputs: { orders: 'array' } },
+      { key: 'list_orders', name: 'List Orders', description: 'List recent Shopify orders', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 250)' }, { name: 'status', type: 'number', label: 'Status code (2–5)' }, { name: 'priority', type: 'number', label: 'Priority (1–4)' }, { name: 'financial_status', type: 'string', label: 'Financial status filter' }], outputs: { orders: 'array' } },
       { key: 'update_order_tags', name: 'Update Order Tags', description: 'Replace the tags on a Shopify order. Writes data — put a Human Approval step before this.', inputs: [{ name: 'order_id', type: 'string', label: 'Order ID', required: true }, { name: 'tags', type: 'string', label: 'Tags (comma-separated)', required: true }], outputs: { order: 'object', tags: 'string' } },
       { key: 'get_product', name: 'Get Product', description: 'Get a single Shopify product with variants and inventory', inputs: [{ name: 'product_id', type: 'string', label: 'Product ID', required: true }], outputs: { product: 'object' } },
       { key: 'list_products', name: 'List Products', description: 'List recent Shopify products', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 250)' }], outputs: { products: 'array' } },
