@@ -4,8 +4,8 @@
 // recently created projects and use the project id (uuid string) as the
 // cursor.
 //
-// Baseline (cursor null): cursor at '', nothing fires, no API call — a
-// new trigger never replays the team's existing projects.
+// Baseline (cursor null): read one bounded page, save its newest record ID,
+// and emit nothing. The next poll therefore sees only records after creation.
 //
 // Payload: project id, name, description, state. Never carries the Linear
 // API key.
