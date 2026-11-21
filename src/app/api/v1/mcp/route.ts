@@ -46,7 +46,7 @@ export const { POST } = createHandlers({
     }
 
     const outcome = await handleMcpMessage(message, {
-      tools: FLOWPILOT_MCP_TOOLS,
+      tools: LAYLAFLOW_MCP_TOOLS,
       ctx: { orgId: ctx.orgId, userId: ctx.userId, apiTokenId: ctx.apiTokenId, scopes: ctx.apiTokenScopes || [] },
       serverVersion: MCP_SERVER_VERSION,
       onToolCall: async ({ tool, ok }) => {

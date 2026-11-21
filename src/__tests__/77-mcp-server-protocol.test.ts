@@ -6,7 +6,7 @@ import {
   handleMcpMessage, isMcpOriginAllowed, McpToolError, MCP_LATEST_PROTOCOL_VERSION, MCP_MAX_TOOL_RESULT_BYTES,
   toolsVisibleTo, type McpToolContext, type McpToolDefinition,
 } from '@/services/mcp-protocol'
-import { FLOWPILOT_MCP_TOOLS, getExecutionTool, listWorkflowsTool } from '@/services/mcp-tools'
+import { FLOWPILOT_MCP_TOOLS, LAYLAFLOW_MCP_TOOLS, getExecutionTool, listWorkflowsTool } from '@/services/mcp-tools'
 
 const ctxFor = (scopes: string[]): McpToolContext => ({ orgId: 'org-1', userId: 'user-1', apiTokenId: 'tok-1', scopes })
 
@@ -177,5 +177,11 @@ describe('MCP endpoint token gating', () => {
     expect(source).toContain('mcp:${ctx.apiTokenId}')
     expect(source).toContain("action: 'mcp.tool_call'")
     expect(source).not.toContain('export const { GET')
+  })
+})
+
+describe('LaylaFlow MCP tool naming compatibility', () => {
+  it('exposes the canonical LaylaFlow tool list and the legacy alias', () => {
+    expect(LAYLAFLOW_MCP_TOOLS).toBe(FLOWPILOT_MCP_TOOLS)
   })
 })
