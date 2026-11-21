@@ -148,7 +148,7 @@ Suggested fix: removing the pin button with finding 5 clears the first one. The 
 ## Webhook retry lineage — 2026-11-21
 
 - The delivery history endpoint previously showed only the newest direct retry of the original execution. A retry of that retry was not visible under the original provider delivery.
-- History now walks nested `replay_of` descendants with project-scoped queries, cycle protection, a 20-level / 500-descendant bound, and an explicit truncation indicator.
+- History now walks nested `replay_of` descendants with project-scoped queries, cycle protection, a 20-level / 500-descendant bound, with parent IDs queried in batches of 50, and an explicit truncation indicator.
 - The Webhook Triggers workspace displays every returned retry with depth, execution ID, timestamp, and status beneath its original delivery.
 - Retry creation remains protected by the unique `(replay_of, retry_request_key)` index and the execution engine's unique-conflict lookup, so concurrent requests with the same key converge on one durable execution.
 - Regression coverage added in `64-webhook-retry-lineage.test.ts`; production static verifier updated. Runtime tests, TypeScript, build, database/RLS, and deployment remain unverified.
