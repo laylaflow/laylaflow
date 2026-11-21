@@ -59,31 +59,31 @@ export function setupPatches(definition: Pick<WorkflowDefinition, 'nodes'> & { e
       const id = values.toolCredentials?.[readToolIntegration(d)]
       if (id) patch.credentialId = id
     }
-    if ((node.type === 'ai_agent' && !plugged.has(node.id) || node.type === 'chat_model') && blank(d.credentialId)) {
+    if ((node.type === 'ai_agent' && !plugged.has(node.id) || node.type === 'chat_model') && !hasCredential(d)) {
       const provider = text(d.provider) || 'openai'
       const id = values.aiCredentials?.[provider]
       if (id) patch.credentialId = id
     }
-    if (node.type === 'slack_message' && blank(d.credentialId) && values.slackCredentialId) patch.credentialId = values.slackCredentialId
-    if (node.type === 'whatsapp_message' && blank(d.credentialId) && values.whatsappCredentialId) patch.credentialId = values.whatsappCredentialId
-    if (node.type === 'integration_action' && blank(d.credentialId)) {
+    if (node.type === 'slack_message' && !hasCredential(d) && values.slackCredentialId) patch.credentialId = values.slackCredentialId
+    if (node.type === 'whatsapp_message' && !hasCredential(d) && values.whatsappCredentialId) patch.credentialId = values.whatsappCredentialId
+    if (node.type === 'integration_action' && !hasCredential(d)) {
       const integration = String(d.integration || '')
       const id = values.integrationCredentialIds?.[integration]
       if (id) patch.credentialId = id
     }
     if (node.type === 'gmail_send') {
-      if (blank(d.credentialId) && values.gmailCredentialId) patch.credentialId = values.gmailCredentialId
+      if (!hasCredential(d) && values.gmailCredentialId) patch.credentialId = values.gmailCredentialId
       if (blank(d.to) && text(values.recipient)) patch.to = text(values.recipient)
     }
     if (node.type === 'zendesk_ticket') {
-      if (blank(d.credentialId) && values.zendeskCredentialId) patch.credentialId = values.zendeskCredentialId
+      if (!hasCredential(d) && values.zendeskCredentialId) patch.credentialId = values.zendeskCredentialId
       const subdomain = values.zendeskSubdomain ? parseSubdomain(values.zendeskSubdomain) : null
       if (blank(d.subdomain) && subdomain) patch.subdomain = subdomain
     }
-    if (node.type === 'calendar_event' && blank(d.credentialId) && values.calendarCredentialId) patch.credentialId = values.calendarCredentialId
-    if (node.type === 'github' && blank(d.credentialId) && values.githubCredentialId) patch.credentialId = values.githubCredentialId
+    if (node.type === 'calendar_event' && !hasCredential(d) && values.calendarCredentialId) patch.credentialId = values.calendarCredentialId
+    if (node.type === 'github' && !hasCredential(d) && values.githubCredentialId) patch.credentialId = values.githubCredentialId
     if (node.type === 'spreadsheet') {
-      if (blank(d.credentialId) && values.sheetsCredentialId) patch.credentialId = values.sheetsCredentialId
+      if (!hasCredential(d) && values.sheetsCredentialId) patch.credentialId = values.sheetsCredentialId
       if (blank(d.spreadsheet) && spreadsheetId) patch.spreadsheet = spreadsheetId
       const range = text(values.ranges?.[node.id])
       if (range && range !== text(d.range)) patch.range = range
