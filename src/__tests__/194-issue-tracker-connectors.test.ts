@@ -224,7 +224,7 @@ describe('linear connector operations', () => {
     expect(r.data).toEqual({ id: 'i1', identifier: 'ENG-123', title: 'Bug' })
     expect(captured[0]?.url).toBe('https://api.linear.app/graphql')
     expect(captured[0]?.method).toBe('POST')
-    expect(captured[0]?.headers['Authorization']).toBe('Bearer LIN_API_KEY')
+    expect(captured[0]?.headers['Authorization']).toBe('LIN_API_KEY')
     // Body is JSON-stringified; parse it to check the GraphQL query string.
     const parsed = JSON.parse(captured[0]?.body || '{}')
     expect(parsed.query).toContain('issueByIdentifier(identifier: "ENG-123")')
