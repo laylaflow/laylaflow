@@ -19,7 +19,7 @@ import { safeFetch } from '@/lib/safe-fetch'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
 
 const MAX_ROW_BYTES = 8 * 1024
 const SENSITIVE_FIELD = /(api.?key|access.?token|refresh.?token|token|secret|password|authorization|credential|private.?key|service.?role)/i
@@ -41,9 +41,10 @@ function supabaseSite(ctx: { auth: Record<string, unknown> }): string {
 export function parseSupabaseRowsResponse(
   body: unknown,
   cursor: SupabaseCursor,
+  limit = EVENT_TRIGGER_MAX_EVENTS_PER_POLL,
 ): { events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] } {
   const rows = Array.isArray(body) ? (body as Record<string, unknown>[]) : []
-  const seen = new Set<string>([cursor.lastId])
+  const seen = new Set<string>()
   const candidates: { id: string; row: Record<string, unknown> }[] = []
   for (const raw of rows) {
     if (!raw || typeof raw !== 'object') continue
@@ -51,12 +52,11 @@ export function parseSupabaseRowsResponse(
     const rawId = row.id
     const id = typeof rawId === 'string' ? rawId : (typeof rawId === 'number' ? String(rawId) : '')
     if (!id || seen.has(id)) continue
-    if (cursor.lastId && id === cursor.lastId) continue
     candidates.push({ id, row })
   }
   // PostgREST returned newest-first; reverse to oldest-first.
   candidates.reverse()
-  const batch = candidates.slice(0, EVENT_TRIGGER_MAX_EVENTS_PER_POLL)
+  const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
     const row = candidate.row
@@ -111,10 +111,7 @@ export const supabaseEventTriggerProvider: EventTriggerProvider = {
       throw new EventTriggerPollError('permanent', 'Supabase trigger site must be a public HTTPS project URL without a path, query, or port')
     }
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
+    const baseline = cursor === null || cursor === undefined
 
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
@@ -127,7 +124,10 @@ export const supabaseEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Supabase', response, body, { notFoundIsPermanent: true })
-    const { events } = parseSupabaseRowsResponse(body, { lastId })
+    const { events } = parseSupabaseRowsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    if (baseline) {
+      return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
+    }
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
   },
