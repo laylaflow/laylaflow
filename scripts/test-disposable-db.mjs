@@ -56,6 +56,7 @@ const sqlTests = [
   'supabase/tests/0124_agent_action_proposal_revocation.sql',
   'supabase/tests/0126_agent_orchestration_parent_join.sql',
   'supabase/tests/0133_event_subscriptions.sql',
+  'supabase/tests/0143_external_secret_stores.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {

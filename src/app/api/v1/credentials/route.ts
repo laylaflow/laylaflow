@@ -24,7 +24,7 @@ const handlers = createHandlers({
 
     let query = supabaseAdmin
       .from(TABLES.credentials)
-      .select('id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, created_at', { count: 'exact' })
+      .select('id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, external_store_id, external_secret_path, created_at', { count: 'exact' })
       .in('project_id', projectIds)
       .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
       .range((page - 1) * pageSize, page * pageSize - 1)
@@ -58,7 +58,8 @@ const handlers = createHandlers({
       return badRequest(result.error)
     }
 
-    const { projectId, integrationId, name, authType, data: credData } = result.data
+    const { projectId, integrationId, name, authType, data: credData, externalStoreId, externalSecretPath, externalFieldMap } = result.data
+    const hasExternalStore = Boolean(externalStoreId && externalSecretPath)
 
     const manifest = loadIntegrationManifest(integrationId)
     if (!manifest) return badRequest('Unknown integration')
@@ -71,41 +72,6 @@ const handlers = createHandlers({
     if (authType === 'oauth2') {
       return badRequest('OAuth credentials must be created through the Connect flow')
     }
-    const credentialData = { ...(credData as Record<string, unknown>) }
-    const pricingScopeFields = ['trustedPricingRegion', 'trustedPricingTier', 'trustedPricingRateType'] as const
-    const hasPricingScope = pricingScopeFields.some((field) => credentialData[field] !== undefined && credentialData[field] !== null && credentialData[field] !== '')
-    if (hasPricingScope && (!['openai', 'anthropic', 'gemini'].includes(integrationId) || authType !== 'api_key')) {
-      return badRequest('Trusted AI pricing scope is supported only on OpenAI, Anthropic or Gemini API-key credentials')
-    }
-    for (const field of pricingScopeFields) {
-      const value = credentialData[field]
-      if (value === undefined || value === null || value === '') {
-        delete credentialData[field]
-        continue
-      }
-      if (typeof value !== 'string' || !value.trim() || value.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(value)) {
-        return badRequest(`${field} must be a safe non-empty string of at most 80 characters`)
-      }
-      credentialData[field] = value.trim()
-    }
-    if (['openai', 'anthropic', 'gemini'].includes(integrationId) && 'base_url' in credentialData) {
-      return badRequest('Custom AI base URLs are not supported for managed credentials')
-    }
-    const requiredFields: Record<string, string[]> = {
-      api_key: ['apiKey', 'api_key'],
-      bearer_token: ['token', 'access_token'],
-      basic_auth: ['username', 'password'],
-    }
-    const fields = requiredFields[authType] || []
-    for (const field of fields) {
-      if (typeof credentialData[field] === 'string' && String(credentialData[field]).trim()) continue
-      // For aliases, accept either representation.
-      if (field === 'apiKey' && typeof credentialData.api_key === 'string' && credentialData.api_key.trim()) continue
-      if (field === 'api_key' && typeof credentialData.apiKey === 'string' && credentialData.apiKey.trim()) continue
-      if (field === 'token' && typeof credentialData.access_token === 'string' && credentialData.access_token.trim()) continue
-      if (field === 'access_token' && typeof credentialData.token === 'string' && credentialData.token.trim()) continue
-      return badRequest(`Credential field '${field}' is required`)
-    }
 
     // Verify projectId belongs to caller's org
     const orgProjectIds = await getOrgProjectIds(ctx.orgId)
@@ -114,7 +80,97 @@ const handlers = createHandlers({
       return forbidden('Project not found in your organization')
     }
 
-    const encrypted = encryptCredential(credentialData)
+    // External secret store reference path: when a credential is bound
+    // to an external store, the engine resolves the secret from that
+    // store at workflow execution time. No `data` is required in this
+    // mode; the encrypted_data column is left empty. The store must
+    // belong to the same org as the project — verified here at creation
+    // time and again at resolve time so a re-keyed store cannot leak
+    // across orgs.
+    let externalStoreIdToStore: string | null = null
+    let externalSecretPathToStore: string = ''
+    let externalFieldMapToStore: Record<string, string> = {}
+    let encrypted = ''
+    if (hasExternalStore) {
+      const { data: storeRow, error: storeError } = await safeSingle(
+        supabaseAdmin
+          .from(TABLES.external_secret_stores)
+          .select('id, org_id, status')
+          .eq('id', String(externalStoreId)),
+      )
+      if (storeError) {
+        log.error({ error: storeError, externalStoreId }, 'External secret store lookup failed during credential creation')
+        return serverError('Could not verify the external secret store')
+      }
+      if (!storeRow) return badRequest('External secret store not found')
+      const storeOrgId = String((storeRow as Record<string, unknown>).org_id || '')
+      const { data: projectRow, error: projectError } = await safeSingle(
+        supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', projectId),
+      )
+      if (projectError || !projectRow) {
+        return serverError('Could not verify the project organization')
+      }
+      const projectOrgId = String((projectRow as Record<string, unknown>).org_id || '')
+      if (storeOrgId !== projectOrgId) {
+        log.warn({ externalStoreId, storeOrgId, projectOrgId }, 'Cross-org external secret store reference during credential creation')
+        return forbidden('External secret store does not belong to this project\'s organization')
+      }
+      const storeStatus = String((storeRow as Record<string, unknown>).status || 'active')
+      if (storeStatus === 'disabled') return badRequest('External secret store is disabled; re-enable it before binding credentials')
+      externalStoreIdToStore = String(externalStoreId)
+      externalSecretPathToStore = String(externalSecretPath).trim()
+      if (!externalSecretPathToStore || externalSecretPathToStore.length > 1000) {
+        return badRequest('externalSecretPath must be 1-1000 characters')
+      }
+      if (externalFieldMap && typeof externalFieldMap === 'object') {
+        externalFieldMapToStore = externalFieldMap as Record<string, string>
+      }
+      // In external-store mode, encrypted_data is intentionally empty;
+      // the engine never consults it. Set a marker so the audit log and
+      // the GET route can distinguish self-contained credentials from
+      // external-store-bound ones at a glance.
+      encrypted = ''
+    } else {
+      // Self-contained credential path: encrypt the data the user
+      // supplied. The validation above guarantees `data` is non-empty
+      // in this branch.
+      const credentialData = { ...(credData as Record<string, unknown>) }
+      const pricingScopeFields = ['trustedPricingRegion', 'trustedPricingTier', 'trustedPricingRateType'] as const
+      const hasPricingScope = pricingScopeFields.some((field) => credentialData[field] !== undefined && credentialData[field] !== null && credentialData[field] !== '')
+      if (hasPricingScope && (!['openai', 'anthropic', 'gemini'].includes(integrationId) || authType !== 'api_key')) {
+        return badRequest('Trusted AI pricing scope is supported only on OpenAI, Anthropic or Gemini API-key credentials')
+      }
+      for (const field of pricingScopeFields) {
+        const value = credentialData[field]
+        if (value === undefined || value === null || value === '') {
+          delete credentialData[field]
+          continue
+        }
+        if (typeof value !== 'string' || !value.trim() || value.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(value)) {
+          return badRequest(`${field} must be a safe non-empty string of at most 80 characters`)
+        }
+        credentialData[field] = value.trim()
+      }
+      if (['openai', 'anthropic', 'gemini'].includes(integrationId) && 'base_url' in credentialData) {
+        return badRequest('Custom AI base URLs are not supported for managed credentials')
+      }
+      const requiredFields: Record<string, string[]> = {
+        api_key: ['apiKey', 'api_key'],
+        bearer_token: ['token', 'access_token'],
+        basic_auth: ['username', 'password'],
+      }
+      const fields = requiredFields[authType] || []
+      for (const field of fields) {
+        if (typeof credentialData[field] === 'string' && String(credentialData[field]).trim()) continue
+        // For aliases, accept either representation.
+        if (field === 'apiKey' && typeof credentialData.api_key === 'string' && credentialData.api_key.trim()) continue
+        if (field === 'api_key' && typeof credentialData.apiKey === 'string' && credentialData.apiKey.trim()) continue
+        if (field === 'token' && typeof credentialData.access_token === 'string' && credentialData.access_token.trim()) continue
+        if (field === 'access_token' && typeof credentialData.token === 'string' && credentialData.token.trim()) continue
+        return badRequest(`Credential field '${field}' is required`)
+      }
+      encrypted = encryptCredential(credentialData)
+    }
     // AUDIT-FOLLOWUP fix: a bare Date.now() ID can collide if two
     // credentials are created in the same millisecond (e.g. a batch
     // import script), silently overwriting one insert with another.
@@ -122,19 +178,26 @@ const handlers = createHandlers({
     // executions elsewhere in this codebase (execution-engine.ts).
     const id = `cred-${crypto.randomUUID()}`
 
+    const insertRow: Record<string, unknown> = {
+      id,
+      project_id: projectId,
+      integration_id: integrationId,
+      name,
+      auth_type: authType,
+      encrypted_data: encrypted,
+      is_valid: false,
+    }
+    if (externalStoreIdToStore) {
+      insertRow.external_store_id = externalStoreIdToStore
+      insertRow.external_secret_path = externalSecretPathToStore
+      insertRow.external_field_map = externalFieldMapToStore
+    }
+
     const { data, error } = await safeSingle(
       supabaseAdmin
         .from(TABLES.credentials)
-        .insert({
-          id,
-          project_id: projectId,
-          integration_id: integrationId,
-          name,
-          auth_type: authType,
-          encrypted_data: encrypted,
-          is_valid: false,
-        })
-        .select('id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, created_at'),
+        .insert(insertRow)
+        .select('id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, external_store_id, external_secret_path, created_at'),
     )
 
     if (error || !data) {

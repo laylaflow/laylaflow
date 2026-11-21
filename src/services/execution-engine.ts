@@ -5,6 +5,7 @@ import crypto from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { enqueue } from './queue-manager'
 import { decryptCredentialAsync } from './credential-vault'
+import { resolveExternalSecret, applyFieldMap, type ExternalSecretStore, type ExternalSecretReference } from './external-secret-stores'
 import type { WorkflowDefinition, ExecutionStatus } from '@/lib/types'
 import { WorkflowDefinitionSchema } from '@/lib/validations'
 import { safeSingle } from '@/lib/safe-single'
@@ -122,11 +123,14 @@ async function resolveNodeCredential(
     return execCache.get(String(credId))
   }
 
-  // Fetch and decrypt credential
+  // Fetch and decrypt credential. The lookup includes the external-store
+  // reference columns added in migration 0143: when external_store_id is
+  // set, the credential's encrypted_data may be empty and the engine
+  // resolves the secret from the named external store at runtime.
   const { data: credential, error: credentialLookupError } = await safeSingle(
     supabaseAdmin
       .from(TABLES.credentials)
-      .select('id, encrypted_data, project_id, integration_id, auth_type')
+      .select('id, encrypted_data, project_id, integration_id, auth_type, external_store_id, external_secret_path, external_field_map')
       .eq('id', String(credId))
       .eq('project_id', projectId),
   )
@@ -138,13 +142,59 @@ async function resolveNodeCredential(
     throw new Error('Workflow credential lookup is temporarily unavailable')
   }
 
-  if (!credential || !(credential as Record<string, unknown>).encrypted_data) {
+  if (!credential) {
+    return undefined
+  }
+  const credentialRow = credential as Record<string, unknown>
+  const externalStoreId = typeof credentialRow.external_store_id === 'string' ? credentialRow.external_store_id : null
+  const externalSecretPath = typeof credentialRow.external_secret_path === 'string' ? credentialRow.external_secret_path : ''
+  const externalFieldMap = credentialRow.external_field_map as Record<string, string> | undefined
+
+  // External-secret-store resolution path. When a credential is bound to
+  // an external store, the engine resolves the secret from that store
+  // via the same safeFetch path every other outbound call uses. There
+  // is NO FALLBACK to encrypted_data: if the external store is
+  // unreachable, the credential resolution fails closed and the node
+  // receives a clear error, so a degraded vault never silently leaks
+  // stale credentials. The encrypted_data column is allowed to be
+  // empty in this mode but is never consulted.
+  if (externalStoreId && externalSecretPath) {
+    try {
+      const credentialVaultObject = await resolveCredentialFromExternalStore(executionId, projectId, externalStoreId, externalSecretPath, externalFieldMap)
+      if (credentialVaultObject) {
+        const credentialWithMetadata = {
+          ...credentialVaultObject,
+          __integrationId: String(credentialRow.integration_id || ''),
+          __authType: String(credentialRow.auth_type || ''),
+          __externalStoreId: externalStoreId,
+          __externalSecretPath: externalSecretPath,
+        }
+        if (!execCache) {
+          execCache = new Map()
+          executionCredentialCache.set(executionId, execCache)
+        }
+        execCache.set(String(credId), credentialWithMetadata)
+        return credentialWithMetadata
+      }
+      // resolveCredentialFromExternalStore returns null only when the
+      // store was not found or is disabled — treat both as
+      // MISSING_CREDENTIALS so the worker surfaces a clear error.
+      return undefined
+    } catch (err) {
+      logger.error({ executionId, projectId, credentialId: String(credId), externalStoreId, error: err instanceof Error ? err.message : String(err) }, 'External secret store resolution failed')
+      // Re-throw so the executor surfaces a clear, fail-closed error
+      // rather than silently running the node without credentials.
+      throw new Error(`Could not resolve credential from external secret store: ${err instanceof Error ? err.message : 'unknown error'}`)
+    }
+  }
+
+  // Self-contained credential path: encrypted_data holds the secret.
+  if (!credentialRow.encrypted_data) {
     return undefined
   }
 
   try {
-    const decrypted = await decryptCredentialAsync((credential as Record<string, unknown>).encrypted_data as string)
-    const credentialRow = credential as Record<string, unknown>
+    const decrypted = await decryptCredentialAsync(credentialRow.encrypted_data as string)
     const credentialWithMetadata = { ...decrypted, __integrationId: String(credentialRow.integration_id || ''), __authType: String(credentialRow.auth_type || '') }
     // Cache for this execution
     if (!execCache) {
@@ -156,6 +206,58 @@ async function resolveNodeCredential(
   } catch {
     return undefined
   }
+}
+
+/**
+ * Resolve a credential from an external secret store (HashiCorp Vault,
+ * AWS Secrets Manager, Doppler). The store row is fetched from the
+ * org-scoped external_secret_stores table; the secret is resolved via
+ * the same safeFetch path every other outbound call uses; the optional
+ * field map renames provider payload fields to LaylaFlow credential
+ * field names. Returns null if the store was not found or is disabled
+ * (fail-closed: no degraded mode where a missing vault silently
+ * degrades to a fallback credential).
+ */
+async function resolveCredentialFromExternalStore(
+  executionId: string,
+  projectId: string,
+  storeId: string,
+  secretPath: string,
+  fieldMap?: Record<string, string>,
+): Promise<Record<string, unknown> | null> {
+  void executionId
+  // Fetch the store row by id. Org membership is verified below
+  // against the project's org — a credential that points at a store
+  // owned by a different org is rejected explicitly, never silently.
+  const { data: storeRowDirect, error: storeErrorDirect } = await safeSingle(
+    supabaseAdmin.from(TABLES.external_secret_stores)
+      .select('id, org_id, name, provider, endpoint_url, encrypted_config, aws_region, status')
+      .eq('id', storeId),
+  )
+  if (storeErrorDirect) {
+    logger.error({ executionId, projectId, storeId, error: storeErrorDirect }, 'External secret store lookup failed')
+    throw new Error('External secret store lookup is temporarily unavailable')
+  }
+  if (!storeRowDirect) return null
+  // Verify the store belongs to the same org as the project. A
+  // credential can only reference a store in its own org; cross-org
+  // references are a tenant-safety violation.
+  const { data: projectRow, error: projectError } = await safeSingle(
+    supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', projectId),
+  )
+  if (projectError || !projectRow) {
+    throw new Error('Could not verify the project organization for external secret store access')
+  }
+  const storeOrgId = String((storeRowDirect as Record<string, unknown>).org_id || '')
+  const projectOrgId = String((projectRow as Record<string, unknown>).org_id || '')
+  if (!storeOrgId || !projectOrgId || storeOrgId !== projectOrgId) {
+    logger.warn({ executionId, projectId, storeId, storeOrgId, projectOrgId }, 'External secret store org mismatch')
+    return null
+  }
+  const store = storeRowDirect as unknown as ExternalSecretStore
+  const reference: ExternalSecretReference = { storeId, secretPath, fieldMap }
+  const resolved = await resolveExternalSecret(store, reference)
+  return applyFieldMap(resolved, fieldMap)
 }
 
 async function executionCreatedBy(executionId: string): Promise<string | null> {

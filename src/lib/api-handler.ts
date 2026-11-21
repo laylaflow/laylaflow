@@ -249,7 +249,7 @@ export async function verifyOrgAccess(
     [TABLES.organizations]: 'id, name, slug, plan, settings, created_at, updated_at',
     [TABLES.projects]: 'id, name, description, org_id, settings, created_at, updated_at',
     [TABLES.workflows]: 'id, name, description, project_id, definition, version, is_active, is_valid, validation_errors, is_template, template_category, last_execution_at, created_at, updated_at',
-    [TABLES.credentials]: 'id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, created_at, updated_at',
+    [TABLES.credentials]: 'id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, external_store_id, external_secret_path, created_at, updated_at',
     [TABLES.knowledge_base]: 'id, document_id, project_id, source, source_path, chunk_index, chunk_count, content, metadata, status, created_at',
     [TABLES.webhooks]: 'id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, stripe_endpoint_id, stripe_credential_id, shopify_subscription_ids, shopify_credential_id, github_hook_id, github_credential_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, created_at, updated_at',
     // Secrets are never part of these projections: the signing secret lives
@@ -257,6 +257,7 @@ export async function verifyOrgAccess(
     // out of the authorization gate entirely.
     [TABLES.event_subscriptions]: 'id, org_id, project_id, name, endpoint_url, event_types, secret_version, status, consecutive_failures, paused_at, paused_reason, last_delivery_at, created_at, updated_at',
     [TABLES.workflow_governance_policies]: 'id, org_id, project_id, name, description, rules, enabled, created_by, created_at, updated_at',
+    [TABLES.external_secret_stores]: 'id, org_id, name, provider, endpoint_url, aws_region, status, last_tested_at, last_error, created_by, created_at, updated_at',
     [TABLES.event_deliveries]: 'id, subscription_id, org_id, event_type, event_id, status, attempt, max_attempts, next_attempt_at, last_response_status, last_error, delivered_at, created_at, updated_at',
     [TABLES.environments]: 'id, project_id, name, key, is_secret, created_at, updated_at',
     [TABLES.executions]: 'id, workflow_id, project_id, workflow_version, workflow_definition, timeout_ms, triggered_by, trigger_data, status, context, current_node_id, finished_at, started_at, duration_ms, replay_of, created_by, error, created_at',
@@ -297,6 +298,7 @@ export async function verifyOrgAccess(
     TABLES.event_subscriptions,
     TABLES.event_deliveries,
     TABLES.workflow_governance_policies,
+    TABLES.external_secret_stores,
   ]
   if (orgIdScopedTables.includes(table)) {
     const selector = scopedSelectors[table]!

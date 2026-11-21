@@ -11,6 +11,7 @@ export const TABLES = {
   node_executions: 'node_executions',
   integrations: 'integrations',
   credentials: 'credentials',
+  external_secret_stores: 'external_secret_stores',
   knowledge_base: 'knowledge_base',
   webhooks: 'webhooks',
   event_subscriptions: 'event_subscriptions',

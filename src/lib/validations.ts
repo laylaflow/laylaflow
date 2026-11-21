@@ -141,7 +141,36 @@ export const CreateCredentialSchema = z.object({
   data: z.record(z.string(), z.unknown()).refine((value) => JSON.stringify(value).length <= 64_000, { message: 'Credential data exceeds 64 KB' }).refine(
     (val) => Object.keys(val).length > 0,
     { message: 'Credential data must not be empty' },
-  ),
+  ).optional(),
+  // External secret store reference (Track 3, Gap #3 item 1). When
+  // externalStoreId + externalSecretPath are both set, the credential
+  // resolves from the named external store at workflow execution time
+  // instead of holding the secret in the LaylaFlow database. `data`
+  // becomes optional in that mode and is ignored if supplied. The
+  // field map is a JSON object whose keys are LaylaFlow credential
+  // field names and whose values are provider payload field names.
+  externalStoreId: z.string().max(200).optional(),
+  externalSecretPath: z.string().max(1000).optional(),
+  externalFieldMap: z.record(z.string(), z.string()).refine(
+    (val) => Object.keys(val).length <= 100,
+    { message: 'externalFieldMap may contain at most 100 mappings' },
+  ).optional(),
+}).superRefine((value, ctx) => {
+  const hasExternal = Boolean(value.externalStoreId && value.externalSecretPath)
+  const hasData = Boolean(value.data && Object.keys(value.data as Record<string, unknown>).length > 0)
+  if (!hasExternal && !hasData) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Either data or (externalStoreId + externalSecretPath) is required',
+      path: ['data'],
+    })
+  }
+  if (value.externalStoreId && !value.externalSecretPath) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'externalSecretPath is required when externalStoreId is set', path: ['externalSecretPath'] })
+  }
+  if (value.externalSecretPath && !value.externalStoreId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'externalStoreId is required when externalSecretPath is set', path: ['externalStoreId'] })
+  }
 })
 
 // ─── Webhooks ──────────────────────────────────────────────
