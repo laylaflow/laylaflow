@@ -98,14 +98,38 @@ export const webflowEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${WEBFLOW_BASE}/v2/collections/${encodeURIComponent(collectionId)}/items?offset=0&limit=100&sortBy=createdOn&sortOrder=desc`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('Webflow', response, body, { notFoundIsPermanent: true })
-    const { events } = parseWebflowItemsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    const allItems: Record<string, unknown>[] = []
+    let total = 0
+    let offset = 0
+    let foundCursor = !lastId
+    for (let page = 0; page < (baseline ? 1 : 20); page++) {
+      const response = await fetchWithoutRedirects(
+        `${WEBFLOW_BASE}/v2/collections/${encodeURIComponent(collectionId)}/items?offset=${offset}&limit=100&sortBy=createdOn&sortOrder=desc`,
+        {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+          signal: ctx.signal ?? AbortSignal.timeout(20_000),
+        },
+      )
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('Webflow', response, body, { notFoundIsPermanent: true })
+      const root = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+      const items = Array.isArray(root.items) ? root.items as Record<string, unknown>[] : []
+      const pagination = root.pagination && typeof root.pagination === 'object' ? root.pagination as Record<string, unknown> : {}
+      total = typeof pagination.total === 'number' ? pagination.total : total || items.length
+      allItems.push(...items)
+      if (lastId && items.some(item => item && (item.id === lastId || item._id === lastId))) {
+        foundCursor = true
+        break
+      }
+      offset += 100
+      if (baseline || items.length < 100 || offset >= total) break
+    }
+
+    if (!baseline && lastId && !foundCursor && offset < total) {
+      throw new EventTriggerPollError('server', 'Webflow collection backlog exceeds the bounded pagination window; retrying without advancing the cursor')
+    }
+    const { events } = parseWebflowItemsResponse({ items: allItems }, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
     if (baseline) {
       return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
     }
