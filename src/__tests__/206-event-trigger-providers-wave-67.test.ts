@@ -83,6 +83,7 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
     const { events } = parseWebflowItemsResponse(body, { lastId: '' })
     expect(events.length).toBe(2)
     expect(events[0].id).toBe('item_1')
+    expect(events[0].payload.fieldData).toEqual({ name: 'Post A', slug: 'post-a', settings: { visible: true } })
   })
 
   it('Close CRM: parses lead-created event log entries oldest-first', () => {
