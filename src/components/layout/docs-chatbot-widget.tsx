@@ -2,10 +2,10 @@
 
 /**
  * Docs Chatbot widget — a floating help button that opens a chat panel
- * for asking questions about FlowPilot.
+ * for asking questions about LaylaFlow.
  *
  * Differentiator vs n8n: n8n has "Chat with the docs" but only on
- * cloud plans (not self-hosted). FlowPilot's docs chatbot works
+ * cloud plans (not self-hosted). LaylaFlow's docs chatbot works
  * everywhere (uses the server's OPENAI_API_KEY or falls back to
  * static docs).
  *
@@ -76,7 +76,7 @@ export function DocsChatbotWidget() {
       <button
         type="button"
         onClick={() => setOpen(open => !open)}
-        title="Ask FlowPilot AI — get help with any feature"
+        title="Ask LaylaFlow AI — get help with any feature"
         className="fixed bottom-4 right-4 z-50 flex h-11 w-11 items-center justify-center rounded-full bg-violet-600 text-white shadow-lg hover:bg-violet-700 transition-colors"
       >
         {open ? <X className="h-5 w-5" /> : <HelpCircle className="h-5 w-5" />}
@@ -88,7 +88,7 @@ export function DocsChatbotWidget() {
           {/* Header */}
           <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-100 bg-violet-50">
             <Sparkles className="h-4 w-4 text-violet-600" />
-            <span className="text-sm font-semibold text-slate-800">Ask FlowPilot AI</span>
+            <span className="text-sm font-semibold text-slate-800">Ask LaylaFlow AI</span>
             <span className="ml-auto text-[10px] text-slate-400">Docs chatbot</span>
           </div>
 
@@ -97,7 +97,7 @@ export function DocsChatbotWidget() {
             {history.length === 0 && (
               <div className="text-center py-4">
                 <Bot className="h-8 w-8 text-violet-300 mx-auto mb-3" />
-                <p className="text-xs text-slate-500 mb-3">Ask me anything about FlowPilot!</p>
+                <p className="text-xs text-slate-500 mb-3">Ask me anything about LaylaFlow!</p>
                 <div className="flex flex-col gap-1.5">
                   {SUGGESTED_QUESTIONS.map((q, i) => (
                     <button
