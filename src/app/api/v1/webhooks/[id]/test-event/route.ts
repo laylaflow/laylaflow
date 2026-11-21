@@ -5,9 +5,40 @@ import { decryptCredentialAsync } from '@/services/credential-vault'
 import { handleIncomingWebhook } from '@/services/webhook-handler'
 import logger from '@/lib/logger'
 
-type Provider = 'hmac_sha256' | 'stripe' | 'github' | 'shopify' | 'telegram'
+export type WebhookTestProvider =
+  | 'hmac_sha256' | 'stripe' | 'github' | 'shopify' | 'telegram'
+  | 'calendly' | 'typeform' | 'twilio' | 'razorpay' | 'bigcommerce'
+  | 'mailchimp' | 'klaviyo' | 'intercom' | 'webflow'
 
-function buildTestDelivery(provider: Provider, eventType: string, secret: string) {
+const SUPPORTED_TEST_PROVIDERS: readonly WebhookTestProvider[] = [
+  'hmac_sha256', 'stripe', 'github', 'shopify', 'telegram',
+  'calendly', 'typeform', 'twilio', 'razorpay', 'bigcommerce',
+  'mailchimp', 'klaviyo', 'intercom', 'webflow',
+]
+
+const DEFAULT_EVENT_TYPES: Record<WebhookTestProvider, string> = {
+  hmac_sha256: 'laylaflow.test',
+  stripe: 'payment_intent.succeeded',
+  github: 'push',
+  shopify: 'orders/create',
+  telegram: 'message',
+  calendly: 'invitee.created',
+  typeform: 'form_response',
+  twilio: 'message.received',
+  razorpay: 'payment.captured',
+  bigcommerce: 'store/order/created',
+  mailchimp: 'subscribe',
+  klaviyo: 'event',
+  intercom: 'conversation.created',
+  webflow: 'form_submission',
+}
+
+function hmac(secret: string, value: string, digest: 'hex' | 'base64' = 'hex', algorithm: 'sha256' | 'sha1' = 'sha256') {
+  return crypto.createHmac(algorithm, secret).update(value).digest(digest)
+}
+
+/** Build a synthetic request using the exact signature contract consumed by production ingress. */
+export function buildTestDelivery(provider: WebhookTestProvider, eventType: string, secret: string, webhookPath = 'test') {
   const unique = crypto.randomUUID()
   const now = Math.floor(Date.now() / 1000)
   const payload: Record<string, unknown> = provider === 'stripe'
@@ -23,30 +54,70 @@ function buildTestDelivery(provider: Provider, eventType: string, secret: string
               ? { id: `test_${unique}`, from: { id: 1, is_bot: false, first_name: 'LaylaFlow Test' }, data: 'laylaflow_test', message: { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'LaylaFlow test event' } }
               : { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'LaylaFlow test event', from: { id: 1, is_bot: false, first_name: 'LaylaFlow Test' }, test: true },
           }
-          : { id: `test_${unique}`, type: eventType, test: true, event_id: unique, data: { message: 'LaylaFlow webhook test event' } }
+          : provider === 'calendly'
+            ? { created_at: new Date().toISOString(), type: eventType, event: eventType, payload: { test: true, uri: `https://api.calendly.com/test/${unique}` } }
+            : provider === 'typeform'
+              ? { event_id: unique, form_response: { form_id: 'laylaflow-test', token: unique, submitted_at: new Date().toISOString(), answers: [] } }
+              : provider === 'twilio'
+                ? { type: eventType, event_type: eventType, message_sid: `SM${unique.replaceAll('-', '')}`, test: true, body: 'LaylaFlow test message' }
+                : provider === 'razorpay'
+                  ? { entity: 'event', type: eventType, event_type: eventType, payload: { payment: { entity: { id: `pay_test_${unique}`, amount: 100, currency: 'INR' } } } }
+                  : provider === 'bigcommerce'
+                    ? { type: eventType, event_type: eventType, store_id: 'laylaflow-test', data: { id: 1, type: 'order' }, test: true }
+                    : provider === 'mailchimp'
+                      ? { type: eventType, event_type: eventType, fired_at: new Date().toISOString(), data: { id: unique, email: 'test@example.invalid' }, test: true }
+                      : provider === 'klaviyo'
+                        ? { type: eventType, event_type: eventType, id: unique, attributes: { test: true } }
+                        : provider === 'intercom'
+                          ? { type: eventType, event_type: eventType, id: unique, data: { item: { id: unique, type: 'conversation' } }, test: true }
+                          : provider === 'webflow'
+                            ? { type: eventType, event_type: eventType, triggerType: eventType, payload: { id: unique, siteId: 'laylaflow-test', test: true } }
+                            : { id: `test_${unique}`, type: eventType, test: true, event_id: unique, data: { message: 'LaylaFlow webhook test event' } }
+
   const body = JSON.stringify(payload)
-  const headers = new Headers({ 'content-type': 'application/json', 'user-agent': 'LaylaFlow-Webhook-Test/1.0' })
+  const headers = new Headers({
+    'content-type': 'application/json',
+    'user-agent': 'LaylaFlow-Webhook-Test/1.0',
+    host: 'laylaflow.test',
+    'x-forwarded-proto': 'https',
+  })
 
   if (provider === 'stripe') {
-    const signature = crypto.createHmac('sha256', secret).update(`${now}.${body}`).digest('hex')
-    headers.set('stripe-signature', `t=${now},v1=${signature}`)
+    headers.set('stripe-signature', `t=${now},v1=${hmac(secret, `${now}.${body}`)}`)
   } else if (provider === 'github') {
-    const signature = crypto.createHmac('sha256', secret).update(body).digest('hex')
-    headers.set('x-hub-signature-256', `sha256=${signature}`)
+    headers.set('x-hub-signature-256', `sha256=${hmac(secret, body)}`)
     headers.set('x-github-event', eventType)
     headers.set('x-github-delivery', unique)
   } else if (provider === 'shopify') {
-    const signature = crypto.createHmac('sha256', secret).update(body).digest('base64')
-    headers.set('x-shopify-hmac-sha256', signature)
+    headers.set('x-shopify-hmac-sha256', hmac(secret, body, 'base64'))
     headers.set('x-shopify-topic', eventType)
     headers.set('x-shopify-webhook-id', unique)
   } else if (provider === 'telegram') {
     headers.set('x-telegram-bot-api-secret-token', secret)
+  } else if (provider === 'calendly') {
+    headers.set('calendly-webhook-signature', `t=${now},v1=${hmac(secret, `${now}.${body}`)}`)
+  } else if (provider === 'typeform') {
+    headers.set('typeform-signature', hmac(secret, body, 'base64'))
+  } else if (provider === 'twilio') {
+    const url = `https://laylaflow.test/api/webhooks/${webhookPath}`
+    headers.set('x-twilio-signature', hmac(secret, url + body, 'base64', 'sha1'))
+  } else if (provider === 'razorpay') {
+    headers.set('x-razorpay-signature', hmac(secret, body))
+  } else if (provider === 'bigcommerce') {
+    headers.set('x-bc-webhook-signature', hmac(secret, body))
+    headers.set('x-bc-event-type', eventType)
+  } else if (provider === 'mailchimp') {
+    headers.set('x-mailchimp-signature', hmac(secret, body, 'base64'))
+  } else if (provider === 'klaviyo') {
+    headers.set('klaviyo-signature', hmac(secret, body, 'base64'))
+  } else if (provider === 'intercom') {
+    headers.set('x-hub-signature-256', `sha256=${hmac(secret, body)}`)
+  } else if (provider === 'webflow') {
+    headers.set('x-webflow-signature', hmac(secret, body))
   } else {
     const timestamp = String(now)
-    const signature = crypto.createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex')
     headers.set('x-webhook-timestamp', timestamp)
-    headers.set('x-webhook-signature', signature)
+    headers.set('x-webhook-signature', hmac(secret, `${timestamp}.${body}`))
   }
 
   return { body, headers }
@@ -60,24 +131,17 @@ const handlers = createHandlers({
     const webhook = await verifyOrgAccess(TABLES.webhooks, params.id, ctx.orgId)
     if (!webhook) return notFound('Webhook not found')
 
-    const provider = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256') as Provider
-    if (!['hmac_sha256', 'stripe', 'github', 'shopify', 'telegram'].includes(provider)) {
-      return badRequest('Unsupported webhook provider')
+    const provider = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')
+    if (!SUPPORTED_TEST_PROVIDERS.includes(provider as WebhookTestProvider)) {
+      return badRequest('Unsupported webhook test provider')
     }
+    const typedProvider = provider as WebhookTestProvider
     if (webhook.is_active !== true) return badRequest('Activate this webhook endpoint before sending a test event')
 
     const eventTypes = Array.isArray(webhook.event_types)
       ? webhook.event_types.filter((value): value is string => typeof value === 'string' && value.length > 0)
       : []
-    const eventType = eventTypes[0] || (provider === 'stripe'
-      ? 'payment_intent.succeeded'
-      : provider === 'github'
-        ? 'push'
-        : provider === 'shopify'
-          ? 'orders/create'
-          : provider === 'telegram'
-            ? 'message'
-            : 'laylaflow.test')
+    const eventType = eventTypes[0] || DEFAULT_EVENT_TYPES[typedProvider]
 
     const { data: secretRow, error: secretError } = await supabaseAdmin
       .from(TABLES.webhooks)
@@ -102,11 +166,11 @@ const handlers = createHandlers({
     }
     if (!secret) return serverError('Webhook signing secret is not configured')
 
-    const { body, headers } = buildTestDelivery(provider, eventType, secret)
+    const { body, headers } = buildTestDelivery(typedProvider, eventType, secret, String(webhook.path))
     const result = await handleIncomingWebhook(String(webhook.path), body, headers)
     logger.info({
       webhookId: params.id,
-      provider,
+      provider: typedProvider,
       eventType,
       accepted: result.success,
       statusCode: result.statusCode,
@@ -118,7 +182,7 @@ const handlers = createHandlers({
       message: result.message,
       statusCode: result.statusCode || (result.success ? 200 : 500),
       executionId: result.executionId || null,
-      provider,
+      provider: typedProvider,
       eventType,
       recordedInDeliveryHistory: result.success && Boolean(result.executionId),
     })
