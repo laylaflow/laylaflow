@@ -5,6 +5,10 @@ import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
 /**
  * HubSpot connector — supports OAuth2 and Private App Token (API key).
  * CRM API v3: https://developers.hubspot.com/docs/api/crm
@@ -61,10 +65,10 @@ const hubspotConnector: ConnectorDefinition = {
 
         const { deal_id, properties } = input
         if (!deal_id) return { data: null, error: 'deal_id is required' }
-        if (!properties || typeof properties !== 'object') return { data: null, error: 'properties object is required' }
+        if (!isRecord(properties)) return { data: null, error: 'properties object is required' }
 
         try {
-          const response = await fetchWithoutRedirects(`https://api.hubapi.com/crm/v3/objects/deals/${deal_id}`, {
+          const response = await fetchWithoutRedirects(`https://api.hubapi.com/crm/v3/objects/deals/${encodeURIComponent(String(deal_id))}`, {
             method: 'PATCH',
             headers: {
               Authorization: `Bearer ${token}`,
@@ -93,9 +97,9 @@ const hubspotConnector: ConnectorDefinition = {
         const { contact_id, email } = input
         let url = 'https://api.hubapi.com/crm/v3/objects/contacts'
         if (contact_id) {
-          url += `/${contact_id}`
+          url += `/${encodeURIComponent(String(contact_id))}`
         } else if (email) {
-          url += `?idProperty=email&q=${encodeURIComponent(String(email))}`
+          url += `/${encodeURIComponent(String(email))}?idProperty=email`
         } else {
           return { data: null, error: 'contact_id or email is required' }
         }
