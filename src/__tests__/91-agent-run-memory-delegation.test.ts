@@ -49,6 +49,10 @@ beforeAll(async () => {
   ;(supabaseAdmin as any).from = (table: string) => (table === 'agent_memories' ? memoryFake.from() : fake.from(table))
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (isProviderApiPath(input, '/v1/embeddings')) {
+      const texts = [].concat(JSON.parse(String(init?.body)).input)
+      return new Response(JSON.stringify({ data: texts.map((_, index) => ({ index, embedding: Array.from({ length: 1536 }, (_v, i) => (i === index % 1536 ? 1 : 0)) })), usage: { prompt_tokens: texts.length, total_tokens: texts.length } }), { status: 200, headers: { 'content-type': 'application/json', 'x-request-id': 'req_embed' } })
+    }
     if (!isProviderApiPath(input, '/v1/chat/completions')) return original.fetch(input, init)
     providerBodies.push(JSON.parse(String(init?.body)))
     const turn = script[Math.min(providerBodies.length - 1, script.length - 1)] ?? { text: 'ok' }
@@ -141,21 +145,21 @@ describe('agent run with memory', () => {
   test('the reservation covers every iteration, not just the first prompt', async () => {
     const { token } = await signIn('member')
     await run(token, { maxIterations: 1, maxTokens: 100 })
-    const one = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution')!.args.p_requested_tokens)
+    const one = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution' && !String(r.args.p_run_id).endsWith(':memory-embedding'))!.args.p_requested_tokens)
     rpcLog.length = 0
     await run(token, { maxIterations: 4, maxTokens: 100 })
-    const four = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution')!.args.p_requested_tokens)
+    const four = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution' && !String(r.args.p_run_id).endsWith(':memory-embedding'))!.args.p_requested_tokens)
     expect(four).toBe(one * 4)
   })
 
   test('memory text counts toward the budget reservation', async () => {
     const { token } = await signIn('member')
     await run(token)
-    const without = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution')!.args.p_requested_tokens)
+    const without = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution' && !String(r.args.p_run_id).endsWith(':memory-embedding'))!.args.p_requested_tokens)
     rpcLog.length = 0
     tables.agent_memories.push(memory({ content: `weekly report process ${'detail '.repeat(250)}` }))
     await run(token, { useMemory: true })
-    const withMemory = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution')!.args.p_requested_tokens)
+    const withMemory = Number(rpcLog.find(r => r.name === 'reserve_ai_run_budget_with_attribution' && !String(r.args.p_run_id).endsWith(':memory-embedding'))!.args.p_requested_tokens)
     // ~1,800 characters of memory is ~600 estimated tokens; the fixed note alone is well under 200.
     expect(withMemory - without).toBeGreaterThan(450)
   })
@@ -238,7 +242,11 @@ describe('agent-suggested memory through the run route', () => {
 })
 
 describe('agent run with delegation', () => {
-  beforeEach(() => enable(true, true))
+  beforeEach(() => {
+    enable(true, true)
+    // Every child handoff is fenced against an active root run row.
+    for (const id of ['run-1', 'run-3']) tables.agent_runs.push({ id, org_id: 'org-a', status: 'running' })
+  })
   test('delegation without readable tools to lend is refused before any model call', async () => {
     const { token } = await signIn('member')
     expect((await run(token, { delegation: true })).status).toBe(400)

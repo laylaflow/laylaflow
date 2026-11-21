@@ -5,13 +5,18 @@ import { finalizeAiRunBudget } from '@/services/ai-budget'
 import type { DelegationOutcome } from '@/services/agent-delegation'
 import type { ToolDef } from '@/services/ai-orchestrator'
 import { createFakeDb, type Row, type Tables } from './session-route-fixture'
+import { mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // The invoice match joins a provider invoice line's request id to ai_budget_reservations.provider_request_ids
 // (supabase/tests/0063 proves that join in SQL). This proves the other half end to end: the ids a provider really
 // returned to an agent run, and to its sub-agent, end up on the right reservation row, and a different run's row
 // does not get them.
 
-const tables: Tables = { agent_delegation_runs: [], ai_budget_reservations: [] }
+// The root run must be active: every child handoff and provider call is fenced against it.
+const activeRoot = () => ({ id: 'run-1', org_id: 'org-a', status: 'running' })
+const tables: Tables = { agent_delegation_runs: [], ai_budget_reservations: [], agent_runs: [activeRoot()] }
 let rpcLog: Array<{ name: string; args: Row }> = []
 const fake = createFakeDb(tables, {
   rpc: (name, args) => {
@@ -39,7 +44,7 @@ beforeAll(() => {
   }) as typeof fetch
 })
 afterAll(() => { (supabaseAdmin as any).from = original.from; (supabaseAdmin as any).rpc = original.rpc; globalThis.fetch = original.fetch })
-beforeEach(() => { rpcLog = []; tables.agent_delegation_runs.splice(0); tables.ai_budget_reservations.splice(0) })
+beforeEach(() => { rpcLog = []; tables.agent_delegation_runs.splice(0); tables.ai_budget_reservations.splice(0); tables.agent_runs.splice(0, tables.agent_runs.length, activeRoot()) })
 
 const lent: ToolDef = { name: 'read_things', description: '', parameters: { type: 'object', properties: {} }, execute: async () => ({ ok: true }) }
 const config = { provider: 'openai' as const, model: 'gpt-4o-mini', apiKey: 'k' }

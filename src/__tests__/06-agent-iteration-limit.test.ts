@@ -10,13 +10,16 @@ import type { LLMConfig } from '@/services/ai-orchestrator'
 // Mock fetch to simulate an LLM that always returns tool calls
 const originalFetch = globalThis.fetch
 
+// Providers issue a fresh id for every tool call; the loop rejects repeats.
+let callCounter = 0
+
 function createAlwaysToolCallMock(toolName: string): typeof fetch {
   return (async () => new Response(JSON.stringify({
     choices: [{
       message: {
         content: 'I need to use the tool again',
         tool_calls: [{
-          id: `call_${Date.now()}`,
+          id: `call_${++callCounter}`,
           type: 'function',
           function: { name: toolName, arguments: '{"x":1}' },
         }],

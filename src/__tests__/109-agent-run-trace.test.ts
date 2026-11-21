@@ -38,7 +38,7 @@ let auth: Awaited<ReturnType<typeof startSessionAuth>>
 let AGENT_POST: (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>
 let RUNS_GET: (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>
 
-const toolTurn = (name: string, args: string, content = 'PRIVATE-THOUGHT') => ({ id: 'c', choices: [{ message: { content, tool_calls: [{ id: `t${Math.random()}`, type: 'function', function: { name, arguments: args } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
+const toolTurn = (name: string, args: string, content = 'PRIVATE-THOUGHT') => ({ id: 'c', choices: [{ message: { content, tool_calls: [{ id: `t${Math.random().toString(36).slice(2)}`, type: 'function', function: { name, arguments: args } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
 const answerTurn = (text: string) => ({ id: 'c', choices: [{ message: { content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
 
 beforeAll(async () => {
@@ -127,10 +127,9 @@ describe('the real loop reports steps without leaking', () => {
       { name: 'big', description: 'd', parameters: { type: 'object', properties: {} }, execute: async () => ({ blob: 'x'.repeat(70_000) }) },
     ]
     script = [
-      toolTurn('lookup', JSON.stringify({ query: 'S3CR3T-ARG', token: 'sk-live-ABC123' })),
+      toolTurn('lookup', JSON.stringify({ query: 'S3CR3T-ARG', page: 2 })),
       toolTurn('boom', JSON.stringify({ a: 1 })),
       toolTurn('nope', JSON.stringify({ x: 1 })),
-      toolTurn('lookup', '{not json S3CR3T-ARG'),
       toolTurn('big', '{}'),
       answerTurn('the key is sk-final-answer'),
     ]
@@ -139,10 +138,10 @@ describe('the real loop reports steps without leaking', () => {
     expect(result.finalAnswer).toContain('sk-final-answer')
     const trace = recorder.build({ stopReason: 'answered', usageReported: result.totalTokens.usageReported })
     expect(trace.steps.map(step => [step.kind, step.tool, step.outcome])).toEqual([
-      ['tool', 'lookup', 'ok'], ['tool', 'boom', 'error'], ['tool', 'nope', 'unknown_tool'], ['tool', 'lookup', 'invalid_arguments'], ['tool', 'big', 'ok'], ['answer', undefined, undefined],
+      ['tool', 'lookup', 'ok'], ['tool', 'boom', 'error'], ['tool', 'nope', 'unknown_tool'], ['tool', 'big', 'ok'], ['answer', undefined, undefined],
     ])
-    expect(trace.steps[0].argKeys).toEqual(['query', 'token'])
-    expect(trace.steps[4].truncated).toBe(true)
+    expect(trace.steps[0].argKeys).toEqual(['query', 'page'])
+    expect(trace.steps[3].truncated).toBe(true)
     expect(trace.steps[0].reasoningChars).toBe('PRIVATE-THOUGHT'.length)
     expect(trace.uncertainty).toEqual(expect.arrayContaining(['tool_error', 'unknown_tool', 'truncated_result', 'answered_after_tool_error']))
     expectNoSecrets(trace)
@@ -169,7 +168,7 @@ describe('the agent run route stores the trail on the run', () => {
 
   test('a completed run keeps its trail, and the history endpoint returns it', async () => {
     const { token, userId } = await signIn('owner')
-    script = [toolTurn('nope', JSON.stringify({ secret: 'S3CR3T-ARG' })), answerTurn('all done sk-final-answer')]
+    script = [toolTurn('nope', JSON.stringify({ query: 'S3CR3T-ARG' })), answerTurn('all done sk-final-answer')]
     const res = await post(token)
     expect(res.status).toBe(200)
     const run = tables.agent_runs.find(row => row.user_id === userId)!

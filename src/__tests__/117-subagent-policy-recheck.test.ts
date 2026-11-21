@@ -109,6 +109,6 @@ describe('wiring', () => {
   test('the agent route gives the delegation tool the policy re-check, through the run extensions', () => {
     const route = readFileSync('src/app/api/v1/ai/agent/run/route.ts', 'utf8')
     expect(route).toMatch(/buildRunDelegationTool\(\{[^]*beforeModelCall: \(\) => assertModelStillAllowed\(/)
-    expect(readFileSync('src/services/agent-run-extensions.ts', 'utf8')).toContain('beforeModelCall: input.beforeModelCall')
+    expect(readFileSync('src/services/agent-run-extensions.ts', 'utf8')).toContain('await input.beforeModelCall?.()')
   })
 })

@@ -714,8 +714,8 @@ test('agent provider responses retain pricing dimensions through ReAct aggregati
 test('RAG embedding and completion pricing scopes must agree before settlement', () => {
   const rag = fs.readFileSync(path.join(root, 'src/services/rag-service.ts'), 'utf8')
   const orchestrator = fs.readFileSync(path.join(root, 'src/services/ai-orchestrator.ts'), 'utf8')
-  expect(rag).toContain('pricingRegion:pricingRegion ?? null')
-  expect(rag).toContain('pricingTier:pricingTier ?? null')
+  expect(rag).toContain('pricingRegion: pricingRegion ?? null')
+  expect(rag).toContain('pricingTier: pricingTier ?? null')
   expect(rag).toContain('readEmbeddingPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo, config.trustedPricingRegion)')
   // The deployment-scope variable name is built per provider (FLOWPILOT_AI_<PROVIDER>_PRICING_<DIMENSION>).
   // Embedding scope comes only from the explicit trusted credential configuration, never from deployment env.

@@ -21,7 +21,7 @@ describe('Stripe webhook endpoint reconciliation', () => {
     expect(route).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
     expect(route).toContain('verifyOrgAccess(TABLES.webhooks, params.id, ctx.orgId)')
     expect(route).toContain(".eq('id', credentialId).eq('project_id', String(webhook.project_id))")
-    expect(route).toContain("provider !== 'stripe'")
+    expect(route).toContain("['stripe', 'shopify', 'github', 'telegram'].includes(provider)")
     expect(route).toContain('getStripeWebhookEndpoint(apiKey, endpointId)')
   })
 
@@ -29,10 +29,11 @@ describe('Stripe webhook endpoint reconciliation', () => {
     const route = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/sync/route.ts'), 'utf8')
     expect(route).toContain('remoteMissing: true')
     expect(route).toContain('endpoint_missing_in_stripe')
-    expect(route).toContain('remote.status !== (webhook.is_active === true ? \'enabled\' : \'disabled\')')
+    expect(route).toContain("checkedRemote.status !== (localActive ? 'enabled' : 'disabled')")
     expect(route).toContain("differences.push('event_types')")
     expect(route).toContain("differences.push('destination_url')")
-    expect(route.slice(route.indexOf('if (!remote)'), route.indexOf('let localActive'))).not.toContain('.update(')
+    const stripeRoute = route.slice(route.indexOf('const endpointId = String(webhook.stripe_endpoint_id'))
+    expect(stripeRoute.slice(stripeRoute.indexOf('if (!remote)'), stripeRoute.indexOf('let localActive'))).not.toContain('.update(')
   })
 
   test('webhook workspace exposes the live Stripe check and renders its result', () => {

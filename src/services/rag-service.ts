@@ -69,9 +69,12 @@ export interface EmbeddingBatchResult {
 }
 
 /** Batch embeddings in one provider request; indices are validated to prevent reordered or missing vectors. */
-export async function embedTextsWithUsage(texts: string[], config: LLMConfig): Promise<EmbeddingBatchResult> {
-  if (!Array.isArray(texts) || texts.length < 1 || texts.length > 101 || texts.some(text => typeof text !== 'string' || text.length > 2_000)) {
-    throw new Error('Embedding batch must contain 1–101 texts, each at most 2,000 characters')
+export async function embedTextsWithUsage(texts: string[], config: LLMConfig, options: { maxTextChars?: number } = {}): Promise<EmbeddingBatchResult> {
+  // Memory retrieval batches short notes, so the default cap is tight. Knowledge-base chunks (4,000 characters) and RAG
+  // queries go through embedTextWithUsage, which passes a wider cap; the provider still enforces its own token limit.
+  const maxTextChars = options.maxTextChars ?? 2_000
+  if (!Array.isArray(texts) || texts.length < 1 || texts.length > 101 || texts.some(text => typeof text !== 'string' || text.length > maxTextChars)) {
+    throw new Error(`Embedding batch must contain 1–101 texts, each at most ${maxTextChars.toLocaleString('en-US')} characters`)
   }
   const provider = config.provider
   if (provider !== 'openai' && provider !== 'local') throw new Error(`Embeddings are not supported for provider: ${provider}`)
@@ -141,7 +144,7 @@ export async function embedTextsWithUsage(texts: string[], config: LLMConfig): P
 }
 
 export async function embedTextWithUsage(text: string, config: LLMConfig): Promise<{ embedding: number[]; usageTokens: number | null; providerRequestIds: string[]; pricingRegion: string | null; pricingTier: string | null; pricingRateType: string | null }> {
-  const result = await embedTextsWithUsage([text], config)
+  const result = await embedTextsWithUsage([text], config, { maxTextChars: 50_000 })
   return { embedding: result.embeddings[0], usageTokens: result.usageTokens, providerRequestIds: result.providerRequestIds, pricingRegion: result.pricingRegion, pricingTier: result.pricingTier, pricingRateType: result.pricingRateType }
 }
 

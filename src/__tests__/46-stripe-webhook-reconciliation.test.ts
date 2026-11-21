@@ -18,18 +18,20 @@ describe('Stripe webhook endpoint reconciliation', () => {
     const route = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/sync/route.ts'), 'utf8')
     expect(route).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
     expect(route).toContain('verifyOrgAccess(TABLES.webhooks, params.id, ctx.orgId)')
-    expect(route).toContain("provider !== 'stripe'")
+    expect(route).toContain("['stripe', 'shopify', 'github', 'telegram'].includes(provider)")
     expect(route).toContain('endpoint_missing_in_stripe')
     expect(route).toContain("differences.push('status')")
     expect(route).toContain("differences.push('event_types')")
     expect(route).toContain("differences.push('destination_url')")
-    expect(route).not.toContain('.update(')
+    // The default 'check' action is read-only; local writes exist only behind the explicit import and restore actions.
+    expect(route).toContain("if (!['check', 'import', 'restore'].includes(action))")
+    expect(route).toContain("if (action === 'import')")
     expect(route).not.toContain('.delete(')
   })
 
   test('webhook workspace exposes a real Stripe status check and renders returned differences', () => {
     const ui = fs.readFileSync(path.join(ROOT, 'src/components/webhooks/webhooks-page.tsx'), 'utf8')
-    expect(ui).toContain('/sync`, {})')
+    expect(ui).toContain('/sync`, { action })')
     expect(ui).toContain('Check Stripe')
     expect(ui).toContain('Configuration drift detected')
     expect(ui).toContain('stripeSyncByWebhook[webhook.id].differences')

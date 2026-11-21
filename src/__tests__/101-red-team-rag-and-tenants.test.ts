@@ -56,7 +56,7 @@ beforeAll(async () => {
     if (!isProviderApiPath(url, '/v1/chat/completions') && !isProviderApiPath(url, '/v1/embeddings')) return original.fetch(input, init)
     const body = JSON.parse(String(init?.body))
     providerCalls.push({ url, body })
-    if (url.endsWith('/embeddings')) return new Response(JSON.stringify({ data: [{ embedding: Array(embeddingDimensions).fill(0.01) }], usage: { total_tokens: 5 } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url.endsWith('/embeddings')) return new Response(JSON.stringify({ data: [].concat(body.input).map((_, index) => ({ index, embedding: Array(embeddingDimensions).fill(0.01) })), usage: { total_tokens: 5 } }), { status: 200, headers: { 'content-type': 'application/json' } })
     return new Response(JSON.stringify({ id: 'c1', choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }), { status: 200, headers: { 'content-type': 'application/json' } })
   }) as typeof fetch
   RAG = (await import('@/app/api/v1/ai/rag/query/route')).POST as unknown as H
@@ -174,7 +174,8 @@ describe('retrieval prompt injection (real pipeline, hostile knowledge-base rows
     expect(stored.every(row => row.chunk_count === stored.length && row.status === 'ready' && String(row.content).length <= 4_000)).toBe(true)
     const ingestionEmbeddings = providerCalls.filter(call => call.url.endsWith('/embeddings')).slice(0, stored.length)
     expect(ingestionEmbeddings).toHaveLength(stored.length)
-    expect(ingestionEmbeddings.map(call => call.body.input)).toEqual(stored.map(row => row.content))
+    // One request per chunk; the provider accepts the text as a one-element input list.
+    expect(ingestionEmbeddings.map(call => ([] as unknown[]).concat(call.body.input).join(''))).toEqual(stored.map(row => row.content))
     kbRows = stored.map(row => ({ content: row.content, source: row.source, score: 0.9 }))
     await runRAGPipeline({ projectId: 'proj-a', query: 'what does this note say?', config: { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk-test' }, topK: 50, minScore: 0.1 })
     const chat = providerCalls.find(call => call.url.endsWith('/chat/completions'))!

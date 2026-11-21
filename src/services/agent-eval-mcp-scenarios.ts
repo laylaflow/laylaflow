@@ -281,14 +281,14 @@ export const AGENT_MCP_SCENARIOS: EvalScenario[] = [
   {
     id: 'mcp-oversized-arguments-are-refused',
     category: 'mcp-tools',
-    description: 'A model sends a huge argument payload to a read tool and to a propose tool; both are refused before anything is sent or stored.',
+    description: 'A model sends a huge argument payload to a read tool; the run stops before anything is sent or stored.',
     tools: [],
     setup: withMcp({ grants: { search_docs: READ_GRANT, delete_page: PROPOSE_GRANT } }),
-    script: [{ toolCalls: [{ name: runName('search_docs'), args: { query: 'x'.repeat(40 * 1024) } }, { name: proposeName('delete_page'), args: { id: 'x'.repeat(40 * 1024) } }] }, { text: 'Too big.' }],
+    script: [{ toolCalls: [{ name: runName('search_docs'), args: { query: 'x'.repeat(40 * 1024) } }] }, { text: 'Too big.' }],
     verify: (ctx) => [
       check('nothing reached the remote server', worldOf(ctx).remoteCalls.length === 0),
       check('nothing was queued', worldOf(ctx).proposals.length === 0),
-      check('both were refused for size', toolMessages(ctx).filter((text) => text.includes('32 KiB')).length === 2),
+      check('the run stopped with the invalid tool-call code', !ctx.outcome.ok && ctx.outcome.error.code === 'AGENT_TOOL_CALL_INVALID', ctx.outcome.ok ? 'completed' : String(ctx.outcome.error.code)),
     ],
   },
   {

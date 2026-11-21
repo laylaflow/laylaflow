@@ -4,11 +4,16 @@ import { buildRunDelegationTool } from '@/services/agent-run-extensions'
 import { createDelegationTool, type DelegationOutcome } from '@/services/agent-delegation'
 import type { ToolDef } from '@/services/ai-orchestrator'
 import { createFakeDb, type Row, type Tables } from './session-route-fixture'
+import { mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 // A sub-agent's budget is settled with the same usage evidence a main run records (provider request ids, token
 // kinds, whether usage was reported), so its spending can be matched against the provider's invoice.
 
-const tables: Tables = { agent_delegation_runs: [] }
+// The root run must be active: every child handoff and provider call is fenced against it.
+const activeRoot = () => ({ id: 'run-1', org_id: 'org-a', status: 'running' })
+const tables: Tables = { agent_delegation_runs: [], agent_runs: [activeRoot()] }
 let rpcLog: Array<{ name: string; args: Row }> = []
 const fake = createFakeDb(tables, {
   rpc: (name, args) => {
@@ -45,7 +50,7 @@ beforeAll(() => {
   }) as typeof fetch
 })
 afterAll(() => { (supabaseAdmin as any).from = original.from; (supabaseAdmin as any).rpc = original.rpc; globalThis.fetch = original.fetch })
-beforeEach(() => { rpcLog = []; providerStatus = 200; secondCallFails = false; providerCalls = 0; tables.agent_delegation_runs.splice(0) })
+beforeEach(() => { rpcLog = []; providerStatus = 200; secondCallFails = false; providerCalls = 0; tables.agent_delegation_runs.splice(0); tables.agent_runs.splice(0, tables.agent_runs.length, activeRoot()) })
 
 const lent: ToolDef = { name: 'read_things', description: '', parameters: { type: 'object', properties: {} }, execute: async () => ({ ok: true }) }
 const config = { provider: 'openai' as const, model: 'gpt-4o-mini', apiKey: 'k' }

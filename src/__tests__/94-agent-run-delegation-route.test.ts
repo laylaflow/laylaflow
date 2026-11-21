@@ -201,7 +201,8 @@ describe('delegation through the real run route and real tool broker', () => {
     const { token } = await signIn('owner')
     interruptRootBeforeDelegationStart = true
     const res = await run(token)
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(409)
+    expect((await res.json()).code).toBe('RUN_INTERRUPTED')
     expect(providerBodies).toHaveLength(1)
     expect(tables.agent_delegation_runs).toHaveLength(0)
     expect(tables.agent_runs[0]).toMatchObject({ status: 'failed', error_code: 'RUN_INTERRUPTED' })

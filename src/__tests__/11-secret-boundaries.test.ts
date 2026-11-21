@@ -15,7 +15,15 @@ describe('secret boundaries', () => {
 
   test('webhook secret is never selected through wildcard output', () => {
     const source = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/route.ts'), 'utf8')
-    expect(source).toContain("select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, created_at, updated_at')")
+    // Whatever columns the list selects, it must name them: no wildcard, and never a secret column.
+    // Only the list response that is returned to the client; internal recovery lookups may read the stored secret.
+    const selects = [...source.matchAll(/\.select\('([^']*projects!inner[^']*)'/g)].map(match => match[1])
+    expect(selects.length).toBeGreaterThan(0)
+    for (const columns of selects) {
+      expect(columns).not.toContain('*')
+      expect(columns).not.toMatch(/\bsecret(_encrypted)?\b/)
+    }
+    expect(source).toContain("select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count,")
     expect(source).toContain('{ ...data, secret }')
   })
 })

@@ -42,7 +42,7 @@ let afterCall: Array<() => void> = []
 let auth: Awaited<ReturnType<typeof startSessionAuth>>
 let AGENT_POST: (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>
 
-const toolTurn = (name: string, args: string, content = 'PRIVATE-THOUGHT') => ({ id: 'c', choices: [{ message: { content, tool_calls: [{ id: `t${Math.random()}`, type: 'function', function: { name, arguments: args } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
+const toolTurn = (name: string, args: string, content = 'PRIVATE-THOUGHT') => ({ id: 'c', choices: [{ message: { content, tool_calls: [{ id: `t${Math.random().toString(36).slice(2)}`, type: 'function', function: { name, arguments: args } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
 const answerTurn = (text: string) => ({ id: 'c', choices: [{ message: { content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
 
 beforeAll(async () => {
@@ -142,12 +142,15 @@ describe('malformed provider replies', () => {
     expect(tables.ai_budget_reservations.every(row => row.status !== 'reserved')).toBe(true)
     void userId
   })
-  test('malformed tool-call arguments become an error the model can see, and the run goes on', async () => {
-    const { token } = await signIn()
-    script = [toolTurn('nope', '{broken json'), toolTurn('nope', '[1,2,3]'), toolTurn('nope', 'null'), { id: 'c', choices: [{ message: { content: 'finished' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }]
-    const res = await AGENT_POST(new NextRequest('https://app.test/api/v1/ai/agent/run', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ provider: 'openai', model: 'gpt-4o', apiKey: KEY, userMessage: 'hello', maxTokens: 500, maxIterations: 6 }) }), { params: Promise.resolve({}) })
-    expect(res.status).toBe(200)
-    expect(providerCalls).toBe(4)
+  test('malformed tool-call arguments stop the run before any tool runs; they cannot be checkpointed', async () => {
+    for (const args of ['{broken json', '[1,2,3]', 'null', '{"apiKey":"sk-live"}']) {
+      const { token, userId } = await signIn()
+      providerCalls = 0
+      script = [toolTurn('nope', args)]
+      const res = await post(token)
+      await expectCleanFailure(res, userId, { status: 500 })
+      expect(providerCalls).toBe(1)
+    }
   })
   test('a provider that never stops asking for tools ends at the iteration limit, not forever', async () => {
     const { token, userId } = await signIn()
@@ -191,7 +194,7 @@ describe('recovery fencing', () => {
     expect(row.finished_at).toBeTruthy()
     expect(settlementLog).toHaveLength(1)
     expect(settlementLog[0].p_status).toBe('failed')
-    expect(settlementLog[0].p_usage.providerRequestIds).toEqual(expect.arrayContaining(['chatcmpl_1']))
+    expect(settlementLog[0].p_usage.providerRequestIds).toEqual(expect.arrayContaining(['c']))
   })
 })
 

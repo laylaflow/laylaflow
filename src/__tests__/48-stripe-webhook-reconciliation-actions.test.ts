@@ -43,7 +43,8 @@ describe('Explicit Stripe webhook reconciliation actions', () => {
 
   test('a missing provider endpoint is never silently recreated or overwritten', () => {
     const route = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/sync/route.ts'), 'utf8')
-    const missingBranch = route.slice(route.indexOf('if (!remote)'), route.indexOf('let localActive'))
+    const stripeRoute = route.slice(route.indexOf('const endpointId = String(webhook.stripe_endpoint_id'))
+    const missingBranch = stripeRoute.slice(stripeRoute.indexOf('if (!remote)'), stripeRoute.indexOf('let localActive'))
     expect(missingBranch).toContain('remoteMissing: true')
     expect(missingBranch).toContain('signing secret cannot be recovered')
     expect(missingBranch).not.toContain('createStripeWebhookEndpoint')

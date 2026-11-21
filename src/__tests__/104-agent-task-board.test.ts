@@ -227,7 +227,7 @@ describe('run route wiring for the task board', () => {
   test('the board exists only inside the delegation block, keyed by this org and run', () => {
     const block = route.slice(route.indexOf('if (body.delegation === true) {', route.indexOf('const primaryModel')))
     expect(block).toContain('buildRunTaskBoardTool({ orgId: ctx.orgId, runId, store: board })')
-    expect(block).toContain('signal: req.signal, board })')
+    expect(block).toContain('signal: req.signal, deadlineAt: runDeadlineAt, board })')
     expect(route.match(/buildRunTaskBoardTool\(/g)).toHaveLength(1)
   })
   test('the root agent is the coordinator and the root id is the run id', () => {

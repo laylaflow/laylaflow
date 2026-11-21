@@ -138,7 +138,7 @@ describe('running a step with Tools (real executor, real loop, stubbed model)', 
   let script: Array<Record<string, unknown>> = []
   let requests: Array<Record<string, any>> = []
   let afterCall: Array<() => void> = []
-  const toolTurn = (name: string, args: Record<string, unknown>) => ({ id: 'c', choices: [{ message: { content: 'thinking', tool_calls: [{ id: `t${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
+  const toolTurn = (name: string, args: Record<string, unknown>) => ({ id: 'c', choices: [{ message: { content: 'thinking', tool_calls: [{ id: `t${Math.random().toString(36).slice(2)}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
   const answerTurn = (text: string) => ({ id: 'c', choices: [{ message: { content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
   const toolNames = (request: Record<string, any>) => ((request.tools ?? []) as Array<{ function: { name: string } }>).map(tool => tool.function.name)
   const ghRead = () => toolNames(requests[0]).find(name => name.startsWith('read_github_list_prs'))!

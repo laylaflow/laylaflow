@@ -425,8 +425,6 @@ $$;
 DROP TRIGGER IF EXISTS agent_orchestration_child_terminal_wakeup ON public.agent_orchestration_nodes;
 DROP FUNCTION IF EXISTS public.wake_agent_orchestration_parent_after_child_terminal();
 
-REVOKE ALL ON FUNCTION public.wake_agent_orchestration_parent_after_child_terminal() FROM PUBLIC, anon, authenticated;
-
 
 -- One idempotent, tenant-scoped tool-call ledger enforces the organization's
 -- tool ceiling across the entire durable parent/child tree. A retry with the
@@ -639,7 +637,7 @@ RETURNS integer
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $$
 DECLARE v_count integer;
 BEGIN
   IF p_limit IS NULL OR p_limit < 1 OR p_limit > 1000 THEN
@@ -673,7 +671,7 @@ BEGIN
   SELECT count(*)::integer INTO v_count FROM changed;
   RETURN v_count;
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.wake_waiting_agent_orchestration_parents(integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.wake_waiting_agent_orchestration_parents(integer) TO service_role;

@@ -1554,7 +1554,7 @@ console.log('Git Sync environment-promotion invariants passed')
 // existing memory store, budget ledger, and session-derived authorization.
 const semanticMemoryServiceV58 = read('src/services/agent-memory.ts')
 const semanticMemoryStoreV58 = read('src/services/agent-memory-supabase-store.ts')
-const semanticMemoryMigrationV58 = read('supabase/migrations/0117_agent_memory_semantic_embeddings.sql')
+const semanticMemoryMigrationV58 = read('supabase/migrations/0134_agent_memory_semantic_embeddings.sql')
 const semanticMemoryRouteV58 = read('src/app/api/v1/ai/agent/run/route.ts')
 for (const marker of ['semanticScores', 'reserveAiRunBudget', 'finalizeAiRunBudget', 'cosineSimilarity', 'maxSemanticCandidates', 'maxSemanticInputBytes', 'gateEmbeddingModel', 'canRead(actor, record)']) {
   if (!semanticMemoryServiceV58.includes(marker)) throw new Error(`Semantic memory service is missing ${marker}`)
@@ -1569,7 +1569,7 @@ console.log('Phase 3 semantic-memory retrieval invariants passed')
 
 // Phase 3 provider ambiguity: a no-response timeout must remain a held,
 // explicitly operator-visible reservation, not be silently released.
-const unknownOutcomeMigrationV58 = read('supabase/migrations/0118_ai_provider_unknown_outcome_tracking.sql')
+const unknownOutcomeMigrationV58 = read('supabase/migrations/0135_ai_provider_unknown_outcome_tracking.sql')
 const unknownOutcomeBudgetV58 = read('src/services/ai-budget.ts')
 const unknownOutcomeRouteV58 = read('src/app/api/v1/ai/agent/run/route.ts')
 const unknownOutcomeApiV58 = read('src/app/api/v1/ai/governance/invoices/route.ts')
@@ -1585,7 +1585,7 @@ console.log('Phase 3 unknown-provider-outcome reconciliation visibility invarian
  
 // Phase 3 provider outcome reviews: immutable evidence closes the operator
 // queue item, while the original unknown reservation remains held and unpriced.
-const outcomeReviewMigrationV59 = read('supabase/migrations/0124_ai_provider_outcome_reviews.sql')
+const outcomeReviewMigrationV59 = read('supabase/migrations/0136_ai_provider_outcome_reviews.sql')
 const outcomeReviewRouteV59 = read('src/app/api/v1/ai/governance/invoices/outcomes/route.ts')
 const outcomeReviewListV59 = read('src/app/api/v1/ai/governance/invoices/route.ts')
 const outcomeReviewUiV59 = read('src/components/settings/ai-governance-page.tsx')

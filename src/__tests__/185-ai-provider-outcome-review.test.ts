@@ -6,11 +6,11 @@ const root = process.cwd()
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8')
 
 describe('provider outcome evidence review', () => {
-  const migration = read('supabase/migrations/0124_ai_provider_outcome_reviews.sql')
+  const migration = read('supabase/migrations/0136_ai_provider_outcome_reviews.sql')
   const route = read('src/app/api/v1/ai/governance/invoices/outcomes/route.ts')
   const listing = read('src/app/api/v1/ai/governance/invoices/route.ts')
   const ui = read('src/components/settings/ai-governance-page.tsx')
-  const sqlTest = read('supabase/tests/0124_ai_provider_outcome_reviews.sql')
+  const sqlTest = read('supabase/tests/0136_ai_provider_outcome_reviews.sql')
 
   test('requires active organization owners/admins and an unresolved reservation', () => {
     expect(migration).toContain("m.status = 'active'")

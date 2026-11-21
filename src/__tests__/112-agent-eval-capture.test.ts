@@ -67,11 +67,11 @@ describe('captureQualityFixture', () => {
     const result = await captureQualityFixture({ spec: SPEC, config: CONFIG, fetchImpl: stub([{ text: toolTurn }]).impl })
     expect((result as { error: string }).error).toContain('did not finish')
   })
-  test('a response the loop survives but that cannot be recorded exactly is refused', async () => {
-    // Tool-call arguments that are an object, not text: the loop reports a tool error and carries on, so the run finishes.
+  test('a response the loop will not accept is refused, never saved', async () => {
+    // Tool-call arguments that are an object, not text: the loop stops the run, so nothing is recorded.
     const odd = body({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'orders_get', arguments: { orderId: 'ORD-1042' } } }] })
     const result = await captureQualityFixture({ spec: SPEC, config: CONFIG, fetchImpl: stub([{ text: odd }, { text: answerTurn('Sorry, the call failed.') }]).impl })
-    expect((result as { error: string }).error).toContain('cannot be recorded')
+    expect((result as { error: string }).error).toContain('nothing was recorded')
   })
   test('a provider answer that is not JSON is refused', async () => {
     const result = await captureQualityFixture({ spec: SPEC, config: CONFIG, fetchImpl: stub([{ text: '<html>gateway</html>' }]).impl })

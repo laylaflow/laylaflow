@@ -6,6 +6,9 @@ import {
   retrieveMemories, supersedeMemory, type MemoryActor, type MemoryDeps,
 } from '@/services/agent-memory'
 import { InMemoryMemoryStore } from '@/services/agent-memory-store'
+import { mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 const NOW = new Date('2026-11-08T00:00:00.000Z')
 const day = 86_400_000
@@ -163,7 +166,8 @@ describe('agent memory retrieval', () => {
         embedBatch: async texts => {
           calls.push(texts)
           return {
-            embeddings: [queryVector, unrelatedVector, matchVector],
+            // By text, not position: memories created in the same millisecond have no fixed order.
+            embeddings: texts.map(text => text.includes('supplier contract') || text.includes('renewal') ? matchVector : unrelatedVector),
             usageTokens: 12,
             providerRequestIds: ['emb-req-1'],
             pricingRegion: null, pricingTier: null, pricingRateType: null,

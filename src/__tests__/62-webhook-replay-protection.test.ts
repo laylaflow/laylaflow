@@ -112,7 +112,8 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(first.statusCode).toBe(200)
     expect(replay.statusCode).toBe(202)
     expect(replay.executionId).toBe(first.executionId)
-    expect(reserveKeys).toEqual(['telegram:987654321'])
+    // Every delivery reserves its identity; the second reservation is what returns the first execution.
+    expect(reserveKeys).toEqual(['telegram:987654321', 'telegram:987654321'])
     expect(attaches).toBe(1)
   })
 
@@ -129,7 +130,7 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(first.statusCode).toBe(200)
     expect(replay.statusCode).toBe(202)
     expect(replay.executionId).toBe(first.executionId)
-    expect(reserveKeys).toEqual([`sig:${sig}`])
+    expect(reserveKeys).toEqual([`sig:${sig}`, `sig:${sig}`])
     expect(attaches).toBe(1)
   })
 
@@ -157,7 +158,7 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(first.statusCode).toBe(200)
     expect(replay.statusCode).toBe(202)
     expect(replay.executionId).toBe(first.executionId)
-    expect(reserveKeys).toEqual([`sig:${sig}`])
+    expect(reserveKeys).toEqual([`sig:${sig}`, `sig:${sig}`])
     expect(attaches).toBe(1)
   })
 

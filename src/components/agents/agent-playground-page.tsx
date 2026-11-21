@@ -373,7 +373,7 @@ export default function AgentPlaygroundPage() {
     <div className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
       <div>
         <h2 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Bot className="size-6 text-emerald-600" /> AI Agent Playground</h2>
-        <p className="mt-1 max-w-3xl text-sm text-slate-500">Run a project-scoped agent with reviewed read tools. Use request-only API keys for synchronous runs, or stored provider credentials for durable parent/child execution and checkpoint recovery.</p>
+        <p className="mt-1 max-w-3xl text-sm text-slate-500">Run a project-scoped agent with reviewed read tools. Use request-only API keys for synchronous runs (they are not saved as credentials), or stored provider credentials for durable parent/child execution and checkpoint recovery.</p>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]">

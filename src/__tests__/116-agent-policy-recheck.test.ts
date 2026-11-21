@@ -41,7 +41,7 @@ let afterCall: Array<() => void> = []
 let auth: Awaited<ReturnType<typeof startSessionAuth>>
 let AGENT_POST: (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>
 
-const toolTurn = (name: string, args: string, content = 'PRIVATE-THOUGHT') => ({ id: 'c', choices: [{ message: { content, tool_calls: [{ id: `t${Math.random()}`, type: 'function', function: { name, arguments: args } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
+const toolTurn = (name: string, args: string, content = 'PRIVATE-THOUGHT') => ({ id: 'c', choices: [{ message: { content, tool_calls: [{ id: `t${Math.random().toString(36).slice(2)}`, type: 'function', function: { name, arguments: args } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
 const answerTurn = (text: string) => ({ id: 'c', choices: [{ message: { content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
 
 beforeAll(async () => {
@@ -177,7 +177,7 @@ describe('the loop hook and the trail wording', () => {
   })
   test('the route wires the hook with the policy re-check and answers with the stable code', () => {
     const route = readFileSync('src/app/api/v1/ai/agent/run/route.ts', 'utf8')
-    expect(route).toContain('beforeProviderCall: () => assertModelStillAllowed(')
+    expect(route).toMatch(/beforeProviderCall: async \(\) => \{[^]*await assertModelStillAllowed\(/)
     expect(route).toContain('err instanceof AiModelPolicyRefusedError')
   })
 })

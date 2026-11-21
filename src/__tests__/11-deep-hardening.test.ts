@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { mockProviderDns } from './provider-test-dns'
+
+mockProviderDns()
 
 const root = process.cwd()
 const read = (path: string) => readFileSync(`${root}/${path}`, 'utf8')

@@ -21,7 +21,7 @@ describe('Stripe-managed webhook lifecycle', () => {
     expect(service).toContain("POST', 'webhook_endpoints'")
     expect(service).toContain("params.append('enabled_events[]'")
     expect(service).toContain("DELETE', `webhook_endpoints/")
-    expect(service).toContain("Stripe API request failed (404)")
+    expect(service).toContain('Stripe API request failed (')
   })
 
   test('deleting a FlowPilot Stripe trigger removes the remote endpoint first', () => {

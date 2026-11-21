@@ -154,7 +154,8 @@ describe('encrypted durable agent execution snapshots', () => {
 
   it('rejects oversized conversation state', () => {
     const value = snapshot()
-    value.messages[1].content = 'x'.repeat(1_050_000)
+    // Each message is within its own 200,000-character limit; only the total exceeds the 1 MiB snapshot bound.
+    value.messages = [value.messages[0], ...Array.from({ length: 6 }, () => ({ ...value.messages[1], content: 'x'.repeat(190_000) }))]
     expect(() => sealAgentExecutionSnapshot(value)).toThrow('SNAPSHOT_TOO_LARGE')
   })
 })
