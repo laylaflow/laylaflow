@@ -144,7 +144,7 @@ const notionConnector: ConnectorDefinition = {
         if (in_trash !== undefined || archived !== undefined) body.in_trash = Boolean(in_trash ?? archived)
 
         try {
-          const response = await fetchWithoutRedirects(`https://api.notion.com/v1/pages/${page_id}`, {
+          const response = await fetchWithoutRedirects(`https://api.notion.com/v1/pages/${encodeURIComponent(String(page_id))}`, {
             method: 'PATCH',
             headers: {
               Authorization: `Bearer ${token}`,
