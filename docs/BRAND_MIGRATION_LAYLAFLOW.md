@@ -6,8 +6,8 @@ The public product brand is **LaylaFlow**. The existing automation platform, wor
 
 - Use LaylaFlow in customer-facing UI, page metadata, emails, documentation, examples, and new developer-facing surfaces.
 - Keep the existing GitHub repository slug `jyinka66/flowpilot-automation` until a separately planned repository rename is approved; changing it can affect links and integrations.
-- Keep the existing FlowPilot SDK entry point and exported names as deprecated compatibility aliases. New SDK consumers should use `src/sdk/laylaflow-client.ts`.
-- Keep existing `FLOWPILOT_*` environment variables working while adding LaylaFlow-prefixed aliases. Do not silently invalidate deployed Railway or other environments.
+- Keep the existing SDK module path and exported names as deprecated compatibility aliases. The canonical `src/sdk/laylaflow-client.ts` entry point now exports the LaylaFlow names.
+- Existing `FLOWPILOT_*` environment variables are still in use. Add `LAYLAFLOW_*` aliases with explicit precedence and legacy fallback before changing deployment configuration; this alias layer has not yet been implemented. Do not silently invalidate deployed Railway or other environments.
 - Preserve persisted identifiers such as `__flowpilot_*` execution-context keys, database migration history, idempotency keys, browser storage keys, audit records, and existing Prometheus metric names unless a versioned compatibility migration is implemented.
 - Historical remediation reports retain the product name used when they were written. Do not rewrite historical records merely to make a global text search empty.
 - The existing license terms are retained; only the product name in the license document was updated. Legal review is still recommended before public launch.
