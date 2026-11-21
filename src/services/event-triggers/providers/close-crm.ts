@@ -41,6 +41,8 @@ export function parseCloseCrmLeadsResponse(
     const lead = raw as Record<string, unknown>
     const id = typeof lead.id === 'string' ? lead.id : ''
     if (!id || seen.has(id)) continue
+    seen.add(id)
+
     candidates.push({ id, lead })
   }
   // Close returns newest-first; reverse to oldest-first.
