@@ -1682,3 +1682,18 @@ for (const marker of ['Authenticated identity SHA-256', 'Provider delivery heade
 }
 if (!deliveryIdentityTestsV63.includes('marks transport IDs untrusted') || !deliveryIdentityTestsV63.includes('delivery history is project-scoped')) throw new Error('Webhook delivery identity regression coverage is incomplete')
 console.log('Webhook authenticated delivery identity and ledger isolation invariants passed')
+
+
+// Complete webhook retry lineage (v64): traverse nested replay_of descendants,
+// retain project isolation, and bound work/output before presenting the chain.
+const webhookRetryLineageRouteV64 = read('src/app/api/v1/webhooks/[id]/deliveries/route.ts')
+const webhookRetryLineageUiV64 = read('src/components/webhooks/webhooks-page.tsx')
+const webhookRetryLineageTestV64 = read('src/__tests__/64-webhook-retry-lineage.test.ts')
+for (const marker of ['let frontier = executionIds', 'const visited = new Set(executionIds)', ".eq('project_id', String(webhook.project_id))", ".in('replay_of', frontier)", 'depth < 20', 'retryCount < 500', 'retry_chain_truncated', 'appendDescendants(retry.id, depth + 1)']) {
+  if (!webhookRetryLineageRouteV64.includes(marker)) throw new Error(`Webhook retry lineage traversal is missing ${marker}`)
+}
+for (const marker of ['Retry lineage (', 'delivery.retry_chain!.map', 'retry.depth', 'Retry history reached the display safety limit']) {
+  if (!webhookRetryLineageUiV64.includes(marker)) throw new Error(`Webhook retry lineage UI is missing ${marker}`)
+}
+if (!webhookRetryLineageTestV64.includes('history walks nested retries') || !webhookRetryLineageTestV64.includes('retry creation remains idempotent')) throw new Error('Webhook retry lineage regression coverage is incomplete')
+console.log('Webhook complete retry lineage and bounded project-scoped traversal invariants passed')
