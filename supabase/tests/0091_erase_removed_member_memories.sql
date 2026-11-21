@@ -9,6 +9,10 @@ declare
   n integer;
 begin
   insert into auth.users (id) values (owner_id), (member_id), (other_id) on conflict (id) do nothing;
+  -- handle_new_user bootstraps a personal org and active membership for each
+  -- new auth user; remove those fixture memberships before assigning the
+  -- users to the organization under test (one active org per user is enforced).
+  delete from public.organization_members where user_id in (owner_id, member_id, other_id);
   insert into public.organizations (id, name, slug) values (org, 'Remove test', org), (org2, 'Remove other', org2) on conflict (id) do nothing;
   delete from public.agent_memories where org_id in (org, org2);
   delete from public.organization_members where org_id in (org, org2);
