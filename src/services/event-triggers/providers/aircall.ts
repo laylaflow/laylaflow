@@ -15,7 +15,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
 
 const AIRCALL_BASE = 'https://api.aircall.io'
 
@@ -27,24 +27,24 @@ export interface AircallCursor {
 export function parseAircallCallsResponse(
   body: unknown,
   cursor: AircallCursor,
+  limit = EVENT_TRIGGER_MAX_EVENTS_PER_POLL,
 ): { events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] } {
   const data = (body && typeof body === 'object' ? (body as Record<string, unknown>).calls : null) as Record<string, unknown>[] | null
   if (!Array.isArray(data)) return { events: [] }
-  const seen = new Set<string>([cursor.lastId])
+  const seen = new Set<string>()
   const candidates: { id: string; numericId: number; call: Record<string, unknown> }[] = []
   for (const raw of data) {
     if (!raw || typeof raw !== 'object') continue
     const call = raw as Record<string, unknown>
     const id = typeof call.id === 'number' ? String(call.id) : (typeof call.id === 'string' && /^\d+$/.test(call.id) ? call.id : '')
     if (!id || seen.has(id)) continue
-    if (cursor.lastId && id === cursor.lastId) continue
     const numericId = Number(id)
     if (!Number.isFinite(numericId)) continue
     candidates.push({ id, numericId, call })
   }
   // Oldest first.
   candidates.sort((a, b) => a.numericId - b.numericId)
-  const batch = candidates.slice(0, EVENT_TRIGGER_MAX_EVENTS_PER_POLL)
+  const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
     const call = candidate.call
@@ -74,10 +74,7 @@ export const aircallEventTriggerProvider: EventTriggerProvider = {
     const apiToken = String(ctx.auth.apiToken || ctx.auth.api_token || ctx.auth.password || ctx.auth.apiKey || '')
     if (!apiId || !apiToken) throw new EventTriggerPollError('auth', 'Aircall credential needs an api_id and api_token', 401)
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
+    const baseline = cursor === null || cursor === undefined
 
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
@@ -89,7 +86,10 @@ export const aircallEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Aircall', response, body, { notFoundIsPermanent: true })
-    const { events } = parseAircallCallsResponse(body, { lastId })
+    const { events } = parseAircallCallsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    if (baseline) {
+      return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
+    }
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
   },
