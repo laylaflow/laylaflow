@@ -48,10 +48,12 @@ try {
     '.',
   ])
 
-  console.log(`Requesting Docker Cloud shell sandbox (${requestedSize}, 4 GiB/8 GiB memory shape).`)
+  const computeLabel = requestedSize === 'medium' ? '4 vCPU / 8 GiB' : '2 vCPU / 4 GiB'
+  console.log(`Requesting Docker Cloud shell sandbox (${requestedSize}: ${computeLabel}); expiry deletes the sandbox after one hour.`)
   sandbox = await client.kits.launchAndWait('shell', {
     displayName: 'LaylaFlow migration verification',
     resources: requestedSize,
+    lifecycle: { timeoutMs: 3_600_000, onTimeout: 'delete' },
   })
   console.log(`Docker Cloud sandbox ready: ${sandbox.name}`)
 
