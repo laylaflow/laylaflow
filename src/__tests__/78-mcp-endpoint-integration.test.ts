@@ -40,7 +40,7 @@ function makeFakeFrom(tables: Record<string, Row[]>) {
 }
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
-const tokenFor = (label: string) => `fp_live_${label.padEnd(44, 'x')}`
+const tokenFor = (label: string) => `lf_live_${label.padEnd(44, 'x')}`
 const TOKEN_FULL = tokenFor('full')
 const TOKEN_ONLY_MCP = tokenFor('onlymcp')
 const TOKEN_NO_MCP = tokenFor('nomcp')
