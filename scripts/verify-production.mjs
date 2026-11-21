@@ -1697,3 +1697,26 @@ for (const marker of ['Retry lineage (', 'delivery.retry_chain!.map', 'retry.dep
 }
 if (!webhookRetryLineageTestV64.includes('history walks nested retries') || !webhookRetryLineageTestV64.includes('retry creation remains idempotent')) throw new Error('Webhook retry lineage regression coverage is incomplete')
 console.log('Webhook complete retry lineage and bounded project-scoped traversal invariants passed')
+
+
+// Webhook delivery lifecycle (v65): bind source executions to endpoints, expose
+// both directions of ledger drift, and repair only attached reservations with a
+// durable same-project execution. Ambiguous queue states are review-only.
+const webhookLifecycleMigrationV65 = read('supabase/migrations/0139_webhook_delivery_lifecycle_reconciliation.sql')
+const webhookLifecycleEngineV65 = read('src/services/execution-engine.ts')
+const webhookLifecycleHandlerV65 = read('src/services/webhook-handler.ts')
+const webhookLifecycleRouteV65 = read('src/app/api/v1/webhooks/[id]/deliveries/route.ts')
+const webhookLifecycleUiV65 = read('src/components/webhooks/webhooks-page.tsx')
+const webhookLifecycleTestV65 = read('src/__tests__/65-webhook-delivery-lifecycle.test.ts')
+for (const marker of ['source_webhook_id', 'references public.webhooks(id) on delete set null', 'idx_executions_source_webhook_created', 'reconcile_webhook_delivery_for_endpoint', 'e.project_id = p_project_id', 'wd.attached_at is not null', 'wd.execution_id is not null', 'for update of wd skip locked', 'to service_role']) {
+  if (!webhookLifecycleMigrationV65.includes(marker)) throw new Error(`Webhook lifecycle migration is missing ${marker}`)
+}
+if (!webhookLifecycleEngineV65.includes('source_webhook_id: params.sourceWebhookId') || !webhookLifecycleHandlerV65.includes('sourceWebhookId: String(webhook.id)')) throw new Error('Webhook source endpoint identity is not persisted on original executions')
+for (const marker of ['stale_reservation', 'missing_execution', 'attached_pending', 'stale_queued', 'ledger_execution_mismatch', 'unknown_execution_status', 'missing_delivery_record', 'source_execution_scan_limit', 'safe_to_reconcile', 'retryChainTruncated', 'requireOrgRole(ctx, [\'owner\', \'admin\'])', 'reconcile_webhook_delivery_for_endpoint']) {
+  if (!webhookLifecycleRouteV65.includes(marker)) throw new Error(`Webhook lifecycle diagnostics are missing ${marker}`)
+}
+for (const marker of ['Delivery lifecycle', 'Reconcile safe reservations', 'manual review required', 'never automatically re-enqueued']) {
+  if (!webhookLifecycleUiV65.includes(marker)) throw new Error(`Webhook lifecycle workspace is missing ${marker}`)
+}
+if (!webhookLifecycleTestV65.includes('missing_delivery_record') || !webhookLifecycleTestV65.includes('only attached reservations')) throw new Error('Webhook lifecycle regression coverage is incomplete')
+console.log('Webhook delivery lifecycle diagnostics and safe-reconciliation invariants passed')
