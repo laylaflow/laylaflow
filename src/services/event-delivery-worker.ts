@@ -114,6 +114,12 @@ export async function handleEventDeliveryJob(job: { id: string; data: Record<str
     'user-agent': 'LaylaFlow-Webhooks/1.0',
     'x-webhook-signature': signature,
     'x-webhook-timestamp': String(timestampSeconds),
+    // Send the LaylaFlow namespace for new receivers while retaining the
+    // original FlowPilot headers for already-integrated customer endpoints.
+    'x-laylaflow-event-id': claimed.event_id,
+    'x-laylaflow-event-type': claimed.event_type,
+    'x-laylaflow-delivery-id': claimed.id,
+    'x-laylaflow-secret-version': String(subscription.secret_version),
     'x-flowpilot-event-id': claimed.event_id,
     'x-flowpilot-event-type': claimed.event_type,
     'x-flowpilot-delivery-id': claimed.id,

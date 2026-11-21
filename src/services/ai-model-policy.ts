@@ -91,7 +91,7 @@ export function normalizeAiModelPolicy(input: AiModelPolicyInput): { error: stri
     const parsed = parsePolicyModelEntry(key)
     return !parsed || !getAiModelMetadata(parsed.provider, parsed.model).flowPilotCapabilities.includes('tools')
   })
-  if (nonAgentFallback) return { error: `Fallback model ${nonAgentFallback} cannot run agent tools through FlowPilot's current provider adapter` }
+  if (nonAgentFallback) return { error: `Fallback model ${nonAgentFallback} cannot run agent tools through LaylaFlow's current provider adapter` }
 
   let embeddings: string[] | null = null
   if (input.allowedEmbeddingModels !== null) {

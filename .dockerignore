@@ -44,6 +44,7 @@ server.log
 .claude
 .z-ai-config
 .flowpilot-monitor-state.json
+.laylaflow-monitor-state.json
 local-*
 tsconfig.tsbuildinfo
 

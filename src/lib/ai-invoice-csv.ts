@@ -1,4 +1,4 @@
-/** Strict, dependency-free parser for FlowPilot's normalized provider invoice export.
+/** Strict, dependency-free parser for LaylaFlow's normalized provider invoice export.
  * This imports invoice facts; it never fabricates per-request actual costs.
  */
 export interface AiInvoiceLine {

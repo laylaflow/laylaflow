@@ -60,6 +60,9 @@ describe('delivery transport security', () => {
     expect(source).toContain("'x-flowpilot-delivery-id'")
     expect(source).toContain("'x-flowpilot-event-id'")
     expect(source).toContain("'x-flowpilot-secret-version'")
+    expect(source).toContain("'x-laylaflow-delivery-id'")
+    expect(source).toContain("'x-laylaflow-event-id'")
+    expect(source).toContain("'x-laylaflow-secret-version'")
   })
 
   it('bounds the delivery timeout', () => {

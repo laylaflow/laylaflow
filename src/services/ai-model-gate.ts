@@ -77,7 +77,7 @@ export async function gateEmbeddingModel(input: {
   if (provider !== 'local') {
     const metadata = getAiEmbeddingMetadata(provider, model)
     if (!metadata) return { ok: false, status: 403, code: 'AI_EMBEDDING_MODEL_UNVERIFIED', message: 'This embedding model has no verified input-limit and vector-dimension metadata.' }
-    if (input.task === 'knowledge_base' && (!metadata.knowledgeBaseCompatible || metadata.dimensions !== KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS)) return { ok: false, status: 403, code: 'AI_EMBEDDING_DIMENSION_UNSUPPORTED', message: `This embedding model returns ${metadata.dimensions.toLocaleString()} dimensions; FlowPilot knowledge-base vectors require ${KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS.toLocaleString()}.` }
+    if (input.task === 'knowledge_base' && (!metadata.knowledgeBaseCompatible || metadata.dimensions !== KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS)) return { ok: false, status: 403, code: 'AI_EMBEDDING_DIMENSION_UNSUPPORTED', message: `This embedding model returns ${metadata.dimensions.toLocaleString()} dimensions; LaylaFlow knowledge-base vectors require ${KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS.toLocaleString()}.` }
     if (estimatedTokens > metadata.maxInputTokens) return { ok: false, status: 403, code: 'AI_EMBEDDING_INPUT_LIMIT', message: `This embedding input exceeds the model limit of ${metadata.maxInputTokens.toLocaleString()} tokens.` }
   }
   let policy
