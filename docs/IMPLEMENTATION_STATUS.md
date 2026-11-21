@@ -1750,3 +1750,12 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Expanded `src/__tests__/168-webhook-test-events.test.ts` with a verifier-parity matrix that builds a test request for each supported provider and passes its signature through the same production verifier functions. Added event resolver coverage for BigCommerce, Typeform, Twilio, GitHub, Shopify, Stripe, Telegram, and generic HMAC.
 - Commits on `main`: `e440c20d` (provider test-event parity) and `5f9352f1` (provider signature regression matrix).
 - Verification status: GitHub file read-back and commit creation are confirmed. The Bun test suite, TypeScript, lint, production build, disposable PostgreSQL/Supabase integration, browser E2E, CI runner execution, and deployment have NOT been run in this continuation. No hosted Supabase project or migration was touched. Do not mark this slice production-ready until those gates pass.
+
+
+## Repository checkpoint — 2026-11-21 (BigCommerce event-filter trust boundary)
+
+- Corrected BigCommerce event resolution: `X-BC-Event-Type` is not included in the body HMAC, so it is no longer used as the local event allowlist value. The resolver now reads the canonical `scope`, `event_type`, or `type` from the signed payload only.
+- Updated generated BigCommerce test payloads to include the signed `scope` and added a regression assertion proving a forged header cannot override the signed body or supply an event type by itself.
+- GitHub and Shopify retain their documented managed-subscription behavior: their unsigned transport event headers are not used as local authorization/filter boundaries.
+- Commits on `main`: `4ca8842d` (signed-payload resolver), `522d04f7` (test payload), `45961606` (forged-header regression).
+- Verification remains source read-back only. Automated tests, TypeScript, lint, build, runtime integration, browser E2E, CI runner execution, and deployment remain unexecuted; no hosted Supabase project or migration was touched.
