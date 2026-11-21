@@ -1712,3 +1712,10 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 The public product identity has been changed to LaylaFlow in the active application surfaces and core package metadata. Compatibility aliases are in place for legacy AI environment variables, Prometheus metrics, SDK exports, workflow execution metadata and monitoring state. Persisted engine identifiers and historical records remain unchanged intentionally.
 
 Verification remains open: latest GitHub Actions run for the brand-migration commit failed in runtime integration, database integration and quality jobs. Failure logs were unavailable through the connected GitHub interface. No production deployment, DNS cutover, or live database migration has occurred. Do not mark production readiness or brand migration complete until the listed verification gates pass.
+
+
+## LaylaFlow migration update — 2026-11-21 (compatibility pass 2)
+
+The second compatibility pass added LaylaFlow-prefixed outbound event headers while retaining all FlowPilot-prefixed webhook headers, updated active AI policy error copy, updated active SDK/MCP/event/pricing documentation, and recorded the intentionally retained legacy persisted identifiers. New and old event headers are covered by source-contract assertions, but those assertions have not run because GitHub Actions jobs still terminate before a runner is assigned.
+
+Latest source commit: `5eb022b81c5a52676d8f63c49a46f8fa9bfc3153`. Latest CI run: `44900175922`; quality, runtime integration and database integration all failed with `runner_id: 0`, no runner name and zero steps. No runtime command or test step executed. The docs-only follow-up is commit `36726778165bf06eb297061710c3141e3b933e7a`. Rebrand remains unverified; no Railway deployment, DNS change or live Supabase migration has been performed.

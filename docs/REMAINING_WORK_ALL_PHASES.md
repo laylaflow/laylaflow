@@ -1176,3 +1176,17 @@ The public product name is now **LaylaFlow**. This is a brand migration of the e
 - [ ] After the domain is registered, configure Railway custom domain, HTTPS, canonical URL, OAuth callbacks, webhook URLs, email links and external allowlists.
 
 The rename commits are on `main`. The latest CI run (44899483034, commit `00f44c529f3a74c2117b26d3021d26521db03396`) shows all three required jobs failed within about two seconds with `runner_id: 0`, no runner name, and zero steps. This indicates the jobs did not reach a runner or execute workflow commands; the underlying GitHub Actions allocation/account cause is not exposed by the connected API. No test, lint, typecheck, build, database integration, live Railway deployment or Supabase migration can be claimed from this run. Resolve runner availability/account limits, then rerun the full workflow. Treat this work as an in-progress rebrand, not a production release.
+
+
+### LaylaFlow brand migration — compatibility pass 2 (2026-11-21)
+
+- [x] Replaced remaining customer-facing FlowPilot references in AI model-policy errors, embedding-policy errors, invoice-parser documentation and workflow cost-estimate comments.
+- [x] Added canonical `x-laylaflow-*` event-delivery headers for event id, event type, delivery id and secret version. Legacy `x-flowpilot-*` headers are sent alongside them so existing customer webhook receivers continue working.
+- [x] Extended event-delivery source-contract tests to require both header namespaces.
+- [x] Added the LaylaFlow monitor state file to Docker build exclusions while retaining the legacy state filename exclusion.
+- [x] Updated event-subscription, MCP, SDK, AI pricing and invoice-reconciliation documentation to show LaylaFlow names and explicit compatibility behaviour.
+- [x] Kept immutable or persisted identifiers unchanged where changing them would break existing data: sub-workflow context markers, AI pricing/model catalog version IDs, backup format and default object prefix, local Supabase project ID, legacy SDK path, old metrics, and old webhook headers.
+- [ ] Complete a full search over all repository files, including generated API schemas, sample payloads, and archived docs, and classify every remaining FlowPilot reference.
+- [ ] Execute focused tests, full Bun suite, lint, typecheck, production build, local PostgreSQL migrations/concurrency suite and browser runtime tests.
+- [ ] Restore GitHub Actions runner execution. The latest source run `44900175922` on `5eb022b81c5a52676d8f63c49a46f8fa9bfc3153` failed all three required jobs before step execution: each has `runner_id: 0`, empty runner name and zero steps. This is not a source-test result; root cause is not exposed by the connected GitHub interface.
+- [ ] Configure Railway staging and domain only after CI/runtime verification and explicit deployment approval.
