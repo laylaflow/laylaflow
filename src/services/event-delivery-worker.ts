@@ -6,7 +6,7 @@
  *   2. loads the subscription and decrypts the signing secret,
  *   3. delivers the stored envelope through `safeFetch` (DNS pinning,
  *      private-IP rejection, HTTPS-only, redirects never followed) with the
- *      timestamped HMAC signature contract of `verifyFlowPilotTimestampedHmac`,
+ *      timestamped HMAC signature contract of `verifyLaylaFlowTimestampedHmac`,
  *   4. settles the row (`settle_event_delivery` RPC): delivered / exponential
  *      retry with jitter / dead-letter + subscription auto-pause.
  *
@@ -21,7 +21,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { safeFetch } from '@/lib/safe-fetch'
 import { createWorker } from './queue-manager'
 import { DELIVERY_QUEUE, decryptSubscriptionSecret } from './event-subscription-service'
-import { signFlowPilotEventDelivery } from './webhook-signatures'
+import { signLaylaFlowEventDelivery } from './webhook-signatures'
 import type { EventEnvelope } from './event-catalog'
 
 export const DELIVERY_TIMEOUT_MS = Number(process.env.EVENT_DELIVERY_TIMEOUT_MS || 15_000)
@@ -107,11 +107,11 @@ export async function handleEventDeliveryJob(job: { id: string; data: Record<str
 
   const secret = await decryptSubscriptionSecret(subscription.secret_encrypted)
   const timestampSeconds = Math.floor(Date.now() / 1000)
-  const signature = signFlowPilotEventDelivery(secret, timestampSeconds, body)
+  const signature = signLaylaFlowEventDelivery(secret, timestampSeconds, body)
 
   const headers: Record<string, string> = {
     'content-type': 'application/json',
-    'user-agent': 'FlowPilot-Webhooks/1.0',
+    'user-agent': 'LaylaFlow-Webhooks/1.0',
     'x-webhook-signature': signature,
     'x-webhook-timestamp': String(timestampSeconds),
     'x-flowpilot-event-id': claimed.event_id,
