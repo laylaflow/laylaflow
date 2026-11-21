@@ -13,7 +13,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus, getBaselineCursorId } from './shared'
 
 const FRONT_BASE = 'https://api2.frontapp.com'
 const MAX_STRING_CHARS = 200
@@ -74,13 +74,9 @@ export const frontEventTriggerProvider: EventTriggerProvider = {
     const token = String(ctx.auth.apiKey || ctx.auth.accessToken || '')
     if (!token) throw new EventTriggerPollError('auth', 'Front credential has no API token', 401)
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
-
+    const baseline = cursor === null || cursor === undefined
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
+    let lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const response = await fetchWithoutRedirects(`${FRONT_BASE}/api/v1/conversations?limit=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}`, {
       method: 'GET',
@@ -89,6 +85,9 @@ export const frontEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Front', response, body, { notFoundIsPermanent: true })
+    if (baseline) {
+      return { events: [], nextCursor: { lastId: getBaselineCursorId(body, ['_results']) || getBaselineCursorId(body, ['results']) } }
+    }
     const { events } = parseFrontConversationsResponse(body, { lastId })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
