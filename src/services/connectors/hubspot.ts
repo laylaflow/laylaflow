@@ -22,7 +22,7 @@ const hubspotConnector: ConnectorDefinition = {
       description: 'Create a CRM contact. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
-        if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
+        if (!token) return { data: null, error: 'HubSpot Private App or OAuth access token is required' }
 
         const { email, first_name, last_name, phone, company, ...properties } = input
         const props: Record<string, string> = {}
@@ -61,7 +61,7 @@ const hubspotConnector: ConnectorDefinition = {
       description: 'Update a deal stage or properties. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
-        if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
+        if (!token) return { data: null, error: 'HubSpot Private App or OAuth access token is required' }
 
         const { deal_id, properties } = input
         if (!deal_id) return { data: null, error: 'deal_id is required' }
@@ -92,7 +92,7 @@ const hubspotConnector: ConnectorDefinition = {
       description: 'Retrieve a contact by ID or email',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
-        if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
+        if (!token) return { data: null, error: 'HubSpot Private App or OAuth access token is required' }
 
         const { contact_id, email } = input
         let url = 'https://api.hubapi.com/crm/v3/objects/contacts'
@@ -128,7 +128,7 @@ const hubspotConnector: ConnectorDefinition = {
       description: 'List deals with optional filters',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
-        if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
+        if (!token) return { data: null, error: 'HubSpot Private App or OAuth access token is required' }
 
         const { limit = 10, after, properties: props } = input
         const params = new URLSearchParams({ limit: String(clampPageSize(limit, { fallback: 10, max: 100 })) })
