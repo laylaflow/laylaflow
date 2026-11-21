@@ -22,6 +22,7 @@ describe('webhook delivery identity ledger', () => {
     expect(handler).toContain("headers.get('x-github-delivery')")
     expect(handler).toContain("headers.get('x-shopify-webhook-id')")
     expect(handler).toContain("provider_delivery_id_trust: 'untrusted'")
+    expect(handler).toContain('providerDeliveryId.length <= 200')
     expect(handler).toContain(".eq('execution_id', executionId)")
     expect(handler).toContain(".eq('idempotency_key', idempotencyKey)")
     expect(handler).toContain('Ledger enrichment is diagnostic only')
