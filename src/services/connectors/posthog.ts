@@ -10,14 +10,14 @@ import { recordProbeFailure } from './probe-diagnostics'
  * PostHog connector — product analytics. The Personal API Key is sent in the
  * Authorization Bearer header; the numeric project id (from the PostHog
  * project settings URL) is read from the credential's project_id field with
- * a per-operation input fallback. Base URL is https://app.posthog.com (the
- * canonical PostHog API host that routes to the correct region).
+ * a per-operation input fallback. Base URL is selected from the US or EU
+ * PostHog region configured on the credential.
  * API: https://posthog.com/docs/api
  */
 const POSTHOG_BASE = 'https://us.posthog.com'
 
 function posthogBase(ctx: ConnectorContext): string {
-  const host = String(ctx.auth.host || POSTHOG_BASE).replace(/\\/$/, '')
+  const host = String(ctx.auth.host || POSTHOG_BASE).replace(/\/+$/, '')
   return host === 'https://eu.posthog.com' ? host : POSTHOG_BASE
 }
 
