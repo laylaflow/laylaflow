@@ -5,7 +5,7 @@ The product, repository (`jyinka66/laylaflow`) and every identifier in the codeb
 ## What was renamed
 
 - All prose, UI text, comments, docs, tests and scripts.
-- Code identifiers: `LaylaFlowClient`, `LaylaFlowApiError`, `LAYLAFLOW_MCP_TOOLS`, `laylaFlowCapabilities`, `verifyLaylaFlowHmac` and similar.
+- Code identifiers: `LaylaFlowClient`, `LaylaFlowApiError`, `LAYLAFLOW_MCP_TOOLS`, `laylaFlowCapabilities`, `verifyLaylaFlowHmac` and similar. New service API tokens use the `lf_live_` prefix.
 - Environment variables use the `LAYLAFLOW_` prefix (AI pricing, sandbox, local AI base URL, domain, hostname and the rest). The old `FLOWPILOT_*` names are no longer read.
 - Wire and persisted names: `x-laylaflow-*` event headers, `laylaflow_*` Prometheus metrics, `__laylaflow_*` execution-context keys, `laylaflow:` encryption context strings, export and backup format names, catalog versions, browser storage keys, the `laylaflow-ai-local` Supabase project id, and SQL migration contents.
 - The SDK lives only at `src/sdk/laylaflow-client.ts`; the old module was removed.
