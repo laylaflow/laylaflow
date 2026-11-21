@@ -21,25 +21,56 @@ const handlers = createHandlers({
       : { data: [], error: null }
     if (executionsError) return serverError('Failed to load workflow execution status')
     const executionById = new Map((executions || []).map((execution) => [String(execution.id), execution]))
-    const { data: retries, error: retriesError } = executionIds.length
-      ? await supabaseAdmin.from(TABLES.executions).select('id, replay_of, status, created_at').eq('project_id', String(webhook.project_id)).in('replay_of', executionIds).order('created_at', { ascending: false })
-      : { data: [], error: null }
-    if (retriesError) return serverError('Failed to load webhook retry status')
-    const retryByOriginalId = new Map<string, { id: string; status: string | null }>()
-    for (const retry of retries || []) {
-      const originalId = String(retry.replay_of)
-      if (!retryByOriginalId.has(originalId)) {
-        retryByOriginalId.set(originalId, { id: String(retry.id), status: retry.status == null ? null : String(retry.status) })
+    // Retry executions can themselves be retried. Walk the replay_of graph
+    // from each original provider execution so the ledger presents the entire
+    // lineage, not only the first retry. Every query remains project-scoped.
+    const retryByOriginalId = new Map<string, Array<{ id: string; status: string | null; created_at: string }>>()
+    let frontier = executionIds
+    const visited = new Set(executionIds)
+    let retryCount = 0
+    let retryChainTruncated = false
+    for (let depth = 0; frontier.length > 0 && depth < 20 && retryCount < 500; depth += 1) {
+      const { data: retryRows, error: retriesError } = await supabaseAdmin
+        .from(TABLES.executions)
+        .select('id, replay_of, status, created_at')
+        .eq('project_id', String(webhook.project_id))
+        .in('replay_of', frontier)
+        .order('created_at', { ascending: true })
+        .limit(Math.min(500 - retryCount, 500))
+      if (retriesError) return serverError('Failed to load webhook retry lineage')
+      const nextFrontier: string[] = []
+      for (const retry of retryRows || []) {
+        const retryId = String(retry.id)
+        const originalId = String(retry.replay_of)
+        if (visited.has(retryId)) continue
+        visited.add(retryId)
+        retryCount += 1
+        const entry = {
+          id: retryId,
+          status: retry.status == null ? null : String(retry.status),
+          created_at: String(retry.created_at),
+        }
+        retryByOriginalId.set(originalId, [...(retryByOriginalId.get(originalId) || []), entry])
+        nextFrontier.push(retryId)
+        if (retryCount >= 500) {
+          retryChainTruncated = true
+          break
+        }
       }
+      frontier = nextFrontier
     }
+    if (frontier.length > 0) retryChainTruncated = true
     const enriched = (data || []).map((delivery) => {
-      const retry = retryByOriginalId.get(String(delivery.execution_id))
+      const retryChain = [...(retryByOriginalId.get(String(delivery.execution_id)) || [])]
       return {
         ...delivery,
         execution_status: executionById.get(String(delivery.execution_id))?.status ?? 'unknown',
         execution_finished_at: executionById.get(String(delivery.execution_id))?.finished_at ?? null,
-        retry_execution_id: retry?.id ?? null,
-        retry_status: retry?.status ?? null,
+        retry_chain: retryChain,
+        retry_chain_truncated: retryChainTruncated,
+        // Keep the previous one-retry fields for older workspace clients.
+        retry_execution_id: retryChain[0]?.id ?? null,
+        retry_status: retryChain[0]?.status ?? null,
       }
     })
     const response = ok({ data: enriched, total: count ?? 0, limit: 50 })
