@@ -57,7 +57,7 @@ export function tokenHasScope(scopes: readonly string[], required: ApiTokenScope
 }
 
 export function isApiTokenRequest(req: Pick<NextRequest, 'headers'>): boolean {
-  return (req.headers.get('authorization') || '').startsWith('Bearer fp_live_')
+  return (req.headers.get('authorization') || '').startsWith('Bearer lf_live_')
 }
 
 export const MCP_MAX_ALLOWED_WORKFLOWS = 50
