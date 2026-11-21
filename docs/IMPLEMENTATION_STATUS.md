@@ -1683,3 +1683,13 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - The existing full nested retry lineage remains present in the same workspace/API response.
 - Added `src/__tests__/65-webhook-delivery-lifecycle.test.ts` and production source-contract checks.
 - Migration 0139 is unapplied. No Supabase project was activated, no migration was run, and no TypeScript/test/build/browser/deployment verification was executed in this continuation. Source changes were committed directly to `main`; runtime certification remains open.
+
+
+## Repository checkpoint — 2026-11-21 (webhook workspace health)
+
+- Extended the existing Webhook Triggers list API to return the linked workflow's name, active state, and validity. Workflow metadata is fetched only for webhook workflow IDs and is constrained to the caller organization's project IDs; a failed status lookup fails the request rather than presenting stale/unknown health as healthy.
+- The workspace now warns when an existing endpoint targets an inactive or invalid workflow, explaining that incoming deliveries are rejected until the workflow is active and valid. This closes the previously recorded Webhook Triggers inactive-workflow visibility gap without changing ingress or execution semantics.
+- Corrected Telegram endpoint presentation so Telegram is labelled as Telegram rather than Generic HMAC, and included Telegram in the provider-managed endpoint grouping.
+- Added src/__tests__/167-webhook-workflow-health.test.ts for organization-scoped workflow lookup, fail-closed API behavior, inactive/invalid UI warnings, and Telegram provider labelling.
+- Commits on main: b88bd197 (API), 790e9f8f (workspace UI), 8177c36a (regression tests).
+- Source changes were committed directly to main and are being read back. The new tests have NOT been executed; TypeScript, lint, production build, disposable PostgreSQL/Supabase integration, browser E2E, CI, and deployment have not been run in this session. No remote Supabase project or migration was touched.
