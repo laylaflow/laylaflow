@@ -21,6 +21,10 @@ function attentiveError(data: unknown, status: number): string {
   return typeof root.message === 'string' ? root.message : typeof root.error === 'string' ? root.error : `Attentive API error ${status}`
 }
 
+function validE164(value: unknown): boolean {
+  return typeof value === 'string' && /^\\+[1-9]\\d{1,14}$/.test(value.trim())
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }
@@ -81,6 +85,7 @@ const attentiveConnector: ConnectorDefinition = {
         const identifiers = isRecord(input.identifiers) ? { ...input.identifiers } : {}
         if (input.phone) identifiers.phone = String(input.phone).trim()
         if (input.email) identifiers.email = String(input.email).trim()
+        if (identifiers.phone !== undefined && !validE164(identifiers.phone)) return { data: null, error: 'phone must use E.164 format' }
         if (Object.keys(identifiers).length === 0) return { data: null, error: 'phone, email, or identifiers is required' }
         const attributes = isRecord(input.attributes) ? input.attributes : {}
         const subscriptions = Array.isArray(input.subscriptions) ? input.subscriptions : []
@@ -115,6 +120,7 @@ const attentiveConnector: ConnectorDefinition = {
         const user = isRecord(input.user) ? { ...input.user } : {}
         if (input.phone) user.phone = String(input.phone).trim()
         if (input.email) user.email = String(input.email).trim()
+        if (user.phone !== undefined && !validE164(user.phone)) return { data: null, error: 'user.phone must use E.164 format' }
         if (input.client_user_id) user.clientUserId = String(input.client_user_id)
         if (!user.phone && !user.email && !user.clientUserId && !isRecord(user.customIdentifiers)) {
           return { data: null, error: 'user must include phone, email, clientUserId, or customIdentifiers' }
@@ -125,7 +131,11 @@ const attentiveConnector: ConnectorDefinition = {
         }
         const body: Record<string, unknown> = { type, user, properties }
         if (input.external_event_id) body.externalEventId = String(input.external_event_id)
-        if (input.occurred_at) body.occurredAt = String(input.occurred_at)
+        if (input.occurred_at) {
+          const occurredAt = String(input.occurred_at)
+          if (!Number.isFinite(Date.parse(occurredAt)) || !/(Z|[+-]\\d{2}:?\\d{2})$/.test(occurredAt)) return { data: null, error: 'occurred_at must be an RFC 3339 timestamp with a UTC offset' }
+          body.occurredAt = occurredAt
+        }
         try {
           const { response, data } = await attentiveRequest(ctx, token, '/v1/events/custom', { method: 'POST', body: JSON.stringify(body) })
           if (!response.ok) return attentiveFailure(response, data)
