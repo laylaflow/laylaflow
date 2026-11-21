@@ -2,7 +2,12 @@ import { execFileSync } from 'node:child_process'
 import { readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pat, Sandboxes } from '@docker/sandboxes'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+
+const sdkRequire = createRequire(join(process.env.DOCKER_SDK_DIR || process.cwd(), 'package.json'))
+const sdkEntry = sdkRequire.resolve('@docker/sandboxes')
+const { pat, Sandboxes } = await import(pathToFileURL(sdkEntry).href)
 
 const dockerId = process.env.DOCKER_ID
 const dockerPat = process.env.DOCKER_PAT
