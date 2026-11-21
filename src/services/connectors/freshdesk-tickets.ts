@@ -77,7 +77,7 @@ const freshdeskTicketsConnector: ConnectorDefinition = {
         if (input.company_id) params.set('company_id', String(input.company_id))
         if (input.requester_id) params.set('requester_id', String(input.requester_id))
         if (input.email) params.set('email', String(input.email))
-        if (input.status) params.set('status', String(input.status))
+        if (input.status !== undefined) { const status = Number(input.status); if (!Number.isInteger(status) || status < 2 || status > 5) return { data: null, error: 'status must be one of Freshdesk ticket status codes 2–5' }; params.set('status', String(status)) }
         if (input.priority) params.set('priority', String(input.priority))
         if (input.order_by) params.set('order_by', String(input.order_by))
         if (Array.isArray(input.include)) params.set('include', (input.include as string[]).join(','))
@@ -281,7 +281,6 @@ const freshdeskTicketsConnector: ConnectorDefinition = {
         const host = freshdeskHost(subdomain)
         if (typeof host !== 'string') return { data: null, error: host.error }
         const params = new URLSearchParams()
-        if (input.active !== undefined) params.set('state', String(Boolean(input.active) ? 'fulltime' : 'occasional'))
         if (input.email) params.set('email', String(input.email))
         if (input.page) params.set('page', String(input.page))
         try {
@@ -295,7 +294,10 @@ const freshdeskTicketsConnector: ConnectorDefinition = {
             return { data, error: freshdeskError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const arr = Array.isArray(data) ? data : (data as Record<string, unknown>).agents || []
-          return { data: { agents: arr } }
+          const agents = Array.isArray(arr) && input.active !== undefined
+            ? arr.filter((agent) => agent && typeof agent === 'object' && Boolean((agent as Record<string, unknown>).active) === Boolean(input.active))
+            : arr
+          return { data: { agents } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Freshdesk request failed' }
         }
