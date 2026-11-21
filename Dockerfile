@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# FlowPilot — single image, two commands.
+# LaylaFlow — single image, two commands.
 #
 #   web:    node  .next/standalone/server.js
 #   worker: bun   .next/standalone/worker.js
@@ -89,9 +89,9 @@ RUN apt-get update \
 
 # Non-root user. We create it with a fixed uid/gid so volume mounts
 # from the host can be permission-matched predictably.
-RUN groupadd --system --gid 1001 flowpilot \
- && useradd  --system --uid 1001 --gid flowpilot \
-             --home-dir /app --shell /usr/sbin/nologin flowpilot
+RUN groupadd --system --gid 1001 laylaflow \
+ && useradd  --system --uid 1001 --gid laylaflow \
+             --home-dir /app --shell /usr/sbin/nologin laylaflow
 
 WORKDIR /app
 
@@ -99,9 +99,9 @@ WORKDIR /app
 # point for the web command; .next/standalone/worker.js is the entry
 # point for the worker command. The build script already placed the
 # worker bundle, static assets and public/ inside .next/standalone.
-COPY --from=build --chown=flowpilot:flowpilot /app/.next/standalone ./
+COPY --from=build --chown=laylaflow:laylaflow /app/.next/standalone ./
 
-USER flowpilot
+USER laylaflow
 
 # Expose the port the Next.js standalone server listens on. The worker
 # does not listen; this is informational for the web command.
