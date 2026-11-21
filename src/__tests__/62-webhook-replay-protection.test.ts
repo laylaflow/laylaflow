@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import crypto from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { handleIncomingWebhook } from '@/services/webhook-handler'
-import { verifyFlowPilotTimestampedHmac } from '@/services/webhook-signatures'
+import { verifyLaylaFlowTimestampedHmac } from '@/services/webhook-signatures'
 import { createFakeSupabaseFrom, type FakeRow } from './supabase-mock'
 
 const secret = 'b'.repeat(64)
@@ -11,28 +11,28 @@ const nowSec = () => Math.floor(Date.now() / 1000)
 const sign = (ts: number | string, payload = body) =>
   crypto.createHmac('sha256', secret).update(`${ts}.${payload}`).digest('hex')
 
-describe('verifyFlowPilotTimestampedHmac', () => {
+describe('verifyLaylaFlowTimestampedHmac', () => {
   const now = Date.UTC(2026, 10, 4, 12, 0, 0)
   const ts = Math.floor(now / 1000)
 
   it('accepts a fresh, correctly signed request', () => {
-    expect(verifyFlowPilotTimestampedHmac(secret, body, sign(ts), String(ts), now)).toBe(true)
+    expect(verifyLaylaFlowTimestampedHmac(secret, body, sign(ts), String(ts), now)).toBe(true)
   })
   it('rejects stale and far-future timestamps', () => {
     const old = ts - 6 * 60
     const future = ts + 6 * 60
-    expect(verifyFlowPilotTimestampedHmac(secret, body, sign(old), String(old), now)).toBe(false)
-    expect(verifyFlowPilotTimestampedHmac(secret, body, sign(future), String(future), now)).toBe(false)
+    expect(verifyLaylaFlowTimestampedHmac(secret, body, sign(old), String(old), now)).toBe(false)
+    expect(verifyLaylaFlowTimestampedHmac(secret, body, sign(future), String(future), now)).toBe(false)
   })
   it('rejects a captured signature paired with a refreshed timestamp', () => {
     const old = ts - 3600
-    expect(verifyFlowPilotTimestampedHmac(secret, body, sign(old), String(ts), now)).toBe(false)
+    expect(verifyLaylaFlowTimestampedHmac(secret, body, sign(old), String(ts), now)).toBe(false)
   })
   it('rejects a body-only legacy signature and malformed timestamps', () => {
     const legacy = crypto.createHmac('sha256', secret).update(body).digest('hex')
-    expect(verifyFlowPilotTimestampedHmac(secret, body, legacy, String(ts), now)).toBe(false)
+    expect(verifyLaylaFlowTimestampedHmac(secret, body, legacy, String(ts), now)).toBe(false)
     for (const bad of [null, '', 'abc', '-5', '0', '1e9', '9'.repeat(20)]) {
-      expect(verifyFlowPilotTimestampedHmac(secret, body, sign(ts), bad, now)).toBe(false)
+      expect(verifyLaylaFlowTimestampedHmac(secret, body, sign(ts), bad, now)).toBe(false)
     }
   })
 })

@@ -91,7 +91,7 @@ export async function embedTextsWithUsage(texts: string[], config: LLMConfig, op
       signal: AbortSignal.timeout(30_000),
       redirect: 'manual',
     }, { allowPrivate: provider === 'local', allowHttp: provider === 'local' })
-  } catch (error) {
+  } catch {
     const failure = new Error('Embedding provider response was not received') as Error & { status: null; outcomeUnknown: true }
     failure.name = 'EmbeddingProviderOutcomeUnknownError'
     failure.status = null

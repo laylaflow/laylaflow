@@ -10,7 +10,7 @@
 //    a broken one.
 // 4. For a subset, runs the provider end-to-end through a fake fetch and the
 //    real poller's ConnectorContext — same path production uses.
-import { describe, expect, it, beforeEach, afterEach } from 'bun:test'
+import { describe, expect, it, afterEach } from 'bun:test'
 import { EVENT_TRIGGER_PROVIDERS, validateEventTriggerConfig } from '@/services/event-triggers'
 import { isEventTriggerIntegration, INTEGRATION_EVENTS } from '@/services/event-triggers/types'
 import { parseTelegramUpdatesResponse } from '@/services/event-triggers/providers/telegram'
@@ -342,9 +342,7 @@ describe('event-trigger providers poll end-to-end with a fake fetch', () => {
   })
 
   it('Discord: baseline returns zero events; subsequent poll returns new messages', async () => {
-    let callCount = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      callCount++
       const url = String(input)
       // The baseline does NOT make a network call. So callCount === 1 is the subsequent poll.
       expect(url).toContain('/channels/123456789012345678/messages')
@@ -379,9 +377,7 @@ describe('event-trigger providers poll end-to-end with a fake fetch', () => {
   })
 
   it('Pipedrive: baseline returns zero; subsequent poll returns new deals', async () => {
-    let callCount = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      callCount++
       const url = String(input)
       expect(url).toContain('api.pipedrive.com/v1/deals')
       return new Response(JSON.stringify({ data: [
@@ -397,9 +393,7 @@ describe('event-trigger providers poll end-to-end with a fake fetch', () => {
   })
 
   it('WooCommerce: baseline returns zero; subsequent poll returns new orders', async () => {
-    let callCount = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      callCount++
       const url = String(input)
       expect(url).toContain('shop.example.com/wp-json/wc/v3/orders')
       return new Response(JSON.stringify([
@@ -415,9 +409,7 @@ describe('event-trigger providers poll end-to-end with a fake fetch', () => {
   })
 
   it('Asana: baseline returns zero; subsequent poll returns new tasks', async () => {
-    let callCount = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      callCount++
       const url = String(input)
       expect(url).toContain('app.asana.com/api/1.0/projects/111111111111111/tasks')
       return new Response(JSON.stringify({ data: [
@@ -433,9 +425,7 @@ describe('event-trigger providers poll end-to-end with a fake fetch', () => {
   })
 
   it('Monday.com: baseline returns zero; subsequent poll returns new items', async () => {
-    let callCount = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      callCount++
       const url = String(input)
       expect(url).toBe('https://api.monday.com/v2')
       return new Response(JSON.stringify({ data: { boards: [{ items: [
@@ -451,9 +441,7 @@ describe('event-trigger providers poll end-to-end with a fake fetch', () => {
   })
 
   it('Linear: baseline returns zero; subsequent poll returns new issues', async () => {
-    let callCount = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      callCount++
       expect(String(input)).toBe('https://api.linear.app/graphql')
       return new Response(JSON.stringify({ data: { issues: { nodes: [
         { id: 'issue-uuid-3', identifier: 'ENG-103', title: 'New bug', createdAt: '2023-01-01T00:00:03.000Z', url: 'https://linear.app/.../3', priority: 1, team: { id: 'team-1', key: 'ENG' }, assignee: { id: 'user-1', name: 'Alice' }, state: { name: 'Backlog' } },
@@ -468,9 +456,7 @@ describe('event-trigger providers poll end-to-end with a fake fetch', () => {
   })
 
   it('Jira: baseline returns zero; subsequent poll returns new issues', async () => {
-    let callCount = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      callCount++
       const url = String(input)
       expect(url).toContain('api.atlassian.com/ex/jira/cloud-abc/rest/api/3/search')
       return new Response(JSON.stringify({ issues: [
@@ -486,9 +472,7 @@ describe('event-trigger providers poll end-to-end with a fake fetch', () => {
   })
 
   it('Mixpanel: baseline returns zero; subsequent poll returns new events', async () => {
-    let callCount = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      callCount++
       const url = String(input)
       expect(url).toContain('mixpanel.com/api/2.0/events/')
       return new Response(JSON.stringify({ data: {

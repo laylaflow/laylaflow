@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { verifyFlowPilotHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature } from '@/services/webhook-signatures'
+import { verifyLaylaFlowHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature } from '@/services/webhook-signatures'
 import { resolveWebhookEventType } from '@/services/webhook-event-type'
 
 const ROOT = process.cwd()
@@ -11,10 +11,10 @@ describe('provider webhook signatures', () => {
   test('FlowPilot HMAC validates the exact body and rejects malformed signatures', () => {
     const body = '{"hello":"world"}'
     const signature = crypto.createHmac('sha256', 'secret').update(body).digest('hex')
-    expect(verifyFlowPilotHmac('secret', body, signature)).toBe(true)
-    expect(verifyFlowPilotHmac('secret', `${body} `, signature)).toBe(false)
-    expect(verifyFlowPilotHmac('secret', body, 'xyz')).toBe(false)
-    expect(verifyFlowPilotHmac('secret', body, null)).toBe(false)
+    expect(verifyLaylaFlowHmac('secret', body, signature)).toBe(true)
+    expect(verifyLaylaFlowHmac('secret', `${body} `, signature)).toBe(false)
+    expect(verifyLaylaFlowHmac('secret', body, 'xyz')).toBe(false)
+    expect(verifyLaylaFlowHmac('secret', body, null)).toBe(false)
   })
 
   test('Stripe signatures validate timestamped payloads and reject stale/replayed signatures', () => {

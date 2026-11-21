@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, it, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { API_TOKEN_SCOPES, requiredApiTokenScope, tokenHasScope } from '@/lib/api-token-scopes'

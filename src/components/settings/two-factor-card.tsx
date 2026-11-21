@@ -93,7 +93,6 @@ export function TwoFactorCard() {
         ) : setup ? (
           <div className="space-y-3">
             <p className="text-sm text-slate-600">Scan this with your authenticator app, then enter the 6-digit code it shows.</p>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={setup.qrCode} alt="Authenticator app QR code" className="size-44 rounded-md border bg-white p-2" />
             <p className="text-xs text-slate-500">Cannot scan? Enter this key instead: <code className="select-all font-mono">{setup.secret}</code></p>
             <div className="space-y-1">

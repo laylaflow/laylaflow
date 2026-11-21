@@ -7,7 +7,7 @@ import { enqueue } from './queue-manager'
 import { safeSingle } from '@/lib/safe-single'
 import { validateTriggerData } from './execution-validator'
 import { decryptCredentialAsync, encryptCredential } from './credential-vault'
-import { verifyFlowPilotHmac, verifyFlowPilotTimestampedHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken } from './webhook-signatures'
+import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken } from './webhook-signatures'
 import { resolveWebhookEventType } from './webhook-event-type'
 import { encodeSensitiveField } from './data-encryption'
 
@@ -94,7 +94,7 @@ export async function handleIncomingWebhook(
       const timestampHeader = headers.get('x-webhook-timestamp')
       if (timestampHeader) {
         // Replay-protected contract: the timestamp is part of the signed data.
-        isValid = verifyFlowPilotTimestampedHmac(secret, body, signature, timestampHeader)
+        isValid = verifyLaylaFlowTimestampedHmac(secret, body, signature, timestampHeader)
         verifiedSignature = isValid ? signature.toLowerCase() : null
         if (!isValid) return { success: false, message: 'Invalid or expired signature', statusCode: 401 }
       } else if (process.env.WEBHOOK_REQUIRE_TIMESTAMP === 'false') {
@@ -102,7 +102,7 @@ export async function handleIncomingWebhook(
         // contract. A legacy body-only signature has no expiry, so a captured request
         // can be replayed — warn on every accepted delivery so the opt-out stays visible.
         logger.warn({ webhookId: webhook.id }, 'Webhook accepted a legacy body-only signature because WEBHOOK_REQUIRE_TIMESTAMP=false; migrate the sender to sign {timestamp}.{body} with the x-webhook-timestamp header')
-        isValid = verifyFlowPilotHmac(secret, body, signature)
+        isValid = verifyLaylaFlowHmac(secret, body, signature)
         verifiedSignature = isValid ? signature.toLowerCase() : null
       } else {
         // Default: legacy body-only signatures are rejected. Senders must include

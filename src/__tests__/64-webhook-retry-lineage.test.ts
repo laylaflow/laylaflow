@@ -11,7 +11,7 @@ describe('webhook retry lineage integrity', () => {
     expect(route).toContain('let frontier = executionIds')
     expect(route).toContain('const visited = new Set(executionIds)')
     expect(route).toContain('.eq(\'project_id\', String(webhook.project_id))')
-    expect(route).toContain('.in(\'replay_of\', frontier)')
+    expect(route).toContain('.in(\'replay_of\', parentBatch)')
     expect(route).toContain('depth < 20')
     expect(route).toContain('retryCount < 500')
     expect(route).toContain('frontier.slice(offset, offset + 50)')

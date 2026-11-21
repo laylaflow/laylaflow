@@ -28,10 +28,6 @@ export interface LinearCursor {
   lastId: string
 }
 
-function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
-}
-
 /** Parse a Linear issues page against the cursor. Exported for tests. */
 export function parseLinearIssuesResponse(
   body: unknown,

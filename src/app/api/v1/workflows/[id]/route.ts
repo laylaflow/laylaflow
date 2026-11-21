@@ -184,10 +184,12 @@ async function enforcePublishGate(params: {
  * without array nodes/edges is refused rather than guessed about.
  */
 function definitionForPublishGate(
-  parsedDefinition: { success: true; data: WorkflowDefinition } | null,
+  parsedDefinition: { success: true; data: { nodes: unknown[]; edges: unknown[] } } | { success: false } | null,
   resource: Record<string, unknown>,
 ): { definition: Pick<WorkflowDefinition, 'nodes' | 'edges'> } | { error: NextResponse } {
-  if (parsedDefinition?.success) return { definition: parsedDefinition.data }
+  if (parsedDefinition?.success) {
+    return { definition: parsedDefinition.data as Pick<WorkflowDefinition, 'nodes' | 'edges'> }
+  }
   const stored = resource.definition as unknown
   if (stored === undefined || stored === null) {
     return { definition: { nodes: [], edges: [] } }

@@ -5,7 +5,7 @@
  * The signing contract is the load-bearing guarantee: a subscriber must be
  * able to verify FlowPilot event deliveries with the same helper FlowPilot
  * ships for verifying inbound webhooks
- * (verifyFlowPilotTimestampedHmac).
+ * (verifyLaylaFlowTimestampedHmac).
  */
 
 import { describe, it, expect } from 'bun:test'
@@ -19,7 +19,7 @@ import {
   isSubscribableEventType,
   buildEventEnvelope,
 } from '@/services/event-catalog'
-import { signFlowPilotEventDelivery, verifyFlowPilotTimestampedHmac } from '@/services/webhook-signatures'
+import { signLaylaFlowEventDelivery, verifyLaylaFlowTimestampedHmac } from '@/services/webhook-signatures'
 
 describe('event catalog', () => {
   it('exposes exactly the five v1 event types', () => {
@@ -83,18 +83,18 @@ describe('event delivery signing contract', () => {
   const secret = 'a'.repeat(64)
   const body = JSON.stringify({ id: 'exec:ex-1:completed', type: 'execution.completed' })
 
-  it('produces a signature that verifyFlowPilotTimestampedHmac accepts', () => {
+  it('produces a signature that verifyLaylaFlowTimestampedHmac accepts', () => {
     const timestamp = 1_763_624_800 // unix seconds
-    const signature = signFlowPilotEventDelivery(secret, timestamp, body)
+    const signature = signLaylaFlowEventDelivery(secret, timestamp, body)
     expect(signature).toMatch(/^[a-f0-9]{64}$/)
-    expect(verifyFlowPilotTimestampedHmac(secret, body, signature, String(timestamp), timestamp * 1000)).toBe(true)
+    expect(verifyLaylaFlowTimestampedHmac(secret, body, signature, String(timestamp), timestamp * 1000)).toBe(true)
   })
 
   it('rejects a tampered body or wrong secret', () => {
     const timestamp = 1_763_624_800
-    const signature = signFlowPilotEventDelivery(secret, timestamp, body)
-    expect(verifyFlowPilotTimestampedHmac(secret, body + ' ', signature, String(timestamp), timestamp * 1000)).toBe(false)
-    expect(verifyFlowPilotTimestampedHmac('b'.repeat(64), body, signature, String(timestamp), timestamp * 1000)).toBe(false)
-    expect(verifyFlowPilotTimestampedHmac(secret, body, signature, String(timestamp + 3600), timestamp * 1000)).toBe(false)
+    const signature = signLaylaFlowEventDelivery(secret, timestamp, body)
+    expect(verifyLaylaFlowTimestampedHmac(secret, body + ' ', signature, String(timestamp), timestamp * 1000)).toBe(false)
+    expect(verifyLaylaFlowTimestampedHmac('b'.repeat(64), body, signature, String(timestamp), timestamp * 1000)).toBe(false)
+    expect(verifyLaylaFlowTimestampedHmac(secret, body, signature, String(timestamp + 3600), timestamp * 1000)).toBe(false)
   })
 })

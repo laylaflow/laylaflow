@@ -32,7 +32,6 @@ const ROOT = process.cwd()
  */
 function fakeQuery(response: { data?: unknown; error?: unknown; count?: number | null }) {
   const builder: Record<string, unknown> & PromiseLike<unknown> = {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     then: (resolve: any, _reject: any) => resolve(response),
   }
   for (const method of ['select', 'eq', 'order', 'range', 'in', 'gte', 'limit', 'update', 'delete', 'insert', 'upsert', 'single', 'maybeSingle']) {

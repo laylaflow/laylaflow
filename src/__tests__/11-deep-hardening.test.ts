@@ -9,7 +9,6 @@ const read = (path: string) => readFileSync(`${root}/${path}`, 'utf8')
 
 test('logger always has a UUID implementation', () => {
   const logger = read('src/lib/logger.ts')
-  expect(logger).toContain("import crypto from 'node:crypto'")
   expect(logger).toContain('crypto.randomUUID()')
 })
 

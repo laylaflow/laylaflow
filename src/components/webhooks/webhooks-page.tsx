@@ -520,7 +520,9 @@ export default function WebhooksPage() {
                 const providerType = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')
                 const providerLabel = providerType === 'stripe' ? 'Stripe' : providerType === 'github' ? 'GitHub' : providerType === 'shopify' ? 'Shopify' : providerType === 'telegram' ? 'Telegram' : 'Generic HMAC'
                 const isExternalProvider = ['stripe', 'github', 'shopify', 'telegram'].includes(providerType)
-                const workflowHealth = webhook.workflow || workflows.find((workflow) => workflow.id === webhook.workflow_id)
+                const workflowHealth = webhook.workflow
+                  ? { name: webhook.workflow.name, isActive: webhook.workflow.is_active === true, isValid: webhook.workflow.is_valid === true }
+                  : workflows.find((workflow) => workflow.id === webhook.workflow_id)
                 const testExecution = testResultByWebhook[webhook.id]?.executionId
                   ? (deliveriesByWebhook[webhook.id] || []).find((delivery) => delivery.execution_id === testResultByWebhook[webhook.id].executionId)
                   : undefined
@@ -529,10 +531,10 @@ export default function WebhooksPage() {
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-900">{webhook.path}</span><Badge variant={isExternalProvider ? 'default' : 'secondary'}>{providerLabel}</Badge><Badge variant={webhook.is_active ? 'outline' : 'destructive'}>{webhook.is_active ? 'Active' : 'Inactive'}</Badge></div>
                     <p className="truncate text-xs text-slate-500">Workflow: {workflowHealth?.name || webhook.workflow_id}</p>
-                    {workflowHealth && (!workflowHealth.is_active || !workflowHealth.is_valid) && <div role="alert" className="max-w-2xl rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    {workflowHealth && (!workflowHealth.isActive || !workflowHealth.isValid) && <div role="alert" className="max-w-2xl rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                       <span className="font-semibold">Workflow cannot accept webhook deliveries.</span>{' '}
-                      {!workflowHealth.is_active ? 'The workflow is inactive. ' : ''}
-                      {!workflowHealth.is_valid ? 'The workflow definition is invalid. ' : ''}
+                      {!workflowHealth.isActive ? 'The workflow is inactive. ' : ''}
+                      {!workflowHealth.isValid ? 'The workflow definition is invalid. ' : ''}
                       Incoming requests are rejected until the workflow is activated and valid.
                     </div>}
                     <p className="break-all text-xs text-slate-500">{endpoint}</p>
@@ -644,7 +646,7 @@ export default function WebhooksPage() {
                           {delivery.retry_chain_truncated && <p className="text-amber-700">Retry history reached the display safety limit; older descendants may be omitted.</p>}
                         </div>}
                         {canManage && delivery.execution_id && delivery.execution_status === 'failed' && !delivery.retry_execution_id && <div className="border-t pt-2">
-                          <Button size="sm" variant="outline" disabled={retryingExecutionId === delivery.execution_id} onClick={() => void retryDelivery(webhook.id, delivery.execution_id)}>
+                          <Button size="sm" variant="outline" disabled={retryingExecutionId === delivery.execution_id} onClick={() => { if (delivery.execution_id) void retryDelivery(webhook.id, delivery.execution_id) }}>
                             {retryingExecutionId === delivery.execution_id ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 size-3.5" />} Retry workflow
                           </Button>
                           <p className="mt-1 text-slate-400">Retries from the original workflow snapshot. FlowPilot blocks retries that could repeat completed or ambiguous external side effects.</p>

@@ -17,7 +17,7 @@ describe('webhook workflow health visibility', () => {
 
   test('workspace warns when a configured endpoint points to an inactive or invalid workflow', () => {
     const ui = read('src/components/webhooks/webhooks-page.tsx')
-    expect(ui).toContain('const workflowHealth = webhook.workflow || workflows.find')
+    expect(ui).toContain('const workflowHealth = webhook.workflow')
     expect(ui).toContain('Workflow cannot accept webhook deliveries.')
     expect(ui).toContain('The workflow is inactive.')
     expect(ui).toContain('The workflow definition is invalid.')

@@ -41,7 +41,7 @@ export async function gateAiModel(input: {
   }
   if (!policy) return { ok: true }
   const plan = planModelRoute({
-    primary: { provider: input.provider, model: input.model },
+    primary: { provider, model },
     estimatedInputTokens: input.estimatedInputTokens,
     maxOutputTokens: input.maxOutputTokens,
     policy: { ...policy, fallbackEnabled: false, fallbackModels: [] },

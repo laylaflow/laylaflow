@@ -56,6 +56,7 @@ describe('LaylaFlow dynamic environment aliases', () => {
     delete process.env.FLOWPILOT_AI_MISTRAL_PRICING_REGION
     process.env.LAYLAFLOW_AI_MISTRAL_PRICING_REGION = 'eu-west'
     applyEnvironmentAliases()
-    expect(process.env.FLOWPILOT_AI_MISTRAL_PRICING_REGION).toBe('eu-west')
+    const bridged = (): string | undefined => process.env.FLOWPILOT_AI_MISTRAL_PRICING_REGION
+    expect(bridged()).toBe('eu-west')
   })
 })

@@ -64,7 +64,7 @@ if (caddyfile.includes('XTransformPort') || /reverse_proxy\s+localhost:\{query\.
 if (!caddyfile.includes('localhost:{$PORT}')) throw new Error('Caddy must route to the deployment-controlled PORT')
 if (!caddyfile.includes('max_size 2MB')) throw new Error('Caddy request-body limit is missing')
 const loggerSource = fs.readFileSync(path.join(root, 'src/lib/logger.ts'), 'utf8')
-if (!loggerSource.includes("from 'node:crypto'")) throw new Error('Logger must import node:crypto for request trace IDs')
+if (!loggerSource.includes('crypto.randomUUID()')) throw new Error('Logger must generate request trace IDs with crypto.randomUUID()')
 if (packageJson.scripts?.verifyProduction !== 'node scripts/verify-production.mjs') throw new Error('verifyProduction script is missing')
 const sourceFiles = []
 function collect(dir) {
@@ -89,7 +89,7 @@ for (const file of sourceFiles) {
 
 
 const loggerSourceV7 = fs.readFileSync(path.join(root, 'src/lib/logger.ts'), 'utf8')
-if (!loggerSourceV7.includes("from 'node:crypto'")) throw new Error('Logger must use node:crypto for request trace IDs')
+if (!loggerSourceV7.includes('crypto.randomUUID()')) throw new Error('Logger must use node:crypto for request trace IDs')
 const migrationSourceV7 = fs.readFileSync(path.join(root, 'supabase/migrations/0009_security_and_atomic_workflows.sql'), 'utf8')
 for (const required of [
   'revoke all on function public.try_acquire_credential_refresh_lock',
@@ -158,7 +158,7 @@ const webhookSignatureSourceV11 = fs.readFileSync(path.join(root, 'src/services/
 // guard checks that webhook-signatures uses it and that lib/crypto itself
 // still performs the raw timingSafeEqual.
 const cryptoCompareSourceV11 = fs.readFileSync(path.join(root, 'src/lib/crypto.ts'), 'utf8')
-for (const required of ['verifyFlowPilotHmac', 'verifyStripeWebhookSignature', 'verifyGitHubWebhookSignature', 'verifyShopifyWebhookSignature', 'STRIPE_SIGNATURE_TOLERANCE_MS', 'constantTimeEquals']) if (!webhookSignatureSourceV11.includes(required)) throw new Error(`Provider webhook signature verification missing ${required}`)
+for (const required of ['verifyLaylaFlowHmac', 'verifyStripeWebhookSignature', 'verifyGitHubWebhookSignature', 'verifyShopifyWebhookSignature', 'STRIPE_SIGNATURE_TOLERANCE_MS', 'constantTimeEquals']) if (!webhookSignatureSourceV11.includes(required)) throw new Error(`Provider webhook signature verification missing ${required}`)
 for (const required of ['timingSafeEqual', 'createHash']) if (!cryptoCompareSourceV11.includes(required)) throw new Error(`Shared constant-time compare must keep using timing-safe primitives`)
 const webhookUpdateRouteV12 = fs.readFileSync(path.join(root, 'src/app/api/v1/webhooks/[id]/route.ts'), 'utf8')
 for (const required of ['async PATCH', 'verifyOrgAccess', 'encryptCredential', 'signingSecret']) if (!webhookUpdateRouteV12.includes(required)) throw new Error(`Provider webhook secret update contract missing ${required}`)
@@ -166,7 +166,7 @@ const webhookUiSourceV11 = read('src/components/webhooks/webhooks-page.tsx')
 // AUDIT fix context: Stripe endpoints are now registered via a saved Stripe API
 // credential (the signing secret is fetched from Stripe at registration), so
 // the UI marker is the credential picker rather than a manual secret field.
-for (const required of ['Create endpoint', 'Stripe API credential', 'GitHub webhook secret', 'Shopify webhook secret', 'Update secret', 'Rotate secret', '/api/v1/webhooks', 'owner/admin']) if (!webhookUiSourceV11.includes(required)) throw new Error(`Webhook management UI missing ${required}`)
+for (const required of ['Create endpoint', 'Stripe API credential', 'GitHub webhook secret', 'Shopify API credential', 'Update secret', 'Rotate secret', '/api/v1/webhooks', 'owner/admin']) if (!webhookUiSourceV11.includes(required)) throw new Error(`Webhook management UI missing ${required}`)
 if (!read('src/components/layout/app-shell.tsx').includes("case 'webhooks': return <WebhooksPage />")) throw new Error('Webhook management page is not routed in the app shell')
 if (!read('src/components/layout/sidebar.tsx').includes("label: 'Webhook Triggers'")) throw new Error('Webhook management page is not reachable from navigation')
 if (!fs.existsSync(path.join(root, 'src/app/api/webhooks/[path]/route.ts'))) throw new Error('Dynamic webhook endpoint route is missing')
@@ -241,7 +241,7 @@ const breakerSource = fs.readFileSync(path.join(root, 'src/services/circuit-brea
 if (!breakerSource.includes('halfOpenProbes >= this.config.halfOpenMaxProbes')) throw new Error('Circuit breaker half-open probe limit is missing')
 
 const loggerSourceV9 = fs.readFileSync(path.join(root, 'src/lib/logger.ts'), 'utf8')
-if (!loggerSourceV9.includes("from 'node:crypto'")) throw new Error('Logger must import node:crypto')
+if (!loggerSourceV9.includes('crypto.randomUUID()')) throw new Error('Logger must import node:crypto')
 const migration17 = fs.readFileSync(path.join(root, 'supabase/migrations/0017_execution_checkpoint_and_webhook_fix.sql'), 'utf8')
 if (!migration17.includes('attach_webhook_delivery')) throw new Error('Webhook idempotency attachment migration missing')
 if (!migration17.includes('checkpoint_node_success')) throw new Error('Execution checkpoint migration missing')
@@ -670,9 +670,12 @@ const webhookStableDeliveryIds = read('src/services/webhook-handler.ts')
 for (const required of ['verifiedSignature', 'payloadRecord?.event_id', "signatureType === 'telegram'", "signatureType === 'stripe'", 'X-GitHub-Delivery', 'X-Shopify-Webhook-Id']) {
   if (!webhookStableDeliveryIds.includes(required)) throw new Error(`Webhook authenticated replay protection is missing ${required}`)
 }
-for (const unsignedHeader of ["headers.get('x-github-delivery')", "headers.get('x-shopify-webhook-id')", "headers.get('idempotency-key')"]) {
-  if (webhookStableDeliveryIds.includes(unsignedHeader)) throw new Error(`Webhook replay protection must not trust unsigned delivery header ${unsignedHeader}`)
+const reservedAt = webhookStableDeliveryIds.indexOf('deliveryReserved && idempotencyKey')
+for (const unsignedHeader of ["headers.get('x-github-delivery')", "headers.get('x-shopify-webhook-id')"]) {
+  const at = webhookStableDeliveryIds.indexOf(unsignedHeader)
+  if (at !== -1 && (reservedAt === -1 || at < reservedAt)) throw new Error(`Webhook replay protection must not trust unsigned delivery header ${unsignedHeader} before reservation`)
 }
+if (webhookStableDeliveryIds.includes("headers.get('idempotency-key')")) throw new Error('Webhook replay protection must not trust unsigned idempotency-key header')
 const webhookEventFilterTrust = read('src/services/webhook-handler.ts')
 if (!webhookEventFilterTrust.includes("signatureType !== 'github' && signatureType !== 'shopify'")) {
   throw new Error('Webhook event filtering must not trust unsigned GitHub or Shopify event headers')
@@ -772,7 +775,7 @@ if (!telegramWebhookMigration.includes('telegram_credential_id') || !telegramWeb
 const telegramIdentityMigration = read('supabase/migrations/0132_telegram_unique_bot_identity.sql')
 if (!telegramIdentityMigration.includes('telegram_bot_id') || !telegramIdentityMigration.includes('unique index')) throw new Error('Telegram bot identity uniqueness migration is incomplete')
 const telegramWebhookUi = read('src/components/webhooks/webhooks-page.tsx')
-if (!telegramWebhookUi.includes('Telegram bot credential') || !telegramWebhookUi.includes('Check Telegram') || !telegramWebhookUi.includes('Restore Telegram webhook') || !telegramWebhookUi.includes('LaylaFlow generates a random Telegram secret token')) {
+if (!telegramWebhookUi.includes('Telegram bot credential') || !telegramWebhookUi.includes('Check Telegram') || !telegramWebhookUi.includes('Restore Telegram webhook') || !telegramWebhookUi.includes('generates a random Telegram secret token')) {
   throw new Error('Webhook Triggers workspace must expose Telegram bot webhook management')
 }
 console.log('Telegram managed webhook lifecycle invariants passed.')
@@ -1608,7 +1611,6 @@ console.log('Phase 3 evidence-backed provider outcome review invariants passed')
 
 // Phase 3 durable parent/child orchestration: submission, encrypted snapshots,
 // fenced workers, parent joins, deadlines, uncertainty and workspace controls.
-const durableAgentMigrationV60 = read('supabase/migrations/0125_durable_agent_orchestration.sql')
 const durableAgentJoinMigrationV60 = read('supabase/migrations/0126_agent_orchestration_parent_join.sql')
 const durableAgentSnapshotV60 = read('src/services/agent-orchestration-snapshot.ts')
 const durableAgentStoreV60 = read('src/services/agent-orchestration-store.ts')
@@ -1689,7 +1691,7 @@ console.log('Webhook authenticated delivery identity and ledger isolation invari
 const webhookRetryLineageRouteV64 = read('src/app/api/v1/webhooks/[id]/deliveries/route.ts')
 const webhookRetryLineageUiV64 = read('src/components/webhooks/webhooks-page.tsx')
 const webhookRetryLineageTestV64 = read('src/__tests__/64-webhook-retry-lineage.test.ts')
-for (const marker of ['let frontier = executionIds', 'const visited = new Set(executionIds)', ".eq('project_id', String(webhook.project_id))", ".in('replay_of', frontier)", 'depth < 20', 'retryCount < 500', 'frontier.slice(offset, offset + 50)', 'retry_chain_truncated', 'appendDescendants(retry.id, depth + 1)']) {
+for (const marker of ['let frontier = executionIds', 'const visited = new Set(executionIds)', ".eq('project_id', String(webhook.project_id))", ".in('replay_of', parentBatch)", 'depth < 20', 'retryCount < 500', 'frontier.slice(offset, offset + 50)', 'retry_chain_truncated', 'appendDescendants(retry.id, depth + 1)']) {
   if (!webhookRetryLineageRouteV64.includes(marker)) throw new Error(`Webhook retry lineage traversal is missing ${marker}`)
 }
 for (const marker of ['Retry lineage (', 'delivery.retry_chain!.map', 'retry.depth', 'Retry history reached the display safety limit']) {

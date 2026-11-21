@@ -28,7 +28,8 @@ import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { evaluatePublishGate, type PublishRequirements } from '@/services/workflow-publish-gate'
+import type { PublishRequirements } from '@/services/ai/draft-review'
+import { evaluatePublishGate } from '@/services/workflow-publish-gate'
 
 const ROOT = process.cwd()
 

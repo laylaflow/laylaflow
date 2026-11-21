@@ -31,10 +31,6 @@ export interface MixpanelCursor {
   lastTime: number
 }
 
-function isUsableString(value: unknown): value is string {
-  return typeof value === 'string' && value.length >= 1 && value.length <= 200
-}
-
 /** Parse a Mixpanel events response against the cursor. Exported for tests. */
 export function parseMixpanelEventsResponse(
   body: unknown,

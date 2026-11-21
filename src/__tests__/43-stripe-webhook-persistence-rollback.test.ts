@@ -17,6 +17,6 @@ describe('Stripe webhook update consistency', () => {
   test('remote Stripe rollback failure is logged and reported as reconciliation-required', () => {
     const route = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/route.ts'), 'utf8')
     expect(route).toContain('Reconcile this endpoint in Stripe')
-    expect(route).toContain('Stripe was updated, but FlowPilot could not save the change')
+    expect(route).toContain('Stripe was updated, but LaylaFlow could not save the change')
   })
 })

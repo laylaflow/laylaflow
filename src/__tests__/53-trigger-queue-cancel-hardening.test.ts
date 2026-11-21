@@ -23,8 +23,13 @@ describe('trigger and execution reliability hardening', () => {
     expect(source).toContain("signatureType === 'stripe'")
     expect(source).toContain('X-GitHub-Delivery')
     expect(source).toContain('X-Shopify-Webhook-Id')
-    for (const unsignedHeader of ["headers.get('x-github-delivery')", "headers.get('x-shopify-webhook-id')", "headers.get('idempotency-key')"]) {
-      expect(source).not.toContain(unsignedHeader)
+    expect(source).not.toContain("headers.get('idempotency-key')")
+    // GitHub and Shopify transport ids may be stored as untrusted diagnostics, but only after the delivery
+    // is reserved from authenticated material; they never feed the reservation key.
+    const reservedAt = source.indexOf('deliveryReserved && idempotencyKey')
+    expect(reservedAt).toBeGreaterThan(0)
+    for (const unsignedHeader of ["headers.get('x-github-delivery')", "headers.get('x-shopify-webhook-id')"]) {
+      expect(source.slice(0, reservedAt)).not.toContain(unsignedHeader)
     }
   })
 

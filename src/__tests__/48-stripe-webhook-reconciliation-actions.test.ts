@@ -28,7 +28,7 @@ describe('Explicit Stripe webhook reconciliation actions', () => {
     expect(route).toContain('.update({ is_active: localActive, event_types: localEvents })')
     expect(route).toContain(".eq('id', params.id).eq('project_id', String(webhook.project_id))")
     expect(route).toContain('.select(\'id\').maybeSingle()')
-    expect(route).toContain('Destination URL remains controlled by the FlowPilot endpoint path')
+    expect(route).toContain('Destination URL remains controlled by the LaylaFlow endpoint path')
   })
 
   test('restore requires confirmation and is exposed only for an existing drifted endpoint', () => {

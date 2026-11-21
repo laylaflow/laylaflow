@@ -7,7 +7,7 @@ const ROOT = process.cwd()
 describe('webhook delivery retry controls', () => {
   test('delivery API exposes only the directly linked retry execution', () => {
     const route = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/deliveries/route.ts'), 'utf8')
-    expect(route).toContain(".in('replay_of', executionIds)")
+    expect(route).toContain(".in('replay_of', parentBatch)")
     expect(route).toContain('retry_execution_id')
     expect(route).toContain('retry_status')
     expect(route).toContain(".eq('webhook_id', webhookId)")

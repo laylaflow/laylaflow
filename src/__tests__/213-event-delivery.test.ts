@@ -52,7 +52,7 @@ describe('delivery transport security', () => {
     expect(source).toContain("method: 'POST'")
     expect(source).toContain("'x-webhook-signature': signature")
     expect(source).toContain("'x-webhook-timestamp': String(timestampSeconds)")
-    expect(source).toContain('signFlowPilotEventDelivery(secret, timestampSeconds, body)')
+    expect(source).toContain('signLaylaFlowEventDelivery(secret, timestampSeconds, body)')
   })
 
   it('carries the delivery id and secret version for receiver-side bookkeeping', () => {

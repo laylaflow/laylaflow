@@ -188,7 +188,6 @@ describe('jira connector operations', () => {
 
 // ─── Linear ─────────────────────────────────────────────────────────────
 
-const LINEAR_AUTH = { apiKey: 'LIN_API_KEY' }
 
 describe('linear connector registration', () => {
   it('is registered under the key linear', () => {
