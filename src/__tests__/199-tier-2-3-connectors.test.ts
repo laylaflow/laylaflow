@@ -494,7 +494,7 @@ describe('Tier 3 connectors end-to-end through executeIntegrationOperation', () 
 
   test('Monday.com create_item (write) — never retryable', async () => {
     store('monday', 'api_key', { api_key: 'monday-token-123' })
-    const result: NodeExecutorOutput = await executor.execute(makeInput('monday', 'create_item', { board_id: 1, item_name: 'New Task' }))
+    const result: NodeExecutorOutput = await executor.execute(makeInput('monday', 'create_item', { board_id: '1', item_name: 'New Task' }))
     expect(result.error).toBeUndefined()
     // create_item is a write operation (create_ prefix), so retryable must be false if there is an error
     expect((result.output.result as Record<string, unknown>).create_item).toBeDefined()
