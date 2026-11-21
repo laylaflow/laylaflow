@@ -134,3 +134,12 @@ Suggested fix: removing the pin button with finding 5 clears the first one. The 
 - Stripe's payload `type` and Telegram's update property are part of the authenticated payload and remain eligible for local event filtering.
 - The Webhook Triggers UI now explains that GitHub/Shopify event selection is enforced remotely and that their headers are informational metadata, not local security filters.
 - Regression tests cover valid signed GitHub and Shopify payloads accompanied by mismatched event headers.
+
+
+## Webhook delivery identity and ledger integrity — 2026-11-21
+
+- Migration `0133_webhook_delivery_identity_ledger.sql` adds a SHA-256 fingerprint of the authenticated idempotency identity and a separately labelled, untrusted provider transport ID.
+- GitHub and Shopify delivery headers are recorded only as diagnostic metadata. The handler continues to derive the reservation key exclusively from authenticated payload identity or verified signature material.
+- The delivery history endpoint scopes original executions and retries to the webhook's project. Retry executions remain attached to the original execution through `replay_of` and are displayed inside the original provider-delivery record.
+- The workspace displays the fingerprint (not the raw idempotency key) and labels provider transport IDs as unverified.
+- Regression tests and production static-verifier checks were authored. They have not been executed; TypeScript, PostgreSQL/RLS, runtime integration, build, browser E2E, and deployment remain unverified. Supabase remains inactive and migration 0133 has not been applied.
