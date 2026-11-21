@@ -414,6 +414,28 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     expect(result.events.map(event => event.id)).toEqual(['dest_3'])
   })
 
+  it('Segment: follows pagination cursors while taking the baseline snapshot', async () => {
+    const cursors: Array<string | null> = []
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      cursors.push(url.searchParams.get('pagination.cursor'))
+      const page = cursors.length
+      const destinations = page === 1
+        ? [{ id: 'dest_1', name: 'Destination One', enabled: true }]
+        : [{ id: 'dest_2', name: 'Destination Two', enabled: true }]
+      return new Response(JSON.stringify({
+        data: {
+          destinations,
+          pagination: { current: page === 1 ? 'MA==' : 'MQ==', next: page === 1 ? 'MQ==' : null, totalEntries: 2 },
+        },
+      }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof fetch
+    const baseline = await EVENT_TRIGGER_PROVIDERS.segment!.poll(makeCtx({ accessToken: 'segment-token' }), { sourceId: 'src_123' }, null)
+    expect(cursors).toEqual([null, 'MQ=='])
+    expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ seenIds: ['dest_1', 'dest_2'] })
+  })
+
   it('Webflow: baseline snapshots existing collection items and emits later additions', async () => {
     let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
