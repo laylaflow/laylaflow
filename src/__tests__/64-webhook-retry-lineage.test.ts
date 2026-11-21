@@ -14,6 +14,7 @@ describe('webhook retry lineage integrity', () => {
     expect(route).toContain('.in(\'replay_of\', frontier)')
     expect(route).toContain('depth < 20')
     expect(route).toContain('retryCount < 500')
+    expect(route).toContain('frontier.slice(offset, offset + 50)')
     expect(route).toContain('retry_chain_truncated')
     expect(route).toContain('parent_execution_id: originalId')
     expect(route).toContain('appendDescendants(retry.id, depth + 1)')
