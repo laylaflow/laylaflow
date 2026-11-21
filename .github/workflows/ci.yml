@@ -82,7 +82,7 @@ jobs:
         run: bun run test:monitor-health
       - name: bun test
         if: always()
-        run: bun test
+        run: bun test --max-concurrency 1
       - name: bun run build
         if: always()
         run: bun run build
