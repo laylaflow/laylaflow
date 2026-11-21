@@ -36,7 +36,7 @@ function makeFakeFrom(tables: Record<string, Row[]>) {
 }
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
-const TOKEN = `fp_live_${'writer'.padEnd(44, 'x')}`
+const TOKEN = `lf_live_${'writer'.padEnd(44, 'x')}`
 
 const workflow = (id: string, projectId: string, orgId: string, isActive: boolean, isValid: boolean): Row => ({
   id, name: id, description: '', project_id: projectId, definition: { nodes: [], edges: [], variables: [] }, version: 1,
