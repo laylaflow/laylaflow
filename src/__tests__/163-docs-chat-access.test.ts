@@ -83,7 +83,7 @@ describe('POST /api/v1/docs/chat', () => {
   test('a bad or API-token credential is treated as anonymous, not as an error and not as signed in', async () => {
     const res = await ask('How do I import a workflow from n8n?', 'not-a-real-token', '203.0.113.11')
     expect((await res.json()).aiPowered).toBe(false)
-    const apiToken = await ask('How do I import a workflow from n8n?', 'fp_live_doesnotexist', '203.0.113.12')
+    const apiToken = await ask('How do I import a workflow from n8n?', 'lf_live_doesnotexist', '203.0.113.12')
     expect((await apiToken.json()).aiPowered).toBe(false)
     expect(providerCalls).toBe(0)
   })
