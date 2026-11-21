@@ -433,6 +433,21 @@ const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'miro', label: 'Miro — new board', event: 'new_page', defaultConfig: {} },
   { id: 'google_analytics_4', label: 'Google Analytics 4 — new report row', event: 'new_report_row', defaultConfig: { propertyId: '', dimensions: [], metrics: [], startDate: '30daysAgo', endDate: 'today' } },
   { id: 'plaid', label: 'Plaid — new transaction', event: 'new_transaction', defaultConfig: { accessToken: '', startDate: '', endDate: '' } },
+  { id: 'stripe_billing', label: 'Stripe Billing — new subscription', event: 'new_subscription', defaultConfig: {} },
+  { id: 'bigcommerce', label: 'BigCommerce — new order', event: 'new_order', defaultConfig: {} },
+  { id: 'segment', label: 'Segment — new destination connected', event: 'new_destination', defaultConfig: { sourceId: '' } },
+  { id: 'webflow', label: 'Webflow — new CMS collection item', event: 'new_collection_item', defaultConfig: { collectionId: '' } },
+  { id: 'close_crm', label: 'Close CRM — new lead', event: 'new_lead', defaultConfig: {} },
+  { id: 'outreach', label: 'Outreach — new prospect', event: 'new_prospect', defaultConfig: {} },
+  { id: 'mailerlite', label: 'MailerLite — new subscriber', event: 'new_subscriber', defaultConfig: {} },
+  { id: 'customer_io', label: 'Customer.io — new event', event: 'new_event', defaultConfig: {} },
+  { id: 'iterable', label: 'Iterable — new list', event: 'new_list', defaultConfig: {} },
+  { id: 'smartsheet', label: 'Smartsheet — new row', event: 'new_row', defaultConfig: { sheetId: '' } },
+  { id: 'coda', label: 'Coda — new row', event: 'new_row', defaultConfig: { docId: '', tableId: '' } },
+  { id: 'supabase', label: 'Supabase — new row', event: 'new_row', defaultConfig: { table: '' } },
+  { id: 'aircall', label: 'Aircall — new call', event: 'new_call', defaultConfig: {} },
+  { id: 'ringcentral', label: 'RingCentral — new call', event: 'new_call', defaultConfig: {} },
+  { id: 'getresponse', label: 'GetResponse — new subscriber', event: 'new_subscriber', defaultConfig: {} },
 ] as const
 
 /**

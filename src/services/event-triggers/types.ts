@@ -52,6 +52,21 @@ export type EventTriggerIntegration =
   | 'miro'
   | 'google_analytics_4'
   | 'plaid'
+  | 'stripe_billing'
+  | 'bigcommerce'
+  | 'segment'
+  | 'webflow'
+  | 'close_crm'
+  | 'outreach'
+  | 'mailerlite'
+  | 'customer_io'
+  | 'iterable'
+  | 'smartsheet'
+  | 'coda'
+  | 'supabase'
+  | 'aircall'
+  | 'ringcentral'
+  | 'getresponse'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -81,6 +96,13 @@ export type EventTriggerEvent =
   | 'new_report_row'
   | 'new_transaction'
   | 'new_bounce'
+  | 'new_subscription'
+  | 'new_destination'
+  | 'new_collection_item'
+  | 'new_lead'
+  | 'new_prospect'
+  | 'new_list'
+  | 'new_call'
 
 /** One new provider event. `cursor` is the trigger's resume position AFTER this event, used for one-at-a-time advancement. */
 export interface EventTriggerPollEvent {
@@ -161,6 +183,21 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'miro',
   'google_analytics_4',
   'plaid',
+  'stripe_billing',
+  'bigcommerce',
+  'segment',
+  'webflow',
+  'close_crm',
+  'outreach',
+  'mailerlite',
+  'customer_io',
+  'iterable',
+  'smartsheet',
+  'coda',
+  'supabase',
+  'aircall',
+  'ringcentral',
+  'getresponse',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -176,6 +213,8 @@ const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
   'new_todo', 'new_candidate', 'new_employee', 'new_invitee',
   'new_envelope', 'new_merge_request', 'new_deployment', 'new_transfer',
   'new_report_row', 'new_transaction', 'new_bounce',
+  'new_subscription', 'new_destination', 'new_collection_item',
+  'new_lead', 'new_prospect', 'new_list', 'new_call',
 ])
 
 export function isEventTriggerEvent(value: unknown): value is EventTriggerEvent {
@@ -221,4 +260,19 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   miro: 'new_page',
   google_analytics_4: 'new_report_row',
   plaid: 'new_transaction',
+  stripe_billing: 'new_subscription',
+  bigcommerce: 'new_order',
+  segment: 'new_destination',
+  webflow: 'new_collection_item',
+  close_crm: 'new_lead',
+  outreach: 'new_prospect',
+  mailerlite: 'new_subscriber',
+  customer_io: 'new_event',
+  iterable: 'new_list',
+  smartsheet: 'new_row',
+  coda: 'new_row',
+  supabase: 'new_row',
+  aircall: 'new_call',
+  ringcentral: 'new_call',
+  getresponse: 'new_subscriber',
 }

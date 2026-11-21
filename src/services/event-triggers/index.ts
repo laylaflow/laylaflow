@@ -45,6 +45,21 @@ import { amplitudeEventTriggerProvider } from './providers/amplitude'
 import { miroEventTriggerProvider } from './providers/miro'
 import { ga4EventTriggerProvider } from './providers/google-analytics-4'
 import { plaidEventTriggerProvider } from './providers/plaid'
+import { stripeBillingEventTriggerProvider } from './providers/stripe-billing'
+import { bigcommerceEventTriggerProvider } from './providers/bigcommerce'
+import { segmentEventTriggerProvider } from './providers/segment'
+import { webflowEventTriggerProvider } from './providers/webflow'
+import { closeCrmEventTriggerProvider } from './providers/close-crm'
+import { outreachEventTriggerProvider } from './providers/outreach'
+import { mailerliteEventTriggerProvider } from './providers/mailerlite'
+import { customerIoEventTriggerProvider } from './providers/customer-io'
+import { iterableEventTriggerProvider } from './providers/iterable'
+import { smartsheetEventTriggerProvider } from './providers/smartsheet'
+import { codaEventTriggerProvider } from './providers/coda'
+import { supabaseEventTriggerProvider } from './providers/supabase'
+import { aircallEventTriggerProvider } from './providers/aircall'
+import { ringcentralEventTriggerProvider } from './providers/ringcentral'
+import { getResponseEventTriggerProvider } from './providers/getresponse'
 
 export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   gmail: gmailEventTriggerProvider,
@@ -84,6 +99,21 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   miro: miroEventTriggerProvider,
   google_analytics_4: ga4EventTriggerProvider,
   plaid: plaidEventTriggerProvider,
+  stripe_billing: stripeBillingEventTriggerProvider,
+  bigcommerce: bigcommerceEventTriggerProvider,
+  segment: segmentEventTriggerProvider,
+  webflow: webflowEventTriggerProvider,
+  close_crm: closeCrmEventTriggerProvider,
+  outreach: outreachEventTriggerProvider,
+  mailerlite: mailerliteEventTriggerProvider,
+  customer_io: customerIoEventTriggerProvider,
+  iterable: iterableEventTriggerProvider,
+  smartsheet: smartsheetEventTriggerProvider,
+  coda: codaEventTriggerProvider,
+  supabase: supabaseEventTriggerProvider,
+  aircall: aircallEventTriggerProvider,
+  ringcentral: ringcentralEventTriggerProvider,
+  getresponse: getResponseEventTriggerProvider,
 }
 
 const MAX_CONFIG_STRING = 500
@@ -387,6 +417,48 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
+  if (integration === 'stripe_billing') { return warnings }
+  if (integration === 'bigcommerce') {
+    const storeHash = data.store_hash || data.storeHash
+    if (typeof storeHash !== 'string' || !storeHash.trim()) warnings.push('BigCommerce trigger needs a store_hash on the credential.')
+    return warnings
+  }
+  if (integration === 'segment') {
+    const sourceId = data.sourceId
+    if (typeof sourceId !== 'string' || !sourceId.trim()) warnings.push('Segment trigger needs a sourceId in the config.')
+    return warnings
+  }
+  if (integration === 'webflow') {
+    const collectionId = data.collectionId
+    if (typeof collectionId !== 'string' || !collectionId.trim()) warnings.push('Webflow trigger needs a collectionId in the config.')
+    return warnings
+  }
+  if (integration === 'close_crm') { return warnings }
+  if (integration === 'outreach') { return warnings }
+  if (integration === 'mailerlite') { return warnings }
+  if (integration === 'customer_io') { return warnings }
+  if (integration === 'iterable') { return warnings }
+  if (integration === 'smartsheet') {
+    const sheetId = data.sheetId
+    if (typeof sheetId !== 'string' || !sheetId.trim()) warnings.push('Smartsheet trigger needs a sheetId in the config.')
+    return warnings
+  }
+  if (integration === 'coda') {
+    const docId = data.docId
+    if (typeof docId !== 'string' || !docId.trim()) warnings.push('Coda trigger needs a docId in the config.')
+    const tableId = data.tableId
+    if (typeof tableId !== 'string' || !tableId.trim()) warnings.push('Coda trigger needs a tableId in the config.')
+    return warnings
+  }
+  if (integration === 'supabase') {
+    const table = data.table
+    if (typeof table !== 'string' || !table.trim()) warnings.push('Supabase trigger needs a table name in the config.')
+    return warnings
+  }
+  if (integration === 'aircall') { return warnings }
+  if (integration === 'ringcentral') { return warnings }
+  if (integration === 'getresponse') { return warnings }
+
   return warnings
 }
 
@@ -434,6 +506,21 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'miro') return {}
   if (integration === 'google_analytics_4') return { propertyId: '', dimensions: [], metrics: [], startDate: '30daysAgo', endDate: 'today' }
   if (integration === 'plaid') return { accessToken: '', startDate: '', endDate: '' }
+  if (integration === 'stripe_billing') return {}
+  if (integration === 'bigcommerce') return {}
+  if (integration === 'segment') return { sourceId: '' }
+  if (integration === 'webflow') return { collectionId: '' }
+  if (integration === 'close_crm') return {}
+  if (integration === 'outreach') return {}
+  if (integration === 'mailerlite') return {}
+  if (integration === 'customer_io') return {}
+  if (integration === 'iterable') return {}
+  if (integration === 'smartsheet') return { sheetId: '' }
+  if (integration === 'coda') return { docId: '', tableId: '' }
+  if (integration === 'supabase') return { table: '' }
+  if (integration === 'aircall') return {}
+  if (integration === 'ringcentral') return {}
+  if (integration === 'getresponse') return {}
   return {}
 }
 
