@@ -29,7 +29,7 @@ describe('Freshdesk ticket search endpoint regressions', () => {
     expect(result.error).toBeUndefined()
     const url = new URL(requestedUrl)
     expect(url.pathname).toBe('/api/v2/search/tickets')
-    expect(url.searchParams.get('query')).toBe('"(status:2) AND (priority:4)"')
+    expect(url.searchParams.get('query')).toBe('"status:2 AND priority:4"')
     expect(url.searchParams.get('page')).toBe('1')
     expect(url.searchParams.has('filter')).toBe(false)
     expect(result.data).toMatchObject({ tickets: [{ id: 10 }], total: 1, nextPage: null })
