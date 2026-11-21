@@ -43,7 +43,7 @@ if ($LASTEXITCODE -ne 0) { throw "LaylaFlow Docker Cloud migration suite failed"
 - `small`: 2 vCPU / 4 GiB.
 - `medium`: 4 vCPU / 8 GiB (default and recommended for the local Supabase stack).
 - Docker charges for cloud compute while the sandbox is running. The sandbox is configured to delete itself after one hour if normal cleanup is interrupted; successful runs delete it immediately.
-- The runner transfers a source archive with .env files, Git metadata, local dependencies and common secret/config files excluded.
+- The runner transfers only Supabase config, migration SQL, SQL regression files, and the small set of database test scripts. Application source, .env files, Git metadata, and project dependencies are not uploaded.
 - Inside the Shell kit, it verifies Docker Engine and Compose, installs the pinned Supabase CLI and PostgreSQL client tools, then runs the canonical disposable database suite.
 
 The canonical suite runs the complete migration directory with `supabase db reset --local`, all 51 SQL files under `supabase/tests`, the execution-lease concurrency test, and the isolated SQL-CI fixture suite. The local disposable Supabase stack is stopped after the tests.
