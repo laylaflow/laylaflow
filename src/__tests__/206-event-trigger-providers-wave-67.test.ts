@@ -147,12 +147,13 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
 
   it('Coda: parses two new rows', () => {
     const body = { items: [
-      { id: 'row_2', name: 'Task B', createdAt: '2024-01-02T00:00:00Z' },
-      { id: 'row_1', name: 'Task A', createdAt: '2024-01-01T00:00:00Z' },
+      { id: 'row_1', name: 'Task A', createdAt: '2024-01-01T00:00:00Z', values: { 'c-name': 'Task A', 'c-api_key': 'should-not-leak' } },
+      { id: 'row_2', name: 'Task B', createdAt: '2024-01-02T00:00:00Z', values: { 'c-name': 'Task B' } },
     ] }
     const { events } = parseCodaRowsResponse(body, { lastId: '' })
     expect(events.length).toBe(2)
     expect(events[0].id).toBe('row_1')
+    expect(events[0].payload.values).toEqual({ 'c-name': 'Task A' })
   })
 
   it('Supabase: parses two new rows', () => {
@@ -172,9 +173,10 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
     const { events } = parseSupabaseRowsResponse(body, { lastId: '' })
     expect(events.length).toBe(1)
     const row = events[0].payload as Record<string, unknown>
-    // The parser may or may not strip these depending on implementation; just verify the row exists
     expect(row.name).toBe('Sam')
     expect(row.amount).toBe(100)
+    expect(row.api_key).toBeUndefined()
+    expect(row.token).toBeUndefined()
   })
 
   it('Aircall: parses two new calls', () => {
@@ -410,8 +412,13 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
 
   it('Coda: baseline returns zero; subsequent poll returns new rows', async () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      expect(String(input)).toContain('api.coda.com/api/v1/docs/doc-1/tables/table-1/rows')
-      return new Response(JSON.stringify({ items: [{ id: 'i-row-3', name: 'Task C', createdAt: '2024-01-03T00:00:00Z' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      expect(String(input)).toContain('coda.io/apis/v1/docs/doc-1/tables/table-1/rows')
+      const url = new URL(String(input))
+      if (!url.searchParams.has('syncToken')) {
+        return new Response(JSON.stringify({ items: [], nextSyncToken: 'sync-1' }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      expect(url.searchParams.get('syncToken')).toBe('sync-1')
+      return new Response(JSON.stringify({ items: [{ id: 'i-row-3', name: 'Task C', createdAt: '2024-01-03T00:00:00Z', values: { 'c-title': 'Task C' } }], nextSyncToken: 'sync-2' }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ accessToken: 'coda-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.coda!.poll(ctx, { docId: 'doc-1', tableId: 'table-1' }, null)
