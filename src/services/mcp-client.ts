@@ -1,7 +1,7 @@
 import { safeFetch } from '@/lib/safe-fetch'
 
 /**
- * FlowPilot MCP client (Streamable HTTP, request/response, with a fallback to the older
+ * LaylaFlow MCP client (Streamable HTTP, request/response, with a fallback to the older
  * two-endpoint HTTP+SSE transport for servers that have not moved yet).
  *
  * Talks to an external MCP server registered by an organization. Everything a remote server
@@ -135,7 +135,7 @@ class McpConnection {
       'Content-Type': 'application/json',
       Accept: 'application/json, text/event-stream',
       'MCP-Protocol-Version': this.session.protocolVersion,
-      'User-Agent': 'FlowPilot-MCP-Client/1.0',
+      'User-Agent': 'LaylaFlow-MCP-Client/1.0',
       ...buildMcpAuthHeaders(this.target),
     }
     if (this.session.sessionId) headers['Mcp-Session-Id'] = this.session.sessionId
@@ -192,7 +192,7 @@ class McpConnection {
     const id = this.nextId++
     const reply = await this.post({
       jsonrpc: '2.0', id, method: 'initialize',
-      params: { protocolVersion: MCP_CLIENT_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'flowpilot', title: 'FlowPilot', version: '1.0.0' } },
+      params: { protocolVersion: MCP_CLIENT_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'flowpilot', title: 'LaylaFlow', version: '1.0.0' } },
     }, id)
     const result = reply?.result as Record<string, unknown> | undefined
     const version = typeof result?.protocolVersion === 'string' ? result.protocolVersion : ''
@@ -255,7 +255,7 @@ export class SseEventParser {
 /**
  * The message endpoint a legacy server announces. It must be an absolute or relative URL that
  * resolves to the SAME origin (scheme, host, port) as the server URL, with no credentials, so a
- * hostile server cannot make FlowPilot send its credential or requests anywhere else.
+ * hostile server cannot make LaylaFlow send its credential or requests anywhere else.
  */
 export function resolveLegacyEndpoint(serverUrl: string, announced: string): string {
   const value = announced.trim()
@@ -286,7 +286,7 @@ class LegacySseConnection {
   private get fetchImpl(): McpFetch { return this.deps.fetchImpl ?? ((url, init) => safeFetch(url, init)) }
   private get timeoutMs(): number { return this.deps.timeoutMs ?? MCP_CLIENT_TIMEOUT_MS }
   private headers(extra: Record<string, string>): Record<string, string> {
-    return { 'User-Agent': 'FlowPilot-MCP-Client/1.0', 'MCP-Protocol-Version': this.protocolVersion, ...buildMcpAuthHeaders(this.target), ...extra }
+    return { 'User-Agent': 'LaylaFlow-MCP-Client/1.0', 'MCP-Protocol-Version': this.protocolVersion, ...buildMcpAuthHeaders(this.target), ...extra }
   }
   private signal(): AbortSignal {
     // The stream lives for the whole call, but never longer than three step timeouts.
@@ -383,7 +383,7 @@ class LegacySseConnection {
 
   async initialize(): Promise<void> {
     await this.open()
-    const reply = await this.call('initialize', { protocolVersion: MCP_CLIENT_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'flowpilot', title: 'FlowPilot', version: '1.0.0' } })
+    const reply = await this.call('initialize', { protocolVersion: MCP_CLIENT_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'flowpilot', title: 'LaylaFlow', version: '1.0.0' } })
     const result = reply.result as Record<string, unknown> | undefined
     const version = typeof result?.protocolVersion === 'string' ? result.protocolVersion : ''
     if (!['2025-06-18', '2025-03-26', '2024-11-05'].includes(version)) throw new McpClientError('Server uses an unsupported MCP protocol version', 'protocol')
