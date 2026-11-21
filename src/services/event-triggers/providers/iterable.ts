@@ -1,71 +1,56 @@
-// Iterable "new event" event trigger provider.
+// Iterable "new static list" event trigger provider.
 //
-// Iterable doesn't expose a list-events endpoint — events stream through
-// the Track API. Instead, the Lists API exposes
-// GET /api/v1/lists which lists subscriber lists. We use the list id as the
-// cursor so a new list (or the subscribers added to a new list) fires a
-// trigger event. Auth uses the `Api-Key` header.
-//
-// Baseline (cursor null): cursor at "now", nothing fires, no API call — a
-// new trigger never replays the project's existing lists.
-//
-// Payload: list id, name, created at, updated at. Never carries the Iterable
-// API key.
+// Iterable exposes GET /api/lists for a project's static lists; it does not
+// expose a global list-events endpoint. The endpoint returns a full snapshot
+// without documented ordering or pagination, so use a seenIds snapshot rather
+// than assuming that list ids are chronological.
 
 import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
+import { throwForProviderStatus } from './shared'
 
 const ITERABLE_BASE = 'https://api.iterable.com'
 const MAX_NAME_CHARS = 200
 
 export interface IterableCursor {
-  lastId: string
+  seenIds: string[]
 }
 
-/** Parse an Iterable lists-list response against the cursor. Exported for tests. */
+type IterableEvent = { id: string; payload: Record<string, unknown>; cursor: unknown }
+
+/** Parse a full Iterable lists snapshot against the stored set of ids. */
 export function parseIterableListsResponse(
   body: unknown,
-  cursor: IterableCursor,
+  cursor: IterableCursor = { seenIds: [] },
   limit = EVENT_TRIGGER_MAX_EVENTS_PER_POLL,
-): { events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] } {
-  const data = (body && typeof body === 'object' ? (body as Record<string, unknown>).lists : null) as Record<string, unknown>[] | null
-  if (!Array.isArray(data)) return { events: [] }
-  const seen = new Set<string>()
-  const candidates: { id: string; list: Record<string, unknown> }[] = []
-  for (const raw of data) {
-    if (!raw || typeof raw !== 'object') continue
-    const list = raw as Record<string, unknown>
-    const id = typeof list.id === 'string' ? list.id : (typeof list.id === 'number' ? String(list.id) : '')
-    if (!id || seen.has(id)) continue
-    seen.add(id)
-
-    candidates.push({ id, list })
-  }
-  // Iterable returns lists newest-first; reverse to oldest-first.
-  candidates.reverse()
-  const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
-  const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
-  for (const candidate of batch) {
-    const list = candidate.list
-    const truncate = (value: unknown): string => {
-      if (typeof value !== 'string') return ''
-      return value.length > MAX_NAME_CHARS ? value.slice(0, MAX_NAME_CHARS - 1) + '…' : value
-    }
+): { events: IterableEvent[]; seenIds: string[] } {
+  const root = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+  const lists = Array.isArray(root.lists) ? root.lists as Record<string, unknown>[] : []
+  const seenIds = new Set(Array.isArray(cursor.seenIds) ? cursor.seenIds.filter((id): id is string => typeof id === 'string') : [])
+  const events: IterableEvent[] = []
+  for (const list of lists) {
+    if (!list || typeof list !== 'object') continue
+    const id = typeof list.id === 'string' ? list.id : typeof list.id === 'number' ? String(list.id) : ''
+    if (!id || seenIds.has(id)) continue
+    const name = typeof list.name === 'string' ? list.name : ''
     events.push({
-      id: candidate.id,
+      id,
       payload: {
-        id: candidate.id,
-        name: truncate(list.name),
+        id,
+        name: name.length > MAX_NAME_CHARS ? name.slice(0, MAX_NAME_CHARS - 1) + '…' : name,
+        description: typeof list.description === 'string' ? list.description.slice(0, 500) : '',
+        listType: typeof list.listType === 'string' ? list.listType : '',
         createdAt: typeof list.createdAt === 'number' ? list.createdAt : null,
         updatedAt: typeof list.updatedAt === 'number' ? list.updatedAt : null,
       },
-      cursor: { lastId: candidate.id },
+      cursor: { seenIds: [...seenIds, id] },
     })
+    seenIds.add(id)
+    if (events.length >= limit) break
   }
-  return { events }
+  return { events, seenIds: [...seenIds] }
 }
 
 export const iterableEventTriggerProvider: EventTriggerProvider = {
@@ -74,22 +59,25 @@ export const iterableEventTriggerProvider: EventTriggerProvider = {
     if (!apiKey) throw new EventTriggerPollError('auth', 'Iterable credential has no API key', 401)
 
     const baseline = cursor === null || cursor === undefined
+    const parsed = cursor && typeof cursor === 'object' && Array.isArray((cursor as IterableCursor).seenIds)
+      ? cursor as IterableCursor
+      : { seenIds: [] }
 
-    const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
-
-    const response = await fetchWithoutRedirects(`${ITERABLE_BASE}/api/v1/lists`, {
+    const response = await fetchWithoutRedirects(`${ITERABLE_BASE}/api/lists`, {
       method: 'GET',
       headers: { 'Api-Key': apiKey, Accept: 'application/json' },
       signal: ctx.signal ?? AbortSignal.timeout(20_000),
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Iterable', response, body, { notFoundIsPermanent: true })
-    const { events } = parseIterableListsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+
     if (baseline) {
-      return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
+      const { seenIds } = parseIterableListsResponse(body, { seenIds: [] }, Number.POSITIVE_INFINITY)
+      return { events: [], nextCursor: { seenIds } }
     }
-    const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
+
+    const { events, seenIds } = parseIterableListsResponse(body, parsed)
+    const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { seenIds }
     return { events, nextCursor }
   },
 }
