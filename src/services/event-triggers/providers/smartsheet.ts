@@ -104,8 +104,32 @@ export const smartsheetEventTriggerProvider: EventTriggerProvider = {
     const totalPages = typeof firstRoot.totalPages === 'number' && Number.isFinite(firstRoot.totalPages)
       ? Math.max(1, Math.floor(firstRoot.totalPages))
       : 1
-    const { body } = totalPages > 1 ? await requestPage(totalPages) : firstPage
-    const { events } = parseSmartsheetRowsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+
+    const latestPage = totalPages > 1 ? await requestPage(totalPages) : firstPage
+    const latestRoot = latestPage.body && typeof latestPage.body === 'object' ? latestPage.body as Record<string, unknown> : {}
+    const allRows = Array.isArray(latestRoot.data) ? [...latestRoot.data as Record<string, unknown>[]] : []
+    let foundCursor = !lastId || allRows.some(row => row && String(row.id) === lastId)
+
+    if (!baseline && lastId && !foundCursor) {
+      const pagesToScan = Math.min(totalPages - 1, 20)
+      for (let offset = 1; offset <= pagesToScan; offset++) {
+        const page = totalPages - offset
+        const result = await requestPage(page)
+        const root = result.body && typeof result.body === 'object' ? result.body as Record<string, unknown> : {}
+        const rows = Array.isArray(root.data) ? root.data as Record<string, unknown>[] : []
+        allRows.push(...rows)
+        if (rows.some(row => row && String(row.id) === lastId)) {
+          foundCursor = true
+          break
+        }
+        if (page === 1) break
+      }
+    }
+
+    if (!baseline && lastId && !foundCursor && totalPages > 21) {
+      throw new EventTriggerPollError('server', 'Smartsheet row backlog exceeds the bounded pagination window; retrying without advancing the cursor')
+    }
+    const { events } = parseSmartsheetRowsResponse({ data: allRows }, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
     if (baseline) {
       return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
     }
