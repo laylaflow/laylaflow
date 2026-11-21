@@ -1,3 +1,8 @@
+import { createHandlers, ok, notFound, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { AUDIT_ACTIONS, writeDomainAuditEvent } from '@/services/audit-domain-events'
+import logger from '@/lib/logger'
+
 const STALE_RESERVATION_MS = 2 * 60 * 1000
 const STALE_QUEUED_MS = 5 * 60 * 1000
 
