@@ -15,13 +15,14 @@
 // Payload: row id, created_at, and the row's columns. Never carries the
 // Supabase service-role key.
 
-import { fetchWithoutRedirects } from '@/services/connectors/http-client'
+import { safeFetch } from '@/lib/safe-fetch'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
 import { throwForProviderStatus } from './shared'
 
 const MAX_ROW_BYTES = 8 * 1024
+const SENSITIVE_FIELD = /(api.?key|access.?token|refresh.?token|token|secret|password|authorization|credential|private.?key|service.?role)/i
 
 export interface SupabaseTriggerConfig {
   table: string
@@ -59,12 +60,21 @@ export function parseSupabaseRowsResponse(
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
     const row = candidate.row
-    // Strip the api key and service role patterns defensively; copy only safe columns.
-    const safe: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(row)) {
-      if (/^(apikey|api_key|service_role|password|secret|authorization)$/i.test(key)) continue
-      safe[key] = value
+    // Recursively remove common secret-bearing field names, including secrets
+    // nested inside JSON/JSONB columns. The Supabase service key is never part
+    // of the payload, even when a user table stores it in an unexpected column.
+    const redact = (value: unknown, depth = 0): unknown => {
+      if (depth > 8) return '[truncated]'
+      if (Array.isArray(value)) return value.slice(0, 100).map(item => redact(item, depth + 1))
+      if (!value || typeof value !== 'object') return value
+      const result: Record<string, unknown> = {}
+      for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+        if (SENSITIVE_FIELD.test(key)) continue
+        result[key] = redact(nested, depth + 1)
+      }
+      return result
     }
+    const safe = redact(row) as Record<string, unknown>
     // Bound the payload: a Supabase row can be a JSON blob far bigger than the
     // 64 KB triggerData column. Hard-cap by stringifying then dropping on overflow.
     let payload: Record<string, unknown> = { ...safe, id: candidate.id, createdAt: safe.created_at ?? safe.createdAt ?? null }
@@ -88,7 +98,18 @@ export const supabaseEventTriggerProvider: EventTriggerProvider = {
     if (!base) throw new EventTriggerPollError('permanent', 'Supabase trigger needs the site URL on the credential (set "site")')
 
     const table = typeof config.table === 'string' ? config.table.trim() : ''
-    if (!table) throw new EventTriggerPollError('permanent', 'Supabase trigger needs a table name')
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(table)) {
+      throw new EventTriggerPollError('permanent', 'Supabase trigger needs a valid table name (letters, numbers, and underscores only)')
+    }
+    let siteUrl: URL
+    try {
+      siteUrl = new URL(base)
+      if (siteUrl.protocol !== 'https:' || siteUrl.pathname !== '/' || siteUrl.search || siteUrl.hash || siteUrl.username || siteUrl.password || (siteUrl.port && siteUrl.port !== '443')) {
+        throw new Error('invalid Supabase project URL')
+      }
+    } catch {
+      throw new EventTriggerPollError('permanent', 'Supabase trigger site must be a public HTTPS project URL without a path, query, or port')
+    }
 
     // Baseline: cursor at "now", nothing fires, nothing is fetched.
     if (cursor === null || cursor === undefined) {
@@ -98,7 +119,8 @@ export const supabaseEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${base}/rest/v1/${encodeURIComponent(table)}?select=*&order=created_at.desc&limit=50`, {
+    const requestUrl = new URL(`/rest/v1/${encodeURIComponent(table)}?select=*&order=created_at.desc&limit=50`, siteUrl).toString()
+    const response = await safeFetch(requestUrl, {
       method: 'GET',
       headers: { apikey: apiKey, Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
       signal: ctx.signal ?? AbortSignal.timeout(20_000),
