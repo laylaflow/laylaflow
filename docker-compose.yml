@@ -1,4 +1,4 @@
-# Local development / single-host stack for FlowPilot.
+# Local development / single-host stack for LaylaFlow.
 #
 # Runs three services from the single Docker image defined in Dockerfile:
 #
