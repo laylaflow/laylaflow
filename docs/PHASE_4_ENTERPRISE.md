@@ -5,7 +5,7 @@
 
 ## Completion summary
 
-Phase 4 expanded FlowPilot from a working automation platform into a
+Phase 4 expanded LaylaFlow from a working automation platform into a
 production-ready, enterprise-grade product. All 7 work packages from
 the original plan are implemented, plus 3 additional production-
 readiness items (billing, SSO, encryption at rest) that were
