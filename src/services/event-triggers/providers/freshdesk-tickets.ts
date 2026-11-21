@@ -5,8 +5,8 @@
 // The subdomain comes from the credential's `site` field. We use the
 // ticket id (numeric, sortable) as the cursor.
 //
-// Baseline (cursor null): cursor at '', nothing fires, no API call — a
-// new trigger never replays the helpdesk's existing tickets.
+// Baseline (cursor null): read one bounded page, save its newest record ID,
+// and emit nothing. The next poll therefore sees only records after creation.
 //
 // Payload: ticket id, subject, status, priority, created_at, updated_at.
 // Never carries the Freshdesk API key or subdomain.
