@@ -16,7 +16,7 @@ The E2E run creates a temporary workflow, executes it, checks duplicate idempote
 ## Previous verified CI result — 2026-11-05
 
 - **Commit:** `5cc8372e6a3f9b5c616899bd96f1a5678ab41285`
-- **Workflow:** [CI run #120](https://github.com/jyinka66/flowpilot-automation/actions/runs/42112886753)
+- **Workflow:** [CI run #120](https://github.com/jyinka66/laylaflow-automation/actions/runs/42112886753)
 - **Quality job:** passed. Production verification, lint, TypeScript, focused AI pricing/invoice/money/request-body/retry/monitor tests, full Bun suite, and production build all passed.
 - **Database integration job:** passed. Disposable local Supabase started, all migrations applied, invoice/stale-recovery/concurrent-lease SQL tests passed, and local Supabase stopped cleanly.
 - **Release-readiness job:** skipped.
@@ -59,7 +59,7 @@ This is a source-and-test inventory, not proof of real provider account billing.
 The following implementation changes have been made on `main`; they are not described as runtime-passing until the disposable runtime/database tests execute successfully:
 
 - Nested queue routing and execution startup reject malformed, fractional, out-of-range, or conflicting persisted nesting-depth markers.
-- Workflow node outputs can no longer overwrite the reserved `__flowpilot_*` nesting metadata or original `triggerData`, including when rebuilding context from persisted successful checkpoints.
+- Workflow node outputs can no longer overwrite the reserved `__laylaflow_*` nesting metadata or original `triggerData`, including when rebuilding context from persisted successful checkpoints.
 - Parent cancellation traverses persisted child execution relationships and requests cancellation of active descendants.
 - Parent sub-workflow results now preserve child execution IDs, terminal status, failure message/code, and child execution context for diagnostics.
 - Concurrent depth-three parent workflows, depth-four rejection, child failure propagation, and parent-to-child cancellation have runtime E2E assertions. The concurrent nesting scenario now holds each leaf in a twelve-second delay, verifies the persisted child depth markers 1–3, and requires both independent leaf executions to be running at the same time; it therefore detects serialized execution that merely completes eventually. Depth-four rejection is now required to persist a non-retryable `SUBWORKFLOW_DEPTH` diagnostic. The hard worker-restart E2E now fails rather than silently skipping when its runner-provided worker PID file is missing.
@@ -150,7 +150,7 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 
 **Phase 2 must not start until every Phase 1 local/disposable exit item above is complete.**
 
-**Pricing catalog correction (2026-11-06):** official Anthropic pricing lists Claude Sonnet 5.5 cache reads at $0.10/MTok and Claude Opus 5.5 cache reads at $0.20/MTok. Corrected the prior doubled rates, advanced the version to `flowpilot-usd-standard-2026-11-06-v4`, updated the review date, and added exact-cost regressions for both models. Source: https://platform.claude.com/docs/en/about-claude/pricing. The standard-rate estimator still excludes invoice-specific negotiated, regional, and processing-tier charges.
+**Pricing catalog correction (2026-11-06):** official Anthropic pricing lists Claude Sonnet 5.5 cache reads at $0.10/MTok and Claude Opus 5.5 cache reads at $0.20/MTok. Corrected the prior doubled rates, advanced the version to `laylaflow-usd-standard-2026-11-06-v4`, updated the review date, and added exact-cost regressions for both models. Source: https://platform.claude.com/docs/en/about-claude/pricing. The standard-rate estimator still excludes invoice-specific negotiated, regional, and processing-tier charges.
 
 - **Worker restart harness correction (2026-11-06):** the runtime job records the PID of `bun run worker`, which may be a package-script wrapper rather than the process executing `src/worker.ts`. The restart E2E now discovers and terminates the complete descendant process tree deepest-first, then starts the replacement worker directly with `bun src/worker.ts` and records that actual PID. Added a pure process-tree traversal helper, deterministic tests for nested/sibling/unrelated processes, and TypeScript declarations. This prevents an orphaned original worker from consuming the same queue concurrently with the replacement. Commits: `1d61ef8`, `182509e`, `d1c61b3`, `5e48eea`, `e53eb47`, `89d44b4`, `f96a6f3`.
 
