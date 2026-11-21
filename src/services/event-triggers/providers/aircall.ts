@@ -81,14 +81,37 @@ export const aircallEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${AIRCALL_BASE}/v1/calls?per_page=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}`, {
-      method: 'GET',
-      headers: { Authorization: 'Basic ' + Buffer.from(`${apiId}:${apiToken}`).toString('base64'), Accept: 'application/json' },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('Aircall', response, body, { notFoundIsPermanent: true })
-    const { events } = parseAircallCallsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    const allCalls: Record<string, unknown>[] = []
+    let nextUrl = `${AIRCALL_BASE}/v1/calls?page=1&per_page=50&order=desc`
+    let foundCursor = !lastId
+    for (let page = 0; page < (baseline ? 1 : 20) && nextUrl; page++) {
+      const parsedUrl = new URL(nextUrl)
+      if (parsedUrl.origin !== AIRCALL_BASE || parsedUrl.pathname !== '/v1/calls') {
+        throw new EventTriggerPollError('server', 'Aircall returned an unexpected pagination URL')
+      }
+      const response = await fetchWithoutRedirects(parsedUrl.toString(), {
+        method: 'GET',
+        headers: { Authorization: 'Basic ' + Buffer.from(`${apiId}:${apiToken}`).toString('base64'), Accept: 'application/json' },
+        signal: ctx.signal ?? AbortSignal.timeout(20_000),
+      })
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('Aircall', response, body, { notFoundIsPermanent: true })
+      const root = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+      const calls = Array.isArray(root.calls) ? root.calls as Record<string, unknown>[] : []
+      allCalls.push(...calls)
+      if (lastId && calls.some(call => call && String(call.id) === lastId)) {
+        foundCursor = true
+        break
+      }
+      const meta = root.meta && typeof root.meta === 'object' ? root.meta as Record<string, unknown> : {}
+      nextUrl = typeof meta.next_page_link === 'string' ? meta.next_page_link : ''
+      if (baseline) break
+    }
+
+    if (!baseline && lastId && !foundCursor && nextUrl) {
+      throw new EventTriggerPollError('server', 'Aircall call backlog exceeds the bounded pagination window; retrying without advancing the cursor')
+    }
+    const { events } = parseAircallCallsResponse({ calls: allCalls }, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
     if (baseline) {
       return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
     }
