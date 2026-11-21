@@ -22,7 +22,7 @@ function attentiveError(data: unknown, status: number): string {
 }
 
 function validE164(value: unknown): boolean {
-  return typeof value === 'string' && /^\\+[1-9]\\d{1,14}$/.test(value.trim())
+  return typeof value === 'string' && /^\+[1-9]\d{1,14}$/.test(value.trim())
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -64,6 +64,7 @@ const attentiveConnector: ConnectorDefinition = {
         const phone = String(input.phone || '').trim()
         const email = String(input.email || '').trim()
         if (!phone && !email) return { data: null, error: 'phone or email is required' }
+        if (phone && !validE164(phone)) return { data: null, error: 'phone must use E.164 format' }
         const query = new URLSearchParams()
         if (phone) query.set('phone', phone)
         if (email) query.set('email', email)
@@ -133,7 +134,7 @@ const attentiveConnector: ConnectorDefinition = {
         if (input.external_event_id) body.externalEventId = String(input.external_event_id)
         if (input.occurred_at) {
           const occurredAt = String(input.occurred_at)
-          if (!Number.isFinite(Date.parse(occurredAt)) || !/(Z|[+-]\\d{2}:?\\d{2})$/.test(occurredAt)) return { data: null, error: 'occurred_at must be an RFC 3339 timestamp with a UTC offset' }
+          if (!Number.isFinite(Date.parse(occurredAt)) || !/(Z|[+-]\d{2}:?\d{2})$/.test(occurredAt)) return { data: null, error: 'occurred_at must be an RFC 3339 timestamp with a UTC offset' }
           body.occurredAt = occurredAt
         }
         try {
