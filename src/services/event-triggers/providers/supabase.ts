@@ -52,6 +52,8 @@ export function parseSupabaseRowsResponse(
     const rawId = row.id
     const id = typeof rawId === 'string' ? rawId : (typeof rawId === 'number' ? String(rawId) : '')
     if (!id || seen.has(id)) continue
+    seen.add(id)
+
     candidates.push({ id, row })
   }
   // PostgREST returned newest-first; reverse to oldest-first.
