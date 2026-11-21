@@ -58,15 +58,15 @@ const handlers = createHandlers({
         if (retriesError) return serverError('Failed to load webhook retry lineage')
         for (const retry of retryRows || []) {
           const retryId = String(retry.id)
-          const parentId = String(retry.replay_of)
+          const originalId = String(retry.replay_of)
           if (visited.has(retryId)) continue
           visited.add(retryId)
           retryCount += 1
-          retryByParentId.set(parentId, [...(retryByParentId.get(parentId) || []), {
+          retryByParentId.set(originalId, [...(retryByParentId.get(originalId) || []), {
             id: retryId,
             status: retry.status == null ? null : String(retry.status),
             created_at: String(retry.created_at),
-            parent_execution_id: parentId,
+            parent_execution_id: originalId,
           }])
           nextFrontier.push(retryId)
           if (retryCount >= 500) { retryChainTruncated = true; break }
@@ -126,15 +126,15 @@ const handlers = createHandlers({
       }
       const retryChain: Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string; depth: number }> = []
       const retrySeen = new Set<string>(rootId ? [rootId] : [])
-      const appendRetryDescendants = (parentId: string, depth: number) => {
+      const appendDescendants = (parentId: string, depth: number) => {
         for (const retry of retryByParentId.get(parentId) || []) {
           if (retrySeen.has(retry.id)) continue
           retrySeen.add(retry.id)
           retryChain.push({ ...retry, depth })
-          appendRetryDescendants(retry.id, depth + 1)
+          appendDescendants(retry.id, depth + 1)
         }
       }
-      if (rootId) appendRetryDescendants(rootId, 1)
+      if (rootId) appendDescendants(rootId, 1)
       return {
         ...delivery,
         execution_status: execution?.status ?? (rootId ? 'missing' : null),
