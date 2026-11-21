@@ -13,7 +13,7 @@ import { recordProbeFailure } from './probe-diagnostics'
 const SPLIT_BASE = 'https://api.split.io/internal/api/v2'
 
 function splitToken(ctx: ConnectorContext): string {
-  return String(ctx.auth.apiKey || ctx.auth.accessToken || '')
+  return String(ctx.auth.apiKey || '')
 }
 
 function splitHeaders(token: string, json = false): Record<string, string> {
