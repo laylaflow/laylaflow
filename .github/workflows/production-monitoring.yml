@@ -1,6 +1,6 @@
 name: Production monitoring
 
-# Scheduled probing is disabled: by owner instruction FlowPilot runs on
+# Scheduled probing is disabled: by owner instruction LaylaFlow runs on
 # local/disposable infrastructure only (no hosted deployment exists), and the
 # `*/5 * * * *` cron previously attempted 288 billable runs per day against a
 # deployment that is not allowed to exist, helping exhaust the account's free
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: flowpilot-production-monitoring
+  group: laylaflow-production-monitoring
   cancel-in-progress: true
 
 jobs:
@@ -40,16 +40,16 @@ jobs:
         if: steps.config.outputs.configured == 'true'
         uses: actions/cache/restore@v4
         with:
-          path: .flowpilot-monitor-state.json
-          key: flowpilot-health-monitor-${{ github.run_id }}
+          path: .laylaflow-monitor-state.json
+          key: laylaflow-health-monitor-${{ github.run_id }}
           restore-keys: |
-            flowpilot-health-monitor-
+            laylaflow-health-monitor-
       - name: Probe health endpoint and alert on failure
         if: steps.config.outputs.configured == 'true'
         run: node scripts/monitor-health.mjs
       - name: Persist health alert state for the next scheduled run
-        if: always() && steps.config.outputs.configured == 'true' && hashFiles('.flowpilot-monitor-state.json') != ''
+        if: always() && steps.config.outputs.configured == 'true' && hashFiles('.laylaflow-monitor-state.json') != ''
         uses: actions/cache/save@v4
         with:
-          path: .flowpilot-monitor-state.json
-          key: flowpilot-health-monitor-${{ github.run_id }}
+          path: .laylaflow-monitor-state.json
+          key: laylaflow-health-monitor-${{ github.run_id }}

@@ -7,7 +7,7 @@ The public product brand is **LaylaFlow**. The existing automation platform, wor
 - Use LaylaFlow in customer-facing UI, page metadata, emails, documentation, examples, and new developer-facing surfaces.
 - Keep the existing GitHub repository slug `jyinka66/flowpilot-automation` until a separately planned repository rename is approved; changing it can affect links and integrations.
 - Keep the existing SDK module path and exported names as deprecated compatibility aliases. The canonical `src/sdk/laylaflow-client.ts` entry point now exports the LaylaFlow names.
-- Existing `FLOWPILOT_*` environment variables are still in use. Add `LAYLAFLOW_*` aliases with explicit precedence and legacy fallback before changing deployment configuration; this alias layer has not yet been implemented. Do not silently invalidate deployed Railway or other environments.
+- The server environment loader maps the configured `LAYLAFLOW_*` AI, sandbox and test settings to the existing runtime variable names. LaylaFlow-prefixed values take precedence; legacy `FLOWPILOT_*` values remain accepted as fallbacks. This alias layer is source-committed but still requires CI verification before deployment.
 - Preserve persisted identifiers such as `__flowpilot_*` execution-context keys, database migration history, idempotency keys, browser storage keys, audit records, and existing Prometheus metric names unless a versioned compatibility migration is implemented.
 - Historical remediation reports retain the product name used when they were written. Do not rewrite historical records merely to make a global text search empty.
 - The existing license terms are retained; only the product name in the license document was updated. Legal review is still recommended before public launch.
@@ -18,12 +18,11 @@ Before pointing production traffic at `https://laylaflow.com`, configure the dom
 
 ## Verification status
 
-The source edits have been committed to `main` through GitHub. This rename pass has not yet been validated by a dependency-installed TypeScript check, lint, unit/integration tests, production build, live Railway deployment, or live Supabase migration. Do not treat the rebrand as a production release until those checks pass.
+The source edits have been committed to `main` through GitHub. The latest recorded failed CI run targets an earlier source commit; documentation-only commits after it were excluded by `paths-ignore`. A new source commit is required to exercise CI against the current tree. Dependency-installed TypeScript, lint, unit/integration tests, production build, live Railway deployment, and live Supabase migration remain unverified. Do not treat the rebrand as a production release until the relevant checks pass.
 
 
 ## Additional runtime compatibility
 
-- The server environment loader maps the new `LAYLAFLOW_*` names to the existing runtime variable names, preferring LaylaFlow values when both are configured.
 - The Prometheus endpoint publishes new `laylaflow_*` process and scrape metrics while retaining the previous `flowpilot_*` series for existing dashboards.
 - The health monitor prefers a LaylaFlow state file but continues using an existing legacy state file until the operator explicitly changes its location.
 - MCP client identity and worker log identity use LaylaFlow. Workflow export format and execution idempotency keys remain stable for import and replay compatibility.

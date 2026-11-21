@@ -215,7 +215,7 @@ jobs:
             echo "REDIS_URL=redis://127.0.0.1:6379"
             echo "NEXT_PUBLIC_APP_URL=https://localhost"
             echo "LOCAL_LLM_BASE_URL=http://127.0.0.1:4010/v1"
-            echo "FLOWPILOT_LOCAL_AI_BASE_URL=http://127.0.0.1:4010/v1"
+            echo "LAYLAFLOW_LOCAL_AI_BASE_URL=http://127.0.0.1:4010/v1"
             echo "OPENAI_API_KEY=phase1-local-instrumented-key"
             echo "E2E_BASE_URL=http://127.0.0.1:3000"
             echo "E2E_EMAIL=owner-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@example.test"
@@ -231,10 +231,10 @@ jobs:
         run: bun run test:monitor-health
       - name: Start application and durable execution worker
         run: |
-          NODE_ENV=production HOSTNAME=127.0.0.1 PORT=3000 node .next/standalone/server.js > /tmp/flowpilot-web.log 2>&1 &
-          echo $! > /tmp/flowpilot-web.pid
-          bun run worker > /tmp/flowpilot-worker.log 2>&1 &
-          echo $! > /tmp/flowpilot-worker.pid
+          NODE_ENV=production HOSTNAME=127.0.0.1 PORT=3000 node .next/standalone/server.js > /tmp/laylaflow-web.log 2>&1 &
+          echo $! > /tmp/laylaflow-web.pid
+          bun run worker > /tmp/laylaflow-worker.log 2>&1 &
+          echo $! > /tmp/laylaflow-worker.pid
       - name: Wait for healthy application, database and Redis
         run: |
           for attempt in $(seq 1 60); do
@@ -243,8 +243,8 @@ jobs:
             fi
             sleep 2
           done
-          cat /tmp/flowpilot-web.log
-          cat /tmp/flowpilot-worker.log
+          cat /tmp/laylaflow-web.log
+          cat /tmp/laylaflow-worker.log
           exit 1
       - name: Run authenticated two-user workflow and collaboration E2E
         run: bun run e2e
@@ -255,13 +255,13 @@ jobs:
       - name: Print runtime logs on failure
         if: failure()
         run: |
-          cat /tmp/flowpilot-web.log || true
-          cat /tmp/flowpilot-worker.log || true
+          cat /tmp/laylaflow-web.log || true
+          cat /tmp/laylaflow-worker.log || true
       - name: Stop local application, worker and Supabase
         if: always()
         run: |
-          if [ -f /tmp/flowpilot-web.pid ]; then kill "$(cat /tmp/flowpilot-web.pid)" || true; fi
-          if [ -f /tmp/flowpilot-worker.pid ]; then kill "$(cat /tmp/flowpilot-worker.pid)" || true; fi
+          if [ -f /tmp/laylaflow-web.pid ]; then kill "$(cat /tmp/laylaflow-web.pid)" || true; fi
+          if [ -f /tmp/laylaflow-worker.pid ]; then kill "$(cat /tmp/laylaflow-worker.pid)" || true; fi
           supabase stop --no-backup || true
 
   release-readiness:
