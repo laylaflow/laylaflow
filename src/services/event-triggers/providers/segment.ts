@@ -17,7 +17,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
 
 const SEGMENT_BASE = 'https://api.segmentapis.com'
 const MAX_NAME_CHARS = 200
@@ -34,24 +34,24 @@ export interface SegmentCursor {
 export function parseSegmentDestinationsResponse(
   body: unknown,
   cursor: SegmentCursor,
+  limit = EVENT_TRIGGER_MAX_EVENTS_PER_POLL,
 ): { events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] } {
   const root = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
   const envelope = root.data && typeof root.data === 'object' && !Array.isArray(root.data) ? root.data as Record<string, unknown> : root
   const data = envelope.destinations as Record<string, unknown>[] | null
   if (!Array.isArray(data)) return { events: [] }
-  const seen = new Set<string>([cursor.lastId])
+  const seen = new Set<string>()
   const candidates: { id: string; destination: Record<string, unknown> }[] = []
   for (const raw of data) {
     if (!raw || typeof raw !== 'object') continue
     const destination = raw as Record<string, unknown>
     const id = typeof destination.id === 'string' ? destination.id : ''
     if (!id || seen.has(id)) continue
-    if (cursor.lastId && id === cursor.lastId) continue
     candidates.push({ id, destination })
   }
   // Segment's API returns destinations newest-first; reverse to oldest-first.
   candidates.reverse()
-  const batch = candidates.slice(0, EVENT_TRIGGER_MAX_EVENTS_PER_POLL)
+  const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
     const destination = candidate.destination
@@ -83,10 +83,7 @@ export const segmentEventTriggerProvider: EventTriggerProvider = {
     const sourceId = typeof config.sourceId === 'string' ? config.sourceId.trim() : ''
     if (!sourceId) throw new EventTriggerPollError('permanent', 'Segment trigger needs a sourceId')
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
+    const baseline = cursor === null || cursor === undefined
 
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
@@ -98,7 +95,10 @@ export const segmentEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Segment', response, body, { notFoundIsPermanent: true })
-    const { events } = parseSegmentDestinationsResponse(body, { lastId })
+    const { events } = parseSegmentDestinationsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    if (baseline) {
+      return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
+    }
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
   },
