@@ -1768,3 +1768,12 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Retried the failed jobs once. Attempt 2 reproduced the same runner-allocation failure with zero steps; this is not a test/build result and does not establish whether the source passes.
 - Release-readiness remained skipped. No TypeScript, lint, test, build, database, browser E2E, or deployment command ran in GitHub Actions.
 - The implementation remains committed to `main`; verification is blocked by runner provisioning. No hosted Supabase project or migration was touched.
+
+
+## Repository checkpoint — 2026-11-21 (provider event-filter matrix and latest CI)
+
+- Extended the provider regression matrix to assert canonical event extraction for all 14 supported test providers, including the signed BigCommerce `scope` path.
+- Source commit: `b45ea1a7b6a09f0ec2931b008c63497c4b44471f`.
+- Push-triggered workflow runs `44914211104` (CI matrix) and `44914211175` (image workflow) both failed before runner allocation. Their jobs report `runner_id: 0` and zero steps; no test, typecheck, build, image build, or integration command executed.
+- The earlier CI run `44914103901` was retried and reproduced the same zero-step runner failure on attempt 2.
+- Current source and test changes are committed to `main`. Runtime verification and deployment remain blocked; no hosted Supabase project or migration was touched.
