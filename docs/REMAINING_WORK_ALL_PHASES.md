@@ -1190,3 +1190,15 @@ The rename commits are on `main`. The latest CI run (44899483034, commit `00f44c
 - [ ] Execute focused tests, full Bun suite, lint, typecheck, production build, local PostgreSQL migrations/concurrency suite and browser runtime tests.
 - [ ] Restore GitHub Actions runner execution. The latest source run `44900175922` on `5eb022b81c5a52676d8f63c49a46f8fa9bfc3153` failed all three required jobs before step execution: each has `runner_id: 0`, empty runner name and zero steps. This is not a source-test result; root cause is not exposed by the connected GitHub interface.
 - [ ] Configure Railway staging and domain only after CI/runtime verification and explicit deployment approval.
+
+
+### LaylaFlow brand migration — compatibility pass 3 (2026-11-21)
+
+- [x] Updated remaining active AI governance UI copy and generated invoice-template/data-export filenames to LaylaFlow.
+- [x] Updated Segment connection-test identity, Cloudinary multipart boundary, Git Sync user-agent/new commit-message prefix and default Git Sync instance label to LaylaFlow. Existing Git Sync JSON format `flowpilot-workflow` remains unchanged for repository import/export compatibility.
+- [x] Added `LAYLAFLOW_HOSTNAME` as the preferred container startup override while retaining `FLOWPILOT_HOSTNAME` as fallback.
+- [x] Updated E2E organization labels and browser model-policy display text.
+- [x] Corrected browser test fixtures to preserve the existing `flowPilotCapabilities` API field and immutable model-catalog metadata version; these are compatibility/data identifiers, not customer-facing brand labels.
+- [ ] Run browser tests and the complete production verifier to validate shell configuration, API fixtures, outbound connector behaviour and all source changes.
+- [ ] Continue the repository-wide audit. Keep legacy webhook headers, action idempotency namespace, workflow export format, persisted sub-workflow markers, backup format/prefix, local Supabase project ID and AI catalog versions until a versioned compatibility migration is designed.
+- [ ] Restore GitHub Actions runner allocation. Latest run `44900693213` for source commit `95247310f0b2a025bae8440f4247acd8b449d19b` again ended before any job step: quality, runtime-integration and database-integration each report `runner_id: 0`, empty runner name and zero steps. No code checks were executed.

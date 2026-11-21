@@ -1719,3 +1719,10 @@ Verification remains open: latest GitHub Actions run for the brand-migration com
 The second compatibility pass added LaylaFlow-prefixed outbound event headers while retaining all FlowPilot-prefixed webhook headers, updated active AI policy error copy, updated active SDK/MCP/event/pricing documentation, and recorded the intentionally retained legacy persisted identifiers. New and old event headers are covered by source-contract assertions, but those assertions have not run because GitHub Actions jobs still terminate before a runner is assigned.
 
 Latest source commit: `5eb022b81c5a52676d8f63c49a46f8fa9bfc3153`. Latest CI run: `44900175922`; quality, runtime integration and database integration all failed with `runner_id: 0`, no runner name and zero steps. No runtime command or test step executed. The docs-only follow-up is commit `36726778165bf06eb297061710c3141e3b933e7a`. Rebrand remains unverified; no Railway deployment, DNS change or live Supabase migration has been performed.
+
+
+## LaylaFlow migration update — 2026-11-21 (compatibility pass 3)
+
+Updated remaining active AI governance UI strings, export/invoice filenames, transient connector test identities, Git Sync's new-write user-agent and commit-message prefix, container hostname override, and E2E/browser fixture labels. Existing persisted/API field names and external formats were intentionally retained. The browser fixture was corrected to preserve the API's existing `flowPilotCapabilities` field and catalog version after a source-only rename would have broken its mock contract.
+
+Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run `44900693213` again failed before runner assignment (zero steps; runner_id 0) for quality, runtime integration and database integration. No tests or build steps executed. The brand migration remains unverified; no Railway deployment, DNS change or live Supabase migration has been performed.
