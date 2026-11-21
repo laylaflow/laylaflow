@@ -4,8 +4,8 @@
  * Strictly additive: a new file. No existing code is modified.
  *
  * Usage:
- *   import { FlowPilotClient } from '@flowpilot/sdk'
- *   const client = new FlowPilotClient({ apiKey: 'fp_xxx', baseUrl: 'https://api.flowpilot.io' })
+ *   import { LaylaFlowClient } from '@laylaflow/sdk'
+ *   const client = new LaylaFlowClient({ apiKey: 'lf_xxx', baseUrl: 'https://laylaflow.com' })
  *   const workflows = await client.workflows.list()
  *   const exec = await client.workflows.execute('wf-your-workflow-id', { triggerType: 'manual' })
  *
@@ -13,35 +13,35 @@
  * (available in Node 18+ and modern browsers). No external deps.
  *
  * All methods return the raw JSON response. Errors are thrown as
- * FlowPilotApiError with the status code and message.
+ * LaylaFlowApiError with the status code and message.
  */
 
-export class FlowPilotApiError extends Error {
+export class LaylaFlowApiError extends Error {
   constructor(
     public status: number,
     public message: string,
     public details?: unknown,
   ) {
     super(message)
-    this.name = 'FlowPilotApiError'
+    this.name = 'LaylaFlowApiError'
   }
 }
 
-export interface FlowPilotClientOptions {
+export interface LaylaFlowClientOptions {
   /** API token (from Settings → API Tokens). */
   apiKey: string
-  /** Base URL (e.g. https://api.flowpilot.io). */
+  /** Base URL (e.g. https://laylaflow.com). */
   baseUrl: string
   /** Request timeout in ms (default 30000). */
   timeoutMs?: number
 }
 
-export class FlowPilotClient {
+export class LaylaFlowClient {
   private apiKey: string
   private baseUrl: string
   private timeoutMs: number
 
-  constructor(options: FlowPilotClientOptions) {
+  constructor(options: LaylaFlowClientOptions) {
     this.apiKey = options.apiKey
     this.baseUrl = options.baseUrl.replace(/\/$/, '')
     this.timeoutMs = options.timeoutMs ?? 30_000
@@ -77,7 +77,7 @@ export class FlowPilotClient {
       const data = await res.json().catch(() => ({}))
 
       if (!res.ok || (data as Record<string, unknown>).success === false) {
-        throw new FlowPilotApiError(
+        throw new LaylaFlowApiError(
           res.status,
           (data as Record<string, unknown>).error?.toString() || res.statusText,
           data,
@@ -222,3 +222,10 @@ export class FlowPilotClient {
       this.request('POST', '/api/v1/profile/erase', { confirm: 'DELETE' }),
   }
 }
+
+/** @deprecated Use LaylaFlowApiError instead. */
+export { LaylaFlowApiError as FlowPilotApiError }
+/** @deprecated Use LaylaFlowClientOptions instead. */
+export type FlowPilotClientOptions = LaylaFlowClientOptions
+/** @deprecated Use LaylaFlowClient instead. */
+export { LaylaFlowClient as FlowPilotClient }
