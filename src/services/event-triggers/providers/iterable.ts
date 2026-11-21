@@ -16,7 +16,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
 
 const ITERABLE_BASE = 'https://api.iterable.com'
 const MAX_NAME_CHARS = 200
@@ -29,22 +29,22 @@ export interface IterableCursor {
 export function parseIterableListsResponse(
   body: unknown,
   cursor: IterableCursor,
+  limit = EVENT_TRIGGER_MAX_EVENTS_PER_POLL,
 ): { events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] } {
   const data = (body && typeof body === 'object' ? (body as Record<string, unknown>).lists : null) as Record<string, unknown>[] | null
   if (!Array.isArray(data)) return { events: [] }
-  const seen = new Set<string>([cursor.lastId])
+  const seen = new Set<string>()
   const candidates: { id: string; list: Record<string, unknown> }[] = []
   for (const raw of data) {
     if (!raw || typeof raw !== 'object') continue
     const list = raw as Record<string, unknown>
     const id = typeof list.id === 'string' ? list.id : (typeof list.id === 'number' ? String(list.id) : '')
     if (!id || seen.has(id)) continue
-    if (cursor.lastId && id === cursor.lastId) continue
     candidates.push({ id, list })
   }
   // Iterable returns lists newest-first; reverse to oldest-first.
   candidates.reverse()
-  const batch = candidates.slice(0, EVENT_TRIGGER_MAX_EVENTS_PER_POLL)
+  const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
     const list = candidate.list
@@ -71,10 +71,7 @@ export const iterableEventTriggerProvider: EventTriggerProvider = {
     const apiKey = String(ctx.auth.apiKey || ctx.auth.accessToken || '')
     if (!apiKey) throw new EventTriggerPollError('auth', 'Iterable credential has no API key', 401)
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
+    const baseline = cursor === null || cursor === undefined
 
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
@@ -86,7 +83,10 @@ export const iterableEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Iterable', response, body, { notFoundIsPermanent: true })
-    const { events } = parseIterableListsResponse(body, { lastId })
+    const { events } = parseIterableListsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    if (baseline) {
+      return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
+    }
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
   },
