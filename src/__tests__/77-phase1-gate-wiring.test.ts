@@ -7,14 +7,13 @@ const root = process.cwd()
 describe('Phase 1 release gate wiring', () => {
   test('CI applies the invoice classification and effective-dated pricing SQL regressions', () => {
     const workflow = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')
-    expect(workflow).toContain('supabase/tests/0063_ai_invoice_match_classification.sql')
-    expect(workflow).toContain('supabase/tests/0064_ai_organization_pricing_profiles.sql')
-    expect(workflow).toContain('supabase/tests/0046_stale_execution_recovery.sql')
-    expect(workflow).toContain('scripts/test-execution-lease-concurrency.sh')
+    // CI delegates every SQL regression to the canonical harness; the next test checks its file list.
+    expect(workflow).toContain('scripts/test-disposable-db.mjs')
   })
 
   test('the disposable database runner applies the same Phase 1 SQL regressions', () => {
     const runner = fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8')
+    expect(runner).toContain('scripts/test-execution-lease-concurrency.sh')
     for (const file of [
       'supabase/tests/0063_ai_invoice_match_classification.sql',
       'supabase/tests/0064_ai_organization_pricing_profiles.sql',

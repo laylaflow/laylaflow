@@ -1018,7 +1018,7 @@ describe('worker and migration contracts', () => {
   it('the SQL regression is wired into both disposable-database harnesses', () => {
     const ci = fs.readFileSync('.github/workflows/ci.yml', 'utf8')
     const script = fs.readFileSync('scripts/test-disposable-db.mjs', 'utf8')
-    expect(ci).toContain('supabase/tests/0104_event_triggers.sql')
+    expect(ci).toContain('scripts/test-disposable-db.mjs') // CI delegates to the canonical harness; the file list is asserted against it
     expect(script).toContain("'supabase/tests/0104_event_triggers.sql'")
     const sqlTest = fs.readFileSync('supabase/tests/0104_event_triggers.sql', 'utf8')
     expect(sqlTest).toContain('claim_due_event_triggers')

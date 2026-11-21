@@ -160,7 +160,7 @@ describe('production execution diagnosis contract', () => {
     const ci = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')
     const runner = fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8')
     const sql = fs.readFileSync(path.join(root, 'supabase/tests/0107_execution_ai_incidents.sql'), 'utf8')
-    expect(ci).toContain('supabase/tests/0107_execution_ai_incidents.sql')
+    expect(ci).toContain('scripts/test-disposable-db.mjs') // CI delegates to the canonical harness; the file list is asserted against it
     expect(runner).toContain('supabase/tests/0107_execution_ai_incidents.sql')
     expect(sql).toContain('workflow_changed')
     expect(sql).toContain('already_applied')

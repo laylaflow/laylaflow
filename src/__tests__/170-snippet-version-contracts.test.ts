@@ -143,7 +143,7 @@ describe('snippet versioning storage contract', () => {
   it('the SQL regression suite is wired into both disposable-database harnesses', () => {
     const ci = fs.readFileSync('.github/workflows/ci.yml', 'utf8')
     const script = fs.readFileSync('scripts/test-disposable-db.mjs', 'utf8')
-    expect(ci).toContain('supabase/tests/0102_snippet_versioning.sql')
+    expect(ci).toContain('scripts/test-disposable-db.mjs') // CI delegates to the canonical harness; the file list is asserted against it
     expect(script).toContain("'supabase/tests/0102_snippet_versioning.sql'")
   })
 })

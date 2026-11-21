@@ -293,7 +293,7 @@ describe('queue diagnostics route contract', () => {
 
 describe('0101 queue fairness SQL suite stays reachable', () => {
   test('the fairness SQL regression suite is wired into the disposable-database harnesses', () => {
-    expect(ciSource).toContain('supabase/tests/0101_execution_queue_fairness.sql')
+    expect(ciSource).toContain('scripts/test-disposable-db.mjs') // CI delegates to the canonical harness; the file list is asserted against it
     expect(disposableDbSource).toContain('supabase/tests/0101_execution_queue_fairness.sql')
   })
 })
