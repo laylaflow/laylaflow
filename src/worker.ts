@@ -106,6 +106,6 @@ process.on('uncaughtException', (err) => {
   setTimeout(() => process.exit(1), 1_000)
 })
 
-logger.info('FlowPilot execution worker is running')
+logger.info('LaylaFlow execution worker is running')
 
 await new Promise<void>(() => {})

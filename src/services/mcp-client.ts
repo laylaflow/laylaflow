@@ -192,7 +192,7 @@ class McpConnection {
     const id = this.nextId++
     const reply = await this.post({
       jsonrpc: '2.0', id, method: 'initialize',
-      params: { protocolVersion: MCP_CLIENT_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'flowpilot', title: 'LaylaFlow', version: '1.0.0' } },
+      params: { protocolVersion: MCP_CLIENT_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'laylaflow', title: 'LaylaFlow', version: '1.0.0' } },
     }, id)
     const result = reply?.result as Record<string, unknown> | undefined
     const version = typeof result?.protocolVersion === 'string' ? result.protocolVersion : ''
@@ -383,7 +383,7 @@ class LegacySseConnection {
 
   async initialize(): Promise<void> {
     await this.open()
-    const reply = await this.call('initialize', { protocolVersion: MCP_CLIENT_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'flowpilot', title: 'LaylaFlow', version: '1.0.0' } })
+    const reply = await this.call('initialize', { protocolVersion: MCP_CLIENT_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'laylaflow', title: 'LaylaFlow', version: '1.0.0' } })
     const result = reply.result as Record<string, unknown> | undefined
     const version = typeof result?.protocolVersion === 'string' ? result.protocolVersion : ''
     if (!['2025-06-18', '2025-03-26', '2024-11-05'].includes(version)) throw new McpClientError('Server uses an unsupported MCP protocol version', 'protocol')

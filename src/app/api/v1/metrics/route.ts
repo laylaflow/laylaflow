@@ -56,6 +56,7 @@ export async function GET(request: Request) {
     }
   }
 
+  incrementCounter('laylaflow_metrics_scrapes_total')
   incrementCounter('flowpilot_metrics_scrapes_total')
   const body = renderPrometheusMetrics()
   return new NextResponse(body, {

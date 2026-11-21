@@ -1705,3 +1705,10 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - Added `src/__tests__/168-webhook-test-events.test.ts` and extended `src/__tests__/07-webhook-signature-401.test.ts` with real-handler Stripe signature/event-filter and Telegram secret-token/update-filter cases.
 - Commits on `main`: `2bffe819` (test-event API), `b35df052` (workspace control/results), `86749b98` (test contracts), `351d2c80` (execution status display), `abda7ed9` (Telegram payload type alignment), `f8750ba1` (Telegram assertion), `6d8a1936` (real ingress provider/filter tests).
 - Verification limitation: source files have been committed and are being read back; tests, TypeScript, lint, production build, browser E2E, disposable PostgreSQL/Supabase integration, CI, and deployment have not been executed in this session. No hosted Supabase project or migration was touched.
+
+
+## LaylaFlow rebrand tracking — 2026-11-21
+
+The public product identity has been changed to LaylaFlow in the active application surfaces and core package metadata. Compatibility aliases are in place for legacy AI environment variables, Prometheus metrics, SDK exports, workflow execution metadata and monitoring state. Persisted engine identifiers and historical records remain unchanged intentionally.
+
+Verification remains open: latest GitHub Actions run for the brand-migration commit failed in runtime integration, database integration and quality jobs. Failure logs were unavailable through the connected GitHub interface. No production deployment, DNS cutover, or live database migration has occurred. Do not mark production readiness or brand migration complete until the listed verification gates pass.

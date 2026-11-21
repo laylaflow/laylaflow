@@ -19,3 +19,11 @@ Before pointing production traffic at `https://laylaflow.com`, configure the dom
 ## Verification status
 
 The source edits have been committed to `main` through GitHub. This rename pass has not yet been validated by a dependency-installed TypeScript check, lint, unit/integration tests, production build, live Railway deployment, or live Supabase migration. Do not treat the rebrand as a production release until those checks pass.
+
+
+## Additional runtime compatibility
+
+- The server environment loader maps the new `LAYLAFLOW_*` names to the existing runtime variable names, preferring LaylaFlow values when both are configured.
+- The Prometheus endpoint publishes new `laylaflow_*` process and scrape metrics while retaining the previous `flowpilot_*` series for existing dashboards.
+- The health monitor prefers a LaylaFlow state file but continues using an existing legacy state file until the operator explicitly changes its location.
+- MCP client identity and worker log identity use LaylaFlow. Workflow export format and execution idempotency keys remain stable for import and replay compatibility.

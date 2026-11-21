@@ -1158,3 +1158,20 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 - Changed files: src/app/api/v1/ai/agent/runs/route.ts, src/components/agents/agent-playground-page.tsx, src/__tests__/190-agent-task-board-workspace.test.ts.
 - Commits: 332a24a53025b570c527186e7db2934dc65c51c, ff38e80df7fcf3cad393fabd26beac45bce74e4d, ed50848932b24559d4b6bf4d4d64ceec3b8a9ad2.
 - Verification: all three files were fetched back from main and source-level wiring checks passed. The new source-contract tests have not been executed. No typecheck, lint, build, browser E2E, database test, CI/CD runner, hosted migration or deployment was run. Runtime verification remains required; Phase 3 is not complete.
+
+
+## LaylaFlow brand migration — 2026-11-21
+
+The public product name is now **LaylaFlow**. This is a brand migration of the existing automation platform, not a new product or a replacement implementation.
+
+- [x] Update customer-facing application metadata, auth pages, key interface copy, SDK naming and active documentation to LaylaFlow.
+- [x] Rename the package/workspace to `laylaflow` and add a canonical `src/sdk/laylaflow-client.ts` entry point.
+- [x] Add `LAYLAFLOW_*` aliases for the existing server-managed AI environment settings; the new prefix takes precedence and legacy `FLOWPILOT_*` values remain supported.
+- [x] Publish LaylaFlow Prometheus process metrics alongside legacy FlowPilot metric series.
+- [x] Preserve existing workflow context markers, action idempotency identifiers, SDK legacy exports, export wire format and monitor state until compatibility migrations are planned.
+- [ ] Audit all remaining brand strings and classify each as user-visible, external protocol, persisted identifier, historical record or compatibility alias.
+- [ ] Run Bun install with frozen lockfile, focused environment/metrics tests, lint, TypeScript, full unit suite, production build and runtime/database integration tests.
+- [ ] Resolve CI failures before declaring the rebrand complete.
+- [ ] After the domain is registered, configure Railway custom domain, HTTPS, canonical URL, OAuth callbacks, webhook URLs, email links and external allowlists.
+
+The rename commits are on `main`. CI for the current source commit has failed in the runtime-integration, database-integration and quality jobs; the GitHub connector did not expose their failure logs. No live Railway deployment or Supabase migration has been performed. Treat this work as an in-progress rebrand, not a production release.

@@ -38,7 +38,7 @@ const handlers = createHandlers({
 
       log.info({ userId: ctx.userId }, 'GDPR data export')
 
-      const filename = `flowpilot-data-export-${new Date().toISOString().slice(0, 10)}.json`
+      const filename = `laylaflow-data-export-${new Date().toISOString().slice(0, 10)}.json`
       return new NextResponse(JSON.stringify(data, null, 2), {
         status: 200,
         headers: {
