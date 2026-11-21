@@ -84,6 +84,10 @@ export function createFakeSupabaseFrom(rowsByTable: Record<string, FakeRow[]>) {
         eqFilters.push([`__in__${field}`, values])
         return builder
       },
+      is(field: string, value: unknown) {
+        eqFilters.push([`__is__${field}`, value])
+        return builder
+      },
       not(field: string, op: string, value: unknown) {
         eqFilters.push([`__not__${op}__${field}`, value])
         return builder
@@ -91,6 +95,11 @@ export function createFakeSupabaseFrom(rowsByTable: Record<string, FakeRow[]>) {
       matchRows(): FakeRow[] {
         return rows.filter(row =>
           eqFilters.every(([field, value]) => {
+            if (field.startsWith('__is__')) {
+              const realField = field.slice('__is__'.length)
+              const actual = getPath(row, realField)
+              return value === null ? actual === null || actual === undefined : actual === value
+            }
             if (field.startsWith('__not__')) {
               // Shape: `__not__<op>__<field>`. Only `is` (null) and `neq` are
               // emulated; any other operator fails closed (matches nothing)
