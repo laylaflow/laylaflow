@@ -1,14 +1,11 @@
 // Webflow "new collection item" event trigger provider.
 //
-// GET /collections/{collection_id}/items?limit=N returns collection items
-// newest-first (Webflow's default sort is by createdOn desc). We use the
-// item id (string `_id`) as the cursor — Webflow item ids are unique; the
-// API returns newest-first so we reverse the page to deliver oldest-first
-// and skip the id we have already seen. The collection_id comes from the
-// trigger config.
+// GET /v2/collections/{collection_id}/items supports explicit createdOn
+// descending order and offset pagination. We use the v2 `id` as the cursor
+// and normalize the newest-first response into oldest-first delivery order.
 //
-// Baseline (cursor null): cursor at "now", nothing fires, no API call — a
-// new trigger never replays the collection's existing items.
+// The first poll fetches a snapshot and stores its newest item id without
+// emitting historical items.
 //
 // Payload: item id, name, slug, archived, draft, created on, updated on.
 // Never carries the Webflow access token.
@@ -43,7 +40,7 @@ export function parseWebflowItemsResponse(
   for (const raw of data) {
     if (!raw || typeof raw !== 'object') continue
     const item = raw as Record<string, unknown>
-    const id = typeof item._id === 'string' ? item._id : ''
+    const id = typeof item.id === 'string' ? item.id : (typeof item._id === 'string' ? item._id : '')
     if (!id || seen.has(id)) continue
     seen.add(id)
 
@@ -55,17 +52,32 @@ export function parseWebflowItemsResponse(
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
     const item = candidate.item
-    const name = typeof item.name === 'string' ? item.name : ''
+    const fieldData = item.fieldData && typeof item.fieldData === 'object' && !Array.isArray(item.fieldData) ? item.fieldData as Record<string, unknown> : {}
+    const rawName = typeof fieldData.name === 'string' ? fieldData.name : item.name
+    const name = typeof rawName === 'string' ? rawName : ''
+    const rawSlug = typeof fieldData.slug === 'string' ? fieldData.slug : item.slug
+    const createdOn = typeof item.createdOn === 'string' ? item.createdOn : typeof item['created-on'] === 'string' ? item['created-on'] : ''
+    const updatedOn = typeof item.lastUpdated === 'string' ? item.lastUpdated : typeof item.updatedOn === 'string' ? item.updatedOn : typeof item['updated-on'] === 'string' ? item['updated-on'] : ''
+    const safeFieldData: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(fieldData)) {
+      if (/(api.?key|token|secret|password|authorization|credential|private.?key)/i.test(key)) continue
+      safeFieldData[key] = value
+    }
+    if (Buffer.byteLength(JSON.stringify(safeFieldData) ?? '', 'utf8') > 8 * 1024) {
+      events.push({ id: candidate.id, payload: { id: candidate.id, name: name.slice(0, MAX_NAME_CHARS), slug: typeof rawSlug === 'string' ? rawSlug : '', createdOn, updatedOn, truncated: true }, cursor: { lastId: candidate.id } })
+      continue
+    }
     events.push({
       id: candidate.id,
       payload: {
         id: candidate.id,
         name: name.length > MAX_NAME_CHARS ? name.slice(0, MAX_NAME_CHARS - 1) + '…' : name,
-        slug: typeof item.slug === 'string' ? item.slug : '',
-        archived: Boolean(item._archived),
-        draft: Boolean(item._draft),
-        createdOn: typeof item['created-on'] === 'string' ? item['created-on'] : (typeof item.createdOn === 'string' ? item.createdOn : ''),
-        updatedOn: typeof item['updated-on'] === 'string' ? item['updated-on'] : (typeof item.updatedOn === 'string' ? item.updatedOn : ''),
+        slug: typeof rawSlug === 'string' ? rawSlug : '',
+        archived: Boolean(item.isArchived ?? item._archived),
+        draft: Boolean(item.isDraft ?? item._draft),
+        createdOn,
+        updatedOn,
+        fieldData: safeFieldData,
       },
       cursor: { lastId: candidate.id },
     })
@@ -86,7 +98,7 @@ export const webflowEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${WEBFLOW_BASE}/collections/${encodeURIComponent(collectionId)}/items?limit=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}`, {
+    const response = await fetchWithoutRedirects(`${WEBFLOW_BASE}/v2/collections/${encodeURIComponent(collectionId)}/items?offset=0&limit=100&sortBy=createdOn&sortOrder=desc`, {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       signal: ctx.signal ?? AbortSignal.timeout(20_000),
