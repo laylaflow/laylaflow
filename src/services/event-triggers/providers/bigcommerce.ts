@@ -1,12 +1,12 @@
 // BigCommerce "new order" event trigger provider.
 //
-// GET /stores/{store_hash}/v2/orders?limit=N&sort=date&direction=desc returns
-// orders newest-first. We use the order id (numeric, sortable) as the cursor.
+// GET /stores/{store_hash}/v2/orders supports page/limit and explicit
+// date_created descending order. Scan older pages until the stored numeric
+// order id is reached.
 // The store hash lives on the credential (`store_hash` field); auth uses
 // `X-Auth-Token` (the access token) + `X-Auth-Client` (the client id) headers.
 //
-// Baseline (cursor null): cursor at "now", nothing fires, no API call — a
-// new trigger never replays the store's existing orders.
+// The first poll snapshots the newest page without emitting historical orders.
 //
 // Payload: order id, status, total, currency, customer id, customer email,
 // payment status, date_created. Never carries the BigCommerce tokens.
@@ -90,14 +90,34 @@ export const bigcommerceEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${BIGCOMMERCE_BASE}/stores/${encodeURIComponent(storeHash)}/v2/orders?limit=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}&page=1&sort=date_created%3Adesc`, {
-      method: 'GET',
-      headers: { 'X-Auth-Token': token, 'X-Auth-Client': clientId, Accept: 'application/json' },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('BigCommerce', response, body, { notFoundIsPermanent: true })
-    const { events } = parseBigCommerceOrdersResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    const allOrders: Record<string, unknown>[] = []
+    let foundCursor = !lastId
+    let lastPageWasFull = false
+    for (let page = 1; page <= (baseline ? 1 : 20); page++) {
+      const response = await fetchWithoutRedirects(
+        `${BIGCOMMERCE_BASE}/stores/${encodeURIComponent(storeHash)}/v2/orders?limit=250&page=${page}&sort=date_created%3Adesc`,
+        {
+          method: 'GET',
+          headers: { 'X-Auth-Token': token, 'X-Auth-Client': clientId, Accept: 'application/json' },
+          signal: ctx.signal ?? AbortSignal.timeout(20_000),
+        },
+      )
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('BigCommerce', response, body, { notFoundIsPermanent: true })
+      const rows = Array.isArray(body) ? body as Record<string, unknown>[] : []
+      allOrders.push(...rows)
+      if (lastId && rows.some(order => order && String(order.id) === lastId)) {
+        foundCursor = true
+        break
+      }
+      lastPageWasFull = rows.length >= 250
+      if (baseline || !lastPageWasFull) break
+    }
+
+    if (!baseline && lastId && !foundCursor && lastPageWasFull) {
+      throw new EventTriggerPollError('server', 'BigCommerce order backlog exceeds the bounded pagination window; retrying without advancing the cursor')
+    }
+    const { events } = parseBigCommerceOrdersResponse(allOrders, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
     if (baseline) {
       return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
     }
