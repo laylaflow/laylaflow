@@ -1,5 +1,17 @@
-import { createHandlers, ok, notFound, serverError, verifyOrgAccess } from '@/lib/api-handler'
-import { supabaseAdmin, TABLES } from '@/lib/db'
+const STALE_RESERVATION_MS = 2 * 60 * 1000
+const STALE_QUEUED_MS = 5 * 60 * 1000
+
+function executionLifecycle(status: unknown): 'queued' | 'running' | 'completed' | 'failed' | 'ambiguous' {
+  switch (String(status || '').toLowerCase()) {
+    case 'pending': return 'queued'
+    case 'running': return 'running'
+    case 'completed': return 'completed'
+    case 'failed':
+    case 'timeout':
+    case 'cancelled': return 'failed'
+    default: return 'ambiguous'
+  }
+}
 
 const handlers = createHandlers({
   async GET(_req, ctx, params) {
@@ -9,91 +21,137 @@ const handlers = createHandlers({
 
     const { data, count, error } = await supabaseAdmin
       .from('webhook_deliveries')
-      .select('execution_id, status, created_at, updated_at, delivery_identity_hash, provider_delivery_id, provider_delivery_id_trust', { count: 'exact' })
+      .select('execution_id, status, created_at, updated_at, attached_at, delivery_identity_hash, provider_delivery_id, provider_delivery_id_trust', { count: 'exact' })
       .eq('webhook_id', webhookId)
       .order('created_at', { ascending: false })
       .limit(50)
 
     if (error) return serverError('Failed to load webhook delivery history')
-    const executionIds = (data || []).map((row) => String(row.execution_id))
+    const executionIds = (data || []).map((row) => row.execution_id).filter((id): id is string => typeof id === 'string' && id.length > 0)
     const { data: executions, error: executionsError } = executionIds.length
-      ? await supabaseAdmin.from(TABLES.executions).select('id, status, finished_at').eq('project_id', String(webhook.project_id)).in('id', executionIds)
+      ? await supabaseAdmin.from(TABLES.executions).select('id, status, finished_at, created_at').eq('project_id', String(webhook.project_id)).in('id', executionIds)
       : { data: [], error: null }
     if (executionsError) return serverError('Failed to load workflow execution status')
     const executionById = new Map((executions || []).map((execution) => [String(execution.id), execution]))
-    // Retry executions can themselves be retried. Walk the replay_of graph
-    // from each original provider execution so the ledger presents the entire
-    // lineage, not only the first retry. Every query remains project-scoped.
-    const retryByOriginalId = new Map<string, Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string }>>()
-    let frontier = executionIds
-    const visited = new Set(executionIds)
-    let retryCount = 0
-    let retryChainTruncated = false
-    for (let depth = 0; frontier.length > 0 && depth < 20 && retryCount < 500; depth += 1) {
-      const nextFrontier: string[] = []
-      // Batch parent IDs to keep PostgREST query URLs bounded even for large
-      // retry trees; the global 500-descendant cap applies across all batches.
-      for (let offset = 0; offset < frontier.length && retryCount < 500; offset += 50) {
-        const parentBatch = frontier.slice(offset, offset + 50)
-        const { data: retryRows, error: retriesError } = await supabaseAdmin
-          .from(TABLES.executions)
-          .select('id, replay_of, status, created_at')
-          .eq('project_id', String(webhook.project_id))
-          .in('replay_of', parentBatch)
-          .order('created_at', { ascending: true })
-          .limit(Math.min(500 - retryCount, 500))
-        if (retriesError) return serverError('Failed to load webhook retry lineage')
-        for (const retry of retryRows || []) {
-          const retryId = String(retry.id)
-          const originalId = String(retry.replay_of)
-          if (visited.has(retryId)) continue
-          visited.add(retryId)
-          retryCount += 1
-          const entry = {
-            id: retryId,
-            status: retry.status == null ? null : String(retry.status),
-            created_at: String(retry.created_at),
-            parent_execution_id: originalId,
-          }
-          retryByOriginalId.set(originalId, [...(retryByOriginalId.get(originalId) || []), entry])
-          nextFrontier.push(retryId)
-          if (retryCount >= 500) {
-            retryChainTruncated = true
-            break
-          }
-        }
-      }
-      frontier = nextFrontier
-    }
-    if (frontier.length > 0) retryChainTruncated = true
+
+    // Source endpoint identity makes the reverse integrity check deterministic:
+    // webhook executions without a delivery ledger row can now be surfaced.
+    const { data: sourceExecutions, error: sourceExecutionsError } = await supabaseAdmin
+      .from(TABLES.executions)
+      .select('id, status, created_at')
+      .eq('project_id', String(webhook.project_id))
+      .eq('source_webhook_id', webhookId)
+      .is('replay_of', null)
+      .order('created_at', { ascending: false })
+      .limit(100)
+    if (sourceExecutionsError) return serverError('Failed to inspect webhook execution ledger integrity')
+
+    const now = Date.now()
+    const issues: Array<{ id: string; type: string; severity: 'warning' | 'critical'; message: string; age_minutes: number; safe_to_reconcile: boolean }> = []
+    const counts = { accepted: 0, queued: 0, running: 0, completed: 0, failed: 0, ambiguous: 0, issues: 0 }
     const enriched = (data || []).map((delivery) => {
-      const rootId = String(delivery.execution_id)
-      const retryChain: Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string; depth: number }> = []
-      const seen = new Set<string>([rootId])
-      const appendDescendants = (parentId: string, depth: number) => {
-        for (const retry of retryByOriginalId.get(parentId) || []) {
-          if (seen.has(retry.id)) continue
-          seen.add(retry.id)
-          retryChain.push({ ...retry, depth })
-          appendDescendants(retry.id, depth + 1)
+      const rootId = delivery.execution_id ? String(delivery.execution_id) : null
+      const execution = rootId ? executionById.get(rootId) : null
+      const ageMs = Math.max(0, now - Date.parse(String(delivery.updated_at || delivery.created_at)))
+      const ageMinutes = Math.floor(ageMs / 60000)
+      let lifecycle: 'accepted' | 'queued' | 'running' | 'completed' | 'failed' | 'ambiguous' = 'accepted'
+      let issue: { type: string; severity: 'warning' | 'critical'; message: string; safe: boolean } | null = null
+
+      if (!rootId) {
+        lifecycle = ageMs >= STALE_RESERVATION_MS ? 'ambiguous' : 'accepted'
+        if (ageMs >= STALE_RESERVATION_MS) issue = { type: 'stale_reservation', severity: 'warning', message: 'Reservation has no attached execution. A later matching delivery can safely reclaim it.', safe: false }
+      } else if (!execution) {
+        lifecycle = 'ambiguous'
+        issue = { type: 'missing_execution', severity: 'critical', message: 'The delivery references an execution that is missing from this project.', safe: false }
+      } else {
+        lifecycle = executionLifecycle(execution.status)
+        if (delivery.status === 'pending' && delivery.attached_at) {
+          issue = { type: 'attached_pending', severity: 'warning', message: 'Execution exists, but the delivery reservation did not finish its queued transition.', safe: true }
+        } else if (delivery.status === 'queued' && String(execution.status) === 'pending' && ageMs >= STALE_QUEUED_MS) {
+          issue = { type: 'stale_queued', severity: 'warning', message: 'Execution remains pending beyond the queue delay threshold. Queue publication may already have happened; inspect before retrying.', safe: false }
+        } else if (delivery.status === 'failed' && !['failed', 'timeout', 'cancelled'].includes(String(execution.status))) {
+          lifecycle = 'ambiguous'
+          issue = { type: 'ledger_execution_mismatch', severity: 'warning', message: 'The delivery ledger says failed while its execution is not terminal-failed.', safe: false }
+        } else if (lifecycle === 'ambiguous') {
+          issue = { type: 'unknown_execution_status', severity: 'warning', message: 'Execution status is not recognized by the delivery lifecycle monitor.', safe: false }
         }
       }
-      appendDescendants(rootId, 1)
+
+      counts[lifecycle] += 1
+      if (issue) {
+        counts.issues += 1
+        issues.push({ id: rootId || `reservation:${delivery.created_at}`, type: issue.type, severity: issue.severity, message: issue.message, age_minutes: ageMinutes, safe_to_reconcile: issue.safe })
+      }
       return {
         ...delivery,
-        execution_status: executionById.get(rootId)?.status ?? 'unknown',
-        execution_finished_at: executionById.get(rootId)?.finished_at ?? null,
-        retry_chain: retryChain,
-        retry_chain_truncated: retryChainTruncated,
-        // Keep the previous one-retry fields for older workspace clients.
-        retry_execution_id: retryChain[0]?.id ?? null,
-        retry_status: retryChain[0]?.status ?? null,
+        execution_status: execution?.status ?? (rootId ? 'missing' : null),
+        execution_finished_at: execution?.finished_at ?? null,
+        lifecycle,
+        lifecycle_issue: issue?.type ?? null,
+        retry_chain: [],
+        retry_chain_truncated: false,
+        retry_execution_id: null,
+        retry_status: null,
       }
     })
-    const response = ok({ data: enriched, total: count ?? 0, limit: 50 })
+
+    // Reverse integrity: source-tagged original webhook executions must have a
+    // matching delivery row. Never synthesize an idempotency key or requeue one.
+    const ledgerExecutionIds = new Set(executionIds)
+    for (const execution of sourceExecutions || []) {
+      const id = String(execution.id)
+      if (ledgerExecutionIds.has(id)) continue
+      const ageMs = Math.max(0, now - Date.parse(String(execution.created_at)))
+      issues.push({
+        id,
+        type: 'missing_delivery_record',
+        severity: 'critical',
+        message: 'A webhook-triggered execution exists without a corresponding delivery ledger row. Automatic repair is disabled because its authenticated delivery identity is unavailable.',
+        age_minutes: Math.floor(ageMs / 60000),
+        safe_to_reconcile: false,
+      })
+      counts.issues += 1
+      counts.ambiguous += 1
+    }
+
+    const response = ok({
+      data: enriched,
+      total: count ?? 0,
+      limit: 50,
+      lifecycle: {
+        counts,
+        issues: issues.slice(0, 100),
+        checked_at: new Date().toISOString(),
+        source_execution_scan_limit: 100,
+      },
+    })
+    response.headers.set('Cache-Control', 'no-store, private')
+    return response
+  },
+  async POST(_req, ctx, params) {
+    const denial = requireOrgRole(ctx, ['owner', 'admin'])
+    if (denial) return denial
+    const webhook = await verifyOrgAccess('webhooks', params.id, ctx.orgId)
+    if (!webhook) return notFound('Webhook not found')
+
+    const { data, error } = await supabaseAdmin.rpc('reconcile_webhook_delivery_for_endpoint', {
+      p_webhook_id: params.id,
+      p_project_id: String(webhook.project_id),
+      p_limit: 100,
+    })
+    if (error) {
+      logger.error({ error, webhookId: params.id, projectId: webhook.project_id }, 'Webhook delivery lifecycle reconciliation failed')
+      return serverError('Unable to reconcile safe webhook delivery reservations')
+    }
+    const repaired = Number(data || 0)
+    await writeDomainAuditEvent(_req, ctx, AUDIT_ACTIONS.WEBHOOK_DELIVERY_RECONCILED, 'webhook', params.id, {
+      repairedReservations: repaired,
+      scope: 'attached_pending_with_existing_project_execution',
+    })
+    const response = ok({ repaired, message: repaired ? `Reconciled ${repaired} attached delivery reservation(s).` : 'No safe delivery reservation repairs were needed.' })
     response.headers.set('Cache-Control', 'no-store, private')
     return response
   },
 })
 
-export const { GET } = handlers
+export const { GET, POST } = handlers
