@@ -286,7 +286,6 @@ const podiumConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Podium OAuth access token is required' }
         const query = new URLSearchParams({ limit: String(clampPageSize(input.limit, { fallback: 10, max: 100 })) })
         if (input.cursor) query.set('cursor', String(input.cursor))
-        if (input.location_uid) query.append('locationUids[]', String(input.location_uid))
         try {
           const { response, data } = await podiumRequest(ctx, token, `/reviews?${query.toString()}`)
           if (!response.ok) return podiumFailure(response, data)
