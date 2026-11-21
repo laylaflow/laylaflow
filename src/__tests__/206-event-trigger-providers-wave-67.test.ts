@@ -168,7 +168,7 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
 
   it('Supabase: redacts secret-looking columns', () => {
     const body = [
-      { id: 'uuid-1', name: 'Sam', api_key: 'sk-xxx', token: 'tk-xxx', amount: 100, created_at: '2024-01-01T00:00:00Z' },
+      { id: 'uuid-1', name: 'Sam', api_key: 'sk-xxx', token: 'tk-xxx', amount: 100, profile: { refresh_token: 'rt-xxx', displayName: 'Sam' }, created_at: '2024-01-01T00:00:00Z' },
     ]
     const { events } = parseSupabaseRowsResponse(body, { lastId: '' })
     expect(events.length).toBe(1)
@@ -177,6 +177,7 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
     expect(row.amount).toBe(100)
     expect(row.api_key).toBeUndefined()
     expect(row.token).toBeUndefined()
+    expect(row.profile).toEqual({ displayName: 'Sam' })
   })
 
   it('Aircall: parses two new calls', () => {
@@ -323,6 +324,7 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('api.segmentapis.com/sources/src_123/connected-destinations')
+      expect(String(input)).toContain('pagination.count=100')
       calls++
       const destinations = calls === 1
         ? [{ id: 'dest_2', name: 'Existing', enabled: true }]
