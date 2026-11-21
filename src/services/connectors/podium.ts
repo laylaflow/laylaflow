@@ -27,8 +27,19 @@ function podiumHeaders(token: string, json = false): Record<string, string> {
   return headers
 }
 
+function podiumEnvelope(data: unknown): unknown {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return data
+  const root = data as Record<string, unknown>
+  return Object.prototype.hasOwnProperty.call(root, 'data') ? root.data : data
+}
+
 function podiumError(data: unknown, status: number): string {
-  const root = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : {}
+  const envelope = podiumEnvelope(data)
+  const root = envelope && typeof envelope === 'object' && !Array.isArray(envelope)
+    ? envelope as Record<string, unknown>
+    : data && typeof data === 'object' && !Array.isArray(data)
+      ? data as Record<string, unknown>
+      : {}
   for (const key of ['message', 'detail', 'moreInfo']) {
     if (typeof root[key] === 'string' && root[key]) return root[key] as string
   }
@@ -37,10 +48,27 @@ function podiumError(data: unknown, status: number): string {
 
 function podiumPage(data: unknown, key: string): ConnectorResponse['data'] {
   const root = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : {}
-  return {
-    [key]: Array.isArray(root.data) ? root.data : Array.isArray(root[key]) ? root[key] : [],
-    nextCursor: typeof root.nextCursor === 'string' ? root.nextCursor : null,
-  }
+  const envelope = root.data
+  const metadata = root.metadata && typeof root.metadata === 'object' && !Array.isArray(root.metadata)
+    ? root.metadata as Record<string, unknown>
+    : {}
+  const items = Array.isArray(envelope)
+    ? envelope
+    : envelope && typeof envelope === 'object' && !Array.isArray(envelope) && Array.isArray((envelope as Record<string, unknown>)[key])
+      ? (envelope as Record<string, unknown>)[key]
+      : Array.isArray(root[key])
+        ? root[key]
+        : []
+  const nextCursor = typeof metadata.nextCursor === 'string'
+    ? metadata.nextCursor
+    : typeof root.nextCursor === 'string'
+      ? root.nextCursor
+      : null
+  return { [key]: items, nextCursor, meta: metadata }
+}
+
+function podiumResource(data: unknown, key: string): ConnectorResponse['data'] {
+  return { [key]: podiumEnvelope(data) }
 }
 
 function podiumIdentifier(input: Record<string, unknown>, ...keys: string[]): string {
@@ -85,7 +113,7 @@ const podiumConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Podium OAuth access token is required' }
         const query = new URLSearchParams({ limit: String(clampPageSize(input.limit, { fallback: 10, max: 100 })) })
         if (input.cursor) query.set('cursor', String(input.cursor))
-        if (input.updated_at) query.set('updated_at', String(input.updated_at))
+        if (!input.cursor && input.updated_at) query.set('updated_at', String(input.updated_at))
         try {
           const { response, data } = await podiumRequest(ctx, token, `/contacts?${query.toString()}`)
           if (!response.ok) return podiumFailure(response, data)
@@ -106,7 +134,7 @@ const podiumConnector: ConnectorDefinition = {
         try {
           const { response, data } = await podiumRequest(ctx, token, `/contacts/${encodeURIComponent(identifier)}`)
           if (!response.ok) return podiumFailure(response, data)
-          return { data: { contact: data } }
+          return { data: podiumResource(data, 'contact') }
         } catch (error) {
           return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
         }
@@ -135,7 +163,7 @@ const podiumConnector: ConnectorDefinition = {
         try {
           const { response, data } = await podiumRequest(ctx, token, '/contacts', { method: 'POST', body: JSON.stringify(body) })
           if (!response.ok) return podiumFailure(response, data)
-          return { data: { contact: data } }
+          return { data: podiumResource(data, 'contact') }
         } catch (error) {
           return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
         }
@@ -163,7 +191,7 @@ const podiumConnector: ConnectorDefinition = {
         try {
           const { response, data } = await podiumRequest(ctx, token, `/contacts/${encodeURIComponent(identifier)}`, { method: 'PATCH', body: JSON.stringify(body) })
           if (!response.ok) return podiumFailure(response, data)
-          return { data: { contact: data } }
+          return { data: podiumResource(data, 'contact') }
         } catch (error) {
           return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
         }
@@ -177,8 +205,8 @@ const podiumConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Podium OAuth access token is required' }
         const query = new URLSearchParams({ limit: String(clampPageSize(input.limit, { fallback: 10, max: 100 })) })
         if (input.cursor) query.set('cursor', String(input.cursor))
-        if (input.search) query.set('search', String(input.search))
-        if (Array.isArray(input.search_fields)) for (const field of input.search_fields) query.append('searchFields[]', String(field))
+        if (!input.cursor && input.search) query.set('search', String(input.search))
+        if (!input.cursor && Array.isArray(input.search_fields)) for (const field of input.search_fields) query.append('searchFields[]', String(field))
         try {
           const { response, data } = await podiumRequest(ctx, token, `/locations?${query.toString()}`)
           if (!response.ok) return podiumFailure(response, data)
@@ -196,9 +224,10 @@ const podiumConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Podium OAuth access token is required' }
         const query = new URLSearchParams({ limit: String(clampPageSize(input.limit, { fallback: 10, max: 100 })) })
         if (input.cursor) query.set('cursor', String(input.cursor))
-        if (input.location_uid) query.set('locationUid', String(input.location_uid))
-        if (input.since) query.set('since', String(input.since))
-        if (input.order === 'asc' || input.order === 'desc') query.set('order', input.order)
+        if (!input.cursor && input.location_uid) query.set('locationUid', String(input.location_uid))
+        if (!input.cursor && input.since) query.set('since', String(input.since))
+        if (!input.cursor && input.order === 'asc' || !input.cursor && input.order === 'desc') query.set('order', String(input.order))
+        else if (!input.cursor && input.since) query.set('order', 'asc')
         try {
           const { response, data } = await podiumRequest(ctx, token, `/conversations?${query.toString()}`)
           if (!response.ok) return podiumFailure(response, data)
@@ -219,7 +248,7 @@ const podiumConnector: ConnectorDefinition = {
         try {
           const { response, data } = await podiumRequest(ctx, token, `/conversations/${encodeURIComponent(uid)}`)
           if (!response.ok) return podiumFailure(response, data)
-          return { data: { conversation: data } }
+          return { data: podiumResource(data, 'conversation') }
         } catch (error) {
           return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
         }
@@ -235,8 +264,9 @@ const podiumConnector: ConnectorDefinition = {
         if (!conversationUid) return { data: null, error: 'conversation_uid is required' }
         const query = new URLSearchParams({ limit: String(clampPageSize(input.limit, { fallback: 10, max: 100 })) })
         if (input.cursor) query.set('cursor', String(input.cursor))
-        if (input.since) query.set('since', String(input.since))
-        if (input.order === 'asc' || input.order === 'desc') query.set('order', input.order)
+        if (!input.cursor && input.since) query.set('since', String(input.since))
+        if (!input.cursor && (input.order === 'asc' || input.order === 'desc')) query.set('order', String(input.order))
+        else if (!input.cursor && input.since) query.set('order', 'asc')
         try {
           const { response, data } = await podiumRequest(ctx, token, `/conversations/${encodeURIComponent(conversationUid)}/messages?${query.toString()}`)
           if (!response.ok) return podiumFailure(response, data)
@@ -272,7 +302,7 @@ const podiumConnector: ConnectorDefinition = {
         try {
           const { response, data } = await podiumRequest(ctx, token, '/messages', { method: 'POST', body: JSON.stringify(payload) })
           if (!response.ok) return podiumFailure(response, data)
-          return { data: { message: data } }
+          return { data: podiumResource(data, 'message') }
         } catch (error) {
           return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
         }
