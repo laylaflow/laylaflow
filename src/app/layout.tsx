@@ -15,14 +15,14 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
-  title: { default: "FlowPilot - AI Workflow Automation", template: "%s | FlowPilot" },
+  title: { default: "LaylaFlow - AI Workflow Automation", template: "%s | LaylaFlow" },
   description: "Build workflows visually, add AI agents, and keep a person in the loop for anything that matters. Free to start.",
-  keywords: ["FlowPilot", "workflow automation", "AI", "no-code", "integrations", "RAG"],
-  authors: [{ name: "FlowPilot" }],
+  keywords: ["LaylaFlow", "workflow automation", "AI", "no-code", "integrations", "RAG"],
+  authors: [{ name: "LaylaFlow" }],
   openGraph: {
-    title: "FlowPilot - AI Workflow Automation",
+    title: "LaylaFlow - AI Workflow Automation",
     description: "Build workflows visually, add AI agents, and approve what matters before it runs.",
-    siteName: "FlowPilot",
+    siteName: "LaylaFlow",
     type: "website",
   },
 };
