@@ -5,7 +5,7 @@
 
 ## Completion summary
 
-Phase 5 expanded FlowPilot from an enterprise-grade platform into a
+Phase 5 expanded LaylaFlow from an enterprise-grade platform into a
 full ecosystem: a connector marketplace where organizations can publish
 and install custom connectors, a typed TypeScript SDK for developers,
 and an extension security framework that validates manifests before
@@ -24,7 +24,7 @@ publication.
 
 ### 5.1 Existing ecosystem inventory — ✅ Complete
 
-FlowPilot already had a strong ecosystem foundation:
+LaylaFlow already had a strong ecosystem foundation:
 - **21 built-in connectors**: airtable, freshdesk, github, gmail,
   google-calendar, google-sheets, helpscout, hubspot, notion, openai,
   s3, salesforce, sendgrid, slack, stripe, twilio, zendesk, http-client
@@ -99,7 +99,7 @@ published → revoked (by publisher)
   - `marketplace`: browse, categories, install, submit
   - `health`: check
   - `profile`: get, update, exportData, eraseData
-- `FlowPilotApiError`: typed error with status, message, details
+- `LaylaFlowApiError`: typed error with status, message, details
 - Configurable timeout (default 30s) with AbortController
 
 ### 5.5 Safe extension framework — ✅ Complete
