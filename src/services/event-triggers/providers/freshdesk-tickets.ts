@@ -90,7 +90,7 @@ export const freshdeskTicketsEventTriggerProvider: EventTriggerProvider = {
 
     const baseline = cursor === null || cursor === undefined
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    let lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
+    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const params = new URLSearchParams({
       per_page: String(EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2),
