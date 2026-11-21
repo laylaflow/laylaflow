@@ -40,6 +40,8 @@ export function parseRingCentralCallLogResponse(
     const record = raw as Record<string, unknown>
     const id = typeof record.id === 'string' ? record.id : (typeof record.id === 'number' ? String(record.id) : '')
     if (!id || seen.has(id)) continue
+    seen.add(id)
+
     candidates.push({ id, record })
   }
   // RingCentral returns newest-first; reverse to oldest-first.
