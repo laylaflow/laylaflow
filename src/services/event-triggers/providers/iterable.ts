@@ -40,6 +40,8 @@ export function parseIterableListsResponse(
     const list = raw as Record<string, unknown>
     const id = typeof list.id === 'string' ? list.id : (typeof list.id === 'number' ? String(list.id) : '')
     if (!id || seen.has(id)) continue
+    seen.add(id)
+
     candidates.push({ id, list })
   }
   // Iterable returns lists newest-first; reverse to oldest-first.
