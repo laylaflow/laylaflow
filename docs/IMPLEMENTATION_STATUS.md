@@ -1789,3 +1789,14 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Source/test commits: `fabcb522` (Webflow redaction fixture), `74737581` (Webflow CMS v2 fields), `493d6548` (Segment baseline pagination), `bae04063` (Customer.io EU and baseline watermark), and `1961e196` (Customer.io regression test).
 - Verification: GitHub source read-back confirms the updated provider and test files. GitHub Actions runs for these recent commits continue to fail before any job step starts: runner ID is `0`, runner name is empty, and `steps=[]` for quality, database integration, runtime integration, and image jobs. This is runner provisioning failure, not a test result. Bun tests, TypeScript, lint, build, integration tests, and deployment remain unverified.
 - No hosted Supabase project or remote migration was touched.
+
+
+## Repository checkpoint — 2026-11-21 (Z.ai Wave 8 event-trigger baseline replay fix)
+
+- Audited the Wave 8 event-trigger provider expansion from commit `5137431c` (author: LaylaFlow Build Agent; committer: Z User).
+- Found a real first-poll regression across all ten providers added in that commit: their initial poll returned `{ events: [], nextCursor: { lastId: '' } }` without reading the provider. The next poll then treated the empty cursor as the start of the bounded result page and emitted pre-existing records as new workflow events. This contradicted the documented no-history-replay baseline and could execute workflows for old subscribers, conversations, messages, pages, deals, events, splits, projects, updates, and tickets.
+- Added `getBaselineCursorId` to the shared provider helpers. Each affected provider now makes one bounded authenticated read on its initial poll, records the newest valid record ID as its watermark, and emits no event on that baseline pass. Subsequent polls start after that watermark. Numeric-ID providers use the greatest safe numeric ID to match their parser ordering.
+- Applied the correction to Attentive, Front, Podium, Notion Databases, HubSpot Deals, PostHog, Split, Linear Projects, Monday Updates, and Freshdesk Tickets.
+- Added `src/__tests__/223-zai-wave8-event-trigger-baseline.test.ts` with a baseline-then-new-event regression test for each of the ten providers.
+- Commits on `main`: `97594f11` (shared watermark helper); `65538265`, `3764b0a3`, `46cedbe5` (Attentive, Front, Podium); `b2ed3116`, `87f38e45`, `690fa0e9`, `7ffc5b6b`, `23aa57ce`, `5f3dafa8`, `73ca585c` (remaining seven providers); `a600929c` (ten-provider regression tests).
+- Verification status: source commits and test-file creation are confirmed by GitHub read-back. The new Bun tests, TypeScript, lint, build, runtime integration, browser E2E, and deployment have not yet been executed. Previous CI runs failed before runner allocation (`runner_id: 0`, zero steps); this does not indicate a source-code failure. No hosted Supabase project or migration was touched.
