@@ -30,32 +30,37 @@ const handlers = createHandlers({
     let retryCount = 0
     let retryChainTruncated = false
     for (let depth = 0; frontier.length > 0 && depth < 20 && retryCount < 500; depth += 1) {
-      const { data: retryRows, error: retriesError } = await supabaseAdmin
-        .from(TABLES.executions)
-        .select('id, replay_of, status, created_at')
-        .eq('project_id', String(webhook.project_id))
-        .in('replay_of', frontier)
-        .order('created_at', { ascending: true })
-        .limit(Math.min(500 - retryCount, 500))
-      if (retriesError) return serverError('Failed to load webhook retry lineage')
       const nextFrontier: string[] = []
-      for (const retry of retryRows || []) {
-        const retryId = String(retry.id)
-        const originalId = String(retry.replay_of)
-        if (visited.has(retryId)) continue
-        visited.add(retryId)
-        retryCount += 1
-        const entry = {
-          id: retryId,
-          status: retry.status == null ? null : String(retry.status),
-          created_at: String(retry.created_at),
-          parent_execution_id: originalId,
-        }
-        retryByOriginalId.set(originalId, [...(retryByOriginalId.get(originalId) || []), entry])
-        nextFrontier.push(retryId)
-        if (retryCount >= 500) {
-          retryChainTruncated = true
-          break
+      // Batch parent IDs to keep PostgREST query URLs bounded even for large
+      // retry trees; the global 500-descendant cap applies across all batches.
+      for (let offset = 0; offset < frontier.length && retryCount < 500; offset += 50) {
+        const parentBatch = frontier.slice(offset, offset + 50)
+        const { data: retryRows, error: retriesError } = await supabaseAdmin
+          .from(TABLES.executions)
+          .select('id, replay_of, status, created_at')
+          .eq('project_id', String(webhook.project_id))
+          .in('replay_of', parentBatch)
+          .order('created_at', { ascending: true })
+          .limit(Math.min(500 - retryCount, 500))
+        if (retriesError) return serverError('Failed to load webhook retry lineage')
+        for (const retry of retryRows || []) {
+          const retryId = String(retry.id)
+          const originalId = String(retry.replay_of)
+          if (visited.has(retryId)) continue
+          visited.add(retryId)
+          retryCount += 1
+          const entry = {
+            id: retryId,
+            status: retry.status == null ? null : String(retry.status),
+            created_at: String(retry.created_at),
+            parent_execution_id: originalId,
+          }
+          retryByOriginalId.set(originalId, [...(retryByOriginalId.get(originalId) || []), entry])
+          nextFrontier.push(retryId)
+          if (retryCount >= 500) {
+            retryChainTruncated = true
+            break
+          }
         }
       }
       frontier = nextFrontier
