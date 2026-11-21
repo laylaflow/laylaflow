@@ -37,7 +37,7 @@ jobs:
       - name: Install pinned Docker Sandboxes SDK
         run: npm install --prefix "$RUNNER_TEMP/docker-sandboxes-sdk" --no-save --package-lock=false --no-audit --no-fund @docker/sandboxes@0.53.0
       - name: Stage the runner beside the isolated SDK install
-        run: cp scripts/run-docker-cloud-migrations.mjs "$DOCKER_SDK_DIR/runner.mjs"
+        run: cp scripts/run-docker-cloud-migrations.mjs "$RUNNER_TEMP/docker-sandboxes-sdk/runner.mjs"
       - name: Run disposable migration and SQL regression suite in Docker Cloud
         env:
           DOCKER_SDK_DIR: ${{ runner.temp }}/docker-sandboxes-sdk
