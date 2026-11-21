@@ -102,7 +102,7 @@ export default function RegisterPage() {
 
       if (success) {
         if (useAppStore.getState().isAuthenticated) {
-          toast.success('Account created! Welcome to FlowPilot.')
+          toast.success('Account created! Welcome to LaylaFlow.')
           navigate('dashboard')
         } else {
           toast.success('Account created. Check your email to confirm your account, then log in.')
@@ -145,7 +145,7 @@ export default function RegisterPage() {
             <Zap className="size-7 text-white" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            FlowPilot
+            LaylaFlow
           </h1>
           <p className="mt-1.5 text-sm text-slate-500">
             Create your workspace in seconds
