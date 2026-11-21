@@ -22,7 +22,7 @@ describe('PostHog region and ingestion regressions', () => {
       requestedUrl = String(input)
       requestBody = JSON.parse(String(init?.body))
       return new Response('1', { status: 200, headers: { 'content-type': 'text/plain' } })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await posthogConnector.operations.capture_event.execute(
       ctx({ host: 'https://eu.posthog.com', project_token: 'phc_project_token' }),
@@ -44,7 +44,7 @@ describe('PostHog region and ingestion regressions', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const query = await posthogConnector.operations.run_query.execute(ctx(), { project_id: '42', query: 'select 1' })
     const insight = await posthogConnector.operations.get_insight.execute(ctx(), { project_id: '42', insight_id: 'insight-1' })
@@ -59,7 +59,7 @@ describe('PostHog region and ingestion regressions', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const invalidRollout = await posthogConnector.operations.create_feature_flag.execute(
       ctx({ apiKey: 'posthog-personal-key', project_id: '42' }),
@@ -84,7 +84,7 @@ describe('Notion data-source and trash API regressions', () => {
       calls += 1
       requestedUrl = String(input)
       return new Response(JSON.stringify({ results: [], has_more: false, next_cursor: null }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await notionDatabasesConnector.operations.query_database.execute(
       ctx({ apiKey: 'notion-token' }),
@@ -107,7 +107,7 @@ describe('Notion data-source and trash API regressions', () => {
         return new Response(JSON.stringify({ id: 'database-1', data_sources: [{ id: 'data-source-1' }] }), { status: 200 })
       }
       return new Response(JSON.stringify({ id: 'page-1', url: 'https://notion.so/page-1', in_trash: false }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await notionDatabasesConnector.operations.create_page.execute(
       ctx({ apiKey: 'notion-token' }),
@@ -125,7 +125,7 @@ describe('Notion data-source and trash API regressions', () => {
       id: 'page-1',
       url: 'https://notion.so/page-1',
       in_trash: true,
-    }), { status: 200 })) as typeof fetch
+    }), { status: 200 })) as unknown as typeof fetch
 
     const updated = await notionDatabasesConnector.operations.update_page.execute(
       ctx({ apiKey: 'notion-token' }),
@@ -145,7 +145,7 @@ describe('Notion data-source and trash API regressions', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const core = await notionConnector.operations.update_page.execute(
       ctx({ apiKey: 'notion-token' }),
