@@ -90,6 +90,6 @@ describe('Monday.com GraphQL authentication and ID regressions', () => {
       errors: [{ message: 'Invalid token' }],
     }), { status: 200 })) as unknown as typeof fetch
 
-    expect(await mondayConnector.testConnection(apiKeyContext())).toBe(false)
+    expect(await mondayConnector.testConnection!(apiKeyContext())).toBe(false)
   })
 })
