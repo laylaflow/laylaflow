@@ -3,8 +3,8 @@
 // Monday.com's API is GraphQL. We query the most recent updates on the
 // account and use the update id (numeric, sortable) as the cursor.
 //
-// Baseline (cursor null): cursor at '', nothing fires, no API call — a
-// new trigger never replays the account's existing updates.
+// Baseline (cursor null): read one bounded page, save its newest record ID,
+// and emit nothing. The next poll therefore sees only records after creation.
 //
 // Payload: update id, body, created_at, creator id, creator name. Never
 // carries the Monday.com API token.
