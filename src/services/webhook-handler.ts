@@ -252,7 +252,7 @@ export async function handleIncomingWebhook(
       // and finalized; otherwise a DB hiccup could release the key after side
       // effects have already started. The durable pending-execution recovery
       // scan covers a crash or queue outage after this point.
-      executionId = await startExecution({ executionId, workflowId, projectId, triggeredBy: 'webhook', triggerData: safeBody, workflowDefinition: workflow.definition as import('@/lib/types').WorkflowDefinition, workflowVersion: Number(workflow.version || 1), background: false })
+      executionId = await startExecution({ executionId, workflowId, projectId, triggeredBy: 'webhook', triggerData: safeBody, workflowDefinition: workflow.definition as import('@/lib/types').WorkflowDefinition, workflowVersion: Number(workflow.version || 1), background: false, sourceWebhookId: String(webhook.id) })
       if (deliveryReserved && idempotencyKey) {
         const { data: attached, error: attachError } = await supabaseAdmin.rpc('attach_webhook_delivery', { p_webhook_id: String(webhook.id), p_idempotency_key: idempotencyKey, p_execution_id: executionId })
         if (attachError || attached !== true) {
