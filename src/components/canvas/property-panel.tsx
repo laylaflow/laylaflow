@@ -407,7 +407,7 @@ function CredentialSelect({
   const allowedAuthTypes = authTypes?.map(value => value.toLowerCase())
   const available = credentials.filter(credential =>
     credential.projectId === selectedProjectId &&
-    (!allowed || allowed.some(value => credential.integrationId.toLowerCase().includes(value))) &&
+    (!allowed || allowed.includes(credential.integrationId.toLowerCase())) &&
     (!allowedAuthTypes || allowedAuthTypes.includes(String(credential.authType).toLowerCase()))
   )
   const selected = String(data.credentialId || 'none')
