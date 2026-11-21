@@ -19,17 +19,20 @@ afterEach(() => {
 
 describe('Monday.com GraphQL authentication and ID regressions', () => {
   it('sends personal API tokens verbatim and pins the current API version', async () => {
-    let headers: Headers | null = null
+    let authorization = ''
+    let apiVersion = ''
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      headers = new Headers(init?.headers)
+      const headers = new Headers(init?.headers)
+      authorization = headers.get('authorization') || ''
+      apiVersion = headers.get('api-version') || ''
       return new Response(JSON.stringify({ data: { boards: [] } }), { status: 200 })
     }) as typeof fetch
 
     const result = await mondayConnector.operations.list_boards.execute(apiKeyContext(), { limit: 10 })
 
     expect(result.error).toBeUndefined()
-    expect(headers?.get('authorization')).toBe('monday-personal-token')
-    expect(headers?.get('api-version')).toBe('2026-10')
+    expect(authorization).toBe('monday-personal-token')
+    expect(apiVersion).toBe('2026-10')
   })
 
   it('uses Bearer only for OAuth access tokens', async () => {
