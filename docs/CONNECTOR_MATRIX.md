@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **120** · Operations: **643** · Polling-trigger integrations: **62**
+Integrations: **120** · Operations: **667** · Polling-trigger integrations: **62**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -20,17 +20,17 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Amplitude (`amplitude`) | analytics | basic_auth | 5 (5/0) | new_event | — | yes |  |
 | Google Analytics 4 (`google_analytics_4`) | analytics | oauth2 | 5 (5/0) | new_report_row | — | yes |  |
 | Mixpanel (`mixpanel`) | analytics | basic_auth | 6 (6/0) | new_event | — | yes |  |
-| PostHog (`posthog`) | analytics | api_key | 4 (4/0) | new_event | — | yes |  |
+| PostHog (`posthog`) | analytics | api_key | 10 (10/0) | new_event | — | yes |  |
 | Segment (`segment`) | analytics | bearer_token | 5 (5/0) | new_destination | — | yes |  |
-| Aircall (`aircall`) | communication | basic_auth | 8 (8/0) | new_call | — | yes |  |
+| Aircall (`aircall`) | communication | basic_auth | 9 (8/0) | new_call | — | yes |  |
 | Freshdesk (`freshdesk`) | communication | api_key | 2 (2/0) | — | — | yes |  |
-| Freshdesk Tickets (`freshdesk_tickets`) | communication | api_key | 7 (7/0) | new_event | — | yes |  |
-| Front (`front`) | communication | api_key, bearer_token | 8 (8/0) | new_conversation | — | yes |  |
+| Freshdesk Tickets (`freshdesk_tickets`) | communication | api_key | 8 (7/0) | new_event | — | yes |  |
+| Front (`front`) | communication | api_key, bearer_token | 9 (8/0) | new_conversation | — | yes |  |
 | Gmail (`gmail`) | communication | oauth2 | 2 (2/0) | new_email | — | yes |  |
 | Google Calendar (`google_calendar`) | communication | oauth2 | 1 (1/0) | — | — | yes |  |
 | Help Scout (`helpscout`) | communication | basic_auth | 2 (2/0) | — | — | yes |  |
 | Microsoft Outlook (`outlook`) | communication | oauth2 | 5 (5/0) | — | — | yes |  |
-| RingCentral (`ringcentral`) | communication | bearer_token | 6 (6/0) | new_call | — | yes |  |
+| RingCentral (`ringcentral`) | communication | bearer_token | 7 (6/0) | new_call | — | yes |  |
 | Twilio (`twilio`) | communication | api_key, basic_auth | 4 (4/0) | — | incoming_sms | yes |  |
 | Twilio Voice (`twilio_voice`) | communication | basic_auth | 6 (6/0) | — | — | yes |  |
 | Zendesk (`zendesk`) | communication | basic_auth, api_key | 2 (2/0) | — | — | yes |  |
@@ -38,9 +38,9 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Close CRM (`close_crm`) | crm | api_key | 8 (8/0) | new_lead | — | yes |  |
 | Copper CRM (`copper_crm`) | crm | basic_auth | 8 (8/0) | — | — | yes |  |
 | HubSpot (`hubspot`) | crm | api_key, oauth2 | 4 (4/0) | — | deal_stage_changed | yes | yes |
-| HubSpot Deals (`hubspot_deals`) | crm | bearer_token | 7 (7/0) | new_deal | — | yes |  |
+| HubSpot Deals (`hubspot_deals`) | crm | bearer_token | 8 (7/0) | new_deal | — | yes |  |
 | Intercom (`intercom`) | crm | oauth2, api_key | 6 (6/0) | new_conversation | — | yes |  |
-| Outreach (`outreach`) | crm | bearer_token | 8 (8/0) | new_prospect | — | yes |  |
+| Outreach (`outreach`) | crm | bearer_token | 9 (8/0) | new_prospect | — | yes |  |
 | Pipedrive (`pipedrive`) | crm | api_key | 7 (7/0) | new_deal | — | yes |  |
 | Salesforce (`salesforce`) | crm | oauth2 | 4 (4/0) | — | record_created | yes | yes |
 | Zoho CRM (`zoho_crm`) | crm | oauth2 | 6 (6/0) | — | — | yes |  |
@@ -52,7 +52,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Jira (`jira`) | developer | basic_auth | 5 (5/0) | new_issue | — | yes |  |
 | Linear (`linear`) | developer | api_key | 5 (5/0) | new_issue | — | yes |  |
 | Sentry (`sentry`) | developer | api_key | 6 (6/0) | new_unresolved_issue | — | yes |  |
-| Split (`split`) | developer | api_key | 7 (7/0) | new_event | — | yes |  |
+| Split (`split`) | developer | api_key | 8 (7/0) | new_event | — | yes |  |
 | Vercel (`vercel`) | developer | bearer_token | 8 (8/0) | new_deployment | — | yes |  |
 | BigCommerce (`bigcommerce`) | ecommerce | bearer_token | 6 (6/0) | new_order | — | yes |  |
 | PayPal (`paypal`) | ecommerce | api_key | 6 (6/0) | — | — | yes |  |
@@ -60,15 +60,15 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Shopify (`shopify`) | ecommerce | api_key | 7 (7/0) | — | order_created | yes |  |
 | Square (`square`) | ecommerce | oauth2, api_key | 7 (7/0) | — | — | yes |  |
 | Stripe Billing (`stripe_billing`) | ecommerce | bearer_token | 8 (8/0) | new_subscription | — | yes |  |
-| Webflow (`webflow`) | ecommerce | bearer_token | 8 (8/0) | new_collection_item | — | yes |  |
+| Webflow (`webflow`) | ecommerce | bearer_token | 9 (8/0) | new_collection_item | — | yes |  |
 | WooCommerce (`woocommerce`) | ecommerce | basic_auth | 6 (6/0) | new_order | — | yes |  |
 | ActiveCampaign (`activecampaign`) | marketing | api_key | 5 (5/0) | — | — | yes |  |
 | Brevo (`brevo`) | marketing | api_key | 6 (6/0) | — | — | yes |  |
 | Constant Contact (`constant_contact`) | marketing | oauth2 | 6 (6/0) | — | — | yes |  |
 | ConvertKit (`convertkit`) | marketing | api_key | 6 (6/0) | new_subscriber | — | yes |  |
-| Customer.io (`customer_io`) | marketing | basic_auth | 7 (7/0) | new_event | — | yes |  |
-| GetResponse (`getresponse`) | marketing | api_key | 8 (8/0) | new_subscriber | — | yes |  |
-| Iterable (`iterable`) | marketing | api_key | 8 (8/0) | new_list | — | yes |  |
+| Customer.io (`customer_io`) | marketing | basic_auth | 8 (7/0) | new_event | — | yes |  |
+| GetResponse (`getresponse`) | marketing | api_key | 9 (8/0) | new_subscriber | — | yes |  |
+| Iterable (`iterable`) | marketing | api_key | 9 (8/0) | new_list | — | yes |  |
 | Klaviyo (`klaviyo`) | marketing | api_key | 4 (4/0) | new_profile | — | yes |  |
 | Mailchimp (`mailchimp`) | marketing | api_key | 4 (4/0) | new_subscriber | — | yes |  |
 | MailerLite (`mailerlite`) | marketing | api_key | 6 (6/0) | new_subscriber | — | yes |  |
@@ -76,10 +76,10 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Omnisend (`omnisend`) | marketing | api_key | 8 (8/0) | — | — | yes |  |
 | Postmark (`postmark`) | marketing | api_key | 5 (5/0) | new_bounce | — | yes |  |
 | SendGrid (`sendgrid`) | marketing | api_key | 2 (2/0) | — | — | yes |  |
-| Attentive (`attentive`) | messaging | api_key, oauth2, bearer_token | 3 (3/0) | new_subscriber | — | yes |  |
+| Attentive (`attentive`) | messaging | api_key, oauth2, bearer_token | 4 (3/0) | new_subscriber | — | yes |  |
 | Discord (`discord`) | messaging | api_key | 5 (5/0) | new_message | — | yes |  |
 | OneSignal (`onesignal`) | messaging | api_key | 6 (6/0) | — | — | yes |  |
-| Podium (`podium`) | messaging | oauth2, bearer_token | 10 (10/0) | new_message | — | yes |  |
+| Podium (`podium`) | messaging | oauth2, bearer_token | 11 (10/0) | new_message | — | yes |  |
 | Slack (`slack`) | messaging | oauth2 | 3 (2/1: send_message) | — | new_message | yes |  |
 | Microsoft Teams (`teams`) | messaging | oauth2, bearer_token | 5 (5/0) | — | new_message | yes |  |
 | Telegram Bot (`telegram`) | messaging | api_key | 5 (5/0) | new_message | — | yes |  |
@@ -89,21 +89,21 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | BambooHR (`bamboohr`) | productivity | api_key | 6 (6/0) | new_employee | — | yes |  |
 | Basecamp (`basecamp`) | productivity | oauth2 | 6 (6/0) | new_todo | — | yes |  |
 | ClickUp (`clickup`) | productivity | api_key | 4 (4/0) | new_task | — | yes |  |
-| Coda (`coda`) | productivity | bearer_token | 7 (7/0) | new_row | — | yes |  |
+| Coda (`coda`) | productivity | bearer_token | 8 (7/0) | new_row | — | yes |  |
 | Deel (`deel`) | productivity | bearer_token | 7 (7/0) | — | — | yes |  |
 | DocuSign (`docusign`) | productivity | oauth2 | 6 (6/0) | new_envelope | — | yes |  |
 | GoToWebinar (`gotowebinar`) | productivity | bearer_token | 6 (6/0) | — | — | yes |  |
 | Greenhouse (`greenhouse`) | productivity | api_key, oauth2 | 6 (6/0) | new_candidate | — | yes |  |
 | Gusto (`gusto`) | productivity | oauth2 | 7 (7/0) | — | — | yes |  |
 | Lever (`lever`) | productivity | oauth2 | 6 (6/0) | new_candidate | — | yes |  |
-| Linear Projects (`linear_projects`) | productivity | api_key | 6 (6/0) | new_task | — | yes |  |
+| Linear Projects (`linear_projects`) | productivity | api_key | 7 (6/0) | new_task | — | yes |  |
 | Miro (`miro`) | productivity | oauth2 | 7 (7/0) | new_page | — | yes |  |
 | Monday.com (`monday`) | productivity | oauth2, api_key | 8 (8/0) | new_item | — | yes |  |
-| Monday.com Updates (`monday_updates`) | productivity | api_key, oauth2 | 4 (4/0) | new_update | — | yes |  |
-| Notion Databases (`notion_databases`) | productivity | bearer_token, api_key | 6 (6/0) | new_page | — | yes |  |
+| Monday.com Updates (`monday_updates`) | productivity | api_key, oauth2 | 5 (4/0) | new_update | — | yes |  |
+| Notion Databases (`notion_databases`) | productivity | bearer_token, api_key | 7 (6/0) | new_page | — | yes |  |
 | PandaDoc (`pandadoc`) | productivity | api_key | 7 (7/0) | — | — | yes |  |
 | Personio (`personio`) | productivity | api_key | 6 (6/0) | — | — | yes |  |
-| Smartsheet (`smartsheet`) | productivity | bearer_token | 6 (6/0) | new_row | — | yes |  |
+| Smartsheet (`smartsheet`) | productivity | bearer_token | 7 (6/0) | new_row | — | yes |  |
 | Trello (`trello`) | productivity | api_key | 4 (4/0) | new_card | — | yes |  |
 | Workable (`workable`) | productivity | bearer_token | 5 (5/0) | — | — | yes |  |
 | Box (`box`) | storage | oauth2 | 6 (6/0) | new_file | — | yes |  |
