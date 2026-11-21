@@ -8,15 +8,15 @@ function timingSafeHexEqual(candidate: string, expected: Buffer): boolean {
   return constantTimeEquals(candidate, expected.toString('hex'))
 }
 
-/** Verify FlowPilot's raw-body HMAC-SHA256 contract. */
-export function verifyFlowPilotHmac(secret: string, rawBody: string, signature: string | null): boolean {
+/** Verify LaylaFlow's raw-body HMAC-SHA256 contract. */
+export function verifyLaylaFlowHmac(secret: string, rawBody: string, signature: string | null): boolean {
   if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) return false
   const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
   return timingSafeHexEqual(signature, expected)
 }
 
 /**
- * Verify FlowPilot's timestamped HMAC-SHA256 contract.
+ * Verify LaylaFlow's timestamped HMAC-SHA256 contract.
  *
  * The sender signs `${timestamp}.${rawBody}` and sends the Unix-seconds
  * timestamp in `x-webhook-timestamp` and the hex digest in
@@ -24,7 +24,7 @@ export function verifyFlowPilotHmac(secret: string, rawBody: string, signature: 
  * captured request cannot be replayed after the tolerance window, and the
  * timestamp cannot be changed to extend it.
  */
-export function verifyFlowPilotTimestampedHmac(
+export function verifyLaylaFlowTimestampedHmac(
   secret: string,
   rawBody: string,
   signature: string | null,
@@ -83,11 +83,11 @@ export function verifyShopifyWebhookSignature(secret: string, rawBody: string, s
  * Sign an outbound event delivery for native webhook subscriptions.
  *
  * The sender signs `${timestamp}.${rawBody}` — the exact contract that
- * verifyFlowPilotTimestampedHmac expects — so a subscriber can verify
- * FlowPilot event deliveries with the same helper FlowPilot ships for
+ * verifyLaylaFlowTimestampedHmac expects — so a subscriber can verify
+ * LaylaFlow event deliveries with the same helper LaylaFlow ships for
  * verifying inbound webhooks. The hex digest goes in `x-webhook-signature`
  * and the Unix-seconds timestamp in `x-webhook-timestamp`.
  */
-export function signFlowPilotEventDelivery(secret: string, timestampSeconds: number, rawBody: string): string {
+export function signLaylaFlowEventDelivery(secret: string, timestampSeconds: number, rawBody: string): string {
   return crypto.createHmac('sha256', secret).update(`${timestampSeconds}.${rawBody}`).digest('hex')
 }
