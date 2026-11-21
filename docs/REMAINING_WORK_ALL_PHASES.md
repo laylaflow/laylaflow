@@ -1166,12 +1166,13 @@ The public product name is now **LaylaFlow**. This is a brand migration of the e
 
 - [x] Update customer-facing application metadata, auth pages, key interface copy, SDK naming and active documentation to LaylaFlow.
 - [x] Rename the package/workspace to `laylaflow` and add a canonical `src/sdk/laylaflow-client.ts` entry point.
-- [x] Add `LAYLAFLOW_*` aliases for the existing server-managed AI environment settings; the new prefix takes precedence and legacy `FLOWPILOT_*` values remain supported.
+- [x] Add a generic `LAYLAFLOW_*` to legacy `FLOWPILOT_*` environment bridge, including provider-specific AI pricing dimensions and sandbox/test settings; LaylaFlow values take precedence.
 - [x] Publish LaylaFlow Prometheus process metrics alongside legacy FlowPilot metric series.
 - [x] Preserve existing workflow context markers, action idempotency identifiers, SDK legacy exports, export wire format and monitor state until compatibility migrations are planned.
-- [ ] Audit all remaining brand strings and classify each as user-visible, external protocol, persisted identifier, historical record or compatibility alias.
+- [x] Audit active runtime references and classify retained legacy identifiers: persisted execution context, action idempotency, webhook delivery headers, backup/export formats, AI catalog version identifiers, and old metric series remain stable for compatibility; customer-facing AI workflow prompts/errors now say LaylaFlow.
+- [ ] Complete a repository-wide audit of remaining old-brand references, generated OpenAPI examples, docs and third-party connector fixtures; change only user-visible/new-write values with explicit compatibility coverage.
 - [ ] Run Bun install with frozen lockfile, focused environment/metrics tests, lint, TypeScript, full unit suite, production build and runtime/database integration tests.
 - [ ] Resolve CI failures before declaring the rebrand complete.
 - [ ] After the domain is registered, configure Railway custom domain, HTTPS, canonical URL, OAuth callbacks, webhook URLs, email links and external allowlists.
 
-The rename commits are on `main`. CI for the current source commit has failed in the runtime-integration, database-integration and quality jobs; the GitHub connector did not expose their failure logs. No live Railway deployment or Supabase migration has been performed. Treat this work as an in-progress rebrand, not a production release.
+The rename commits are on `main`. The latest CI run (44899483034, commit `00f44c529f3a74c2117b26d3021d26521db03396`) shows all three required jobs failed within about two seconds with `runner_id: 0`, no runner name, and zero steps. This indicates the jobs did not reach a runner or execute workflow commands; the underlying GitHub Actions allocation/account cause is not exposed by the connected API. No test, lint, typecheck, build, database integration, live Railway deployment or Supabase migration can be claimed from this run. Resolve runner availability/account limits, then rerun the full workflow. Treat this work as an in-progress rebrand, not a production release.

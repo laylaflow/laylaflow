@@ -18,7 +18,7 @@ Before pointing production traffic at `https://laylaflow.com`, configure the dom
 
 ## Verification status
 
-The source edits have been committed to `main` through GitHub. The latest recorded failed CI run targets an earlier source commit; documentation-only commits after it were excluded by `paths-ignore`. A new source commit is required to exercise CI against the current tree. Dependency-installed TypeScript, lint, unit/integration tests, production build, live Railway deployment, and live Supabase migration remain unverified. Do not treat the rebrand as a production release until the relevant checks pass.
+The source edits have been committed to `main` through GitHub. The latest CI run targeted the current source commit but all three jobs terminated before a runner was assigned (`runner_id: 0`, zero steps). This is an infrastructure/workflow-start failure, not evidence that source checks passed or failed. Dependency-installed TypeScript, lint, unit/integration tests, production build, live Railway deployment, and live Supabase migration remain unverified. Restore GitHub Actions runner availability/account capacity and rerun before treating the rebrand as complete.
 
 
 ## Additional runtime compatibility
