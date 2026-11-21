@@ -42,6 +42,42 @@ function splitOffset(value: unknown): number {
   return Number.isInteger(offset) && offset >= 0 ? offset : 0
 }
 
+const SPLIT_DEFINITION_PATCH_ROOTS = new Set([
+  'killed',
+  'trafficAllocation',
+  'defaultTreatment',
+  'baselineTreatment',
+  'treatments',
+  'rules',
+  'defaultRule',
+])
+
+function parseSplitDefinitionPatch(value: unknown): Record<string, unknown>[] | null {
+  let candidate = value
+  if (typeof candidate === 'string') {
+    try { candidate = JSON.parse(candidate) } catch { return null }
+  }
+  if (!Array.isArray(candidate) || candidate.length === 0 || candidate.length > 100) return null
+  const patch: Record<string, unknown>[] = []
+  for (const item of candidate) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null
+    const operation = item as Record<string, unknown>
+    const op = operation.op
+    const path = operation.path
+    if (op !== 'add' && op !== 'remove' && op !== 'replace') return null
+    if (typeof path !== 'string' || !path.startsWith('/') || path.length > 256) return null
+    const root = path.slice(1).split('/')[0].replace(/~1/g, '/').replace(/~0/g, '~')
+    if (!SPLIT_DEFINITION_PATCH_ROOTS.has(root)) return null
+    if (op !== 'remove' && !Object.prototype.hasOwnProperty.call(operation, 'value')) return null
+    if (Object.keys(operation).some(key => !['op', 'path', 'value'].includes(key))) return null
+    patch.push(op === 'remove'
+      ? { op, path }
+      : { op, path, value: operation.value })
+  }
+  if (JSON.stringify(patch).length > 32_000) return null
+  return patch
+}
+
 async function splitRequest(
   ctx: ConnectorContext,
   token: string,
@@ -156,28 +192,33 @@ const splitConnector: ConnectorDefinition = {
       },
     },
     update_split: {
-      name: 'Update Split Description',
-      description: 'Update a feature flag description using a JSON Patch. Writes data — put a Human Approval step before this.',
+      name: 'Update Split Definition',
+      description: 'Update a feature flag definition in one environment using validated JSON Patch operations. Writes data — put a Human Approval step before this.',
       async execute(ctx, input) {
         const token = splitToken(ctx)
         if (!token) return { data: null, error: 'Split Admin API key is required' }
         const workspaceId = splitWorkspaceId(ctx, input)
         const name = String(input.name || input.split_name || '').trim()
+        const environment = String(input.environment_id || input.environment_name || '').trim()
+        const patch = parseSplitDefinitionPatch(input.patch)
         if (!workspaceId) return { data: null, error: 'workspace_id is required (credential field or input)' }
         if (!name) return { data: null, error: 'name (feature flag name) is required' }
-        if (typeof input.description !== 'string' || !input.description.trim()) {
-          return { data: null, error: 'description is required; Split does not support renaming a flag through this operation' }
-        }
-        const patch = [{ op: 'replace', path: '/description', value: input.description }]
+        if (!environment) return { data: null, error: 'environment_id or environment_name is required' }
+        if (!patch) return { data: null, error: 'patch must be a non-empty JSON Patch array using supported definition paths' }
+
+        const params = new URLSearchParams()
+        if (typeof input.title === 'string' && input.title.trim()) params.set('title', input.title.trim())
+        if (typeof input.comment === 'string' && input.comment.trim()) params.set('comment', input.comment.trim())
+        const query = params.size > 0 ? `?${params.toString()}` : ''
         try {
           const { response, data } = await splitRequest(
             ctx,
             token,
-            `${SPLIT_BASE}/splits/ws/${encodeURIComponent(workspaceId)}/${encodeURIComponent(name)}`,
+            `${SPLIT_BASE}/splits/ws/${encodeURIComponent(workspaceId)}/${encodeURIComponent(name)}/environments/${encodeURIComponent(environment)}${query}`,
             { method: 'PATCH', body: JSON.stringify(patch) },
           )
           if (!response.ok) return splitFailure(response, data)
-          return { data: { split: data } }
+          return { data: { definition: data } }
         } catch (error) {
           return { data: null, error: error instanceof Error ? error.message : 'Split request failed' }
         }
