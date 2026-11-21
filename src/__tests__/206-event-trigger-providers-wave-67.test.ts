@@ -75,15 +75,32 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
     expect(events[0].id).toBe('dest_1')
   })
 
-  it('Webflow: parses two new collection items', () => {
+  it('Webflow: parses collection items and recursively redacts nested field secrets', () => {
     const body = { items: [
-      { _id: 'item_2', name: 'Blog Post B', slug: 'blog-post-b' },
-      { _id: 'item_1', name: 'Blog Post A', slug: 'blog-post-a' },
+      { _id: 'item_2', name: 'Blog Post B', slug: 'blog-post-b', fieldData: { name: 'Post B', slug: 'post-b' } },
+      {
+        _id: 'item_1',
+        name: 'Blog Post A',
+        slug: 'blog-post-a',
+        fieldData: {
+          name: 'Post A',
+          slug: 'post-a',
+          settings: { visible: true },
+          credentials: { api_key: 'must-not-leak', displayName: 'Public integration' },
+        },
+      },
     ] }
     const { events } = parseWebflowItemsResponse(body, { lastId: '' })
     expect(events.length).toBe(2)
     expect(events[0].id).toBe('item_1')
-    expect(events[0].payload.fieldData).toEqual({ name: 'Post A', slug: 'post-a', settings: { visible: true } })
+    expect(events[0].payload.name).toBe('Post A')
+    expect(events[0].payload.slug).toBe('post-a')
+    expect(events[0].payload.fieldData).toEqual({
+      name: 'Post A',
+      slug: 'post-a',
+      settings: { visible: true },
+      credentials: { displayName: 'Public integration' },
+    })
   })
 
   it('Close CRM: parses lead-created event log entries oldest-first', () => {
