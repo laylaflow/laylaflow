@@ -16,7 +16,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
 
 const CUSTOMER_IO_BASE = 'https://track.customer.io'
 const MAX_NAME_CHARS = 200
@@ -29,22 +29,22 @@ export interface CustomerIoCursor {
 export function parseCustomerIoEventsResponse(
   body: unknown,
   cursor: CustomerIoCursor,
+  limit = EVENT_TRIGGER_MAX_EVENTS_PER_POLL,
 ): { events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] } {
   const data = (body && typeof body === 'object' ? (body as Record<string, unknown>).events : null) as Record<string, unknown>[] | null
   if (!Array.isArray(data)) return { events: [] }
-  const seen = new Set<string>([cursor.lastId])
+  const seen = new Set<string>()
   const candidates: { id: string; event: Record<string, unknown> }[] = []
   for (const raw of data) {
     if (!raw || typeof raw !== 'object') continue
     const event = raw as Record<string, unknown>
     const id = typeof event.id === 'string' ? event.id : (typeof event.id === 'number' ? String(event.id) : '')
     if (!id || seen.has(id)) continue
-    if (cursor.lastId && id === cursor.lastId) continue
     candidates.push({ id, event })
   }
   // Customer.io returns newest-first; reverse to oldest-first.
   candidates.reverse()
-  const batch = candidates.slice(0, EVENT_TRIGGER_MAX_EVENTS_PER_POLL)
+  const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
     const event = candidate.event
@@ -74,10 +74,7 @@ export const customerIoEventTriggerProvider: EventTriggerProvider = {
     const apiKey = String(ctx.auth.apiKey || ctx.auth.api_key || ctx.auth.password || '')
     if (!siteId || !apiKey) throw new EventTriggerPollError('auth', 'Customer.io credential needs a site_id and api_key', 401)
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
+    const baseline = cursor === null || cursor === undefined
 
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
@@ -89,7 +86,10 @@ export const customerIoEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Customer.io', response, body, { notFoundIsPermanent: true })
-    const { events } = parseCustomerIoEventsResponse(body, { lastId })
+    const { events } = parseCustomerIoEventsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    if (baseline) {
+      return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
+    }
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
   },
