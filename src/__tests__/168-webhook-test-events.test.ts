@@ -26,6 +26,7 @@ describe('provider-specific webhook test events', () => {
       "headers.set('x-webhook-timestamp'",
       "headers.set('x-webhook-signature'",
     ]) expect(route).toContain(marker)
+    expect(route).toContain("[eventType]: eventType === 'callback_query'")
   })
 
   test('test delivery enters the real production handler and returns its execution outcome', () => {
