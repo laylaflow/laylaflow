@@ -88,10 +88,10 @@ describe('reviewConnectorSubmission service — defense in depth and lineage', (
     expect(source).toContain('isValidSemanticVersion(stagedSemver)')
   })
 
-  it('supersedes prior published listings — never two published listings', () => {
-    expect(source).toContain(".eq('status', 'published')")
-    expect(source).toContain("status: 'superseded'")
-    expect(source).toContain('superseded_by_listing_id')
+  it('publishes through the transactional RPC instead of racing the partial unique index', () => {
+    expect(source).toContain("rpc('publish_marketplace_listing'")
+    expect(source).toContain('p_connector_id: connector.id')
+    expect(source).toContain('p_listing: {')
   })
 
   it('freezes the side-effect classification into the listing', () => {
@@ -102,11 +102,10 @@ describe('reviewConnectorSubmission service — defense in depth and lineage', (
     expect(source).toContain('security_review: securityReview.manifestValidation')
   })
 
-  it('scopes connector status updates to the publisher org', () => {
-    // Both the approval and rejection paths update through org_id.
-    const updateBlocks = source.split('.update(')
-    expect(updateBlocks.length).toBeGreaterThan(2)
-    expect(source).toContain(".eq('id', params.connectorId)\n    .eq('org_id', connector.org_id)")
+  it('updates the connector pointer and reviewer metadata in the same publish transaction', () => {
+    expect(source).toContain("rpc('publish_marketplace_listing'")
+    expect(source).toContain('p_reviewer_id: params.reviewerId')
+    expect(source).toContain('p_review_notes: params.reviewNotes ?? null')
   })
 })
 
@@ -321,5 +320,44 @@ describe('marketplace-trust imports stay honest — one classifier, no forks', (
     expect(source).toContain("from '@/services/marketplace-trust'")
     expect(source).toContain('sanitizeMarketplaceSearchTerm')
     expect(source).toContain('evaluateListingAction')
+  })
+})
+
+
+describe('migration 0141 — atomic marketplace publish', () => {
+  const migration = readSource('supabase/migrations/0141_atomic_marketplace_publish.sql')
+  const service = readSource('src/services/marketplace-service.ts')
+
+  it('locks the source connector and verifies the validated snapshot has not drifted', () => {
+    expect(migration).toContain('for update')
+    expect(migration).toContain('changed after manifest validation')
+    expect(migration).toContain("marketplace_status <> 'submitted'")
+  })
+
+  it('supersedes before inserting the replacement inside the same transaction', () => {
+    const supersede = migration.indexOf("set status = 'superseded'")
+    const insert = migration.indexOf('insert into public.marketplace_listings')
+    expect(supersede).toBeGreaterThan(-1)
+    expect(insert).toBeGreaterThan(supersede)
+    expect(migration).toContain('superseded_by_listing_id = v_listing_id')
+  })
+
+  it('updates the connector listing pointer within the transaction', () => {
+    expect(migration).toContain('marketplace_listing_id = v_listing_id')
+    expect(migration).toContain("marketplace_status = 'approved'")
+    expect(migration).toContain('reviewed_by = p_reviewer_id')
+  })
+
+  it('restricts the RPC to service_role', () => {
+    expect(migration).toContain('from public, anon, authenticated')
+    expect(migration).toContain('to service_role')
+  })
+
+  it('the application calls the RPC and does not perform split listing writes', () => {
+    expect(service).toContain("rpc('publish_marketplace_listing'")
+    const review = service.slice(service.indexOf('export async function reviewConnectorSubmission'))
+    const browse = review.slice(0, review.indexOf('export async function browseMarketplace'))
+    expect(browse).not.toContain(".from('marketplace_listings')\n    .insert(")
+    expect(browse).not.toContain(".from('marketplace_listings')\n      .update(")
   })
 })
