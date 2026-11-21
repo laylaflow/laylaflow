@@ -576,6 +576,27 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     expect(result.events[0].payload.objectType).toBe('Segment')
   })
 
+  it('Customer.io: uses the EU App API and captures an empty baseline watermark before the request', async () => {
+    let requestStartedAt = ''
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      expect(url.origin).toBe('https://api-eu.customer.io')
+      requestStartedAt = new Date().toISOString()
+      await new Promise(resolve => setTimeout(resolve, 10))
+      return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof fetch
+
+    const baseline = await EVENT_TRIGGER_PROVIDERS.customer_io!.poll(
+      makeCtx({ apiKey: 'customer-io-eu-private-key', region: 'eu' }),
+      {},
+      null,
+    )
+    const watermark = (baseline.nextCursor as { startTime: string }).startTime
+    expect(baseline.events).toEqual([])
+    expect(watermark).toBeTruthy()
+    expect(Date.parse(watermark)).toBeLessThanOrEqual(Date.parse(requestStartedAt))
+  })
+
   it('Iterable: baseline snapshots existing lists and emits later additions', async () => {
     let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
