@@ -9,8 +9,7 @@ import { recordProbeFailure } from './probe-diagnostics'
 /**
  * HubSpot Deals connector — complements the core hubspot connector with a
  * focused deal surface (list/get/create/update, plus the pipeline, stage and
- * owner lookups a deal workflow needs). Bearer token (Private App) or, when
- * the credential stores an API key, the legacy hapikey query-param fallback.
+ * owner lookups a deal workflow needs). Uses HubSpot Private App or OAuth bearer tokens.
  * API: https://developers.hubspot.com/docs/api/crm/deals
  */
 const HUBSPOT_BASE = 'https://api.hubapi.com'
@@ -199,9 +198,6 @@ const hubspotDealsConnector: ConnectorDefinition = {
         if (!pipelineId) return { data: null, error: 'pipeline_id is required' }
         const url = new URL(`${HUBSPOT_BASE}/crm/v3/pipelines/${encodeURIComponent(pipelineId)}/stages`)
         url.searchParams.set('objectType', String(input.object_type || 'deals'))
-        if (!/^(pat|pt|ci)_|^[A-Za-z0-9+/=]{60,}$/.test(token) && token.length > 0 && token.length < 100) {
-          url.searchParams.set('hapikey', token)
-        }
         if (input.archived !== undefined) url.searchParams.set('archived', String(Boolean(input.archived)))
         try {
           const response = await fetchWithoutRedirects(url.toString(), {
@@ -227,9 +223,6 @@ const hubspotDealsConnector: ConnectorDefinition = {
         const token = hubspotToken(ctx)
         if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
         const url = new URL(`${HUBSPOT_BASE}/crm/v3/owners`)
-        if (!/^(pat|pt|ci)_|^[A-Za-z0-9+/=]{60,}$/.test(token) && token.length > 0 && token.length < 100) {
-          url.searchParams.set('hapikey', token)
-        }
         if (input.email) url.searchParams.set('email', String(input.email))
         if (input.after) url.searchParams.set('after', String(input.after))
         if (input.limit) url.searchParams.set('limit', String(clampPageSize(input.limit, { fallback: 100, max: 500 })))
