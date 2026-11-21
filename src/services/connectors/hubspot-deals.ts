@@ -86,7 +86,7 @@ const hubspotDealsConnector: ConnectorDefinition = {
       description: 'Retrieve a single HubSpot deal by id',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = hubspotToken(ctx)
-        if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
+        if (!token) return { data: null, error: 'HubSpot Private App or OAuth access token is required' }
         const dealId = String(input.deal_id || input.id || '')
         if (!dealId) return { data: null, error: 'deal_id is required' }
         const url = hubspotUrl(`/crm/v3/objects/deals/${encodeURIComponent(dealId)}`, input)
@@ -111,7 +111,7 @@ const hubspotDealsConnector: ConnectorDefinition = {
       description: 'Create a HubSpot deal. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = hubspotToken(ctx)
-        if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
+        if (!token) return { data: null, error: 'HubSpot Private App or OAuth access token is required' }
         const properties = input.properties
         if (!isRecord(properties)) return { data: null, error: 'properties (deal fields as an object) is required' }
         const body: Record<string, unknown> = { properties }
@@ -139,11 +139,11 @@ const hubspotDealsConnector: ConnectorDefinition = {
       description: 'Update a HubSpot deal by id. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = hubspotToken(ctx)
-        if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
+        if (!token) return { data: null, error: 'HubSpot Private App or OAuth access token is required' }
         const dealId = String(input.deal_id || input.id || '')
         if (!dealId) return { data: null, error: 'deal_id is required' }
         const properties = input.properties
-        if (!properties || typeof properties !== 'object') return { data: null, error: 'properties (object of fields to update) is required' }
+        if (!isRecord(properties)) return { data: null, error: 'properties (object of fields to update) is required' }
         const url = hubspotUrl(`/crm/v3/objects/deals/${encodeURIComponent(dealId)}`, input)
         try {
           const response = await fetchWithoutRedirects(url, {
@@ -167,7 +167,7 @@ const hubspotDealsConnector: ConnectorDefinition = {
       description: 'List HubSpot deal pipelines (objectType=deals)',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = hubspotToken(ctx)
-        if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
+        if (!token) return { data: null, error: 'HubSpot Private App or OAuth access token is required' }
         const url = new URL(`${HUBSPOT_BASE}/crm/v3/pipelines`)
         url.searchParams.set('objectType', String(input.object_type || 'deals'))
         if (input.archived !== undefined) url.searchParams.set('archived', String(Boolean(input.archived)))
@@ -193,7 +193,7 @@ const hubspotDealsConnector: ConnectorDefinition = {
       description: 'List the deal stages (pipeline stages) of a HubSpot pipeline',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = hubspotToken(ctx)
-        if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
+        if (!token) return { data: null, error: 'HubSpot Private App or OAuth access token is required' }
         const pipelineId = String(input.pipeline_id || '')
         if (!pipelineId) return { data: null, error: 'pipeline_id is required' }
         const url = new URL(`${HUBSPOT_BASE}/crm/v3/pipelines/${encodeURIComponent(pipelineId)}/stages`)
@@ -221,7 +221,7 @@ const hubspotDealsConnector: ConnectorDefinition = {
       description: 'List HubSpot CRM owners (used to assign deal_owner_id on a deal)',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = hubspotToken(ctx)
-        if (!token) return { data: null, error: 'HubSpot access token or API key is required' }
+        if (!token) return { data: null, error: 'HubSpot Private App or OAuth access token is required' }
         const url = new URL(`${HUBSPOT_BASE}/crm/v3/owners`)
         if (input.email) url.searchParams.set('email', String(input.email))
         if (input.after) url.searchParams.set('after', String(input.after))
