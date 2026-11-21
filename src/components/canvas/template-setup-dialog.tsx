@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { describeSetupItem, templateSetup } from '@/lib/template-insert'
 import { readToolIntegration } from '@/lib/sub-nodes'
-import { remainingSetup, setupPatches, setupProblems, type SetupValues } from '@/lib/template-setup-apply'
+import { matchingIntegrationCredentials, remainingSetup, setupPatches, setupProblems, type SetupValues } from '@/lib/template-setup-apply'
 
 const APP_NAMES: Record<string, string> = { airtable: 'Airtable', stripe: 'Stripe', google_sheets: 'Google Sheets', gmail: 'Gmail', notion: 'Notion', github: 'GitHub' }
 const PROVIDER_NAMES: Record<string, string> = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini' }
@@ -64,7 +64,7 @@ export function TemplateSetupDialog({ open, onClose }: { open: boolean; onClose:
   const toolApps = [...new Set(definition.nodes.filter(n => n.type === 'tool' && items.some(i => i.kind === 'tool' && i.nodeIds.includes(n.id))).map(n => readToolIntegration(n.data)).filter(Boolean))]
   const integrationApps = [...new Set(definition.nodes.filter(n => n.type === 'integration_action' && items.some(i => i.kind === 'integration' && i.nodeIds.includes(n.id))).map(n => String(n.data.integration || '').trim()).filter(Boolean))]
   const toolsWithoutApp = definition.nodes.some(n => n.type === 'tool' && items.some(i => i.kind === 'tool' && i.nodeIds.includes(n.id)) && !readToolIntegration(n.data))
-  const anyOptions = (integration: string) => mine.filter(c => c.integrationId.toLowerCase().includes(integration)).map(c => ({ id: c.id, name: c.name, note: c.isValid ? undefined : 'needs attention' }))
+  const anyOptions = (integration: string) => matchingIntegrationCredentials(mine, integration).map(c => ({ id: c.id, name: c.name, note: c.isValid ? undefined : 'needs attention' }))
   const sheetSteps = definition.nodes.filter(n => n.type === 'spreadsheet')
   const httpSteps = definition.nodes.filter(n => n.type === 'http_request' && items.some(i => i.kind === 'url' && i.nodeIds.includes(n.id)))
   const set = (patch: Partial<SetupValues>) => { setProblems([]); setValues(v => ({ ...v, ...patch })) }
