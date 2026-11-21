@@ -41,6 +41,7 @@ export function matchingIntegrationCredentials<T extends { integrationId: string
 }
 
 const blank = (value: unknown) => typeof value !== 'string' || value.trim() === ''
+const hasCredential = (data: Record<string, unknown>) => !blank(data.credentialId) || !blank(data.credential_id)
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
 /**
@@ -54,7 +55,7 @@ export function setupPatches(definition: Pick<WorkflowDefinition, 'nodes'> & { e
   for (const node of definition.nodes) {
     const patch: Record<string, unknown> = {}
     const d = node.data
-    if (node.type === 'tool' && blank(d.credentialId)) {
+    if (node.type === 'tool' && !hasCredential(d)) {
       const id = values.toolCredentials?.[readToolIntegration(d)]
       if (id) patch.credentialId = id
     }
