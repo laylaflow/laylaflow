@@ -131,7 +131,7 @@ begin
   insert into public.executions(id,workflow_id,project_id,status,workflow_version,workflow_definition,created_by,started_at)
     values(outcome_execution_id,workflow_id,project_id,'completed',2,current_definition,owner_id,clock_timestamp());
   if (select outcome_status from public.execution_ai_incidents where id=v_incident_id) <> 'succeeded'
-    or (select outcome_execution_id from public.execution_ai_incidents where id=v_incident_id) <> outcome_execution_id then
+    or (select incident.outcome_execution_id from public.execution_ai_incidents incident where id=v_incident_id) <> outcome_execution_id then
     raise exception 'FAIL: successful post-repair execution was not linked to its incident outcome';
   end if;
   if not exists (select 1 from public.execution_ai_incident_events where incident_id=v_incident_id and event_type='outcome_recorded') then
@@ -216,7 +216,7 @@ begin
     values(expiring_execution_id,workflow_id,project_id,'pending',5,current_definition,owner_id,clock_timestamp());
   update public.executions set status='failed' where id=expiring_execution_id;
   if (select outcome_status from public.execution_ai_incidents where id=timeout_incident_id) <> 'failed'
-    or (select outcome_execution_id from public.execution_ai_incidents where id=timeout_incident_id) <> expiring_execution_id then
+    or (select incident.outcome_execution_id from public.execution_ai_incidents incident where id=timeout_incident_id) <> expiring_execution_id then
     raise exception 'FAIL: failed post-repair execution was not linked to its incident outcome';
   end if;
   expiring_created := public.create_execution_ai_incident(
