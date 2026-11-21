@@ -23,8 +23,8 @@ describe('Monday.com Updates connection probe', () => {
       const result = await testConnection('monday_updates', context)
       expect(result.ok).toBe(true)
       expect(captured[0]?.get('authorization')).toBe('monday-test-token')
-      expect(captured?.get('api-version')).toBe('2026-10')
-      expect(captured?.get('content-type')).toBe('application/json')
+      expect(captured[0]?.get('api-version')).toBe('2026-10')
+      expect(captured[0]?.get('content-type')).toBe('application/json')
     } finally {
       globalThis.fetch = originalFetch
     }
