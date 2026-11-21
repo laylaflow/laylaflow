@@ -361,8 +361,8 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
       const rows = calls === 1
         ? [{ id: 102, status: 'Pending', date_created: '2024-01-02T00:00:00Z' }]
         : [
-          { id: 102, status: 'Pending', date_created: '2024-01-02T00:00:00Z' },
           { id: 103, status: 'Pending', total_inc_tax: '29.99', date_created: '2024-01-03T00:00:00Z' },
+          { id: 102, status: 'Pending', date_created: '2024-01-02T00:00:00Z' },
         ]
       return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
