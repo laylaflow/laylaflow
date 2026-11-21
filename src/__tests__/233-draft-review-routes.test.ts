@@ -40,7 +40,7 @@ describe('POST /api/v1/ai/workflows/review', () => {
   it('bounds the request body and zod-parses the untrusted draft', () => {
     expect(source()).toContain('readBoundedRequestJson(req, 256 * 1024)')
     expect(source()).toContain('WorkflowDefinitionSchema.safeParse(definitionInput)')
-    expect(source()).toContain('Draft definition does not match the FlowPilot workflow schema')
+    expect(source()).toContain('Draft definition does not match the LaylaFlow workflow schema')
   })
 
   it('checks org membership before touching data', () => {

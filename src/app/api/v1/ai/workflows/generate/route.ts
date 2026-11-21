@@ -17,7 +17,7 @@ import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 const MAX_DESCRIPTION_CHARS = 12_000
 const EXECUTABLE_NODE_TYPES = new Set([...listNodeExecutors().map(executor => executor.type).filter(type => type !== 'merge' && type !== 'transform' && type !== 'mcp_tool'), 'manual_trigger', 'human_approval', 'sub_workflow'])
 
-const SYSTEM_PROMPT = `You are FlowPilot's workflow designer. Return only a JSON object matching this exact shape:
+const SYSTEM_PROMPT = `You are LaylaFlow's workflow designer. Return only a JSON object matching this exact shape:
 {"nodes":[{"id":"node-1","type":"...","position":{"x":0,"y":0},"data":{}}],"edges":[{"id":"edge-1","source":"node-1","target":"node-2","sourceHandle":"true"}],"variables":[]}
 
 Only use these executable node types: manual_trigger, webhook_trigger, http_request, condition, set_variable, code, delay, slack_message, whatsapp_message, openai_completion, gmail_send, ai_agent, sub_workflow, router, iterator, aggregator, formula, mapper, rag_query, custom_connector, integration_action, human_approval.
@@ -115,7 +115,7 @@ const handlers = createHandlers({
     }
 
     const parsed = WorkflowDefinitionSchema.safeParse(raw)
-    if (!parsed.success) return serverError('The generated workflow did not match FlowPilot workflow schema. Please retry with a simpler request.')
+    if (!parsed.success) return serverError('The generated workflow did not match LaylaFlow workflow schema. Please retry with a simpler request.')
 
     const definition = parsed.data as WorkflowDefinition
     if (definition.nodes.length < 1 || definition.nodes.length > 25 || definition.edges.length > 50) return serverError('The generated workflow is too large or empty. Please retry with a smaller request.')

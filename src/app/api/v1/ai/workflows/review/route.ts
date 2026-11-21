@@ -69,7 +69,7 @@ const handlers = createHandlers({
     if (workflowId && workflowId.length > 200) return badRequest('workflowId is too long')
 
     const parsed = WorkflowDefinitionSchema.safeParse(definitionInput)
-    if (!parsed.success) return badRequest('Draft definition does not match the FlowPilot workflow schema')
+    if (!parsed.success) return badRequest('Draft definition does not match the LaylaFlow workflow schema')
     const definition = parsed.data as WorkflowDefinition
 
     if (definition.nodes.length < 1 || definition.nodes.length > MAX_REVIEW_NODES || definition.edges.length > MAX_REVIEW_EDGES) {
