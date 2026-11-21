@@ -1,5 +1,5 @@
 /**
- * n8n workflow importer — converts n8n workflow JSON to FlowPilot's
+ * n8n workflow importer — converts n8n workflow JSON to LaylaFlow's
  * WorkflowDefinition format.
  *
  * Strictly additive: a new file. No existing code is modified.
@@ -10,9 +10,9 @@
  *    arrays of { node, type, index } targets
  *  - `name`: workflow name
  *
- * The converter maps n8n node types to FlowPilot node types, converts
+ * The converter maps n8n node types to LaylaFlow node types, converts
  * positions from [x, y] arrays to { x, y } objects, builds edges from
- * the connections object, and maps parameters to FlowPilot's data
+ * the connections object, and maps parameters to LaylaFlow's data
  * fields.
  *
  * Unknown n8n node types are mapped to a generic `http_request` node
@@ -47,7 +47,7 @@ export interface N8nWorkflow {
   }>
 }
 
-/** n8n node type → FlowPilot node type mapping. */
+/** n8n node type → LaylaFlow node type mapping. */
 const N8N_TYPE_MAP: Record<string, NodeType> = {
   // Triggers
   'n8n-nodes-base.webhook': 'webhook_trigger',
@@ -80,7 +80,7 @@ const N8N_TYPE_MAP: Record<string, NodeType> = {
   'n8n-nodes-base.noOp': 'delay',
 }
 
-/** n8n parameter name → FlowPilot data field mapping per node type. */
+/** n8n parameter name → LaylaFlow data field mapping per node type. */
 function mapParameters(n8nType: string, params: Record<string, unknown>): Record<string, unknown> {
   const data: Record<string, unknown> = {}
 
@@ -182,7 +182,7 @@ export interface N8nImportResult {
 }
 
 /**
- * Convert an n8n workflow JSON to a FlowPilot WorkflowDefinition.
+ * Convert an n8n workflow JSON to a LaylaFlow WorkflowDefinition.
  * Pure function — no side effects, no DB calls. Easy to test.
  */
 export function importN8nWorkflow(n8n: N8nWorkflow): N8nImportResult {
