@@ -6,10 +6,10 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * M-Pesa (Safaricom Daraja API) workflow connector — lets a FlowPilot
+ * M-Pesa (Safaricom Daraja API) workflow connector — lets a LaylaFlow
  * workflow query and act on a customer's M-Pesa account (query balance,
  * get transaction status, reverse a transaction). Distinct from any
- * platform billing flow that handles FlowPilot's own subscription
+ * platform billing flow that handles LaylaFlow's own subscription
  * payments.
  *
  * Auth: M-Pesa Daraja uses OAuth2 — a consumer key + secret is exchanged
