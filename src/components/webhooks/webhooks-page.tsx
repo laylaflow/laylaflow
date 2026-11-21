@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 
 type WorkflowOption = { id: string; name: string; isActive: boolean; isValid: boolean }
 type CredentialOption = { id: string; name: string }
-type WebhookDelivery = { execution_id: string; status: string; created_at: string; updated_at: string; delivery_identity_hash?: string | null; provider_delivery_id?: string | null; provider_delivery_id_trust?: 'untrusted' | null; execution_status?: string; execution_finished_at?: string | null; retry_execution_id?: string | null; retry_status?: string | null }
+type WebhookDelivery = { execution_id: string; status: string; created_at: string; updated_at: string; delivery_identity_hash?: string | null; provider_delivery_id?: string | null; provider_delivery_id_trust?: 'untrusted' | null; execution_status?: string; execution_finished_at?: string | null; retry_execution_id?: string | null; retry_status?: string | null; retry_chain?: Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string; depth: number }>; retry_chain_truncated?: boolean }
 type WebhookRecord = {
   id: string
   project_id: string
@@ -539,9 +539,14 @@ export default function WebhooksPage() {
                           {delivery.delivery_identity_hash && <span>Authenticated identity SHA-256: <span className="font-mono">{delivery.delivery_identity_hash.slice(0, 16)}…</span></span>}
                           {delivery.provider_delivery_id && delivery.provider_delivery_id_trust === 'untrusted' && <span>Provider delivery header (unverified): <span className="font-mono">{delivery.provider_delivery_id}</span></span>}
                         </div>}
-                        {delivery.retry_execution_id && <div className="flex flex-wrap items-center gap-2 border-t pt-2 text-slate-500">
-                          <span>Retry: <span className="font-mono">{delivery.retry_execution_id}</span></span>
-                          <Badge variant={delivery.retry_status === 'failed' ? 'destructive' : delivery.retry_status === 'completed' ? 'default' : 'secondary'}>{delivery.retry_status || 'pending'}</Badge>
+                        {(delivery.retry_chain || []).length > 0 && <div className="space-y-2 border-t pt-2">
+                          <p className="font-medium text-slate-600">Retry lineage ({delivery.retry_chain!.length}{delivery.retry_chain_truncated ? '+' : ''})</p>
+                          {delivery.retry_chain!.map((retry) => <div key={retry.id} className="flex flex-wrap items-center justify-between gap-2 text-slate-500" style={{ paddingLeft: Math.min(retry.depth, 8) * 12 }}>
+                            <span>Retry {retry.depth}: <span className="font-mono">{retry.id}</span></span>
+                            <span>{new Date(retry.created_at).toLocaleString()}</span>
+                            <Badge variant={retry.status === 'failed' ? 'destructive' : retry.status === 'completed' ? 'default' : 'secondary'}>{retry.status || 'pending'}</Badge>
+                          </div>)}
+                          {delivery.retry_chain_truncated && <p className="text-amber-700">Retry history reached the display safety limit; older descendants may be omitted.</p>}
                         </div>}
                         {canManage && delivery.execution_status === 'failed' && !delivery.retry_execution_id && <div className="border-t pt-2">
                           <Button size="sm" variant="outline" disabled={retryingExecutionId === delivery.execution_id} onClick={() => void retryDelivery(webhook.id, delivery.execution_id)}>
