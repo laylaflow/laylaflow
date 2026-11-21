@@ -51,7 +51,7 @@ const githubConnector: ConnectorDefinition = {
               Authorization: `Bearer ${token}`,
               'Content-Type': 'application/json',
               Accept: 'application/vnd.github.v3+json',
-              'User-Agent': 'FlowPilot',
+              'User-Agent': 'LaylaFlow',
             },
             body: JSON.stringify(issueBody),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -93,7 +93,7 @@ const githubConnector: ConnectorDefinition = {
             headers: {
               Authorization: `Bearer ${token}`,
               Accept: 'application/vnd.github.v3+json',
-              'User-Agent': 'FlowPilot',
+              'User-Agent': 'LaylaFlow',
             },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
@@ -138,7 +138,7 @@ const githubConnector: ConnectorDefinition = {
               Authorization: `Bearer ${token}`,
               'Content-Type': 'application/json',
               Accept: 'application/vnd.github.v3+json',
-              'User-Agent': 'FlowPilot',
+              'User-Agent': 'LaylaFlow',
             },
             body: JSON.stringify({
               name: 'web',
@@ -175,7 +175,7 @@ const githubConnector: ConnectorDefinition = {
           for (let page = 1; files.length < maxFiles; page++) {
             const response = await fetchWithoutRedirects(
               `https://api.github.com/repos/${target.owner}/${target.repo}/pulls/${target.number}/files?per_page=100&page=${page}`,
-              { method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.v3+json', 'User-Agent': 'FlowPilot' }, signal: ctx.signal ?? AbortSignal.timeout(30000) },
+              { method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.v3+json', 'User-Agent': 'LaylaFlow' }, signal: ctx.signal ?? AbortSignal.timeout(30000) },
             )
             const data = await readBoundedJson<unknown>(response)
             if (!response.ok) {
@@ -220,7 +220,7 @@ const githubConnector: ConnectorDefinition = {
           // Pull requests are issues for comments, so this is the issue comments endpoint.
           const response = await fetchWithoutRedirects(`https://api.github.com/repos/${target.owner}/${target.repo}/issues/${target.number}/comments`, {
             method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/vnd.github.v3+json', 'User-Agent': 'FlowPilot' },
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/vnd.github.v3+json', 'User-Agent': 'LaylaFlow' },
             body: JSON.stringify({ body }),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
@@ -252,7 +252,7 @@ const githubConnector: ConnectorDefinition = {
               headers: {
                 Authorization: `Bearer ${token}`,
                 Accept: 'application/vnd.github.v3+json',
-                'User-Agent': 'FlowPilot',
+                'User-Agent': 'LaylaFlow',
               },
               signal: ctx.signal ?? AbortSignal.timeout(30000),
             },
@@ -276,7 +276,7 @@ const githubConnector: ConnectorDefinition = {
     if (!ctx.auth.accessToken) return false
     try {
       const response = await fetchWithoutRedirects('https://api.github.com/user', {
-        headers: { Authorization: `Bearer ${ctx.auth.accessToken}`, 'User-Agent': 'FlowPilot' },
+        headers: { Authorization: `Bearer ${ctx.auth.accessToken}`, 'User-Agent': 'LaylaFlow' },
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
