@@ -26,7 +26,7 @@ const notionConnector: ConnectorDefinition = {
         if (!parent_id) return { data: null, error: 'parent_id is required' }
 
         const pageBody: Record<string, unknown> = {
-          parent: { type: 'page_id', page_id: parent_id },
+          parent: { page_id: parent_id },
           properties: {
             title: {
               title: [{ text: { content: String(title || 'Untitled') } }],
