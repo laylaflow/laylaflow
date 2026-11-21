@@ -84,8 +84,9 @@ export const ringcentralEventTriggerProvider: EventTriggerProvider = {
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const lastStartTime = typeof parsed.lastStartTime === 'string' ? parsed.lastStartTime : ''
-    const dateFrom = lastStartTime
-      ? new Date(Math.max(0, Date.parse(lastStartTime) - 5 * 60_000)).toISOString()
+    const lastStartMs = lastStartTime ? Date.parse(lastStartTime) : Number.NaN
+    const dateFrom = Number.isFinite(lastStartMs)
+      ? new Date(Math.max(0, lastStartMs - 5 * 60_000)).toISOString()
       : ''
     const allRecords: Record<string, unknown>[] = []
     const query = new URLSearchParams({ perPage: '1000', page: '1', view: 'Detailed' })
