@@ -26,6 +26,28 @@ describe('spreadsheet id parser', () => {
 })
 
 describe('setup patches', () => {
+
+  it('exposes setup requirements and applies credentials for WhatsApp and generic app actions', () => {
+    const definition = {
+      nodes: [
+        { id: 'wa', type: 'whatsapp_message', position: { x: 0, y: 0 }, data: { credentialId: '' } },
+        { id: 'crm', type: 'integration_action', position: { x: 200, y: 0 }, data: { integration: 'hubspot', credentialId: '' } },
+        { id: 'billing', type: 'integration_action', position: { x: 400, y: 0 }, data: { integration: 'stripe', credentialId: '' } },
+      ],
+      edges: [],
+    } as never
+    const needs = templateSetup(definition)
+    expect(needs.find(item => item.kind === 'whatsapp')?.nodeIds).toEqual(['wa'])
+    expect(needs.find(item => item.kind === 'integration')?.nodeIds).toEqual(['crm', 'billing'])
+    const patches = new Map(setupPatches(definition, {
+      whatsappCredentialId: 'twilio-1',
+      integrationCredentialIds: { hubspot: 'hubspot-1', stripe: 'stripe-1' },
+    }).map(item => [item.nodeId, item.patch]))
+    expect(patches.get('wa')).toEqual({ credentialId: 'twilio-1' })
+    expect(patches.get('crm')).toEqual({ credentialId: 'hubspot-1' })
+    expect(patches.get('billing')).toEqual({ credentialId: 'stripe-1' })
+  })
+
   it('fills one connection into every step that needs it', () => {
     const def = template('ai-lead-scoring-routing').definition
     const patches = setupPatches(def, all)
