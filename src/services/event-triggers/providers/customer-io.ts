@@ -12,7 +12,13 @@ import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerPr
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
 import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
 
-const CUSTOMER_IO_BASE = 'https://api.customer.io'
+const CUSTOMER_IO_US_BASE = 'https://api.customer.io'
+const CUSTOMER_IO_EU_BASE = 'https://api-eu.customer.io'
+
+function customerIoApiBase(ctx: { auth: Record<string, unknown> }): string {
+  const region = String(ctx.auth.region || '').trim().toLowerCase()
+  return region === 'eu' || region === 'europe' ? CUSTOMER_IO_EU_BASE : CUSTOMER_IO_US_BASE
+}
 const MAX_NAME_CHARS = 200
 const MAX_AUDIT_DATA_BYTES = 4 * 1024
 
@@ -91,6 +97,10 @@ export const customerIoEventTriggerProvider: EventTriggerProvider = {
     if (!apiKey) throw new EventTriggerPollError('auth', 'Customer.io requires an App API private key with workspace audit-log access', 401)
 
     const baseline = cursor === null || cursor === undefined
+    // Capture this before the request. If the baseline is empty, an audit
+    // entry created while the request is in flight must still be polled next.
+    const baselineStartTime = baseline ? new Date().toISOString() : ''
+    const baseUrl = customerIoApiBase(ctx)
     const parsed = cursor && typeof cursor === 'object' ? cursor as CustomerIoCursor : { lastId: '' }
     const query = new URLSearchParams()
     query.set('limit', baseline ? '1' : '100')
@@ -102,7 +112,7 @@ export const customerIoEventTriggerProvider: EventTriggerProvider = {
       else query.set('start_time', typeof parsed.startTime === 'string' ? parsed.startTime : new Date().toISOString())
     }
 
-    const response = await fetchWithoutRedirects(`${CUSTOMER_IO_BASE}/v1/audit_logs?${query.toString()}`, {
+    const response = await fetchWithoutRedirects(`${baseUrl}/v1/audit_logs?${query.toString()}`, {
       method: 'GET',
       headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
       signal: ctx.signal ?? AbortSignal.timeout(20_000),
@@ -115,7 +125,7 @@ export const customerIoEventTriggerProvider: EventTriggerProvider = {
     if (baseline) {
       const latest = rows[0]
       const latestId = latest && (typeof latest.id === 'number' || typeof latest.id === 'string') ? String(latest.id) : ''
-      return { events: [], nextCursor: { lastId: latestId, ...(latestId ? {} : { startTime: new Date().toISOString() }) } }
+      return { events: [], nextCursor: { lastId: latestId, ...(latestId ? {} : { startTime: baselineStartTime }) } }
     }
 
     const { events } = parseCustomerIoEventsResponse(body, { lastId: parsed.lastId || '' })
