@@ -18,7 +18,7 @@ describe('Freshdesk ticket search endpoint regressions', () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       requestedUrl = String(input)
       return new Response(JSON.stringify({ results: [{ id: 10, status: 2, priority: 4 }], total: 1 }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await freshdeskConnector.operations.list_tickets.execute(ctx, {
       subdomain: 'acme',
@@ -40,7 +40,7 @@ describe('Freshdesk ticket search endpoint regressions', () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       requestedUrl = String(input)
       return new Response(JSON.stringify([{ id: 11 }]), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await freshdeskConnector.operations.list_tickets.execute(ctx, {
       subdomain: 'acme',
@@ -65,7 +65,7 @@ describe('Freshdesk ticket search endpoint regressions', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await freshdeskConnector.operations.list_tickets.execute(ctx, {
       subdomain: 'acme',
@@ -82,7 +82,7 @@ describe('Freshdesk ticket search endpoint regressions', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await freshdeskConnector.operations.list_tickets.execute(ctx, {
       subdomain: 'acme',
