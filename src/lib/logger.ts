@@ -53,7 +53,7 @@ const logger = pino({
     },
   },
   base: {
-    service: 'flowpilot',
+    service: 'laylaflow',
     version: process.env.npm_package_version || '1.0.0',
   },
 })
