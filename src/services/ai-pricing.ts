@@ -19,7 +19,7 @@ import { getAiModelMetadata, type AiModelMetadata } from './ai-model-catalog'
  * gemini-3.6-flash) are intentionally left unpriced until the catalog is reviewed
  * for a single stable rate.
  */
-export const AI_PRICING_CATALOG_VERSION = 'flowpilot-usd-standard-2026-11-07-v5'
+export const AI_PRICING_CATALOG_VERSION = 'laylaflow-usd-standard-2026-11-07-v5'
 export const AI_PRICING_CATALOG_REVIEWED_AT = '2026-11-07'
 export const AI_PRICING_SOURCES = {
   openai: 'https://developers.openai.com/api/docs/pricing',

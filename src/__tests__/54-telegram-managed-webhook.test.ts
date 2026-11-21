@@ -32,19 +32,19 @@ describe('Telegram managed bot webhook', () => {
 
     const result = await createTelegramWebhookSubscription(
       BOT_TOKEN,
-      'https://flowpilot.example/api/webhooks/telegram-orders',
+      'https://laylaflow.example/api/webhooks/telegram-orders',
       'TelegramSecret_123',
       ['message', 'callback_query', 'message'],
     )
     expect(result).toEqual({
-      url: 'https://flowpilot.example/api/webhooks/telegram-orders',
+      url: 'https://laylaflow.example/api/webhooks/telegram-orders',
       allowedUpdates: ['message', 'callback_query'],
     })
     expect(request as { url: string; method: string; body: Record<string, unknown> } | null).toEqual({
       url: `https://api.telegram.org/bot${BOT_TOKEN}/setWebhook`,
       method: 'POST',
       body: {
-        url: 'https://flowpilot.example/api/webhooks/telegram-orders',
+        url: 'https://laylaflow.example/api/webhooks/telegram-orders',
         secret_token: 'TelegramSecret_123',
         allowed_updates: ['message', 'callback_query'],
         drop_pending_updates: false,
@@ -55,12 +55,12 @@ describe('Telegram managed bot webhook', () => {
   test('rejects invalid token, secret token, events, and non-HTTPS destinations before network access', async () => {
     let called = false
     globalThis.fetch = (async () => { called = true; return telegramResponse(true) }) as unknown as typeof fetch
-    await expect(createTelegramWebhookSubscription('bad-token', 'https://flowpilot.example/hooks', 'secret', ['message'])).rejects.toThrow()
-    await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'http://flowpilot.example/hooks', 'secret', ['message'])).rejects.toThrow()
-    await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://flowpilot.example/hooks', 'invalid secret', ['message'])).rejects.toThrow()
-    await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://flowpilot.example/hooks', 'valid_secret', ['*'])).rejects.toThrow()
-    await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://flowpilot.example/hooks', 'valid_secret', ['update_id'])).rejects.toThrow()
-    await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://flowpilot.example/hooks', 'valid_secret', [])).rejects.toThrow()
+    await expect(createTelegramWebhookSubscription('bad-token', 'https://laylaflow.example/hooks', 'secret', ['message'])).rejects.toThrow()
+    await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'http://laylaflow.example/hooks', 'secret', ['message'])).rejects.toThrow()
+    await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://laylaflow.example/hooks', 'invalid secret', ['message'])).rejects.toThrow()
+    await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://laylaflow.example/hooks', 'valid_secret', ['*'])).rejects.toThrow()
+    await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://laylaflow.example/hooks', 'valid_secret', ['update_id'])).rejects.toThrow()
+    await expect(createTelegramWebhookSubscription(BOT_TOKEN, 'https://laylaflow.example/hooks', 'valid_secret', [])).rejects.toThrow()
     expect(called).toBe(false)
   })
 
@@ -79,7 +79,7 @@ describe('Telegram managed bot webhook', () => {
       })
       if (String(input).endsWith('/getWebhookInfo')) {
         return telegramResponse({
-          url: 'https://flowpilot.example/api/webhooks/telegram-orders',
+          url: 'https://laylaflow.example/api/webhooks/telegram-orders',
           has_custom_certificate: false,
           pending_update_count: 3,
           allowed_updates: ['message', 'callback_query'],
@@ -89,7 +89,7 @@ describe('Telegram managed bot webhook', () => {
     }) as unknown as typeof fetch
 
     await expect(getTelegramWebhookSubscription(BOT_TOKEN)).resolves.toMatchObject({
-      url: 'https://flowpilot.example/api/webhooks/telegram-orders',
+      url: 'https://laylaflow.example/api/webhooks/telegram-orders',
       pending_update_count: 3,
     })
     await expect(deleteTelegramWebhookSubscription(BOT_TOKEN)).resolves.toBeUndefined()

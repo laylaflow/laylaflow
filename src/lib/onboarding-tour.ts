@@ -24,7 +24,7 @@
 /** Stable localStorage key. The value is a 1-or-0 flag, not a timestamp,
  *  so we never learn when the user dismissed the tour — only whether
  *  they have. */
-export const ONBOARDING_TOUR_SEEN_KEY = 'flowpilot.onboarding-tour-seen-v1'
+export const ONBOARDING_TOUR_SEEN_KEY = 'laylaflow.onboarding-tour-seen-v1'
 
 /** Read whether the user has already seen the tour. Returns false when
  *  localStorage is unavailable (SSR / privacy mode) so the tour doesn't

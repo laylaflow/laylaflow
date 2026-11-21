@@ -54,7 +54,7 @@ export default function () {
       currency: 'USD',
       customer: {
         customer_code: 'CUS_k6test',
-        email: 'k6-test@flowpilot.local',
+        email: 'k6-test@laylaflow.local',
       },
       metadata: {
         org_id: 'org-k6-load-test',

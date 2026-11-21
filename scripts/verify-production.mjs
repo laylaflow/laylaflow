@@ -236,7 +236,7 @@ const safeEvaluatorSource = fs.readFileSync(path.join(root, 'src/services/safe-e
 for (const required of ['MAX_CALLBACK_ITERATIONS', 'MAX_EVALUATION_STEPS', 'Expression evaluation exceeds the maximum execution budget']) if (!safeEvaluatorSource.includes(required)) throw new Error(`Safe evaluator execution budget missing: ${required}`)
 
 const startSource = fs.readFileSync(path.join(root, '.zscripts/start.sh'), 'utf8')
-if (!startSource.includes('LAYLAFLOW_HOSTNAME:-${FLOWPILOT_HOSTNAME:-127.0.0.1}}')) throw new Error('Web process must bind localhost by default behind Caddy')
+if (!startSource.includes('LAYLAFLOW_HOSTNAME:-${LAYLAFLOW_HOSTNAME:-127.0.0.1}}')) throw new Error('Web process must bind localhost by default behind Caddy')
 const breakerSource = fs.readFileSync(path.join(root, 'src/services/circuit-breaker.ts'), 'utf8')
 if (!breakerSource.includes('halfOpenProbes >= this.config.halfOpenMaxProbes')) throw new Error('Circuit breaker half-open probe limit is missing')
 
@@ -878,7 +878,7 @@ const tenantRedTeam = read('src/__tests__/101-red-team-rag-and-tenants.test.ts')
 for (const required of ['the tool broker rechecks organization ownership at provider dispatch', 'the real ingestion, chunking, embedding and retrieval path', 'integrationCalls', 'outsideEvidence']) if (!tenantRedTeam.includes(required)) throw new Error(`AI tenant/RAG red-team coverage is missing ${required}`)
 console.log('Agent tool tenant-dispatch and end-to-end RAG red-team guards passed.')
 const modelCatalog = read('src/services/ai-model-catalog.ts')
-for (const required of ['AI_MODEL_CATALOG_VERSION', 'AI_MODEL_TASK_PROFILES', 'contextWindowTokens', 'maxOutputTokens', 'flowPilotCapabilities', 'KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS', 'checkAiModelTask']) if (!modelCatalog.includes(required)) throw new Error(`AI model capability catalog is missing ${required}`)
+for (const required of ['AI_MODEL_CATALOG_VERSION', 'AI_MODEL_TASK_PROFILES', 'contextWindowTokens', 'maxOutputTokens', 'laylaFlowCapabilities', 'KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS', 'checkAiModelTask']) if (!modelCatalog.includes(required)) throw new Error(`AI model capability catalog is missing ${required}`)
 const modelGate = read('src/services/ai-model-gate.ts')
 // AUDIT fix context: the gate now passes ({ ...input, task: input.task }) into
 // checkAiModelTask (task scoping refactor); the enforcement invariant is the
@@ -890,13 +890,13 @@ const modelPolicy = read('src/services/ai-model-policy.ts')
 // AUDIT fix context: embedding compatibility moved from a knowledgeBaseCompatible
 // flag to embeddingModelPriced (price + dimension metadata gate in the catalog);
 // agent fallback rejection still keys on the tools capability.
-if (!modelPolicy.includes('embeddingModelPriced') || !modelPolicy.includes("flowPilotCapabilities.includes('tools')")) throw new Error('Model policy must reject incompatible embeddings and agent fallbacks')
+if (!modelPolicy.includes('embeddingModelPriced') || !modelPolicy.includes("laylaFlowCapabilities.includes('tools')")) throw new Error('Model policy must reject incompatible embeddings and agent fallbacks')
 const modelPolicyApi = read('src/app/api/v1/ai/model-policy/route.ts')
 if (!modelPolicyApi.includes('metadataVersion: AI_MODEL_CATALOG_VERSION') || !modelPolicyApi.includes('listAiEmbeddingModels()') || !modelPolicyApi.includes('AI_MODEL_TASK_PROFILES')) throw new Error('Model policy API must expose metadata, embedding compatibility and task profiles')
 const modelPolicyUi = read('src/components/settings/ai-model-policy-page.tsx')
 for (const required of ['Verified model capability catalog', 'Enforced per-task constraints', 'not compatible with current vector index', 'Incompatible saved fallbacks', 'Incompatible saved embedding models']) if (!modelPolicyUi.includes(required)) throw new Error(`Model Policy workspace is missing ${required}`)
 const modelPolicyForm = read('src/lib/model-policy-form.ts')
-if (!modelPolicyForm.includes('CatalogEmbeddingModel') || !modelPolicyForm.includes('knowledgeBaseCompatible') || !modelPolicyForm.includes('flowPilotCapabilities')) throw new Error('Model Policy form must validate embedding dimensions and tool-capable fallbacks')
+if (!modelPolicyForm.includes('CatalogEmbeddingModel') || !modelPolicyForm.includes('knowledgeBaseCompatible') || !modelPolicyForm.includes('laylaFlowCapabilities')) throw new Error('Model Policy form must validate embedding dimensions and tool-capable fallbacks')
 for (const [file, task] of [['src/app/api/v1/docs/chat/route.ts', "task: 'docs_chat'"], ['src/app/api/v1/ai/rag/query/route.ts', "task: 'rag'"], ['src/app/api/v1/ai/workflows/generate/route.ts', "task: 'workflow_generation'"], ['src/app/api/v1/ai/workflows/explain/route.ts', "task: 'workflow_generation'"], ['src/app/api/v1/ai/executions/debug/route.ts', "task: 'execution_diagnosis'"], ['src/services/execution-engine.ts', "task: type === 'ai_agent' ? 'agent' : type === 'rag_query' ? 'rag' : 'workflow'"]]) if (!read(file).includes(task)) throw new Error(`Task-specific model gate is missing from ${file}`)
 if (!read('src/services/integration-manager.ts').includes('estimatedInputTokens: aiOperation.estimatedInputTokens, maxOutputTokens: aiOperation.maxOutputTokens')) throw new Error('Integration AI gate must distinguish input from output token budgets')
 if (!read('src/app/api/v1/ai/agent/run/route.ts').includes("task: 'agent'" ) || !read('src/services/workflow-tools.ts').includes("task: 'agent'")) throw new Error('Agent model calls must revalidate tool capability before each provider call')
@@ -1292,7 +1292,7 @@ if (!httpExecutorSourceV39.includes('HTTP write response could not be read compl
 if (!httpExecutorSourceV39.includes('HTTP write returned a redirect without a definitive action result')) throw new Error('HTTP write redirects must not permit unsafe full-workflow retries')
 if (!httpExecutorSourceV39.includes('HTTP write response exceeds the 2 MiB limit and cannot be fully inspected')) throw new Error('Oversized HTTP write responses must retain ambiguous provider outcomes')
 if (!httpExecutorSourceV39.includes("code: 'PROVIDER_OUTCOME_UNKNOWN'") || !httpExecutorSourceV39.includes('retryable: false')) throw new Error('Ambiguous HTTP write outcomes must not auto-retry')
-if (!sharedExecutorSourceV39.includes('flowpilot-action:v1:${provider}:${executionId}:${nodeId}')) throw new Error('Provider action identity helper is missing')
+if (!sharedExecutorSourceV39.includes('laylaflow-action:v1:${provider}:${executionId}:${nodeId}')) throw new Error('Provider action identity helper is missing')
 if (!integrationsExecutorSourceV39.includes("stableActionUuid(executionId, node.id, 'slack.chat.postMessage')")) throw new Error('Slack client_msg_id idempotency is missing')
 if (!integrationsExecutorSourceV39.includes("stableActionKey(executionId, node.id, 'gmail.messages.send')")) throw new Error('Gmail stable reconciliation identity is missing')
 if (!integrationsExecutorSourceV39.includes("code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false")) throw new Error('Ambiguous provider write outcomes must not auto-retry')

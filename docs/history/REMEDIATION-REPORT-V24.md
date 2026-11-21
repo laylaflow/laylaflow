@@ -1,4 +1,4 @@
-# FlowPilot AI — v24 implementation report
+# LaylaFlow AI — v24 implementation report
 
 Date: 2026-10-29
 
@@ -6,7 +6,7 @@ Date: 2026-10-29
 
 - Added migration `0042_ai_cache_cost_accounting.sql` with persisted OpenAI cached-input and Anthropic cache-read / 5-minute-write / 1-hour-write token counts.
 - Added `finalize_ai_run_cost_v2`, which atomically persists cache usage, ordinary input/output usage, cost estimate, catalog version, and final status. The older finalizer remains available for compatibility.
-- Bumped the pricing catalog to `flowpilot-usd-standard-2026-10-29-v2` and added explicit cache-category rates for supported models. OpenAI cached input is removed from uncached input before applying its cache rate. Anthropic cache read/write categories are priced separately, including long-context rates where published.
+- Bumped the pricing catalog to `laylaflow-usd-standard-2026-10-29-v2` and added explicit cache-category rates for supported models. OpenAI cached input is removed from uncached input before applying its cache rate. Anthropic cache read/write categories are priced separately, including long-context rates where published.
 - Extended provider usage extraction for OpenAI `prompt_tokens_details.cached_tokens` and Anthropic `cache_read_input_tokens` and cache-creation lifetime breakdown. Normalized cache metadata is propagated through the AI orchestrator, agent run audit, direct AI routes, native integration manager, workflow execution output, and recognized AI custom-connector calls.
 - If Anthropic reports aggregate cache writes without a reliable 5-minute/1-hour breakdown, the run is marked usage-incomplete and its token reservation is retained rather than inventing a cache rate.
 - Added cache-token counts to AI Governance usage history and added runtime tests for normal/long-context cache rates, normalized agent usage, and ambiguous cache-write payloads.

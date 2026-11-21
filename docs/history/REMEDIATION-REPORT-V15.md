@@ -1,4 +1,4 @@
-# FlowPilot v15 — Agent Action Crash/Recovery Contract Pass
+# LaylaFlow v15 — Agent Action Crash/Recovery Contract Pass
 
 ## Scope
 This pass extends local automated recovery-contract coverage for approved agent action execution. It does not connect to Supabase and does not apply migrations.

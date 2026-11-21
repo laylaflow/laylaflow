@@ -28,7 +28,7 @@ describe('Phase 1 release gate wiring', () => {
     const runner = fs.readFileSync(path.join(root, 'scripts/test-runtime-local.mjs'), 'utf8')
     expect(runner).toContain("process.argv.includes('--browser')")
     expect(runner).toContain('E2E_LOCAL_BOOTSTRAP: \'1\'')
-    expect(runner).toContain('flowpilot-ai-local')
+    expect(runner).toContain('laylaflow-ai-local')
     expect(runner).toContain('supabase')
   })
 

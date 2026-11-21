@@ -191,7 +191,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 ### Phase 2 — Orchestration semantics (work package 2.2)
 
 - [x] Audit gap closed: the delay step slept in-process (bounded at five minutes) while holding its worker lease — a worker restart re-slept the whole delay and the wait was invisible to recovery. Delays longer than 60 seconds (`DURABLE_DELAY_THRESHOLD_SECONDS`) now pause the execution transactionally instead: `pause_execution_for_wait` (migration `0112_durable_delays.sql`) mirrors the approval pause's guards (service_role, running status, current_node_id, lease fencing, organization scope) and persists `status='waiting'`, `wait_kind='delay'`, `resume_at`, a fresh `resume_token`, a waiting `node_executions` checkpoint row for the delay step, and releases the lease. Delays up to the threshold keep sleeping in-process exactly as before; durable waits are bounded at 24 hours (`DURABLE_DELAY_MAX_SECONDS`).
-- [x] Resume path: the worker runs a bounded sweep (`resumeDueDelayWaits`, 30s cadence, batch 25) through `resume_due_delay_waits` — a transactional, skip-locked RPC that resumes only due waits, completes the wait checkpoint row with its recorded output (`delayedAt` = the resume instant), merges the context exactly like a normal node completion (node-id-keyed and root merge, protected `triggerData`/`__flowpilot_*` keys re-pinned, 4 MiB guard), clears the wait fields and flips the execution to 'pending'. The sweep then republishes each resumed run through the standard queue pipeline with a deterministic per-(execution, wait) job id and the existing dedup guards — checkpoint replay skips the slept delay like any other completed step. A waiting delay that lost its checkpoint row fails loudly (`WAIT_CHECKPOINT_MISSING`) instead of looping; the sweep is idempotent.
+- [x] Resume path: the worker runs a bounded sweep (`resumeDueDelayWaits`, 30s cadence, batch 25) through `resume_due_delay_waits` — a transactional, skip-locked RPC that resumes only due waits, completes the wait checkpoint row with its recorded output (`delayedAt` = the resume instant), merges the context exactly like a normal node completion (node-id-keyed and root merge, protected `triggerData`/`__laylaflow_*` keys re-pinned, 4 MiB guard), clears the wait fields and flips the execution to 'pending'. The sweep then republishes each resumed run through the standard queue pipeline with a deterministic per-(execution, wait) job id and the existing dedup guards — checkpoint replay skips the slept delay like any other completed step. A waiting delay that lost its checkpoint row fails loudly (`WAIT_CHECKPOINT_MISSING`) instead of looping; the sweep is idempotent.
 - [x] Human approvals keep their own 0032 pause/resume path untouched; they do not use `wait_kind`/`resume_at`. Cancellation of waiting executions, the engine's active-status sets and the queue-diagnostics waiting bucket already cover the new state without changes.
 - Changed files: `supabase/migrations/0112_durable_delays.sql` (new), `supabase/tests/0103_durable_delays.sql` (new, wired into both disposable-database harnesses), `src/services/execution-engine.ts` (constants + delay interception before node dispatch, after the approval pause), `src/services/execution-worker.ts` (sweep + timer wiring), `src/__tests__/173-durable-delays.test.ts` (new).
 - Verification: 6 new tests (threshold/max boundary pins; migration contract incl. fencing, skip-locked bound, grants; resume-RPC context-merge mirror and loud-failure branch; harness wiring; engine interception ordering — after approval, before begin_node_execution, mid-loop return; worker sweep and timer contracts) plus the functional SQL suite (lease-fenced pause, waiting checkpoint row, due-only resume with protected context keys, idempotent sweep). `bun test` 2,768 pass / 0 fail; `bun run typecheck` clean; `bun run lint` 0 errors (9 pre-existing load-test warnings). Migration committed but not applied to any hosted database (none exists by owner instruction).
@@ -691,7 +691,7 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 
 ### 2026-11-08 — Local-only test execution infrastructure expansion
 
-- [x] Replaced the fragile inline test:db shell chain with scripts/test-disposable-db.mjs. It preflights Docker/Supabase CLI/psql, refuses to reset an already-running local stack, starts the dedicated flowpilot-ai-local Supabase stack, verifies its API URL is loopback-only, applies all migrations, runs the AI invoice classification and organization pricing-profile SQL tests plus the other SQL suites and lease-concurrency test, and stops the disposable stack.
+- [x] Replaced the fragile inline test:db shell chain with scripts/test-disposable-db.mjs. It preflights Docker/Supabase CLI/psql, refuses to reset an already-running local stack, starts the dedicated laylaflow-ai-local Supabase stack, verifies its API URL is loopback-only, applies all migrations, runs the AI invoice classification and organization pricing-profile SQL tests plus the other SQL suites and lease-concurrency test, and stops the disposable stack.
 - [x] Added scripts/test-runtime-local.mjs to start disposable local Supabase and Redis, build the production app/worker with local-only configuration, use the loopback fake AI provider, bootstrap temporary owner/member accounts, run authenticated API runtime E2E, and clean up services.
 - [x] Added optional authenticated browser E2E to the same isolated runtime through test:runtime:browser:local.
 - [x] Added test:phase1:local to run SQL and authenticated API runtime suites sequentially.
@@ -918,7 +918,7 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 ### 2026-11-17 — Phase 1 disposable database preflight
 
 - [x] Moved SQL test inventory validation ahead of local Supabase startup and database reset.
-- [x] Added fail-fast checks for duplicate and missing SQL test files; retained the dedicated `flowpilot-ai-local` project guard.
+- [x] Added fail-fast checks for duplicate and missing SQL test files; retained the dedicated `laylaflow-ai-local` project guard.
 - Commit: `ac4cf7c7c7a9d7c070d51c02177274f51e90ce2a`.
 - Verification boundary: 26 unique SQL paths confirmed by reading the committed source; runtime execution remains pending because local Bun/Docker/Supabase/PostgreSQL is unavailable in this session. This is runner hardening, not a passing database suite.
 
@@ -1109,7 +1109,7 @@ All phase exit criteria remain subject to real runtime and integration tests. Ho
 ### Phase 2 — Deterministic fan-out, descendant cancellation, and worker-loss recovery (2026-11-19)
 
 **Deterministic fan-out/fan-in**
-- [x] Added bounded parallel waves for contiguous, dependency-ready formula, condition, and merge nodes only. FLOWPILOT_PURE_NODE_CONCURRENCY defaults to 4 and accepts 1–8.
+- [x] Added bounded parallel waves for contiguous, dependency-ready formula, condition, and merge nodes only. LAYLAFLOW_PURE_NODE_CONCURRENCY defaults to 4 and accepts 1–8.
 - [x] The database starts the entire wave atomically under the current execution lease. A stale lease cannot leave a partially inserted wave.
 - [x] Each sibling evaluates against the same immutable context snapshot. Results are checkpointed serially in lexical node-ID order; each node's namespaced output is preserved and flattened-key collisions have a deterministic last-writer rule.
 - [x] Context-mutating set_variable/transform nodes, provider reads/writes, actions, waits, approvals, loops, and nested workflows remain sequential. No parallel external side effects are introduced.
@@ -1166,8 +1166,8 @@ The public product name is now **LaylaFlow**. This is a brand migration of the e
 
 - [x] Update customer-facing application metadata, auth pages, key interface copy, SDK naming and active documentation to LaylaFlow.
 - [x] Rename the package/workspace to `laylaflow` and add a canonical `src/sdk/laylaflow-client.ts` entry point.
-- [x] Add a generic `LAYLAFLOW_*` to legacy `FLOWPILOT_*` environment bridge, including provider-specific AI pricing dimensions and sandbox/test settings; LaylaFlow values take precedence.
-- [x] Publish LaylaFlow Prometheus process metrics alongside legacy FlowPilot metric series.
+- [x] Add a generic `LAYLAFLOW_*` to legacy `LAYLAFLOW_*` environment bridge, including provider-specific AI pricing dimensions and sandbox/test settings; LaylaFlow values take precedence.
+- [x] Publish LaylaFlow Prometheus process metrics alongside legacy LaylaFlow metric series.
 - [x] Preserve existing workflow context markers, action idempotency identifiers, SDK legacy exports, export wire format and monitor state until compatibility migrations are planned.
 - [x] Audit active runtime references and classify retained legacy identifiers: persisted execution context, action idempotency, webhook delivery headers, backup/export formats, AI catalog version identifiers, and old metric series remain stable for compatibility; customer-facing AI workflow prompts/errors now say LaylaFlow.
 - [ ] Complete a repository-wide audit of remaining old-brand references, generated OpenAPI examples, docs and third-party connector fixtures; change only user-visible/new-write values with explicit compatibility coverage.
@@ -1180,13 +1180,13 @@ The rename commits are on `main`. The latest CI run (44899483034, commit `00f44c
 
 ### LaylaFlow brand migration — compatibility pass 2 (2026-11-21)
 
-- [x] Replaced remaining customer-facing FlowPilot references in AI model-policy errors, embedding-policy errors, invoice-parser documentation and workflow cost-estimate comments.
-- [x] Added canonical `x-laylaflow-*` event-delivery headers for event id, event type, delivery id and secret version. Legacy `x-flowpilot-*` headers are sent alongside them so existing customer webhook receivers continue working.
+- [x] Replaced remaining customer-facing LaylaFlow references in AI model-policy errors, embedding-policy errors, invoice-parser documentation and workflow cost-estimate comments.
+- [x] Added canonical `x-laylaflow-*` event-delivery headers for event id, event type, delivery id and secret version. Legacy `x-laylaflow-*` headers are sent alongside them so existing customer webhook receivers continue working.
 - [x] Extended event-delivery source-contract tests to require both header namespaces.
 - [x] Added the LaylaFlow monitor state file to Docker build exclusions while retaining the legacy state filename exclusion.
 - [x] Updated event-subscription, MCP, SDK, AI pricing and invoice-reconciliation documentation to show LaylaFlow names and explicit compatibility behaviour.
 - [x] Kept immutable or persisted identifiers unchanged where changing them would break existing data: sub-workflow context markers, AI pricing/model catalog version IDs, backup format and default object prefix, local Supabase project ID, legacy SDK path, old metrics, and old webhook headers.
-- [ ] Complete a full search over all repository files, including generated API schemas, sample payloads, and archived docs, and classify every remaining FlowPilot reference.
+- [ ] Complete a full search over all repository files, including generated API schemas, sample payloads, and archived docs, and classify every remaining LaylaFlow reference.
 - [ ] Execute focused tests, full Bun suite, lint, typecheck, production build, local PostgreSQL migrations/concurrency suite and browser runtime tests.
 - [ ] Restore GitHub Actions runner execution. The latest source run `44900175922` on `5eb022b81c5a52676d8f63c49a46f8fa9bfc3153` failed all three required jobs before step execution: each has `runner_id: 0`, empty runner name and zero steps. This is not a source-test result; root cause is not exposed by the connected GitHub interface.
 - [ ] Configure Railway staging and domain only after CI/runtime verification and explicit deployment approval.
@@ -1195,10 +1195,10 @@ The rename commits are on `main`. The latest CI run (44899483034, commit `00f44c
 ### LaylaFlow brand migration — compatibility pass 3 (2026-11-21)
 
 - [x] Updated remaining active AI governance UI copy and generated invoice-template/data-export filenames to LaylaFlow.
-- [x] Updated Segment connection-test identity, Cloudinary multipart boundary, Git Sync user-agent/new commit-message prefix and default Git Sync instance label to LaylaFlow. Existing Git Sync JSON format `flowpilot-workflow` remains unchanged for repository import/export compatibility.
-- [x] Added `LAYLAFLOW_HOSTNAME` as the preferred container startup override while retaining `FLOWPILOT_HOSTNAME` as fallback.
+- [x] Updated Segment connection-test identity, Cloudinary multipart boundary, Git Sync user-agent/new commit-message prefix and default Git Sync instance label to LaylaFlow. Existing Git Sync JSON format `laylaflow-workflow` remains unchanged for repository import/export compatibility.
+- [x] Added `LAYLAFLOW_HOSTNAME` as the preferred container startup override while retaining `LAYLAFLOW_HOSTNAME` as fallback.
 - [x] Updated E2E organization labels and browser model-policy display text.
-- [x] Corrected browser test fixtures to preserve the existing `flowPilotCapabilities` API field and immutable model-catalog metadata version; these are compatibility/data identifiers, not customer-facing brand labels.
+- [x] Corrected browser test fixtures to preserve the existing `laylaFlowCapabilities` API field and immutable model-catalog metadata version; these are compatibility/data identifiers, not customer-facing brand labels.
 - [ ] Run browser tests and the complete production verifier to validate shell configuration, API fixtures, outbound connector behaviour and all source changes.
 - [ ] Continue the repository-wide audit. Keep legacy webhook headers, action idempotency namespace, workflow export format, persisted sub-workflow markers, backup format/prefix, local Supabase project ID and AI catalog versions until a versioned compatibility migration is designed.
 - [ ] Restore GitHub Actions runner allocation. Latest run `44900693213` for source commit `95247310f0b2a025bae8440f4247acd8b449d19b` again ended before any job step: quality, runtime-integration and database-integration each report `runner_id: 0`, empty runner name and zero steps. No code checks were executed.

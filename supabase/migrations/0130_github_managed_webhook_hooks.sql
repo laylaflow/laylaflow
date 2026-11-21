@@ -16,7 +16,7 @@ create index if not exists idx_webhooks_github_credential_id
   where github_credential_id is not null;
 
 comment on column public.webhooks.github_hook_id is
-  'GitHub repository webhook hook ID created for this FlowPilot endpoint.';
+  'GitHub repository webhook hook ID created for this LaylaFlow endpoint.';
 comment on column public.webhooks.github_credential_id is
   'Project-scoped encrypted GitHub token credential used to manage the repository hook.';
 comment on column public.webhooks.github_owner is

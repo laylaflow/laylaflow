@@ -16,11 +16,11 @@ describe('verified model capability catalog', () => {
     const astra = getAiModelMetadata('openai', 'gpt-6-astra')
     expect(astra).toMatchObject({ contextWindowTokens: 1_050_000, maxOutputTokens: 128_000, metadataVerified: true })
     expect(astra.providerCapabilities).toContain('tools')
-    expect(astra.flowPilotCapabilities).not.toContain('tools')
+    expect(astra.laylaFlowCapabilities).not.toContain('tools')
     expect(astra.adapterNote).toContain('Responses API')
 
     const mini = getAiModelMetadata('openai', 'gpt-4o-mini')
-    expect(mini.flowPilotCapabilities).toContain('tools')
+    expect(mini.laylaFlowCapabilities).toContain('tools')
     expect(mini.contextWindowTokens).toBe(128_000)
   })
 

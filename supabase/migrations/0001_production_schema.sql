@@ -1,4 +1,4 @@
--- FlowPilot production schema. Supabase/Postgres is the single source of truth.
+-- LaylaFlow production schema. Supabase/Postgres is the single source of truth.
 -- This migration intentionally replaces the obsolete SQLite/Prisma deployment model.
 
 create extension if not exists vector with schema extensions;

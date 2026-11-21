@@ -7,8 +7,8 @@ import { stopProcessTree } from './worker-process-tree.mjs'
 
 const root = process.cwd()
 const runId = randomBytes(6).toString('hex')
-const redisName = 'flowpilot-local-e2e-' + runId
-const logDir = join(tmpdir(), 'flowpilot-local-e2e-' + runId)
+const redisName = 'laylaflow-local-e2e-' + runId
+const logDir = join(tmpdir(), 'laylaflow-local-e2e-' + runId)
 const workerPidFile = join(logDir, 'worker.pid')
 
 const logs = {
@@ -122,8 +122,8 @@ if (runBrowserE2E) {
   }
 }
 const config = readFileSync(resolve(root, 'supabase/config.toml'), 'utf8')
-if (!/^project_id\s*=\s*"flowpilot-ai-local"\s*$/m.test(config)) {
-  throw new Error('Refusing to run: local runtime suite is restricted to flowpilot-ai-local.')
+if (!/^project_id\s*=\s*"laylaflow-ai-local"\s*$/m.test(config)) {
+  throw new Error('Refusing to run: local runtime suite is restricted to laylaflow-ai-local.')
 }
 const existingStatus = await captureResult('supabase', ['status', '-o', 'env'])
 if (existingStatus.code === 0 && /^API_URL=/m.test(existingStatus.stdout)) {

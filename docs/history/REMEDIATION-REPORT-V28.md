@@ -1,4 +1,4 @@
-# FlowPilot AI v28 — core execution recovery hardening
+# LaylaFlow AI v28 — core execution recovery hardening
 
 ## Scope
 

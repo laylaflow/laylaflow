@@ -247,7 +247,7 @@ export const gmailSendExecutor: NodeExecutor = {
       // A stable RFC Message-ID helps downstream search/reconciliation, but
       // Gmail does not guarantee this header deduplicates sends.
       const actionKey = stableActionKey(executionId, node.id, 'gmail.messages.send')
-      if (actionKey) messageParts.push(`Message-ID: <flowpilot.${actionKey}@flowpilot.invalid>`)
+      if (actionKey) messageParts.push(`Message-ID: <laylaflow.${actionKey}@laylaflow.invalid>`)
       if (cc) messageParts.push(`Cc: ${Array.isArray(cc) ? (cc as string[]).join(', ') : String(cc)}`)
       if (bcc) messageParts.push(`Bcc: ${Array.isArray(bcc) ? (bcc as string[]).join(', ') : String(bcc)}`)
       if (replyTo) messageParts.push(`Reply-To: ${String(replyTo)}`)
@@ -346,7 +346,7 @@ export const customConnectorExecutor: NodeExecutor = {
     }
 
     let target: string
-    try { target = resolveCustomConnectorTarget(String(connector.base_url), String(operation.path || ''), input, { localAiBaseUrl: process.env.FLOWPILOT_LOCAL_AI_BASE_URL }) }
+    try { target = resolveCustomConnectorTarget(String(connector.base_url), String(operation.path || ''), input, { localAiBaseUrl: process.env.LAYLAFLOW_LOCAL_AI_BASE_URL }) }
     catch { return { output: {}, error: { message: 'Custom connector operation URL is invalid or not allowed', code: 'CUSTOM_CONNECTOR_ORIGIN', retryable: false }, durationMs: 0 } }
 
     const auth = credentialVault || {}
@@ -408,7 +408,7 @@ async function executeCustomConnectorAiAware(target: string, requestInit: Reques
   try {
     const url = new URL(target)
     const body = JSON.parse(requestBody) as Record<string, unknown>
-    const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
+    const configuredLocalUrl = process.env.LAYLAFLOW_LOCAL_AI_BASE_URL
     const localBase = configuredLocalUrl ? assertLoopbackHttpUrl(configuredLocalUrl) : null
     const localTarget = localBase
       ? (() => {

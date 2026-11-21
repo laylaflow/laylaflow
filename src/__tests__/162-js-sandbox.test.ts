@@ -188,10 +188,10 @@ describe('javascript node executor + registration contract', () => {
   it('executes through the executor contract and returns result + logs', async () => {
     const result = await javascriptExecutor.execute({
       node: { id: 'js1', type: 'javascript', data: { code: 'return { upper: input.name.toUpperCase() }' } },
-      context: { name: 'flowpilot' },
+      context: { name: 'laylaflow' },
     })
     expect(result.error).toBeUndefined()
-    expect(result.output.result).toEqual({ upper: 'FLOWPILOT' })
+    expect(result.output.result).toEqual({ upper: 'LAYLAFLOW' })
     expect(result.durationMs).toBeGreaterThanOrEqual(0)
   })
 

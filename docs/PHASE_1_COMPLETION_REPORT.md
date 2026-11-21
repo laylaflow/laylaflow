@@ -38,7 +38,7 @@ bun run test:phase1:local
 bun run test:phase1:browser:local
 ```
 
-The local runner refuses to operate unless `supabase/config.toml` identifies `flowpilot-ai-local`; it also refuses to reset an already-running local Supabase stack. Use disposable local services only. Do not configure hosted Supabase credentials or run remote migrations as part of Phases 1–5.
+The local runner refuses to operate unless `supabase/config.toml` identifies `laylaflow-ai-local`; it also refuses to reset an already-running local Supabase stack. Use disposable local services only. Do not configure hosted Supabase credentials or run remote migrations as part of Phases 1–5.
 
 ## Real billing evidence still required
 
@@ -158,7 +158,7 @@ The Gemini custom-connector adapter now accounts for thinking tokens and cached-
 
 - Moved the disposable SQL test inventory to the runner's preflight section, before any local Supabase startup or database reset.
 - Added checks that every listed SQL test path exists and that the inventory contains no duplicates. Missing or repeated test files now stop execution before destructive setup begins.
-- The runner remains restricted to `flowpilot-ai-local` and checks Docker/Supabase/PostgreSQL prerequisites before starting services.
+- The runner remains restricted to `laylaflow-ai-local` and checks Docker/Supabase/PostgreSQL prerequisites before starting services.
 - **Changed file:** `scripts/test-disposable-db.mjs`.
 - **Commit:** `ac4cf7c7c7a9d7c070d51c02177274f51e90ce2a`.
 - **Verification:** fetched the committed file and confirmed the duplicate/missing-file guards occur before `supabase start`; the inventory contains 26 unique SQL test paths. No local Bun/Docker/Supabase/PostgreSQL runtime is available in this session, so execution and SQL results remain unverified. No hosted Supabase or remote migration was used.

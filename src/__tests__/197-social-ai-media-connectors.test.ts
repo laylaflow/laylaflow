@@ -140,9 +140,9 @@ describe('x connector operations', () => {
 
   it('get_user by username sends a GET to /2/users/by/username/<name>', async () => {
     const captured: Call[] = []
-    stubFetch(call => { captured.push(call); return { status: 200, json: { data: { id: 'u1', username: 'flowpilot' } } } })
-    await xConnector.operations.get_user.execute(ctx({ accessToken: 'X-TOKEN', type: 'bearer_token' } as Record<string, unknown>), { username: 'flowpilot' })
-    expect(captured[0]?.url).toBe('https://api.x.com/2/users/by/username/flowpilot?user.fields=public_metrics,created_at,description')
+    stubFetch(call => { captured.push(call); return { status: 200, json: { data: { id: 'u1', username: 'laylaflow' } } } })
+    await xConnector.operations.get_user.execute(ctx({ accessToken: 'X-TOKEN', type: 'bearer_token' } as Record<string, unknown>), { username: 'laylaflow' })
+    expect(captured[0]?.url).toBe('https://api.x.com/2/users/by/username/laylaflow?user.fields=public_metrics,created_at,description')
   })
 
   it('rejects when the access token is missing', async () => {
@@ -198,7 +198,7 @@ describe('instagram connector operations', () => {
 
   it('get_user sends a GET to the Graph API with the account_id and access_token', async () => {
     const captured: Call[] = []
-    stubFetch(call => { captured.push(call); return { status: 200, json: { username: 'flowpilot', followers_count: 1000, media_count: 42 } } })
+    stubFetch(call => { captured.push(call); return { status: 200, json: { username: 'laylaflow', followers_count: 1000, media_count: 42 } } })
     const r = await instagramConnector.operations.get_user.execute(ctx({ accessToken: 'IG-TOKEN', instagram_account_id: '1789', type: 'bearer_token' } as Record<string, unknown>), {})
     expect(r.error).toBeUndefined()
     expect(captured[0]?.url).toContain('graph.facebook.com/v21.0/1789')

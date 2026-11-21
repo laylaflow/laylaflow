@@ -1,4 +1,4 @@
-# FlowPilot AI — v25 implementation and validation report
+# LaylaFlow AI — v25 implementation and validation report
 
 ## What changed: actual invoice reconciliation, not another standard-rate pricing patch
 

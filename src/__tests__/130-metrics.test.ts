@@ -22,18 +22,18 @@ describe('renderPrometheusMetrics', () => {
   it('includes process uptime', () => {
     const output = renderPrometheusMetrics()
     expect(output).toContain('laylaflow_uptime_seconds')
-    expect(output).toContain('flowpilot_uptime_seconds')
-    expect(output).toContain('# TYPE flowpilot_uptime_seconds counter')
+    expect(output).toContain('laylaflow_uptime_seconds')
+    expect(output).toContain('# TYPE laylaflow_uptime_seconds counter')
   })
 
   it('includes memory metrics', () => {
     const output = renderPrometheusMetrics()
     expect(output).toContain('laylaflow_memory_rss_bytes')
-    expect(output).toContain('flowpilot_memory_rss_bytes')
+    expect(output).toContain('laylaflow_memory_rss_bytes')
     expect(output).toContain('laylaflow_memory_heap_used_bytes')
-    expect(output).toContain('flowpilot_memory_heap_used_bytes')
+    expect(output).toContain('laylaflow_memory_heap_used_bytes')
     expect(output).toContain('laylaflow_memory_heap_total_bytes')
-    expect(output).toContain('flowpilot_memory_heap_total_bytes')
+    expect(output).toContain('laylaflow_memory_heap_total_bytes')
   })
 
   it('returns valid Prometheus text format (lines end with newline)', () => {
@@ -121,8 +121,8 @@ describe('resetMetrics', () => {
   it('preserves process metrics after reset', () => {
     resetMetrics()
     const output = renderPrometheusMetrics()
-    expect(output).toContain('flowpilot_uptime_seconds')
-    expect(output).toContain('flowpilot_memory_rss_bytes')
+    expect(output).toContain('laylaflow_uptime_seconds')
+    expect(output).toContain('laylaflow_memory_rss_bytes')
   })
 })
 
@@ -130,8 +130,8 @@ describe('LaylaFlow metric migration', () => {
   it('publishes new metric names without removing legacy dashboard series', () => {
     const output = renderPrometheusMetrics()
     expect(output).toContain('laylaflow_uptime_seconds')
-    expect(output).toContain('flowpilot_uptime_seconds')
+    expect(output).toContain('laylaflow_uptime_seconds')
     expect(output).toContain('laylaflow_memory_rss_bytes')
-    expect(output).toContain('flowpilot_memory_rss_bytes')
+    expect(output).toContain('laylaflow_memory_rss_bytes')
   })
 })

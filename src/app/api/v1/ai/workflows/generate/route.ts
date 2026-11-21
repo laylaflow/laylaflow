@@ -87,7 +87,7 @@ const handlers = createHandlers({
     const apiKey = process.env.OPENAI_API_KEY
     if (!apiKey) return serviceUnavailable('AI workflow generation is not configured on this deployment')
 
-    const config = buildServerAiConfig(apiKey, process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.1, maxTokens: 4096 })
+    const config = buildServerAiConfig(apiKey, process.env.LAYLAFLOW_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.1, maxTokens: 4096 })
 
     let raw: unknown
     const budgetRunId = `workflow-generate:${crypto.randomUUID()}`
@@ -201,7 +201,7 @@ const handlers = createHandlers({
       customConnectors: reviewConnectorsResult.data || [],
       workflows: reviewWorkflowsResult.data || [],
       excludeWorkflowId: currentWorkflowId || undefined,
-      localRagProvider: Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL),
+      localRagProvider: Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL),
     }
     const { gaps, missingConfiguration } = analyzeCredentialGaps(definition, draftReviewData)
     for (const gap of gaps) {

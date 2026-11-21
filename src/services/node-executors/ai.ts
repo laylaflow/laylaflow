@@ -22,14 +22,14 @@ export const openaiCompletionExecutor: NodeExecutor = {
     if (credentialSelected && (vault?.__integrationId !== 'openai' || vault?.__authType !== 'api_key')) {
       return { output: {}, error: { message: 'Select a project OpenAI API-key credential', code: 'INVALID_AI_CREDENTIAL', retryable: false }, durationMs: 0 }
     }
-    const localProviderConfigured = Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)
+    const localProviderConfigured = Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL)
     const contextKey = !credentialSelected ? (context as Record<string, unknown>)?.OPENAI_API_KEY : undefined
     const platformKey = !vault && !credentialSelected && !contextKey && (localProviderConfigured || platformCredentialsAllowed()) ? process.env.OPENAI_API_KEY : undefined
     const apiKey = String(vault?.api_key || vault?.apiKey || contextKey || platformKey || '')
     const allowServerPricingScopeFallback = Boolean(platformKey) && !localProviderConfigured
-    const trustedPricingRegion = vault ? vault.trustedPricingRegion : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_REGION : null
-    const trustedPricingTier = vault ? vault.trustedPricingTier : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_TIER : null
-    const trustedPricingRateType = vault ? vault.trustedPricingRateType : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE : null
+    const trustedPricingRegion = vault ? vault.trustedPricingRegion : allowServerPricingScopeFallback ? process.env.LAYLAFLOW_AI_OPENAI_PRICING_REGION : null
+    const trustedPricingTier = vault ? vault.trustedPricingTier : allowServerPricingScopeFallback ? process.env.LAYLAFLOW_AI_OPENAI_PRICING_TIER : null
+    const trustedPricingRateType = vault ? vault.trustedPricingRateType : allowServerPricingScopeFallback ? process.env.LAYLAFLOW_AI_OPENAI_PRICING_RATE_TYPE : null
 
     if (!apiKey) {
       return {
@@ -41,7 +41,7 @@ export const openaiCompletionExecutor: NodeExecutor = {
 
     const start = Date.now()
     try {
-      const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
+      const configuredLocalUrl = process.env.LAYLAFLOW_LOCAL_AI_BASE_URL
       const localBase = configuredLocalUrl ? assertLoopbackHttpUrl(configuredLocalUrl) : null
       const endpoint = localBase
         ? `${localBase.origin}${localBase.pathname.replace(/\/+$/, '')}/chat/completions`
@@ -107,25 +107,25 @@ export const ragQueryExecutor: NodeExecutor = {
     if (credentialSelected && (vault?.__integrationId !== 'openai' || vault?.__authType !== 'api_key')) {
       return { output: {}, error: { message: 'Select a project OpenAI API-key credential for knowledge-base queries', code: 'INVALID_AI_CREDENTIAL', retryable: false }, durationMs: 0 }
     }
-    const localProviderConfigured = Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)
+    const localProviderConfigured = Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL)
     const contextKey = !credentialSelected ? (context as Record<string, unknown>)?.OPENAI_API_KEY : undefined
     const platformKey = !vault && !credentialSelected && !contextKey && (localProviderConfigured || platformCredentialsAllowed()) ? process.env.OPENAI_API_KEY : undefined
     const apiKey = String(vault?.api_key || vault?.apiKey || contextKey || platformKey || '')
     const allowServerPricingScopeFallback = Boolean(platformKey) && !localProviderConfigured
-    const trustedPricingRegion = vault ? vault.trustedPricingRegion : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_REGION : null
-    const trustedPricingTier = vault ? vault.trustedPricingTier : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_TIER : null
-    const trustedPricingRateType = vault ? vault.trustedPricingRateType : allowServerPricingScopeFallback ? process.env.FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE : null
+    const trustedPricingRegion = vault ? vault.trustedPricingRegion : allowServerPricingScopeFallback ? process.env.LAYLAFLOW_AI_OPENAI_PRICING_REGION : null
+    const trustedPricingTier = vault ? vault.trustedPricingTier : allowServerPricingScopeFallback ? process.env.LAYLAFLOW_AI_OPENAI_PRICING_TIER : null
+    const trustedPricingRateType = vault ? vault.trustedPricingRateType : allowServerPricingScopeFallback ? process.env.LAYLAFLOW_AI_OPENAI_PRICING_RATE_TYPE : null
     if (!apiKey) return { output: {}, error: { message: 'Select a project OpenAI credential', code: 'MISSING_CREDENTIALS', retryable: false }, durationMs: 0 }
 
     // Org model policy for the query embedding and the answer model, fail closed.
     if (!orgId) return { output: {}, error: { message: 'Knowledge-base queries require organization context', code: 'AI_BUDGET_CONTEXT_REQUIRED', retryable: false }, durationMs: 0 }
     {
-      const ragProvider = process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai'
+      const ragProvider = process.env.LAYLAFLOW_LOCAL_AI_BASE_URL ? 'local' : 'openai'
       const embedGate = await gateEmbeddingModel({ orgId, provider: ragProvider, model: 'text-embedding-3-small', estimatedTokens: Math.ceil(query.length * 1.5), task: 'knowledge_base' })
       if (!embedGate.ok) return { output: {}, error: { message: embedGate.message, code: embedGate.code, retryable: false }, durationMs: 0 }
     }
     try {
-      const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
+      const configuredLocalUrl = process.env.LAYLAFLOW_LOCAL_AI_BASE_URL
       const localBase = configuredLocalUrl ? assertLoopbackHttpUrl(configuredLocalUrl) : null
       const result = await runRAGPipeline({
         projectId,
@@ -170,11 +170,11 @@ export const aiAgentExecutor: NodeExecutor = {
     let allowServerPricingScopeFallback = false
     const provider = String(node.data.provider || 'openai')
     const model = normalizeAiModelId(provider, String(modelValue || defaultAiModelId(provider)))
-    const localTestProvider = provider === 'local' && Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)
+    const localTestProvider = provider === 'local' && Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL)
     if (!(WORKFLOW_AI_PROVIDERS as readonly string[]).includes(provider) && !localTestProvider) return { output: {}, error: { message: 'Unsupported AI provider', code: 'UNSUPPORTED_AI_PROVIDER', retryable: false }, durationMs: 0 }
     // The model ID becomes part of the Gemini request path, so only plain model IDs are accepted.
     if (provider === 'gemini' && !/^[a-z0-9][a-z0-9._-]{0,79}$/.test(model)) return { output: {}, error: { message: 'Invalid Gemini model ID', code: 'INVALID_AI_MODEL', retryable: false }, durationMs: 0 }
-    const localProviderUrl = localTestProvider ? assertLoopbackHttpUrl(String(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)) : null
+    const localProviderUrl = localTestProvider ? assertLoopbackHttpUrl(String(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL)) : null
     const baseUrl = localProviderUrl
       ? `${localProviderUrl.origin}${localProviderUrl.pathname.replace(/\/v1\/?$/, '')}`
       : provider === 'anthropic' ? 'https://api.anthropic.com' : provider === 'gemini' ? 'https://generativelanguage.googleapis.com' : 'https://api.openai.com'

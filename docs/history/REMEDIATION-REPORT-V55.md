@@ -1,4 +1,4 @@
-# FlowPilot AI — Remediation v55
+# LaylaFlow AI — Remediation v55
 
 ## Canvas editing: undo/redo, multi-select, copy/paste and auto-layout
 

@@ -401,12 +401,12 @@ function getMeteredAiOperation(integrationKey: string, operation: string, input:
   if (integrationKey === 'openai' && operation === 'embedding') {
     const text = typeof input.input === 'string' ? input.input : ''
     const model = String(input.model || 'text-embedding-3-small')
-    if (!text || text.length > 200_000) return { provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding', requestedTokens: 327681, estimatedInputTokens: 327681, maxOutputTokens: 0 }
+    if (!text || text.length > 200_000) return { provider: process.env.LAYLAFLOW_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding', requestedTokens: 327681, estimatedInputTokens: 327681, maxOutputTokens: 0 }
     const estimatedInputTokens = Math.max(1, Math.ceil(text.length * 1.5))
-    return { provider: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding', requestedTokens: estimatedInputTokens, estimatedInputTokens, maxOutputTokens: 0 }
+    return { provider: process.env.LAYLAFLOW_LOCAL_AI_BASE_URL ? 'local' : 'openai', model, kind: 'embedding', requestedTokens: estimatedInputTokens, estimatedInputTokens, maxOutputTokens: 0 }
   }
   if ((integrationKey === 'openai' && operation === 'chat_completion') || (integrationKey === 'anthropic' && operation === 'message')) {
-    const provider = integrationKey === 'openai' && process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : integrationKey as 'openai' | 'anthropic'
+    const provider = integrationKey === 'openai' && process.env.LAYLAFLOW_LOCAL_AI_BASE_URL ? 'local' : integrationKey as 'openai' | 'anthropic'
     const model = normalizeAiModelId(integrationKey, String(input.model || (integrationKey === 'openai' ? 'gpt-4o' : 'claude-sonnet-5-5')))
     const messages = Array.isArray(input.messages) ? input.messages : []
     const serializedChars = JSON.stringify(messages).length
@@ -593,7 +593,7 @@ async function executeInline(
     if (integrationKey === 'openai' && operation === 'chat_completion') {
       const token = ctx.auth.apiKey
       if (!token) return { data: null, error: 'OpenAI API key not configured', code: 'MISSING_CREDENTIALS' }
-      const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
+      const configuredLocalUrl = process.env.LAYLAFLOW_LOCAL_AI_BASE_URL
       const localBase = configuredLocalUrl ? assertLoopbackHttpUrl(configuredLocalUrl) : null
       const baseUrl = localBase
         ? `${localBase.origin}${localBase.pathname.replace(/\/+$/, '')}`

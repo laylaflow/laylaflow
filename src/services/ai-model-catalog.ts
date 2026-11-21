@@ -10,7 +10,7 @@ export interface AiModelMetadata {
   maxOutputTokens: number | null
   providerCapabilities: AiModelCapability[]
   /** Capabilities supported by LaylaFlow's current provider adapter, not merely by the upstream API. */
-  flowPilotCapabilities: AiModelCapability[]
+  laylaFlowCapabilities: AiModelCapability[]
   availability: AiModelAvailability
   metadataVerified: boolean
   sourceUrl: string | null
@@ -41,7 +41,7 @@ export interface AiModelTaskProfile {
   description: string
 }
 
-export const AI_MODEL_CATALOG_VERSION = 'flowpilot-model-capabilities-2026-11-19-v1'
+export const AI_MODEL_CATALOG_VERSION = 'laylaflow-model-capabilities-2026-11-19-v1'
 export const AI_MODEL_CATALOG_REVIEWED_AT = '2026-11-19'
 export const KNOWLEDGE_BASE_EMBEDDING_DIMENSIONS = 1536
 
@@ -52,91 +52,91 @@ const VERIFIED_MODELS: Readonly<Record<string, Omit<AiModelMetadata, 'provider' 
   'openai:gpt-6-astra': {
     contextWindowTokens: 1_050_000, maxOutputTokens: 128_000,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output', 'reasoning'],
-    flowPilotCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
+    laylaFlowCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
     availability: 'active', metadataVerified: true, sourceUrl: OPENAI + 'gpt-6-astra', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT,
     adapterNote: 'Provider tool calling requires the Responses API; LaylaFlow currently uses Chat Completions for agents.',
   },
   'openai:gpt-6.1-sol': {
     contextWindowTokens: 1_050_000, maxOutputTokens: 128_000,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output', 'reasoning'],
-    flowPilotCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
+    laylaFlowCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
     availability: 'active', metadataVerified: true, sourceUrl: OPENAI + 'gpt-6.1-sol', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT,
     adapterNote: 'Provider tool calling requires the Responses API; LaylaFlow currently uses Chat Completions for agents.',
   },
   'openai:gpt-6.1-terra': {
     contextWindowTokens: 1_050_000, maxOutputTokens: 128_000,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output', 'reasoning'],
-    flowPilotCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
+    laylaFlowCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
     availability: 'active', metadataVerified: true, sourceUrl: OPENAI + 'gpt-6.1-terra', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT,
     adapterNote: 'Provider tool calling requires the Responses API; LaylaFlow currently uses Chat Completions for agents.',
   },
   'openai:gpt-6-luna': {
     contextWindowTokens: 1_050_000, maxOutputTokens: 128_000,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output', 'reasoning'],
-    flowPilotCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
+    laylaFlowCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'],
     availability: 'active', metadataVerified: true, sourceUrl: OPENAI + 'gpt-6-luna', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT,
     adapterNote: 'Chat Completions tool calling requires reasoning_effort=none; the current LaylaFlow adapter does not set that option.',
   },
   'openai:gpt-4o': {
     contextWindowTokens: 128_000, maxOutputTokens: 16_384,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
-    flowPilotCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
+    laylaFlowCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
     availability: 'deprecated', metadataVerified: true, sourceUrl: OPENAI + 'gpt-4o', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT, adapterNote: null,
   },
   'openai:gpt-4o-2024-08-06': {
     contextWindowTokens: 128_000, maxOutputTokens: 16_384,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
-    flowPilotCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
+    laylaFlowCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
     availability: 'deprecated', metadataVerified: true, sourceUrl: OPENAI + 'gpt-4o', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT, adapterNote: null,
   },
   'openai:gpt-4o-2024-11-20': {
     contextWindowTokens: 128_000, maxOutputTokens: 16_384,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
-    flowPilotCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
+    laylaFlowCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
     availability: 'deprecated', metadataVerified: true, sourceUrl: OPENAI + 'gpt-4o', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT, adapterNote: null,
   },
   'openai:gpt-4o-mini': {
     contextWindowTokens: 128_000, maxOutputTokens: 16_384,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
-    flowPilotCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
+    laylaFlowCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
     availability: 'deprecated', metadataVerified: true, sourceUrl: OPENAI + 'gpt-4o-mini', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT, adapterNote: null,
   },
   'openai:gpt-4o-mini-2024-07-18': {
     contextWindowTokens: 128_000, maxOutputTokens: 16_384,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
-    flowPilotCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
+    laylaFlowCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
     availability: 'deprecated', metadataVerified: true, sourceUrl: OPENAI + 'gpt-4o-mini', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT, adapterNote: null,
   },
   'openai:gpt-4.1-mini': {
     contextWindowTokens: 1_047_576, maxOutputTokens: 32_768,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
-    flowPilotCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
+    laylaFlowCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
     availability: 'deprecated', metadataVerified: true, sourceUrl: OPENAI + 'gpt-4.1-mini', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT, adapterNote: null,
   },
   'openai:gpt-4.1-mini-2025-04-14': {
     contextWindowTokens: 1_047_576, maxOutputTokens: 32_768,
     providerCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
-    flowPilotCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
+    laylaFlowCapabilities: ['chat', 'tools', 'vision', 'structured_output'],
     availability: 'deprecated', metadataVerified: true, sourceUrl: OPENAI + 'gpt-4.1-mini', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT, adapterNote: null,
   },
   'anthropic:claude-sonnet-5-5': {
     contextWindowTokens: 1_000_000, maxOutputTokens: 128_000,
-    providerCapabilities: ['chat', 'tools', 'vision'], flowPilotCapabilities: ['chat', 'tools', 'vision'],
+    providerCapabilities: ['chat', 'tools', 'vision'], laylaFlowCapabilities: ['chat', 'tools', 'vision'],
     availability: 'active', metadataVerified: true, sourceUrl: ANTHROPIC + 'sonnet-5-5/overview', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT, adapterNote: null,
   },
   'anthropic:claude-haiku-5-5': {
     contextWindowTokens: 1_000_000, maxOutputTokens: 128_000,
-    providerCapabilities: ['chat', 'tools', 'vision'], flowPilotCapabilities: ['chat', 'tools', 'vision'],
+    providerCapabilities: ['chat', 'tools', 'vision'], laylaFlowCapabilities: ['chat', 'tools', 'vision'],
     availability: 'active', metadataVerified: true, sourceUrl: ANTHROPIC + 'haiku-5-5/overview', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT, adapterNote: null,
   },
   'anthropic:claude-opus-5-5': {
     contextWindowTokens: 1_000_000, maxOutputTokens: 128_000,
-    providerCapabilities: ['chat', 'tools', 'vision'], flowPilotCapabilities: ['chat', 'tools', 'vision'],
+    providerCapabilities: ['chat', 'tools', 'vision'], laylaFlowCapabilities: ['chat', 'tools', 'vision'],
     availability: 'active', metadataVerified: true, sourceUrl: 'https://platform.claude.com/docs/en/models/overview', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT, adapterNote: null,
   },
   'anthropic:claude-sonnet-4-6': {
     contextWindowTokens: 1_000_000, maxOutputTokens: 128_000,
-    providerCapabilities: ['chat', 'tools', 'vision'], flowPilotCapabilities: ['chat', 'tools', 'vision'],
+    providerCapabilities: ['chat', 'tools', 'vision'], laylaFlowCapabilities: ['chat', 'tools', 'vision'],
     availability: 'active', metadataVerified: true, sourceUrl: 'https://platform.claude.com/docs/en/build-with-claude/context-windows', verifiedAt: AI_MODEL_CATALOG_REVIEWED_AT, adapterNote: null,
   },
 })
@@ -175,7 +175,7 @@ export function getAiModelMetadata(provider: string, model: string): AiModelMeta
     ? { provider: normalizedProvider, model: normalizedModel, ...metadata }
     : {
         provider: normalizedProvider, model: normalizedModel, contextWindowTokens: null, maxOutputTokens: null,
-        providerCapabilities: [], flowPilotCapabilities: [], availability: 'unknown', metadataVerified: false,
+        providerCapabilities: [], laylaFlowCapabilities: [], availability: 'unknown', metadataVerified: false,
         sourceUrl: null, verifiedAt: null, adapterNote: 'No verified capability record is available for this model.',
       }
 }
@@ -218,7 +218,7 @@ export function checkAiModelTask(input: {
   const metadata = getAiModelMetadata(input.provider, input.model)
   const missingCapabilities = profile.requiredCapabilities.filter(capability => {
     if (capability === 'chat' && !metadata.metadataVerified) return false
-    return !metadata.flowPilotCapabilities.includes(capability)
+    return !metadata.laylaFlowCapabilities.includes(capability)
   })
   if (missingCapabilities.length > 0) {
     const toolsRequired = missingCapabilities.includes('tools')

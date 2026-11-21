@@ -61,7 +61,7 @@ export const { POST } = createHandlers({
     const apiKey = process.env.OPENAI_API_KEY
     if (!apiKey) return serviceUnavailable('AI workflow explanation is not configured on this deployment')
     const validation = validateWorkflowDAG(definition, { allowIncompleteConfig: true })
-    const config = buildServerAiConfig(apiKey, process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.2, maxTokens: 1600 })
+    const config = buildServerAiConfig(apiKey, process.env.LAYLAFLOW_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.2, maxTokens: 1600 })
     const budgetRunId = `workflow-explain:${crypto.randomUUID()}`
     const estimatedInputTokens = Math.ceil((SYSTEM_PROMPT.length + serialized.length + 1024) / 3)
     const maxOutputTokens = 2048

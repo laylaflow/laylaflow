@@ -7,7 +7,7 @@ import { rotateSubscriptionSecret } from '@/services/event-subscription-service'
  *
  * Generate a new signing secret and bump the secret version. The new secret
  * is returned exactly once. Deliveries signed after this call carry
- * `x-flowpilot-secret-version` so receivers can keep verifying in-flight
+ * `x-laylaflow-secret-version` so receivers can keep verifying in-flight
  * events with the previous secret during their rotation window.
  */
 const handlers = createHandlers({

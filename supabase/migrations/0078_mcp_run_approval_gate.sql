@@ -1,4 +1,4 @@
--- Approval gate for workflows started through FlowPilot's own MCP endpoint (run_workflow).
+-- Approval gate for workflows started through LaylaFlow's own MCP endpoint (run_workflow).
 -- A token with mcp_runs_need_approval holds each run as a request until an owner or admin approves it.
 -- Existing tokens default to false, so they keep today's behavior. The API sets true for new tokens.
 ALTER TABLE public.api_tokens ADD COLUMN IF NOT EXISTS mcp_runs_need_approval boolean NOT NULL DEFAULT false;

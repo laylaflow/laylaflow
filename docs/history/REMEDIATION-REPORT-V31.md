@@ -1,4 +1,4 @@
-# FlowPilot AI v31 — lease-first validation for corrupt execution snapshots
+# LaylaFlow AI v31 — lease-first validation for corrupt execution snapshots
 
 ## Scope
 

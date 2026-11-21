@@ -9,7 +9,7 @@ main('templates-subnodes', async r => {
   const browser = await chromium.launch()
   const page = await (await browser.newContext({ viewport: { width: 1500, height: 950 } })).newPage()
   const errors = []; page.on('pageerror', e => errors.push(e.message))
-  await page.addInitScript(() => { try { window.localStorage.setItem('flowpilot.onboarding-tour-seen-v1', '1') } catch { /* private mode */ } })
+  await page.addInitScript(() => { try { window.localStorage.setItem('laylaflow.onboarding-tour-seen-v1', '1') } catch { /* private mode */ } })
   await install(page, makeState({ role: 'owner' }))
   await page.route('**/api/v1/circuit-breakers**', route => route.fulfill(ok({ breakers: {} })))
   await page.route('**/api/v1/workflows**', route => {

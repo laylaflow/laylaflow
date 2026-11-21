@@ -1,15 +1,8 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { runHealthMonitor } from './lib/health-monitor.mjs'
 
-const newStateFile = path.resolve(process.env.MONITOR_STATE_FILE || '.laylaflow-monitor-state.json')
-const legacyStateFile = path.resolve('.flowpilot-monitor-state.json')
-// Continue using an existing legacy state file until it has naturally been
-// replaced; this preserves alert cooldown and failure counters across upgrade.
-const stateFile = process.env.MONITOR_STATE_FILE
-  ? newStateFile
-  : (!existsSync(newStateFile) && existsSync(legacyStateFile) ? legacyStateFile : newStateFile)
+const stateFile = path.resolve(process.env.MONITOR_STATE_FILE || '.laylaflow-monitor-state.json')
 const state = { status: 'unknown', lastAlertAt: 0, consecutiveFailures: 0 }
 
 try {

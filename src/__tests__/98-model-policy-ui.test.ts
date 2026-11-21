@@ -9,7 +9,7 @@ import { listAiEmbeddingModels } from '@/services/ai-model-catalog'
 
 const catalog = listPricedChatModels().filter(m => ROUTING_PROVIDERS.has(m.provider))
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), 'utf8')
-const agentCatalog = catalog.filter(m => (m.flowPilotCapabilities ?? []).includes('tools'))
+const agentCatalog = catalog.filter(m => (m.laylaFlowCapabilities ?? []).includes('tools'))
 const [a, b] = agentCatalog.map(m => `${m.provider}:${m.model}`)
 const embeddingCatalog = listAiEmbeddingModels()
 const form = (over: Partial<PolicyForm> = {}): PolicyForm => ({ restrict: false, allowed: [], extraAllowed: '', fallbackEnabled: false, fallback: [], ceilingUsd: '', restrictEmbeddings: false, embeddingModels: '', ...over })

@@ -1,4 +1,4 @@
-# FlowPilot AI v32 — preserve due schedule occurrences on transient failure
+# LaylaFlow AI v32 — preserve due schedule occurrences on transient failure
 
 ## Scope
 

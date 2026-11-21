@@ -717,9 +717,9 @@ test('RAG embedding and completion pricing scopes must agree before settlement',
   expect(rag).toContain('pricingRegion: pricingRegion ?? null')
   expect(rag).toContain('pricingTier: pricingTier ?? null')
   expect(rag).toContain('readEmbeddingPricingDimension(usage.pricingRegion, usage.inference_geo, data.pricingRegion, data.inference_geo, config.trustedPricingRegion)')
-  // The deployment-scope variable name is built per provider (FLOWPILOT_AI_<PROVIDER>_PRICING_<DIMENSION>).
+  // The deployment-scope variable name is built per provider (LAYLAFLOW_AI_<PROVIDER>_PRICING_<DIMENSION>).
   // Embedding scope comes only from the explicit trusted credential configuration, never from deployment env.
-  expect(rag).not.toContain('FLOWPILOT_AI_')
+  expect(rag).not.toContain('LAYLAFLOW_AI_')
   expect(rag).not.toContain('process.env')
   expect(orchestrator).toContain('embeddingPricingScopeMatches')
   expect(orchestrator).toContain('embedding.usageTokens !== null')
@@ -765,9 +765,9 @@ test('Anthropic legacy cost-report buckets are flattened with their UTC bucket b
 
 test('trusted server pricing scope fills provider omissions without trusting client fields', () => {
   const names = [
-    'FLOWPILOT_AI_OPENAI_PRICING_REGION',
-    'FLOWPILOT_AI_OPENAI_PRICING_TIER',
-    'FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE',
+    'LAYLAFLOW_AI_OPENAI_PRICING_REGION',
+    'LAYLAFLOW_AI_OPENAI_PRICING_TIER',
+    'LAYLAFLOW_AI_OPENAI_PRICING_RATE_TYPE',
   ] as const
   const previous = names.map(name => process.env[name])
   try {
@@ -795,7 +795,7 @@ test('trusted server pricing scope fills provider omissions without trusting cli
 
 
 test('provider pricing scope disagreement and malformed aliases fail closed', () => {
-  const name = 'FLOWPILOT_AI_ANTHROPIC_PRICING_REGION'
+  const name = 'LAYLAFLOW_AI_ANTHROPIC_PRICING_REGION'
   const previous = process.env[name]
   try {
     process.env[name] = 'us-east-1'
@@ -853,7 +853,7 @@ test('tenant AI credentials accept encrypted trusted billing scope while BYOK re
 })
 
 test('tenant credential scope is honored while deployment scope is blocked for BYOK paths', () => {
-  const name = 'FLOWPILOT_AI_OPENAI_PRICING_REGION'
+  const name = 'LAYLAFLOW_AI_OPENAI_PRICING_REGION'
   const previous = process.env[name]
   try {
     process.env[name] = 'us-east-1'

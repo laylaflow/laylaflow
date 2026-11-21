@@ -1,4 +1,4 @@
-# FlowPilot v11 Remediation Report — Execution Ledger Hardening
+# LaylaFlow v11 Remediation Report — Execution Ledger Hardening
 
 ## Scope
 Local-only follow-up to the durable agent action execution ledger. No live Supabase connection was made and no migration was applied.

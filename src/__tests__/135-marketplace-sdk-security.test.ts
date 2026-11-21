@@ -292,7 +292,7 @@ describe('isValidSemanticVersion', () => {
   })
 })
 
-describe('FlowPilotClient SDK — type contract', () => {
+describe('LaylaFlowClient SDK — type contract', () => {
   it('the client has workflows, executions, credentials, billing, featureFlags, marketplace, health, and profile namespaces', () => {
     // This is a compile-time check — if the import fails, the test
     // fails. We verify the namespaces exist at the type level.
@@ -305,7 +305,7 @@ describe('FlowPilotClient SDK — type contract', () => {
     }
   })
 
-  it('the FlowPilotApiError has status, message, and details', () => {
+  it('the LaylaFlowApiError has status, message, and details', () => {
     // Type-level assertion that the error class has the right shape.
     const errorShape = {
       status: 404,

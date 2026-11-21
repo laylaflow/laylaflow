@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { runHealthMonitor } from './lib/health-monitor.mjs'
 
-const healthUrl = 'https://flowpilot.example/api/v1/health'
+const healthUrl = 'https://laylaflow.example/api/v1/health'
 const alertUrl = 'https://alerts.example/hooks/test?token=secret'
 
 function response(status, payload) {
@@ -57,7 +57,7 @@ test('degraded endpoint sends an alert with sanitized health URL and bounded che
   assert.equal(calls[1].options.method, 'POST')
   const alert = JSON.parse(calls[1].options.body)
   assert.equal(alert.status, 'degraded')
-  assert.equal(alert.healthUrl, 'https://flowpilot.example/api/v1/health')
+  assert.equal(alert.healthUrl, 'https://laylaflow.example/api/v1/health')
   assert.equal(JSON.stringify(alert).includes('secret'), false)
   assert.deepEqual(alert.details.queue, { status: 'down', error: 'queue offline', latencyMs: 5 })
   assert.equal(errors.length, 1)
@@ -177,7 +177,7 @@ test('persists alert suppression and recovery state across separate monitor proc
     res.writeHead(404)
     res.end()
   })
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'flowpilot-monitor-'))
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'laylaflow-monitor-'))
   const stateFile = path.join(directory, 'state.json')
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
@@ -220,7 +220,7 @@ test('persists alert suppression and recovery state across separate monitor proc
 
 test('rejects non-HTTPS endpoints and query-bearing health URLs', async () => {
   const fetchImpl = async () => assert.fail('invalid URLs must be rejected before fetch')
-  await assert.rejects(runHealthMonitor({ healthUrl: 'http://flowpilot.example/health', alertUrl, fetchImpl }), /HTTPS/)
+  await assert.rejects(runHealthMonitor({ healthUrl: 'http://laylaflow.example/health', alertUrl, fetchImpl }), /HTTPS/)
   await assert.rejects(runHealthMonitor({ healthUrl: healthUrl + '?token=secret', alertUrl, fetchImpl }), /query string/)
   await assert.rejects(runHealthMonitor({ healthUrl, alertUrl: 'http://alerts.example/hook', fetchImpl }), /HTTPS/)
 })
@@ -292,7 +292,7 @@ test('redacts database URL credentials, signed query parameters, JWTs and cloud 
         checks: {
           database: {
             status: 'down',
-            error: 'postgres://flowpilot:db-password@db.internal:5432/app?ssl=true',
+            error: 'postgres://laylaflow:db-password@db.internal:5432/app?ssl=true',
           },
           webhook: {
             status: 'down',
@@ -310,7 +310,7 @@ test('redacts database URL credentials, signed query parameters, JWTs and cloud 
     logger: { log: () => {}, error: () => {} },
   })
   const payload = JSON.stringify(alertBody)
-  for (const secret of ['db-password', 'flowpilot:', 'hook-secret', 'signed-value', 'eyJabcdefghijk', 'AKIA1234567890ABCDEF']) {
+  for (const secret of ['db-password', 'laylaflow:', 'hook-secret', 'signed-value', 'eyJabcdefghijk', 'AKIA1234567890ABCDEF']) {
     assert.equal(payload.includes(secret), false, `alert leaked ${secret}`)
   }
   assert.match(alertBody.details.database.error, /REDACTED/)

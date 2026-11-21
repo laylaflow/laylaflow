@@ -14,7 +14,7 @@ const KEY_ID_LENGTH = 8
  * for future use once callers can supply the same identity on both sides — today
  * decryptCredentialAsync receives only the stored ciphertext, not the credential id.
  */
-const DEFAULT_AAD = 'flowpilot:aes-256-gcm:v1'
+const DEFAULT_AAD = 'laylaflow:aes-256-gcm:v1'
 
 function currentKeyHex(): string {
   const keyHex = process.env.CREDENTIAL_ENCRYPTION_KEY

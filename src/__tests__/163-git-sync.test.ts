@@ -135,7 +135,7 @@ const statusRoute = (match: (method: string, path: string) => boolean, status: n
 
 const CONNECTION: Row = {
   id: 'gsc-1', org_id: 'org-1', repo_owner: 'acme', repo_name: 'workflows',
-  branch: 'main', directory: 'flowpilot-workflows', credential_id: 'cred-1',
+  branch: 'main', directory: 'laylaflow-workflows', credential_id: 'cred-1',
 }
 const PROJECT = { id: 'p1', org_id: 'org-1' }
 const OTHER_PROJECT = { id: 'p-foreign', org_id: 'org-2' }
@@ -179,7 +179,7 @@ function baseTables(): Record<string, Row[]> {
 
 describe('validateGitSyncTarget', () => {
   it('accepts well-formed coordinates', () => {
-    expect(validateGitSyncTarget({ repoOwner: 'acme-org', repoName: 'repo.name', branch: 'release/1.0', directory: 'flowpilot/workflows' }).ok).toBe(true)
+    expect(validateGitSyncTarget({ repoOwner: 'acme-org', repoName: 'repo.name', branch: 'release/1.0', directory: 'laylaflow/workflows' }).ok).toBe(true)
   })
 
   it('rejects traversal and malformed values', () => {
@@ -195,13 +195,13 @@ describe('validateGitSyncTarget', () => {
 
 describe('export file format', () => {
   it('slugs names into repo paths', () => {
-    expect(gitSyncFilePath('flowpilot-workflows', 'Daily Invoice Sync!')).toBe('flowpilot-workflows/daily-invoice-sync.json')
+    expect(gitSyncFilePath('laylaflow-workflows', 'Daily Invoice Sync!')).toBe('laylaflow-workflows/daily-invoice-sync.json')
   })
 
   it('builds the portable v1 file without secrets', () => {
-    const raw = buildWorkflowExportFile({ id: 'wf-1', name: 'Synced Flow', description: 'd', version: 3, definition: VALID_DEFINITION() }, { instance: 'flowpilot', exportedBy: 'user-1' })
+    const raw = buildWorkflowExportFile({ id: 'wf-1', name: 'Synced Flow', description: 'd', version: 3, definition: VALID_DEFINITION() }, { instance: 'laylaflow', exportedBy: 'user-1' })
     const doc = JSON.parse(raw)
-    expect(doc.format).toBe('flowpilot-workflow')
+    expect(doc.format).toBe('laylaflow-workflow')
     expect(doc.version).toBe(1)
     expect(doc.workflow.name).toBe('Synced Flow')
     expect(doc.workflow.definition.nodes.length).toBe(2)
@@ -228,7 +228,7 @@ describe('exportWorkflowsToGit', () => {
     expect(methods).toEqual(['GET', 'GET', 'GET', 'GET', 'POST', 'POST', 'POST', 'PATCH'])
     const treeCall = calls.find(c => c.method === 'POST' && c.path === '/repos/acme/workflows/git/trees')
     expect(treeCall?.body.base_tree).toBe('t0')
-    expect(treeCall?.body.tree[0].path).toBe('flowpilot-workflows/synced-flow.json')
+    expect(treeCall?.body.tree[0].path).toBe('laylaflow-workflows/synced-flow.json')
     expect(treeCall?.body.tree[0].sha).toBe('blob-new')
     const commitCall = calls.find(c => c.method === 'POST' && c.path === '/repos/acme/workflows/git/commits')
     expect(commitCall?.body.parents).toEqual(['c0'])
@@ -324,8 +324,8 @@ describe('exportWorkflowsToGit', () => {
     stubConnectionAndCredentials()
     okRoute((m, p) => m === 'GET' && p.includes('recursive=1'), {
       tree: [
-        { path: 'flowpilot-workflows/synced-flow.json', type: 'blob', sha: 'bold' },
-        { path: 'flowpilot-workflows/old-name.json', type: 'blob', sha: 'bold2' },
+        { path: 'laylaflow-workflows/synced-flow.json', type: 'blob', sha: 'bold' },
+        { path: 'laylaflow-workflows/old-name.json', type: 'blob', sha: 'bold2' },
         { path: 'other/keep.json', type: 'blob', sha: 'other' },
       ],
       truncated: false,
@@ -335,8 +335,8 @@ describe('exportWorkflowsToGit', () => {
     expect(result.ok).toBe(true)
     const treeCall = calls.find(c => c.method === 'POST' && c.path === '/repos/acme/workflows/git/trees')
     const paths = (treeCall?.body.tree as Row[]).map(e => e.path)
-    expect(paths).toContain('flowpilot-workflows/renamed-flow.json')
-    const deletion = (treeCall?.body.tree as Row[]).find(e => e.path === 'flowpilot-workflows/old-name.json')
+    expect(paths).toContain('laylaflow-workflows/renamed-flow.json')
+    const deletion = (treeCall?.body.tree as Row[]).find(e => e.path === 'laylaflow-workflows/old-name.json')
     expect(deletion?.sha).toBeNull()
     expect(paths).not.toContain('other/keep.json')
   })
@@ -365,7 +365,7 @@ describe('exportWorkflowsToGit', () => {
 // ─── Import ──────────────────────────────────────────────────────────────────
 
 function importDoc(name: string, definition: unknown, extra: Row = {}): string {
-  return JSON.stringify({ format: 'flowpilot-workflow', version: 1, exportedAt: new Date().toISOString(), workflow: { name, description: 'from git', version: 1, definition }, credentials: [], source: {}, ...extra })
+  return JSON.stringify({ format: 'laylaflow-workflow', version: 1, exportedAt: new Date().toISOString(), workflow: { name, description: 'from git', version: 1, definition }, credentials: [], source: {}, ...extra })
 }
 
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64')
@@ -373,7 +373,7 @@ const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64')
 function stubImportRepo(files: Array<{ name: string; sha: string; content: string }>, treeTruncated = false): void {
   okRoute((m, p) => m === 'GET' && p.startsWith('/repos/acme/workflows/git/ref/heads/main'), { object: { sha: 'c0' } })
   okRoute((m, p) => m === 'GET' && p.includes('/git/trees/c0?recursive=1'), {
-    tree: files.map(f => ({ path: `flowpilot-workflows/${f.name}`, type: 'blob', sha: f.sha })),
+    tree: files.map(f => ({ path: `laylaflow-workflows/${f.name}`, type: 'blob', sha: f.sha })),
     truncated: treeTruncated,
   })
   for (const f of files) {

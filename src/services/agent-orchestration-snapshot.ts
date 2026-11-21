@@ -84,7 +84,7 @@ export class AgentSnapshotError extends Error {
 }
 
 function snapshotContext(orgId: string, runId: string, version: number): string {
-  return `flowpilot:agent-orchestration:v${version}:${orgId}:${runId}`
+  return `laylaflow:agent-orchestration:v${version}:${orgId}:${runId}`
 }
 
 function assertNoSecretFields(value: unknown, depth = 0): void {

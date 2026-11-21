@@ -37,7 +37,7 @@ describe('Co-editing overlay helpers', () => {
   it('avatarColor returns a value from the palette', () => {
     expect(AVATAR_COLORS).toContain(avatarColor('alice'))
     expect(AVATAR_COLORS).toContain(avatarColor('bob'))
-    expect(AVATAR_COLORS).toContain(avatarColor('charlie@flowpilot.local'))
+    expect(AVATAR_COLORS).toContain(avatarColor('charlie@laylaflow.local'))
   })
 
   it('avatarColor returns different colors for different users', () => {

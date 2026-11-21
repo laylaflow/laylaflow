@@ -89,7 +89,7 @@ export function normalizeAiModelPolicy(input: AiModelPolicyInput): { error: stri
   if (unpriced) return { error: `Fallback model ${unpriced} has no known price; automatic fallback is only allowed to priced models` }
   const nonAgentFallback = fallback.find(key => {
     const parsed = parsePolicyModelEntry(key)
-    return !parsed || !getAiModelMetadata(parsed.provider, parsed.model).flowPilotCapabilities.includes('tools')
+    return !parsed || !getAiModelMetadata(parsed.provider, parsed.model).laylaFlowCapabilities.includes('tools')
   })
   if (nonAgentFallback) return { error: `Fallback model ${nonAgentFallback} cannot run agent tools through LaylaFlow's current provider adapter` }
 

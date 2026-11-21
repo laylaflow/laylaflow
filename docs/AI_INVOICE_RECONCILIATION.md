@@ -224,7 +224,7 @@ Official references: [OpenAI monthly usage and cost exports](https://help.openai
 
 Pricing scope can now be configured without trusting browser-supplied dimensions:
 
-- Server-managed provider keys use `LAYLAFLOW_AI_<PROVIDER>_PRICING_<REGION|TIER|RATE_TYPE>` environment variables. Legacy `FLOWPILOT_AI_*` aliases remain supported; LaylaFlow-prefixed values take precedence.
+- Server-managed provider keys use `LAYLAFLOW_AI_<PROVIDER>_PRICING_<REGION|TIER|RATE_TYPE>` environment variables. Legacy `LAYLAFLOW_AI_*` aliases remain supported; LaylaFlow-prefixed values take precedence.
 - Tenant-owned provider API-key credentials can carry optional trustedPricingRegion, trustedPricingTier and trustedPricingRateType values, encrypted alongside the credential and editable by an owner/admin in Settings → Credentials.
 - Workflow AI Agent, OpenAI completion, RAG and metered integration paths use the credential's own metadata; they do not inherit a global environment scope for tenant credentials. Agent Playground BYOK requests explicitly disable server environment fallback.
 - Provider-reported and trusted dimensions must agree. Malformed or conflicting metadata prevents cost pricing; it is not silently overridden.

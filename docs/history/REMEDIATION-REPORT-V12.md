@@ -1,8 +1,8 @@
-# FlowPilot v12 Remediation Report
+# LaylaFlow v12 Remediation Report
 
 ## Scope
 
-This release candidate was rebuilt from FlowPilot v11 and subjected to another adversarial source-level review focused on launch-blocking correctness, security, integration compatibility, state integrity, and operational resilience.
+This release candidate was rebuilt from LaylaFlow v11 and subjected to another adversarial source-level review focused on launch-blocking correctness, security, integration compatibility, state integrity, and operational resilience.
 
 ## Fixes in this pass
 

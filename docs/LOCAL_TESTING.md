@@ -11,7 +11,7 @@ LaylaFlow's verification environment is disposable and local. These commands do 
 - Project dependencies installed with bun install --frozen-lockfile.
 - A POSIX shell (bash) for the execution-lease concurrency test. On Windows, use WSL2 with Docker Desktop integration.
 
-The local Supabase project ID is deliberately fixed to flowpilot-ai-local. The test runners refuse to run against another configured project and refuse to reset a local Supabase stack that is already running.
+The local Supabase project ID is deliberately fixed to laylaflow-ai-local. The test runners refuse to run against another configured project and refuse to reset a local Supabase stack that is already running.
 
 ## SQL and migration tests
 

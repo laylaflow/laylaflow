@@ -1,4 +1,4 @@
-# FlowPilot AI — Remediation Report v47
+# LaylaFlow AI — Remediation Report v47
 
 ## Scope
 Fixed a validation-severity bug: the DAG validator's `allowIncompleteConfig` option is intended for AI-generated drafts, but previously converted plaintext HTTP authentication headers into warnings. This could allow a draft validation result to appear valid despite embedding credentials in workflow configuration.

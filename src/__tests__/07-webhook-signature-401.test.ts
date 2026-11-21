@@ -166,7 +166,7 @@ describe('Webhook Signature — real handleIncomingWebhook()', () => {
     expect(ignored.message).toContain('event filter')
     expect(rowsByTable[TABLES.executions]).toHaveLength(0)
 
-    const accepted = await handleIncomingWebhook('/my-hook', JSON.stringify({ update_id: 101, callback_query: { id: 'callback-1', data: 'flowpilot_test' } }), headers)
+    const accepted = await handleIncomingWebhook('/my-hook', JSON.stringify({ update_id: 101, callback_query: { id: 'callback-1', data: 'laylaflow_test' } }), headers)
     expect(accepted.success).toBe(true)
     expect(accepted.executionId).toBeDefined()
   })

@@ -1,4 +1,4 @@
-# FlowPilot AI Remediation Report — v45
+# LaylaFlow AI Remediation Report — v45
 
 ## Scope: reject unknown workflow node types before activation
 

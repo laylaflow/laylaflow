@@ -259,7 +259,7 @@ export default function GitSyncPage() {
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs text-slate-500">Directory in repo</Label>
-              <Input value={directory} onChange={e => setDirectory(e.target.value)} placeholder="flowpilot-workflows" />
+              <Input value={directory} onChange={e => setDirectory(e.target.value)} placeholder="laylaflow-workflows" />
             </div>
             <div className="space-y-1.5 md:col-span-2">
               <Label className="text-xs text-slate-500">GitHub credential</Label>

@@ -34,7 +34,7 @@ describe('GitHub managed repository webhook hooks', () => {
         id: 12345,
         active: true,
         events: ['push', 'pull_request'],
-        config: { url: 'https://flowpilot.example/api/webhooks/repo-events' },
+        config: { url: 'https://laylaflow.example/api/webhooks/repo-events' },
       })
     }) as unknown as typeof fetch
 
@@ -42,7 +42,7 @@ describe('GitHub managed repository webhook hooks', () => {
       'github_test_token',
       'octocat',
       'hello-world',
-      'https://flowpilot.example/api/webhooks/repo-events',
+      'https://laylaflow.example/api/webhooks/repo-events',
       'a-long-random-hook-secret',
       ['push', 'pull_request', 'push'],
     )
@@ -57,7 +57,7 @@ describe('GitHub managed repository webhook hooks', () => {
         active: true,
         events: ['push', 'pull_request'],
         config: {
-          url: 'https://flowpilot.example/api/webhooks/repo-events',
+          url: 'https://laylaflow.example/api/webhooks/repo-events',
           content_type: 'json',
           secret: 'a-long-random-hook-secret',
           insecure_ssl: '0',
@@ -69,10 +69,10 @@ describe('GitHub managed repository webhook hooks', () => {
   test('rejects invalid repository targets, wildcard events, and non-HTTPS destinations before network access', async () => {
     let called = false
     globalThis.fetch = (async () => { called = true; return githubResponse(201, {}) }) as unknown as typeof fetch
-    await expect(createGitHubWebhookSubscription('token', 'octocat', 'hello-world', 'http://flowpilot.example/hooks', 'secret', ['push'])).rejects.toThrow()
-    await expect(createGitHubWebhookSubscription('token', 'bad/owner', 'hello-world', 'https://flowpilot.example/hooks', 'secret', ['push'])).rejects.toThrow()
-    await expect(createGitHubWebhookSubscription('token', 'octocat', 'hello-world', 'https://flowpilot.example/hooks', 'secret', ['*'])).rejects.toThrow()
-    await expect(createGitHubWebhookSubscription('token', 'octocat', 'hello-world', 'https://flowpilot.example/hooks', 'secret', [])).rejects.toThrow()
+    await expect(createGitHubWebhookSubscription('token', 'octocat', 'hello-world', 'http://laylaflow.example/hooks', 'secret', ['push'])).rejects.toThrow()
+    await expect(createGitHubWebhookSubscription('token', 'bad/owner', 'hello-world', 'https://laylaflow.example/hooks', 'secret', ['push'])).rejects.toThrow()
+    await expect(createGitHubWebhookSubscription('token', 'octocat', 'hello-world', 'https://laylaflow.example/hooks', 'secret', ['*'])).rejects.toThrow()
+    await expect(createGitHubWebhookSubscription('token', 'octocat', 'hello-world', 'https://laylaflow.example/hooks', 'secret', [])).rejects.toThrow()
     expect(called).toBe(false)
   })
 
@@ -94,7 +94,7 @@ describe('GitHub managed repository webhook hooks', () => {
     }) as unknown as typeof fetch
     await updateGitHubWebhookSubscription('token', 'octocat', 'hello-world', 12345, {
       secret: 'rotated-secret',
-      url: 'https://flowpilot.example/api/webhooks/repo-events',
+      url: 'https://laylaflow.example/api/webhooks/repo-events',
     })
     expect(request as { method: string; body: Record<string, unknown> } | null).toEqual({
       method: 'PATCH',
@@ -103,7 +103,7 @@ describe('GitHub managed repository webhook hooks', () => {
           secret: 'rotated-secret',
           content_type: 'json',
           insecure_ssl: '0',
-          url: 'https://flowpilot.example/api/webhooks/repo-events',
+          url: 'https://laylaflow.example/api/webhooks/repo-events',
         },
       },
     })

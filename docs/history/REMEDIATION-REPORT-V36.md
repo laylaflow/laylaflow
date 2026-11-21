@@ -1,4 +1,4 @@
-# FlowPilot AI v36 Remediation Report
+# LaylaFlow AI v36 Remediation Report
 
 ## Scope
 This release continues runtime hardening for trigger identity, queue recovery behavior, and execution cancellation. It contains source changes only; no live database was connected and no Supabase migration was applied.

@@ -64,7 +64,7 @@ const useWelcomeDismissedStore = create<WelcomeDismissedState>((set, get) => ({
  *  trigger it without modifying the launcher. We render a tiny
  *  hidden button in the welcome modal that, when clicked, dispatches
  *  a CustomEvent the launcher listens for. */
-const OPEN_TEMPLATES_EVENT = 'flowpilot:open-templates-gallery'
+const OPEN_TEMPLATES_EVENT = 'laylaflow:open-templates-gallery'
 
 export function WelcomeModal() {
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)

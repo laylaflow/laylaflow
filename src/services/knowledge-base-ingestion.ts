@@ -76,7 +76,7 @@ export async function ingestKnowledgeBaseDocument(params: {
     chunk_count: chunks.length,
     content: chunk,
     metadata: {
-      ingestedBy: process.env.FLOWPILOT_LOCAL_AI_BASE_URL ? 'local' : 'openai',
+      ingestedBy: process.env.LAYLAFLOW_LOCAL_AI_BASE_URL ? 'local' : 'openai',
       embeddingModel: model,
     },
     embedding: embeddings[index],

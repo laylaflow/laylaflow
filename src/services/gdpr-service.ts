@@ -35,7 +35,7 @@
  *
  * Workflows, executions, and node_executions are NOT deleted because
  * they belong to the organization, not the individual user. The user's
- * profile is anonymized (email → 'deleted@flowpilot.local', display_name
+ * profile is anonymized (email → 'deleted@laylaflow.local', display_name
  * → 'Deleted User') so workflow audit trails remain intact but
  * personally identifiable information is removed.
  */
@@ -186,7 +186,7 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
     await supabaseAdmin
       .from(TABLES.profiles)
       .update({
-        email: 'deleted@flowpilot.local',
+        email: 'deleted@laylaflow.local',
         display_name: 'Deleted User',
         avatar_url: '',
       })

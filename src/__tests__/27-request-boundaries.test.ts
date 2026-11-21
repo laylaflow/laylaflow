@@ -3,7 +3,7 @@ import { readBoundedData, readBoundedJson, readBoundedRequestJson } from '@/serv
 
 describe('bounded JSON request parsing', () => {
   it('parses a bounded JSON object', async () => {
-    const request = new Request('https://flowpilot.test/api', {
+    const request = new Request('https://laylaflow.test/api', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ query: 'hello' }),
@@ -12,7 +12,7 @@ describe('bounded JSON request parsing', () => {
   })
 
   it('rejects an oversized body while reading the stream', async () => {
-    const request = new Request('https://flowpilot.test/api', {
+    const request = new Request('https://laylaflow.test/api', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ payload: 'x'.repeat(1024) }),
@@ -21,7 +21,7 @@ describe('bounded JSON request parsing', () => {
   })
 
   it('rejects JSON arrays and primitives when an object is required', async () => {
-    const request = new Request('https://flowpilot.test/api', { method: 'POST', body: '[1,2,3]' })
+    const request = new Request('https://laylaflow.test/api', { method: 'POST', body: '[1,2,3]' })
     await expect(readBoundedRequestJson(request, 1024)).rejects.toThrow(/JSON object/i)
   })
 

@@ -120,7 +120,7 @@ export async function handleMcpMessage(raw: unknown, options: McpHandleOptions):
     return rpcResult(id, {
       protocolVersion,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'flowpilot', title: 'LaylaFlow', version: options.serverVersion },
+      serverInfo: { name: 'laylaflow', title: 'LaylaFlow', version: options.serverVersion },
       instructions: 'Use these tools to inspect LaylaFlow workflows and executions for the organization that issued this token.',
     })
   }

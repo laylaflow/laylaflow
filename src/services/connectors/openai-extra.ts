@@ -32,7 +32,7 @@ const openaiExtraConnector: ConnectorDefinition = {
         if (encoding_format) body.encoding_format = String(encoding_format)
 
         try {
-          const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
+          const configuredLocalUrl = process.env.LAYLAFLOW_LOCAL_AI_BASE_URL
           const localBase = configuredLocalUrl ? assertLoopbackHttpUrl(configuredLocalUrl) : null
           const endpoint = localBase
             ? `${localBase.origin}${localBase.pathname.replace(/\/+$/, '')}/embeddings`

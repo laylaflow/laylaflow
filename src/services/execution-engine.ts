@@ -655,7 +655,7 @@ async function executeSubWorkflow(
   const start = Date.now()
   const childWorkflowId = String(node.data.workflowId || '')
   if (!childWorkflowId) return { output: {}, error: { message: 'Sub Workflow requires a workflowId', code: 'SUBWORKFLOW_CONFIG', retryable: false }, durationMs: 0 }
-  const depthRaw = context.__flowpilot_subflow_depth
+  const depthRaw = context.__laylaflow_subflow_depth
   const depth = Number.isInteger(depthRaw) ? Number(depthRaw) : 0
   if (depth >= 3) return { output: {}, error: { message: 'Sub Workflow nesting limit exceeded', code: 'SUBWORKFLOW_DEPTH', retryable: false }, durationMs: 0 }
   const { data: childWorkflow, error: childError } = await supabaseAdmin
@@ -703,7 +703,7 @@ async function executeSubWorkflow(
           parentExecutionId,
           parentNodeId: node.id,
           input: context,
-          __flowpilot_subflow_depth: depth + 1,
+          __laylaflow_subflow_depth: depth + 1,
         },
         background: true,
         timeoutMs: Math.min(timeoutMs, 300000),
@@ -945,7 +945,7 @@ export async function runWorkflowExecution(
   // Keep the reserved nesting-depth marker at the execution-context root.
   // Child executions receive it in triggerData; without this promotion the
   // subworkflow executor would always read depth zero after every handoff.
-  const rawInheritedDepth = triggerData.__flowpilot_subflow_depth
+  const rawInheritedDepth = triggerData.__laylaflow_subflow_depth
   const inheritedSubworkflowDepth = rawInheritedDepth === undefined ? 0 : rawInheritedDepth
   if (typeof inheritedSubworkflowDepth !== 'number' || !Number.isSafeInteger(inheritedSubworkflowDepth) || inheritedSubworkflowDepth < 0 || inheritedSubworkflowDepth > 3) {
     throw new Error('Invalid persisted sub-workflow nesting depth')
@@ -957,10 +957,10 @@ export async function runWorkflowExecution(
   let context: Record<string, unknown> =
     persistedContextValue && typeof persistedContextValue === 'object'
       ? persistedContextValue as Record<string, unknown>
-      : { triggerData, __flowpilot_subflow_depth: inheritedSubworkflowDepth }
-  const persistedDepth = context.__flowpilot_subflow_depth
+      : { triggerData, __laylaflow_subflow_depth: inheritedSubworkflowDepth }
+  const persistedDepth = context.__laylaflow_subflow_depth
   if (persistedDepth === undefined) {
-    context = { ...context, __flowpilot_subflow_depth: inheritedSubworkflowDepth }
+    context = { ...context, __laylaflow_subflow_depth: inheritedSubworkflowDepth }
   } else if (typeof persistedDepth !== 'number' || !Number.isSafeInteger(persistedDepth) || persistedDepth < 0 || persistedDepth > 3 || persistedDepth !== inheritedSubworkflowDepth) {
     throw new Error('Persisted execution context has an invalid sub-workflow nesting depth')
   }
@@ -1112,7 +1112,7 @@ export async function runWorkflowExecution(
     // sequential path so provider side effects, waits, approvals and child
     // workflows preserve FIFO ordering.
     const parallelLimit = workerLeaseId
-      ? pureNodeConcurrency(process.env.FLOWPILOT_PURE_NODE_CONCURRENCY)
+      ? pureNodeConcurrency(process.env.LAYLAFLOW_PURE_NODE_CONCURRENCY)
       : 1
     if (parallelLimit > 1) {
       const wave: Array<{ nodeId: string; node: WorkflowDefinition['nodes'][number]; nodeExecutionId: string; resolvedData: Record<string, unknown>; startedAt: number }> = []
@@ -1428,7 +1428,7 @@ export async function runWorkflowExecution(
       : resolvedNode.type
     const aiReservationTokens = estimateWorkflowAiNodeBudget(resolvedNode.type, resolvedNode.data, context)
     const aiReservationId = `${executionId}:${nodeExecId}`
-    const localAiTestProvider = Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL)
+    const localAiTestProvider = Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL)
       && ['openai_completion', 'rag_query'].includes(aiReservationType)
     const aiReservationProvider = aiReservationType === 'ai_agent'
       ? String(resolvedNode.data.provider || 'openai')
@@ -1448,7 +1448,7 @@ export async function runWorkflowExecution(
         const type = stepNode.type === 'ai_agent' && stepNode.data.knowledgeBaseId !== undefined ? 'rag_query' : stepNode.type
         const tokenEstimate = estimateWorkflowAiNodeTokenEstimate(stepNode.type, stepNode.data, stepContext)
         const tokens = estimateWorkflowAiNodeBudget(stepNode.type, stepNode.data, stepContext)
-        const local = Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL) && ['openai_completion', 'rag_query'].includes(type)
+        const local = Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL) && ['openai_completion', 'rag_query'].includes(type)
         const provider = type === 'ai_agent' ? String(stepNode.data.provider || 'openai') : (local ? 'local' : 'openai')
         const model = normalizeAiModelId(provider, String(stepNode.data.model || defaultAiModelId(provider)))
         const reservationId = `${executionId}:${nodeExecId}:${String(stepContext.index)}`

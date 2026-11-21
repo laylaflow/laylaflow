@@ -4,12 +4,12 @@
 
 ## Defect
 
-Child executions stored `__flowpilot_subflow_depth` inside their `trigger_data`. The execution engine initialized node context with `{ triggerData }`, while `executeSubWorkflow` reads the reserved marker from the context root. As a result, each nested child could be interpreted as depth zero and the configured maximum nesting depth was not reliably enforced.
+Child executions stored `__laylaflow_subflow_depth` inside their `trigger_data`. The execution engine initialized node context with `{ triggerData }`, while `executeSubWorkflow` reads the reserved marker from the context root. As a result, each nested child could be interpreted as depth zero and the configured maximum nesting depth was not reliably enforced.
 
 ## Change
 
 - Promote the reserved depth marker from child `triggerData` into the root execution context when a new execution context is initialized.
-- Treat `__flowpilot_subflow_depth` as an internal control field: manual, webhook, schedule, and API-triggered executions have any caller-supplied copy removed before persistence or queue routing.
+- Treat `__laylaflow_subflow_depth` as an internal control field: manual, webhook, schedule, and API-triggered executions have any caller-supplied copy removed before persistence or queue routing.
 - Accept the marker only for `sub_workflow` child executions, require a safe integer from 1 through the configured maximum, and default legacy child payloads with a missing marker to depth 1. Invalid internal values fail closed rather than being clamped into a runnable queue lane.
 - Preserve the marker when resuming from a persisted context that predates the marker.
 - Add a regression assertion covering the handoff between trigger data, execution context, and the subworkflow depth guard.

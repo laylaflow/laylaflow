@@ -30,7 +30,7 @@ async function main() {
 
   // Set the auth token in localStorage.
   await page.evaluate((token) => {
-    localStorage.setItem('flowpilot_access_token', token)
+    localStorage.setItem('laylaflow_access_token', token)
   }, AUTH_TOKEN)
 
   // Reload with auth.

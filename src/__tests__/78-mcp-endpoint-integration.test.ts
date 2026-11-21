@@ -102,7 +102,7 @@ describe('POST /api/v1/mcp (real handler)', () => {
     const init = await rpc(TOKEN_FULL, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } })
     expect(init.status).toBe(200)
     expect(init.headers.get('cache-control')).toContain('no-store')
-    expect(((await init.json()) as any).result.serverInfo.name).toBe('flowpilot')
+    expect(((await init.json()) as any).result.serverInfo.name).toBe('laylaflow')
     const note = await rpc(TOKEN_FULL, { jsonrpc: '2.0', method: 'notifications/initialized' })
     expect(note.status).toBe(202)
   })

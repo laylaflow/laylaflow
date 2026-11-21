@@ -19,7 +19,7 @@ export function platformCredentialsAllowed(): boolean {
  * key or expose a reconciliation API. */
 export function stableActionKey(executionId: string | undefined, nodeId: string, provider: string): string | undefined {
   if (!executionId || !nodeId) return undefined
-  return crypto.createHash('sha256').update(`flowpilot-action:v1:${provider}:${executionId}:${nodeId}`).digest('hex').slice(0, 48)
+  return crypto.createHash('sha256').update(`laylaflow-action:v1:${provider}:${executionId}:${nodeId}`).digest('hex').slice(0, 48)
 }
 
 export function providerRequestIds(data: Record<string, unknown>, response: Response): string[] {

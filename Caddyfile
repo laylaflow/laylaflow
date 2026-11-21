@@ -8,7 +8,7 @@
 # ── PRODUCTION (template further down; activate it) ────────────────────────
 # AUDIT fix (M-8): a ready-to-activate production site block with automatic
 # TLS and HSTS now ships in this file. To go live:
-#   1. Set FLOWPILOT_DOMAIN (e.g. app.example.com) and comment out the :81
+#   1. Set LAYLAFLOW_DOMAIN (e.g. app.example.com) and comment out the :81
 #      block, then uncomment the production block. Caddy provisions and
 #      renews the certificate automatically (ACME).
 #   2. HSTS is ENABLED in the production block. Never enable it on the plain-
@@ -47,11 +47,11 @@
     }
 }
 
-# ─── PRODUCTION SITE BLOCK (uncomment and set FLOWPILOT_DOMAIN) ───────────
+# ─── PRODUCTION SITE BLOCK (uncomment and set LAYLAFLOW_DOMAIN) ───────────
 # Automatic HTTPS: Caddy obtains and renews the certificate via ACME. The
 # app itself is still reached on localhost:{$PORT} — only the edge changes.
 #
-# {$FLOWPILOT_DOMAIN} {
+# {$LAYLAFLOW_DOMAIN} {
 #     request_body {
 #         max_size 2MB
 #     }

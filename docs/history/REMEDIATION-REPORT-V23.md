@@ -1,4 +1,4 @@
-# FlowPilot AI — v23 implementation report
+# LaylaFlow AI — v23 implementation report
 
 Date: 2026-10-29
 

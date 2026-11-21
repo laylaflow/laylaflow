@@ -68,35 +68,21 @@ export function renderPrometheusMetrics(): string {
   const uptimeS = (Date.now() - startTime) / 1000
   const memUsage = process.memoryUsage()
 
-  // Publish the LaylaFlow namespace and retain the legacy series during the
-  // transition so existing dashboards and alerts do not break.
   lines.push('# HELP laylaflow_uptime_seconds Process uptime in seconds.')
   lines.push('# TYPE laylaflow_uptime_seconds counter')
   lines.push(`laylaflow_uptime_seconds ${uptimeS}`)
-  lines.push('# HELP flowpilot_uptime_seconds Deprecated legacy process uptime metric.')
-  lines.push('# TYPE flowpilot_uptime_seconds counter')
-  lines.push(`flowpilot_uptime_seconds ${uptimeS}`)
 
   lines.push('# HELP laylaflow_memory_rss_bytes Resident set size in bytes.')
   lines.push('# TYPE laylaflow_memory_rss_bytes gauge')
   lines.push(`laylaflow_memory_rss_bytes ${memUsage.rss}`)
-  lines.push('# HELP flowpilot_memory_rss_bytes Deprecated legacy metric.')
-  lines.push('# TYPE flowpilot_memory_rss_bytes gauge')
-  lines.push(`flowpilot_memory_rss_bytes ${memUsage.rss}`)
 
   lines.push('# HELP laylaflow_memory_heap_used_bytes Heap used in bytes.')
   lines.push('# TYPE laylaflow_memory_heap_used_bytes gauge')
   lines.push(`laylaflow_memory_heap_used_bytes ${memUsage.heapUsed}`)
-  lines.push('# HELP flowpilot_memory_heap_used_bytes Deprecated legacy metric.')
-  lines.push('# TYPE flowpilot_memory_heap_used_bytes gauge')
-  lines.push(`flowpilot_memory_heap_used_bytes ${memUsage.heapUsed}`)
 
   lines.push('# HELP laylaflow_memory_heap_total_bytes Heap total in bytes.')
   lines.push('# TYPE laylaflow_memory_heap_total_bytes gauge')
   lines.push(`laylaflow_memory_heap_total_bytes ${memUsage.heapTotal}`)
-  lines.push('# HELP flowpilot_memory_heap_total_bytes Deprecated legacy metric.')
-  lines.push('# TYPE flowpilot_memory_heap_total_bytes gauge')
-  lines.push(`flowpilot_memory_heap_total_bytes ${memUsage.heapTotal}`)
 
   // Application counters.
   for (const [name, value] of counters) {

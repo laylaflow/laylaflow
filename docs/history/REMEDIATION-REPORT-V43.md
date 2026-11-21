@@ -1,4 +1,4 @@
-# FlowPilot AI Remediation Report — v43
+# LaylaFlow AI Remediation Report — v43
 
 ## Scope: trigger editor/API contract correctness
 

@@ -1,4 +1,4 @@
-# FlowPilot AI — v18 remediation report
+# LaylaFlow AI — v18 remediation report
 
 This archive continues the v17 source tree and implements organization AI token-budget enforcement for Agent Playground runs.
 

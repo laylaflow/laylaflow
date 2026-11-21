@@ -30,16 +30,16 @@ export function buildServerAiConfig(
   model: string,
   options: Pick<LLMConfig, 'temperature' | 'maxTokens' | 'embeddingModel'> = {},
 ): LLMConfig {
-  const configuredLocalUrl = process.env.FLOWPILOT_LOCAL_AI_BASE_URL
+  const configuredLocalUrl = process.env.LAYLAFLOW_LOCAL_AI_BASE_URL
   if (configuredLocalUrl) {
     const parsed = assertLoopbackHttpUrl(configuredLocalUrl)
     return { provider: 'local', model, apiKey, baseUrl: `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`, ...options }
   }
   return {
     provider: 'openai', model: normalizeAiModelId('openai', model), apiKey, ...options,
-    trustedPricingRegion: process.env.FLOWPILOT_AI_OPENAI_PRICING_REGION || null,
-    trustedPricingTier: process.env.FLOWPILOT_AI_OPENAI_PRICING_TIER || null,
-    trustedPricingRateType: process.env.FLOWPILOT_AI_OPENAI_PRICING_RATE_TYPE || null,
+    trustedPricingRegion: process.env.LAYLAFLOW_AI_OPENAI_PRICING_REGION || null,
+    trustedPricingTier: process.env.LAYLAFLOW_AI_OPENAI_PRICING_TIER || null,
+    trustedPricingRateType: process.env.LAYLAFLOW_AI_OPENAI_PRICING_RATE_TYPE || null,
     allowServerPricingScopeFallback: true,
   }
 }

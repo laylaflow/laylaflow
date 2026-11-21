@@ -194,7 +194,7 @@ function suppliedIntegerAliasesAreConsistent(...values: unknown[]): boolean {
 function resolveTrustedPricingDimension(provider: string | null, dimension: 'REGION' | 'TIER' | 'RATE_TYPE', reported: string | null | undefined, allowServerFallback = true): { value: string | null; conflict: boolean } {
   if (reported === undefined) return { value: null, conflict: true }
   const key = provider && ['openai', 'anthropic', 'gemini'].includes(provider)
-    ? `FLOWPILOT_AI_${provider.toUpperCase()}_PRICING_${dimension}`
+    ? `LAYLAFLOW_AI_${provider.toUpperCase()}_PRICING_${dimension}`
     : null
   const configured = allowServerFallback && key ? process.env[key] : undefined
   const trusted = configured === undefined || configured.trim() === ''

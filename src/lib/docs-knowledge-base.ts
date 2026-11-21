@@ -20,7 +20,7 @@ export interface DocEntry {
   content: string
 }
 
-export const FLOWPILOT_DOCS: DocEntry[] = [
+export const LAYLAFLOW_DOCS: DocEntry[] = [
   {
     id: 'getting-started',
     title: 'Getting Started with LaylaFlow',
@@ -274,13 +274,13 @@ Type checking is LaylaFlow-exclusive — n8n and Make don't detect mismatches un
 
 /** Get the full knowledge base as a single text block for the system prompt. */
 export function getDocsAsContext(): string {
-  return FLOWPILOT_DOCS.map(d => `## ${d.title}\n${d.content}`).join('\n\n---\n\n')
+  return LAYLAFLOW_DOCS.map(d => `## ${d.title}\n${d.content}`).join('\n\n---\n\n')
 }
 
 /** Search the docs by keyword. Returns matching entries. Pure function. */
 export function searchDocs(query: string, limit = 5): DocEntry[] {
   const q = query.toLowerCase()
-  return FLOWPILOT_DOCS
+  return LAYLAFLOW_DOCS
     .map(d => {
       const text = `${d.title} ${d.content}`.toLowerCase()
       let score = 0

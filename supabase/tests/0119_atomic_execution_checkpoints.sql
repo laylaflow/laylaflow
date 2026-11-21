@@ -8,7 +8,7 @@ returns trigger
 language plpgsql
 as $$
 begin
-  if current_setting('flowpilot.test_reject_checkpoint_parent_update', true) = 'on'
+  if current_setting('laylaflow.test_reject_checkpoint_parent_update', true) = 'on'
      and old.id like 'test-checkpoint-atomic-%' then
     raise exception 'TEST_PARENT_CHECKPOINT_WRITE_REJECTED';
   end if;
@@ -55,7 +55,7 @@ begin
     (success_node_execution_id, success_execution_id, 'success-node', 'formula', 'running', now(), worker_id),
     (failure_node_execution_id, failure_execution_id, 'failure-node', 'formula', 'running', now(), worker_id);
 
-  perform set_config('flowpilot.test_reject_checkpoint_parent_update', 'on', true);
+  perform set_config('laylaflow.test_reject_checkpoint_parent_update', 'on', true);
 
   raised := false;
   begin
@@ -107,7 +107,7 @@ begin
   end if;
 
   -- A wrong lease must return false without touching either row.
-  perform set_config('flowpilot.test_reject_checkpoint_parent_update', 'off', true);
+  perform set_config('laylaflow.test_reject_checkpoint_parent_update', 'off', true);
   if public.checkpoint_node_success(success_execution_id, success_node_execution_id, gen_random_uuid(), '{}'::jsonb, '{}'::jsonb, 1) then
     raise exception 'wrong worker lease must be rejected';
   end if;

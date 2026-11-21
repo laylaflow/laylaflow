@@ -31,7 +31,7 @@ describe('durable delay storage contract', () => {
     const sql = fs.readFileSync('supabase/migrations/0112_durable_delays.sql', 'utf8')
     expect(sql).toContain("'delayedAt'")
     // Mirror of mergeWorkflowNodeOutput: keyed by node id, at the root, protected keys re-pinned.
-    expect(sql).toContain("key = 'triggerData' or key like '\\_\\_flowpilot\\_%'")
+    expect(sql).toContain("key = 'triggerData' or key like '\\_\\_laylaflow\\_%'")
     expect(sql).toContain('4194304')
     // An invariant breach fails loudly instead of looping.
     expect(sql).toContain('WAIT_CHECKPOINT_MISSING')

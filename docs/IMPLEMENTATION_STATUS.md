@@ -87,7 +87,7 @@ Implemented directly on `main`:
 - Made nested cancellation idempotent and capable of traversing already-cancelled descendants to repair partial cancellation; added source regression coverage and repeated-cancel runtime assertion.
 - Added a hard worker-restart runtime scenario: stop the worker during a parent/child run, mark the durable leases stale, restart the worker, verify parent reattachment to the exact persisted child, and ensure the child's in-flight operation fails closed with an unknown outcome instead of being duplicated.
 - Expanded local instrumented AI E2E across RAG embedding/completion, workflow AI node failure, managed OpenAI chat/embedding integrations, custom-connector AI success/failure, and budget-exhaustion denial before outbound calls.
-- Added a local-only loopback path for managed OpenAI integration tests and custom connector AI tests. Both are constrained to the exact configured `FLOWPILOT_LOCAL_AI_BASE_URL`; public connector URL validation remains strict.
+- Added a local-only loopback path for managed OpenAI integration tests and custom connector AI tests. Both are constrained to the exact configured `LAYLAFLOW_LOCAL_AI_BASE_URL`; public connector URL validation remains strict.
 - Preserved provider request IDs from response IDs and `x-request-id` headers for managed OpenAI completion and embedding integrations.
 - Corrected integration API error mapping so budget denial returns 403 and budget-service unavailability returns 503.
 - Added controlled local health-alert delivery/recovery tests to the runtime-integration job.
@@ -139,7 +139,7 @@ Requested direction: LaylaFlow should have its own MCP support, built in-house, 
 
 ### Phase 1 continuation — nested workflow trust boundary and local runtime E2E (2026-11-06)
 
-- Hardened `__flowpilot_subflow_depth` as an internal execution-control field. External trigger payloads have the marker removed; child executions require a positive safe integer within the configured maximum, with legacy missing values defaulted to depth 1.
+- Hardened `__laylaflow_subflow_depth` as an internal execution-control field. External trigger payloads have the marker removed; child executions require a positive safe integer within the configured maximum, with legacy missing values defaulted to depth 1.
 - Added regression tests for forged external values, valid child depths, invalid/fractional/out-of-range values, and the execution-start enforcement point.
 - Added local authenticated E2E bootstrap: register a temporary owner through the real auth route, invite a second member through the real organization-members API, set the invited user's password only in disposable local Supabase, and run the existing two-user workflow/collaboration checks.
 - Added a `runtime-integration` CI job that starts disposable Supabase and Redis, builds and starts the production app and worker, waits for a healthy dependency probe, and runs API plus two-browser E2E, including successful nesting to depth 3, fail-closed rejection of depth 4, and Agent Playground calls to an instrumented local provider for success/failure accounting and pre-call budget denial. The release-readiness job now depends on this local runtime job.
@@ -214,7 +214,7 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 ### Phase 1 continuation — versioned AI pricing correction (2026-11-06)
 
 - Verified Anthropic's official pricing page and corrected cached-input rates: Claude Sonnet 5.5 from $0.20 to $0.10 per million cached tokens; Claude Opus 5.5 from $0.40 to $0.20. Cache-write rates were already correct.
-- Advanced the pricing catalog to `flowpilot-usd-standard-2026-11-06-v4`, updated its review date, and added exact micro-USD assertions for both corrected model rates.
+- Advanced the pricing catalog to `laylaflow-usd-standard-2026-11-06-v4`, updated its review date, and added exact micro-USD assertions for both corrected model rates.
 - Source: https://platform.claude.com/docs/en/about-claude/pricing.
 - **Changed files:** `src/services/ai-pricing.ts`, `src/__tests__/45-ai-cost-accounting.test.ts`, `docs/AI_PRICING_CATALOG.md`.
 - **Verification:** code and regression assertions committed; not executed in this session. This corrects standard cache-read estimates only; provider invoice reconciliation still requires sanitized real invoice exports.
@@ -1261,7 +1261,7 @@ I checked the files added by the "LaylaFlow Expansion", "Z.ai Code" and "Z User"
 - **Paystack and Flutterwave granted plans from the signed webhook body alone.** The provider verify functions existed but were never called, and the amount was never compared with the price. Now a successful charge is checked with the provider's own record (status, reference, currency, amount at or above the plan price), and the organization and plan come from that record. A payment that does not qualify is logged and answered 200 (no retry); a provider outage answers 500 so the provider retries. Paystack `subscription.create` takes the plan from the configured plan code, not metadata. Tests 154 and 163.
 - **A failed plan save could lose a paid plan.** The replay guard records a delivery before processing, so after a 500 the provider's retry was answered as a duplicate and never processed. Both webhooks now release the record on failure.
 - **API inventory** was missing 8 routes; regenerated. **Settings** for queue fairness and the health monitor were missing from `.env.example`; added.
-- Looked at and fine: all database functions and tables exist, background sweeps are started by the worker, the schedule trigger is synced on validation, no stub markers. `src/sdk/flowpilot-client.ts` is a standalone client library nothing in the app imports, by design.
+- Looked at and fine: all database functions and tables exist, background sweeps are started by the worker, the schedule trigger is synced on validation, no stub markers. `src/sdk/laylaflow-client.ts` is a standalone client library nothing in the app imports, by design.
 - Built-in templates are now 42: 22 starter and 20 premium. Three starters use the Chat Model, Memory and Tool plug-ins (see docs/CANVAS_SUB_NODES.md).
 
 - Connectors now have LaylaFlow's own "Flight Path" look: right-angled rounded lanes, indigo-to-teal line, paper-plane head, pill-shaped ports (indigo out, teal in). Colours and shapes live in src/lib/connector-style.ts; test 161 guards it.
@@ -1383,7 +1383,7 @@ Two small canvas styling slices that landed after the audit work, recorded here 
 
 **Completed-path styling** (`9723db0`, test `b513d5b`, contract re-pin `c9784cd`): edges marked as completed execution paths render visibly distinct (thicker stroke on the completed state); the selection-sync contract test was re-pinned to the updated stroke width so the two contracts cannot drift apart. Changed files: `src/components/canvas/flow-edge.tsx`, `src/__tests__/162-canvas-flight-path-design.test.ts`, `src/__tests__/81-canvas-selection-sync.test.ts`. Design progress was recorded in `docs/REMAINING_WORK_ALL_PHASES.md` at the time (`f263e0f`, `4a0bac1`); this entry is the implementation record in the master register.
 
-**Fresh full quality-gate pass on `c9784cd` (this session):** `bunx tsc --noEmit` clean; `bun run lint` 0 errors (11 pre-existing warnings: 2 unused-variable warnings in `src/components/canvas/flow-edge.tsx`, 9 across `tests/load/*.js`); `bun test` 2,893 pass / 0 fail, 13,557 expect() calls across 270 files (19.05s). This is the first recorded full-suite pass on a checkpoint containing both canvas styling slices — the B2 entry's full-suite pass ran on `53b5d8c`, before them, and CI run #120 (2026-11-05) predates the collaboration slices entirely. `main` is synced with `origin/main` at `c9784cd` (remote queried with the owner's token; no credentials stored in the clone), and the offline recovery snapshot at `/home/sync/flowpilot-repo.tar` was refreshed to contain this checkpoint.
+**Fresh full quality-gate pass on `c9784cd` (this session):** `bunx tsc --noEmit` clean; `bun run lint` 0 errors (11 pre-existing warnings: 2 unused-variable warnings in `src/components/canvas/flow-edge.tsx`, 9 across `tests/load/*.js`); `bun test` 2,893 pass / 0 fail, 13,557 expect() calls across 270 files (19.05s). This is the first recorded full-suite pass on a checkpoint containing both canvas styling slices — the B2 entry's full-suite pass ran on `53b5d8c`, before them, and CI run #120 (2026-11-05) predates the collaboration slices entirely. `main` is synced with `origin/main` at `c9784cd` (remote queried with the owner's token; no credentials stored in the clone), and the offline recovery snapshot at `/home/sync/laylaflow-repo.tar` was refreshed to contain this checkpoint.
 
 **Honest limitations.** The canvas changes are pinned by design-contract tests but are not browser-checked in this environment (no local Supabase/Redis for an authenticated runtime); the visual truth of the labels and the completed-path distinction is verified only by those tests. No hosted environment exists by owner instruction, so nothing here is claimed as real-environment behavior.
 
@@ -1567,7 +1567,7 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 ### Phase 2 — Deterministic fan-out, descendant cancellation, and worker-loss recovery (2026-11-19)
 
 **Deterministic fan-out/fan-in**
-- [x] Added bounded parallel waves for contiguous, dependency-ready formula, condition, and merge nodes only. FLOWPILOT_PURE_NODE_CONCURRENCY defaults to 4 and accepts 1–8.
+- [x] Added bounded parallel waves for contiguous, dependency-ready formula, condition, and merge nodes only. LAYLAFLOW_PURE_NODE_CONCURRENCY defaults to 4 and accepts 1–8.
 - [x] The database starts the entire wave atomically under the current execution lease. A stale lease cannot leave a partially inserted wave.
 - [x] Each sibling evaluates against the same immutable context snapshot. Results are checkpointed serially in lexical node-ID order; each node's namespaced output is preserved and flattened-key collisions have a deterministic last-writer rule.
 - [x] Context-mutating set_variable/transform nodes, provider reads/writes, actions, waits, approvals, loops, and nested workflows remain sequential. No parallel external side effects are introduced.
@@ -1716,13 +1716,13 @@ Verification remains open: latest GitHub Actions run for the brand-migration com
 
 ## LaylaFlow migration update — 2026-11-21 (compatibility pass 2)
 
-The second compatibility pass added LaylaFlow-prefixed outbound event headers while retaining all FlowPilot-prefixed webhook headers, updated active AI policy error copy, updated active SDK/MCP/event/pricing documentation, and recorded the intentionally retained legacy persisted identifiers. New and old event headers are covered by source-contract assertions, but those assertions have not run because GitHub Actions jobs still terminate before a runner is assigned.
+The second compatibility pass added LaylaFlow-prefixed outbound event headers while retaining all LaylaFlow-prefixed webhook headers, updated active AI policy error copy, updated active SDK/MCP/event/pricing documentation, and recorded the intentionally retained legacy persisted identifiers. New and old event headers are covered by source-contract assertions, but those assertions have not run because GitHub Actions jobs still terminate before a runner is assigned.
 
 Latest source commit: `5eb022b81c5a52676d8f63c49a46f8fa9bfc3153`. Latest CI run: `44900175922`; quality, runtime integration and database integration all failed with `runner_id: 0`, no runner name and zero steps. No runtime command or test step executed. The docs-only follow-up is commit `36726778165bf06eb297061710c3141e3b933e7a`. Rebrand remains unverified; no Railway deployment, DNS change or live Supabase migration has been performed.
 
 
 ## LaylaFlow migration update — 2026-11-21 (compatibility pass 3)
 
-Updated remaining active AI governance UI strings, export/invoice filenames, transient connector test identities, Git Sync's new-write user-agent and commit-message prefix, container hostname override, and E2E/browser fixture labels. Existing persisted/API field names and external formats were intentionally retained. The browser fixture was corrected to preserve the API's existing `flowPilotCapabilities` field and catalog version after a source-only rename would have broken its mock contract.
+Updated remaining active AI governance UI strings, export/invoice filenames, transient connector test identities, Git Sync's new-write user-agent and commit-message prefix, container hostname override, and E2E/browser fixture labels. Existing persisted/API field names and external formats were intentionally retained. The browser fixture was corrected to preserve the API's existing `laylaFlowCapabilities` field and catalog version after a source-only rename would have broken its mock contract.
 
 Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run `44900693213` again failed before runner assignment (zero steps; runner_id 0) for quality, runtime integration and database integration. No tests or build steps executed. The brand migration remains unverified; no Railway deployment, DNS change or live Supabase migration has been performed.

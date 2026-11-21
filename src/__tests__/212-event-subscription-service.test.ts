@@ -67,8 +67,8 @@ describe('subscription name validation', () => {
 
 describe('endpoint URL validation (SSRF posture)', () => {
   it('requires https:// endpoints', () => {
-    expect(validateEndpointUrl('https://hooks.example.com/flowpilot')).toBeNull()
-    expect(validateEndpointUrl('http://hooks.example.com/flowpilot')).not.toBeNull()
+    expect(validateEndpointUrl('https://hooks.example.com/laylaflow')).toBeNull()
+    expect(validateEndpointUrl('http://hooks.example.com/laylaflow')).not.toBeNull()
     expect(validateEndpointUrl('ftp://hooks.example.com')).not.toBeNull()
     expect(validateEndpointUrl('javascript:alert(1)')).not.toBeNull()
     expect(validateEndpointUrl('not a url')).not.toBeNull()

@@ -47,7 +47,7 @@ describe('WelcomeModal — OPEN_TEMPLATES_EVENT constant', () => {
   })
 
   it('uses a namespaced prefix to avoid collisions', () => {
-    expect(OPEN_TEMPLATES_EVENT.startsWith('flowpilot:')).toBe(true)
+    expect(OPEN_TEMPLATES_EVENT.startsWith('laylaflow:')).toBe(true)
   })
 })
 

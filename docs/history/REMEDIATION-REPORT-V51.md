@@ -1,4 +1,4 @@
-# FlowPilot AI — Feature Expansion v51
+# LaylaFlow AI — Feature Expansion v51
 
 ## Feature delivered: Execution-backed mapper field discovery
 

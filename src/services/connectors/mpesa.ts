@@ -36,7 +36,7 @@ const mpesaConnector: ConnectorDefinition = {
         if (typeof token !== 'string') return token
         const shortcode = String(input.shortcode || (ctx.auth as Record<string, unknown>).shortcode || '')
         if (!shortcode) return { data: null, error: 'shortcode is required (pass it in the input or store it on the credential as shortcode)' }
-        const initiator = String(input.initiator || 'flowpilot')
+        const initiator = String(input.initiator || 'laylaflow')
         const security_credential = String(input.security_credential || '')
         if (!security_credential) return { data: null, error: 'security_credential is required (the M-Pesa initiator password encrypted with the Safaricom cert)' }
 
@@ -80,7 +80,7 @@ const mpesaConnector: ConnectorDefinition = {
         if (!transaction_id) return { data: null, error: 'transaction_id is required' }
         const party_a = String(input.party_a || (ctx.auth as Record<string, unknown>).shortcode || '')
         if (!party_a) return { data: null, error: 'party_a (the shortcode that initiated the transaction) is required' }
-        const initiator = String(input.initiator || 'flowpilot')
+        const initiator = String(input.initiator || 'laylaflow')
         const security_credential = String(input.security_credential || '')
         if (!security_credential) return { data: null, error: 'security_credential is required' }
 
@@ -125,7 +125,7 @@ const mpesaConnector: ConnectorDefinition = {
         if (!transaction_id) return { data: null, error: 'transaction_id is required' }
         const receiver_party = String(input.receiver_party || (ctx.auth as Record<string, unknown>).shortcode || '')
         if (!receiver_party) return { data: null, error: 'receiver_party (the shortcode that received the original transaction) is required' }
-        const initiator = String(input.initiator || 'flowpilot')
+        const initiator = String(input.initiator || 'laylaflow')
         const security_credential = String(input.security_credential || '')
         if (!security_credential) return { data: null, error: 'security_credential is required' }
 
@@ -189,7 +189,7 @@ const mpesaConnector: ConnectorDefinition = {
           PartyB: business_short_code,
           PhoneNumber: phone,
           CallBackURL: callback_url,
-          AccountReference: String(input.account_reference || 'flowpilot'),
+          AccountReference: String(input.account_reference || 'laylaflow'),
           TransactionDesc: String(input.transaction_desc || 'payment'),
         }
 

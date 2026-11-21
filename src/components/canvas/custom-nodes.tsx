@@ -230,11 +230,11 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
 }
 
 /** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
-const PORT_OUT = 'laylaflow-port flowpilot-port !h-2.5 !w-4 !rounded-full !border-0 !bg-indigo-600 hover:!scale-125 !cursor-crosshair transition-all'
-const PORT_IN = 'laylaflow-port flowpilot-port !h-3.5 !w-2.5 !rounded-[5px] !border-2 !border-teal-500 !bg-white hover:!bg-teal-50 hover:!scale-125 !cursor-crosshair transition-all'
+const PORT_OUT = 'laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-indigo-600 hover:!scale-125 !cursor-crosshair transition-all'
+const PORT_IN = 'laylaflow-port laylaflow-port !h-3.5 !w-2.5 !rounded-[5px] !border-2 !border-teal-500 !bg-white hover:!bg-teal-50 hover:!scale-125 !cursor-crosshair transition-all'
 
 /** Event the editor listens for: add a node after this output port. */
-export const ADD_NEXT_EVENT = 'flowpilot:add-next'
+export const ADD_NEXT_EVENT = 'laylaflow:add-next'
 /** `at` is where a dragged connection was let go, so the new step lands there instead of beside the source. */
 export interface AddNextDetail { nodeId: string; handleId: string; at?: { x: number; y: number } }
 
@@ -263,7 +263,7 @@ function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleI
 }
 
 /** Event the editor listens for: add a sub-node (for example a Chat Model) and plug it into this port. */
-export const ADD_SUBNODE_EVENT = 'flowpilot:add-subnode'
+export const ADD_SUBNODE_EVENT = 'laylaflow:add-subnode'
 export interface AddSubNodeDetail { nodeId: string; handle: string }
 
 /**
@@ -282,7 +282,7 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
         id={port.handle}
         style={{ left }}
         data-testid={`port-${port.handle}`}
-        className="laylaflow-port flowpilot-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50 !cursor-crosshair transition-all"
+        className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50 !cursor-crosshair transition-all"
       />
       <div className="pointer-events-none absolute text-[9px] font-medium text-slate-500" style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
         {port.label}{any ? '' : ' *'}
@@ -317,7 +317,7 @@ const ChatModelNode = memo(({ data, selected }: NodeProps) => {
   const model = String(data.model || '')
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="chat-model-node">
-      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port flowpilot-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white !cursor-crosshair" />
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white !cursor-crosshair" />
       <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Brain className="h-6 w-6 text-violet-500" />
       </div>
@@ -333,7 +333,7 @@ const MemoryNode = memo(({ data, selected }: NodeProps) => {
   const settings = normalizeMemoryRecall(data)
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="memory-node">
-      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port flowpilot-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-sky-400 !bg-white !cursor-crosshair" />
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-sky-400 !bg-white !cursor-crosshair" />
       <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Database className="h-6 w-6 text-sky-500" />
       </div>
@@ -350,7 +350,7 @@ const ToolNode = memo(({ data, selected }: NodeProps) => {
   const credential = binding ? credentials.find(item => item.id === binding.credentialId) : undefined
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="tool-node">
-      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port flowpilot-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-amber-400 !bg-white !cursor-crosshair" />
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-amber-400 !bg-white !cursor-crosshair" />
       <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Wrench className="h-6 w-6 text-amber-500" />
       </div>

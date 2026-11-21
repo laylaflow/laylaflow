@@ -10,7 +10,7 @@ import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECT
 import { connectorLaneOffset } from './flow-geometry'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
-export const INSERT_ON_EDGE_EVENT = 'flowpilot:insert-on-edge'
+export const INSERT_ON_EDGE_EVENT = 'laylaflow:insert-on-edge'
 export interface InsertOnEdgeDetail { edgeId: string }
 
 /**

@@ -1,4 +1,4 @@
-# FlowPilot AI v29 — workflow execution lifecycle hardening
+# LaylaFlow AI v29 — workflow execution lifecycle hardening
 
 ## Scope
 

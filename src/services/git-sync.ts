@@ -4,7 +4,7 @@
  * Production-honest scope: GitHub over the REST v3 Git Data API with a
  * Personal Access Token stored in the credential vault (encrypted at rest).
  * The repo is the interchange medium: an org's valid workflows are exported
- * as portable `flowpilot-workflow` v1 compatibility-format JSON files (the exact format produced
+ * as portable `laylaflow-workflow` v1 compatibility-format JSON files (the exact format produced
  * by the per-workflow export route) into one atomic commit, and files pulled
  * from the repo are validated through the same schema + DAG pipeline as the
  * API import path before anything touches the database.
@@ -177,7 +177,7 @@ export interface WorkflowExportRow {
 /** Builds the portable export file for one workflow (identical shape to the export route). */
 export function buildWorkflowExportFile(workflow: WorkflowExportRow, source: { instance: string; exportedBy: string }): string {
   return JSON.stringify({
-    format: 'flowpilot-workflow',
+    format: 'laylaflow-workflow',
     version: 1,
     exportedAt: new Date().toISOString(),
     workflow: {
@@ -414,7 +414,7 @@ function parseImportFile(path: string, raw: string): { ok: true; file: ParsedImp
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, error: `${path}: not a JSON object` }
   const doc = parsed as Record<string, unknown>
-  if (doc.format !== 'flowpilot-workflow') return { ok: false, error: `${path}: not a flowpilot-workflow export` }
+  if (doc.format !== 'laylaflow-workflow') return { ok: false, error: `${path}: not a laylaflow-workflow export` }
   const workflow = doc.workflow as Record<string, unknown> | undefined
   if (!workflow || typeof workflow !== 'object') return { ok: false, error: `${path}: missing workflow section` }
   const name = typeof workflow.name === 'string' && workflow.name.trim().length > 0 ? workflow.name.trim().slice(0, 120) : ''

@@ -17,7 +17,7 @@ export function executionQueueFor(
   triggerData: Record<string, unknown>,
 ): string {
   if (triggeredBy !== 'sub_workflow') return 'executions'
-  const rawDepth = triggerData.__flowpilot_subflow_depth
+  const rawDepth = triggerData.__laylaflow_subflow_depth
   const depth = rawDepth === undefined ? 1 : rawDepth
   if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || depth > SUBWORKFLOW_MAX_DEPTH) {
     throw new Error('Invalid internal sub-workflow nesting depth')
@@ -38,15 +38,15 @@ export function normalizeExecutionTriggerData(
 ): Record<string, unknown> {
   const normalized = { ...triggerData }
   if (triggeredBy !== 'sub_workflow') {
-    delete normalized.__flowpilot_subflow_depth
+    delete normalized.__laylaflow_subflow_depth
     return normalized
   }
 
-  const rawDepth = normalized.__flowpilot_subflow_depth
+  const rawDepth = normalized.__laylaflow_subflow_depth
   const depth = rawDepth === undefined ? 1 : rawDepth
   if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || depth > SUBWORKFLOW_MAX_DEPTH) {
     throw new Error('Invalid internal sub-workflow nesting depth')
   }
-  normalized.__flowpilot_subflow_depth = depth
+  normalized.__laylaflow_subflow_depth = depth
   return normalized
 }

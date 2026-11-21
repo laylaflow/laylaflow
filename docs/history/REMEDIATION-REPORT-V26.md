@@ -1,4 +1,4 @@
-# FlowPilot AI v26 — exact financial precision fix
+# LaylaFlow AI v26 — exact financial precision fix
 
 ## Why this change was necessary
 

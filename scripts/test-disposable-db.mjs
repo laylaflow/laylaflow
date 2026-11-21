@@ -57,8 +57,8 @@ if (missingSqlTests.length > 0) {
   throw new Error('Disposable database SQL test files are missing: ' + missingSqlTests.join(', '))
 }
 const config = readFileSync(resolve(root, 'supabase/config.toml'), 'utf8')
-if (!/^project_id\s*=\s*"flowpilot-ai-local"\s*$/m.test(config)) {
-  throw new Error('Refusing to run: this script is restricted to the flowpilot-ai-local Supabase project.')
+if (!/^project_id\s*=\s*"laylaflow-ai-local"\s*$/m.test(config)) {
+  throw new Error('Refusing to run: this script is restricted to the laylaflow-ai-local Supabase project.')
 }
 
 async function available(command, args) {

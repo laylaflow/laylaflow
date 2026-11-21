@@ -22,7 +22,7 @@ import crypto from 'node:crypto'
  * The token comparison is constant-time over SHA-256 digests so the
  * check does not leak token length or prefix matches.
  *
- * The endpoint also increments a `flowpilot_metrics_scrapes_total`
+ * The endpoint also increments a `laylaflow_metrics_scrapes_total`
  * counter so you can see how often Prometheus is scraping.
  */
 
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
   }
 
   incrementCounter('laylaflow_metrics_scrapes_total')
-  incrementCounter('flowpilot_metrics_scrapes_total')
+  incrementCounter('laylaflow_metrics_scrapes_total')
   const body = renderPrometheusMetrics()
   return new NextResponse(body, {
     status: 200,

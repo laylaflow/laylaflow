@@ -13,7 +13,7 @@
  *  - BACKUP_SCHEDULE_HOURS=24 (default: 24 — runs once per day)
  *  - BACKUP_DESTINATION=s3|github (default: s3)
  *  - BACKUP_S3_BUCKET=my-backups
- *  - BACKUP_S3_PREFIX=flowpilot/workflows
+ *  - BACKUP_S3_PREFIX=laylaflow/workflows
  *  - AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION (S3 signing)
  *  - BACKUP_GITHUB_REPO=owner/repo
  *  - BACKUP_GITHUB_PATH=backups/workflows
@@ -113,7 +113,7 @@ export async function runBackup(): Promise<number> {
   for (const [orgId, wfs] of orgWorkflows) {
     const filename = `${date}-org-${orgId}.json`
     const content = JSON.stringify({
-      format: 'flowpilot-backup',
+      format: 'laylaflow-backup',
       version: 1,
       date,
       orgId,
@@ -240,7 +240,7 @@ function encodeRfc3986(value: string): string {
  *                          dots would break the virtual-host TLS wildcard
  *                          and are not supported (path-style is not
  *                          implemented).
- *  - BACKUP_S3_PREFIX      (optional, default 'flowpilot/workflows')
+ *  - BACKUP_S3_PREFIX      (optional, default 'laylaflow/workflows')
  *                          object key prefix.
  *  - AWS_ACCESS_KEY_ID     (required) SigV4 access key id.
  *  - AWS_SECRET_ACCESS_KEY (required) SigV4 secret access key.
@@ -257,7 +257,7 @@ function encodeRfc3986(value: string): string {
  */
 export async function backupToS3(filename: string, content: string): Promise<void> {
   const bucket = process.env.BACKUP_S3_BUCKET
-  const prefix = process.env.BACKUP_S3_PREFIX ?? 'flowpilot/workflows'
+  const prefix = process.env.BACKUP_S3_PREFIX ?? 'laylaflow/workflows'
   const region = process.env.AWS_REGION
   const accessKeyId = process.env.AWS_ACCESS_KEY_ID
   const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY

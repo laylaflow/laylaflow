@@ -73,8 +73,8 @@ if [ -f "./next-service-dist/server.js" ]; then
     export NODE_ENV=production
     export PORT="${PORT:-3000}"
     # Container platforms commonly predefine HOSTNAME; do not accidentally bind
-    # Next.js to the container name. Allow an explicit FLOWPILOT_HOSTNAME override.
-    export HOSTNAME="${LAYLAFLOW_HOSTNAME:-${FLOWPILOT_HOSTNAME:-127.0.0.1}}"
+    # Next.js to the container name. Allow an explicit LAYLAFLOW_HOSTNAME override.
+    export HOSTNAME="${LAYLAFLOW_HOSTNAME:-${LAYLAFLOW_HOSTNAME:-127.0.0.1}}"
 
     if [ -z "${NEXT_PUBLIC_SUPABASE_URL:-}" ] || [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
         echo "❌ Missing Supabase production environment configuration"
@@ -87,7 +87,7 @@ if [ -f "./next-service-dist/server.js" ]; then
     pids="$NEXT_PID"
 
     # The web process defaults to localhost; Caddy is the public ingress.
-    # Set FLOWPILOT_HOSTNAME explicitly only when the deployment platform provides a private network boundary.
+    # Set LAYLAFLOW_HOSTNAME explicitly only when the deployment platform provides a private network boundary.
 
     # Start the durable BullMQ execution worker alongside the web process.
     # Production rejects the in-memory queue, so REDIS_URL is mandatory.

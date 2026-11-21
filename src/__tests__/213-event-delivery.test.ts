@@ -57,9 +57,9 @@ describe('delivery transport security', () => {
 
   it('carries the delivery id and secret version for receiver-side bookkeeping', () => {
     const source = worker()
-    expect(source).toContain("'x-flowpilot-delivery-id'")
-    expect(source).toContain("'x-flowpilot-event-id'")
-    expect(source).toContain("'x-flowpilot-secret-version'")
+    expect(source).toContain("'x-laylaflow-delivery-id'")
+    expect(source).toContain("'x-laylaflow-event-id'")
+    expect(source).toContain("'x-laylaflow-secret-version'")
     expect(source).toContain("'x-laylaflow-delivery-id'")
     expect(source).toContain("'x-laylaflow-event-id'")
     expect(source).toContain("'x-laylaflow-secret-version'")

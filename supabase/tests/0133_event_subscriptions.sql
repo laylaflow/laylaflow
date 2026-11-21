@@ -106,7 +106,7 @@ insert into public.organizations (id, name, slug) values ('ev-org', 'Event Org',
 insert into public.projects (id, name, org_id) values ('ev-proj', 'Event Project', 'ev-org');
 
 insert into public.event_subscriptions (id, org_id, project_id, name, endpoint_url, event_types, secret_encrypted, status)
-values ('ev-sub-1', 'ev-org', 'ev-proj', 'Ops endpoint', 'https://ops.example.com/flowpilot', ARRAY['execution.completed', 'execution.failed']::text[], 'vault-envelope-placeholder', 'active');
+values ('ev-sub-1', 'ev-org', 'ev-proj', 'Ops endpoint', 'https://ops.example.com/laylaflow', ARRAY['execution.completed', 'execution.failed']::text[], 'vault-envelope-placeholder', 'active');
 
 insert into public.event_subscriptions (id, org_id, project_id, name, endpoint_url, event_types, secret_encrypted, status, consecutive_failures)
 values ('ev-sub-2', 'ev-org', 'ev-proj', 'Backoff probe', 'https://probe.example.com/hook', ARRAY['execution.completed']::text[], 'vault-envelope-placeholder', 'active', 0);

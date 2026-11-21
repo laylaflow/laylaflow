@@ -48,7 +48,7 @@ const KEY_ID_LENGTH = 8
  * (e.g. `credential:<id>` at both the encrypt and the decrypt site) is available
  * for future use once callers can supply the same identity on both sides.
  */
-const DEFAULT_AAD = 'flowpilot:aes-256-gcm:v1'
+const DEFAULT_AAD = 'laylaflow:aes-256-gcm:v1'
 
 function currentKeyHex(): string {
   const keyHex = process.env.DATA_ENCRYPTION_KEY || process.env.CREDENTIAL_ENCRYPTION_KEY
@@ -144,14 +144,14 @@ function sealEnvelope(keyHex: string, data: unknown, aad: string): string {
 /* CREDENTIAL_ENCRYPTION_KEY (the credential vault key) so enabling or  */
 /* rotating one does not affect the other.                              */
 /*                                                                     */
-/* AES-GCM AAD binds every ciphertext to `flowpilot:v1:<table>:<column>` */
+/* AES-GCM AAD binds every ciphertext to `laylaflow:v1:<table>:<column>` */
 /* so a ciphertext cannot be transplanted to another column or table    */
 /* without failing GCM verification. Row-level binding is a future      */
 /* refinement (audit_logs rows get DB-generated ids, unavailable at     */
 /* write time).                                                        */
 /* ------------------------------------------------------------------ */
 
-const FIELD_AAD_PREFIX = 'flowpilot:v1'
+const FIELD_AAD_PREFIX = 'laylaflow:v1'
 
 /** AAD context that cryptographically binds a ciphertext to its table and column. */
 function fieldAad(table: string, column: string): string {
@@ -175,7 +175,7 @@ export function isColumnEncryptionEnabled(): boolean {
  * - No key configured: returns the value unchanged (plaintext mode).
  * - null/undefined: returned unchanged (JSONB null semantics are preserved).
  * - Otherwise: JSON-seals the value into the versioned envelope with the
- *   current DATA_ENCRYPTION_KEY and `flowpilot:v1:<table>:<column>` AAD.
+ *   current DATA_ENCRYPTION_KEY and `laylaflow:v1:<table>:<column>` AAD.
  */
 export function encodeSensitiveField(table: string, column: string, value: unknown): unknown {
   if (value === null || value === undefined) return value
@@ -193,7 +193,7 @@ export function encodeSensitiveField(table: string, column: string, value: unkno
  * - An envelope MUST decrypt: the key ring is DATA_ENCRYPTION_KEY plus
  *   CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS (decrypt-only). A missing key or an
  *   unknown keyId throws (fail closed) rather than returning the ciphertext.
- * - GCM verification enforces the `flowpilot:v1:<table>:<column>` AAD, so an
+ * - GCM verification enforces the `laylaflow:v1:<table>:<column>` AAD, so an
  *   envelope moved to another column/table fails loudly.
  */
 export function decodeSensitiveField(table: string, column: string, value: unknown): unknown {

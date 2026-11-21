@@ -1,4 +1,4 @@
-# FlowPilot Security Audit Remediation — v57 (external audit sweep)
+# LaylaFlow Security Audit Remediation — v57 (external audit sweep)
 
 Full-codebase security audit (HEAD `e04c2a4`, 1,349 commits) followed by a
 remediation campaign across 9 commits on `main`, covering every severity
@@ -48,7 +48,7 @@ tail.
   `ai-orchestrator.ts`, `rag-service.ts`, and every executor
   (`node-executors/{ai,http,integrations}.ts`), with the local-AI-loopback
   exception modeled explicitly (`allowHttp`/`allowPrivate` opt-in).
-- FlowPilot inbound webhooks now REQUIRE the timestamped HMAC contract
+- LaylaFlow inbound webhooks now REQUIRE the timestamped HMAC contract
   (`x-webhook-timestamp` signing `{timestamp}.{body}`) by default; legacy
   body-only signatures are accepted only when
   `WEBHOOK_REQUIRE_TIMESTAMP=false`.

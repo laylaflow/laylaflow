@@ -1,4 +1,4 @@
-# FlowPilot v8 Remediation Report
+# LaylaFlow v8 Remediation Report
 
 ## Scope
 This pass continued from v7 and targeted production correctness, isolation, resilience, ingress security, provider safety, and regression prevention.

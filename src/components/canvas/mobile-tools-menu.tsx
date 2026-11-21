@@ -17,7 +17,7 @@ import { OPEN_TEMPLATES_EVENT } from './welcome-modal'
 import { useReviewModeStore } from '@/lib/review-mode-store'
 
 /** Events the launchers listen for so the phone "More" menu can open them. */
-export const TOGGLE_SKETCH_EVENT = 'flowpilot:toggle-sketch'
+export const TOGGLE_SKETCH_EVENT = 'laylaflow:toggle-sketch'
 
 export interface MobileToolsMenuProps {
   isActive: boolean

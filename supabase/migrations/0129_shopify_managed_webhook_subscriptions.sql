@@ -14,6 +14,6 @@ create index if not exists idx_webhooks_shopify_credential_id
   where shopify_credential_id is not null;
 
 comment on column public.webhooks.shopify_subscription_ids is
-  'Comma-separated Shopify Admin GraphQL WebhookSubscription GIDs created for this FlowPilot endpoint, one per selected topic.';
+  'Comma-separated Shopify Admin GraphQL WebhookSubscription GIDs created for this LaylaFlow endpoint, one per selected topic.';
 comment on column public.webhooks.shopify_credential_id is
   'Project-scoped encrypted Shopify Admin API credential used to manage remote subscriptions.';

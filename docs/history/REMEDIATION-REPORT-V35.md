@@ -1,4 +1,4 @@
-# FlowPilot AI remediation report — v35
+# LaylaFlow AI remediation report — v35
 
 ## Fixed: in-memory queue fallback did not honor job-ID idempotency
 

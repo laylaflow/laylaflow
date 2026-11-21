@@ -1,4 +1,4 @@
-# FlowPilot AI — Audit Implementation Report
+# LaylaFlow AI — Audit Implementation Report
 
 ## Implemented
 
@@ -169,7 +169,7 @@ Latest repository inventory after the provider-webhook implementation: 226 TypeS
 ## Provider webhook triggers and management UI (additional implementation pass)
 
 - Added migration `0033_provider_webhook_triggers.sql` for an explicit signature protocol and optional provider event allowlist.
-- Added Stripe-compatible timestamped HMAC signature verification with a five-minute replay window, support for multiple `v1` signatures during secret rotation, strict constant-time comparisons, and raw-body signing. Generic FlowPilot HMAC endpoints remain supported.
+- Added Stripe-compatible timestamped HMAC signature verification with a five-minute replay window, support for multiple `v1` signatures during secret rotation, strict constant-time comparisons, and raw-body signing. Generic LaylaFlow HMAC endpoints remain supported.
 - Stripe event IDs are used as delivery idempotency keys when standard idempotency headers are absent; optional event filters are evaluated only after signature verification.
 - The webhook management API accepts a Stripe signing secret and optional event type allowlist, encrypts the secret, never echoes provider-supplied secrets, and avoids offering an incompatible secret-regeneration flow for Stripe.
 - Fixed ingress path normalization so the public `/api/webhooks/{path}` URL matches the stored path segment, and added the required Next.js dynamic route (the previous root-only route could not receive path-specific endpoints).
@@ -251,7 +251,7 @@ Latest repository inventory after proposal lifecycle work: 237 TypeScript/TSX so
 - Updated the Agent Playground with a separate “Approved action proposals” panel and explicit “Execute once” confirmation. Already-claimed, expired, succeeded, failed, or unknown proposals cannot be executed again from the UI.
 - Added regression tests and production invariant checks for the atomic claim, scope/hash checks, schema revalidation, one-time execution, ambiguity handling, and stale-claim reconciliation.
 
-Safety qualification: this is an **at-most-once application invocation** design, not a claim that the three providers offer a shared idempotency guarantee. An interrupted request may never reach the provider, or may succeed remotely without a recorded response. FlowPilot intentionally marks such cases `unknown` and does not retry them automatically. Provider-specific idempotency keys and live concurrency/crash testing remain desirable before broad production enablement.
+Safety qualification: this is an **at-most-once application invocation** design, not a claim that the three providers offer a shared idempotency guarantee. An interrupted request may never reach the provider, or may succeed remotely without a recorded response. LaylaFlow intentionally marks such cases `unknown` and does not retry them automatically. Provider-specific idempotency keys and live concurrency/crash testing remain desirable before broad production enablement.
 
 Verification for this pass: `node scripts/verify-production.mjs` passed all static production invariants; TypeScript `transpileModule` syntax checking covered 239 `.ts`/`.tsx` files with zero syntax diagnostics. The archive has not yet been certified by Bun tests, dependency-aware semantic typechecking, a Next.js production build, live migration/RLS tests, or real provider calls. The migration has not been applied to a live database.
 

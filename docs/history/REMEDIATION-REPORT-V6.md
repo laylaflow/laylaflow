@@ -1,4 +1,4 @@
-# FlowPilot v6 Deep Remediation Report
+# LaylaFlow v6 Deep Remediation Report
 
 ## Scope
 This pass addresses the P0/P1 defects identified during the independent CTO audit of v5.

@@ -31,8 +31,8 @@ describe('?? uses the right side only for null or undefined', () => {
 
 describe("computed ['prop'] access obeys the same property allowlist as dot access", () => {
   test('normal computed reads still work, matching dot access', () => {
-    expect(safeEval(`input['name']`, { name: 'flowpilot' })).toBe('flowpilot')
-    expect(safeEval(`$['name']`, { name: 'flowpilot' })).toBe('flowpilot')
+    expect(safeEval(`input['name']`, { name: 'laylaflow' })).toBe('laylaflow')
+    expect(safeEval(`$['name']`, { name: 'laylaflow' })).toBe('laylaflow')
     expect(safeEval(`input.items[1]`, { items: ['a', 'b'] })).toBe('b')
     expect(safeEval(`input['items']['length']`, { items: ['a', 'b'] })).toBe(2)
   })

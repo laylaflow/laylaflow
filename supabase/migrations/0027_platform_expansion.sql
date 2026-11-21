@@ -1,4 +1,4 @@
--- FlowPilot platform expansion: marketplace, custom connectors, templates,
+-- LaylaFlow platform expansion: marketplace, custom connectors, templates,
 -- schedules, human approvals, and business conversations.
 
 create table if not exists custom_connectors (
@@ -170,7 +170,7 @@ $$;
 revoke all on function public.install_workflow_template(text,text,text,text,uuid) from public, anon, authenticated;
 grant execute on function public.install_workflow_template(text,text,text,text,uuid) to service_role;
 
--- Seed high-value templates. They use only first-party FlowPilot node types.
+-- Seed high-value templates. They use only first-party LaylaFlow node types.
 insert into public.workflow_templates(name, description, category, tags, definition, is_public, is_featured)
 select * from (values
   ('Lead Intake & Qualification','Capture a lead, qualify it with rules/AI, then route it for follow-up.','Sales',array['lead','sales','ai'],jsonb_build_object('nodes',jsonb_build_array(jsonb_build_object('id','trigger','type','trigger','position',jsonb_build_object('x',0,'y',100),'data',jsonb_build_object('label','New Lead')),jsonb_build_object('id','qualify','type','condition','position',jsonb_build_object('x',260,'y',100),'data',jsonb_build_object('label','Qualify Lead','condition','input.score >= 50')),jsonb_build_object('id','agent','type','ai_agent','position',jsonb_build_object('x',520,'y',20),'data',jsonb_build_object('label','AI Follow-up'))), 'edges',jsonb_build_array(jsonb_build_object('id','e1','source','trigger','target','qualify'),jsonb_build_object('id','e2','source','qualify','target','agent','sourceHandle','true')), 'variables',jsonb_build_array()), true, true),

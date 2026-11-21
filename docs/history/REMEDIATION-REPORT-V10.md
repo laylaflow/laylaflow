@@ -1,4 +1,4 @@
-# FlowPilot v10 Remediation Report
+# LaylaFlow v10 Remediation Report
 
 ## Scope
 Deep production-hardening pass over the v9 source tree. This pass focused on API authorization, pagination correctness, AI provider protocol correctness, outbound HTTP header safety, and production verification invariants.

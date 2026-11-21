@@ -1,4 +1,4 @@
-# FlowPilot AI v30 — automation runtime recovery hardening
+# LaylaFlow AI v30 — automation runtime recovery hardening
 
 ## Scope
 

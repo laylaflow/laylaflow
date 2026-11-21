@@ -38,7 +38,7 @@ describe('Shopify managed webhook subscriptions', () => {
       const n = calls.length
       return graphqlResponse({
         webhookSubscriptionCreate: {
-          webhookSubscription: { id: `gid://shopify/WebhookSubscription/${n}`, topic: n === 1 ? 'ORDERS_CREATE' : 'PRODUCTS_UPDATE', uri: 'https://flowpilot.example/api/webhooks/orders' },
+          webhookSubscription: { id: `gid://shopify/WebhookSubscription/${n}`, topic: n === 1 ? 'ORDERS_CREATE' : 'PRODUCTS_UPDATE', uri: 'https://laylaflow.example/api/webhooks/orders' },
           userErrors: [],
         },
       })
@@ -47,7 +47,7 @@ describe('Shopify managed webhook subscriptions', () => {
     const result = await createShopifyWebhookSubscription(
       'shpat_test_access_token',
       'acme.myshopify.com',
-      'https://flowpilot.example/api/webhooks/orders',
+      'https://laylaflow.example/api/webhooks/orders',
       ['orders/create', 'ORDERS/CREATE', 'products/update'],
     )
     expect(result).toEqual({
@@ -59,7 +59,7 @@ describe('Shopify managed webhook subscriptions', () => {
     expect(calls[0].token).toBe('shpat_test_access_token')
     expect(calls[0].body.variables.topic).toBe('ORDERS_CREATE')
     expect(calls[0].body.variables.webhookSubscription).toEqual({
-      uri: 'https://flowpilot.example/api/webhooks/orders',
+      uri: 'https://laylaflow.example/api/webhooks/orders',
       format: 'JSON',
     })
     expect(calls[1].body.variables.topic).toBe('PRODUCTS_UPDATE')
@@ -72,7 +72,7 @@ describe('Shopify managed webhook subscriptions', () => {
       calls.push(body)
       if (calls.length === 1) {
         return graphqlResponse({ webhookSubscriptionCreate: {
-          webhookSubscription: { id: 'gid://shopify/WebhookSubscription/created', uri: 'https://flowpilot.example/hooks' },
+          webhookSubscription: { id: 'gid://shopify/WebhookSubscription/created', uri: 'https://laylaflow.example/hooks' },
           userErrors: [],
         } })
       }
@@ -91,7 +91,7 @@ describe('Shopify managed webhook subscriptions', () => {
     await expect(createShopifyWebhookSubscription(
       'shpat_test_access_token',
       'acme.myshopify.com',
-      'https://flowpilot.example/hooks',
+      'https://laylaflow.example/hooks',
       ['orders/create', 'products/update'],
     )).rejects.toThrow('Missing write_webhooks scope')
     expect(calls).toHaveLength(3)
@@ -102,11 +102,11 @@ describe('Shopify managed webhook subscriptions', () => {
   test('rejects wildcard topics, invalid shop domains, and non-HTTPS destinations before network access', async () => {
     let called = false
     globalThis.fetch = (async () => { called = true; return graphqlResponse({}) }) as unknown as typeof fetch
-    await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'https://flowpilot.example/hooks', [])).rejects.toThrow()
-    await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'https://flowpilot.example/hooks', ['*'])).rejects.toThrow()
-    await expect(createShopifyWebhookSubscription('token', 'evil.example', 'https://flowpilot.example/hooks', ['orders/create'])).rejects.toThrow()
-    await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'http://flowpilot.example/hooks', ['orders/create'])).rejects.toThrow()
-    await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'https://flowpilot.example/hooks', Array.from({ length: 21 }, (_, i) => `orders/topic_${i}`))).rejects.toThrow('20 Shopify webhook topics')
+    await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'https://laylaflow.example/hooks', [])).rejects.toThrow()
+    await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'https://laylaflow.example/hooks', ['*'])).rejects.toThrow()
+    await expect(createShopifyWebhookSubscription('token', 'evil.example', 'https://laylaflow.example/hooks', ['orders/create'])).rejects.toThrow()
+    await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'http://laylaflow.example/hooks', ['orders/create'])).rejects.toThrow()
+    await expect(createShopifyWebhookSubscription('token', 'acme.myshopify.com', 'https://laylaflow.example/hooks', Array.from({ length: 21 }, (_, i) => `orders/topic_${i}`))).rejects.toThrow('20 Shopify webhook topics')
     expect(called).toBe(false)
   })
 
@@ -114,12 +114,12 @@ describe('Shopify managed webhook subscriptions', () => {
     globalThis.fetch = (async () => graphqlResponse({ webhookSubscription: {
       id: 'gid://shopify/WebhookSubscription/1',
       topic: 'ORDERS_CREATE',
-      uri: 'https://flowpilot.example/hooks',
+      uri: 'https://laylaflow.example/hooks',
     } })) as unknown as typeof fetch
     await expect(getShopifyWebhookSubscription('shpat_test_access_token', 'acme.myshopify.com', 'gid://shopify/WebhookSubscription/1')).resolves.toEqual({
       id: 'gid://shopify/WebhookSubscription/1',
       topic: 'ORDERS_CREATE',
-      uri: 'https://flowpilot.example/hooks',
+      uri: 'https://laylaflow.example/hooks',
     })
   })
 

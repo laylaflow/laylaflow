@@ -49,7 +49,7 @@ identified during the expansion and added to Phase 4.
   emergency execution kill switch. 60s in-memory cache. Owner/admin
   can toggle via `POST /api/v1/feature-flags`.
 - **Session invalidation**: profile anonymization on erasure (email →
-  `deleted@flowpilot.local`) invalidates the session without breaking
+  `deleted@laylaflow.local`) invalidates the session without breaking
   FK references on audit logs.
 
 ### 4.2 Authorization and tenant isolation — ✅ Complete

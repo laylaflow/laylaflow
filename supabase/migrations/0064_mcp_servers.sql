@@ -1,4 +1,4 @@
--- Per-organization registry of external MCP servers that FlowPilot can call as
+-- Per-organization registry of external MCP servers that LaylaFlow can call as
 -- a client. The credential, when present, is encrypted with the same vault key
 -- as other credentials and is never returned by the API. Access is server-side
 -- only (service_role), matching the platform's RLS lockdown model.
@@ -33,4 +33,4 @@ CREATE TRIGGER mcp_servers_set_updated_at BEFORE UPDATE ON public.mcp_servers
 ALTER TABLE public.mcp_servers ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.mcp_servers FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mcp_servers TO service_role;
-COMMENT ON TABLE public.mcp_servers IS 'External MCP servers an organization has registered for FlowPilot to call. encrypted_auth uses the credential vault key.';
+COMMENT ON TABLE public.mcp_servers IS 'External MCP servers an organization has registered for LaylaFlow to call. encrypted_auth uses the credential vault key.';

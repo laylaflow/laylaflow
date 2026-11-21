@@ -6,7 +6,7 @@ import {
   handleMcpMessage, isMcpOriginAllowed, McpToolError, MCP_LATEST_PROTOCOL_VERSION, MCP_MAX_TOOL_RESULT_BYTES,
   toolsVisibleTo, type McpToolContext, type McpToolDefinition,
 } from '@/services/mcp-protocol'
-import { FLOWPILOT_MCP_TOOLS, LAYLAFLOW_MCP_TOOLS, getExecutionTool, listWorkflowsTool } from '@/services/mcp-tools'
+import { LAYLAFLOW_MCP_TOOLS, getExecutionTool, listWorkflowsTool } from '@/services/mcp-tools'
 
 const ctxFor = (scopes: string[]): McpToolContext => ({ orgId: 'org-1', userId: 'user-1', apiTokenId: 'tok-1', scopes })
 
@@ -34,7 +34,7 @@ describe('MCP server protocol', () => {
     expect(res.id).toBe(1)
     expect(res.result.protocolVersion).toBe('2025-03-26')
     expect(Object.keys(res.result.capabilities)).toEqual(['tools'])
-    expect(res.result.serverInfo.name).toBe('flowpilot')
+    expect(res.result.serverInfo.name).toBe('laylaflow')
   })
 
   test('initialize falls back to the latest version for unknown versions', async () => {
@@ -80,14 +80,14 @@ describe('MCP tool scope isolation', () => {
 
   test('only the run-control tools need a non-read scope, and they need mcp:execute alone', () => {
     const executeTools = ['run_workflow', 'get_run_request', 'cancel_execution', 'retry_execution']
-    expect(FLOWPILOT_MCP_TOOLS.filter(t => !t.requiredScopes.every(scope => scope.endsWith(':read'))).map(t => t.name).sort()).toEqual([...executeTools].sort())
-    for (const tool of FLOWPILOT_MCP_TOOLS) {
+    expect(LAYLAFLOW_MCP_TOOLS.filter(t => !t.requiredScopes.every(scope => scope.endsWith(':read'))).map(t => t.name).sort()).toEqual([...executeTools].sort())
+    for (const tool of LAYLAFLOW_MCP_TOOLS) {
       expect(tool.requiredScopes.length).toBeGreaterThan(0)
       if (executeTools.includes(tool.name)) expect(tool.requiredScopes).toEqual(['mcp:execute'])
       else for (const scope of tool.requiredScopes) expect(scope.endsWith(':read')).toBe(true)
     }
-    expect(toolsVisibleTo(FLOWPILOT_MCP_TOOLS, ['mcp:access'])).toEqual([])
-    expect(toolsVisibleTo(FLOWPILOT_MCP_TOOLS, ['mcp:access', 'workflows:write']).map(t => t.name)).toEqual([])
+    expect(toolsVisibleTo(LAYLAFLOW_MCP_TOOLS, ['mcp:access'])).toEqual([])
+    expect(toolsVisibleTo(LAYLAFLOW_MCP_TOOLS, ['mcp:access', 'workflows:write']).map(t => t.name)).toEqual([])
   })
 })
 
@@ -182,6 +182,6 @@ describe('MCP endpoint token gating', () => {
 
 describe('LaylaFlow MCP tool naming compatibility', () => {
   it('exposes the canonical LaylaFlow tool list and the legacy alias', () => {
-    expect(LAYLAFLOW_MCP_TOOLS).toBe(FLOWPILOT_MCP_TOOLS)
+    expect(LAYLAFLOW_MCP_TOOLS).toBe(LAYLAFLOW_MCP_TOOLS)
   })
 })

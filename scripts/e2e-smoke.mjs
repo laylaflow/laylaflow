@@ -2055,8 +2055,8 @@ try {
       if (childError) throw new Error(`Could not inspect depth-${depth} nested execution: ${childError.message}`)
       if (!child?.id) return null
       const triggerData = child.trigger_data && typeof child.trigger_data === 'object' ? child.trigger_data : {}
-      if (triggerData.__flowpilot_subflow_depth !== depth) {
-        throw new Error(`Nested child was persisted with incorrect queue depth marker (expected ${depth}, received ${triggerData.__flowpilot_subflow_depth})`)
+      if (triggerData.__laylaflow_subflow_depth !== depth) {
+        throw new Error(`Nested child was persisted with incorrect queue depth marker (expected ${depth}, received ${triggerData.__laylaflow_subflow_depth})`)
       }
       observedDepths.push(depth)
       leaf = child
@@ -2340,7 +2340,7 @@ try {
   // persisted child. Recovery must reattach to that exact child; the child was
   // inside a delay node, so the unknown in-flight attempt must fail closed
   // instead of being executed a second time.
-  const workerPidFile = process.env.E2E_WORKER_PID_FILE || '/tmp/flowpilot-worker.pid'
+  const workerPidFile = process.env.E2E_WORKER_PID_FILE || '/tmp/laylaflow-worker.pid'
   if (localAdmin) {
     if (!existsSync(workerPidFile)) {
       throw new Error(`Worker restart scenario cannot run: runtime runner did not provide its worker PID file (${workerPidFile})`)

@@ -1,5 +1,5 @@
 -- Telegram permits one active webhook URL per bot token. Enforce one managed
--- FlowPilot endpoint per project credential to avoid silently replacing hooks.
+-- LaylaFlow endpoint per project credential to avoid silently replacing hooks.
 alter table public.webhooks
   add column if not exists telegram_credential_id text references public.credentials(id) on delete set null;
 

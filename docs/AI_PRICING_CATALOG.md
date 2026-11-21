@@ -1,6 +1,6 @@
 # LaylaFlow AI pricing catalog
 
-- **Catalog version:** `flowpilot-usd-standard-2026-11-07-v5` (immutable historical identifier retained so existing reservations and invoice reconciliation continue to resolve the exact pricing snapshot)
+- **Catalog version:** `laylaflow-usd-standard-2026-11-07-v5` (immutable historical identifier retained so existing reservations and invoice reconciliation continue to resolve the exact pricing snapshot)
 - **Reviewed:** 2026-11-07
 - **Implementation:** `src/services/ai-pricing.ts`
 - **Persistence:** integer micro-USD in `ai_budget_reservations.estimated_cost_microusd`; catalog version stored per reservation.
@@ -207,7 +207,7 @@ The budget reservation ledger now has separate durable fields for 30-minute and 
 ## Trusted billing scope configuration — 2026-11-08
 
 - [x] Provider response dimensions are checked for malformed values and conflicting aliases. A conflict prevents cost attribution rather than selecting one arbitrary value.
-- [x] Server-managed provider pricing dimensions accept canonical `LAYLAFLOW_AI_<PROVIDER>_PRICING_<REGION|TIER|RATE_TYPE>` variables. The runtime also accepts the legacy `FLOWPILOT_AI_*` names; when both are set, LaylaFlow-prefixed values win.
+- [x] Server-managed provider pricing dimensions accept canonical `LAYLAFLOW_AI_<PROVIDER>_PRICING_<REGION|TIER|RATE_TYPE>` variables. The runtime also accepts the legacy `LAYLAFLOW_AI_*` names; when both are set, LaylaFlow-prefixed values win.
 - [x] Tenant-owned OpenAI, Anthropic and Gemini API-key credentials can store optional trustedPricingRegion, trustedPricingTier and trustedPricingRateType in their encrypted credential payload. Owners/admins configure these in Settings → Credentials.
 - [x] Workflow AI Agent, OpenAI completion, RAG, metered integration and custom-connector AI paths distinguish platform-managed keys from tenant credentials and caller-supplied BYOK keys. Deployment environment dimensions are not applied to tenant credentials or BYOK requests.
 - [x] Provider-reported dimensions that disagree with trusted credential/deployment metadata fail closed; usage remains reserved and cost is marked incomplete instead of applying a potentially wrong price.

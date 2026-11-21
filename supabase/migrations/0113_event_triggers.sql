@@ -1,6 +1,6 @@
 -- Event triggers (polling) — the framework behind the `event_trigger` node.
 --
--- FlowPilot could only start a workflow three ways (webhook, manual, schedule).
+-- LaylaFlow could only start a workflow three ways (webhook, manual, schedule).
 -- This table starts workflows when something happens in an app: the worker
 -- polls a provider (Gmail new email, Google Sheets new row, GitHub new issue)
 -- through the existing connector HTTP path, and every new provider event

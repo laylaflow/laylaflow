@@ -1,4 +1,4 @@
-# FlowPilot AI — Remediation v56
+# LaylaFlow AI — Remediation v56
 
 ## Provider invoice import integrity
 
@@ -12,7 +12,7 @@ Hardened the existing provider invoice reconciliation rather than duplicating it
 
 ## Important accounting boundary
 
-The current catalog is a versioned standard-rate estimator, not a negotiated-contract billing engine. Invoice reconciliation compares imported provider billing facts with FlowPilot estimates at provider + billing-period granularity; it does not claim to allocate invoice dollars to individual runs. Taxes, FX, negotiated discounts, cloud marketplace markups, and processing-tier surcharges remain outside the standard estimate unless included in the normalized invoice line import. The catalog still requires explicit review/update as provider prices change.
+The current catalog is a versioned standard-rate estimator, not a negotiated-contract billing engine. Invoice reconciliation compares imported provider billing facts with LaylaFlow estimates at provider + billing-period granularity; it does not claim to allocate invoice dollars to individual runs. Taxes, FX, negotiated discounts, cloud marketplace markups, and processing-tier surcharges remain outside the standard estimate unless included in the normalized invoice line import. The catalog still requires explicit review/update as provider prices change.
 
 ## Verification
 

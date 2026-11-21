@@ -78,7 +78,7 @@ const handlers = createHandlers({
 
     // Build the portable file.
     const exportData = {
-      format: 'flowpilot-workflow',
+      format: 'laylaflow-workflow',
       version: 1,
       exportedAt: new Date().toISOString(),
       workflow: {

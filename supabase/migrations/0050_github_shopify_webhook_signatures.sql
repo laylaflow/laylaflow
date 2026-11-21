@@ -8,4 +8,4 @@ alter table public.webhooks
   check (signature_type in ('hmac_sha256', 'stripe', 'github', 'shopify'));
 
 comment on column public.webhooks.signature_type is
-  'Inbound signature protocol: FlowPilot HMAC-SHA256, Stripe timestamped signature, GitHub X-Hub-Signature-256, or Shopify X-Shopify-Hmac-Sha256.';
+  'Inbound signature protocol: LaylaFlow HMAC-SHA256, Stripe timestamped signature, GitHub X-Hub-Signature-256, or Shopify X-Shopify-Hmac-Sha256.';

@@ -145,8 +145,8 @@ describe('Backup sweep — S3 SigV4 writer', () => {
 
   function configureEnv() {
     for (const key of ENV_KEYS) savedEnv[key] = process.env[key]
-    process.env.BACKUP_S3_BUCKET = 'flowpilot-test-bucket'
-    process.env.BACKUP_S3_PREFIX = 'flowpilot/workflows'
+    process.env.BACKUP_S3_BUCKET = 'laylaflow-test-bucket'
+    process.env.BACKUP_S3_PREFIX = 'laylaflow/workflows'
     process.env.AWS_REGION = 'eu-west-1'
     process.env.AWS_ACCESS_KEY_ID = 'AKIDEXAMPLE'
     process.env.AWS_SECRET_ACCESS_KEY = 'test-secret-key'
@@ -160,12 +160,12 @@ describe('Backup sweep — S3 SigV4 writer', () => {
       return new Response('', { status: 200 })
     }) as typeof fetch
 
-    const content = JSON.stringify({ format: 'flowpilot-backup', orgId: 'org-1' })
+    const content = JSON.stringify({ format: 'laylaflow-backup', orgId: 'org-1' })
     await backupToS3('2026-01-01-org-1.json', content)
 
     expect(calls).toHaveLength(1)
     const { url, init } = calls[0]
-    expect(url).toBe('https://flowpilot-test-bucket.s3.eu-west-1.amazonaws.com/flowpilot/workflows/2026-01-01-org-1.json')
+    expect(url).toBe('https://laylaflow-test-bucket.s3.eu-west-1.amazonaws.com/laylaflow/workflows/2026-01-01-org-1.json')
     expect(init?.method).toBe('PUT')
     expect(init?.body).toBe(content)
 
@@ -215,7 +215,7 @@ describe('Backup sweep — S3 SigV4 writer', () => {
     delete process.env.AWS_SECRET_ACCESS_KEY
 
     await expect(backupToS3('x.json', '{}')).rejects.toThrow('BACKUP_S3_BUCKET is not set')
-    process.env.BACKUP_S3_BUCKET = 'flowpilot-test-bucket'
+    process.env.BACKUP_S3_BUCKET = 'laylaflow-test-bucket'
     await expect(backupToS3('x.json', '{}')).rejects.toThrow('AWS_REGION is required')
     process.env.AWS_REGION = 'eu-west-1'
     await expect(backupToS3('x.json', '{}')).rejects.toThrow('AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required')

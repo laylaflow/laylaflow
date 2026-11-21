@@ -18,7 +18,7 @@ import { emitExecutionTerminalEvent } from './event-emitter'
 const QUEUE_NAME = 'executions'
 const DEFAULT_CONCURRENCY = Math.min(50, Math.max(1, Number.parseInt(process.env.EXECUTION_WORKER_CONCURRENCY || '5', 10) || 5))
 const SUBWORKFLOW_CONCURRENCY = Math.min(10, DEFAULT_CONCURRENCY)
-const STARTED = Symbol.for('flowpilot.execution-worker.started')
+const STARTED = Symbol.for('laylaflow.execution-worker.started')
 const WORKER_ID = crypto.randomUUID()
 const HEARTBEAT_INTERVAL_MS = 10000
 const DEFAULT_EXECUTION_TIMEOUT_MS = 300000

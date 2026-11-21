@@ -12,7 +12,7 @@ main('event-trigger', async r => {
   const browser = await chromium.launch()
   const page = await (await browser.newContext({ viewport: { width: 1500, height: 900 } })).newPage()
   const errors = []; page.on('pageerror', e => errors.push(e.message))
-  await page.addInitScript(() => { try { window.localStorage.setItem('flowpilot.onboarding-tour-seen-v1', '1') } catch { /* private mode */ } })
+  await page.addInitScript(() => { try { window.localStorage.setItem('laylaflow.onboarding-tour-seen-v1', '1') } catch { /* private mode */ } })
   await install(page, makeState({ role: 'owner' }))
   await page.route('**/api/v1/circuit-breakers**', route => route.fulfill(ok({ breakers: {} })))
   await page.route('**/api/v1/event-triggers**', route => route.fulfill(ok([{ id: 'evt-1', enabled: true, last_polled_at: '2026-11-19T08:00:00Z', next_poll_at: '2026-11-19T08:05:00Z', last_error: 'Paused: the plan run limit is reached.' }])))

@@ -103,7 +103,7 @@ const handlers = createHandlers({
       customConnectors: connectorsResult.data || [],
       workflows: workflowsResult.data || [],
       excludeWorkflowId: workflowId || undefined,
-      localRagProvider: Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL),
+      localRagProvider: Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL),
     })
 
     return ok({

@@ -59,7 +59,6 @@ Delivery is a `POST` with `content-type: application/json` and:
 | `x-laylaflow-event-type` | The envelope `type` |
 | `x-laylaflow-delivery-id` | The delivery ledger row id (for support/debugging) |
 | `x-laylaflow-secret-version` | Which signing secret version produced the signature (see rotation) |
-| `x-flowpilot-event-id`, `x-flowpilot-event-type`, `x-flowpilot-delivery-id`, `x-flowpilot-secret-version` | Legacy compatibility headers; sent alongside the LaylaFlow headers during the transition |
 | `user-agent` | `LaylaFlow-Webhooks/1.0` |
 
 ### Verifying the signature
@@ -89,7 +88,7 @@ from your clock (that window covers replay).
 - **At-least-once.** Events are recorded durably before delivery is
   attempted, and every delivery row is unique per (subscription, event), so
   duplicate emissions (inline emission + reconciliation sweep) collapse.
-  New receivers should dedupe on `x-laylaflow-event-id`; existing receivers can continue using `x-flowpilot-event-id`.
+  Receivers should dedupe on `x-laylaflow-event-id`.
 - **Retries.** A delivery that does not answer `2xx` is retried with
   exponential backoff (30 s base, doubled per attempt, 1 hour cap, jitter),
   up to 12 attempts, then dead-lettered (`status: dead` in the ledger).
@@ -135,7 +134,7 @@ Plan limits: Free 2 subscriptions, Pro 25, Enterprise unlimited.
 - Signing secrets are stored only inside the encrypted credential vault
   envelope; they are never returned by any list/read/gate query and are
   decrypted only inside the delivery worker.
-- **Secret rotation:** deliveries carry both `x-laylaflow-secret-version` and the legacy `x-flowpilot-secret-version`.
+- **Secret rotation:** deliveries carry `x-laylaflow-secret-version`.
   After rotating, keep accepting the previous version for your rotation
   window (in-flight deliveries signed before rotation are valid for the
   5-minute signature tolerance), then retire it.

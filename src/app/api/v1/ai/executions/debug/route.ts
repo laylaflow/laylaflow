@@ -191,7 +191,7 @@ export const { POST } = createHandlers({
       && JSON.stringify(executionSnapshot) === JSON.stringify(workflowResult.data.definition),
     )
 
-    const config = buildServerAiConfig(apiKey, process.env.FLOWPILOT_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.1, maxTokens: 1800 })
+    const config = buildServerAiConfig(apiKey, process.env.LAYLAFLOW_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.1, maxTokens: 1800 })
     const budgetRunId = `execution-debug:${crypto.randomUUID()}`
     const estimatedInputTokens = Math.ceil((SYSTEM_PROMPT.length + serialized.length + 1024) / 3)
     const maxOutputTokens = 2048

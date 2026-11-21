@@ -1,4 +1,4 @@
-# FlowPilot AI Remediation Report — v44
+# LaylaFlow AI Remediation Report — v44
 
 ## Scope: schedule creation lifecycle and API contract correctness
 

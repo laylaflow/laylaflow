@@ -69,7 +69,7 @@ export default function AiModelPolicyPage() {
   }
 
   const locked = !isAdmin || busy || loading
-  const unsupportedFallbacks = (policy?.fallbackModels ?? []).filter(key => !catalog.some(model => modelKey(model) === key && model.flowPilotCapabilities?.includes('tools')))
+  const unsupportedFallbacks = (policy?.fallbackModels ?? []).filter(key => !catalog.some(model => modelKey(model) === key && model.laylaFlowCapabilities?.includes('tools')))
   const compatibleEmbeddingKeys = new Set(embeddingCatalog.filter(model => model.knowledgeBaseCompatible && model.metadataVerified && model.dimensions === 1536).map(model => `${model.provider}:${model.model}`))
   const unsupportedEmbeddingModels = (policy?.allowedEmbeddingModels ?? []).filter(key => !compatibleEmbeddingKeys.has(key))
   const formatTokens = (value: number | null | undefined) => value == null ? 'Unknown' : value.toLocaleString()
@@ -111,7 +111,7 @@ export default function AiModelPolicyPage() {
               <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-sm font-medium">{key}</span><span className="text-xs capitalize text-muted-foreground">{model.availability || "unknown"} · {model.metadataVerified ? "verified metadata" : "unverified metadata"}</span></div>
               <p className="mt-1 text-xs text-muted-foreground">Context {formatTokens(model.contextWindowTokens)} tokens · maximum output {formatTokens(model.maxOutputTokens)} tokens</p>
               <div className="mt-2 flex flex-wrap gap-1.5"><span className="text-xs text-muted-foreground">Provider:</span>{(model.providerCapabilities || []).map(capability => <span key={capability} className="rounded bg-slate-100 px-2 py-0.5 text-xs">{capability}</span>)}</div>
-              <div className="mt-1 flex flex-wrap gap-1.5"><span className="text-xs text-muted-foreground">LaylaFlow:</span>{(model.flowPilotCapabilities || []).map(capability => <span key={capability} className="rounded bg-indigo-50 px-2 py-0.5 text-xs text-indigo-800">{capability}</span>)}{!(model.flowPilotCapabilities || []).length && <span className="text-xs text-amber-700">No verified adapter capabilities</span>}</div>
+              <div className="mt-1 flex flex-wrap gap-1.5"><span className="text-xs text-muted-foreground">LaylaFlow:</span>{(model.laylaFlowCapabilities || []).map(capability => <span key={capability} className="rounded bg-indigo-50 px-2 py-0.5 text-xs text-indigo-800">{capability}</span>)}{!(model.laylaFlowCapabilities || []).length && <span className="text-xs text-amber-700">No verified adapter capabilities</span>}</div>
               {model.adapterNote && <p className="mt-2 text-xs text-amber-700">{model.adapterNote}</p>}
               {model.sourceUrl && <a className="mt-2 inline-block text-xs text-indigo-700 underline" href={model.sourceUrl} target="_blank" rel="noreferrer">Provider model specification</a>}
             </div>
@@ -162,7 +162,7 @@ export default function AiModelPolicyPage() {
             <Switch id="policy-fallback" checked={form.fallbackEnabled} disabled={locked} onCheckedChange={checked => setForm(current => ({ ...current, fallbackEnabled: checked }))} />
           </div>
           {unsupportedFallbacks.length > 0 && <Alert className="border-amber-300 bg-amber-50"><AlertTitle>Incompatible saved fallbacks</AlertTitle><AlertDescription>{unsupportedFallbacks.join(', ')} cannot execute agent tools through the current adapter. They are ignored at runtime and will be removed when you save this policy.</AlertDescription></Alert>}
-          {form.fallbackEnabled && <div className="space-y-1">{sorted.filter(m => m.flowPilotCapabilities?.includes('tools') && (!form.restrict || form.allowed.includes(modelKey(m)) || form.extraAllowed.toLowerCase().includes(modelKey(m)))).map(m => modelRow(m, 'fallback', locked))}</div>}
+          {form.fallbackEnabled && <div className="space-y-1">{sorted.filter(m => m.laylaFlowCapabilities?.includes('tools') && (!form.restrict || form.allowed.includes(modelKey(m)) || form.extraAllowed.toLowerCase().includes(modelKey(m)))).map(m => modelRow(m, 'fallback', locked))}</div>}
         </CardContent>
       </Card>
 

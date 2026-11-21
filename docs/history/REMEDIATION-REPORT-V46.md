@@ -1,4 +1,4 @@
-# FlowPilot AI Remediation Report — v46
+# LaylaFlow AI Remediation Report — v46
 
 ## Scope: enforce an explicit node runtime-support contract
 

@@ -148,10 +148,10 @@ begin
 
     -- Mirror of mergeWorkflowNodeOutput: node output keyed by node id and at
     -- the root, with the execution's protected keys (triggerData, private
-    -- __flowpilot_*) re-pinned from the original context afterwards.
+    -- __laylaflow_*) re-pinned from the original context afterwards.
     select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) into v_protected
     from jsonb_each(coalesce(v_batch.context, '{}'::jsonb))
-    where key = 'triggerData' or key like '\_\_flowpilot\_%';
+    where key = 'triggerData' or key like '\_\_laylaflow\_%';
     v_next_context := (coalesce(v_batch.context, '{}'::jsonb) - 'triggerData')
       || jsonb_build_object(v_row.node_id, v_output)
       || v_output

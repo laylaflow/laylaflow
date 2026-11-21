@@ -1,4 +1,4 @@
-# FlowPilot AI — Feature Expansion v48
+# LaylaFlow AI — Feature Expansion v48
 
 ## Feature delivered: Native GitHub and Shopify webhook triggers
 
@@ -6,7 +6,7 @@ This increment expands the automation platform's real inbound event sources. It 
 
 ### End-to-end implementation
 - **Webhook creation UI:** added GitHub and Shopify provider choices alongside generic HMAC and Stripe; each provider accepts its own signing secret and optional event allowlist.
-- **Secret storage:** provider-supplied secrets are encrypted at rest and never echoed in API responses. Only generated generic FlowPilot secrets are shown once.
+- **Secret storage:** provider-supplied secrets are encrypted at rest and never echoed in API responses. Only generated generic LaylaFlow secrets are shown once.
 - **Signature verification:** GitHub `X-Hub-Signature-256` validates the `sha256=<hex>` HMAC; Shopify `X-Shopify-Hmac-Sha256` validates the base64 HMAC; existing Stripe timestamp tolerance and generic HMAC behavior remain intact.
 - **Provider event filtering:** GitHub filters use `X-GitHub-Event`, Shopify filters use `X-Shopify-Topic`, and generic/Stripe filters use the payload's top-level `type`. Existing exact-match allowlist behavior is retained.
 - **Secret rotation/update:** added an organization-scoped, owner/admin-only `PATCH /api/v1/webhooks/:id` operation for updating provider-managed secrets, with encryption and no secret echo. Generic HMAC endpoints continue to use the one-time rotate flow.

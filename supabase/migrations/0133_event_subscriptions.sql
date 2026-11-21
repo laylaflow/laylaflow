@@ -1,6 +1,6 @@
 -- 0133_event_subscriptions.sql
 --
--- Native webhook subscriptions: org endpoints that receive FlowPilot platform
+-- Native webhook subscriptions: org endpoints that receive LaylaFlow platform
 -- events (execution.completed, execution.failed, workflow.published,
 -- credential.rotated) as signed HTTP deliveries.
 --

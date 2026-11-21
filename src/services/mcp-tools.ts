@@ -101,6 +101,3 @@ export const getExecutionTool: McpToolDefinition = {
 }
 
 export const LAYLAFLOW_MCP_TOOLS: readonly McpToolDefinition[] = [listWorkflowsTool, getExecutionTool, runWorkflowTool, getRunRequestTool, cancelExecutionTool, retryExecutionTool]
-
-/** @deprecated Use LAYLAFLOW_MCP_TOOLS. */
-export const FLOWPILOT_MCP_TOOLS = LAYLAFLOW_MCP_TOOLS

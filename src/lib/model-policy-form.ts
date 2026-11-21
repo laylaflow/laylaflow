@@ -1,6 +1,6 @@
 /** Form helpers for the AI model policy page. Pure, so they can be unit tested. The server re-validates everything. */
 
-export interface CatalogModel { provider: string; model: string; inputUsdPerMillion: number; outputUsdPerMillion: number; contextWindowTokens?: number | null; maxOutputTokens?: number | null; providerCapabilities?: string[]; flowPilotCapabilities?: string[]; availability?: string; metadataVerified?: boolean; sourceUrl?: string | null; adapterNote?: string | null }
+export interface CatalogModel { provider: string; model: string; inputUsdPerMillion: number; outputUsdPerMillion: number; contextWindowTokens?: number | null; maxOutputTokens?: number | null; providerCapabilities?: string[]; laylaFlowCapabilities?: string[]; availability?: string; metadataVerified?: boolean; sourceUrl?: string | null; adapterNote?: string | null }
 export interface CatalogEmbeddingModel { provider: string; model: string; maxInputTokens: number; dimensions: number; knowledgeBaseCompatible: boolean; metadataVerified: boolean }
 export interface CatalogTaskProfile { task: string; label: string; requiredCapabilities: string[]; maxInputTokens: number; maxOutputTokens: number; description: string }
 export interface PolicyShape { allowedModels: string[] | null; fallbackEnabled: boolean; fallbackModels: string[]; maxCostPerRequestMicrousd: number | null; allowedEmbeddingModels?: string[] | null }
@@ -22,7 +22,7 @@ const MAX_USD = 1_000_000
 export function formFromPolicy(policy: PolicyShape | null, catalog: CatalogModel[]): PolicyForm {
   const known = new Set(catalog.map(modelKey))
   const allowed = policy?.allowedModels ?? []
-  const fallback = (policy?.fallbackModels ?? []).filter(key => catalog.some(model => modelKey(model) === key && (model.flowPilotCapabilities ?? []).includes('tools')))
+  const fallback = (policy?.fallbackModels ?? []).filter(key => catalog.some(model => modelKey(model) === key && (model.laylaFlowCapabilities ?? []).includes('tools')))
   return {
     restrict: policy?.allowedModels != null,
     allowed: allowed.filter(key => known.has(key)),
@@ -61,7 +61,7 @@ export function payloadFromForm(form: PolicyForm, catalog: CatalogModel[], embed
   const priced = new Set(catalog.map(modelKey))
   const unpriced = fallback.find(key => !priced.has(key))
   if (unpriced) return { error: `${unpriced} has no known price, so it cannot be a fallback.` }
-  const incompatible = fallback.find(key => !catalog.some(model => modelKey(model) === key && (model.flowPilotCapabilities ?? []).includes('tools')))
+  const incompatible = fallback.find(key => !catalog.some(model => modelKey(model) === key && (model.laylaFlowCapabilities ?? []).includes('tools')))
   if (incompatible) return { error: `${incompatible} does not support agent tool calling through LaylaFlow's current adapter.` }
   const outside = allowed ? fallback.find(key => !allowed.includes(key)) : undefined
   if (outside) return { error: `Fallback model ${outside} must also be allowed.` }

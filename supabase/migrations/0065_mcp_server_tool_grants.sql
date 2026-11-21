@@ -26,4 +26,4 @@ CREATE TRIGGER mcp_server_tool_grants_set_updated_at BEFORE UPDATE ON public.mcp
 ALTER TABLE public.mcp_server_tool_grants ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.mcp_server_tool_grants FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mcp_server_tool_grants TO service_role;
-COMMENT ON TABLE public.mcp_server_tool_grants IS 'Admin-approved tools FlowPilot may call on a registered MCP server. Default deny.';
+COMMENT ON TABLE public.mcp_server_tool_grants IS 'Admin-approved tools LaylaFlow may call on a registered MCP server. Default deny.';

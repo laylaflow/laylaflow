@@ -1,4 +1,4 @@
-# FlowPilot AI v27 — invoice ingestion, exact-money transport, and release validation hardening
+# LaylaFlow AI v27 — invoice ingestion, exact-money transport, and release validation hardening
 
 ## What changed
 

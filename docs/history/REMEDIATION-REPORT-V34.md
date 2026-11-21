@@ -1,4 +1,4 @@
-# FlowPilot AI remediation report — v34
+# LaylaFlow AI remediation report — v34
 
 ## Fixed: transient queue outages incorrectly failed already-persisted executions
 

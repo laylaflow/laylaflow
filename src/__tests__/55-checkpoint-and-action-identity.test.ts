@@ -47,9 +47,9 @@ describe('durable checkpoint and provider action identity contracts', () => {
 
   test('HTTP write idempotency key is stable across new node-execution row IDs', () => {
     expect(httpExecutor).toContain('stableActionKey(executionId, node.id, `http:${normalizedMethod}`)')
-    expect(sharedExecutors).toContain('flowpilot-action:v1:${provider}:${executionId}:${nodeId}')
+    expect(sharedExecutors).toContain('laylaflow-action:v1:${provider}:${executionId}:${nodeId}')
     expect(executorSource).not.toContain('executionId || \'unknown\'}:${nodeExecutionId || node.id}:${normalizedMethod}')
-    const key = (executionId: string, nodeId: string, method: string) => crypto.createHash('sha256').update(`flowpilot-action:v1:http:${method}:${executionId}:${nodeId}`).digest('hex').slice(0, 48)
+    const key = (executionId: string, nodeId: string, method: string) => crypto.createHash('sha256').update(`laylaflow-action:v1:http:${method}:${executionId}:${nodeId}`).digest('hex').slice(0, 48)
     expect(key('exec-stable', 'send-order', 'POST')).toBe(key('exec-stable', 'send-order', 'POST'))
     expect(key('exec-stable', 'send-order', 'POST')).not.toBe(key('exec-stable', 'send-order-2', 'POST'))
   })
@@ -64,7 +64,7 @@ describe('integration write idempotency and ambiguous provider outcomes', () => 
 
   test('Gmail includes stable reconciliation Message-ID but does not claim provider deduplication', () => {
     expect(integrationsExecutor).toContain("stableActionKey(executionId, node.id, 'gmail.messages.send')")
-    expect(integrationsExecutor).toContain('Message-ID: <flowpilot.${actionKey}@flowpilot.invalid>')
+    expect(integrationsExecutor).toContain('Message-ID: <laylaflow.${actionKey}@laylaflow.invalid>')
     expect(integrationsExecutor).toContain('Gmail does not guarantee this header deduplicates sends')
   })
 

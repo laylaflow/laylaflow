@@ -3,20 +3,20 @@
  */
 
 import { describe, it, expect } from 'bun:test'
-import { FLOWPILOT_DOCS, getDocsAsContext, searchDocs } from '@/lib/docs-knowledge-base'
+import { LAYLAFLOW_DOCS, getDocsAsContext, searchDocs } from '@/lib/docs-knowledge-base'
 
-describe('FLOWPILOT_DOCS', () => {
+describe('LAYLAFLOW_DOCS', () => {
   it('has at least 20 doc entries', () => {
-    expect(FLOWPILOT_DOCS.length).toBeGreaterThanOrEqual(20)
+    expect(LAYLAFLOW_DOCS.length).toBeGreaterThanOrEqual(20)
   })
 
   it('every entry has a unique id', () => {
-    const ids = FLOWPILOT_DOCS.map(d => d.id)
+    const ids = LAYLAFLOW_DOCS.map(d => d.id)
     expect(new Set(ids).size).toBe(ids.length)
   })
 
   it('every entry has a title, category, and content', () => {
-    for (const doc of FLOWPILOT_DOCS) {
+    for (const doc of LAYLAFLOW_DOCS) {
       expect(doc.title.length).toBeGreaterThan(0)
       expect(doc.content.length).toBeGreaterThan(0)
       expect(doc.category.length).toBeGreaterThan(0)
@@ -24,7 +24,7 @@ describe('FLOWPILOT_DOCS', () => {
   })
 
   it('covers getting-started, canvas, api, troubleshooting, billing, and security categories', () => {
-    const categories = FLOWPILOT_DOCS.map(d => d.category)
+    const categories = LAYLAFLOW_DOCS.map(d => d.category)
     expect(categories).toContain('getting-started')
     expect(categories).toContain('canvas')
     expect(categories).toContain('api')
@@ -34,19 +34,19 @@ describe('FLOWPILOT_DOCS', () => {
   })
 
   it('includes a getting-started entry', () => {
-    const gs = FLOWPILOT_DOCS.find(d => d.category === 'getting-started')
+    const gs = LAYLAFLOW_DOCS.find(d => d.category === 'getting-started')
     expect(gs).toBeDefined()
     expect(gs!.content).toContain('workflow')
   })
 
   it('includes an n8n import entry', () => {
-    const imp = FLOWPILOT_DOCS.find(d => d.id === 'n8n-import')
+    const imp = LAYLAFLOW_DOCS.find(d => d.id === 'n8n-import')
     expect(imp).toBeDefined()
     expect(imp!.content).toContain('n8n')
   })
 
   it('includes a data-pinning entry', () => {
-    const pin = FLOWPILOT_DOCS.find(d => d.id === 'data-pinning')
+    const pin = LAYLAFLOW_DOCS.find(d => d.id === 'data-pinning')
     expect(pin).toBeDefined()
     expect(pin!.content).toContain('pin')
   })
@@ -60,7 +60,7 @@ describe('getDocsAsContext', () => {
 
   it('includes all doc titles', () => {
     const context = getDocsAsContext()
-    for (const doc of FLOWPILOT_DOCS) {
+    for (const doc of LAYLAFLOW_DOCS) {
       expect(context).toContain(doc.title)
     }
   })

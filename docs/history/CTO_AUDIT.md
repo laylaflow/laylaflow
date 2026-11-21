@@ -1,4 +1,4 @@
-# FlowPilot AI — CTO Codebase & Competitive Product Audit
+# LaylaFlow AI — CTO Codebase & Competitive Product Audit
 
 **Audit date:** 27 October 2026  
 **Scope:** Repository-level static review of application architecture, API inventory, worker/runtime services, integrations, AI/RAG paths, database migrations, UI navigation, test strategy, deployment configuration, and competitive product positioning.  
@@ -6,7 +6,7 @@
 
 ## 1. Executive assessment
 
-FlowPilot is not a blank-slate prototype. The code has a credible foundation: 57 API route files, 31 database migrations, a React Flow editor, workflow version snapshots and rollback, Supabase tenant scoping/RLS, encrypted credentials, OAuth, a BullMQ/Redis worker, DAG validation, execution/node persistence, webhook idempotency, schedules, custom REST connectors, RAG, AI workflow drafting/explanation/diagnosis, and approval-node runtime support.
+LaylaFlow is not a blank-slate prototype. The code has a credible foundation: 57 API route files, 31 database migrations, a React Flow editor, workflow version snapshots and rollback, Supabase tenant scoping/RLS, encrypted credentials, OAuth, a BullMQ/Redis worker, DAG validation, execution/node persistence, webhook idempotency, schedules, custom REST connectors, RAG, AI workflow drafting/explanation/diagnosis, and approval-node runtime support.
 
 The primary problem is **product completeness and proof of reliability**, not an absence of architecture. A few advertised capabilities are only metadata or partial foundations rather than complete end-user features. The highest-leverage work is to make the platform's automation runtime, app-event triggers, AI tool execution, approval workflow, and operations story real and testable before chasing connector-count parity.
 
@@ -50,7 +50,7 @@ The previous monitor only handled thrown/rejected promises. Supabase/PostgREST c
 
 **Evidence:** `src/services/execution-engine.ts`, `src/services/execution-worker.ts`, `src/services/connectors/registry.ts`, and migrations `0014`, `0017`, `0030`, `0031`.
 
-FlowPilot persists execution and node state and deliberately avoids automatically rerunning a side-effecting node when a prior worker appears to have crashed mid-node. This is a sensible safety posture. However, the platform cannot know whether an external provider performed a write if a connection dies between the provider committing and FlowPilot persisting success. The generic HTTP node adds an idempotency header for selected methods, but that does not guarantee the external service honors it; the native connector registry does not expose a uniform idempotency/compensation contract.
+LaylaFlow persists execution and node state and deliberately avoids automatically rerunning a side-effecting node when a prior worker appears to have crashed mid-node. This is a sensible safety posture. However, the platform cannot know whether an external provider performed a write if a connection dies between the provider committing and LaylaFlow persisting success. The generic HTTP node adds an idempotency header for selected methods, but that does not guarantee the external service honors it; the native connector registry does not expose a uniform idempotency/compensation contract.
 
 **Recommendation:** explicitly document delivery semantics as **at-least-once where provider idempotency is supported, otherwise ambiguous side-effect recovery requiring operator review**. Add per-operation idempotency keys, retry policy, timeout, rate limit and compensation metadata; persist external request identifiers; expose an “ambiguous outcome” run state; and test crash points around every side-effect boundary. For long-running agent/workflow use cases, compare the runtime against a durable-execution engine instead of assuming database checkpoints alone provide full replay semantics.
 
@@ -142,7 +142,7 @@ FlowPilot persists execution and node state and deliberately avoids automaticall
 
 #### FP-15. The product needs a deliberate ICP and clearer differentiation
 
-FlowPilot currently spans a low-code workflow builder, AI agent runtime, RAG, generic REST connectors, templates, contacts/conversations and integrations. That breadth can be valuable, but is easy to under-deliver if each surface is only partly finished.
+LaylaFlow currently spans a low-code workflow builder, AI agent runtime, RAG, generic REST connectors, templates, contacts/conversations and integrations. That breadth can be valuable, but is easy to under-deliver if each surface is only partly finished.
 
 **Recommendation:** choose one initial ICP and workflow package—for example RevOps/customer support, finance ops, developer operations, or (if that matches the intended go-to-market) regional commerce and messaging workflows. Ship 5–10 end-to-end “golden path” workflows with tested triggers, validated credentials, approval steps, monitoring, templates and a clear ROI claim. Use those workflows to drive connector, agent, and data-store priorities.
 
@@ -150,7 +150,7 @@ FlowPilot currently spans a low-code workflow builder, AI agent runtime, RAG, ge
 
 These are directional product comparisons. Integration counts are vendor-reported and not perfectly comparable: a catalogue app may have one operation or hundreds, and it does not prove equivalent implementation depth.
 
-| Capability | FlowPilot observed state | Market benchmark | Recommended response |
+| Capability | LaylaFlow observed state | Market benchmark | Recommended response |
 |---|---|---|---|
 | App ecosystem | 13 native connector modules plus generic custom REST; connector catalogue metadata extends beyond the native registry | Zapier describes 9,000+ apps/actions and an SDK; Activepieces describes 760+ apps and exposes MCP. [Zapier](https://help.zapier.com/hc/en-us/articles/37518970271245-What-is-Zapier), [Activepieces](https://www.activepieces.com/docs/overview/welcome) | Build 20–30 well-tested connectors and a contributor SDK; focus on real trigger + action depth, not logo count. |
 | AI creation | Workflow draft generation, explanation and execution diagnosis | Zapier supports AI steps/agents and MCP; Activepieces can build flows/agents from chat and exposes management through its MCP server. [Zapier](https://help.zapier.com/hc/en-us/articles/37518970271245-What-is-Zapier), [Activepieces MCP](https://www.activepieces.com/docs/mcp/overview) | Finish tool-enabled, permissioned agents; add safe workflow editing, test runs, prompt/version evaluation and traceable tool calls. |
@@ -287,7 +287,7 @@ Static verification and TypeScript syntax checks are being rerun for this pass. 
 
 The proposal-only lifecycle now has a separate owner/admin execution endpoint. The database claims an approved and unexpired proposal exactly once under a row lock, recomputes the SHA-256 from the stored JSONB payload, and rechecks tenant/project/credential validity before returning the private payload to the service-role API. The route validates the operation against a small server-side allowlist and rechecks the argument schema before calling the integration manager. The UI requires a separate explicit “Execute once” action after approval.
 
-This must be understood as **at-most-once invocation**, not end-to-end provider idempotency. Provider errors and transport exceptions are conservatively recorded as `unknown`, not automatically retried. Stale `running` claims older than two minutes are reconciled to `unknown` on proposal inbox load. Provider response bodies are not exposed. A remote side effect may have happened even when FlowPilot cannot prove its outcome, so owners/admins must reconcile `unknown` cases directly with the provider before taking further action.
+This must be understood as **at-most-once invocation**, not end-to-end provider idempotency. Provider errors and transport exceptions are conservatively recorded as `unknown`, not automatically retried. Stale `running` claims older than two minutes are reconciled to `unknown` on proposal inbox load. Provider response bodies are not exposed. A remote side effect may have happened even when LaylaFlow cannot prove its outcome, so owners/admins must reconcile `unknown` cases directly with the provider before taking further action.
 
 Static production verifier passed, and TypeScript syntax transpilation reported zero syntax diagnostics across 239 `.ts`/`.tsx` files. Bun tests, semantic typecheck, production build, migration execution, database/RLS behavior, concurrency/crash behavior, and provider integration remain unverified. Current inventory: 239 TS/TSX files, 62 API routes, 36 migrations, and 35 Bun test files.
 
@@ -544,7 +544,7 @@ Added a canonical runtime-support classification for every catalogued node: dire
 ## v48 — Native GitHub and Shopify webhook trigger expansion
 - Expanded inbound webhook setup from generic HMAC and Stripe to native GitHub and Shopify signature protocols.
 - Added timing-safe signature verification for GitHub `X-Hub-Signature-256` and Shopify `X-Shopify-Hmac-Sha256`, plus provider-native event filtering via `X-GitHub-Event` and `X-Shopify-Topic`.
-- Added owner/admin scoped provider-secret updates that encrypt the new secret and never return it; generic FlowPilot secret rotation remains separate.
+- Added owner/admin scoped provider-secret updates that encrypt the new secret and never return it; generic LaylaFlow secret rotation remains separate.
 - Added migration `0050_github_shopify_webhook_signatures.sql` to widen the database signature constraint, with regression coverage and verifier checks.
 - Static production verifier, OpenAPI inventory, and standalone native-signature/event-type smoke tests passed. Bun, dependency-aware typecheck, lint, production build, PostgreSQL migration tests, and live provider tests remain unverified. Migration 0050 has not been applied to live Supabase.
 

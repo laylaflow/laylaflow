@@ -1,4 +1,4 @@
-project_id = "flowpilot-ai-local"
+project_id = "laylaflow-ai-local"
 
 [api]
 enabled = true
@@ -45,7 +45,7 @@ enable_signup = true
 # (hosted projects publish one; `supabase status -o env` stopped emitting
 # JWT_SECRET in the v2.122.x line). Local-only: disposable stacks, well-known
 # default scope, never a hosted credential.
-jwt_secret = "flowpilot-local-stack-jwt-secret-0123456789abcdef"
+jwt_secret = "laylaflow-local-stack-jwt-secret-0123456789abcdef"
 
 [auth.email]
 enable_signup = true

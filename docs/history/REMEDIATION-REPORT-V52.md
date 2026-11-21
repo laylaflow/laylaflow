@@ -1,4 +1,4 @@
-# FlowPilot AI — v52 Feature Expansion
+# LaylaFlow AI — v52 Feature Expansion
 
 ## Execution debugger: searchable and filterable node timeline
 

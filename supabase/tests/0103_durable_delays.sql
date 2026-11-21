@@ -66,7 +66,7 @@ insert into public.workflows (id, name, project_id) values ('dw-wf', 'Durable Wa
 -- waiting checkpoint row, and releases the lease.
 insert into public.executions (id, workflow_id, project_id, status, current_node_id, worker_lease_id, worker_heartbeat_at, context)
 values ('dw-run', 'dw-wf', 'dw-proj', 'running', 'step-delay', '11111111-1111-1111-1111-111111111111', now(),
-  '{"triggerData": {"a": 1}, "__flowpilot_secret": "kept"}'::jsonb);
+  '{"triggerData": {"a": 1}, "__laylaflow_secret": "kept"}'::jsonb);
 
 do $$
 declare
@@ -153,7 +153,7 @@ begin
   end if;
   if (select context->'step-delay'->>'delayedAt' from public.executions where id = 'dw-run') is null
      or (select context->'triggerData'->>'a' from public.executions where id = 'dw-run') is distinct from '1'
-     or (select context->>'__flowpilot_secret' from public.executions where id = 'dw-run') is distinct from 'kept' then
+     or (select context->>'__laylaflow_secret' from public.executions where id = 'dw-run') is distinct from 'kept' then
     raise exception 'FAIL: the resumed context must carry the delay output with protected keys re-pinned';
   end if;
   if not exists (

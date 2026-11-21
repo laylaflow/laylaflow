@@ -97,9 +97,9 @@ describe('GDPR erasure — safety guarantees', () => {
   it('the erasure anonymizes the profile rather than deleting it', () => {
     // Workflow audit trails reference user_id; deleting the profile
     // row would break FK constraints on audit_logs. Instead we
-    // anonymize: email → 'deleted@flowpilot.local', display_name →
+    // anonymize: email → 'deleted@laylaflow.local', display_name →
     // 'Deleted User'. This preserves the audit trail without PII.
-    const anonymizedEmail = 'deleted@flowpilot.local'
+    const anonymizedEmail = 'deleted@laylaflow.local'
     const anonymizedName = 'Deleted User'
     expect(anonymizedEmail).not.toContain('@example.com')
     expect(anonymizedName).not.toContain('Test')
