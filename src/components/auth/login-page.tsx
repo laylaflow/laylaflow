@@ -86,7 +86,7 @@ export default function LoginPage() {
       if (typeof success === 'object') {
         setMfaTicket(success.mfaTicket)
       } else if (success) {
-        toast.success('Welcome back to FlowPilot!')
+        toast.success('Welcome back to LaylaFlow!')
         navigate('dashboard')
       } else {
         toast.error('Invalid email or password')
@@ -103,7 +103,7 @@ export default function LoginPage() {
         <MfaStep
           ticket={mfaTicket}
           onCancel={() => setMfaTicket(null)}
-          onSuccess={async token => { await completeSignIn(token); toast.success('Welcome back to FlowPilot!'); navigate('dashboard') }}
+          onSuccess={async token => { await completeSignIn(token); toast.success('Welcome back to LaylaFlow!'); navigate('dashboard') }}
         />
       </div>
     )
@@ -137,7 +137,7 @@ export default function LoginPage() {
             <Zap className="size-7 text-white" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            FlowPilot
+            LaylaFlow
           </h1>
           <p className="mt-1.5 text-sm text-slate-500">
             Orchestrate your workflows with confidence
@@ -158,7 +158,7 @@ export default function LoginPage() {
 
             <CardContent className="pt-2">
               <div className="mb-6 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
-                Sign in with the email and password associated with your FlowPilot account.
+                Sign in with the email and password associated with your LaylaFlow account.
               </div>
 
               {/* Form */}
