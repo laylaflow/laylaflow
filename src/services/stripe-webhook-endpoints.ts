@@ -45,7 +45,7 @@ export async function createStripeWebhookEndpoint(
 ): Promise<StripeWebhookEndpoint> {
   const params = new URLSearchParams()
   params.set('url', url)
-  params.set('description', 'Managed by FlowPilot')
+  params.set('description', 'Managed by LaylaFlow')
   for (const eventType of (eventTypes.length ? eventTypes : ['*'])) {
     params.append('enabled_events[]', eventType)
   }
@@ -58,7 +58,7 @@ export async function createStripeWebhookEndpoint(
   return { id: result.id, secret: result.secret }
 }
 
-/** Remove the remote endpoint before deleting its FlowPilot record. */
+/** Remove the remote endpoint before deleting its LaylaFlow record. */
 export async function deleteStripeWebhookEndpoint(apiKey: string, endpointId: string): Promise<void> {
   try {
     await stripeRequest<{ deleted?: boolean }>(
@@ -107,7 +107,7 @@ export type StripeWebhookEndpointState = {
   enabled_events: string[]
 }
 
-/** Read the live Stripe endpoint without changing provider or FlowPilot state. */
+/** Read the live Stripe endpoint without changing provider or LaylaFlow state. */
 export async function getStripeWebhookEndpoint(
   apiKey: string,
   endpointId: string,
