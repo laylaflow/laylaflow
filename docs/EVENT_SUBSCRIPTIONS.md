@@ -1,13 +1,13 @@
 # Native webhook subscriptions
 
-FlowPilot can push platform events to your own HTTPS endpoints. A
+LaylaFlow can push platform events to your own HTTPS endpoints. A
 subscription is an org-level webhook receiver: you register an endpoint,
-pick the event types you care about, and FlowPilot delivers every matching
+pick the event types you care about, and LaylaFlow delivers every matching
 event as a signed HTTP POST.
 
 This is the outbound complement to the existing inbound trigger webhooks
-(providers → FlowPilot): inbound webhooks start workflows, event
-subscriptions tell *your* systems what happened inside FlowPilot.
+(providers → LaylaFlow): inbound webhooks start workflows, event
+subscriptions tell *your* systems what happened inside LaylaFlow.
 
 ## Event catalog (v1, `api_version 2026-11-01`)
 
@@ -59,18 +59,18 @@ Delivery is a `POST` with `content-type: application/json` and:
 | `x-flowpilot-event-type` | The envelope `type` |
 | `x-flowpilot-delivery-id` | The delivery ledger row id (for support/debugging) |
 | `x-flowpilot-secret-version` | Which signing secret version produced the signature (see rotation) |
-| `user-agent` | `FlowPilot-Webhooks/1.0` |
+| `user-agent` | `LaylaFlow-Webhooks/1.0` |
 
 ### Verifying the signature
 
-The signing contract is identical to the one FlowPilot uses for verifying
+The signing contract is identical to the one LaylaFlow uses for verifying
 its *inbound* trigger webhooks, so the same helper works on both sides:
 
 ```ts
-import { verifyFlowPilotTimestampedHmac } from '@/services/webhook-signatures'
+import { verifyLaylaFlowTimestampedHmac } from '@/services/webhook-signatures'
 
 const rawBody = await req.text() // do NOT parse before verifying
-const ok = verifyFlowPilotTimestampedHmac(
+const ok = verifyLaylaFlowTimestampedHmac(
   process.env.MY_FLOWPILOT_SECRET!,
   rawBody,
   req.headers.get('x-webhook-signature'),
