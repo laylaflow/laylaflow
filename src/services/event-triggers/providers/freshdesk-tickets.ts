@@ -15,7 +15,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { throwForProviderStatus } from './shared'
+import { throwForProviderStatus, getBaselineCursorId } from './shared'
 
 const MAX_STRING_CHARS = 4_000
 
@@ -88,13 +88,9 @@ export const freshdeskTicketsEventTriggerProvider: EventTriggerProvider = {
     const base = freshdeskBase(ctx)
     if (!base) throw new EventTriggerPollError('permanent', 'Freshdesk trigger needs the subdomain on the credential (set "site")')
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
-
+    const baseline = cursor === null || cursor === undefined
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
+    let lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const params = new URLSearchParams({
       per_page: String(EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2),
@@ -111,6 +107,9 @@ export const freshdeskTicketsEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Freshdesk', response, body, { notFoundIsPermanent: true })
+    if (baseline) {
+      return { events: [], nextCursor: { lastId: getBaselineCursorId(body, [], 'id', true) } }
+    }
     const { events } = parseFreshdeskTicketsResponse(body, { lastId })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
