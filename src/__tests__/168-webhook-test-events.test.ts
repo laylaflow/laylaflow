@@ -72,10 +72,11 @@ describe('provider-specific webhook test events', () => {
   test('provider event payloads expose the canonical event names consumed by ingress filtering', () => {
     const githubHeaders = new Headers({ 'x-github-event': 'push' })
     const shopifyHeaders = new Headers({ 'x-shopify-topic': 'orders/create' })
-    const bigCommerceHeaders = new Headers({ 'x-bc-event-type': 'store/order/created' })
+    const bigCommerceHeaders = new Headers({ 'x-bc-event-type': 'forged.event' })
     expect(resolveWebhookEventType('stripe', { type: 'invoice.created' }, new Headers())).toBe('invoice.created')
     expect(resolveWebhookEventType('telegram', { update_id: 10, callback_query: {} }, new Headers())).toBe('callback_query')
-    expect(resolveWebhookEventType('bigcommerce', {}, bigCommerceHeaders)).toBe('store/order/created')
+    expect(resolveWebhookEventType('bigcommerce', { scope: 'store/order/created' }, bigCommerceHeaders)).toBe('store/order/created')
+    expect(resolveWebhookEventType('bigcommerce', {}, bigCommerceHeaders)).toBeNull()
     expect(resolveWebhookEventType('github', {}, githubHeaders)).toBe('push')
     expect(resolveWebhookEventType('shopify', {}, shopifyHeaders)).toBe('orders/create')
     expect(resolveWebhookEventType('typeform', { form_response: {} }, new Headers())).toBe('form_response')
@@ -98,6 +99,9 @@ describe('provider-specific webhook test events', () => {
     expect(verifiedAt).toBeGreaterThan(-1)
     expect(allowlistAt).toBeGreaterThan(verifiedAt)
     expect(handler).toContain("signatureType !== 'github' && signatureType !== 'shopify'")
+    const eventResolver = read('src/services/webhook-event-type.ts')
+    expect(eventResolver).toContain('BigCommerce\'s event-type header is also outside the signed body')
+    expect(eventResolver).toContain('body.scope, body.event_type, body.type')
     expect(handler).toContain('Provider event ignored by configured event filter')
   })
 
