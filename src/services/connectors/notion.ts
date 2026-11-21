@@ -77,17 +77,38 @@ const notionConnector: ConnectorDefinition = {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
         if (!token) return { data: null, error: 'Notion access token or API key is required' }
 
-        const { database_id, filter, sorts, start_cursor, page_size } = input
-        if (!database_id) return { data: null, error: 'database_id is required' }
-
-        const body: Record<string, unknown> = {}
-        if (filter) body.filter = filter
-        if (sorts) body.sorts = sorts
-        if (start_cursor) body.start_cursor = start_cursor
-        if (page_size) body.page_size = clampPageSize(page_size, { fallback: 100, max: 100 })
+        const { database_id, data_source_id, filter, sorts, start_cursor, page_size } = input
+        let dataSourceId = String(data_source_id || '').trim()
+        if (!dataSourceId && !database_id) return { data: null, error: 'data_source_id or database_id is required' }
 
         try {
-          const response = await fetchWithoutRedirects(`https://api.notion.com/v1/databases/${database_id}/query`, {
+          if (!dataSourceId && database_id) {
+            const databaseResponse = await fetchWithoutRedirects(`https://api.notion.com/v1/databases/${encodeURIComponent(String(database_id))}`, {
+              method: 'GET',
+              headers: { Authorization: `Bearer ${token}`, 'Notion-Version': NOTION_VERSION },
+              signal: ctx.signal ?? AbortSignal.timeout(30000),
+            })
+            const databaseData = await readBoundedJson(databaseResponse)
+            if (!databaseResponse.ok) {
+              const message = (databaseData as Record<string, unknown>)?.message as string
+              return { data: databaseData, error: message || `Notion API error ${databaseResponse.status}`, ...providerStatusFields(databaseResponse.status, databaseResponse.headers.get('retry-after')) }
+            }
+            const sources = Array.isArray((databaseData as Record<string, unknown>).data_sources)
+              ? (databaseData as Record<string, unknown>).data_sources as Record<string, unknown>[]
+              : []
+            if (sources.length !== 1 || typeof sources[0]?.id !== 'string') {
+              return { data: { database_id, data_sources: sources }, error: 'This database has multiple or no data sources. Pass data_source_id explicitly.' }
+            }
+            dataSourceId = sources[0].id
+          }
+
+          const body: Record<string, unknown> = {}
+          if (filter) body.filter = filter
+          if (sorts) body.sorts = sorts
+          if (start_cursor) body.start_cursor = start_cursor
+          if (page_size) body.page_size = clampPageSize(page_size, { fallback: 100, max: 100 })
+
+          const response = await fetchWithoutRedirects(`https://api.notion.com/v1/data_sources/${encodeURIComponent(dataSourceId)}/query`, {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${token}`,
@@ -102,7 +123,7 @@ const notionConnector: ConnectorDefinition = {
             const msg = (data as Record<string, unknown>)?.message as string
             return { data, error: msg || `Notion API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
-          return { data: { results: data.results, hasMore: data.has_more, nextCursor: data.next_cursor } }
+          return { data: { dataSourceId, results: data.results, hasMore: data.has_more, nextCursor: data.next_cursor } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Notion request failed' }
         }
@@ -120,7 +141,7 @@ const notionConnector: ConnectorDefinition = {
 
         const body: Record<string, unknown> = {}
         if (properties) body.properties = properties
-        if (archived !== undefined) body.archived = Boolean(archived)
+        if (archived !== undefined) body.in_trash = Boolean(archived)
 
         try {
           const response = await fetchWithoutRedirects(`https://api.notion.com/v1/pages/${page_id}`, {
