@@ -54,6 +54,8 @@ export const CONNECTOR_CREDENTIAL_FIELDS = [
   // Wave-6 polling providers need provider-specific credential metadata.
   'apiId', 'api_id', 'apiToken', 'api_token',
   'siteId', 'site_id', 'siteUrl', 'service_role',
+  // Wave-8 connectors
+  'workspace_id', // Split workspace id (admin console)
 ] as const
 
 export function pickConnectorCredentialFields(data: Record<string, unknown>): Record<string, string> {

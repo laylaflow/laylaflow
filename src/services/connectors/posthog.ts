@@ -7,132 +7,270 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * PostHog connector — product analytics. Personal API key (Bearer) is stored
- * in api_key; the project id (numeric, from the PostHog project settings URL)
- * is read from the credential's project_id field or the operation input.
+ * PostHog connector — product analytics. The Personal API Key is sent in the
+ * Authorization Bearer header; the numeric project id (from the PostHog
+ * project settings URL) is read from the credential's project_id field with
+ * a per-operation input fallback. Base URL is https://app.posthog.com (the
+ * canonical PostHog API host that routes to the correct region).
  * API: https://posthog.com/docs/api
  */
-function projectApi(ctx: ConnectorContext, input: Record<string, unknown>, path: string): string {
-  const projectId = String(input.project_id || (ctx.auth as Record<string, unknown>).project_id || '')
-  if (!projectId) return ''
-  const host = String((ctx.auth as Record<string, unknown>).host || 'https://us.posthog.com').replace(/\/$/, '')
-  // Enforce a fixed host allowlist: the credential host is operator-controlled
-  // but a malformed one must never point the connector at an arbitrary origin.
-  const base = /^https:\/\/(us|eu)\.posthog\.com$/.test(host) ? host : 'https://us.posthog.com'
-  return `${base}/api/projects/${encodeURIComponent(projectId)}${path}`
+const POSTHOG_BASE = 'https://app.posthog.com'
+
+function posthogToken(ctx: ConnectorContext): string {
+  return String(ctx.auth.apiKey || ctx.auth.accessToken || '')
+}
+
+function posthogProjectId(ctx: ConnectorContext, input: Record<string, unknown>): string {
+  return String(input.project_id || (ctx.auth as Record<string, unknown>).project_id || '')
 }
 
 function posthogError(data: unknown, status: number): string {
-  const detail = (data as Record<string, unknown> | null)?.detail
-  return (typeof detail === 'string' && detail) || `PostHog API error ${status}`
+  const root = data as Record<string, unknown> | null
+  const detail = root?.detail
+  if (typeof detail === 'string' && detail) return detail
+  const message = root?.message
+  if (typeof message === 'string' && message) return message
+  return `PostHog API error ${status}`
+}
+
+function posthogHeaders(token: string, json = false): Record<string, string> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+  if (json) headers['Content-Type'] = 'application/json'
+  return headers
+}
+
+function posthogProjectUrl(projectId: string, path: string): string {
+  return `${POSTHOG_BASE}/api/projects/${encodeURIComponent(projectId)}${path}`
 }
 
 const posthogConnector: ConnectorDefinition = {
   key: 'posthog',
   name: 'PostHog',
   operations: {
-    capture_event: {
-      name: 'Capture Event',
-      description: 'Capture a product analytics event for a user. Writes data — put a Human Approval step before this.',
+    list_events: {
+      name: 'List Events',
+      description: 'List raw events captured for the project (most recent first)',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String(ctx.auth.apiKey || '')
+        const token = posthogToken(ctx)
         if (!token) return { data: null, error: 'PostHog personal API key is required' }
-        const url = projectApi(ctx, input, '/capture/')
-        if (!url) return { data: null, error: 'project_id is required (credential field or input)' }
-        const event = String(input.event || '')
-        if (!event) return { data: null, error: 'event (event name) is required' }
-        const distinctId = String(input.distinct_id || '')
-        if (!distinctId) return { data: null, error: 'distinct_id (the user or device identifier) is required' }
+        const projectId = posthogProjectId(ctx, input)
+        if (!projectId) return { data: null, error: 'project_id is required (credential field or input)' }
+        const limit = clampPageSize(input.limit, { fallback: 100, max: 100 })
+        const params = new URLSearchParams({ limit: String(limit) })
+        if (input.event) params.set('event', String(input.event))
+        if (input.person_id) params.set('person_id', String(input.person_id))
+        if (input.distinct_id) params.set('distinct_id', String(input.distinct_id))
+        if (input.after) params.set('after', String(input.after))
+        if (input.before) params.set('before', String(input.before))
+        if (input.offset) params.set('offset', String(input.offset))
         try {
-          const response = await fetchWithoutRedirects(url, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ event, distinct_id: distinctId, properties: (input.properties && typeof input.properties === 'object') ? input.properties : {}, timestamp: input.timestamp || undefined }),
+          const response = await fetchWithoutRedirects(`${posthogProjectUrl(projectId, '/events/')}?${params.toString()}`, {
+            method: 'GET',
+            headers: posthogHeaders(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
-          if (!response.ok) return { data, error: posthogError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          return { data: { captured: true } }
-        } catch (err) { return { data: null, error: err instanceof Error ? err.message : 'PostHog capture failed' } }
+          if (!response.ok) {
+            return { data, error: posthogError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          }
+          const root = data as Record<string, unknown>
+          return { data: { events: root.results || [], nextCursor: root.next || null } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'PostHog events request failed' }
+        }
       },
     },
-    run_query: {
-      name: 'Run Query',
-      description: 'Run a HogQL query against the project and return the result rows',
+    list_persons: {
+      name: 'List Persons',
+      description: 'List persons (identified users) in the project',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String(ctx.auth.apiKey || '')
+        const token = posthogToken(ctx)
         if (!token) return { data: null, error: 'PostHog personal API key is required' }
-        const url = projectApi(ctx, input, '/query/')
-        if (!url) return { data: null, error: 'project_id is required (credential field or input)' }
-        const query = String(input.query || '')
-        if (!query) return { data: null, error: 'query (HogQL, e.g. SELECT count() FROM events) is required' }
+        const projectId = posthogProjectId(ctx, input)
+        if (!projectId) return { data: null, error: 'project_id is required (credential field or input)' }
+        const limit = clampPageSize(input.limit, { fallback: 100, max: 100 })
+        const params = new URLSearchParams({ limit: String(limit) })
+        if (input.offset) params.set('offset', String(input.offset))
+        if (input.email) params.set('email', String(input.email))
+        if (input.search) params.set('search', String(input.search))
+        if (input.distinct_id) params.set('distinct_id', String(input.distinct_id))
         try {
-          const response = await fetchWithoutRedirects(url, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query: { kind: 'HogQLQuery', query } }),
-            signal: ctx.signal ?? AbortSignal.timeout(60000),
+          const response = await fetchWithoutRedirects(`${posthogProjectUrl(projectId, '/persons/')}?${params.toString()}`, {
+            method: 'GET',
+            headers: posthogHeaders(token),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
-          if (!response.ok) return { data, error: posthogError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          const result = data as Record<string, unknown>
-          return { data: { columns: result.columns ?? [], rows: result.results ?? [], types: result.types ?? [] } }
-        } catch (err) { return { data: null, error: err instanceof Error ? err.message : 'PostHog query failed' } }
+          if (!response.ok) {
+            return { data, error: posthogError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          }
+          const root = data as Record<string, unknown>
+          return { data: { persons: root.results || [], nextCursor: root.next || null } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'PostHog persons request failed' }
+        }
+      },
+    },
+    get_person: {
+      name: 'Get Person',
+      description: 'Get a person by id or distinct_id',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = posthogToken(ctx)
+        if (!token) return { data: null, error: 'PostHog personal API key is required' }
+        const projectId = posthogProjectId(ctx, input)
+        if (!projectId) return { data: null, error: 'project_id is required (credential field or input)' }
+        const personId = String(input.person_id || input.id || input.distinct_id || '')
+        if (!personId) return { data: null, error: 'person_id (or distinct_id) is required' }
+        try {
+          const response = await fetchWithoutRedirects(`${posthogProjectUrl(projectId, `/persons/${encodeURIComponent(personId)}/`)}`, {
+            method: 'GET',
+            headers: posthogHeaders(token),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) {
+            return { data, error: posthogError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          }
+          return { data: { person: data } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'PostHog person request failed' }
+        }
+      },
+    },
+    list_feature_flags: {
+      name: 'List Feature Flags',
+      description: 'List feature flags in the project',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = posthogToken(ctx)
+        if (!token) return { data: null, error: 'PostHog personal API key is required' }
+        const projectId = posthogProjectId(ctx, input)
+        if (!projectId) return { data: null, error: 'project_id is required (credential field or input)' }
+        const limit = clampPageSize(input.limit, { fallback: 100, max: 100 })
+        const params = new URLSearchParams({ limit: String(limit) })
+        if (input.offset) params.set('offset', String(input.offset))
+        try {
+          const response = await fetchWithoutRedirects(`${posthogProjectUrl(projectId, '/feature_flags/')}?${params.toString()}`, {
+            method: 'GET',
+            headers: posthogHeaders(token),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) {
+            return { data, error: posthogError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          }
+          const root = data as Record<string, unknown>
+          return { data: { feature_flags: root.results || [], nextCursor: root.next || null } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'PostHog feature flags request failed' }
+        }
+      },
+    },
+    create_feature_flag: {
+      name: 'Create Feature Flag',
+      description: 'Create a feature flag in the project. Writes data — put a Human Approval step before this.',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = posthogToken(ctx)
+        if (!token) return { data: null, error: 'PostHog personal API key is required' }
+        const projectId = posthogProjectId(ctx, input)
+        if (!projectId) return { data: null, error: 'project_id is required (credential field or input)' }
+        const key = String(input.key || '')
+        if (!key) return { data: null, error: 'key (feature flag key) is required' }
+        const body: Record<string, unknown> = { key, name: String(input.name || key) }
+        if (input.active !== undefined) body.active = Boolean(input.active)
+        if (input.filters && typeof input.filters === 'object') body.filters = input.filters
+        if (input.rollout_percentage !== undefined) body.rollout_percentage = Number(input.rollout_percentage)
+        if (input.description) body.description = String(input.description)
+        if (Array.isArray(input.conditions)) body.conditions = input.conditions
+        if (input.aggregation_group_type_usage) body.aggregation_group_type_usage = input.aggregation_group_type_usage
+        try {
+          const response = await fetchWithoutRedirects(posthogProjectUrl(projectId, '/feature_flags/'), {
+            method: 'POST',
+            headers: posthogHeaders(token, true),
+            body: JSON.stringify(body),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) {
+            return { data, error: posthogError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          }
+          return { data: { feature_flag: data } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'PostHog create feature flag failed' }
+        }
+      },
+    },
+    list_cohorts: {
+      name: 'List Cohorts',
+      description: 'List cohorts (static and dynamic) in the project',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = posthogToken(ctx)
+        if (!token) return { data: null, error: 'PostHog personal API key is required' }
+        const projectId = posthogProjectId(ctx, input)
+        if (!projectId) return { data: null, error: 'project_id is required (credential field or input)' }
+        const limit = clampPageSize(input.limit, { fallback: 100, max: 100 })
+        const params = new URLSearchParams({ limit: String(limit) })
+        if (input.offset) params.set('offset', String(input.offset))
+        try {
+          const response = await fetchWithoutRedirects(`${posthogProjectUrl(projectId, '/cohorts/')}?${params.toString()}`, {
+            method: 'GET',
+            headers: posthogHeaders(token),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) {
+            return { data, error: posthogError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          }
+          const root = data as Record<string, unknown>
+          return { data: { cohorts: root.results || [], nextCursor: root.next || null } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'PostHog cohorts request failed' }
+        }
       },
     },
     list_insights: {
       name: 'List Insights',
       description: 'List saved insights in the project',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String(ctx.auth.apiKey || '')
+        const token = posthogToken(ctx)
         if (!token) return { data: null, error: 'PostHog personal API key is required' }
-        const url = projectApi(ctx, input, `/insights/?limit=${clampPageSize(input.limit, { fallback: 20, max: 100 })}`)
-        if (!url) return { data: null, error: 'project_id is required (credential field or input)' }
+        const projectId = posthogProjectId(ctx, input)
+        if (!projectId) return { data: null, error: 'project_id is required (credential field or input)' }
+        const limit = clampPageSize(input.limit, { fallback: 100, max: 100 })
+        const params = new URLSearchParams({ limit: String(limit) })
+        if (input.offset) params.set('offset', String(input.offset))
+        if (input.search) params.set('search', String(input.search))
         try {
-          const response = await fetchWithoutRedirects(url, {
-            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+          const response = await fetchWithoutRedirects(`${posthogProjectUrl(projectId, '/insights/')}?${params.toString()}`, {
+            method: 'GET',
+            headers: posthogHeaders(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
-          if (!response.ok) return { data, error: posthogError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          return { data: { insights: (data as Record<string, unknown>).results ?? [] } }
-        } catch (err) { return { data: null, error: err instanceof Error ? err.message : 'PostHog insights request failed' } }
-      },
-    },
-    get_insight: {
-      name: 'Get Insight',
-      description: 'Get a saved insight by id, including its latest result',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = String(ctx.auth.apiKey || '')
-        if (!token) return { data: null, error: 'PostHog personal API key is required' }
-        const insightId = String(input.insight_id || '')
-        if (!insightId) return { data: null, error: 'insight_id is required' }
-        const url = projectApi(ctx, input, `/insights/${encodeURIComponent(insightId)}/`)
-        if (!url) return { data: null, error: 'project_id is required (credential field or input)' }
-        try {
-          const response = await fetchWithoutRedirects(url, {
-            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) return { data, error: posthogError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          return { data: { insight: data } }
-        } catch (err) { return { data: null, error: err instanceof Error ? err.message : 'PostHog insight request failed' } }
+          if (!response.ok) {
+            return { data, error: posthogError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          }
+          const root = data as Record<string, unknown>
+          return { data: { insights: root.results || [], nextCursor: root.next || null } }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'PostHog insights request failed' }
+        }
       },
     },
   },
-
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
-    const token = String(ctx.auth.apiKey || '')
+    const token = posthogToken(ctx)
     if (!token) return false
     try {
       // /api/users/@me/ resolves the personal key identity without a project id.
-      const response = await fetchWithoutRedirects('https://us.posthog.com/api/users/@me/', {
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      const response = await fetchWithoutRedirects(`${POSTHOG_BASE}/api/users/@me/`, {
+        headers: posthogHeaders(token),
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok
-    } catch (probeError) { recordProbeFailure('posthog', probeError); return false }
+    } catch (probeError) {
+      recordProbeFailure('posthog', probeError)
+      return false
+    }
   },
 }
 

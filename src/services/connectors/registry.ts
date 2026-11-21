@@ -108,6 +108,15 @@ import outlookConnector from './outlook'
 import whatsappConnector from './whatsapp'
 import posthogConnector from './posthog'
 import zohoBooksConnector from './zoho-books'
+import attentiveConnector from './attentive'
+import frontConnector from './front'
+import podiumConnector from './podium'
+import notionDatabasesConnector from './notion-databases'
+import hubspotDealsConnector from './hubspot-deals'
+import splitConnector from './split'
+import linearProjectsConnector from './linear-projects'
+import mondayUpdatesConnector from './monday-updates'
+import freshdeskTicketsConnector from './freshdesk-tickets'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import { clearProbeFailure, takeProbeFailure } from './probe-diagnostics'
@@ -240,6 +249,15 @@ const connectorList: ConnectorDefinition[] = [
   whatsappConnector,
   posthogConnector,
   zohoBooksConnector,
+  attentiveConnector,
+  frontConnector,
+  podiumConnector,
+  notionDatabasesConnector,
+  hubspotDealsConnector,
+  splitConnector,
+  linearProjectsConnector,
+  mondayUpdatesConnector,
+  freshdeskTicketsConnector,
 ]
 
 function registerConnector(connector: ConnectorDefinition): void {
