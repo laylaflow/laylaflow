@@ -16,7 +16,8 @@
 # Bun is used for install + build because the project's build script
 # (package.json "build") uses `bun build` for the worker bundle. The
 # standalone server is produced by Next.js with output: 'standalone'.
-FROM oven/bun:1.3.4 AS build
+ARG BUN_VERSION=1.3.4
+FROM oven/bun:${BUN_VERSION} AS build
 
 WORKDIR /app
 
@@ -29,6 +30,25 @@ RUN bun install --frozen-lockfile
 # Copy the rest of the source. .dockerignore prevents node_modules,
 # .next, .git, tests, docs and secrets from polluting the layer.
 COPY . .
+
+# NEXT_PUBLIC_* values are INLINED into the browser bundle by `next build`, so they must be known
+# at build time (they cannot be supplied later at `docker run`). Pass them with --build-arg (the
+# compose file does this from your .env). Only public values belong here: never put a secret in an
+# ARG, it stays in the image history.
+ARG NEXT_PUBLIC_SUPABASE_URL
+ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
+ARG NEXT_PUBLIC_APP_URL
+ARG NEXT_PUBLIC_COMPANY_NAME
+ARG NEXT_PUBLIC_SUPPORT_EMAIL
+ARG NEXT_PUBLIC_UPGRADE_URL
+ARG NEXT_PUBLIC_BILLING_PERIOD_LABEL
+ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL \
+    NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY \
+    NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL \
+    NEXT_PUBLIC_COMPANY_NAME=$NEXT_PUBLIC_COMPANY_NAME \
+    NEXT_PUBLIC_SUPPORT_EMAIL=$NEXT_PUBLIC_SUPPORT_EMAIL \
+    NEXT_PUBLIC_UPGRADE_URL=$NEXT_PUBLIC_UPGRADE_URL \
+    NEXT_PUBLIC_BILLING_PERIOD_LABEL=$NEXT_PUBLIC_BILLING_PERIOD_LABEL
 
 # Build Next.js standalone + worker bundle.
 #   next build                         -> .next/standalone/server.js
@@ -81,8 +101,6 @@ WORKDIR /app
 # worker bundle, static assets and public/ inside .next/standalone.
 COPY --from=build --chown=flowpilot:flowpilot /app/.next/standalone ./
 
-# Bun's runtime needs to find its binary on PATH; that is already set
-# above. Node finds server.js via the working directory.
 USER flowpilot
 
 # Expose the port the Next.js standalone server listens on. The worker
@@ -94,7 +112,7 @@ EXPOSE 3000
 # NOT used here: health checks should not consume the public status
 # budget, and the health endpoint already returns 503 on real failure.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD curl --silent --fail --max-time 4 http://127.0.0.1:3000/api/v1/health || exit 1
+  CMD node -e "fetch('http://127.0.0.1:3000/api/v1/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 # Default command is the web server. The worker is run by overriding
 # the command at orchestration time (see docker-compose.yml and

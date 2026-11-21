@@ -237,6 +237,16 @@ describe('error-reporter', () => {
     expect(capturedRequests.length).toBe(1)
   })
 
+  test('the same error from different executions shares one fingerprint (no per-execution bypass)', async () => {
+    const err = makeError('boom-exec')
+    reportError(err, { service: 'test', executionId: 'exec-1' })
+    await _waitForInflightReportsForTesting()
+    reportError(err, { service: 'test', executionId: 'exec-2' })
+    await _waitForInflightReportsForTesting()
+    expect(capturedRequests.length).toBe(1)
+    expect(_fingerprintCountForTesting()).toBe(1)
+  })
+
   test('rate limit: at most 1 report per distinct fingerprint per minute', async () => {
     // Bun's stack trace inlines small helpers, so two `new Error(...)`
     // calls on different source lines have DIFFERENT first caller

@@ -137,9 +137,11 @@ async function checkWorkerHeartbeat(): Promise<boolean> {
       .from(TABLES.executions)
       .select('worker_heartbeat_at')
       .eq('status', 'running')
-      .not('worker_heartbeat_at', 'is', null)
     if (error) return false
     const rows = (data || []) as Array<Record<string, unknown>>
+    // Nothing running means an idle system, not a dead worker: healthy.
+    if (rows.length === 0) return true
+    // Work is running: healthy only if at least one run has a fresh heartbeat.
     return rows.some(row => {
       const heartbeat = row.worker_heartbeat_at
       if (typeof heartbeat !== 'string') return false

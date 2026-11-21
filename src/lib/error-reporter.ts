@@ -81,8 +81,8 @@ function getWebhookUrl(): string | null {
 }
 
 function fingerprintError(error: Error, context: ErrorReportContext): string {
-  // The fingerprint combines the call site (service + workflowId +
-  // executionId) with the error type and the FIRST caller frame from
+  // The fingerprint combines the call site (service + workflowId)
+  // with the error type and the FIRST caller frame from
   // the stack. Two different error messages from the same call site
   // therefore share a fingerprint (so a flapping error doesn't spam),
   // but two different code paths producing the same message do not
@@ -91,7 +91,6 @@ function fingerprintError(error: Error, context: ErrorReportContext): string {
   const key = [
     context.service || '',
     context.workflowId || '',
-    context.executionId || '',
     error.name || 'Error',
     firstCallerFrame,
   ].join('\u0001')
@@ -113,6 +112,12 @@ function shouldRateLimit(fingerprint: string, now: number): boolean {
     globalSentTimestamps.shift()
   }
   if (globalSentTimestamps.length >= GLOBAL_RATE_LIMIT) return true
+  // Drop expired cooldown entries so the map cannot grow without bound.
+  if (fingerprintLastSent.size > 500) {
+    for (const [fp, ts] of fingerprintLastSent) {
+      if (now - ts >= FINGERPRINT_COOLDOWN_MS) fingerprintLastSent.delete(fp)
+    }
+  }
   const lastSent = fingerprintLastSent.get(fingerprint)
   if (lastSent !== undefined && now - lastSent < FINGERPRINT_COOLDOWN_MS) return true
   // Reserve both slots atomically.

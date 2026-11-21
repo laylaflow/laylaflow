@@ -115,16 +115,16 @@ describe('getStatusSnapshot', () => {
     expect(snapshot.worker).toBe(false)
   })
 
-  test('returns degraded when the database is up but no executions are running (idle worker)', async () => {
+  test('returns ok when nothing is running (an idle system is healthy, not degraded)', async () => {
     rowsByTable[TABLES.organizations] = [{ id: 'org-1' }]
     rowsByTable[TABLES.executions] = [
       { id: 'exec-1', status: 'completed', worker_heartbeat_at: iso(10_000) },
       { id: 'exec-2', status: 'failed' },
     ]
     const snapshot = await getStatusSnapshot()
-    expect(snapshot.status).toBe('degraded')
+    expect(snapshot.status).toBe('ok')
     expect(snapshot.database).toBe(true)
-    expect(snapshot.worker).toBe(false)
+    expect(snapshot.worker).toBe(true)
   })
 
   test('worker heartbeat is fresh when any running execution has worker_heartbeat_at within the stale window', async () => {
