@@ -1689,7 +1689,7 @@ console.log('Webhook authenticated delivery identity and ledger isolation invari
 const webhookRetryLineageRouteV64 = read('src/app/api/v1/webhooks/[id]/deliveries/route.ts')
 const webhookRetryLineageUiV64 = read('src/components/webhooks/webhooks-page.tsx')
 const webhookRetryLineageTestV64 = read('src/__tests__/64-webhook-retry-lineage.test.ts')
-for (const marker of ['let frontier = executionIds', 'const visited = new Set(executionIds)', ".eq('project_id', String(webhook.project_id))", ".in('replay_of', frontier)", 'depth < 20', 'retryCount < 500', 'retry_chain_truncated', 'appendDescendants(retry.id, depth + 1)']) {
+for (const marker of ['let frontier = executionIds', 'const visited = new Set(executionIds)', ".eq('project_id', String(webhook.project_id))", ".in('replay_of', frontier)", 'depth < 20', 'retryCount < 500', 'frontier.slice(offset, offset + 50)', 'retry_chain_truncated', 'appendDescendants(retry.id, depth + 1)']) {
   if (!webhookRetryLineageRouteV64.includes(marker)) throw new Error(`Webhook retry lineage traversal is missing ${marker}`)
 }
 for (const marker of ['Retry lineage (', 'delivery.retry_chain!.map', 'retry.depth', 'Retry history reached the display safety limit']) {
