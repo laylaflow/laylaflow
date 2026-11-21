@@ -23,6 +23,7 @@ function sanitizeNode(node: WorkflowNode, note: (what: string) => void): Workflo
     if (typeof data[key] === 'string' && (data[key] as string).trim() !== '') { data[key] = ''; note(what) }
   }
   clear('credentialId', 'connections')
+  clear('credential_id', 'connections')
   if (node.type === 'spreadsheet') clear('spreadsheet', 'spreadsheet links')
   if (node.type === 'custom_connector') { clear('connectorId', 'custom connectors'); clear('operation', 'custom connectors') }
   if (node.type === 'sub_workflow') clear('workflowId', 'sub-workflows')
