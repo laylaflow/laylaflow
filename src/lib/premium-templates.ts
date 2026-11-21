@@ -5111,8 +5111,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'Intake form webhook', method: 'POST', path: 'monday-intake' }),
         n('ai', 'ai_agent', 250, 100, { label: 'Suggest Monday fields', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You triage intake requests. Reply with ONLY JSON: {"item_name": string, "column_values": {"text": string, "priority": "Low"|"Medium"|"High"}}.', userMessage: 'Request: {{ webhook.trigger.request }}\nTeam: {{ webhook.trigger.team }}', maxTokens: 150, temperature: 0.3, credentialId: '' }),
-        n('approval', 'human_approval', 500, 100, { label: 'Approve Monday item', message: 'Approve creating this Monday.com item?\n\n{{ ai.response }}\n\nMake sure the board_id on the Create Monday item step is set to your board (it is 0 until you fill it in).', expiresInMinutes: 60 }),
-        n('item', 'integration_action', 750, 100, { label: 'Create Monday item — set board_id!', integration: 'monday', operation: 'create_item', credentialId: '', input: { board_id: 0, item_name: '{{ JSON.parse(ai.response).item_name }}' } }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve Monday item', message: 'Approve creating this Monday.com item?\n\n{{ ai.response }}\n\nMake sure the board_id on the Create Monday item step is set to your board (the step will refuse to run until you fill it in).', expiresInMinutes: 60 }),
+        n('item', 'integration_action', 750, 100, { label: 'Create Monday item — set board_id!', integration: 'monday', operation: 'create_item', credentialId: '', input: { board_id: '', item_name: '{{ JSON.parse(ai.response).item_name }}' } }),
         sheetAppend('log', 1000, 100, 'Log item', 'Monday items!A:C', ['{{ webhook.trigger.request }}', '{{ webhook.trigger.team }}', '{{ item.result.create_item.id || "created" }}']),
       ],
       edges: [
