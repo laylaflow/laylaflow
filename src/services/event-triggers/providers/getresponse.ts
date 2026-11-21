@@ -1,14 +1,10 @@
 // GetResponse "new subscriber" event trigger provider.
 //
-// GET /v3/contacts?perPage=N returns contacts newest-first (GetResponse's
-// default sort is by createdTime desc). We use the contact id (string
-// `contactId`) as the cursor — GetResponse contact ids are unique; the
-// API returns newest-first so we reverse the page to deliver oldest-first
-// and skip the id we have already seen. Auth uses the
+// GET /v3/contacts supports page/perPage and sort[createdOn]=DESC. Scan
+// older pages until the prior contact id is found. Auth uses the
 // `X-Auth-Token: api-key {token}` header.
 //
-// Baseline (cursor null): cursor at "now", nothing fires, no API call — a
-// new trigger never replays the account's existing contacts.
+// The first poll snapshots the newest page without emitting historical contacts.
 //
 // Payload: contact id, email, name, campaign id, origin, created time.
 // Never carries the GetResponse API key.
@@ -82,14 +78,35 @@ export const getResponseEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${GETRESPONSE_BASE}/v3/contacts?perPage=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}`, {
-      method: 'GET',
-      headers: { 'X-Auth-Token': `api-key ${token}`, Accept: 'application/json' },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('GetResponse', response, body, { notFoundIsPermanent: true })
-    const { events } = parseGetResponseContactsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    const allContacts: Record<string, unknown>[] = []
+    let foundCursor = !lastId
+    let lastPageWasFull = false
+    let totalCount = 0
+    for (let page = 1; page <= (baseline ? 1 : 20); page++) {
+      const query = new URLSearchParams({ perPage: '1000', page: String(page), 'sort[createdOn]': 'DESC' })
+      const response = await fetchWithoutRedirects(`${GETRESPONSE_BASE}/v3/contacts?${query.toString()}`, {
+        method: 'GET',
+        headers: { 'X-Auth-Token': `api-key ${token}`, Accept: 'application/json' },
+        signal: ctx.signal ?? AbortSignal.timeout(20_000),
+      })
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('GetResponse', response, body, { notFoundIsPermanent: true })
+      const rows = Array.isArray(body) ? body as Record<string, unknown>[] : []
+      allContacts.push(...rows)
+      if (lastId && rows.some(contact => contact && String(contact.contactId) === lastId)) {
+        foundCursor = true
+        break
+      }
+      const totalHeader = Number(response.headers.get('TotalCount'))
+      if (Number.isFinite(totalHeader) && totalHeader >= 0) totalCount = totalHeader
+      lastPageWasFull = rows.length >= 1000
+      if (baseline || !lastPageWasFull || (totalCount > 0 && page * 1000 >= totalCount)) break
+    }
+
+    if (!baseline && lastId && !foundCursor && lastPageWasFull && (!totalCount || 20 * 1000 < totalCount)) {
+      throw new EventTriggerPollError('server', 'GetResponse contact backlog exceeds the bounded pagination window; retrying without advancing the cursor')
+    }
+    const { events } = parseGetResponseContactsResponse(allContacts, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
     if (baseline) {
       return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
     }
