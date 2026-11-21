@@ -578,5 +578,4 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     const result = await EVENT_TRIGGER_PROVIDERS.getresponse!.poll(ctx, {}, baseline.nextCursor)
     expect(result.events.map(event => event.id)).toEqual(['c_3'])
   })
-  })
 })
