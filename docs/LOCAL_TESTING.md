@@ -1,6 +1,6 @@
 # Local pre-launch verification
 
-FlowPilot's verification environment is disposable and local. These commands do not connect to a hosted Supabase project, do not apply remote migrations, and do not deploy the application.
+LaylaFlow's verification environment is disposable and local. These commands do not connect to a hosted Supabase project, do not apply remote migrations, and do not deploy the application.
 
 ## Prerequisites
 
