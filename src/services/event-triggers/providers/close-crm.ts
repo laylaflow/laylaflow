@@ -75,7 +75,7 @@ export function parseCloseCrmEventsResponse(
   const selected = unseen.slice(0, limit)
   const events: CloseEvent[] = []
   const nextSeen = [...seen.entries()]
-    .filter(([, dateUpdated]) => !dateUpdated || dateUpdated >= windowStart)
+    .filter(([, dateUpdated]) => Boolean(dateUpdated) && dateUpdated >= windowStart)
     .map(([id, dateUpdated]) => ({ id, dateUpdated }))
 
   for (const candidate of selected) {
@@ -97,7 +97,7 @@ export function parseCloseCrmEventsResponse(
       payload,
       cursor: {
         watermark: cursor.watermark,
-        seen: [...nextSeen, { id: candidate.id, dateUpdated: candidate.dateUpdated }],
+        seen: [...nextSeen, { id: candidate.id, dateUpdated: candidate.dateUpdated }].slice(-MAX_SEEN_EVENTS),
       },
     })
     nextSeen.push({ id: candidate.id, dateUpdated: candidate.dateUpdated })
@@ -149,7 +149,6 @@ export const closeCrmEventTriggerProvider: EventTriggerProvider = {
       }
       pageCursor = cursorNext
       hasMoreInWindow = true
-      if (baseline && page === 0) break
     }
 
     if (hasMoreInWindow) {
