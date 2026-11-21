@@ -112,9 +112,9 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
   })
 
   it('uses only the supported project update health enum and omits the removed updateName input', async () => {
-    let request: { query: string; variables: Record<string, unknown> } | null = null
+    const requests: Array<{ query: string; variables: Record<string, unknown> }> = []
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      request = JSON.parse(String(init?.body))
+      requests.push(JSON.parse(String(init?.body)))
       return new Response(JSON.stringify({ data: { projectUpdateCreate: { success: true, projectUpdate: { id: 'update-1' } } } }), { status: 200 })
     }) as unknown as typeof fetch
 
