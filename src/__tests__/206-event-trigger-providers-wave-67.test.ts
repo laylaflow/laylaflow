@@ -66,10 +66,10 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
   })
 
   it('Segment: parses two new destinations', () => {
-    const body = { destinations: [
+    const body = { data: { destinations: [
       { id: 'dest_2', name: 'Amplitude', enabled: true },
       { id: 'dest_1', name: 'Customer.io', enabled: true },
-    ] }
+    ], pagination: { current: 'MA==', totalEntries: 2 } } }
     const { events } = parseSegmentDestinationsResponse(body, { lastId: '' })
     expect(events.length).toBe(2)
     expect(events[0].id).toBe('dest_1')
@@ -303,8 +303,8 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
 
   it('Segment: baseline returns zero; subsequent poll returns new destinations', async () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      expect(String(input)).toContain('/v1/sources/src_123/connected_destinations')
-      return new Response(JSON.stringify({ destinations: [{ id: 'dest_3', name: 'Mixpanel', enabled: true }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      expect(String(input)).toContain('api.segmentapis.com/sources/src_123/connected-destinations')
+      return new Response(JSON.stringify({ data: { destinations: [{ id: 'dest_3', name: 'Mixpanel', enabled: true }], pagination: { current: 'MA==', totalEntries: 1 } } }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ accessToken: 'segment-write-key' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.segment!.poll(ctx, { sourceId: 'src_123' }, null)
