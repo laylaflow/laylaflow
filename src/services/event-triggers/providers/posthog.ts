@@ -14,7 +14,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus, getBaselineCursorId } from './shared'
 
 const POSTHOG_BASE = 'https://app.posthog.com'
 const MAX_STRING_CHARS = 200
@@ -84,13 +84,9 @@ export const posthogEventTriggerProvider: EventTriggerProvider = {
       : (typeof projectIdRaw === 'number' && Number.isFinite(projectIdRaw) ? String(projectIdRaw) : '')
     if (!projectId) throw new EventTriggerPollError('permanent', 'PostHog trigger needs a projectId')
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
-
+    const baseline = cursor === null || cursor === undefined
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
+    let lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const params = new URLSearchParams({ limit: String(EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2) })
     const response = await fetchWithoutRedirects(`${POSTHOG_BASE}/api/projects/${encodeURIComponent(projectId)}/events?${params.toString()}`, {
@@ -100,6 +96,9 @@ export const posthogEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('PostHog', response, body, { notFoundIsPermanent: true })
+    if (baseline) {
+      return { events: [], nextCursor: { lastId: getBaselineCursorId(body, []) } }
+    }
     const { events } = parsePosthogEventsResponse(body, { lastId })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
