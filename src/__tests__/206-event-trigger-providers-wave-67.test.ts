@@ -279,6 +279,20 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     return { auth: { type: 'api_key' as const, ...auth } as ConnectorContext['auth'], env: {} }
   }
 
+  it('workspace exposes required config fields and accepts provider API-key credentials', () => {
+    const panel = read('src/components/canvas/property-panel.tsx')
+    for (const integration of ['segment', 'webflow', 'smartsheet', 'coda', 'supabase']) {
+      expect(panel).toContain(`eventIntegration === '${integration}'`)
+    }
+    expect(panel).toContain('Segment source ID')
+    expect(panel).toContain('Webflow collection ID')
+    expect(panel).toContain('Smartsheet sheet ID')
+    expect(panel).toContain('Coda document ID')
+    expect(panel).toContain('Coda table ID')
+    expect(panel).toContain('Supabase table')
+    expect(panel).not.toContain("authTypes={eventIntegration === 'github' ? ['oauth2', 'bearer_token'] : ['oauth2']}")
+  })
+
   it('Stripe Billing: baseline snapshots existing subscriptions; later polls only emit newer ones', async () => {
     let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
