@@ -23,6 +23,19 @@ const client = new Sandboxes({
 let sandbox
 let primaryError
 
+if (process.argv.includes('--preflight')) {
+  try {
+    const catalog = await client.kits.list()
+    console.log('Docker Cloud authentication succeeded. Available kit catalog:')
+    console.log(JSON.stringify(catalog, null, 2))
+    console.log('No sandbox was created and no compute was started.')
+  } finally {
+    await client.close()
+    await rm(archivePath, { force: true })
+  }
+  process.exit(0)
+}
+
 function runLocal(command, args) {
   execFileSync(command, args, { stdio: 'inherit' })
 }
