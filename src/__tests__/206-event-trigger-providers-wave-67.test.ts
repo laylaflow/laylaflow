@@ -495,6 +495,23 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     expect(result.events.map(event => event.id)).toEqual(['3'])
   })
 
+  it('Smartsheet: snapshots the final page rather than the oldest page', async () => {
+    const requestedPages: string[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      const page = url.searchParams.get('page') || '1'
+      requestedPages.push(page)
+      const data = page === '1'
+        ? [{ id: 1, rowNumber: 1, cells: [] }]
+        : [{ id: 250, rowNumber: 250, cells: [] }]
+      return new Response(JSON.stringify({ data, totalPages: 3, pageNumber: Number(page), pageSize: 100, totalCount: 250 }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof fetch
+    const baseline = await EVENT_TRIGGER_PROVIDERS.smartsheet!.poll(makeCtx({ accessToken: 'smartsheet-token' }), { sheetId: '123' }, null)
+    expect(requestedPages).toEqual(['1', '3'])
+    expect(baseline.events).toEqual([])
+    expect(baseline.nextCursor).toEqual({ lastId: '250' })
+  })
+
   it('Coda: baseline returns zero; subsequent poll returns new rows', async () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       expect(String(input)).toContain('coda.io/apis/v1/docs/doc-1/tables/table-1/rows')
