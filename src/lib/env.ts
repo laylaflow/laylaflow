@@ -42,7 +42,21 @@ const environmentAliases = {
 } as const
 
 export function applyEnvironmentAliases(): void {
-  for (const [legacyKey, currentKey] of Object.entries(environmentAliases)) {
+  // Explicitly documented settings are kept here for discoverability. The
+  // prefix bridge below also handles provider-specific/dynamic settings such
+  // as AI pricing dimensions without requiring a code change for each provider.
+  const aliases = new Map<string, string>(Object.entries(environmentAliases))
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('FLOWPILOT_')) {
+      const suffix = key.slice('FLOWPILOT_'.length)
+      aliases.set(key, `LAYLAFLOW_${suffix}`)
+    } else if (key.startsWith('LAYLAFLOW_')) {
+      const suffix = key.slice('LAYLAFLOW_'.length)
+      aliases.set(`FLOWPILOT_${suffix}`, key)
+    }
+  }
+
+  for (const [legacyKey, currentKey] of aliases) {
     const currentValue = process.env[currentKey]
     const legacyValue = process.env[legacyKey]
     if (currentValue !== undefined) {

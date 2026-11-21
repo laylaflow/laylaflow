@@ -5,6 +5,8 @@ const pairs = [
   ['FLOWPILOT_WORKFLOW_GENERATION_MODEL', 'LAYLAFLOW_WORKFLOW_GENERATION_MODEL'],
   ['FLOWPILOT_LOCAL_AI_BASE_URL', 'LAYLAFLOW_LOCAL_AI_BASE_URL'],
   ['FLOWPILOT_AI_OPENAI_PRICING_REGION', 'LAYLAFLOW_AI_OPENAI_PRICING_REGION'],
+  // Dynamic provider pricing dimensions must be covered by the prefix bridge.
+  ['FLOWPILOT_AI_MISTRAL_PRICING_REGION', 'LAYLAFLOW_AI_MISTRAL_PRICING_REGION'],
 ] as const
 
 const previous = new Map<string, string | undefined>()
@@ -46,5 +48,14 @@ describe('LaylaFlow environment aliases', () => {
     }
     applyEnvironmentAliases()
     for (const [legacy] of pairs) expect(process.env[legacy]).toBe('new-value')
+  })
+})
+
+describe('LaylaFlow dynamic environment aliases', () => {
+  it('bridges provider-specific settings that are not in the explicit alias list', () => {
+    delete process.env.FLOWPILOT_AI_MISTRAL_PRICING_REGION
+    process.env.LAYLAFLOW_AI_MISTRAL_PRICING_REGION = 'eu-west'
+    applyEnvironmentAliases()
+    expect(process.env.FLOWPILOT_AI_MISTRAL_PRICING_REGION).toBe('eu-west')
   })
 })
