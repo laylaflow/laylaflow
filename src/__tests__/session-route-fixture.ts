@@ -49,7 +49,19 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
     let payload: Row | Row[] | null = null
     let upsertKey: string | null = null
     let countRequested = false
-    const matches = () => (tables[table] || []).filter(row => filters.every(([field, value]) => (value === null ? getPath(row, field) == null : getPath(row, field) === value)))
+    const matches = () => (tables[table] || []).filter(row => filters.every(([field, value]) => {
+      if (field.startsWith('__not__')) {
+        const rest = field.slice('__not__'.length)
+        const sep = rest.indexOf('__')
+        const operator = rest.slice(0, sep)
+        const realField = rest.slice(sep + 2)
+        const actual = getPath(row, realField)
+        if (operator === 'is' && value === null) return actual !== null && actual !== undefined
+        if (operator === 'neq') return actual !== value
+        return false
+      }
+      return value === null ? getPath(row, field) == null : getPath(row, field) === value
+    }))
     const run = (single: 'none' | 'maybe' | 'one') => {
       const failure = options.failure?.(table, op)
       if (failure) return Promise.resolve({ data: null, error: failure })
@@ -82,6 +94,7 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
       select(_fields?: unknown, options?: { count?: string }) { if (options?.count) countRequested = true; return builder },
       eq(field: string, value: unknown) { filters.push([field, value]); return builder },
       is(field: string, value: unknown) { filters.push([field, value]); return builder },
+      not(field: string, operator: string, value: unknown) { filters.push([`__not__${operator}__${field}`, value]); return builder },
       in() { return builder }, order() { return builder }, limit() { return builder },
       range() { return builder },
       insert(row: Row | Row[]) { op = 'insert'; payload = row; return builder },
