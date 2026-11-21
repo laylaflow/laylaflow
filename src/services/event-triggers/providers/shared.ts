@@ -62,3 +62,45 @@ export function selectEventsAfterCursor<T extends { id: string }>(
   const start = cursorIndex >= 0 ? cursorIndex + 1 : 0
   return ordered.slice(start, start + limit)
 }
+
+
+/**
+ * Capture the newest record as the first poll's watermark. Wave 8 providers
+ * must make one bounded read on their baseline poll; returning an empty
+ * cursor without reading causes the next poll to replay the current page.
+ *
+ * The path selects the provider response array (use [] for a top-level array).
+ * Numeric cursors use the greatest safe numeric id because those providers'
+ * parsers order records by monotonically increasing ids.
+ */
+export function getBaselineCursorId(
+  body: unknown,
+  path: readonly string[],
+  idField = 'id',
+  numeric = false,
+): string {
+  let value: unknown = body
+  for (const segment of path) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return ''
+    value = (value as Record<string, unknown>)[segment]
+  }
+  if (!Array.isArray(value)) return ''
+  const ids: string[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const raw = (item as Record<string, unknown>)[idField]
+    const id = typeof raw === 'string' ? raw : (typeof raw === 'number' ? String(raw) : '')
+    if (id) ids.push(id)
+  }
+  if (!numeric) return ids[0] || ''
+  let max = -Infinity
+  let maxId = ''
+  for (const id of ids) {
+    const parsed = Number(id)
+    if (Number.isSafeInteger(parsed) && parsed > max) {
+      max = parsed
+      maxId = id
+    }
+  }
+  return maxId
+}
