@@ -13,7 +13,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { throwForProviderStatus } from './shared'
+import { throwForProviderStatus, getBaselineCursorId } from './shared'
 
 const MONDAY_BASE = 'https://api.monday.com/v2'
 const MAX_STRING_CHARS = 4_000
@@ -76,13 +76,9 @@ export const mondayUpdatesEventTriggerProvider: EventTriggerProvider = {
     const token = String(ctx.auth.accessToken || ctx.auth.apiKey || '')
     if (!token) throw new EventTriggerPollError('auth', 'Monday.com credential has no API token', 401)
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
-
+    const baseline = cursor === null || cursor === undefined
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
+    let lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const query = `query { updates(limit: ${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}) { id body created_at creator { id name } } }`
     const response = await fetchWithoutRedirects(MONDAY_BASE, {
@@ -93,6 +89,9 @@ export const mondayUpdatesEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Monday.com', response, body, { notFoundIsPermanent: true })
+    if (baseline) {
+      return { events: [], nextCursor: { lastId: getBaselineCursorId(body, ['data', 'updates'], 'id', true) } }
+    }
     const { events } = parseMondayUpdatesResponse(body, { lastId })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
