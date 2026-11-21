@@ -15,7 +15,7 @@
  *    to remember or leak.
  *  - OAuth providers: "Sign in with Google" / "Sign in with GitHub"
  *    buttons that redirect to the provider's consent screen, then
- *    back to FlowPilot. The org is auto-created on first login (same
+ *    back to LaylaFlow. The org is auto-created on first login (same
  *    as the existing signUp flow).
  */
 
@@ -23,7 +23,7 @@ import { supabase } from '@/lib/db'
 
 /**
  * Send a magic link to the user's email. The link redirects to
- * the FlowPilot app after the user clicks it.
+ * the LaylaFlow app after the user clicks it.
  */
 export async function sendMagicLink(email: string): Promise<{ success: boolean; error?: string }> {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
@@ -96,7 +96,7 @@ export async function verifyMagicLinkSession(accessToken?: string): Promise<{
 }
 
 /**
- * List the OAuth providers FlowPilot supports. The actual providers
+ * List the OAuth providers LaylaFlow supports. The actual providers
  * must be enabled in the Supabase dashboard. If a provider isn't
  * configured, the signInWithOAuth call will fail with a helpful error.
  */
