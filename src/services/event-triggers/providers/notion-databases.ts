@@ -15,7 +15,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus, getBaselineCursorId } from './shared'
 
 const NOTION_BASE = 'https://api.notion.com/v1'
 const NOTION_VERSION = '2026-03-11'
@@ -98,13 +98,9 @@ export const notionDatabasesEventTriggerProvider: EventTriggerProvider = {
     const databaseId = typeof config.databaseId === 'string' ? config.databaseId.trim() : ''
     if (!databaseId) throw new EventTriggerPollError('permanent', 'Notion database trigger needs a databaseId')
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
-
+    const baseline = cursor === null || cursor === undefined
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
+    let lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const requestBody = {
       page_size: EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2,
@@ -119,6 +115,9 @@ export const notionDatabasesEventTriggerProvider: EventTriggerProvider = {
     })
     const responseBody = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Notion', response, responseBody, { notFoundIsPermanent: true })
+    if (baseline) {
+      return { events: [], nextCursor: { lastId: getBaselineCursorId(responseBody, ['results']) } }
+    }
     const { events } = parseNotionDatabasesResponse(responseBody, { lastId })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
