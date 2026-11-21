@@ -299,7 +299,7 @@ export async function handleIncomingWebhook(
           ? headers.get('x-shopify-webhook-id')
           : null
       const safeProviderDeliveryId = providerDeliveryId && providerDeliveryId.length <= 200
-        && !/[\\u0000-\\u001f\\u007f]/.test(providerDeliveryId)
+        && !/[\u0000-\u001f\u007f]/.test(providerDeliveryId)
         ? providerDeliveryId
         : null
       const { error: identityError } = await supabaseAdmin
