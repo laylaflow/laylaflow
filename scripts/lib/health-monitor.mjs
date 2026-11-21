@@ -104,14 +104,14 @@ export async function runHealthMonitor({
       const failureStatus = reportedStatus && reportedStatus !== 'healthy' ? reportedStatus : `HTTP ${response.status}`
       failure = {
         status: failureStatus,
-        message: `FlowPilot health check returned ${failureStatus}`,
+        message: `LaylaFlow health check returned ${failureStatus}`,
         details: checks,
       }
     }
   } catch {
     failure = {
       status: 'unreachable',
-      message: 'FlowPilot health endpoint request failed or timed out',
+      message: 'LaylaFlow health endpoint request failed or timed out',
       details: {},
     }
   }
@@ -120,8 +120,8 @@ export async function runHealthMonitor({
     const wasUnhealthy = state.status === 'unhealthy'
     if (wasUnhealthy) {
       const recovery = {
-        title: 'FlowPilot health check recovered',
-        text: 'FlowPilot health checks have returned to healthy.',
+        title: 'LaylaFlow health check recovered',
+        text: 'LaylaFlow health checks have returned to healthy.',
         status: 'healthy',
         checkedAt: new Date().toISOString(),
         healthUrl: safeHealthUrl(healthUrl),
@@ -155,7 +155,7 @@ export async function runHealthMonitor({
   }
 
   const alert = {
-    title: 'FlowPilot production health check failed',
+    title: 'LaylaFlow production health check failed',
     text: failure.message,
     status: failure.status,
     checkedAt: new Date().toISOString(),
