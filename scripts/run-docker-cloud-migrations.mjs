@@ -41,24 +41,21 @@ function runLocal(command, args) {
 }
 
 try {
-  console.log('Packaging the checked-out LaylaFlow source without credentials, .env files, dependencies, or Git metadata.')
+  console.log('Packaging only Supabase config, migrations, SQL tests and the database test scripts. Application source, .env files, Git metadata and dependencies are not transferred.')
   runLocal('tar', [
-    '--exclude=.git',
-    '--exclude=node_modules',
-    '--exclude=.next',
-    '--exclude=.vercel',
-    '--exclude=.turbo',
-    '--exclude=coverage',
-    '--exclude=.cache',
-    '--exclude=.env',
-    '--exclude=.env.*',
-    '--exclude=.npmrc',
-    '--exclude=.pypirc',
-    '--exclude=*.log',
-    '--exclude=*.pem',
     '-czf',
     archivePath,
-    '.',
+    'supabase/config.toml',
+    'supabase/migrations',
+    'supabase/tests',
+    'scripts/check-migration-versions.mjs',
+    'scripts/test-disposable-db.mjs',
+    'scripts/test-execution-lease-concurrency.sh',
+    'scripts/test-sql-ci.sh',
+    'scripts/test-agent-board-sql.sh',
+    'scripts/test-agent-sweep-sql.sh',
+    'scripts/test-agent-proposals-sql.sh',
+    'scripts/test-ai-budget-concurrency.sh',
   ])
 
   const computeLabel = requestedSize === 'medium' ? '4 vCPU / 8 GiB' : '2 vCPU / 4 GiB'
