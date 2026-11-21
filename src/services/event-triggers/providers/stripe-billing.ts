@@ -40,6 +40,8 @@ export function parseStripeBillingSubscriptionsResponse(
     const sub = raw as Record<string, unknown>
     const id = typeof sub.id === 'string' ? sub.id : ''
     if (!id || seen.has(id)) continue
+    seen.add(id)
+
     candidates.push({ id, sub })
   }
   // Stripe returns newest-first; reverse to oldest-first.
