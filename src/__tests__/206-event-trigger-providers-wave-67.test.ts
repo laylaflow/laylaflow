@@ -456,7 +456,7 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
   it('Iterable: baseline snapshots existing lists and emits later additions', async () => {
     let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      expect(String(input)).toContain('api.iterable.com/api/v1/lists')
+      expect(String(input)).toContain('api.iterable.com/api/lists')
       calls++
       const lists = calls === 1
         ? [{ id: 'list_2', name: 'Existing' }]
@@ -469,7 +469,7 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     const ctx = makeCtx({ apiKey: 'iterable-key' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.iterable!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
-    expect(baseline.nextCursor).toEqual({ lastId: 'list_2' })
+    expect(baseline.nextCursor).toEqual({ seenIds: ['list_2'] })
     const result = await EVENT_TRIGGER_PROVIDERS.iterable!.poll(ctx, {}, baseline.nextCursor)
     expect(result.events.map(event => event.id)).toEqual(['list_3'])
   })
