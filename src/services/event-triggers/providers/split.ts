@@ -93,7 +93,7 @@ export const splitEventTriggerProvider: EventTriggerProvider = {
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Split', response, body, { notFoundIsPermanent: true })
     if (baseline) {
-      return { events: [], nextCursor: { lastId: getBaselineCursorId(body, ['objects']) || getBaselineCursorId(body, ['data']) || getBaselineCursorId(body, []) } }
+      return { events: [], nextCursor: { lastId: getBaselineCursorId(body, ['objects'], 'name') || getBaselineCursorId(body, ['data'], 'name') || getBaselineCursorId(body, [], 'name') } }
     }
     const { events } = parseSplitSplitsResponse(body, { lastId })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
