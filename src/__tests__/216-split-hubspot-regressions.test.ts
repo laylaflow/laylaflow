@@ -37,7 +37,7 @@ describe('Split Admin API contract regressions', () => {
     expect((requestedInit?.headers as Record<string, string>).Authorization).toBe('Bearer split-admin-key')
   })
 
-  it('rejects metadata-only or unsupported JSON Patch paths instead of calling a non-existent endpoint', async () => {
+  it('rejects unsupported JSON Patch operations before making a request', async () => {
     let called = false
     globalThis.fetch = (async () => {
       called = true
@@ -46,20 +46,22 @@ describe('Split Admin API contract regressions', () => {
 
     const result = await splitConnector.operations.update_split.execute(
       ctx({ apiKey: 'split-admin-key', workspace_id: 'workspace-1' }),
-      { name: 'checkout_v2', environment_id: 'Production', patch: [{ op: 'replace', path: '/description', value: 'new description' }] },
+      { name: 'checkout_v2', environment_id: 'Production', patch: [{ op: 'copy', path: '/killed', from: '/name' }] },
     )
 
-    expect(result.error).toMatch(/supported definition paths/)
+    expect(result.error).toMatch(/valid JSON Patch/)
     expect(called).toBe(false)
   })
 
-  it('requires an environment for feature-flag kills and uses the documented PUT route', async () => {
+  it('requires an environment and submits a documented KILL change request', async () => {
     let requestedUrl = ''
     let requestedMethod = ''
+    let requestBody: Record<string, unknown> = {}
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       requestedUrl = String(input)
       requestedMethod = String(init?.method)
-      return new Response('{}', { status: 200 })
+      requestBody = JSON.parse(String(init?.body))
+      return new Response(JSON.stringify({ id: 'cr-1', status: 'AWAITING' }), { status: 200 })
     }) as typeof fetch
 
     const missingEnvironment = await splitConnector.operations.kill_split.execute(
@@ -74,8 +76,14 @@ describe('Split Admin API contract regressions', () => {
       { name: 'checkout_v2', environment_id: 'Production' },
     )
     expect(result.error).toBeUndefined()
-    expect(requestedMethod).toBe('PUT')
-    expect(requestedUrl).toContain('/splits/ws/workspace-1/checkout_v2/environments/Production/kill')
+    expect(requestedMethod).toBe('POST')
+    expect(requestedUrl).toBe('https://api.split.io/internal/api/v2/changeRequests/ws/workspace-1/environments/Production')
+    expect(requestBody).toMatchObject({
+      split: { name: 'checkout_v2' },
+      operationType: 'KILL',
+      title: 'Kill checkout_v2',
+    })
+    expect(result.data).toMatchObject({ changeRequestId: 'cr-1', status: 'AWAITING', operationType: 'KILL' })
   })
 })
 
