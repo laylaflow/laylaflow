@@ -1,10 +1,28 @@
 import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
+import { buildTestDelivery, type WebhookTestProvider } from '@/app/api/v1/webhooks/[id]/test-event/route'
+import {
+  verifyBigCommerceWebhookSignature,
+  verifyCalendlyWebhookSignature,
+  verifyGitHubWebhookSignature,
+  verifyIntercomWebhookSignature,
+  verifyKlaviyoWebhookSignature,
+  verifyMailchimpWebhookSignature,
+  verifyRazorpayWebhookSignature,
+  verifyShopifyWebhookSignature,
+  verifyStripeWebhookSignature,
+  verifyTelegramWebhookSecretToken,
+  verifyTwilioWebhookSignature,
+  verifyTypeformWebhookSignature,
+  verifyWebflowWebhookSignature,
+  verifyLaylaFlowTimestampedHmac,
+} from '@/services/webhook-signatures'
 import { resolveWebhookEventType } from '@/services/webhook-event-type'
 
 const root = process.cwd()
 const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8')
+const testSecret = 'laylaflow-provider-test-secret'
 
 describe('provider-specific webhook test events', () => {
   test('test-event API is owner/admin scoped and resolves endpoint access before reading its secret', () => {
@@ -16,17 +34,53 @@ describe('provider-specific webhook test events', () => {
     expect(route).toContain('decryptCredentialAsync')
   })
 
-  test('provider test payloads are signed with the exact native verification headers', () => {
+  test('all supported ingress providers produce signatures accepted by their production verifiers', () => {
+    const cases: Array<{ provider: WebhookTestProvider; event: string; verify: (body: string, headers: Headers, path: string) => boolean }> = [
+      { provider: 'hmac_sha256', event: 'laylaflow.test', verify: (body, h) => verifyLaylaFlowTimestampedHmac(testSecret, body, h.get('x-webhook-signature'), h.get('x-webhook-timestamp')) },
+      { provider: 'stripe', event: 'payment_intent.succeeded', verify: (body, h) => verifyStripeWebhookSignature(testSecret, body, h.get('stripe-signature')) },
+      { provider: 'github', event: 'push', verify: (body, h) => verifyGitHubWebhookSignature(testSecret, body, h.get('x-hub-signature-256')) },
+      { provider: 'shopify', event: 'orders/create', verify: (body, h) => verifyShopifyWebhookSignature(testSecret, body, h.get('x-shopify-hmac-sha256')) },
+      { provider: 'telegram', event: 'message', verify: (_body, h) => verifyTelegramWebhookSecretToken(testSecret, h.get('x-telegram-bot-api-secret-token')) },
+      { provider: 'calendly', event: 'invitee.created', verify: (body, h) => verifyCalendlyWebhookSignature(testSecret, body, h.get('calendly-webhook-signature')) },
+      { provider: 'typeform', event: 'form_response', verify: (body, h) => verifyTypeformWebhookSignature(testSecret, body, h.get('typeform-signature')) },
+      { provider: 'twilio', event: 'message.received', verify: (body, h, path) => verifyTwilioWebhookSignature(testSecret, 'https://laylaflow.test/api/webhooks/' + path, body, h.get('x-twilio-signature')) },
+      { provider: 'razorpay', event: 'payment.captured', verify: (body, h) => verifyRazorpayWebhookSignature(testSecret, body, h.get('x-razorpay-signature')) },
+      { provider: 'bigcommerce', event: 'store/order/created', verify: (body, h) => verifyBigCommerceWebhookSignature(testSecret, body, h.get('x-bc-webhook-signature')) },
+      { provider: 'mailchimp', event: 'subscribe', verify: (body, h) => verifyMailchimpWebhookSignature(testSecret, body, h.get('x-mailchimp-signature')) },
+      { provider: 'klaviyo', event: 'event', verify: (body, h) => verifyKlaviyoWebhookSignature(testSecret, body, h.get('klaviyo-signature')) },
+      { provider: 'intercom', event: 'conversation.created', verify: (body, h) => verifyIntercomWebhookSignature(testSecret, body, h.get('x-hub-signature-256')) },
+      { provider: 'webflow', event: 'form_submission', verify: (body, h) => verifyWebflowWebhookSignature(testSecret, body, h.get('x-webflow-signature')) },
+    ]
+
+    expect(cases).toHaveLength(14)
+    for (const item of cases) {
+      const path = 'provider-test-' + item.provider
+      const { body, headers } = buildTestDelivery(item.provider, item.event, testSecret, path)
+      expect(item.verify(body, headers, path)).toBe(true)
+    }
+  })
+
+  test('test-event API does not advertise providers without a production ingress verifier', () => {
     const route = read('src/app/api/v1/webhooks/[id]/test-event/route.ts')
-    for (const marker of [
-      "headers.set('stripe-signature'",
-      "headers.set('x-hub-signature-256'",
-      "headers.set('x-shopify-hmac-sha256'",
-      "headers.set('x-telegram-bot-api-secret-token'",
-      "headers.set('x-webhook-timestamp'",
-      "headers.set('x-webhook-signature'",
-    ]) expect(route).toContain(marker)
-    expect(route).toContain("[eventType]: eventType === 'callback_query'")
+    const handler = read('src/services/webhook-handler.ts')
+    expect(route).toContain('SUPPORTED_TEST_PROVIDERS')
+    expect(handler).toContain("signatureType === 'webflow'")
+    expect(handler).not.toContain("signatureType === 'paypal'")
+    expect(route).not.toContain("'paypal'")
+  })
+
+  test('provider event payloads expose the canonical event names consumed by ingress filtering', () => {
+    const githubHeaders = new Headers({ 'x-github-event': 'push' })
+    const shopifyHeaders = new Headers({ 'x-shopify-topic': 'orders/create' })
+    const bigCommerceHeaders = new Headers({ 'x-bc-event-type': 'store/order/created' })
+    expect(resolveWebhookEventType('stripe', { type: 'invoice.created' }, new Headers())).toBe('invoice.created')
+    expect(resolveWebhookEventType('telegram', { update_id: 10, callback_query: {} }, new Headers())).toBe('callback_query')
+    expect(resolveWebhookEventType('bigcommerce', {}, bigCommerceHeaders)).toBe('store/order/created')
+    expect(resolveWebhookEventType('github', {}, githubHeaders)).toBe('push')
+    expect(resolveWebhookEventType('shopify', {}, shopifyHeaders)).toBe('orders/create')
+    expect(resolveWebhookEventType('typeform', { form_response: {} }, new Headers())).toBe('form_response')
+    expect(resolveWebhookEventType('twilio', { type: 'message.received' }, new Headers())).toBe('message.received')
+    expect(resolveWebhookEventType('hmac_sha256', { type: 'customer.updated' }, new Headers())).toBe('customer.updated')
   })
 
   test('test delivery enters the real production handler and returns its execution outcome', () => {
@@ -37,15 +91,9 @@ describe('provider-specific webhook test events', () => {
     expect(route).toContain('recordedInDeliveryHistory: result.success && Boolean(result.executionId)')
   })
 
-  test('authenticated payload event types are resolved for Stripe, Telegram, and generic HMAC filters', () => {
-    expect(resolveWebhookEventType('stripe', { type: 'invoice.created' }, new Headers())).toBe('invoice.created')
-    expect(resolveWebhookEventType('telegram', { update_id: 10, callback_query: {} }, new Headers())).toBe('callback_query')
-    expect(resolveWebhookEventType('hmac_sha256', { type: 'customer.updated' }, new Headers())).toBe('customer.updated')
-  })
-
   test('real ingress verifies signatures before applying locally authenticated event allowlists', () => {
     const handler = read('src/services/webhook-handler.ts')
-    const verifiedAt = handler.indexOf("if (!isValid)")
+    const verifiedAt = handler.indexOf('if (!isValid)')
     const allowlistAt = handler.indexOf('eventTypes.length > 0 && locallyAuthenticatedEventType')
     expect(verifiedAt).toBeGreaterThan(-1)
     expect(allowlistAt).toBeGreaterThan(verifiedAt)
