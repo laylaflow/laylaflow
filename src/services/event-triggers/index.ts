@@ -419,8 +419,7 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
 
   if (integration === 'stripe_billing') { return warnings }
   if (integration === 'bigcommerce') {
-    const storeHash = data.store_hash || data.storeHash
-    if (typeof storeHash !== 'string' || !storeHash.trim()) warnings.push('BigCommerce trigger needs a store_hash on the credential.')
+    // store_hash and client id are credential fields, not node config.
     return warnings
   }
   if (integration === 'segment') {
