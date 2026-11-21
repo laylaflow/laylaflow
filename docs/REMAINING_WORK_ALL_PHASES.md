@@ -1,4 +1,4 @@
-# FlowPilot AI — Remaining Work Across All Phases
+# LaylaFlow AI — Remaining Work Across All Phases
 
 **Repository:** `jyinka66/flowpilot-automation`  
 **Working branch:** `main` (direct commits only)  
@@ -6,7 +6,7 @@
 **Implementation-status update commit:** `ed3ec1ca3518d1ab4a5230d0ba103e170145fceb`  
 **Latest inspected product-code checkpoint:** `0090485c0eab88f38c9ca1018918e6b7ca52c750` (Flight Path connector tests and implementation read-back)
 
-This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested FlowPilot AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
+This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested LaylaFlow AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
 
 ## P2 continuation — queue operations workspace (2026-11-19)\n\n- [x] Added an operator-facing queue/worker health panel inside the existing Execution History workspace. It uses the existing organization-scoped `GET /api/v1/executions/queue-diagnostics` endpoint and existing paginated `GET /api/v1/executions/dead-letters` endpoint; no new queue, worker, API or persistence subsystem was introduced.\n- [x] UI shows exact pending/running/dead-letter totals, deferred jobs, stale heartbeat counts, republish pressure and dead-letter reason/timestamps. Bounded oldest-500 detail scans are explicitly labelled as sampled while exact counts remain exact.\n- [x] Diagnostics and dead-letter requests fail independently; a failure in one does not hide the other. Stale in-flight responses are ignored when the selected project changes or the component unmounts. Dead-letter rows open the existing execution detail workflow; no unsafe automatic retry was added.\n- Changed files: `src/components/executions/queue-operations-panel.tsx` (new), `src/components/executions/execution-history-page.tsx`, `src/__tests__/180-queue-operations-panel.test.ts` (new).\n- Commits: `d8475fc971ee1cde829918e7a01fb44703311b25`, `0a073f49f212d7cc78f7008829ccbffb7e206970`, `942eb7cfe752a212400a9307a9df99ea38b371cf`.\n- Verification: all three changed files were fetched back from `main` and source-level wiring checks passed. Six UI contract tests were authored; they have not been executed. No CI runner, build, browser, local/disposable database, hosted Supabase, migration, or deployment was run.\n- Remaining limitation: runtime and browser verification are still required. This is one P2 implementation slice, not completion of work packages 2.4/2.7 or the P2 phase.\n\n### P2 scheduling continuation — cron parser correctness and scan efficiency (2026-11-19)
 
@@ -21,10 +21,10 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ## Canvas connector design — 2026-11-18
 
-- [x] Replaced the generic Bezier canvas-wire styling with **FlowPilot Flight Path** in the existing React Flow canvas. Rounded orthogonal lanes, indigo departure and teal arrival port identity, directional paper-plane marker, and shared drag-line geometry now use centralized connector tokens in `src/lib/connector-style.ts`.
+- [x] Replaced the generic Bezier canvas-wire styling with **LaylaFlow Flight Path** in the existing React Flow canvas. Rounded orthogonal lanes, indigo departure and teal arrival port identity, directional paper-plane marker, and shared drag-line geometry now use centralized connector tokens in `src/lib/connector-style.ts`.
 - [x] Branch paths distinguish true (`#0d9488`) and false (`#e11d48`) source handles; failure state remains red, skipped paths remain subdued/dashed, active execution retains its moving plane markers, and existing connection payload inspection/insert/remove affordances are retained.
 - [x] Main-flow output ports are indigo capsules; inputs are teal-edged rounded rectangles. AI/tool attachment ports and dashed violet attachment links remain visually distinct from execution flow.
-- [x] The Claude-authored endpoint-moving and empty-canvas “pick next step” interactions from commit `5fba0050` were preserved as compatible interaction features. Its generic connector appearance is superseded by this FlowPilot design; no saved workflow edge schema or engine was changed.
+- [x] The Claude-authored endpoint-moving and empty-canvas “pick next step” interactions from commit `5fba0050` were preserved as compatible interaction features. Its generic connector appearance is superseded by this LaylaFlow design; no saved workflow edge schema or engine was changed.
 - [x] Added source-contract tests at `src/__tests__/162-canvas-flight-path-design.test.ts`.
 - Changed files: `src/components/canvas/flow-edge.tsx`, `src/components/canvas/connection-line.tsx`, `src/components/canvas/custom-nodes.tsx`, `src/app/globals.css`, `src/lib/connector-style.ts`, and the connector design test.
 - **Verification:** GitHub read-back/static source checks only. Bun tests, typecheck, lint, and browser visual/E2E checks have not run in this session. Treat as implemented, runtime verification pending.
@@ -45,7 +45,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - [x] Recorded the later Phase 2 implementation slices, Phase 3 additions/readiness gaps, and Phase 4/5 documentation-versus-status conflict without deleting historical implementation records.
 - [x] Added a preservation inventory covering automation, AI/agents, cost accounting, enterprise/security, ecosystem, collaboration and UI capabilities already present.
 - [x] Clarified that authored/focused tests and documented implementation are not equivalent to a current full CI/runtime pass.
-- [x] Reaffirmed the owner's infrastructure constraint: local/disposable infrastructure only; no hosted FlowPilot Supabase project, remote migration or deployment during Phases 1–5.
+- [x] Reaffirmed the owner's infrastructure constraint: local/disposable infrastructure only; no hosted LaylaFlow Supabase project, remote migration or deployment during Phases 1–5.
 - Changed files: `docs/REMAINING_WORK_ALL_PHASES.md`, `docs/IMPLEMENTATION_STATUS.md`.
 - Commits: `c21ace38d0769711b5c40e395e0c1286bfa699f6` (master register), `ed3ec1ca3518d1ab4a5230d0ba103e170145fceb` (implementation status).
 - Verification: both Markdown files were fetched again from GitHub after the writes and the updated checkpoint/status text was confirmed. No application code, migrations, tests or infrastructure were changed or executed in this documentation-only update.
@@ -215,8 +215,8 @@ This is the master remaining-work register. It distinguishes implemented foundat
 - **Previous recent implementation window:** November 16–17 includes sandboxed QuickJS execution, Git Sync environment promotion, error workflows/replay-from-step/data stores, architecture/security hardening, Flutterwave and M-Pesa billing rails, audit-chain concurrency and verification, AI Chat review flow, docs-assistant budget enforcement, Workflow Doctor rate-limit warnings, and AI connected-app Tool sub-nodes.
 - **Important removals/corrections preserved:** the unused second data-pinning implementation was removed in favor of the existing node-test pinning mechanism; unused workflow-parameter code was removed because it was not wired into product behavior. Do not reintroduce either as a parallel subsystem without a verified product requirement.
 - **Latest commit CI evidence:** no status checks were returned for the inspected latest commit. This is not a pass. The latest clearly documented full quality + disposable-database CI pass in the runbook remains CI run #120 on 2026-11-05; its production smoke and authenticated hosted E2E were skipped. The 2026-11-17 commits include focused tests, but no fresh full-suite/current-commit result has been established by this checkpoint.
-- **Migration state:** later migration files, including 0106 and 0107, are committed but have not been applied to a FlowPilot hosted database. No hosted FlowPilot Supabase project exists yet, by owner instruction.
-- **Infrastructure rule:** use local/disposable Supabase, PostgreSQL, Redis, local providers and generated test credentials only during Phases 1–5. Do not create/connect a hosted FlowPilot Supabase project, deploy, or apply remote migrations before all five development phases are accepted and the owner creates the project.
+- **Migration state:** later migration files, including 0106 and 0107, are committed but have not been applied to a LaylaFlow hosted database. No hosted LaylaFlow Supabase project exists yet, by owner instruction.
+- **Infrastructure rule:** use local/disposable Supabase, PostgreSQL, Redis, local providers and generated test credentials only during Phases 1–5. Do not create/connect a hosted LaylaFlow Supabase project, deploy, or apply remote migrations before all five development phases are accepted and the owner creates the project.
 
 ### Expanded implementation inventory to preserve
 
@@ -268,7 +268,7 @@ This is a mapping of existing work, not a new feature specification and not proo
 - [ ] Execute and pass the expanded nested workflow runtime scenarios: concurrent depth-three parents, depth-four rejection, child failure propagation, repeated parent-to-child and direct child cancellation, and hard worker restart while a parent waits on a persisted child. Runtime assertions now cover both cancellation directions, reattachment to the same child, fail-closed handling of its interrupted in-flight node, explicit non-retryable `SUBWORKFLOW_DEPTH` diagnostics, and a hard failure instead of silently skipping worker restart when the PID file is absent. Concurrent nested execution now checks persisted depth markers 1–3 and simultaneous running leaf executions during a twelve-second observation fixture across two independent depth-three trees; runtime pass evidence is still pending.
 - [ ] Complete authenticated two-user browser E2E using a locally hosted or disposable test deployment, including Virtual Office presence/broadcast and persisted cross-user changes. The new `runtime-integration` CI job provisions local Supabase and Redis, builds and starts the application and worker, bootstraps two users, and runs API plus two-browser E2E.
 - [ ] Complete production-like smoke tests against a local/disposable deployment: auth/session, health, API, worker, Redis/queue, workflow trigger and execution, integration callback, and failure responses.
-- [ ] Do not provision or connect hosted Supabase, Vercel staging, or any remote deployment during Phases 1–5. After all five phases, the user creates the FlowPilot Supabase account/project; only then prepare hosted deployment and apply reviewed migrations with explicit authorization.
+- [ ] Do not provision or connect hosted Supabase, Vercel staging, or any remote deployment during Phases 1–5. After all five phases, the user creates the LaylaFlow Supabase account/project; only then prepare hosted deployment and apply reviewed migrations with explicit authorization.
 - [ ] Execute and pass the expanded instrumented AI runtime suite. It now exercises Agent Playground, RAG embedding/completion, workflow AI nodes, generation, explanation, debugging, knowledge ingestion, managed OpenAI completion/embedding integrations, and custom-connector AI success/failure/budget-denial paths. Confirm reservation-before-provider ordering, actual usage/request-ID finalization, conservative failure retention, and no outbound calls after budget exhaustion.
 - [x] Agent Playground now carries OpenAI-compatible cache-write lifetime counters (30m/12h) from provider response through ReAct aggregation and durable budget settlement; regression test authored, execution pending. Other AI paths and provider-specific export coverage still require verification.
 - [ ] For each AI path, prove budget reservation happens before outbound provider calls and finalization records actual usage/request IDs for success, provider error, timeout, cancellation, and unknown outcome. Prove missing organization context fails closed.
@@ -373,11 +373,11 @@ This is a mapping of existing work, not a new feature specification and not proo
 - [ ] Require runtime and authenticated browser evidence for user-facing collaboration and workflow behavior.
 - [ ] Keep cost estimates separate from actual provider invoice charges.
 - [ ] Keep secrets out of source, logs, screenshots, test artifacts, and documentation.
-- [ ] Do not describe FlowPilot AI as production-ready until all relevant release gates are green.
+- [ ] Do not describe LaylaFlow AI as production-ready until all relevant release gates are green.
 
 ## Current blockers requiring external setup or approval
 
-1. **Supabase account/project:** not created yet by design. The user will create the FlowPilot Supabase account/project only after all five development phases are complete. Do not connect, provision, restore, or apply remote migrations during the phases.
+1. **Supabase account/project:** not created yet by design. The user will create the LaylaFlow Supabase account/project only after all five development phases are complete. Do not connect, provision, restore, or apply remote migrations during the phases.
 2. **Deployment environment:** no hosted deployment exists. Use local/disposable infrastructure for all phase verification; create hosting only after all five phases unless the user explicitly changes this sequence.
 3. **Authenticated E2E secrets:** configure `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_SECOND_EMAIL`, `E2E_SECOND_PASSWORD`, `E2E_SUPABASE_URL`, and `E2E_SUPABASE_ANON_KEY` as GitHub Actions secrets.
 4. **Monitoring secrets:** configure `APP_HEALTH_URL` and `ALERT_WEBHOOK_URL` for controlled test monitoring; production monitoring follows infrastructure setup.
@@ -629,7 +629,7 @@ Commits: `944dd25`, `4906756`, `359b764` plus documentation updates.
 - [x] Pricing lookup now signals scope_required if active region/tier/rate-type profiles exist but required provider metadata is missing, even if a default/null-scope profile also exists. This prevents silently selecting a default rate for an unknown billing context.
 - [x] Explicit standard/default provider tiers can still use the standard catalog when no exact organization profile exists; region-specific or negotiated tiers require an exact organization profile.
 - [x] Disposable SQL coverage now tests a default profile alongside a regional/processing-tier override and verifies missing metadata does not fall back to the default profile.
-- Remaining metadata limitation: where a provider does not return region/tier/rate type, a trusted server-side request configuration must supply it. FlowPilot must not infer billing region from model names or arbitrary provider URLs. Real provider response and invoice validation remains pending.
+- Remaining metadata limitation: where a provider does not return region/tier/rate type, a trusted server-side request configuration must supply it. LaylaFlow must not infer billing region from model names or arbitrary provider URLs. Real provider response and invoice validation remains pending.
 
 ### 2026-11-07 — Anthropic Analytics Cost snapshot finalization
 
