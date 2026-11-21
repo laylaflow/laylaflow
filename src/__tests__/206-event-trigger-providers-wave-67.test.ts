@@ -420,8 +420,9 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
 
   it('Outreach: baseline snapshots existing prospects and emits later additions', async () => {
     let calls = 0
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toContain('api.outreach.io/api/v2/prospects')
+      expect(new Headers(init?.headers).get('Content-Type')).toBe('application/vnd.api+json')
       calls++
       const data = calls === 1
         ? [{ id: '202', type: 'prospect', attributes: { firstName: 'Old' } }]
