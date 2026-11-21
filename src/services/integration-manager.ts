@@ -51,6 +51,9 @@ export const CONNECTOR_CREDENTIAL_FIELDS = [
   'project_id', // PostHog numeric project id
   'host', // PostHog data residency (us/eu cloud domain)
   'organization_id', // Zoho Books organization id
+  // Wave-6 polling providers need provider-specific credential metadata.
+  'apiId', 'api_id', 'apiToken', 'api_token',
+  'siteId', 'site_id', 'siteUrl', 'service_role',
 ] as const
 
 export function pickConnectorCredentialFields(data: Record<string, unknown>): Record<string, string> {
