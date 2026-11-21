@@ -93,7 +93,7 @@ export const outreachEventTriggerProvider: EventTriggerProvider = {
       }
       const response = await fetchWithoutRedirects(parsedUrl.toString(), {
         method: 'GET',
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.api+json' },
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.api+json', 'Content-Type': 'application/vnd.api+json' },
         signal: ctx.signal ?? AbortSignal.timeout(20_000),
       })
       const body = await readBoundedJson<unknown>(response)
