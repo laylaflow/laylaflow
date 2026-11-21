@@ -43,15 +43,34 @@ const notionDatabasesConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = notionToken(ctx)
         if (!token) return { data: null, error: 'Notion access token or API key is required' }
-        const databaseId = String(input.database_id || '')
-        if (!databaseId) return { data: null, error: 'database_id is required' }
-        const body: Record<string, unknown> = {}
-        if (input.filter) body.filter = input.filter
-        if (input.sorts) body.sorts = input.sorts
-        if (input.start_cursor) body.start_cursor = String(input.start_cursor)
-        if (input.page_size !== undefined) body.page_size = clampPageSize(input.page_size, { fallback: 100, max: 100 })
+        let dataSourceId = String(input.data_source_id || '').trim()
+        const databaseId = String(input.database_id || '').trim()
+        if (!dataSourceId && !databaseId) return { data: null, error: 'data_source_id or database_id is required' }
         try {
-          const response = await fetchWithoutRedirects(`${NOTION_BASE}/databases/${encodeURIComponent(databaseId)}/query`, {
+          if (!dataSourceId && databaseId) {
+            const databaseResponse = await fetchWithoutRedirects(`${NOTION_BASE}/databases/${encodeURIComponent(databaseId)}`, {
+              method: 'GET',
+              headers: notionHeaders(token),
+              signal: ctx.signal ?? AbortSignal.timeout(30000),
+            })
+            const databaseData = await readBoundedJson(databaseResponse)
+            if (!databaseResponse.ok) {
+              return { data: databaseData, error: notionError(databaseData, databaseResponse.status), ...providerStatusFields(databaseResponse.status, databaseResponse.headers.get('retry-after')) }
+            }
+            const database = databaseData as Record<string, unknown>
+            const sources = Array.isArray(database.data_sources) ? database.data_sources as Record<string, unknown>[] : []
+            if (sources.length !== 1 || typeof sources[0]?.id !== 'string') {
+              return { data: { databaseId, dataSources: sources }, error: 'This database has multiple or no data sources. Pass data_source_id explicitly.' }
+            }
+            dataSourceId = sources[0].id
+          }
+
+          const body: Record<string, unknown> = {}
+          if (input.filter) body.filter = input.filter
+          if (input.sorts) body.sorts = input.sorts
+          if (input.start_cursor) body.start_cursor = String(input.start_cursor)
+          if (input.page_size !== undefined) body.page_size = clampPageSize(input.page_size, { fallback: 100, max: 100 })
+          const response = await fetchWithoutRedirects(`${NOTION_BASE}/data_sources/${encodeURIComponent(dataSourceId)}/query`, {
             method: 'POST',
             headers: notionHeaders(token, true),
             body: JSON.stringify(body),
@@ -62,7 +81,7 @@ const notionDatabasesConnector: ConnectorDefinition = {
             return { data, error: notionError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const root = data as Record<string, unknown>
-          return { data: { results: root.results || [], hasMore: Boolean(root.has_more), nextCursor: root.next_cursor || null } }
+          return { data: { dataSourceId, results: root.results || [], hasMore: Boolean(root.has_more), nextCursor: root.next_cursor || null } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Notion request failed' }
         }
@@ -124,12 +143,34 @@ const notionDatabasesConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = notionToken(ctx)
         if (!token) return { data: null, error: 'Notion access token or API key is required' }
-        const parentId = String(input.parent_id || '')
-        if (!parentId) return { data: null, error: 'parent_id is required (the database or page id)' }
-        const parentType = String(input.parent_type || 'database_id')
+        const parentId = String(input.parent_id || '').trim()
+        if (!parentId) return { data: null, error: 'parent_id is required (a data source or page id)' }
+        let parentType = String(input.parent_type || 'database_id')
+        if (!['database_id', 'data_source_id', 'page_id'].includes(parentType)) {
+          return { data: null, error: 'parent_type must be database_id, data_source_id, or page_id' }
+        }
+        let resolvedParentId = parentId
+        if (parentType === 'database_id') {
+          const databaseResponse = await fetchWithoutRedirects(`${NOTION_BASE}/databases/${encodeURIComponent(parentId)}`, {
+            method: 'GET',
+            headers: notionHeaders(token),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const databaseData = await readBoundedJson(databaseResponse)
+          if (!databaseResponse.ok) {
+            return { data: databaseData, error: notionError(databaseData, databaseResponse.status), ...providerStatusFields(databaseResponse.status, databaseResponse.headers.get('retry-after')) }
+          }
+          const database = databaseData as Record<string, unknown>
+          const sources = Array.isArray(database.data_sources) ? database.data_sources as Record<string, unknown>[] : []
+          if (sources.length !== 1 || typeof sources[0]?.id !== 'string') {
+            return { data: { databaseId: parentId, dataSources: sources }, error: 'This database has multiple or no data sources. Use parent_type=data_source_id and provide a data source id.' }
+          }
+          resolvedParentId = sources[0].id
+          parentType = 'data_source_id'
+        }
         const pageBody: Record<string, unknown> = {
-          parent: { type: parentType, [parentType]: parentId },
-          properties: input.properties && typeof input.properties === 'object' ? input.properties : {},
+          parent: parentType === 'page_id' ? { page_id: resolvedParentId } : { data_source_id: resolvedParentId },
+          properties: input.properties && typeof input.properties === 'object' && !Array.isArray(input.properties) ? input.properties : {},
         }
         if (input.icon) pageBody.icon = input.icon
         if (input.cover) pageBody.cover = input.cover
@@ -146,7 +187,7 @@ const notionDatabasesConnector: ConnectorDefinition = {
             return { data, error: notionError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const root = data as Record<string, unknown>
-          return { data: { pageId: root.id, url: root.url, archived: root.archived } }
+          return { data: { pageId: root.id, url: root.url, archived: root.in_trash } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Notion request failed' }
         }
@@ -164,7 +205,7 @@ const notionDatabasesConnector: ConnectorDefinition = {
         if (input.properties) body.properties = input.properties
         if (input.icon) body.icon = input.icon
         if (input.cover) body.cover = input.cover
-        if (input.archived !== undefined) body.archived = Boolean(input.archived)
+        if (input.in_trash !== undefined || input.archived !== undefined) body.in_trash = Boolean(input.in_trash ?? input.archived)
         if (Object.keys(body).length === 0) return { data: null, error: 'at least one updatable field is required (properties, icon, cover, archived)' }
         try {
           const response = await fetchWithoutRedirects(`${NOTION_BASE}/pages/${encodeURIComponent(pageId)}`, {
@@ -194,10 +235,10 @@ const notionDatabasesConnector: ConnectorDefinition = {
         if (!pageId) return { data: null, error: 'page_id is required' }
         const archived = input.archived === undefined ? true : Boolean(input.archived)
         try {
-          const response = await fetchWithoutRedirects(`${NOTION_BASE}/pages/${encodeURIComponent(pageId)}/archive`, {
-            method: 'POST',
+          const response = await fetchWithoutRedirects(`${NOTION_BASE}/pages/${encodeURIComponent(pageId)}`, {
+            method: 'PATCH',
             headers: notionHeaders(token, true),
-            body: JSON.stringify({ archived }),
+            body: JSON.stringify({ in_trash: archived }),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
