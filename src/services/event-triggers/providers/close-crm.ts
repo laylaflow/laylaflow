@@ -17,7 +17,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
 
 const CLOSE_BASE = 'https://api.close.com/api/v1'
 const MAX_NAME_CHARS = 200
@@ -30,22 +30,22 @@ export interface CloseCrmCursor {
 export function parseCloseCrmLeadsResponse(
   body: unknown,
   cursor: CloseCrmCursor,
+  limit = EVENT_TRIGGER_MAX_EVENTS_PER_POLL,
 ): { events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] } {
   const data = (body && typeof body === 'object' ? (body as Record<string, unknown>).data : null) as Record<string, unknown>[] | null
   if (!Array.isArray(data)) return { events: [] }
-  const seen = new Set<string>([cursor.lastId])
+  const seen = new Set<string>()
   const candidates: { id: string; lead: Record<string, unknown> }[] = []
   for (const raw of data) {
     if (!raw || typeof raw !== 'object') continue
     const lead = raw as Record<string, unknown>
     const id = typeof lead.id === 'string' ? lead.id : ''
     if (!id || seen.has(id)) continue
-    if (cursor.lastId && id === cursor.lastId) continue
     candidates.push({ id, lead })
   }
   // Close returns newest-first; reverse to oldest-first.
   candidates.reverse()
-  const batch = candidates.slice(0, EVENT_TRIGGER_MAX_EVENTS_PER_POLL)
+  const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
     const lead = candidate.lead
@@ -83,10 +83,7 @@ export const closeCrmEventTriggerProvider: EventTriggerProvider = {
     const apiKey = String(ctx.auth.apiKey || ctx.auth.username || '')
     if (!apiKey) throw new EventTriggerPollError('auth', 'Close CRM credential has no API key', 401)
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
+    const baseline = cursor === null || cursor === undefined
 
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
@@ -98,7 +95,10 @@ export const closeCrmEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Close CRM', response, body, { notFoundIsPermanent: true })
-    const { events } = parseCloseCrmLeadsResponse(body, { lastId })
+    const { events } = parseCloseCrmLeadsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    if (baseline) {
+      return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
+    }
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
   },
