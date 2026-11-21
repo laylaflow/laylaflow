@@ -79,7 +79,7 @@ Three free starter templates show the plug-ins working from the first click: a s
   only a stubbed model has been used).
 - Tools act as the last saver, so a workflow that a member edits stops using tools until an owner or admin saves it again.
 - A Memory never saves anything. Letting a workflow suggest notes for review is possible later, but is not built.
-- Templates do not use sub-nodes yet, and the template setup dialog does not fold them when it lists the providers a template needs.
+- The gallery and Finish setup support Chat Model, Memory and Tool sub-nodes. Setup reads the attached nodes directly to determine model providers and app connections; workflow execution folds those attachments into the AI step before validation and execution.
 - Dragging a connection onto a port is covered by unit tests of the rules; the browser check uses the "+" buttons.
 
 ## Tests
