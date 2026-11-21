@@ -1649,7 +1649,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'alias_user', name: 'Alias User', description: 'Merge two user identities in Segment. Writes data — put a Human Approval step before this.', inputs: [{ name: 'previous_id', type: 'string', label: 'Previous ID', required: true }, { name: 'user_id', type: 'string', label: 'New User ID', required: true }], outputs: { ok: 'boolean' } },
       { key: 'group_identify', name: 'Group Identify', description: 'Associate a user with a group in Segment. Writes data — put a Human Approval step before this.', inputs: [{ name: 'user_id', type: 'string', label: 'User ID', required: true }, { name: 'group_id', type: 'string', label: 'Group ID', required: true }, { name: 'traits', type: 'object', label: 'Group traits (JSON)' }], outputs: { ok: 'boolean' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_destination', name: 'New Destination', description: 'Triggered when a new Segment destination is added', outputs: { id: 'string', name: 'string', enabled: 'boolean' } },
+    ],
     inputFields: [],
   },
   {
@@ -1686,7 +1688,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'update_order_status', name: 'Update Order Status', description: 'Update a BigCommerce order status. Writes data — put a Human Approval step before this.', inputs: [{ name: 'order_id', type: 'string', label: 'Order ID', required: true }, { name: 'status', type: 'select', label: 'Status', options: ['Pending', 'Awaiting Fulfillment', 'Awaiting Shipment', 'Awaiting Pickup', 'Awaiting Processing', 'Shipped', 'Completed', 'Cancelled', 'Declined', 'Refunded'] }], outputs: { order: 'object' } },
       { key: 'create_product', name: 'Create Product', description: 'Create a BigCommerce product. Writes data — put a Human Approval step before this.', inputs: [{ name: 'name', type: 'string', label: 'Name', required: true }, { name: 'price', type: 'string', label: 'Price (USD, e.g. 19.99)', required: true }, { name: 'type', type: 'select', label: 'Type', options: ['physical', 'digital'] }, { name: 'description', type: 'string', label: 'Description' }, { name: 'weight', type: 'string', label: 'Weight (oz)' }, { name: 'inventory_level', type: 'number', label: 'Inventory level' }], outputs: { product: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_order', name: 'New Order', description: 'Triggered when a new BigCommerce order is created', outputs: { id: 'string', status: 'string', statusId: 'number', total: 'string', currency: 'string', customerId: 'number', customerEmail: 'string', dateCreated: 'string' } },
+    ],
     inputFields: [{ name: 'store_hash', type: 'string', label: 'Store hash', required: true, description: 'Your BigCommerce store hash (e.g. abc123 from api.bigcommerce.com/stores/abc123/)' }, { name: 'clientId', type: 'string', label: 'Client ID (X-Auth-Client header)', required: true }, { name: 'clientSecret', type: 'string', label: 'Access token (X-Auth-Token header)', required: true }],
   },
   {
@@ -1705,7 +1709,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'update_subscriber', name: 'Update Subscriber', description: 'Update a subscriber. Writes data — put a Human Approval step before this.', inputs: [{ name: 'subscriber_id', type: 'string', label: 'Subscriber ID', required: true }, { name: 'name', type: 'string', label: 'Name' }, { name: 'fields', type: 'object', label: 'Custom fields (JSON)' }], outputs: { subscriber: 'object' } },
       { key: 'delete_subscriber', name: 'Delete Subscriber', description: 'Delete a subscriber. Writes data — put a Human Approval step before this.', inputs: [{ name: 'subscriber_id', type: 'string', label: 'Subscriber ID', required: true }], outputs: { ok: 'boolean' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_subscriber', name: 'New Subscriber', description: 'Triggered when a new subscriber is added to MailerLite', outputs: { id: 'string', email: 'string', name: 'string' } },
+    ],
     inputFields: [],
   },
   {
@@ -1726,7 +1732,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_activities', name: 'List Activities', description: 'List Close CRM activities', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 100)' }], outputs: { activities: 'array' } },
       { key: 'create_task', name: 'Create Task', description: 'Create a task in Close CRM. Writes data — put a Human Approval step before this.', inputs: [{ name: 'lead_id', type: 'string', label: 'Lead ID', required: true }, { name: 'text', type: 'string', label: 'Task text', required: true }, { name: 'due_date', type: 'string', label: 'Due date (YYYY-MM-DD)' }], outputs: { task: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_lead', name: 'New Lead', description: 'Triggered when a new lead is recorded in Close CRM', outputs: { id: 'string', action: 'string', objectType: 'string', objectId: 'string', dateUpdated: 'string' } },
+    ],
     inputFields: [],
   },
   {
@@ -1804,7 +1812,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_plans', name: 'List Plans', description: 'List Stripe plans (legacy pricing)', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 100)' }], outputs: { plans: 'array' } },
       { key: 'create_plan', name: 'Create Plan', description: 'Create a Stripe plan (legacy). Writes data — put a Human Approval step before this.', inputs: [{ name: 'amount', type: 'number', label: 'Amount (in cents)', required: true }, { name: 'currency', type: 'string', label: 'Currency (e.g. usd)', required: true }, { name: 'interval', type: 'select', label: 'Interval', options: ['month', 'year', 'week', 'day'] }, { name: 'nickname', type: 'string', label: 'Nickname' }], outputs: { plan: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_subscription', name: 'New Subscription', description: 'Triggered when a new Stripe subscription is created', outputs: { id: 'string', status: 'string', customer: 'string', currentPeriodStart: 'number', amount: 'number' } },
+    ],
     inputFields: [],
   },
   {
@@ -1823,7 +1833,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_tables', name: 'List Tables', description: 'List tables in the Supabase schema', inputs: [], outputs: { tables: 'array' } },
       { key: 'rpc_call', name: 'RPC Call', description: 'Call a Supabase RPC (PostgreSQL function). Writes data — put a Human Approval step before this.', inputs: [{ name: 'function_name', type: 'string', label: 'Function name', required: true }, { name: 'params', type: 'object', label: 'Parameters (JSON)' }], outputs: { result: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_row', name: 'New Row', description: 'Triggered when a new row is inserted into the configured Supabase table', outputs: { id: 'string', row: 'object' } },
+    ],
     inputFields: [{ name: 'site', type: 'string', label: 'Project URL (e.g. https://abc.supabase.co)', required: true, description: 'Your Supabase project base URL' }],
   },
   {
@@ -1835,7 +1847,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'update_row', name: 'Update Row', description: 'Update a row. Writes data — put a Human Approval step before this.', inputs: [{ name: 'sheet_id', type: 'string', label: 'Sheet ID', required: true }, { name: 'row_id', type: 'string', label: 'Row ID', required: true }, { name: 'cells', type: 'array', label: 'Cells array', required: true }], outputs: { row: 'object' } },
       { key: 'delete_row', name: 'Delete Row', description: 'Delete a row. Writes data — put a Human Approval step before this.', inputs: [{ name: 'sheet_id', type: 'string', label: 'Sheet ID', required: true }, { name: 'row_id', type: 'string', label: 'Row ID', required: true }], outputs: { ok: 'boolean' } },
       { key: 'list_workspaces', name: 'List Workspaces', description: 'List Smartsheet workspaces', inputs: [], outputs: { workspaces: 'array' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_row', name: 'New Row', description: 'Triggered when a new row is added to a Smartsheet', outputs: { id: 'string', rowNumber: 'number', cells: 'array' } },
+    ], inputFields: [],
   },
   {
     key: 'coda', name: 'Coda', description: 'Manage Coda docs, tables, and rows', category: 'productivity', logoUrl: '/integrations/coda.svg', isPremium: false, authTypes: ['bearer_token'],
@@ -1847,7 +1861,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'insert_row', name: 'Insert Row', description: 'Insert a row into a Coda table. Writes data — put a Human Approval step before this.', inputs: [{ name: 'doc_id', type: 'string', label: 'Doc ID', required: true }, { name: 'table_id', type: 'string', label: 'Table ID', required: true }, { name: 'row', type: 'object', label: 'Row data (JSON)', required: true }], outputs: { row: 'object' } },
       { key: 'update_row', name: 'Update Row', description: 'Update a row in a Coda table. Writes data — put a Human Approval step before this.', inputs: [{ name: 'doc_id', type: 'string', label: 'Doc ID', required: true }, { name: 'table_id', type: 'string', label: 'Table ID', required: true }, { name: 'row_id', type: 'string', label: 'Row ID', required: true }, { name: 'row', type: 'object', label: 'Updated fields (JSON)', required: true }], outputs: { row: 'object' } },
       { key: 'delete_row', name: 'Delete Row', description: 'Delete a row. Writes data — put a Human Approval step before this.', inputs: [{ name: 'doc_id', type: 'string', label: 'Doc ID', required: true }, { name: 'table_id', type: 'string', label: 'Table ID', required: true }, { name: 'row_id', type: 'string', label: 'Row ID', required: true }], outputs: { ok: 'boolean' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_row', name: 'New Row', description: 'Triggered when a new row is added to a Coda table', outputs: { id: 'string', name: 'string', createdAt: 'string', values: 'object' } },
+    ], inputFields: [],
   },
   {
     key: 'copper_crm', name: 'Copper CRM', description: 'Manage people, companies, and opportunities in Copper CRM', category: 'crm', logoUrl: '/integrations/copper-crm.svg', isPremium: false, authTypes: ['basic_auth'],
@@ -1873,7 +1889,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_tags', name: 'List Tags', description: 'List Aircall tags', inputs: [], outputs: { tags: 'array' } },
       { key: 'add_tag_to_call', name: 'Add Tag to Call', description: 'Add a tag to a call. Writes data — put a Human Approval step before this.', inputs: [{ name: 'call_id', type: 'string', label: 'Call ID', required: true }, { name: 'tag_id', type: 'string', label: 'Tag ID', required: true }], outputs: { ok: 'boolean' } },
       { key: 'list_numbers', name: 'List Numbers', description: 'List Aircall phone numbers', inputs: [], outputs: { numbers: 'array' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_call', name: 'New Call', description: 'Triggered when a new Aircall call is recorded', outputs: { id: 'string', direction: 'string', status: 'string', duration: 'number', startedAt: 'string' } },
+    ], inputFields: [],
   },
   {
     key: 'ringcentral', name: 'RingCentral', description: 'List calls, send SMS, and manage messages in RingCentral', category: 'communication', logoUrl: '/integrations/ringcentral.svg', isPremium: false, authTypes: ['bearer_token'],
@@ -1884,7 +1902,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'send_sms', name: 'Send SMS', description: 'Send an SMS via RingCentral. Writes data — put a Human Approval step before this.', inputs: [{ name: 'from', type: 'string', label: 'From (phone number)', required: true }, { name: 'to', type: 'string', label: 'To (phone number)', required: true }, { name: 'text', type: 'string', label: 'Message text', required: true }], outputs: { message: 'object' } },
       { key: 'list_contacts', name: 'List Contacts', description: 'List RingCentral contacts', inputs: [], outputs: { contacts: 'array' } },
       { key: 'list_faxes', name: 'List Faxes', description: 'List RingCentral faxes', inputs: [], outputs: { faxes: 'array' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_call', name: 'New Call', description: 'Triggered when a new RingCentral call is recorded', outputs: { id: 'string', direction: 'string', duration: 'number', result: 'string', startTime: 'string' } },
+    ], inputFields: [],
   },
   {
     key: 'onesignal', name: 'OneSignal', description: 'Send push notifications and manage devices in OneSignal', category: 'messaging', logoUrl: '/integrations/onesignal.svg', isPremium: false, authTypes: ['api_key'],
@@ -1907,7 +1927,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'remove_from_segment', name: 'Remove from Segment', description: 'Remove customers from a segment. Writes data — put a Human Approval step before this.', inputs: [{ name: 'segment_id', type: 'string', label: 'Segment ID', required: true }, { name: 'customer_ids', type: 'array', label: 'Customer IDs array', required: true }], outputs: { ok: 'boolean' } },
       { key: 'list_segments', name: 'List Segments', description: 'List Customer.io segments', inputs: [], outputs: { segments: 'array' } },
       { key: 'list_campaigns', name: 'List Campaigns', description: 'List Customer.io campaigns', inputs: [], outputs: { campaigns: 'array' } },
-    ], triggers: [], inputFields: [{ name: 'username', type: 'string', label: 'Site ID', required: true }, { name: 'password', type: 'string', label: 'API Key', required: true }],
+    ], triggers: [
+      { key: 'new_event', name: 'New Event', description: 'Triggered when a new workspace event is recorded in Customer.io', outputs: { id: 'string', action: 'string', objectType: 'string', objectId: 'string', timestamp: 'number' } },
+    ], inputFields: [{ name: 'username', type: 'string', label: 'Site ID', required: true }, { name: 'password', type: 'string', label: 'API Key', required: true }],
   },
   {
     key: 'iterable', name: 'Iterable', description: 'Manage users, events, lists, and campaigns in Iterable', category: 'marketing', logoUrl: '/integrations/iterable.svg', isPremium: false, authTypes: ['api_key'],
@@ -1920,7 +1942,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'add_to_list', name: 'Add to List', description: 'Subscribe a user to a list. Writes data — put a Human Approval step before this.', inputs: [{ name: 'list_id', type: 'string', label: 'List ID', required: true }, { name: 'email', type: 'string', label: 'Email', required: true }], outputs: { ok: 'boolean' } },
       { key: 'remove_from_list', name: 'Remove from List', description: 'Unsubscribe a user from a list. Writes data — put a Human Approval step before this.', inputs: [{ name: 'list_id', type: 'string', label: 'List ID', required: true }, { name: 'email', type: 'string', label: 'Email', required: true }], outputs: { ok: 'boolean' } },
       { key: 'list_campaigns', name: 'List Campaigns', description: 'List Iterable campaigns', inputs: [], outputs: { campaigns: 'array' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_list', name: 'New List', description: 'Triggered when a new static list is created in Iterable', outputs: { id: 'string', name: 'string', description: 'string', listType: 'string', createdAt: 'number', updatedAt: 'number' } },
+    ], inputFields: [],
   },
   {
     key: 'getresponse', name: 'GetResponse', description: 'Manage contacts, campaigns, and newsletters in GetResponse', category: 'marketing', logoUrl: '/integrations/getresponse.svg', isPremium: false, authTypes: ['api_key'],
@@ -1933,7 +1957,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_newsletters', name: 'List Newsletters', description: 'List GetResponse newsletters', inputs: [], outputs: { newsletters: 'array' } },
       { key: 'send_newsletter', name: 'Send Newsletter', description: 'Send a newsletter. Writes data — put a Human Approval step before this.', inputs: [{ name: 'name', type: 'string', label: 'Newsletter name', required: true }, { name: 'subject', type: 'string', label: 'Subject', required: true }, { name: 'campaign_id', type: 'string', label: 'Campaign ID', required: true }], outputs: { newsletter: 'object' } },
       { key: 'list_autoresponders', name: 'List Autoresponders', description: 'List GetResponse autoresponders', inputs: [], outputs: { autoresponders: 'array' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_subscriber', name: 'New Subscriber', description: 'Triggered when a new GetResponse contact is created', outputs: { id: 'string', email: 'string', name: 'string', createdOn: 'string' } },
+    ], inputFields: [],
   },
   {
     key: 'omnisend', name: 'Omnisend', description: 'Manage contacts, orders, and events in Omnisend', category: 'marketing', logoUrl: '/integrations/omnisend.svg', isPremium: false, authTypes: ['api_key'],
@@ -1982,7 +2008,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_accounts', name: 'List Accounts', description: 'List Outreach accounts', inputs: [], outputs: { accounts: 'array' } },
       { key: 'create_account', name: 'Create Account', description: 'Create an account. Writes data — put a Human Approval step before this.', inputs: [{ name: 'name', type: 'string', label: 'Company name', required: true }], outputs: { account: 'object' } },
       { key: 'list_tasks', name: 'List Tasks', description: 'List Outreach tasks', inputs: [], outputs: { tasks: 'array' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_prospect', name: 'New Prospect', description: 'Triggered when a new prospect is created in Outreach', outputs: { id: 'string', firstName: 'string', lastName: 'string', emails: 'array' } },
+    ], inputFields: [],
   },
   {
     key: 'aha', name: 'Aha!', description: 'Manage ideas, features, releases, and products in Aha! product management', category: 'productivity', logoUrl: '/integrations/aha.svg', isPremium: false, authTypes: ['bearer_token'],
@@ -2007,7 +2035,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'update_collection_item', name: 'Update Collection Item', description: 'Update a CMS item. Writes data — put a Human Approval step before this.', inputs: [{ name: 'collection_id', type: 'string', label: 'Collection ID', required: true }, { name: 'item_id', type: 'string', label: 'Item ID', required: true }, { name: 'fields', type: 'object', label: 'Updated fields (JSON)', required: true }], outputs: { item: 'object' } },
       { key: 'delete_collection_item', name: 'Delete Collection Item', description: 'Delete a CMS item. Writes data — put a Human Approval step before this.', inputs: [{ name: 'collection_id', type: 'string', label: 'Collection ID', required: true }, { name: 'item_id', type: 'string', label: 'Item ID', required: true }], outputs: { ok: 'boolean' } },
       { key: 'list_orders', name: 'List Orders', description: 'List Webflow ecommerce orders', inputs: [{ name: 'site_id', type: 'string', label: 'Site ID', required: true }], outputs: { orders: 'array' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_collection_item', name: 'New Collection Item', description: 'Triggered when a new item is added to a Webflow collection', outputs: { id: 'string', name: 'string', slug: 'string', archived: 'boolean', draft: 'boolean', createdOn: 'string', updatedOn: 'string', fieldData: 'object' } },
+    ], inputFields: [],
   },
   {
     key: 'outlook', name: 'Microsoft Outlook', description: 'Send mail, read messages, and manage calendar events in Microsoft 365 via the Graph API', category: 'communication', logoUrl: '/integrations/outlook.svg', isPremium: false, authTypes: ['oauth2'],
@@ -2049,7 +2079,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_insights', name: 'List Insights', description: 'List saved insights in the project', inputs: [{ name: 'project_id', type: 'string', label: 'Project ID (or on credential)' }, { name: 'limit', type: 'number', label: 'Limit (max 100)' }, { name: 'search', type: 'string', label: 'Search query' }], outputs: { insights: 'array', nextCursor: 'string' } },
       { key: 'get_insight', name: 'Get Insight', description: 'Retrieve a saved insight by id', inputs: [{ name: 'project_id', type: 'string', label: 'Project ID (or on credential)' }, { name: 'insight_id', type: 'string', label: 'Insight ID', required: true }], outputs: { insight: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_event', name: 'New Event', description: 'Triggered when a new event is captured in PostHog', outputs: { id: 'string', event: 'string', distinctId: 'string', timestamp: 'string' } },
+    ],
     inputFields: [
       { name: 'host', type: 'select', label: 'Region', options: ['https://us.posthog.com', 'https://eu.posthog.com'] },
       { name: 'project_id', type: 'string', label: 'Project ID', description: 'Numeric project id from the PostHog project settings URL' },
@@ -2075,7 +2107,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'get_subscriptions', name: 'Get Subscriber Subscriptions', description: 'Check subscription eligibility by phone or email', inputs: [{ name: 'phone', type: 'string', label: 'Phone (E.164)' }, { name: 'email', type: 'string', label: 'Email' }], outputs: { subscriptions: 'object' } },
       { key: 'upsert_subscriber', name: 'Create or Update Subscriber', description: 'Create or update subscriber attributes and consent subscriptions. Writes data — put a Human Approval step before this.', inputs: [{ name: 'phone', type: 'string', label: 'Phone (E.164)' }, { name: 'email', type: 'string', label: 'Email' }, { name: 'identifiers', type: 'object', label: 'Other identifiers' }, { name: 'attributes', type: 'object', label: 'Subscriber attributes' }, { name: 'subscriptions', type: 'array', label: 'Consent subscriptions (signUpSourceId and TEXT or EMAIL)' }], outputs: { result: 'object' } },
       { key: 'send_event', name: 'Send Custom Event', description: 'Send a user action to Attentive Custom Events for segment and journey triggers. Writes data — put a Human Approval step before this.', inputs: [{ name: 'type', type: 'string', label: 'Event type', required: true }, { name: 'user', type: 'object', label: 'User identifiers (phone, email, clientUserId)' }, { name: 'phone', type: 'string', label: 'Phone (E.164)' }, { name: 'email', type: 'string', label: 'Email' }, { name: 'client_user_id', type: 'string', label: 'Client user ID' }, { name: 'properties', type: 'object', label: 'Event properties' }, { name: 'external_event_id', type: 'string', label: 'External event ID' }, { name: 'occurred_at', type: 'string', label: 'Occurred at (RFC 3339)' }], outputs: { result: 'object' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_subscriber', name: 'New Subscriber', description: 'Triggered when a new subscriber is added in Attentive', outputs: { id: 'string', email: 'string', phone: 'string' } },
+    ], inputFields: [],
   },
   {
     key: 'front', name: 'Front', description: 'List conversations and contacts, manage inboxes, and reply in the Front shared inbox', category: 'communication', logoUrl: '/integrations/front.svg', isPremium: false, authTypes: ['api_key', 'bearer_token'],
@@ -2088,7 +2122,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'add_contact_handle', name: 'Add Contact Handle', description: 'Add a handle to a Front contact using the dedicated API endpoint. Writes data — put a Human Approval step before this.', inputs: [{ name: 'contact_id', type: 'string', label: 'Contact ID', required: true }, { name: 'handle', type: 'string', label: 'Email, phone, or social handle', required: true }, { name: 'source', type: 'select', label: 'Handle source', options: ['email', 'phone', 'twitter', 'facebook', 'intercom', 'front_chat', 'custom'], required: true }], outputs: { contact_id: 'string', handle: 'string', source: 'string', added: 'boolean' } },
       { key: 'list_inboxes', name: 'List Inboxes', description: 'List Front inboxes', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 100)' }, { name: 'page_token', type: 'string', label: 'Page token' }], outputs: { inboxes: 'array', next: 'string' } },
       { key: 'send_message', name: 'Send Message', description: 'Send a message into a Front conversation. Writes data — put a Human Approval step before this.', inputs: [{ name: 'conversation_id', type: 'string', label: 'Conversation ID', required: true }, { name: 'body', type: 'string', label: 'Message body', required: true }, { name: 'to', type: 'array', label: 'To recipients' }, { name: 'cc', type: 'array', label: 'CC recipients' }, { name: 'bcc', type: 'array', label: 'BCC recipients' }, { name: 'subject', type: 'string', label: 'Subject' }, { name: 'attachments', type: 'array', label: 'Attachment IDs' }], outputs: { message: 'object' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_conversation', name: 'New Conversation', description: 'Triggered when a new conversation is created in Front', outputs: { id: 'string', subject: 'string', status: 'string', assigneeId: 'string', createdAt: 'string' } },
+    ], inputFields: [],
   },
   {
     key: 'podium', name: 'Podium', description: 'Manage contacts, locations, conversations, messages, and reviews using Podium v4', category: 'messaging', logoUrl: '/integrations/podium.svg', isPremium: false, authTypes: ['oauth2', 'bearer_token'],
@@ -2103,7 +2139,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_messages', name: 'List Conversation Messages', description: 'List messages in a Podium conversation', inputs: [{ name: 'conversation_uid', type: 'string', label: 'Conversation UID', required: true }, { name: 'limit', type: 'number', label: 'Limit (max 100)' }, { name: 'cursor', type: 'string', label: 'Cursor' }, { name: 'since', type: 'string', label: 'Since' }, { name: 'order', type: 'select', label: 'Order', options: ['asc', 'desc'] }], outputs: { messages: 'array', nextCursor: 'string' } },
       { key: 'send_message', name: 'Send Message', description: 'Send a Podium message to an email or phone channel. Writes data — put a Human Approval step before this.', inputs: [{ name: 'location_uid', type: 'string', label: 'Location UID', required: true }, { name: 'channel_type', type: 'select', label: 'Channel type', options: ['email', 'phone'], required: true }, { name: 'channel_identifier', type: 'string', label: 'Email address or phone', required: true }, { name: 'body', type: 'string', label: 'Message body', required: true }, { name: 'contact_name', type: 'string', label: 'Contact name' }, { name: 'sender_name', type: 'string', label: 'Sender name' }, { name: 'subject', type: 'string', label: 'Email subject' }, { name: 'set_open_inbox', type: 'boolean', label: 'Open inbox after send' }], outputs: { message: 'object' } },
       { key: 'list_reviews', name: 'List Reviews', description: 'List Podium reviews with cursor pagination', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 100)' }, { name: 'cursor', type: 'string', label: 'Cursor' }], outputs: { reviews: 'array', nextCursor: 'string' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_message', name: 'New Message', description: 'Triggered when a new customer message is received in Podium', outputs: { id: 'string', locationId: 'string', channelType: 'string', body: 'string', createdAt: 'string' } },
+    ], inputFields: [],
   },
   {
     key: 'notion_databases', name: 'Notion Databases', description: 'Query Notion databases, list and create pages, and archive pages', category: 'productivity', logoUrl: '/integrations/notion.svg', isPremium: false, authTypes: ['bearer_token', 'api_key'],
@@ -2114,7 +2152,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'create_page', name: 'Create Page', description: 'Create a new page in a Notion database or as a child of another page. Writes data — put a Human Approval step before this.', inputs: [{ name: 'parent_id', type: 'string', label: 'Parent id (database or page)', required: true }, { name: 'parent_type', type: 'select', label: 'Parent type', options: ['database_id', 'data_source_id', 'page_id'] }, { name: 'properties', type: 'object', label: 'Page properties' }], outputs: { pageId: 'string', url: 'string' } },
       { key: 'update_page', name: 'Update Page', description: 'Update properties or move a Notion page to/from trash. Writes data — put a Human Approval step before this.', inputs: [{ name: 'page_id', type: 'string', label: 'Page ID', required: true }, { name: 'properties', type: 'object', label: 'Properties to update' }, { name: 'in_trash', type: 'boolean', label: 'Move to trash' }], outputs: { pageId: 'string', url: 'string' } },
       { key: 'archive_page', name: 'Archive Page', description: 'Archive (or unarchive) a Notion page. Writes data — put a Human Approval step before this.', inputs: [{ name: 'page_id', type: 'string', label: 'Page ID', required: true }, { name: 'archived', type: 'boolean', label: 'Archive (legacy alias)' }, { name: 'in_trash', type: 'boolean', label: 'Move to trash (true) or restore (false)' }], outputs: { pageId: 'string', archived: 'boolean' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_page', name: 'New Page', description: 'Triggered when a new page is created in a Notion database', outputs: { id: 'string', url: 'string', title: 'string', createdTime: 'string', lastEditedTime: 'string' } },
+    ], inputFields: [],
   },
   {
     key: 'hubspot_deals', name: 'HubSpot Deals', description: 'List, get, create and update HubSpot deals, plus pipelines, stages and owners', category: 'crm', logoUrl: '/integrations/hubspot.svg', isPremium: false, authTypes: ['bearer_token'],
@@ -2126,7 +2166,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_pipelines', name: 'List Pipelines', description: 'List HubSpot deal pipelines (objectType=deals)', inputs: [{ name: 'object_type', type: 'string', label: 'Object type (default: deals)' }], outputs: { pipelines: 'array' } },
       { key: 'list_deal_stages', name: 'List Deal Stages', description: 'List the deal stages (pipeline stages) of a HubSpot pipeline', inputs: [{ name: 'pipeline_id', type: 'string', label: 'Pipeline ID', required: true }], outputs: { stages: 'array' } },
       { key: 'list_owners', name: 'List Owners', description: 'List HubSpot CRM owners (used to assign deal_owner_id on a deal)', inputs: [{ name: 'email', type: 'string', label: 'Filter by email' }, { name: 'limit', type: 'number', label: 'Limit (max 500)' }], outputs: { owners: 'array', hasMore: 'boolean', nextCursor: 'string' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_deal', name: 'New Deal', description: 'Triggered when a new deal is created in HubSpot', outputs: { id: 'string', dealName: 'string', amount: 'number', dealStage: 'string', createdDate: 'string', closedDate: 'string' } },
+    ], inputFields: [],
   },
   {
     key: 'split', name: 'Split', description: 'Manage Split feature flag splits, environments, and traffic types', category: 'developer', logoUrl: '/integrations/split.svg', isPremium: false, authTypes: ['api_key'],
@@ -2138,7 +2180,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'update_split', name: 'Update Split Definition', description: 'Apply JSON Patch operations to a feature flag definition in one environment. Writes data — use a Human Approval step when required.', inputs: [{ name: 'name', type: 'string', label: 'Feature flag name', required: true }, { name: 'environment_id', type: 'string', label: 'Environment ID or name', required: true }, { name: 'patch', type: 'array', label: 'JSON Patch operations', required: true }, { name: 'workspace_id', type: 'string', label: 'Workspace ID (or on credential)' }], outputs: { definition: 'object' } },
       { key: 'kill_split', name: 'Submit Kill Change Request', description: 'Submit a feature flag kill request for approval in one environment. Writes data — use a Human Approval step when required.', inputs: [{ name: 'name', type: 'string', label: 'Feature flag name', required: true }, { name: 'environment_id', type: 'string', label: 'Environment ID or name', required: true }, { name: 'title', type: 'string', label: 'Change request title' }, { name: 'comment', type: 'string', label: 'Kill comment' }, { name: 'approvers', type: 'array', label: 'Approver email addresses' }, { name: 'workspace_id', type: 'string', label: 'Workspace ID (or on credential)' }], outputs: { changeRequestId: 'string', status: 'string', operationType: 'string', split: 'string', environment: 'string' } },
       { key: 'list_traffic_types', name: 'List Traffic Types', description: 'List traffic types in a Split workspace', inputs: [{ name: 'workspace_id', type: 'string', label: 'Workspace ID (or on credential)' }], outputs: { traffic_types: 'array' } },
-    ], triggers: [], inputFields: [{ name: 'workspace_id', type: 'string', label: 'Workspace ID', description: 'Split workspace id from the admin console' }],
+    ], triggers: [
+      { key: 'new_event', name: 'New Event', description: 'Triggered when a new Split feature flag is discovered', outputs: { id: 'string', name: 'string', description: 'string', status: 'string', trafficType: 'string' } },
+    ], inputFields: [{ name: 'workspace_id', type: 'string', label: 'Workspace ID', description: 'Split workspace id from the admin console' }],
   },
   {
     key: 'linear_projects', name: 'Linear Projects', description: 'List, get, create, and update Linear projects and status updates', category: 'productivity', logoUrl: '/integrations/linear.svg', isPremium: false, authTypes: ['api_key'],
@@ -2149,7 +2193,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'update_project', name: 'Update Project', description: 'Update a Linear project by ID. Writes data — put a Human Approval step before this.', inputs: [{ name: 'project_id', type: 'string', label: 'Project ID', required: true }, { name: 'name', type: 'string', label: 'New name' }, { name: 'description', type: 'string', label: 'Description' }, { name: 'project_status_id', type: 'string', label: 'Project status ID' }, { name: 'start_date', type: 'string', label: 'Start date (YYYY-MM-DD)' }, { name: 'target_date', type: 'string', label: 'Target date (YYYY-MM-DD)' }, { name: 'lead_id', type: 'string', label: 'Project lead ID' }, { name: 'priority', type: 'number', label: 'Priority (0–4)' }], outputs: { projectUpdate: 'object' } },
       { key: 'list_project_updates', name: 'List Project Updates', description: 'List status updates posted to a Linear project', inputs: [{ name: 'project_id', type: 'string', label: 'Project ID', required: true }, { name: 'limit', type: 'number', label: 'Page size (max 50)' }], outputs: { project: 'object' } },
       { key: 'create_project_update', name: 'Create Project Update', description: 'Post a project status update. Writes data — put a Human Approval step before this.', inputs: [{ name: 'project_id', type: 'string', label: 'Project ID', required: true }, { name: 'body', type: 'string', label: 'Update text', required: true }, { name: 'health', type: 'select', label: 'Health', options: ['onTrack', 'atRisk', 'offTrack'] }], outputs: { projectUpdateCreate: 'object' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_task', name: 'New Task', description: 'Triggered when a new Linear project is created', outputs: { id: 'string', name: 'string', slug: 'string', description: 'string', state: 'string', health: 'string', teamId: 'string', createdAt: 'string' } },
+    ], inputFields: [],
   },
   {
     key: 'monday_updates', name: 'Monday.com Updates', description: 'List updates and activity logs on Monday.com boards, post updates, send notifications', category: 'productivity', logoUrl: '/integrations/monday.svg', isPremium: false, authTypes: ['api_key', 'oauth2'],
@@ -2158,7 +2204,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'create_update', name: 'Create Update', description: 'Post an update to a Monday.com item. Writes data — put a Human Approval step before this.', inputs: [{ name: 'item_id', type: 'string', label: 'Item ID', required: true }, { name: 'body', type: 'string', label: 'Update text', required: true }], outputs: { result: 'object' } },
       { key: 'list_activity', name: 'List Activity', description: 'List activity log entries on a Monday.com board', inputs: [{ name: 'board_id', type: 'string', label: 'Board ID', required: true }, { name: 'limit', type: 'number', label: 'Limit (max 100)' }], outputs: { result: 'object' } },
       { key: 'create_notification', name: 'Create Notification', description: 'Send a notification to a Monday.com user. Writes data — put a Human Approval step before this.', inputs: [{ name: 'user_id', type: 'string', label: 'User ID', required: true }, { name: 'target_id', type: 'string', label: 'Target ID (item/board/update)', required: true }, { name: 'text', type: 'string', label: 'Notification text', required: true }, { name: 'target_type', type: 'select', label: 'Target type', options: ['Post', 'Project'] }], outputs: { result: 'object' } },
-    ], triggers: [], inputFields: [],
+    ], triggers: [
+      { key: 'new_update', name: 'New Update', description: 'Triggered when a new update is posted in Monday.com', outputs: { id: 'string', body: 'string', createdAt: 'string', creatorId: 'string', creatorName: 'string' } },
+    ], inputFields: [],
   },
   {
     key: 'freshdesk_tickets', name: 'Freshdesk Tickets', description: 'List, get, create, and update Freshdesk tickets, list conversations, add notes, and list agents', category: 'communication', logoUrl: '/integrations/freshdesk.svg', isPremium: false, authTypes: ['api_key'],
@@ -2170,7 +2218,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_conversations', name: 'List Conversations', description: 'List conversations (replies and notes) on a Freshdesk ticket', inputs: [{ name: 'subdomain', type: 'string', label: 'Freshdesk subdomain (or on credential)' }, { name: 'ticket_id', type: 'number', label: 'Ticket ID', required: true }], outputs: { conversations: 'array' } },
       { key: 'add_note', name: 'Add Note', description: 'Add a private (or public) note to a Freshdesk ticket. Writes data — put a Human Approval step before this.', inputs: [{ name: 'subdomain', type: 'string', label: 'Freshdesk subdomain (or on credential)' }, { name: 'ticket_id', type: 'number', label: 'Ticket ID', required: true }, { name: 'body', type: 'string', label: 'Note text', required: true }, { name: 'private', type: 'boolean', label: 'Private note' }], outputs: { note: 'object' } },
       { key: 'list_agents', name: 'List Agents', description: 'List Freshdesk agents (optionally filtered by active state)', inputs: [{ name: 'subdomain', type: 'string', label: 'Freshdesk subdomain (or on credential)' }, { name: 'active', type: 'boolean', label: 'Active agents only' }], outputs: { agents: 'array' } },
-    ], triggers: [], inputFields: [{ name: 'site', type: 'string', label: 'Freshdesk subdomain', description: 'Your Freshdesk subdomain, e.g. "acme" for acme.freshdesk.com' }],
+    ], triggers: [
+      { key: 'new_event', name: 'New Ticket', description: 'Triggered when a new ticket is created in Freshdesk', outputs: { id: 'string', subject: 'string', status: 'number', priority: 'number', createdAt: 'string', updatedAt: 'string' } },
+    ], inputFields: [{ name: 'site', type: 'string', label: 'Freshdesk subdomain', description: 'Your Freshdesk subdomain, e.g. "acme" for acme.freshdesk.com' }],
   },
 ]
 
