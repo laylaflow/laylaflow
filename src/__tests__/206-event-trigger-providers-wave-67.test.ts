@@ -322,6 +322,26 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     expect(result.events.map(event => event.id)).toEqual(['103'])
   })
 
+  it('BigCommerce: scans older order pages until the previous cursor is found', async () => {
+    const requestedPages: string[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      const page = url.searchParams.get('page') || '1'
+      requestedPages.push(page)
+      const rows = page === '1'
+        ? Array.from({ length: 250 }, (_, index) => ({ id: 500 - index, date_created: '2024-01-03T00:00:00Z', status: 'Pending' }))
+        : [{ id: 250, date_created: '2024-01-02T00:00:00Z', status: 'Pending' }]
+      return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof fetch
+    const result = await EVENT_TRIGGER_PROVIDERS.bigcommerce!.poll(
+      makeCtx({ apiKey: 'bc-token', clientId: 'bc-client-id', store_hash: 'abc123' }),
+      {},
+      { lastId: '250' },
+    )
+    expect(requestedPages).toEqual(['1', '2'])
+    expect(result.events.map(event => event.id)).toEqual(Array.from({ length: 25 }, (_, index) => String(251 + index)))
+  })
+
   it('Segment: baseline snapshots existing destinations and later emits new ones', async () => {
     let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
