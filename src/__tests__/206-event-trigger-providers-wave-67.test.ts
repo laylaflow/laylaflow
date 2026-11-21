@@ -2,6 +2,7 @@
 // BigCommerce, Segment, Webflow, Close CRM, Outreach, MailerLite, Customer.io,
 // Iterable, Smartsheet, Coda, Supabase, Aircall, RingCentral, GetResponse).
 import { describe, expect, it, afterEach } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { EVENT_TRIGGER_PROVIDERS, validateEventTriggerConfig } from '@/services/event-triggers'
 import { INTEGRATION_EVENTS } from '@/services/event-triggers/types'
 import { parseStripeBillingSubscriptionsResponse } from '@/services/event-triggers/providers/stripe-billing'
@@ -20,6 +21,8 @@ import { parseAircallCallsResponse } from '@/services/event-triggers/providers/a
 import { parseRingCentralCallLogResponse } from '@/services/event-triggers/providers/ringcentral'
 import { parseGetResponseContactsResponse } from '@/services/event-triggers/providers/getresponse'
 import type { ConnectorContext } from '@/services/connectors/types'
+
+const read = (relativePath: string) => readFileSync(relativePath, 'utf8')
 
 // ── Provider registration ──────────────────────────────────────────────
 
@@ -148,10 +151,10 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
 
   it('Iterable: parses two new lists', () => {
     const body = { lists: [
-      { id: 'list_2', name: 'Pro tier' },
       { id: 'list_1', name: 'Free tier' },
+      { id: 'list_2', name: 'Pro tier' },
     ] }
-    const { events } = parseIterableListsResponse(body, { lastId: '' })
+    const { events } = parseIterableListsResponse(body, { seenIds: [] })
     expect(events.length).toBe(2)
     expect(events[0].id).toBe('list_1')
   })
