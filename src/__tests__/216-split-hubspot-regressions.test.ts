@@ -22,7 +22,7 @@ describe('Split Admin API contract regressions', () => {
       requestedUrl = String(input)
       requestedInit = init
       return new Response(JSON.stringify({ name: 'checkout_v2', killed: true }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const patch = [{ op: 'replace', path: '/killed', value: true }]
     const result = await splitConnector.operations.update_split.execute(
@@ -42,7 +42,7 @@ describe('Split Admin API contract regressions', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await splitConnector.operations.update_split.execute(
       ctx({ apiKey: 'split-admin-key', workspace_id: 'workspace-1' }),
@@ -62,7 +62,7 @@ describe('Split Admin API contract regressions', () => {
       requestedMethod = String(init?.method)
       requestBody = JSON.parse(String(init?.body))
       return new Response(JSON.stringify({ id: 'cr-1', status: 'AWAITING' }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const missingEnvironment = await splitConnector.operations.kill_split.execute(
       ctx({ apiKey: 'split-admin-key', workspace_id: 'workspace-1' }),
@@ -95,7 +95,7 @@ describe('HubSpot bearer-only authentication regressions', () => {
       requestedUrl = String(input)
       authorization = new Headers(init?.headers).get('authorization') || ''
       return new Response(JSON.stringify({ results: [], paging: {} }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await hubspotDealsConnector.operations.list_deals.execute(
       ctx({ apiKey: 'private-app-token' }),
@@ -112,7 +112,7 @@ describe('HubSpot bearer-only authentication regressions', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await hubspotDealsConnector.operations.update_deal.execute(
       ctx({ apiKey: 'private-app-token' }),
@@ -128,7 +128,7 @@ describe('HubSpot bearer-only authentication regressions', () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       requestedUrl = String(input)
       return new Response(JSON.stringify({ id: 'contact-1', properties: { email: 'person@example.com' } }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await hubspotConnector.operations.get_contact.execute(
       ctx({ apiKey: 'private-app-token' }),
@@ -147,7 +147,7 @@ describe('HubSpot bearer-only authentication regressions', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await hubspotConnector.operations.update_deal.execute(
       ctx({ apiKey: 'private-app-token' }),
