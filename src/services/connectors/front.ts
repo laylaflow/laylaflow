@@ -175,7 +175,10 @@ const frontConnector: ConnectorDefinition = {
         if (input.name) body.name = String(input.name)
         if (input.description) body.description = String(input.description)
         if (input.handles !== undefined) return { data: null, error: 'Front does not update handles through PATCH contacts; use the Add Contact Handle endpoint instead' }
-        if (input.custom_fields && typeof input.custom_fields === 'object') body.custom_fields = input.custom_fields
+        if (input.custom_fields !== undefined) {
+          if (!isFrontRecord(input.custom_fields)) return { data: null, error: 'custom_fields must be a JSON object' }
+          body.custom_fields = input.custom_fields
+        }
         if (Object.keys(body).length === 0) return { data: null, error: 'at least one updatable field is required (name, description, custom_fields)' }
         try {
           const response = await fetchWithoutRedirects(`${FRONT_BASE}/api/v1/contacts/${encodeURIComponent(contactId)}`, {
