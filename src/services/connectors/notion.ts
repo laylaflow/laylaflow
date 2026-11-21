@@ -140,7 +140,12 @@ const notionConnector: ConnectorDefinition = {
         if (!page_id) return { data: null, error: 'page_id is required' }
 
         const body: Record<string, unknown> = {}
-        if (properties) body.properties = properties
+        if (properties !== undefined) {
+          if (!properties || typeof properties !== 'object' || Array.isArray(properties)) {
+            return { data: null, error: 'properties must be a JSON object when provided' }
+          }
+          body.properties = properties
+        }
         if (in_trash !== undefined || archived !== undefined) body.in_trash = Boolean(in_trash ?? archived)
 
         try {
