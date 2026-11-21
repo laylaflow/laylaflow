@@ -45,6 +45,8 @@ export function parseWebflowItemsResponse(
     const item = raw as Record<string, unknown>
     const id = typeof item._id === 'string' ? item._id : ''
     if (!id || seen.has(id)) continue
+    seen.add(id)
+
     candidates.push({ id, item })
   }
   // Webflow returns newest-first; reverse to oldest-first.
