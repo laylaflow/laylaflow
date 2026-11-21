@@ -3,8 +3,8 @@
 // GET /v1/messages returns messages newest-first. We use the message id
 // (string) as the cursor.
 //
-// Baseline (cursor null): cursor at '', nothing fires, no API call — a
-// new trigger never replays the inbox's existing messages.
+// Baseline (cursor null): read one bounded page, save its newest record ID,
+// and emit nothing. The next poll therefore sees only records after creation.
 //
 // Payload: message id, body, createdAt, participantId. Never carries the
 // Podium API token.
