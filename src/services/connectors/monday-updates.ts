@@ -20,7 +20,7 @@ function mondayToken(ctx: ConnectorContext): string {
 }
 
 function mondayHeaders(token: string): Record<string, string> {
-  return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' }
+  return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'API-Version': '2026-10' }
 }
 
 /** Pull the first Monday GraphQL error message out of the {errors:[{message}]} shape. */
@@ -55,7 +55,9 @@ async function mondayGraphQL(ctx: ConnectorContext, query: string, variables: Re
     }
     const graphqlError = mondayErrorMessage(data)
     if (graphqlError) return { data: null, error: graphqlError }
-    const result = (data as Record<string, unknown>).data as Record<string, unknown>
+    const root = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : {}
+    const result = root.data && typeof root.data === 'object' && !Array.isArray(root.data) ? root.data as Record<string, unknown> : null
+    if (!result) return { data, error: 'Monday.com GraphQL response did not contain data' }
     return { data: { result } }
   } catch (err) {
     return { data: null, error: err instanceof Error ? err.message : 'Monday.com request failed' }
@@ -71,12 +73,12 @@ const mondayUpdatesConnector: ConnectorDefinition = {
       description: 'List recent updates across Monday.com (optionally scoped to a board)',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const limit = clampPageSize(input.limit ?? 25, { fallback: 25, max: 100 })
-        const boardId = Number(input.board_id)
-        const hasBoard = Number.isFinite(boardId) && boardId > 0
+        const boardId = String(input.board_id || '').trim()
+        const hasBoard = Boolean(boardId)
         const query = hasBoard
-          ? `query ($boardId: [Int!]!, $limit: Int!) { boards(ids: $boardId) { updates(limit: $limit) { id body created_at creator { id name } } } }`
+          ? `query ($boardId: [ID!]!, $limit: Int!) { boards(ids: $boardId) { updates(limit: $limit) { id body created_at creator { id name } } } }`
           : `query ($limit: Int!) { updates(limit: $limit) { id body created_at creator { id name } } }`
-        const variables = hasBoard ? { boardId, limit } : { limit }
+        const variables = hasBoard ? { boardId: [boardId], limit } : { limit }
         return mondayGraphQL(ctx, query, variables)
       },
     },
@@ -84,12 +86,12 @@ const mondayUpdatesConnector: ConnectorDefinition = {
       name: 'Create Update',
       description: 'Post an update to a Monday.com item. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const itemId = Number(input.item_id)
-        if (!Number.isFinite(itemId) || itemId <= 0) return { data: null, error: 'item_id is required (number)' }
+        const itemId = String(input.item_id || '').trim()
+        if (!itemId) return { data: null, error: 'item_id is required' }
         const body = String(input.body || '')
         if (!body) return { data: null, error: 'body (update text) is required' }
         const variables: Record<string, unknown> = { itemId, body: String(body) }
-        const mutation = `mutation ($itemId: Int!, $body: String!) { create_update(item_id: $itemId, body: $body) { id body created_at creator { id name } } }`
+        const mutation = `mutation ($itemId: ID!, $body: String!) { create_update(item_id: $itemId, body: $body) { id body created_at creator { id name } } }`
         return mondayGraphQL(ctx, mutation, variables)
       },
     },
@@ -97,11 +99,11 @@ const mondayUpdatesConnector: ConnectorDefinition = {
       name: 'List Activity',
       description: 'List activity log entries on a Monday.com board',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const boardId = Number(input.board_id)
-        if (!Number.isFinite(boardId) || boardId <= 0) return { data: null, error: 'board_id is required (number)' }
+        const boardId = String(input.board_id || '').trim()
+        if (!boardId) return { data: null, error: 'board_id is required' }
         const limit = clampPageSize(input.limit ?? 25, { fallback: 25, max: 100 })
-        const variables = { boardId, limit }
-        const query = `query ($boardId: Int!, $limit: Int!) { boards(ids: $boardId) { activity_logs(limit: $limit) { id event data created_at user { id name } } } }`
+        const variables = { boardId: [boardId], limit }
+        const query = `query ($boardId: [ID!]!, $limit: Int!) { boards(ids: $boardId) { activity_logs(limit: $limit) { id event entity data created_at user_id } } }`
         return mondayGraphQL(ctx, query, variables)
       },
     },
@@ -109,18 +111,21 @@ const mondayUpdatesConnector: ConnectorDefinition = {
       name: 'Create Notification',
       description: 'Send a notification to a Monday.com user. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const userId = Number(input.user_id)
-        if (!Number.isFinite(userId) || userId <= 0) return { data: null, error: 'user_id is required (number)' }
-        const targetId = Number(input.target_id)
-        if (!Number.isFinite(targetId) || targetId <= 0) return { data: null, error: 'target_id is required (the item or board id)' }
-        const text = String(input.text || '')
+        const userId = String(input.user_id || '').trim()
+        if (!userId) return { data: null, error: 'user_id is required' }
+        const targetId = String(input.target_id || '').trim()
+        if (!targetId) return { data: null, error: 'target_id is required' }
+        const text = String(input.text || '').trim()
         if (!text) return { data: null, error: 'text (notification text) is required' }
-        const targetType = String(input.target_type || 'item')
-        if (targetType !== 'item' && targetType !== 'board' && targetType !== 'project') {
-          return { data: null, error: `target_type must be one of: item, board, project` }
-        }
-        const variables: Record<string, unknown> = { userId, targetId, text: String(text), targetType }
-        const mutation = `mutation ($userId: Int!, $targetId: Int!, $text: String!, $targetType: NotificationTargetType!) { create_notification(user_id: $userId, target_id: $targetId, text: $text, target_type: $targetType) { id text user_id } }`
+        const requestedType = String(input.target_type || 'project').toLowerCase()
+        const targetType = requestedType === 'post' || requestedType === 'update' || requestedType === 'reply'
+          ? 'Post'
+          : requestedType === 'project' || requestedType === 'item' || requestedType === 'board'
+            ? 'Project'
+            : ''
+        if (!targetType) return { data: null, error: 'target_type must be Post or Project' }
+        const variables: Record<string, unknown> = { userId, targetId, text, targetType }
+        const mutation = `mutation ($userId: ID!, $targetId: ID!, $text: String!, $targetType: NotificationTargetType!) { create_notification(user_id: $userId, target_id: $targetId, text: $text, target_type: $targetType) { text } }`
         return mondayGraphQL(ctx, mutation, variables)
       },
     },
@@ -135,7 +140,9 @@ const mondayUpdatesConnector: ConnectorDefinition = {
         body: JSON.stringify({ query: 'query { me { id name } }' }),
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
-      return response.ok
+      if (!response.ok) return false
+      const data = await readBoundedJson<unknown>(response)
+      return Boolean(data && typeof data === 'object' && !Array.isArray(data) && !(data as Record<string, unknown>).errors)
     } catch (probeError) {
       recordProbeFailure('monday_updates', probeError)
       return false
