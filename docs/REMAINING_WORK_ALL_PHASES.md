@@ -1,6 +1,6 @@
 # LaylaFlow AI — Remaining Work Across All Phases
 
-**Repository:** `jyinka66/flowpilot-automation`  
+**Repository:** `jyinka66/laylaflow`  
 **Working branch:** `main` (direct commits only)  
 **Status date:** 2026-11-18  
 **Implementation-status update commit:** `ed3ec1ca3518d1ab4a5230d0ba103e170145fceb`  
@@ -209,7 +209,7 @@ This is the master remaining-work register. It distinguishes implemented foundat
 
 ### Current main checkpoint — 2026-11-17
 
-- **Repository:** `jyinka66/flowpilot-automation`
+- **Repository:** `jyinka66/laylaflow`
 - **Branch:** `main`
 - **Latest inspected commit:** `ada9b3ee35224312054ccaa01805aac249ce423e` — “Canvas: Tool sub-nodes let an AI step read from connected apps, writes only as proposals” (2026-11-17 12:30 UTC).
 - **Previous recent implementation window:** November 16–17 includes sandboxed QuickJS execution, Git Sync environment promotion, error workflows/replay-from-step/data stores, architecture/security hardening, Flutterwave and M-Pesa billing rails, audit-chain concurrency and verification, AI Chat review flow, docs-assistant budget enforcement, Workflow Doctor rate-limit warnings, and AI connected-app Tool sub-nodes.
