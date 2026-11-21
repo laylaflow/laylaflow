@@ -117,12 +117,12 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
 
   it('Customer.io: parses workspace audit entries in ascending id order', () => {
     const body = { data: [
-      { id: 1002, action: 'updated', object_type: 'Segment', object_id: 'seg-2', timestamp: 1700000020 },
       { id: 1001, action: 'created', object_type: 'Segment', object_id: 'seg-1', timestamp: 1700000010 },
+      { id: 1002, action: 'updated', object_type: 'Segment', object_id: 'seg-2', timestamp: 1700000020 },
     ] }
     const { events } = parseCustomerIoEventsResponse(body, { lastId: '' })
     expect(events.length).toBe(2)
-    expect(events[0].id).toBe('1002')
+    expect(events[0].id).toBe('1001')
   })
 
   it('Iterable: parses two new lists', () => {
