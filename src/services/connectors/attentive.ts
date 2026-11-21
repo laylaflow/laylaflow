@@ -1,16 +1,9 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
-import { clampPageSize } from './pagination'
-
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
-/**
- * Attentive connector — SMS marketing platform. The Project API key is sent
- * in the Authorization Bearer header.
- * API: https://docs.attentivemobile.com/reference
- */
 const ATTENTIVE_BASE = 'https://api.attentivemobile.com'
 
 function attentiveToken(ctx: ConnectorContext): string {
@@ -24,152 +17,118 @@ function attentiveHeaders(token: string, json = false): Record<string, string> {
 }
 
 function attentiveError(data: unknown, status: number): string {
-  const root = data as Record<string, unknown> | null
-  const message = root?.message
-  if (typeof message === 'string' && message) return message
-  const errors = root?.errors
-  if (Array.isArray(errors) && errors.length > 0 && typeof errors[0] === 'object') {
-    const first = (errors[0] as Record<string, unknown>).message
-    if (typeof first === 'string' && first) return first
+  const root = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : {}
+  return typeof root.message === 'string' ? root.message : typeof root.error === 'string' ? root.error : `Attentive API error ${status}`
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+async function attentiveRequest(
+  ctx: ConnectorContext,
+  token: string,
+  path: string,
+  init: RequestInit = {},
+): Promise<{ response: Response; data: unknown }> {
+  const response = await fetchWithoutRedirects(`${ATTENTIVE_BASE}${path}`, {
+    ...init,
+    headers: { ...attentiveHeaders(token, Boolean(init.body)), ...(init.headers as Record<string, string> | undefined) },
+    signal: init.signal || ctx.signal || AbortSignal.timeout(30_000),
+  })
+  return { response, data: await readBoundedJson(response) }
+}
+
+function attentiveFailure(response: Response, data: unknown): ConnectorResponse {
+  return {
+    data,
+    error: attentiveError(data, response.status),
+    ...providerStatusFields(response.status, response.headers.get('retry-after')),
   }
-  return `Attentive API error ${status}`
 }
 
 const attentiveConnector: ConnectorDefinition = {
   key: 'attentive',
   name: 'Attentive',
   operations: {
-    list_subscribers: {
-      name: 'List Subscribers',
-      description: 'List subscribers in the Attentive account',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+    get_subscriptions: {
+      name: 'Get Subscriber Subscriptions',
+      description: 'Check a subscriber’s eligibility and subscription channels by phone or email',
+      async execute(ctx, input) {
         const token = attentiveToken(ctx)
-        if (!token) return { data: null, error: 'Attentive API key is required' }
-        const limit = clampPageSize(Number(input.limit || 25), { fallback: 25, max: 100 })
-        const params = new URLSearchParams({ limit: String(limit) })
-        if (input.page) params.set('page', String(input.page))
-        if (input.cursor) params.set('cursor', String(input.cursor))
+        if (!token) return { data: null, error: 'Attentive API key or OAuth access token is required' }
+        const phone = String(input.phone || '').trim()
+        const email = String(input.email || '').trim()
+        if (!phone && !email) return { data: null, error: 'phone or email is required' }
+        const query = new URLSearchParams()
+        if (phone) query.set('phone', phone)
+        if (email) query.set('email', email)
         try {
-          const response = await fetchWithoutRedirects(`${ATTENTIVE_BASE}/v1/subscribers?${params.toString()}`, {
-            method: 'GET',
-            headers: attentiveHeaders(token),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: attentiveError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
-          const root = data as Record<string, unknown>
-          return { data: { subscribers: root.subscribers || root.data || [], meta: root.meta || root.pagination || {} } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Attentive request failed' }
+          const { response, data } = await attentiveRequest(ctx, token, `/v1/subscriptions?${query.toString()}`)
+          if (!response.ok) return attentiveFailure(response, data)
+          return { data: { subscriptions: data } }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Attentive request failed' }
         }
       },
     },
-    create_subscriber: {
-      name: 'Create Subscriber',
-      description: 'Add a subscriber to Attentive. Writes data — put a Human Approval step before this.',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+    upsert_subscriber: {
+      name: 'Create or Update Subscriber',
+      description: 'Create or update subscriber attributes and consent subscriptions. Opt-in actions require a valid sign-up source and consent. Writes data — put a Human Approval step before this.',
+      async execute(ctx, input) {
         const token = attentiveToken(ctx)
-        if (!token) return { data: null, error: 'Attentive API key is required' }
-        const phone = String(input.phone || '')
-        if (!phone) return { data: null, error: 'phone is required (E.164 format, e.g. +15551234567)' }
-        const body: Record<string, unknown> = { subscribers: [{ phone, ...input.email ? { email: String(input.email) } : {}, ...input.first_name ? { firstName: String(input.first_name) } : {}, ...input.last_name ? { lastName: String(input.last_name) } : {}, ...input.custom_fields && typeof input.custom_fields === 'object' ? { customFields: input.custom_fields } : {} }] }
-        if (input.sign_up_source_id) (body.subscribers as Array<Record<string, unknown>>)[0].signUpSourceId = String(input.sign_up_source_id)
-        if (input.subscribe) (body.subscribers as Array<Record<string, unknown>>)[0].subscribe = Boolean(input.subscribe)
-        try {
-          const response = await fetchWithoutRedirects(`${ATTENTIVE_BASE}/v1/subscribers`, {
-            method: 'POST',
-            headers: attentiveHeaders(token, true),
-            body: JSON.stringify(body),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: attentiveError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+        if (!token) return { data: null, error: 'Attentive API key or OAuth access token is required' }
+        const identifiers = isRecord(input.identifiers) ? { ...input.identifiers } : {}
+        if (input.phone) identifiers.phone = String(input.phone).trim()
+        if (input.email) identifiers.email = String(input.email).trim()
+        if (Object.keys(identifiers).length === 0) return { data: null, error: 'phone, email, or identifiers is required' }
+        const attributes = isRecord(input.attributes) ? input.attributes : {}
+        const subscriptions = Array.isArray(input.subscriptions) ? input.subscriptions : []
+        for (const subscription of subscriptions) {
+          if (!isRecord(subscription) || typeof subscription.signUpSourceId !== 'string' || !subscription.signUpSourceId.trim()) {
+            return { data: null, error: 'each subscription requires signUpSourceId' }
           }
-          return { data: { subscriber: data } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Attentive request failed' }
+          if (!['TEXT', 'EMAIL'].includes(String(subscription.channel))) {
+            return { data: null, error: 'subscription channel must be TEXT or EMAIL' }
+          }
+        }
+        const body: Record<string, unknown> = { identifiers, attributes }
+        if (subscriptions.length > 0) body.subscriptions = subscriptions
+        try {
+          const { response, data } = await attentiveRequest(ctx, token, '/v2/user/attributes', { method: 'POST', body: JSON.stringify(body) })
+          if (!response.ok) return attentiveFailure(response, data)
+          return { data: { result: data } }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Attentive request failed' }
         }
       },
     },
-    send_message: {
-      name: 'Send Message',
-      description: 'Send an SMS message to a subscriber. Writes data — put a Human Approval step before this.',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+    send_event: {
+      name: 'Send Custom Event',
+      description: 'Send a user action to Attentive Custom Events for segment and journey triggers. Writes data — put a Human Approval step before this.',
+      async execute(ctx, input) {
         const token = attentiveToken(ctx)
-        if (!token) return { data: null, error: 'Attentive API key is required' }
-        const subscribers = input.subscribers
-        if (!Array.isArray(subscribers) || subscribers.length === 0) return { data: null, error: 'subscribers (array of subscriber identifiers) is required' }
-        const body: Record<string, unknown> = { subscribers }
-        if (input.campaign_id) body.campaignId = String(input.campaign_id)
-        if (input.content) body.content = String(input.content)
-        if (input.media_url) body.mediaUrl = String(input.media_url)
-        try {
-          const response = await fetchWithoutRedirects(`${ATTENTIVE_BASE}/v1/messages`, {
-            method: 'POST',
-            headers: attentiveHeaders(token, true),
-            body: JSON.stringify(body),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: attentiveError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
-          return { data: { message: data } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Attentive request failed' }
+        if (!token) return { data: null, error: 'Attentive API key or OAuth access token is required' }
+        const type = String(input.type || input.event_type || '').trim()
+        if (!type) return { data: null, error: 'type is required' }
+        if (/["'(){}[\]\\|,]/.test(type)) return { data: null, error: 'type contains characters not supported by Attentive Custom Events' }
+        const user = isRecord(input.user) ? { ...input.user } : {}
+        if (input.phone) user.phone = String(input.phone).trim()
+        if (input.email) user.email = String(input.email).trim()
+        if (input.client_user_id) user.clientUserId = String(input.client_user_id)
+        if (!user.phone && !user.email && !user.clientUserId && !isRecord(user.customIdentifiers)) {
+          return { data: null, error: 'user must include phone, email, clientUserId, or customIdentifiers' }
         }
-      },
-    },
-    list_campaigns: {
-      name: 'List Campaigns',
-      description: 'List Attentive campaigns',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = attentiveToken(ctx)
-        if (!token) return { data: null, error: 'Attentive API key is required' }
-        const limit = clampPageSize(Number(input.limit || 25), { fallback: 25, max: 100 })
-        const params = new URLSearchParams({ limit: String(limit) })
-        if (input.page) params.set('page', String(input.page))
+        const properties = isRecord(input.properties) ? input.properties : {}
+        const body: Record<string, unknown> = { type, user, properties }
+        if (input.external_event_id) body.externalEventId = String(input.external_event_id)
+        if (input.occurred_at) body.occurredAt = String(input.occurred_at)
         try {
-          const response = await fetchWithoutRedirects(`${ATTENTIVE_BASE}/v1/campaigns?${params.toString()}`, {
-            method: 'GET',
-            headers: attentiveHeaders(token),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: attentiveError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
-          const root = data as Record<string, unknown>
-          return { data: { campaigns: root.campaigns || root.data || [], meta: root.meta || root.pagination || {} } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Attentive request failed' }
-        }
-      },
-    },
-    get_subscriber: {
-      name: 'Get Subscriber',
-      description: 'Get a single Attentive subscriber by id',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = attentiveToken(ctx)
-        if (!token) return { data: null, error: 'Attentive API key is required' }
-        const subscriberId = String(input.subscriber_id || input.id || '')
-        if (!subscriberId) return { data: null, error: 'subscriber_id is required' }
-        try {
-          const response = await fetchWithoutRedirects(`${ATTENTIVE_BASE}/v1/subscribers/${encodeURIComponent(subscriberId)}`, {
-            method: 'GET',
-            headers: attentiveHeaders(token),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: attentiveError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
-          return { data: { subscriber: data } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Attentive request failed' }
+          const { response, data } = await attentiveRequest(ctx, token, '/v1/events/custom', { method: 'POST', body: JSON.stringify(body) })
+          if (!response.ok) return attentiveFailure(response, data)
+          return { data: { result: data ?? { accepted: true } } }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Attentive event request failed' }
         }
       },
     },
@@ -178,10 +137,7 @@ const attentiveConnector: ConnectorDefinition = {
     const token = attentiveToken(ctx)
     if (!token) return false
     try {
-      const response = await fetchWithoutRedirects(`${ATTENTIVE_BASE}/v1/subscribers?limit=1`, {
-        headers: attentiveHeaders(token),
-        signal: ctx.signal ?? AbortSignal.timeout(10000),
-      })
+      const { response } = await attentiveRequest(ctx, token, '/v1/me')
       return response.ok
     } catch (probeError) {
       recordProbeFailure('attentive', probeError)
