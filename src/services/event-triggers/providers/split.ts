@@ -13,7 +13,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus, getBaselineCursorId } from './shared'
 
 const SPLIT_BASE = 'https://api.split.io'
 const MAX_STRING_CHARS = 4_000
@@ -77,13 +77,9 @@ export const splitEventTriggerProvider: EventTriggerProvider = {
     const token = String(ctx.auth.apiKey || ctx.auth.accessToken || '')
     if (!token) throw new EventTriggerPollError('auth', 'Split credential has no admin API token', 401)
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
-
+    const baseline = cursor === null || cursor === undefined
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
+    let lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const params = new URLSearchParams({
       offset: '0',
@@ -96,6 +92,9 @@ export const splitEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Split', response, body, { notFoundIsPermanent: true })
+    if (baseline) {
+      return { events: [], nextCursor: { lastId: getBaselineCursorId(body, ['objects']) || getBaselineCursorId(body, ['data']) || getBaselineCursorId(body, []) } }
+    }
     const { events } = parseSplitSplitsResponse(body, { lastId })
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
