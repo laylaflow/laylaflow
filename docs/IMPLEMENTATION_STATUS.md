@@ -1,10 +1,10 @@
-# FlowPilot AI implementation status
+# LaylaFlow AI implementation status
 
-This document is the working implementation reference for the five requested FlowPilot AI expansion phases. It records repository facts and verified work; it is not a greenfield specification or permission to add unrelated product features.
+This document is the working implementation reference for the five requested LaylaFlow AI expansion phases. It records repository facts and verified work; it is not a greenfield specification or permission to add unrelated product features.
 
 ## Rules for implementation
 
-- Extend the existing FlowPilot AI platform. Do not replace working modules or introduce parallel execution, queue, agent, accounting, or canvas engines.
+- Extend the existing LaylaFlow AI platform. Do not replace working modules or introduce parallel execution, queue, agent, accounting, or canvas engines.
 - Implement only capabilities in the five requested phases and concrete gaps established by repository inspection.
 - A feature is complete only when its UI, API/service, persistence, authorization, failure/recovery behavior, and relevant tests work together.
 - Record each completed implementation job in Markdown with changed files and actual verification results.
@@ -35,7 +35,7 @@ This document is the working implementation reference for the five requested Flo
 - The previous phase table and November 7 remaining-work snapshot are superseded by the updated master register `docs/REMAINING_WORK_ALL_PHASES.md`. Historical implementation records below remain intact.
 - Phase 2 must not be described as untouched: implementation slices exist, but its formal scope and exit evidence remain open. Phase 3 was deliberately started out of order at the owner's direction. Phase 4 and Phase 5 phase documents claim implementation completion, while this status register previously said not started; their current state is now explicitly **implementation documented complete; acceptance reconciliation pending**.
 - Latest commit status query returned no status checks. The last clearly documented full quality and disposable-database pass remains CI run #120 on 2026-11-05; production smoke and authenticated hosted E2E were skipped. Focused tests added in later commits are not evidence of a fresh full-suite pass on current main.
-- FlowPilot has no hosted Supabase project by owner instruction. Continue using local/disposable infrastructure only through all five development phases; no remote project, migration or deployment.
+- LaylaFlow has no hosted Supabase project by owner instruction. Continue using local/disposable infrastructure only through all five development phases; no remote project, migration or deployment.
 
 ### Latest Phase 1 work — 2026-11-07
 
@@ -49,9 +49,9 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md) for the master 
 
 ### Infrastructure sequencing correction (2026-11-05)
 
-- User clarified that no Supabase account has been created for FlowPilot and that they intend to create one only after all five development phases are complete.
+- User clarified that no Supabase account has been created for LaylaFlow and that they intend to create one only after all five development phases are complete.
 - Do not restore, provision, connect, migrate, or use any remote Supabase project during Phases 1–5.
-- The previously connected Supabase project is not FlowPilot infrastructure and must not be described as its staging or production database.
+- The previously connected Supabase project is not LaylaFlow infrastructure and must not be described as its staging or production database.
 - Continue using local/disposable Supabase for migration and SQL integration tests; retain migration files for post-phase provisioning.
 - Hosted deployment, hosted secrets, and remote migration verification are deferred until all five phases are complete and the user creates the account/project.
 
@@ -129,7 +129,7 @@ Open findings from the same inspection (items fixed in Job 6 are removed):
 
 ### Job 4: MCP server, read-only slice 1 (2026-11-06)
 
-Requested direction: FlowPilot should have its own MCP support, built in-house, so other platforms can plug into FlowPilot and FlowPilot can use any MCP server. This job is the first slice of the server side. It extends the existing service API token system; it adds no parallel auth, execution or queue system. It was started at the product owner's direction while the Phase 1 exit gate is still open.
+Requested direction: LaylaFlow should have its own MCP support, built in-house, so other platforms can plug into LaylaFlow and LaylaFlow can use any MCP server. This job is the first slice of the server side. It extends the existing service API token system; it adds no parallel auth, execution or queue system. It was started at the product owner's direction while the Phase 1 exit gate is still open.
 
 - **Added:** `POST /api/v1/mcp` (JSON-RPC 2.0 over POST) with `initialize`, `ping`, `tools/list` and `tools/call`; tools `list_workflows` and `get_execution`, both read only. Usage and limits are in `docs/MCP_SERVER.md`.
 - **Authorization:** new `mcp:access` token scope as the coarse gate (the wrapper maps scopes by verb, and every MCP call is a POST); each tool re-checks its own `*:read` scopes; invisible tools look like unknown tools; session logins are refused; per-token rate limit; Origin validation; every tool call audited with the token id.
@@ -169,7 +169,7 @@ Second slice of the MCP server. Adds the first tool with side effects, kept opt-
 
 ### Job 6: MCP client registry, slice 3 (2026-11-07)
 
-First slice of FlowPilot as an MCP client: a per-organization registry of external MCP servers. Registry only. Nothing connects to or calls a registered server yet.
+First slice of LaylaFlow as an MCP client: a per-organization registry of external MCP servers. Registry only. Nothing connects to or calls a registered server yet.
 
 - **Added:** `mcp_servers` table (migration `0059_mcp_servers.sql`; `0057` and `0058` were taken by other work while this was in progress), routes `GET/POST /api/v1/mcp-servers` and `GET/PATCH/DELETE /api/v1/mcp-servers/{id}`, registry rules in `src/services/mcp-server-registry.ts`. Rules and routes are in `docs/MCP_SERVER.md`.
 - **Safety properties:** session login only (service API tokens are denied by default, and a test with a fully scoped token confirms it); owner or admin for every write; https only with public-address checks at registration; credential encrypted with the vault key and never selected by any read path; database constraint keeps auth type and stored credential consistent; changing host or auth type requires re-sending the secret; header names that could carry a credential are restricted; 25 servers per organization.
@@ -486,7 +486,7 @@ See [REMAINING_WORK_ALL_PHASES.md](REMAINING_WORK_ALL_PHASES.md). Update it and 
 - [x] Pricing lookup now signals scope_required if active region/tier/rate-type profiles exist but required provider metadata is missing, even if a default/null-scope profile also exists. This prevents silently selecting a default rate for an unknown billing context.
 - [x] Explicit standard/default provider tiers can still use the standard catalog when no exact organization profile exists; region-specific or negotiated tiers require an exact organization profile.
 - [x] Disposable SQL coverage now tests a default profile alongside a regional/processing-tier override and verifies missing metadata does not fall back to the default profile.
-- Remaining metadata limitation: where a provider does not return region/tier/rate type, a trusted server-side request configuration must supply it. FlowPilot must not infer billing region from model names or arbitrary provider URLs. Real provider response and invoice validation remains pending.
+- Remaining metadata limitation: where a provider does not return region/tier/rate type, a trusted server-side request configuration must supply it. LaylaFlow must not infer billing region from model names or arbitrary provider URLs. Real provider response and invoice validation remains pending.
 
 ### 2026-11-07 — Anthropic Analytics Cost snapshot finalization
 
@@ -820,7 +820,7 @@ Gemini custom-connector accounting now includes thinking tokens in output usage 
 - **Verified in a browser** (mocked API): trigger has no input port, "+" adds and connects, live line shows, snapping connects, self connection turns red and adds nothing.
 - **Still open:** the realtime connection does not refresh its login token (suspected, needs a real Supabase project to confirm).
 
-### FlowPilot gradient connection lines (2026-11-10)
+### LaylaFlow gradient connection lines (2026-11-10)
 - Connections are now a custom edge (`src/components/canvas/flow-edge.tsx`): a solid smooth curve that fades from the source node's colour to the target node's colour, with a soft glow and a chevron into the target port. The old faint dashed grey line is gone.
 - Hover or select a line: flowing dots, a **+** to insert a step in the middle (the new node is wired source, new, target, and the original link is kept if the new links would be refused) and an **x** to remove it. Branch labels (true/false) show on the line.
 - Empty outputs show a dotted stub ending in a **+** circle.
@@ -1131,7 +1131,7 @@ Checked against the actual steps. Ids are unchanged, only names and descriptions
 
 ## Help Scout conversation step (read, reply, private note, update)
 
-- New step "Help Scout Conversation" and a Help Scout connection. Help Scout's API (Mailbox API 2.0) accepts only OAuth tokens, so the connection stores the customer's own Help Scout app ID (user name) and app secret (password), made under Your Profile, My Apps. Each run swaps them for a short-lived token (client credentials), so no sign-in popup and no FlowPilot-owned Help Scout app or environment settings are needed.
+- New step "Help Scout Conversation" and a Help Scout connection. Help Scout's API (Mailbox API 2.0) accepts only OAuth tokens, so the connection stores the customer's own Help Scout app ID (user name) and app secret (password), made under Your Profile, My Apps. Each run swaps them for a short-lived token (client credentials), so no sign-in popup and no LaylaFlow-owned Help Scout app or environment settings are needed.
 - Operations: read conversation (subject, status, tags, customer, first message as plain text, the last 5 messages), public reply (emails the customer), private note, update (status active/pending/closed, tags). Tags are merged into the current ones. There is no priority in Help Scout. Spam is not offered.
 - A reply is sent to the customer found on the conversation; if none is returned the reply is refused. Actions run in order (comment, status, tags) and if a later one fails the error says what already happened.
 - The step is given the conversation number from its Help Scout address. Wrong app ID or secret gives a plain "sign-in failed" message.
@@ -1191,7 +1191,7 @@ Decisions taken by the owner on the billing questions, first part (`155-effectiv
 - The usage endpoint (`/api/v1/billing/usage`) now returns `aiTokensThisMonth` next to the cap. It is read for every plan (including Enterprise, which has no cap), and is `null` when it cannot be read.
 - The Billing page shows an "AI tokens this month" bar under the executions bar: used out of the cap, amber above 80%. When all of it is used it says: "You have used all of this month's AI tokens. AI steps will not run until the 1st of next month, or until you upgrade." If usage cannot be read it says "Not available right now" and shows no bar. The AI cap in the limits grid is now written with commas.
 - **The Billing page was not reachable before:** nothing in the app opened it, so the Paystack Upgrade buttons could not be used. It is now a real view (`billing`). Settings, under General, has a "Plans and billing" button, and the Upgrade page has the same button. No sidebar entry, by choice.
-- The Upgrade page text "Online checkout is not open yet" (shown when `NEXT_PUBLIC_UPGRADE_URL` is not set) predated Paystack; it now says "Use Plans and billing to upgrade online. If it does not work yet, contact the FlowPilot team to upgrade."
+- The Upgrade page text "Online checkout is not open yet" (shown when `NEXT_PUBLIC_UPGRADE_URL` is not set) predated Paystack; it now says "Use Plans and billing to upgrade online. If it does not work yet, contact the LaylaFlow team to upgrade."
 
 Note: the monthly AI usage migration was first numbered 0098, then renumbered to `0099_ai_month_usage.sql` when another commit took 0098 (`0098_node_comments`). It had not been applied anywhere. The migrations to apply, in order, include 0094 to 0097 (renumbered earlier), 0098 (node comments) and 0099.
 
@@ -1250,13 +1250,13 @@ The old form code was never connected and built its page from unescaped text. It
 - Saving a workflow with a switched-on form that has no fields, duplicate or reserved names, or a choice field without choices is refused with a plain message. Workflow Doctor adds an info note that the form is public.
 - Not included yet: file uploads, captcha, per-form allowed domains, and a form that does not need an active webhook row. Tested with fakes (test 164) and in a browser for the editor settings; the public page itself was not loaded in a browser because it reads the database on the server.
 
-## Audit fix: Ask FlowPilot AI button is mounted (2026-11-18)
+## Audit fix: Ask LaylaFlow AI button is mounted (2026-11-18)
 
 The docs chatbot widget existed since it was added but nothing rendered it, so no one could open it. It is now shown on every signed-in page except the canvas (where a floating button would cover the toolbars). Checked in a browser; test 163 pins the mount.
 
 ## Review of the other workers' code (2026-11-18)
 
-I checked the files added by the "FlowPilot Expansion", "Z.ai Code" and "Z User" commits: unused files and functions, files cited in the docs, database functions and tables, settings, stub markers, API inventory. Most of it is real and wired. Findings and what was done:
+I checked the files added by the "LaylaFlow Expansion", "Z.ai Code" and "Z User" commits: unused files and functions, files cited in the docs, database functions and tables, settings, stub markers, API inventory. Most of it is real and wired. Findings and what was done:
 - **Feature flags did nothing.** Storage and an API existed, but no code checked any flag, so the `execution_enabled` "kill switch" had no effect. Now `startExecution` refuses new runs for an organization whose flag is off (manual, webhook, form, schedule, API, MCP; runs in progress finish; the API answers 403, a webhook 503). If the flag cannot be read, runs are allowed. The other nine flags gated nothing and were removed. Cached for 60 seconds per server process. Test 129.
 - **Paystack and Flutterwave granted plans from the signed webhook body alone.** The provider verify functions existed but were never called, and the amount was never compared with the price. Now a successful charge is checked with the provider's own record (status, reference, currency, amount at or above the plan price), and the organization and plan come from that record. A payment that does not qualify is logged and answered 200 (no retry); a provider outage answers 500 so the provider retries. Paystack `subscription.create` takes the plan from the configured plan code, not metadata. Tests 154 and 163.
 - **A failed plan save could lose a paid plan.** The replay guard records a delivery before processing, so after a 500 the provider's retry was answered as a duplicate and never processed. Both webhooks now release the record on failure.
@@ -1264,7 +1264,7 @@ I checked the files added by the "FlowPilot Expansion", "Z.ai Code" and "Z User"
 - Looked at and fine: all database functions and tables exist, background sweeps are started by the worker, the schedule trigger is synced on validation, no stub markers. `src/sdk/flowpilot-client.ts` is a standalone client library nothing in the app imports, by design.
 - Built-in templates are now 42: 22 starter and 20 premium. Three starters use the Chat Model, Memory and Tool plug-ins (see docs/CANVAS_SUB_NODES.md).
 
-- Connectors now have FlowPilot's own "Flight Path" look: right-angled rounded lanes, indigo-to-teal line, paper-plane head, pill-shaped ports (indigo out, teal in). Colours and shapes live in src/lib/connector-style.ts; test 161 guards it.
+- Connectors now have LaylaFlow's own "Flight Path" look: right-angled rounded lanes, indigo-to-teal line, paper-plane head, pill-shaped ports (indigo out, teal in). Colours and shapes live in src/lib/connector-style.ts; test 161 guards it.
 
 ## Migrations applied to a real Postgres for the first time (2026-11-18)
 
@@ -1280,7 +1280,7 @@ The 32 SQL test scripts were then run against the migrated database. Seven faile
 
 ## Event triggers (polling): Gmail new email, Google Sheets new row, GitHub new issue (2026-11-18)
 
-Work package: "Event triggers (polling) for FlowPilot" — the framework plus three providers, exactly that scope. FlowPilot could only start a workflow three ways (webhook, manual, schedule); a workflow can now also start when something happens in an app, via polling. No new dependencies, no second scheduler or queue, no engine changes.
+Work package: "Event triggers (polling) for LaylaFlow" — the framework plus three providers, exactly that scope. LaylaFlow could only start a workflow three ways (webhook, manual, schedule); a workflow can now also start when something happens in an app, via polling. No new dependencies, no second scheduler or queue, no engine changes.
 
 **How it works.** The `event_trigger` node picks an integration (gmail | google_sheets | github), its one event (new_email | new_row | new_issue), a project credential, per-event config and a poll interval (60–3600 s, default 300). Validation provisions a `workflow_event_triggers` row (migration 0113) from the node on the persisting path only, beside the schedule-trigger sync (same contract: select-then-write, missing node is a strict no-op, everything invalid becomes a warning, `is_valid` untouched). The execution worker claims due triggers every 30 s through `claim_due_event_triggers` — a service-role, skip-locked RPC with 5-minute abandoned-claim recovery and a claim token, mirroring `claim_due_schedules`; commits only take effect when they present that token (fenced). Each provider module in `src/services/event-triggers/providers/` turns one bounded API call into cursor-delimited events. The first poll of a new trigger is a baseline: the cursor is recorded at "now" and nothing fires, so a new trigger never replays old history. Every new event becomes exactly one execution through `startExecution` with `triggeredBy: 'event'`, `requireActive: true` and `triggerIdempotencyKey = event:<triggerId>:<eventId>` — the engine's existing unique index does the dedupe, so `EXECUTION_ORG_MAX_RUNNING` and the per-org ceiling apply as-is. The cursor advances only after the execution exists durably, one event at a time in order: a crash mid-batch re-delivers nothing twice (idempotency key) and loses nothing (cursor sits at the last delivered event). Failures never advance the cursor: 429/5xx back off exponentially (cap 1 h), 401/403 and revoked/moved/mismatched credentials disable immediately with a plain message, and 10 consecutive failures disable the trigger. The workflow, project, credential (project + org + integration match, verified every poll), org execution kill switch and plan run limit are all re-checked on every poll; inactive/invalid/deleted workflows and over-limit orgs skip and disable. Payloads are truncated to 64 KB before becoming triggerData; providers emit whitelisted fields only; `last_error` is sanitized and bounded at 500 chars; logs never receive payloads or tokens. A per-org cap on enabled triggers (free 3, pro 25, enterprise unlimited) is enforced at sync time by saving the row disabled with a warning — never a crash.
 
@@ -1403,7 +1403,7 @@ Two small canvas styling slices that landed after the audit work, recorded here 
 
 Before the owner may make the repository public (the zero-cost route to working CI), a restrictive source-available license was authored and wired in.
 
-**LICENSE — FlowPilot Public Source License v1.0.** Viewing/inspection-only grant limited to this GitHub repository; explicit prohibitions on copying/downloading/cloning outside GitHub, on running/executing/deploying for any purpose (commercial or not, local or hosted), on modification and derivative works, on competing-product and ML-training use, and on entitlement circumvention; GitHub-interface forks are declared viewing-only; contributors grant the copyright holder full rights to their contributions; automatic termination on breach with a deletion obligation; running FlowPilot requires a separate written license; as-is without warranty with a liability cap.
+**LICENSE — LaylaFlow Public Source License v1.0.** Viewing/inspection-only grant limited to this GitHub repository; explicit prohibitions on copying/downloading/cloning outside GitHub, on running/executing/deploying for any purpose (commercial or not, local or hosted), on modification and derivative works, on competing-product and ML-training use, and on entitlement circumvention; GitHub-interface forks are declared viewing-only; contributors grant the copyright holder full rights to their contributions; automatic termination on breach with a deletion obligation; running LaylaFlow requires a separate written license; as-is without warranty with a liability cap.
 
 **Wiring.** `package.json` gains `"license": "UNLICENSED"` (npm's convention for proprietary packages) plus a `licenseNotice` pointer; the README gains a License section summarizing the view-only terms and the licensing contact.
 
@@ -1623,7 +1623,7 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 
 - GitHub repository hooks are now created through the GitHub REST API from the existing Webhook Triggers workspace. The UI captures a project-scoped bearer-token credential, repository owner/name, explicit event subscriptions, and the HMAC secret.
 - The API persists the GitHub hook ID, repository identity, and credential reference. Failed local persistence triggers best-effort remote hook deletion. Endpoint deletion removes the GitHub hook first; credential deletion is blocked while managed hooks depend on it.
-- Secret rotation updates the remote GitHub hook and encrypted FlowPilot secret, with a compensating remote rollback if local persistence fails.
+- Secret rotation updates the remote GitHub hook and encrypted LaylaFlow secret, with a compensating remote rollback if local persistence fails.
 - The workspace can check remote hook state and restore a missing hook or drifted event/active/destination/secret configuration. Reconciliation actions are resource-scoped audit events.
 - Migration `0130_github_managed_webhook_hooks.sql` adds the repository hook metadata. Tests and production static-verifier invariants are authored.
 - Source read-back confirms the UI/API/service/migration wiring. The new tests have not been executed; TypeScript, build, authenticated GitHub API tests, PostgreSQL/RLS, browser E2E, and deployment remain unverified. Supabase is inactive and migration 0130 has not been applied.
@@ -1631,9 +1631,9 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 
 ## Repository checkpoint — 2026-11-20 (Telegram native bot webhooks)
 
-- Telegram bot webhooks are registered through `setWebhook`, checked through `getWebhookInfo`, and removed through `deleteWebhook`. The workspace selects a project-scoped Telegram bot credential and explicit update types; FlowPilot generates a cryptographically random Telegram `secret_token` and stores it encrypted.
+- Telegram bot webhooks are registered through `setWebhook`, checked through `getWebhookInfo`, and removed through `deleteWebhook`. The workspace selects a project-scoped Telegram bot credential and explicit update types; LaylaFlow generates a cryptographically random Telegram `secret_token` and stores it encrypted.
 - Inbound delivery verifies `X-Telegram-Bot-Api-Secret-Token` in constant time, resolves the update type from the payload, and deduplicates using Telegram's numeric `update_id`.
-- Registration refuses to overwrite a bot webhook URL outside FlowPilot. Endpoint deletion refuses to remove a webhook whose remote URL was changed externally. Restore is explicit and preserves pending updates.
+- Registration refuses to overwrite a bot webhook URL outside LaylaFlow. Endpoint deletion refuses to remove a webhook whose remote URL was changed externally. Restore is explicit and preserves pending updates.
 - Migrations `0131_telegram_managed_webhook_credentials.sql` and `0132_telegram_unique_bot_identity.sql` add the credential reference and enforce one managed endpoint per Telegram bot identity, even when the same token is duplicated across credential records. The endpoint workspace includes Check Telegram, Restore Telegram webhook, and secret-token rotation.
 - Tests and production static-verifier checks are authored. Source read-back confirms service/API/UI/migration wiring. Tests have not been executed; TypeScript, build, authenticated Telegram Bot API tests, PostgreSQL/RLS, browser E2E, and deployment remain unverified. Supabase is inactive and migration 0131 has not been applied.
 
@@ -1651,7 +1651,7 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 
 - GitHub `X-GitHub-Event` and Shopify `X-Shopify-Topic` are not included in the providers' body HMAC. The webhook handler no longer uses those unsigned headers to enforce local event filters.
 - Selected GitHub events and Shopify topics remain configured at the provider through managed webhook registrations. The existing provider reconciliation actions detect and restore remote configuration drift.
-- Stripe's signed payload `type`, Telegram's authenticated update body, and generic FlowPilot signed payload event types retain local event filtering.
+- Stripe's signed payload `type`, Telegram's authenticated update body, and generic LaylaFlow signed payload event types retain local event filtering.
 - The Webhook Triggers UI and `PRODUCTION.md` now explain this trust boundary. Regression coverage checks that mismatched GitHub/Shopify event headers do not discard valid signed payloads and that generic authenticated event filters still work.
 - Commits on `main`: `10342630` (handler trust boundary), `f03d01cb` (workspace guidance), `f596692a` and `2d8f239f` (provider event-header tests), `1ac03fd5` (production documentation), `a42663b8` (audit finding), `3a68fcef` (production verifier), `c272ed6e` and `a305a86a` (static contract), `1320ee5a` and `142f72e6` (generic filter regression).
 - Tests have been authored but not executed. TypeScript, build, runtime provider integrations, and deployment remain unverified. Supabase remains inactive and untouched.
@@ -1698,7 +1698,7 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 ## Repository checkpoint — 2026-11-21 (provider-specific webhook test events)
 
 - Added the owner/admin-only `POST /api/v1/webhooks/:id/test-event` action. It checks endpoint access and active state, loads the signing secret only after authorization, decrypts stored secrets server-side, and never returns secret material.
-- Test payloads are provider-specific and signed using the same wire formats as production ingress: timestamped FlowPilot HMAC, Stripe `stripe-signature`, GitHub `X-Hub-Signature-256`, Shopify `X-Shopify-Hmac-Sha256`, and Telegram `X-Telegram-Bot-Api-Secret-Token`. Telegram's synthetic Update now uses the configured update type, including callback queries.
+- Test payloads are provider-specific and signed using the same wire formats as production ingress: timestamped LaylaFlow HMAC, Stripe `stripe-signature`, GitHub `X-Hub-Signature-256`, Shopify `X-Shopify-Hmac-Sha256`, and Telegram `X-Telegram-Bot-Api-Secret-Token`. Telegram's synthetic Update now uses the configured update type, including callback queries.
 - The test API invokes the actual `handleIncomingWebhook` production handler. Therefore signature verification, authenticated event allowlists, workflow validation, execution creation, idempotency reservation, queue publication, and delivery-ledger recording are not bypassed. Accepted tests create ordinary webhook executions and delivery-history rows; rejected tests return the handler message and status without claiming an execution exists.
 - Added a Send test event control to the existing Webhook Triggers workspace. The result panel shows provider/event, handler status, message, execution ID, current execution status, and whether the accepted delivery appears in history; the history is refreshed after each attempt.
 - GitHub `X-GitHub-Event` and Shopify `X-Shopify-Topic` remain informational/untrusted at the local handler because neither header is covered by their body HMAC. Their event selection remains enforced by the managed provider subscriptions; test requests use the configured first event and do not weaken this security boundary.
