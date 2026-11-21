@@ -364,7 +364,7 @@ export async function reviewConnectorSubmission(params: {
 
   return {
     success: true,
-    listingId: listing.id,
+    listingId,
     semver: stagedSemver,
     trustTier: params.trustTier ?? 'community',
   }
