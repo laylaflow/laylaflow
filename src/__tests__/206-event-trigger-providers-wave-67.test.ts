@@ -67,8 +67,8 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
 
   it('Segment: parses two new destinations', () => {
     const body = { data: { destinations: [
-      { id: 'dest_2', name: 'Amplitude', enabled: true },
       { id: 'dest_1', name: 'Customer.io', enabled: true },
+      { id: 'dest_2', name: 'Amplitude', enabled: true },
     ], pagination: { current: 'MA==', totalEntries: 2 } } }
     const { events } = parseSegmentDestinationsResponse(body, { seenIds: [] })
     expect(events.length).toBe(2)
