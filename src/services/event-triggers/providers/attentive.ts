@@ -77,7 +77,7 @@ export const attentiveEventTriggerProvider: EventTriggerProvider = {
 
     const baseline = cursor === null || cursor === undefined
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    let lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
+    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const response = await fetchWithoutRedirects(`${ATTENTIVE_BASE}/v1/subscribers?limit=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}`, {
       method: 'GET',
