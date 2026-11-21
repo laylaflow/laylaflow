@@ -42,6 +42,9 @@ jobs:
       E2E_SECOND_PASSWORD: ${{ secrets.E2E_SECOND_PASSWORD }}
       E2E_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
       E2E_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+      # Disposable deterministic key for credential-vault unit tests only.
+      # Runtime integration generates its own random key; production uses a secret.
+      CREDENTIAL_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
