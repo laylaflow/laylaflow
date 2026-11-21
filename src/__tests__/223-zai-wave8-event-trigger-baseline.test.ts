@@ -38,7 +38,7 @@ async function expectBaselineThenOnlyNew(
   globalThis.fetch = (async () => {
     calls++
     return json(calls === 1 ? baselineBody : nextBody)
-  }) as typeof fetch
+  }) as unknown as typeof fetch
 
   const baseline = await provider.poll(ctx, config, null)
   expect(calls).toBe(1)
