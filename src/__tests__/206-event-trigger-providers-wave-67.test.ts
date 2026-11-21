@@ -576,7 +576,7 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     const ctx = makeCtx({ accessToken: 'rc-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.ringcentral!.poll(ctx, {}, null)
     expect(baseline.events).toEqual([])
-    expect(baseline.nextCursor).toEqual({ lastId: 'call_2' })
+    expect(baseline.nextCursor).toEqual({ lastId: 'call_2', lastStartTime: '2024-01-02T00:00:00Z' })
     const result = await EVENT_TRIGGER_PROVIDERS.ringcentral!.poll(ctx, {}, baseline.nextCursor)
     expect(result.events.map(event => event.id)).toEqual(['call_3'])
   })
