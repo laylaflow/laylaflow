@@ -51,7 +51,7 @@ const rows = manifests.map(m => {
 })
 
 // Deterministic order: category, then key.
-rows.sort((a, b) => a.category.localeCompare(b.category) || a.key.localeCompare(b.category))
+rows.sort((a, b) => a.category.localeCompare(b.category) || a.key.localeCompare(b.key))
 
 const lines: string[] = []
 lines.push('# Connector capability matrix')
