@@ -74,7 +74,7 @@ describe('stripTemplateSecrets', () => {
   test('clears connections, sheet links, recipients, connectors and sub-workflows', () => {
     const { definition, cleared } = stripTemplateSecrets(def() as any)
     expect(byId(definition, 's')).toMatchObject({ credentialId: '', spreadsheet: '', operation: 'read_rows' })
-    expect(byId(definition, 'legacy')).toMatchObject({ credential_id: '', spreadsheet: 'legacy-sheet-id' })
+    expect(byId(definition, 'legacy')).toMatchObject({ credential_id: '', spreadsheet: '' })
     expect(byId(definition, 'm')).toMatchObject({ credentialId: '', to: '', subject: 'Hi' })
     expect(byId(definition, 'c')).toMatchObject({ connectorId: '', operation: '' })
     expect(byId(definition, 'sub').workflowId).toBe('')
