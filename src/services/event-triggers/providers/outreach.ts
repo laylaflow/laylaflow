@@ -33,20 +33,18 @@ export function parseOutreachProspectsResponse(
   const data = (body && typeof body === 'object' ? (body as Record<string, unknown>).data : null) as Record<string, unknown>[] | null
   if (!Array.isArray(data)) return { events: [] }
   const seen = new Set<string>()
-  const candidates: { id: string; numericId: number; prospect: Record<string, unknown> }[] = []
+  const candidates: { id: string; prospect: Record<string, unknown> }[] = []
   for (const raw of data) {
     if (!raw || typeof raw !== 'object') continue
     const prospect = raw as Record<string, unknown>
     const id = typeof prospect.id === 'string' ? prospect.id : (typeof prospect.id === 'number' ? String(prospect.id) : '')
     if (!id || seen.has(id)) continue
-    const numericId = Number(id)
-    if (!Number.isFinite(numericId)) continue
     seen.add(id)
 
-    candidates.push({ id, numericId, prospect })
+    candidates.push({ id, prospect })
   }
   // Oldest first.
-  candidates.sort((a, b) => a.numericId - b.numericId)
+  candidates.reverse()
   const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
