@@ -1669,7 +1669,7 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 ## Repository checkpoint — 2026-11-21 (complete webhook retry lineage)
 
 - Fixed the delivery-history blind spot where only a direct retry was shown. Nested retries now remain discoverable from the original provider delivery through the full `replay_of` ancestry graph.
-- The history API traverses descendants using project-scoped queries, protects against cycles, and bounds traversal to 20 levels and 500 retry executions per response. It marks truncated results.
+- The history API traverses descendants using project-scoped queries, protects against cycles, and bounds traversal to 20 levels and 500 retry executions per response, batching parent IDs by 50. It marks truncated results.
 - The Webhook Triggers UI renders retry depth, execution ID, timestamp, and status beneath the original provider delivery.
 - Existing unique retry-request index and execution-engine conflict handling continue to deduplicate concurrent requests using the same retry key.
 - Added `64-webhook-retry-lineage.test.ts` and production verifier coverage. Tests, TypeScript, build, database/RLS, browser E2E, and deployment have not been executed.
