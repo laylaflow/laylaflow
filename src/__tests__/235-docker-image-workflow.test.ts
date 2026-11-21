@@ -1,0 +1,44 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+
+const workflowPath = '.github/workflows/docker-image.yml'
+const text = readFileSync(workflowPath, 'utf8')
+/** Text of one named step, up to the next step. No YAML dependency: the workflow is plain and stable. */
+function step(name: string): string {
+  const start = text.indexOf(`- name: ${name}`)
+  if (start === -1) return ''
+  const next = text.indexOf('\n      - ', start + 1)
+  return text.slice(start, next === -1 ? undefined : next)
+}
+const stepRun = step
+
+describe('Docker image workflow', () => {
+  test('builds with compose, using only placeholder values and an https app URL', () => {
+    expect(stepRun('Build the image')).toContain('docker compose build')
+    const env = stepRun('Write a placeholder .env')
+    expect(env).toContain('NEXT_PUBLIC_APP_URL=https://')
+    expect(env).toContain('REDIS_PASSWORD=')
+    expect(text).not.toMatch(/secrets\./)
+  })
+  test('checks that public settings reach the built bundle, not just that the build succeeds', () => {
+    expect(stepRun('Public settings are baked into the browser bundle')).toContain('ci-placeholder.supabase.co')
+  })
+  test('accepts a 503 health reply (no database) but not a dead server', () => {
+    const run = stepRun('Web server answers')
+    expect(run).toContain('200|503')
+    expect(run).toContain('api/v1/health')
+  })
+  test('requires web, worker and redis running with zero restarts', () => {
+    const run = stepRun('Containers stay up (no restart loop)')
+    expect(run).toContain('redis web worker')
+    expect(run).toContain('RestartCount')
+  })
+  test('always tears the stack down and prints logs on failure', () => {
+    expect(step('Stop the stack')).toContain('if: always()')
+    expect(step('Print logs on failure')).toContain('if: failure()')
+  })
+  test('runs on pushes to main and by hand, and skips documentation-only pushes', () => {
+    expect(text).toContain('workflow_dispatch')
+    expect(text).toContain("'docs/**'")
+  })
+})
