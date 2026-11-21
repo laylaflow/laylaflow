@@ -11,7 +11,7 @@ import { requestLogger } from '@/lib/logger'
  * description, version), and a list of credentials used (IDs + names
  * only — NOT the encrypted data or secrets).
  *
- * The file can be uploaded to another FlowPilot instance via the
+ * The file can be uploaded to another LaylaFlow instance via the
  * import endpoint to recreate the workflow.
  *
  * Strictly additive: a new route. No existing route is modified.
