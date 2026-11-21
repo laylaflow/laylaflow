@@ -60,6 +60,16 @@ import { supabaseEventTriggerProvider } from './providers/supabase'
 import { aircallEventTriggerProvider } from './providers/aircall'
 import { ringcentralEventTriggerProvider } from './providers/ringcentral'
 import { getResponseEventTriggerProvider } from './providers/getresponse'
+import { attentiveEventTriggerProvider } from './providers/attentive'
+import { frontEventTriggerProvider } from './providers/front'
+import { podiumEventTriggerProvider } from './providers/podium'
+import { notionDatabasesEventTriggerProvider } from './providers/notion-databases'
+import { hubspotDealsEventTriggerProvider } from './providers/hubspot-deals'
+import { posthogEventTriggerProvider } from './providers/posthog'
+import { splitEventTriggerProvider } from './providers/split'
+import { linearProjectsEventTriggerProvider } from './providers/linear-projects'
+import { mondayUpdatesEventTriggerProvider } from './providers/monday-updates'
+import { freshdeskTicketsEventTriggerProvider } from './providers/freshdesk-tickets'
 
 export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   gmail: gmailEventTriggerProvider,
@@ -114,6 +124,16 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   aircall: aircallEventTriggerProvider,
   ringcentral: ringcentralEventTriggerProvider,
   getresponse: getResponseEventTriggerProvider,
+  attentive: attentiveEventTriggerProvider,
+  front: frontEventTriggerProvider,
+  podium: podiumEventTriggerProvider,
+  notion_databases: notionDatabasesEventTriggerProvider,
+  hubspot_deals: hubspotDealsEventTriggerProvider,
+  posthog: posthogEventTriggerProvider,
+  split: splitEventTriggerProvider,
+  linear_projects: linearProjectsEventTriggerProvider,
+  monday_updates: mondayUpdatesEventTriggerProvider,
+  freshdesk_tickets: freshdeskTicketsEventTriggerProvider,
 }
 
 const MAX_CONFIG_STRING = 500
@@ -458,6 +478,29 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
   if (integration === 'ringcentral') { return warnings }
   if (integration === 'getresponse') { return warnings }
 
+  if (integration === 'attentive') { return warnings }
+  if (integration === 'front') { return warnings }
+  if (integration === 'podium') { return warnings }
+  if (integration === 'notion_databases') {
+    const databaseId = data.databaseId
+    if (typeof databaseId !== 'string' || !databaseId.trim()) warnings.push('Notion Databases trigger needs a databaseId in the config.')
+    return warnings
+  }
+  if (integration === 'hubspot_deals') { return warnings }
+  if (integration === 'posthog') {
+    const projectId = data.projectId
+    if (typeof projectId !== 'string' || !projectId.trim()) warnings.push('PostHog trigger needs a projectId in the config.')
+    return warnings
+  }
+  if (integration === 'split') { return warnings }
+  if (integration === 'linear_projects') { return warnings }
+  if (integration === 'monday_updates') { return warnings }
+  if (integration === 'freshdesk_tickets') {
+    const site = data.site
+    if (typeof site !== 'string' || !site.trim()) warnings.push('Freshdesk Tickets trigger needs the subdomain on the credential (site field).')
+    return warnings
+  }
+
   return warnings
 }
 
@@ -520,6 +563,16 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'aircall') return {}
   if (integration === 'ringcentral') return {}
   if (integration === 'getresponse') return {}
+  if (integration === 'attentive') return {}
+  if (integration === 'front') return {}
+  if (integration === 'podium') return {}
+  if (integration === 'notion_databases') return { databaseId: '' }
+  if (integration === 'hubspot_deals') return {}
+  if (integration === 'posthog') return { projectId: '' }
+  if (integration === 'split') return {}
+  if (integration === 'linear_projects') return {}
+  if (integration === 'monday_updates') return {}
+  if (integration === 'freshdesk_tickets') return {}
   return {}
 }
 

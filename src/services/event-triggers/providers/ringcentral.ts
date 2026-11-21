@@ -73,7 +73,7 @@ export const ringcentralEventTriggerProvider: EventTriggerProvider = {
 
     const baseline = cursor === null || cursor === undefined
 
-    const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
+    const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown; lastStartTime?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const lastStartTime = typeof parsed.lastStartTime === 'string' ? parsed.lastStartTime : ''

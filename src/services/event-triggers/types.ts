@@ -67,6 +67,16 @@ export type EventTriggerIntegration =
   | 'aircall'
   | 'ringcentral'
   | 'getresponse'
+  | 'attentive'
+  | 'front'
+  | 'podium'
+  | 'notion_databases'
+  | 'hubspot_deals'
+  | 'posthog'
+  | 'split'
+  | 'linear_projects'
+  | 'monday_updates'
+  | 'freshdesk_tickets'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -103,6 +113,9 @@ export type EventTriggerEvent =
   | 'new_prospect'
   | 'new_list'
   | 'new_call'
+  | 'new_page'
+  | 'new_deal'
+  | 'new_update'
 
 /** One new provider event. `cursor` is the trigger's resume position AFTER this event, used for one-at-a-time advancement. */
 export interface EventTriggerPollEvent {
@@ -198,6 +211,16 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'aircall',
   'ringcentral',
   'getresponse',
+  'attentive',
+  'front',
+  'podium',
+  'notion_databases',
+  'hubspot_deals',
+  'posthog',
+  'split',
+  'linear_projects',
+  'monday_updates',
+  'freshdesk_tickets',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -215,6 +238,7 @@ const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
   'new_report_row', 'new_transaction', 'new_bounce',
   'new_subscription', 'new_destination', 'new_collection_item',
   'new_lead', 'new_prospect', 'new_list', 'new_call',
+  'new_page', 'new_deal', 'new_update',
 ])
 
 export function isEventTriggerEvent(value: unknown): value is EventTriggerEvent {
@@ -275,4 +299,14 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   aircall: 'new_call',
   ringcentral: 'new_call',
   getresponse: 'new_subscriber',
+  attentive: 'new_subscriber',
+  front: 'new_conversation',
+  podium: 'new_message',
+  notion_databases: 'new_page',
+  hubspot_deals: 'new_deal',
+  posthog: 'new_event',
+  split: 'new_event',
+  linear_projects: 'new_task',
+  monday_updates: 'new_update',
+  freshdesk_tickets: 'new_event',
 }
