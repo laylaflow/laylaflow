@@ -344,7 +344,7 @@ async function backupToGitHub(filename: string, content: string): Promise<void> 
 
   // Create or update the file.
   const body = {
-    message: `FlowPilot nightly backup: ${filename}`,
+    message: `LaylaFlow nightly backup: ${filename}`,
     content: Buffer.from(content).toString('base64'),
     ...(sha ? { sha } : {}),
   }
