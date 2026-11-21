@@ -77,9 +77,25 @@ const freshdeskTicketsConnector: ConnectorDefinition = {
         if (input.company_id) params.set('company_id', String(input.company_id))
         if (input.requester_id) params.set('requester_id', String(input.requester_id))
         if (input.email) params.set('email', String(input.email))
-        if (input.status !== undefined) { const status = Number(input.status); if (!Number.isInteger(status) || status < 2 || status > 5) return { data: null, error: 'status must be one of Freshdesk ticket status codes 2–5' }; params.set('status', String(status)) }
-        if (input.priority !== undefined) { const priority = Number(input.priority); if (!Number.isInteger(priority) || priority < 1 || priority > 4) return { data: null, error: 'priority must be 1–4' }; params.set('priority', String(priority)) }
+        const filterParts: string[] = []
+        if (input.status !== undefined) {
+          const status = Number(input.status)
+          if (!Number.isInteger(status) || status < 2 || status > 5) return { data: null, error: 'status must be one of Freshdesk ticket status codes 2–5' }
+          filterParts.push(`status:${status}`)
+        }
+        if (input.priority !== undefined) {
+          const priority = Number(input.priority)
+          if (!Number.isInteger(priority) || priority < 1 || priority > 4) return { data: null, error: 'priority must be 1–4' }
+          filterParts.push(`priority:${priority}`)
+        }
+        if (input.filter_query !== undefined) {
+          const filterQuery = String(input.filter_query).trim().replace(/^"|"$/g, '')
+          if (!filterQuery || filterQuery.length > 512 || /[\\r\\n]/.test(filterQuery)) return { data: null, error: 'filter_query must be a non-empty Freshdesk filter expression of at most 512 characters' }
+          filterParts.push(`(${filterQuery})`)
+        }
+        if (filterParts.length > 0) params.set('filter', `"${filterParts.join(' AND ')}"`)
         if (input.order_by) params.set('order_by', String(input.order_by))
+        if (input.order_type === 'asc' || input.order_type === 'desc') params.set('order_type', input.order_type)
         if (Array.isArray(input.include)) params.set('include', (input.include as string[]).join(','))
         try {
           const response = await fetchWithoutRedirects(`${host}/api/v2/tickets?${params.toString()}`, {
