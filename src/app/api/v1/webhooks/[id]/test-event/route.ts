@@ -17,7 +17,12 @@ function buildTestDelivery(provider: Provider, eventType: string, secret: string
       : provider === 'shopify'
         ? { id: Date.now(), test: true, event_id: unique, topic: eventType, shop_domain: 'flowpilot-test.myshopify.com' }
         : provider === 'telegram'
-          ? { update_id: Date.now(), message: { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: '/flowpilot_test', from: { id: 1, is_bot: false, first_name: 'FlowPilot Test' } } }
+          ? {
+            update_id: Date.now(),
+            [eventType]: eventType === 'callback_query'
+              ? { id: `test_${unique}`, from: { id: 1, is_bot: false, first_name: 'FlowPilot Test' }, data: 'flowpilot_test', message: { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'FlowPilot test event' } }
+              : { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'FlowPilot test event', from: { id: 1, is_bot: false, first_name: 'FlowPilot Test' }, test: true },
+          }
           : { id: `test_${unique}`, type: eventType, test: true, event_id: unique, data: { message: 'FlowPilot webhook test event' } }
   const body = JSON.stringify(payload)
   const headers = new Headers({ 'content-type': 'application/json', 'user-agent': 'FlowPilot-Webhook-Test/1.0' })
