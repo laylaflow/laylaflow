@@ -44,7 +44,7 @@ function mockJsonFetch(
       status: result.status ?? 200,
       headers: { 'content-type': 'application/json' },
     })
-  }) as typeof fetch
+  }) as unknown as typeof fetch
   return { requests }
 }
 
@@ -67,7 +67,7 @@ describe('Z.ai Wave 8 connector corrections', () => {
     globalThis.fetch = (async () => {
       fetched = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
     const result = await operation(front, 'update_contact').execute(
       context({ apiKey: 'front-key' }),
       { contact_id: 'contact-1', handles: [] },
