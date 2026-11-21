@@ -128,7 +128,6 @@ const frontConnector: ConnectorDefinition = {
         const body: Record<string, unknown> = { handles }
         if (input.name) body.name = String(input.name)
         if (input.description) body.description = String(input.description)
-        if (input.avatar_url) body.avatar_url = String(input.avatar_url)
         if (input.custom_fields && typeof input.custom_fields === 'object') body.custom_fields = input.custom_fields
         try {
           const response = await fetchWithoutRedirects(`${FRONT_BASE}/api/v1/contacts`, {
@@ -158,10 +157,9 @@ const frontConnector: ConnectorDefinition = {
         const body: Record<string, unknown> = {}
         if (input.name) body.name = String(input.name)
         if (input.description) body.description = String(input.description)
-        if (input.avatar_url) body.avatar_url = String(input.avatar_url)
-        if (input.handles && Array.isArray(input.handles)) body.handles = input.handles
+        if (input.handles !== undefined) return { data: null, error: 'Front does not update handles through PATCH contacts; use the Add Contact Handle endpoint instead' }
         if (input.custom_fields && typeof input.custom_fields === 'object') body.custom_fields = input.custom_fields
-        if (Object.keys(body).length === 0) return { data: null, error: 'at least one updatable field is required (name, description, avatar_url, handles, custom_fields)' }
+        if (Object.keys(body).length === 0) return { data: null, error: 'at least one updatable field is required (name, description, custom_fields)' }
         try {
           const response = await fetchWithoutRedirects(`${FRONT_BASE}/api/v1/contacts/${encodeURIComponent(contactId)}`, {
             method: 'PATCH',
