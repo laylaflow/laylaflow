@@ -38,9 +38,9 @@ export function parseMondayUpdatesResponse(
       ? update.id
       : (typeof update.id === 'number' ? String(update.id) : '')
     if (!id || seen.has(id)) continue
-    if (cursor.lastId && id === cursor.lastId) continue
     const numericId = Number(id)
     if (!Number.isFinite(numericId)) continue
+    if (cursor.lastId && numericId <= Number(cursor.lastId)) continue
     candidates.push({ id, numericId, update })
   }
   // Oldest first — Monday update ids are monotonic numerics.
