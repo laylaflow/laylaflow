@@ -3,7 +3,7 @@
 const clean = (value: string | undefined) => (value ?? '').trim()
 
 export const SITE = {
-  name: 'FlowPilot',
+  name: 'LaylaFlow',
   tagline: 'Automate the work between your apps. AI that asks before it acts.',
   /** Canonical origin without a trailing slash. */
   url: clean(process.env.NEXT_PUBLIC_APP_URL).replace(/\/+$/, '') || 'http://localhost:3000',
