@@ -3,8 +3,8 @@
 // GET /crm/v3/objects/deals returns deals newest-first. We use the deal id
 // (numeric, sortable) as the cursor.
 //
-// Baseline (cursor null): cursor at '', nothing fires, no API call — a
-// new trigger never replays the portal's existing deals.
+// Baseline (cursor null): read one bounded page, save its newest record ID,
+// and emit nothing. The next poll therefore sees only records after creation.
 //
 // Payload: deal id, dealName, amount, dealStage, createdDate, closedDate.
 // Never carries the HubSpot access token.
