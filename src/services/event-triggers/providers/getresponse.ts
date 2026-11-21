@@ -60,7 +60,7 @@ export function parseGetResponseContactsResponse(
         name: truncate(contact.name),
         campaignId: typeof contact.campaignId === 'string' ? contact.campaignId : (typeof contact.campaign === 'object' && contact.campaign !== null && typeof (contact.campaign as Record<string, unknown>).campaignId === 'string' ? (contact.campaign as Record<string, unknown>).campaignId as string : ''),
         origin: typeof contact.origin === 'string' ? contact.origin : '',
-        createdTime: typeof contact.createdTime === 'string' ? contact.createdTime : '',
+        createdOn: typeof contact.createdOn === 'string' ? contact.createdOn : (typeof contact.created_at === 'string' ? contact.created_at : ''),
       },
       cursor: { lastId: candidate.id },
     })
