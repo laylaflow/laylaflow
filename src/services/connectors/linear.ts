@@ -27,7 +27,7 @@ function linearErrorMessage(data: unknown): string {
  * Linear issues (used in #67 — bug report to issue tracker, and #82 — contract
  * & probation period expiry reminder).
  *
- * Auth: a Linear Personal API Key (Bearer). The customer generates it in
+ * Auth: a Linear Personal API Key (sent verbatim in Authorization). The customer generates it in
  * Linear's settings (API section) and stores it as the connector credential
  * (api_key auth type). API: https://developers.linear.app/docs/graphql/
  *
@@ -58,7 +58,7 @@ const linearConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects('https://api.linear.app/graphql', {
             method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+            headers: { Authorization: token, 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ query }),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
@@ -100,7 +100,7 @@ const linearConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects('https://api.linear.app/graphql', {
             method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+            headers: { Authorization: token, 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ query: mutation, variables }),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
@@ -136,7 +136,7 @@ const linearConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects('https://api.linear.app/graphql', {
             method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+            headers: { Authorization: token, 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ query }),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
@@ -170,7 +170,7 @@ const linearConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects('https://api.linear.app/graphql', {
             method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+            headers: { Authorization: token, 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ query: mutation, variables: { issueId, body: String(body) } }),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
@@ -200,7 +200,7 @@ const linearConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects('https://api.linear.app/graphql', {
             method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+            headers: { Authorization: token, 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ query }),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
@@ -226,7 +226,7 @@ const linearConnector: ConnectorDefinition = {
       const query = `query { viewer { id email name } }`
       const response = await fetchWithoutRedirects('https://api.linear.app/graphql', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: { Authorization: token, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ query }),
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
