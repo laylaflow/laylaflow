@@ -22,7 +22,9 @@ export const { GET, POST } = createHandlers({
     if (new URL(req.url).searchParams.get('scope') === 'org') query = query.eq('org_id', ctx.orgId)
     const { data, count, error } = await query
     if (error) return serverError('Failed to fetch templates')
-    return ok({ data: data || [], pagination: { page, pageSize: limit, total: count || 0, totalPages: Math.ceil((count || 0)/limit), hasNext: page*limit < (count || 0), hasPrev: page>1 } })
+    // Re-sanitize on read as well as write so legacy rows cannot expose project credential aliases.
+    const safeData = (data || []).map(row => ({ ...row, definition: stripTemplateSecrets(row.definition as never).definition }))
+    return ok({ data: safeData, pagination: { page, pageSize: limit, total: count || 0, totalPages: Math.ceil((count || 0)/limit), hasNext: page*limit < (count || 0), hasPrev: page>1 } })
   },
 
   async POST(req, ctx) {
