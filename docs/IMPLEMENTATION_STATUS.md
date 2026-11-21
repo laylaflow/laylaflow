@@ -1673,3 +1673,13 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - The Webhook Triggers UI renders retry depth, execution ID, timestamp, and status beneath the original provider delivery.
 - Existing unique retry-request index and execution-engine conflict handling continue to deduplicate concurrent requests using the same retry key.
 - Added `64-webhook-retry-lineage.test.ts` and production verifier coverage. Tests, TypeScript, build, database/RLS, browser E2E, and deployment have not been executed.
+
+
+## Repository checkpoint — webhook delivery lifecycle reconciliation
+
+- Added migration 0139 to persist `executions.source_webhook_id` for new provider-triggered executions and create a service-role-only, endpoint/project-scoped reconciliation RPC.
+- The delivery history API now classifies accepted/queued, running, completed, failed, and ambiguous states; reports stale unattached reservations, missing executions, attached pending reservations, stale queued executions, status mismatches, and source-tagged executions missing ledger rows.
+- The owner/admin workspace action repairs only attached pending reservations whose execution exists in the same project. Stale queued work and missing ledger identities remain review-only; no blind requeue or synthetic idempotency key is attempted.
+- The existing full nested retry lineage remains present in the same workspace/API response.
+- Added `src/__tests__/65-webhook-delivery-lifecycle.test.ts` and production source-contract checks.
+- Migration 0139 is unapplied. No Supabase project was activated, no migration was run, and no TypeScript/test/build/browser/deployment verification was executed in this continuation. Source changes were committed directly to `main`; runtime certification remains open.
