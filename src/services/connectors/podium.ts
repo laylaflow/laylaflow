@@ -2,39 +2,75 @@ import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
-
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Podium connector — customer messaging. The API key is sent in the
- * Authorization Bearer header.
- * API: https://docs.podium.com/reference
+ * Podium v4 connector. Podium authenticates through OAuth 2 bearer access
+ * tokens. Message reads/sends use the Messenger API; inboxes are not a v4
+ * resource and are intentionally not exposed as an endpoint.
  */
-const PODIUM_BASE = 'https://api.podium.com'
+const PODIUM_BASE = 'https://api.podium.com/v4'
+const PODIUM_VERSION = '2021.4.1'
 
 function podiumToken(ctx: ConnectorContext): string {
-  return String(ctx.auth.apiKey || ctx.auth.accessToken || '')
+  return String(ctx.auth.accessToken || '')
 }
 
 function podiumHeaders(token: string, json = false): Record<string, string> {
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/json',
+    'podium-version': PODIUM_VERSION,
+  }
   if (json) headers['Content-Type'] = 'application/json'
   return headers
 }
 
 function podiumError(data: unknown, status: number): string {
-  const root = data as Record<string, unknown> | null
-  const message = root?.message
-  if (typeof message === 'string' && message) return message
-  const errors = root?.errors
-  if (Array.isArray(errors) && errors.length > 0 && typeof errors[0] === 'object') {
-    const first = (errors[0] as Record<string, unknown>).message
-    if (typeof first === 'string' && first) return first
+  const root = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : {}
+  for (const key of ['message', 'detail', 'moreInfo']) {
+    if (typeof root[key] === 'string' && root[key]) return root[key] as string
   }
-  const detail = root?.detail
-  if (typeof detail === 'string' && detail) return detail
-  return `Podium API error ${status}`
+  return typeof root.code === 'string' ? `Podium ${root.code} (${status})` : `Podium API error ${status}`
+}
+
+function podiumPage(data: unknown, key: string): ConnectorResponse['data'] {
+  const root = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : {}
+  return {
+    [key]: Array.isArray(root.data) ? root.data : Array.isArray(root[key]) ? root[key] : [],
+    nextCursor: typeof root.nextCursor === 'string' ? root.nextCursor : null,
+  }
+}
+
+function podiumIdentifier(input: Record<string, unknown>, ...keys: string[]): string {
+  for (const key of keys) {
+    const value = input[key]
+    if (typeof value === 'string' && value.trim()) return value.trim()
+  }
+  return ''
+}
+
+async function podiumRequest(
+  ctx: ConnectorContext,
+  token: string,
+  path: string,
+  init: RequestInit = {},
+): Promise<{ response: Response; data: unknown }> {
+  const response = await fetchWithoutRedirects(`${PODIUM_BASE}${path}`, {
+    ...init,
+    headers: { ...podiumHeaders(token, Boolean(init.body)), ...(init.headers as Record<string, string> | undefined) },
+    signal: init.signal || ctx.signal || AbortSignal.timeout(30_000),
+  })
+  return { response, data: await readBoundedJson(response) }
+}
+
+function podiumFailure(response: Response, data: unknown): ConnectorResponse {
+  return {
+    data,
+    error: podiumError(data, response.status),
+    ...providerStatusFields(response.status, response.headers.get('retry-after')),
+  }
 }
 
 const podiumConnector: ConnectorDefinition = {
@@ -43,199 +79,220 @@ const podiumConnector: ConnectorDefinition = {
   operations: {
     list_contacts: {
       name: 'List Contacts',
-      description: 'List Podium contacts',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+      description: 'List Podium contacts with cursor pagination',
+      async execute(ctx, input) {
         const token = podiumToken(ctx)
-        if (!token) return { data: null, error: 'Podium API key is required' }
-        const limit = clampPageSize(Number(input.limit || 25), { fallback: 25, max: 100 })
-        const params = new URLSearchParams({ limit: String(limit) })
-        if (input.page) params.set('page', String(input.page))
-        if (input.location_id) params.set('location_id', String(input.location_id))
+        if (!token) return { data: null, error: 'Podium OAuth access token is required' }
+        const query = new URLSearchParams({ limit: String(clampPageSize(input.limit, { fallback: 10, max: 100 })) })
+        if (input.cursor) query.set('cursor', String(input.cursor))
+        if (input.updated_at) query.set('updated_at', String(input.updated_at))
         try {
-          const response = await fetchWithoutRedirects(`${PODIUM_BASE}/v1/contacts?${params.toString()}`, {
-            method: 'GET',
-            headers: podiumHeaders(token),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: podiumError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
-          const root = data as Record<string, unknown>
-          return { data: { contacts: root.contacts || root.data || [], meta: root.meta || root.pagination || {} } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Podium request failed' }
+          const { response, data } = await podiumRequest(ctx, token, `/contacts?${query.toString()}`)
+          if (!response.ok) return podiumFailure(response, data)
+          return { data: podiumPage(data, 'contacts') }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
         }
       },
     },
     get_contact: {
       name: 'Get Contact',
-      description: 'Get a single Podium contact by id',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+      description: 'Retrieve a contact by uid, email address, or phone number',
+      async execute(ctx, input) {
         const token = podiumToken(ctx)
-        if (!token) return { data: null, error: 'Podium API key is required' }
-        const contactId = String(input.contact_id || input.id || '')
-        if (!contactId) return { data: null, error: 'contact_id is required' }
+        if (!token) return { data: null, error: 'Podium OAuth access token is required' }
+        const identifier = podiumIdentifier(input, 'identifier', 'contact_id', 'id', 'email', 'phone_number')
+        if (!identifier) return { data: null, error: 'identifier, contact_id, email, or phone_number is required' }
         try {
-          const response = await fetchWithoutRedirects(`${PODIUM_BASE}/v1/contacts/${encodeURIComponent(contactId)}`, {
-            method: 'GET',
-            headers: podiumHeaders(token),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: podiumError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
+          const { response, data } = await podiumRequest(ctx, token, `/contacts/${encodeURIComponent(identifier)}`)
+          if (!response.ok) return podiumFailure(response, data)
           return { data: { contact: data } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Podium request failed' }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
         }
       },
     },
     create_contact: {
       name: 'Create Contact',
       description: 'Create a Podium contact. Writes data — put a Human Approval step before this.',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+      async execute(ctx, input) {
         const token = podiumToken(ctx)
-        if (!token) return { data: null, error: 'Podium API key is required' }
-        const name = String(input.name || '')
+        if (!token) return { data: null, error: 'Podium OAuth access token is required' }
+        const name = String(input.name || '').trim()
+        const locations = Array.isArray(input.locations) ? input.locations.filter((value): value is string => typeof value === 'string' && value.trim().length > 0) : []
         if (!name) return { data: null, error: 'name is required' }
-        const phone = String(input.phone || '')
-        if (!phone) return { data: null, error: 'phone is required (E.164 format)' }
-        const body: Record<string, unknown> = { name, phone }
+        if (locations.length === 0) return { data: null, error: 'locations must contain at least one Podium location UID' }
+        const body: Record<string, unknown> = { name, locations }
+        if (input.phone_number) {
+          const phoneNumber = String(input.phone_number).trim()
+          if (!/^\\+[1-9]\\d{1,15}$/.test(phoneNumber)) return { data: null, error: 'phone_number must use E.164 format' }
+          body.phoneNumber = phoneNumber
+        }
         if (input.email) body.email = String(input.email)
-        if (input.location_id) body.locationId = String(input.location_id)
-        if (input.customer_id) body.customerId = String(input.customer_id)
-        if (input.custom_fields && typeof input.custom_fields === 'object') body.customFields = input.custom_fields
+        if (Array.isArray(input.attributes)) body.attributes = input.attributes
+        if (Array.isArray(input.tags)) body.tags = input.tags
+        if (input.contact_status && typeof input.contact_status === 'object' && !Array.isArray(input.contact_status)) body.contactStatus = input.contact_status
         try {
-          const response = await fetchWithoutRedirects(`${PODIUM_BASE}/v1/contacts`, {
-            method: 'POST',
-            headers: podiumHeaders(token, true),
-            body: JSON.stringify(body),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: podiumError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
+          const { response, data } = await podiumRequest(ctx, token, '/contacts', { method: 'POST', body: JSON.stringify(body) })
+          if (!response.ok) return podiumFailure(response, data)
           return { data: { contact: data } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Podium request failed' }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
+        }
+      },
+    },
+    update_contact: {
+      name: 'Update Contact',
+      description: 'Update a Podium contact by uid, email address, or phone number. Writes data — put a Human Approval step before this.',
+      async execute(ctx, input) {
+        const token = podiumToken(ctx)
+        if (!token) return { data: null, error: 'Podium OAuth access token is required' }
+        const identifier = podiumIdentifier(input, 'identifier', 'contact_id', 'id', 'email', 'phone_number')
+        if (!identifier) return { data: null, error: 'identifier, contact_id, email, or phone_number is required' }
+        const body: Record<string, unknown> = {}
+        if (input.name !== undefined) body.name = String(input.name)
+        if (input.email !== undefined) body.email = String(input.email)
+        if (input.phone_number !== undefined) {
+          const phoneNumber = String(input.phone_number).trim()
+          if (phoneNumber && !/^\\+[1-9]\\d{1,15}$/.test(phoneNumber)) return { data: null, error: 'phone_number must use E.164 format' }
+          body.phoneNumber = phoneNumber || null
+        }
+        if (Array.isArray(input.locations)) body.locations = input.locations
+        if (input.contact_status && typeof input.contact_status === 'object' && !Array.isArray(input.contact_status)) body.contactStatus = input.contact_status
+        if (Object.keys(body).length === 0) return { data: null, error: 'at least one of name, email, phone_number, locations, or contact_status is required' }
+        try {
+          const { response, data } = await podiumRequest(ctx, token, `/contacts/${encodeURIComponent(identifier)}`, { method: 'PATCH', body: JSON.stringify(body) })
+          if (!response.ok) return podiumFailure(response, data)
+          return { data: { contact: data } }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
+        }
+      },
+    },
+    list_locations: {
+      name: 'List Locations',
+      description: 'List Podium locations accessible to the connected account',
+      async execute(ctx, input) {
+        const token = podiumToken(ctx)
+        if (!token) return { data: null, error: 'Podium OAuth access token is required' }
+        const query = new URLSearchParams({ limit: String(clampPageSize(input.limit, { fallback: 10, max: 100 })) })
+        if (input.cursor) query.set('cursor', String(input.cursor))
+        if (input.search) query.set('search', String(input.search))
+        if (Array.isArray(input.search_fields)) for (const field of input.search_fields) query.append('searchFields[]', String(field))
+        try {
+          const { response, data } = await podiumRequest(ctx, token, `/locations?${query.toString()}`)
+          if (!response.ok) return podiumFailure(response, data)
+          return { data: podiumPage(data, 'locations') }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
+        }
+      },
+    },
+    list_conversations: {
+      name: 'List Conversations',
+      description: 'List Podium conversations with cursor pagination',
+      async execute(ctx, input) {
+        const token = podiumToken(ctx)
+        if (!token) return { data: null, error: 'Podium OAuth access token is required' }
+        const query = new URLSearchParams({ limit: String(clampPageSize(input.limit, { fallback: 10, max: 100 })) })
+        if (input.cursor) query.set('cursor', String(input.cursor))
+        if (input.location_uid) query.set('locationUid', String(input.location_uid))
+        if (input.since) query.set('since', String(input.since))
+        if (input.order === 'asc' || input.order === 'desc') query.set('order', input.order)
+        try {
+          const { response, data } = await podiumRequest(ctx, token, `/conversations?${query.toString()}`)
+          if (!response.ok) return podiumFailure(response, data)
+          return { data: podiumPage(data, 'conversations') }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
+        }
+      },
+    },
+    get_conversation: {
+      name: 'Get Conversation',
+      description: 'Retrieve a Podium conversation by UID',
+      async execute(ctx, input) {
+        const token = podiumToken(ctx)
+        if (!token) return { data: null, error: 'Podium OAuth access token is required' }
+        const uid = podiumIdentifier(input, 'conversation_uid', 'conversation_id', 'id')
+        if (!uid) return { data: null, error: 'conversation_uid is required' }
+        try {
+          const { response, data } = await podiumRequest(ctx, token, `/conversations/${encodeURIComponent(uid)}`)
+          if (!response.ok) return podiumFailure(response, data)
+          return { data: { conversation: data } }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
         }
       },
     },
     list_messages: {
-      name: 'List Messages',
-      description: 'List Podium messages',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+      name: 'List Conversation Messages',
+      description: 'List messages in a Podium conversation with cursor pagination',
+      async execute(ctx, input) {
         const token = podiumToken(ctx)
-        if (!token) return { data: null, error: 'Podium API key is required' }
-        const limit = clampPageSize(Number(input.limit || 25), { fallback: 25, max: 100 })
-        const params = new URLSearchParams({ limit: String(limit) })
-        if (input.page) params.set('page', String(input.page))
-        if (input.contact_id) params.set('contact_id', String(input.contact_id))
-        if (input.location_id) params.set('location_id', String(input.location_id))
-        if (input.inbox_id) params.set('inbox_id', String(input.inbox_id))
+        if (!token) return { data: null, error: 'Podium OAuth access token is required' }
+        const conversationUid = podiumIdentifier(input, 'conversation_uid', 'conversation_id')
+        if (!conversationUid) return { data: null, error: 'conversation_uid is required' }
+        const query = new URLSearchParams({ limit: String(clampPageSize(input.limit, { fallback: 10, max: 100 })) })
+        if (input.cursor) query.set('cursor', String(input.cursor))
+        if (input.since) query.set('since', String(input.since))
+        if (input.order === 'asc' || input.order === 'desc') query.set('order', input.order)
         try {
-          const response = await fetchWithoutRedirects(`${PODIUM_BASE}/v1/messages?${params.toString()}`, {
-            method: 'GET',
-            headers: podiumHeaders(token),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: podiumError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
-          const root = data as Record<string, unknown>
-          return { data: { messages: root.messages || root.data || [], meta: root.meta || root.pagination || {} } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Podium request failed' }
+          const { response, data } = await podiumRequest(ctx, token, `/conversations/${encodeURIComponent(conversationUid)}/messages?${query.toString()}`)
+          if (!response.ok) return podiumFailure(response, data)
+          return { data: podiumPage(data, 'messages') }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
         }
       },
     },
     send_message: {
       name: 'Send Message',
-      description: 'Send a Podium message to a contact. Writes data — put a Human Approval step before this.',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+      description: 'Send a Podium message to an email or phone channel. Writes data — put a Human Approval step before this.',
+      async execute(ctx, input) {
         const token = podiumToken(ctx)
-        if (!token) return { data: null, error: 'Podium API key is required' }
-        const contactId = String(input.contact_id || '')
-        if (!contactId) return { data: null, error: 'contact_id is required' }
-        const message = String(input.message || input.body || '')
-        if (!message) return { data: null, error: 'message (message text) is required' }
-        const body: Record<string, unknown> = { contactId, message }
-        if (input.location_id) body.locationId = String(input.location_id)
-        if (input.inbox_id) body.inboxId = String(input.inbox_id)
-        if (input.attachments && Array.isArray(input.attachments)) body.attachments = input.attachments
+        if (!token) return { data: null, error: 'Podium OAuth access token is required' }
+        const bodyText = String(input.body || input.message || '').trim()
+        const locationUid = podiumIdentifier(input, 'location_uid', 'location_id')
+        const channelType = String(input.channel_type || '').trim().toLowerCase()
+        const channelIdentifier = String(input.channel_identifier || input.phone_number || input.email || '').trim()
+        if (!bodyText) return { data: null, error: 'body is required' }
+        if (!locationUid) return { data: null, error: 'location_uid is required' }
+        if (!['email', 'phone'].includes(channelType)) return { data: null, error: 'channel_type must be email or phone' }
+        if (!channelIdentifier) return { data: null, error: 'channel_identifier is required' }
+        const payload: Record<string, unknown> = {
+          body: bodyText,
+          channel: { type: channelType, identifier: channelIdentifier },
+          locationUid,
+        }
+        if (input.contact_name) payload.contactName = String(input.contact_name)
+        if (input.sender_name) payload.senderName = String(input.sender_name)
+        if (input.subject) payload.subject = String(input.subject)
+        if (input.set_open_inbox !== undefined) payload.setOpenInbox = Boolean(input.set_open_inbox)
         try {
-          const response = await fetchWithoutRedirects(`${PODIUM_BASE}/v1/messages`, {
-            method: 'POST',
-            headers: podiumHeaders(token, true),
-            body: JSON.stringify(body),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: podiumError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
+          const { response, data } = await podiumRequest(ctx, token, '/messages', { method: 'POST', body: JSON.stringify(payload) })
+          if (!response.ok) return podiumFailure(response, data)
           return { data: { message: data } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Podium request failed' }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
         }
       },
     },
     list_reviews: {
       name: 'List Reviews',
-      description: 'List Podium reviews',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+      description: 'List Podium reviews with cursor pagination',
+      async execute(ctx, input) {
         const token = podiumToken(ctx)
-        if (!token) return { data: null, error: 'Podium API key is required' }
-        const limit = clampPageSize(Number(input.limit || 25), { fallback: 25, max: 100 })
-        const params = new URLSearchParams({ limit: String(limit) })
-        if (input.page) params.set('page', String(input.page))
-        if (input.location_id) params.set('location_id', String(input.location_id))
-        if (input.site) params.set('site', String(input.site))
+        if (!token) return { data: null, error: 'Podium OAuth access token is required' }
+        const query = new URLSearchParams({ limit: String(clampPageSize(input.limit, { fallback: 10, max: 100 })) })
+        if (input.cursor) query.set('cursor', String(input.cursor))
+        if (input.location_uid) query.append('locationUids[]', String(input.location_uid))
         try {
-          const response = await fetchWithoutRedirects(`${PODIUM_BASE}/v1/reviews?${params.toString()}`, {
-            method: 'GET',
-            headers: podiumHeaders(token),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: podiumError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
-          const root = data as Record<string, unknown>
-          return { data: { reviews: root.reviews || root.data || [], meta: root.meta || root.pagination || {} } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Podium request failed' }
-        }
-      },
-    },
-    list_inboxes: {
-      name: 'List Inboxes',
-      description: 'List Podium inboxes',
-      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = podiumToken(ctx)
-        if (!token) return { data: null, error: 'Podium API key is required' }
-        const limit = clampPageSize(Number(input.limit || 25), { fallback: 25, max: 100 })
-        const params = new URLSearchParams({ limit: String(limit) })
-        if (input.page) params.set('page', String(input.page))
-        if (input.location_id) params.set('location_id', String(input.location_id))
-        try {
-          const response = await fetchWithoutRedirects(`${PODIUM_BASE}/v1/inboxes?${params.toString()}`, {
-            method: 'GET',
-            headers: podiumHeaders(token),
-            signal: ctx.signal ?? AbortSignal.timeout(30000),
-          })
-          const data = await readBoundedJson(response)
-          if (!response.ok) {
-            return { data, error: podiumError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
-          const root = data as Record<string, unknown>
-          return { data: { inboxes: root.inboxes || root.data || [], meta: root.meta || root.pagination || {} } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Podium request failed' }
+          const { response, data } = await podiumRequest(ctx, token, `/reviews?${query.toString()}`)
+          if (!response.ok) return podiumFailure(response, data)
+          return { data: podiumPage(data, 'reviews') }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Podium request failed' }
         }
       },
     },
@@ -244,10 +301,7 @@ const podiumConnector: ConnectorDefinition = {
     const token = podiumToken(ctx)
     if (!token) return false
     try {
-      const response = await fetchWithoutRedirects(`${PODIUM_BASE}/v1/contacts?limit=1`, {
-        headers: podiumHeaders(token),
-        signal: ctx.signal ?? AbortSignal.timeout(10000),
-      })
+      const { response } = await podiumRequest(ctx, token, '/contacts?limit=1')
       return response.ok
     } catch (probeError) {
       recordProbeFailure('podium', probeError)
