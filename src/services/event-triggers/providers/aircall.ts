@@ -1,16 +1,11 @@
 // Aircall "new call" event trigger provider.
 //
-// GET /v1/calls?per_page=N returns calls newest-first (Aircall's default
-// sort is by created_at desc). We use the call id (numeric, sortable) as
-// the cursor. Auth is HTTP Basic with api_id as the username and
-// api_token as the password.
+// Uses the calls endpoint with order=desc and follows next_page_link until
+// the prior numeric call id is found. HTTP Basic credentials are assembled
+// from the api_id and api_token fields passed through the credential context.
 //
-// Baseline (cursor null): cursor at "now", nothing fires, no API call — a
-// new trigger never replays the company's existing calls.
-//
-// Payload: call id, direction, status, started at, ended at, duration,
-// phone number, contact id. Never carries the Aircall api_id or api_token.
-
+// The first poll snapshots the newest page without emitting historical calls.
+// Payloads never include the Aircall api_id or api_token.
 import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
