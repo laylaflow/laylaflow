@@ -13,7 +13,7 @@ LaylaFlow exposes a Model Context Protocol (MCP) endpoint so external AI clients
 
 ## Authentication and authorization
 
-1. Create a service API token in Settings, Service API tokens. Tokens are `fp_live_...`, hashed at rest, org scoped, expiring.
+1. Create a service API token in Settings, Service API tokens. Tokens are `fp_live_...`, hashed at rest, org scoped, expiring. Store the value in `LAYLAFLOW_TOKEN` for the examples below.
 2. The token must carry the `mcp:access` scope. Without it the wrapper returns 403 before any MCP code runs.
 3. `mcp:access` grants nothing else. Each tool re-checks the token's own resource scopes, and `tools/list` only shows tools the token may use. A tool the token cannot use is reported exactly like an unknown tool.
 4. Session (browser) logins are rejected on this endpoint. Only service tokens work.
@@ -48,7 +48,7 @@ Every tool call writes an `mcp.tool_call` audit log entry with the token id, too
 
 ```bash
 curl -s https://YOUR_HOST/api/v1/mcp \
-  -H "Authorization: Bearer $FLOWPILOT_TOKEN" \
+  -H "Authorization: Bearer $LAYLAFLOW_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```

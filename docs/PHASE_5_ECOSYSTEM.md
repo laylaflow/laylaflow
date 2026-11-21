@@ -88,7 +88,7 @@ published → revoked (by publisher)
 
 ### 5.4 Developer SDK and API contract — ✅ Complete
 
-- `src/sdk/flowpilot-client.ts`: typed TypeScript SDK. Zero external
+- `src/sdk/laylaflow-client.ts`: canonical typed TypeScript SDK entry point. `src/sdk/flowpilot-client.ts` remains as a deprecated compatibility export. Zero external
   dependencies (uses fetch, available in Node 18+). 8 resource
   namespaces:
   - `workflows`: list, get, create, update, execute, delete, validate
