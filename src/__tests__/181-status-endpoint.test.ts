@@ -127,6 +127,21 @@ describe('getStatusSnapshot', () => {
     expect(snapshot.worker).toBe(true)
   })
 
+  test('degraded when an execution has been pending for 10 minutes and nothing is running', async () => {
+    rowsByTable[TABLES.organizations] = [{ id: 'org-1' }]
+    rowsByTable[TABLES.executions] = [{ id: 'exec-1', status: 'pending', created_at: iso(600_000) }]
+    const snapshot = await getStatusSnapshot()
+    expect(snapshot.worker).toBe(false)
+    expect(snapshot.status).toBe('degraded')
+  })
+
+  test('a freshly queued pending execution does not flag the worker', async () => {
+    rowsByTable[TABLES.organizations] = [{ id: 'org-1' }]
+    rowsByTable[TABLES.executions] = [{ id: 'exec-1', status: 'pending', created_at: iso(20_000) }]
+    const snapshot = await getStatusSnapshot()
+    expect(snapshot.worker).toBe(true)
+  })
+
   test('worker heartbeat is fresh when any running execution has worker_heartbeat_at within the stale window', async () => {
     rowsByTable[TABLES.organizations] = [{ id: 'org-1' }]
     rowsByTable[TABLES.executions] = [

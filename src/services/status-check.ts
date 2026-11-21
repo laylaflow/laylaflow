@@ -116,13 +116,16 @@ async function checkQueue(): Promise<boolean> {
 }
 
 /**
- * Check whether at least one running execution has a fresh
- * worker_heartbeat_at. Mirrors the worker's own stale-lease reclaim
- * rule (see execution-worker.ts and queue-diagnostics.ts). If no
- * executions are running, returns false — the public status surface
- * cannot distinguish an idle worker from a dead one, and "degraded"
- * is the safe default for operators to investigate.
+ * Worker health, judged from the executions table:
+ *  - running work with at least one fresh heartbeat      -> healthy
+ *  - running work, every heartbeat stale                  -> unhealthy
+ *  - nothing running and nothing waiting too long         -> healthy (idle)
+ *  - nothing running but a pending execution older than
+ *    PENDING_STUCK_MS (nobody picked it up)               -> unhealthy
  */
+// A pending execution waiting longer than this with no worker running anything means no worker is consuming the queue.
+const PENDING_STUCK_MS = 5 * 60_000
+
 async function checkWorkerHeartbeat(): Promise<boolean> {
   try {
     const staleCutoffMs = Date.now() - WORKER_HEARTBEAT_STALE_MS
@@ -139,8 +142,20 @@ async function checkWorkerHeartbeat(): Promise<boolean> {
       .eq('status', 'running')
     if (error) return false
     const rows = (data || []) as Array<Record<string, unknown>>
-    // Nothing running means an idle system, not a dead worker: healthy.
-    if (rows.length === 0) return true
+    if (rows.length === 0) {
+      // Idle is healthy, unless work is waiting and nobody is picking it up.
+      const { data: waiting, error: waitingError } = await supabaseAdmin
+        .from(TABLES.executions)
+        .select('created_at')
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true })
+        .limit(1)
+      if (waitingError) return false
+      const oldest = ((waiting || []) as Array<Record<string, unknown>>)[0]?.created_at
+      if (typeof oldest !== 'string') return true
+      const oldestMs = Date.parse(oldest)
+      return !Number.isFinite(oldestMs) || Date.now() - oldestMs < PENDING_STUCK_MS
+    }
     // Work is running: healthy only if at least one run has a fresh heartbeat.
     return rows.some(row => {
       const heartbeat = row.worker_heartbeat_at
