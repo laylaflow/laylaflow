@@ -2,7 +2,7 @@
  * Two-factor sign-in (authenticator app).
  *
  * Supabase Auth owns the factor itself. A password sign-in gives a token at assurance level "aal1"; proving
- * a code from the authenticator app gives a token at "aal2". FlowPilot's rule is simple: if a person has a
+ * a code from the authenticator app gives a token at "aal2". LaylaFlow's rule is simple: if a person has a
  * verified factor, their API calls need an aal2 token. Everything here is server-side.
  */
 import { createHash, randomBytes } from 'node:crypto'
@@ -80,7 +80,7 @@ async function goTrueRequest<T>(method: string, path: string, token: string, bod
 export interface EnrollResult { id: string; secret: string; uri: string; qrCode: string }
 
 export async function enrollTotp(token: string, friendlyName: string): Promise<EnrollResult | { error: string }> {
-  const r = await goTrueRequest<{ id: string; totp?: { qr_code?: string; secret?: string; uri?: string } }>('POST', '/factors', token, { factor_type: 'totp', friendly_name: friendlyName, issuer: 'FlowPilot' })
+  const r = await goTrueRequest<{ id: string; totp?: { qr_code?: string; secret?: string; uri?: string } }>('POST', '/factors', token, { factor_type: 'totp', friendly_name: friendlyName, issuer: 'LaylaFlow' })
   if (!r.ok || !r.data.totp) return { error: r.ok ? 'Could not start setup' : r.message }
   return { id: r.data.id, secret: r.data.totp.secret ?? '', uri: r.data.totp.uri ?? '', qrCode: `data:image/svg+xml;utf-8,${encodeURIComponent(r.data.totp.qr_code ?? '')}` }
 }
