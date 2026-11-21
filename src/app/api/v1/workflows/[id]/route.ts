@@ -1,12 +1,17 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { checkActiveWorkflowLimit } from '@/lib/plan-limits'
-import { createHandlers, serverError, ok, notFound, badRequest, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, serverError, ok, notFound, badRequest, verifyOrgAccess, requireOrgRole, serviceUnavailable, type AuthContext } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, UpdateWorkflowSchema, WorkflowDefinitionSchema } from '@/lib/validations'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
 import { emitWorkflowPublished } from '@/services/event-emitter'
+import { buildDraftReview } from '@/services/ai/draft-review'
+import { evaluatePublishGate, type PublishGateDenial } from '@/services/workflow-publish-gate'
+import { verifiedFactorIds, verifyTotp } from '@/lib/mfa'
+import { writeAuditLog } from '@/services/audit-log'
+import type { WorkflowDefinition } from '@/lib/types'
 
 /**
  * Persist the failure-handling settings after a successful metadata/revision
@@ -31,6 +36,171 @@ async function persistWorkflowSettings(
     return serverError('Failed to save the failure settings')
   }
   return null
+}
+
+/**
+ * Render a publish-gate denial as the API error the client sees: the code
+ * tells a programmatic client which proof is missing, the message explains
+ * it, and the write lists let the UI show exactly what needs confirming or
+ * what the step-up protects.
+ */
+function publishGateDenialResponse(denial: PublishGateDenial): NextResponse {
+  return NextResponse.json(
+    {
+      success: false,
+      error: denial.message,
+      code: denial.code,
+      ...(denial.unapprovedWrites.length ? { unapprovedWrites: denial.unapprovedWrites } : {}),
+      ...(denial.mfaStepUpWrites.length ? { mfaStepUpWrites: denial.mfaStepUpWrites } : {}),
+    },
+    { status: denial.httpStatus },
+  )
+}
+
+/**
+ * The publish gate (Track 3, increment 2) — runs at the moment a workflow
+ * goes from inactive to active, before anything is persisted.
+ *
+ * The requirements come from buildDraftReview — the same deterministic
+ * review the AI builder surfaces, so what the user saw before publishing
+ * and what this gate enforces can never disagree. Money-movement
+ * definitions demand a fresh authenticator code (verified against the
+ * person's own factor, in this same request); definitions whose external
+ * writes are not guarded by a human_approval node demand confirmPublish:
+ * true. Both proofs fail closed: an API token or a person without an
+ * enrolled factor cannot publish a money-movement workflow, and a factor
+ * lookup failure refuses the publish rather than waving it through.
+ */
+async function enforcePublishGate(params: {
+  definition: Pick<WorkflowDefinition, 'nodes' | 'edges'>
+  workflowId: string
+  projectId: string
+  ctx: AuthContext
+  req: NextRequest
+  log: ReturnType<typeof requestLogger>
+  confirmPublish: boolean | undefined
+  mfaCode: string | undefined
+}): Promise<NextResponse | null> {
+  const { ctx, log } = params
+
+  // Org/project-scoped evidence for the review — the same scoped shape the
+  // AI review endpoint uses (credentials by project, connectors by org,
+  // workflows by project).
+  const [credentialsResult, connectorsResult, workflowsResult] = await Promise.all([
+    supabaseAdmin.from(TABLES.credentials)
+      .select('id,integration_id,name,auth_type,is_valid')
+      .eq('project_id', params.projectId),
+    supabaseAdmin.from(TABLES.custom_connectors)
+      .select('id,name,base_url,auth_type,status,operations')
+      .eq('org_id', ctx.orgId),
+    supabaseAdmin.from(TABLES.workflows)
+      .select('id,name,is_active,is_valid')
+      .eq('project_id', params.projectId),
+  ])
+  if (credentialsResult.error || connectorsResult.error || workflowsResult.error) {
+    return serverError('Unable to load the publish review evidence')
+  }
+
+  const review = buildDraftReview(params.definition, {
+    credentials: credentialsResult.data || [],
+    customConnectors: connectorsResult.data || [],
+    workflows: workflowsResult.data || [],
+    excludeWorkflowId: params.workflowId,
+    localRagProvider: Boolean(process.env.FLOWPILOT_LOCAL_AI_BASE_URL),
+  })
+  const requirements = review.publishRequirements
+
+  // Factor resolution is impure and may fail — treat a lookup failure as
+  // "cannot prove" and refuse the publish (fail closed).
+  let verifiedFactors: string[] = []
+  if (requirements.requiresMfaStepUp && !ctx.apiTokenId) {
+    try {
+      verifiedFactors = await verifiedFactorIds(ctx.userId)
+    } catch (error) {
+      log.error({ error, workflowId: params.workflowId }, 'Two-factor status check failed during publish gate')
+      return serviceUnavailable('Could not verify two-factor status')
+    }
+  }
+
+  const decision = evaluatePublishGate(requirements, {
+    confirmPublish: params.confirmPublish,
+    mfaCode: params.mfaCode,
+    hasVerifiedFactors: verifiedFactors.length > 0,
+    isApiToken: Boolean(ctx.apiTokenId),
+  })
+  if (!decision.ok) return publishGateDenialResponse(decision)
+
+  // The fresh proof: challenge the person's own factor with the code they
+  // sent, using their own bearer token. Anything GoTrue rejects maps to a
+  // step-up denial — nothing has been persisted at this point.
+  if (decision.totpCode) {
+    const bearerToken = (params.req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')
+    const proof = await verifyTotp(bearerToken, verifiedFactors[0], decision.totpCode)
+    if (!proof.ok) {
+      return publishGateDenialResponse({
+        ok: false,
+        httpStatus: 403,
+        code: 'MFA_STEP_UP_INVALID',
+        message: 'That authenticator code is not right. Check the app and try again.',
+        unapprovedWrites: [],
+        mfaStepUpWrites: requirements.mfaStepUpWrites,
+      })
+    }
+  }
+
+  // Security trail: gated publishes record what was demanded and what was
+  // proven. An audit failure must not block the publish itself.
+  if (requirements.requiresMfaStepUp || requirements.requiresExplicitConfirmation) {
+    try {
+      await writeAuditLog({
+        orgId: ctx.orgId,
+        userId: ctx.userId,
+        action: 'workflow.publish_gate',
+        resourceType: 'workflow',
+        resourceId: params.workflowId,
+        metadata: {
+          requiresMfaStepUp: requirements.requiresMfaStepUp,
+          requiresExplicitConfirmation: requirements.requiresExplicitConfirmation,
+          mfaStepUpWrites: requirements.mfaStepUpWrites.length,
+          unapprovedWrites: requirements.unapprovedWrites.length,
+          confirmedByUser: params.confirmPublish === true,
+          totpVerified: Boolean(decision.totpCode),
+        },
+      })
+    } catch (error) {
+      log.error({ error, workflowId: params.workflowId }, 'Failed to write the publish gate audit record')
+    }
+  }
+
+  return null
+}
+
+/**
+ * The definition the gate judges: the new one when the publish ships a
+ * revision, the stored one when activation is a metadata-only toggle.
+ * Stored definitions are objects written through validated paths (the table
+ * default is `{nodes:[],edges:[],variables:[]}`), but the gate still reads
+ * them defensively: absent definition = nothing to classify; a definition
+ * without array nodes/edges is refused rather than guessed about.
+ */
+function definitionForPublishGate(
+  parsedDefinition: { success: true; data: WorkflowDefinition } | null,
+  resource: Record<string, unknown>,
+): { definition: Pick<WorkflowDefinition, 'nodes' | 'edges'> } | { error: NextResponse } {
+  if (parsedDefinition?.success) return { definition: parsedDefinition.data }
+  const stored = resource.definition as unknown
+  if (stored === undefined || stored === null) {
+    return { definition: { nodes: [], edges: [] } }
+  }
+  if (typeof stored !== 'object') {
+    return { error: badRequest('The stored workflow definition is malformed — re-save the workflow before activating it') }
+  }
+  const nodes = (stored as Record<string, unknown>).nodes
+  const edges = (stored as Record<string, unknown>).edges
+  if ((nodes !== undefined && !Array.isArray(nodes)) || (edges !== undefined && !Array.isArray(edges))) {
+    return { error: badRequest('The stored workflow definition is malformed — re-save the workflow before activating it') }
+  }
+  return { definition: { nodes: (nodes || []) as Pick<WorkflowDefinition, 'nodes'>['nodes'], edges: (edges || []) as Pick<WorkflowDefinition, 'edges'>['edges'] } }
 }
 
 const handlers = createHandlers({
@@ -133,6 +303,25 @@ const handlers = createHandlers({
     }
 
     if (parsedDefinition?.success) {
+      // Publish gate (Track 3): the inactive → active transition is the
+      // publish moment. Nothing is persisted until the definition's
+      // requirements are proven.
+      if (result.data.isActive === true && !resource.is_active) {
+        const gate = definitionForPublishGate(parsedDefinition, resource)
+        if ('error' in gate) return gate.error
+        const denial = await enforcePublishGate({
+          definition: gate.definition,
+          workflowId: id,
+          projectId: String(resource.project_id),
+          ctx,
+          req,
+          log,
+          confirmPublish: result.data.confirmPublish,
+          mfaCode: result.data.mfaCode,
+        })
+        if (denial) return denial
+      }
+
       const nextVersion = ((resource.version as number) || 0) + 1
       const { data, error } = await supabaseAdmin.rpc('save_workflow_revision', {
         p_workflow_id: id,
@@ -167,6 +356,25 @@ const handlers = createHandlers({
 
       log.info({ id }, 'Workflow revision updated atomically')
       return ok(data)
+    }
+
+    // Publish gate (Track 3): a metadata-only activation publishes the
+    // stored definition — judge exactly that definition before flipping the
+    // flag. Nothing is persisted until the requirements are proven.
+    if (result.data.isActive === true && !resource.is_active) {
+      const gate = definitionForPublishGate(null, resource)
+      if ('error' in gate) return gate.error
+      const denial = await enforcePublishGate({
+        definition: gate.definition,
+        workflowId: id,
+        projectId: String(resource.project_id),
+        ctx,
+        req,
+        log,
+        confirmPublish: result.data.confirmPublish,
+        mfaCode: result.data.mfaCode,
+      })
+      if (denial) return denial
     }
 
     const { data, error } = await supabaseAdmin.rpc('update_workflow_metadata', {

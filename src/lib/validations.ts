@@ -116,6 +116,13 @@ export const UpdateWorkflowSchema = z.object({
   definition: WorkflowDefinitionSchema.optional(),
   isActive: z.boolean().optional(),
   settings: WorkflowFailureSettingsSchema.optional(),
+  // Publish-gate proofs (Track 3). Only consumed by the workflow update
+  // route when the inactive → active transition requires them: an explicit
+  // confirmation for unguarded external writes, and a fresh authenticator
+  // code for money-movement workflows. Both are optional so ordinary
+  // updates (rename, deactivate, ungated publish) are unchanged.
+  confirmPublish: z.boolean().optional(),
+  mfaCode: z.string().max(32).optional(),
 })
 
 export const ExecuteWorkflowSchema = z.object({
