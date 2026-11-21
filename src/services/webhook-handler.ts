@@ -289,6 +289,37 @@ export async function handleIncomingWebhook(
       throw error
     }
 
+    // Persist a one-way fingerprint of the authenticated idempotency identity.
+    // GitHub/Shopify transport IDs are retained only as explicitly untrusted
+    // diagnostics; they never participate in reservation or replay decisions.
+    if (deliveryReserved && idempotencyKey) {
+      const providerDeliveryId = signatureType === 'github'
+        ? headers.get('x-github-delivery')
+        : signatureType === 'shopify'
+          ? headers.get('x-shopify-webhook-id')
+          : null
+      const safeProviderDeliveryId = providerDeliveryId && providerDeliveryId.length <= 200
+        && !/[\\u0000-\\u001f\\u007f]/.test(providerDeliveryId)
+        ? providerDeliveryId
+        : null
+      const { error: identityError } = await supabaseAdmin
+        .from('webhook_deliveries')
+        .update({
+          delivery_identity_hash: crypto.createHash('sha256').update(idempotencyKey).digest('hex'),
+          ...(safeProviderDeliveryId ? {
+            provider_delivery_id: safeProviderDeliveryId,
+            provider_delivery_id_trust: 'untrusted',
+          } : {}),
+        })
+        .eq('webhook_id', String(webhook.id))
+        .eq('execution_id', executionId)
+        .eq('idempotency_key', idempotencyKey)
+      if (identityError) {
+        // Ledger enrichment is diagnostic only; never undo an accepted delivery.
+        logger.error({ identityError, webhookId: webhook.id, executionId }, 'Failed to persist webhook delivery identity metadata')
+      }
+    }
+
     // Publish only after the delivery reservation is in its durable queued state.
     // A publish failure is not an execution failure: the pending-execution
     // recovery scan republishes it after its bounded recovery delay.
