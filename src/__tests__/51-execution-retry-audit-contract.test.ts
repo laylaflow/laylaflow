@@ -25,8 +25,9 @@ describe('execution retry auditability', () => {
 
   test('delivery history chooses the newest retry when multiple retries exist', () => {
     const route = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/deliveries/route.ts'), 'utf8')
-    expect(route).toContain(".order('created_at', { ascending: false })")
-    expect(route).toContain('if (!retryByOriginalId.has(originalId))')
+    expect(route).toContain(".order('created_at', { ascending: true })")
+    expect(route).toContain('let frontier = executionIds')
+    expect(route).toContain('appendDescendants(retry.id, depth + 1)')
     expect(route).toContain('retry_execution_id')
   })
 })
