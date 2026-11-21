@@ -125,10 +125,10 @@ export const closeCrmEventTriggerProvider: EventTriggerProvider = {
       const query = new URLSearchParams({
         object_type: 'lead',
         action: 'created',
-        date_updated__gte: windowStart,
         _limit: '50',
       })
       if (pageCursor) query.set('_cursor', pageCursor)
+      else query.set('date_updated__gte', windowStart)
       const response = await fetchWithoutRedirects(`${CLOSE_BASE}/event/?${query.toString()}`, {
         method: 'GET',
         headers: { Authorization: 'Basic ' + Buffer.from(`${apiKey}:`).toString('base64'), Accept: 'application/json' },
