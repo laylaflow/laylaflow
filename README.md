@@ -1,6 +1,6 @@
-# FlowPilot
+# LaylaFlow
 
-FlowPilot is a multi-tenant, AI-native workflow automation platform. You build workflows on a visual canvas, trigger them by webhook, schedule or manually, and run them on a durable queue with per-step persistence, human approvals, AI agents and a knowledge base (RAG).
+LaylaFlow is a multi-tenant, AI-native workflow automation platform. You build workflows on a visual canvas, trigger them by webhook, schedule or manually, and run them on a durable queue with per-step persistence, human approvals, AI agents and a knowledge base (RAG).
 
 > **Status:** under active development. The core engine is implemented and passes its automated checks, but authenticated browser E2E, staging and live-database verification have not been run. See [Project status](#project-status) before treating anything as production-proven.
 
@@ -149,7 +149,7 @@ production-readiness items were implemented as part of Phase 4:
 
 ### Canvas and Office expansion (39 commits)
 
-FlowPilot's canvas and Virtual Office have been expanded with 29
+LaylaFlow's canvas and Virtual Office have been expanded with 29
 differentiating features that no competitor (n8n, Make, Zapier,
 Workato, Tray, ActivePieces, Retool) has:
 
@@ -198,8 +198,8 @@ Authorization uses the live `organization_members` row for the user's organizati
 
 ## License
 
-FlowPilot is proprietary software. The source in this repository is published under the [FlowPilot Public Source License](LICENSE) for viewing, inspecting and evaluating only.
+LaylaFlow is proprietary software. The source in this repository is published under the [FlowPilot Public Source License](LICENSE) for viewing, inspecting and evaluating only.
 
 You may **view** the code here on GitHub. You may **not** download, clone, copy, modify, redistribute or — above all — **run** it, in whole or in part, for any purpose, without a separate written license. Forks made through GitHub's interface exist for viewing only. Contributions are accepted under the license's contribution clause: by opening a pull request you grant the copyright holder full rights to the contribution.
 
-To license FlowPilot for installation or operation (commercial or otherwise), contact the copyright holder: GitHub user [@jyinka66](https://github.com/jyinka66).
+To license LaylaFlow for installation or operation (commercial or otherwise), contact the copyright holder: GitHub user [@jyinka66](https://github.com/jyinka66).
