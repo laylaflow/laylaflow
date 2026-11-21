@@ -22,8 +22,9 @@ $env:DOCKER_SDK_DIR = Join-Path $env:TEMP "laylaflow-docker-sdk"
 $env:DOCKER_ID = Read-Host "Docker username"
 $securePat = Read-Host "Docker PAT" -AsSecureString
 $env:DOCKER_PAT = [System.Net.NetworkCredential]::new("", $securePat).Password
+Copy-Item scripts/run-docker-cloud-migrations.mjs (Join-Path $env:DOCKER_SDK_DIR "runner.mjs") -Force
 
-node scripts/run-docker-cloud-migrations.mjs --preflight
+node (Join-Path $env:DOCKER_SDK_DIR "runner.mjs") --preflight
 if ($LASTEXITCODE -ne 0) { throw "Docker Cloud preflight failed" }
 ```
 
@@ -35,7 +36,7 @@ Only after the preflight succeeds and the compute cost is approved, run:
 
 ```powershell
 $env:DOCKER_SANDBOX_SIZE = "medium"
-node scripts/run-docker-cloud-migrations.mjs
+node (Join-Path $env:DOCKER_SDK_DIR "runner.mjs")
 if ($LASTEXITCODE -ne 0) { throw "LaylaFlow Docker Cloud migration suite failed" }
 ```
 
