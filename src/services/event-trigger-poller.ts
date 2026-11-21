@@ -38,7 +38,7 @@ import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { isFeatureEnabled, FEATURE_FLAGS } from '@/lib/feature-flags'
 import { checkPlanLimit } from '@/lib/plan-limits'
-import { loadFreshCredentialData } from './integration-manager'
+import { loadFreshCredentialData, pickConnectorCredentialFields } from './integration-manager'
 import { startExecution, IdempotencyConflictError } from './execution-engine'
 import type { WorkflowDefinition } from '@/lib/types'
 import type { ConnectorContext } from './connectors/types'
@@ -309,7 +309,15 @@ async function processClaimedTrigger(
 
   // ── Poll ─────────────────────────────────────────────────────────────────
   const ctx: ConnectorContext = {
-    auth: { type: String(credentialRow.auth_type || 'api_key') as ConnectorContext['auth']['type'], accessToken },
+    auth: {
+      type: String(credentialRow.auth_type || 'api_key') as ConnectorContext['auth']['type'],
+      accessToken,
+      apiKey: String(decrypted.api_key || decrypted.apiKey || ''),
+      botToken: String(decrypted.bot_token || decrypted.botToken || ''),
+      username: String(decrypted.username || ''),
+      password: String(decrypted.password || ''),
+      ...pickConnectorCredentialFields(decrypted),
+    },
     env: {},
     signal: AbortSignal.timeout(EVENT_TRIGGER_POLL_TIMEOUT_MS),
   }
