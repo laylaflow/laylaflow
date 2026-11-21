@@ -133,6 +133,44 @@ describe('Webhook Signature — real handleIncomingWebhook()', () => {
     expect(result.statusCode).toBe(404)
   })
 
+  it('verifies Stripe signatures before applying the configured event allowlist', async () => {
+    const endpoint = rowsByTable[TABLES.webhooks][0]
+    endpoint.signature_type = 'stripe'
+    endpoint.secret = 'stripe-test-secret'
+    endpoint.event_types = ['invoice.created']
+    const ts = nowSec()
+    const ignoredBody = JSON.stringify({ id: 'evt_test_ignored', type: 'payment_intent.succeeded', data: { object: {} } })
+    const ignoredSignature = crypto.createHmac('sha256', 'stripe-test-secret').update(`${ts}.${ignoredBody}`).digest('hex')
+    const ignored = await handleIncomingWebhook('/my-hook', ignoredBody, new Headers({ 'stripe-signature': `t=${ts},v1=${ignoredSignature}` }))
+    expect(ignored.success).toBe(true)
+    expect(ignored.statusCode).toBe(202)
+    expect(ignored.message).toContain('event filter')
+    expect(rowsByTable[TABLES.executions]).toHaveLength(0)
+
+    const acceptedBody = JSON.stringify({ id: 'evt_test_accepted', type: 'invoice.created', data: { object: {} } })
+    const acceptedSignature = crypto.createHmac('sha256', 'stripe-test-secret').update(`${ts}.${acceptedBody}`).digest('hex')
+    const accepted = await handleIncomingWebhook('/my-hook', acceptedBody, new Headers({ 'stripe-signature': `t=${ts},v1=${acceptedSignature}` }))
+    expect(accepted.success).toBe(true)
+    expect(accepted.executionId).toBeDefined()
+  })
+
+  it('verifies Telegram secret tokens and filters on the authenticated update type', async () => {
+    const endpoint = rowsByTable[TABLES.webhooks][0]
+    endpoint.signature_type = 'telegram'
+    endpoint.secret = 'telegram-test-secret'
+    endpoint.event_types = ['callback_query']
+    const headers = new Headers({ 'x-telegram-bot-api-secret-token': 'telegram-test-secret' })
+    const ignored = await handleIncomingWebhook('/my-hook', JSON.stringify({ update_id: 100, message: { text: 'ignored' } }), headers)
+    expect(ignored.success).toBe(true)
+    expect(ignored.statusCode).toBe(202)
+    expect(ignored.message).toContain('event filter')
+    expect(rowsByTable[TABLES.executions]).toHaveLength(0)
+
+    const accepted = await handleIncomingWebhook('/my-hook', JSON.stringify({ update_id: 101, callback_query: { id: 'callback-1', data: 'flowpilot_test' } }), headers)
+    expect(accepted.success).toBe(true)
+    expect(accepted.executionId).toBeDefined()
+  })
+
   it('rejects (500, not silently accepts) a webhook that is misconfigured with no secret', async () => {
     const result = await handleIncomingWebhook('/no-secret', body, headersWith('anything'))
     expect(result.success).toBe(false)
