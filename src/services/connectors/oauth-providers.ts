@@ -16,7 +16,6 @@ type OAuthFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Resp
  * Client IDs and secrets are read from environment variables at runtime,
  * so the app owner configures them in .env — NOT the end user.
  *
- * Like Make.com / n8n: user clicks "Connect" → OAuth popup → done.
  */
 
 function env(key: string): string {

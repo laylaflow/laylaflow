@@ -1,12 +1,6 @@
 /**
  * Canvas-side AI cost estimation.
  *
- * Surfaces the same integer-micro-USD cost catalog the execution engine uses
- * (src/services/ai-pricing.ts) on the canvas itself, so users see the
- * per-run cost of an AI node *before* they execute it. n8n, Make, Zapier,
- * Workato, Tray, ActivePieces and Retool all hide AI cost behind post-run
- * usage screens; none of them show it on the editor surface.
- *
  * The estimate is intentionally a *worst-case bound*: it assumes the model
  * will emit the full `maxTokens` configured on the node, and estimates the
  * input from the configured prompt length using the standard ~4 chars/token

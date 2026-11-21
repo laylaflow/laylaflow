@@ -6,11 +6,9 @@
  * overlay component (office-desk-health.tsx) renders this summary as a
  * status chip + a 7-run sparkline on each desk card.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those have a spatial team surface at all. LaylaFlow's
- * Virtual Office is already unique; this module turns it from a roster
- * into a live team-pipeline dashboard — you glance at the floor and see
- * which workflows are healthy, which are failing, who is active.
+ * LaylaFlow's Virtual Office is already unique; this module turns it from a
+ * roster into a live team-pipeline dashboard — you glance at the floor and
+ * see which workflows are healthy, which are failing, who is active.
  *
  * Strictly additive: a new file. No existing code is modified.
  */

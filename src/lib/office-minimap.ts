@@ -5,9 +5,8 @@
  * rectangle, used as a zoomed-out overview for large offices (50+ members
  * where the main grid becomes hard to navigate).
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those have a spatial team surface at all. The Virtual
- * Office is already unique; this commit makes it usable at scale.
+ * The Virtual Office is already unique; this commit makes it usable at
+ * scale.
  *
  * Strictly additive: a new file. No existing code is modified.
  */

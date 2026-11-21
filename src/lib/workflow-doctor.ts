@@ -1,12 +1,10 @@
 /**
  * Workflow Doctor — deterministic checklist + AI fallback.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those scan your workflow for problems and present a
- * fixable checklist. LaylaFlow now does. One click → the Doctor composes
- * the existing validators (DAG from src/services/dag-validator.ts,
- * typed-ports from Commit c49c213, cost estimate from Commit a1c903f)
- * into a single checklist, then optionally asks the existing
+ * LaylaFlow now does. One click → the Doctor composes the existing
+ * validators (DAG from src/services/dag-validator.ts, typed-ports from
+ * Commit c49c213, cost estimate from Commit a1c903f) into a single
+ * checklist, then optionally asks the existing
  * /api/v1/ai/workflows/generate endpoint for an AI-augmented review.
  *
  * Strictly additive: a new file. No existing code is modified. The

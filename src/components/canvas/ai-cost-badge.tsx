@@ -3,11 +3,9 @@
 /**
  * On-canvas badge showing the worst-case $/run cost of an AI node.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of them surface AI cost on the editor surface. This badge
- * reads the node's configured model + maxTokens and renders the same
- * integer-micro-USD estimate the execution engine will record post-run, so
- * users see the cost *before* they execute.
+ * This badge reads the node's configured model + maxTokens and renders the
+ * same integer-micro-USD estimate the execution engine will record post-
+ * run, so users see the cost *before* they execute.
  *
  * Visual states:
  * - priced: green pill with the worst-case USD amount (e.g. "$0.012").

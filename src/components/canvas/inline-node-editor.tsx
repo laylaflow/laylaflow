@@ -1,15 +1,10 @@
 'use client'
 
 /**
- * Inline node editor — Zapier killer.
  *
- * Differentiator vs Zapier / Make / n8n / Workato / Tray / ActivePieces /
- * Retool: every one of those forces users to diagram on a canvas but
- * configure inside a separate vertical sidebar — a major context-switch.
- * LaylaFlow now lets users double-click a node to expand its
- * configuration inline on the canvas, with the same UI the sidebar would
- * show, mounted via the existing PropertyPanel component (no UI
- * duplication).
+ * LaylaFlow now lets users double-click a node to expand its configuration
+ * inline on the canvas, with the same UI the sidebar would show, mounted
+ * via the existing PropertyPanel component (no UI duplication).
  *
  * Strictly additive: a sibling overlay that reads the inline-expansion
  * store for the expanded node id and the app store for the node

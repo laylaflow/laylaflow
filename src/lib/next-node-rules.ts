@@ -1,15 +1,12 @@
 /**
  * Smart Next-Node Suggestions — static common-patterns table.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those offer contextual next-node suggestions. Users
- * have to scan the full node palette every time they finish a node,
+ * Users have to scan the full node palette every time they finish a node,
  * which is the #1 reason new users abandon automation platforms ("blank
- * canvas paralysis"). LaylaFlow now ranks the 2-3 most likely next
- * nodes for the currently-selected node and surfaces them inline; press
- * Tab (or click) to accept. Pure client-side, no AI calls — the table
- * encodes the most common workflow patterns observed in real-world
- * automations.
+ * canvas paralysis"). LaylaFlow now ranks the 2-3 most likely next nodes
+ * for the currently-selected node and surfaces them inline; press Tab (or
+ * click) to accept. Pure client-side, no AI calls — the table encodes the
+ * most common workflow patterns observed in real-world automations.
  *
  * Strictly additive: a new file. No existing code is modified. The
  * suggestions are computed entirely from the selected node's type +

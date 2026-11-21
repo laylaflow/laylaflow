@@ -3,14 +3,12 @@
 /**
  * "Walk Over" Co-editing Shortcut — the Join their workflow button.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those have a spatial team surface at all. LaylaFlow's
- * Virtual Office is already unique (Commit ff7d6f3 health, dad6289
- * activity, b0ef9de mini-map). This commit closes the loop: click
+ * LaylaFlow's Virtual Office is already unique (Commit ff7d6f3 health,
+ * dad6289 activity, b0ef9de mini-map). This commit closes the loop: click
  * another person's desk → "Join their workflow" → opens their assigned
- * workflow canvas. Combined with Commit 6's CoEditingOverlay, your
- * cursor will sync with anyone else who has that workflow open, turning
- * the spatial team surface into a real collaboration hub.
+ * workflow canvas. Combined with Commit 6's CoEditingOverlay, your cursor
+ * will sync with anyone else who has that workflow open, turning the
+ * spatial team surface into a real collaboration hub.
  *
  * Strictly additive: a self-contained button component the existing
  * virtual-office-page.tsx renders inside each desk <article>. Calls

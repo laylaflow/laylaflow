@@ -1,11 +1,9 @@
 /**
  * Onboarding Tour — tour step definitions + localStorage seen-state.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those have a guided tour. Most users abandon
- * automation platforms because building complex data mappings feels
- * like programming. A 90-second tour that shows the magical bits
- * (⌘K, cost chip, sketch panel, inline editor, blast radius, etc.)
+ * Most users abandon automation platforms because building complex data
+ * mappings feels like programming. A 90-second tour that shows the magical
+ * bits (⌘K, cost chip, sketch panel, inline editor, blast radius, etc.)
  * converts trial users who'd otherwise bounce.
  *
  * Strictly additive: a new file. No existing code is modified. The
@@ -90,7 +88,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: 'cost-chip',
     title: 'See what each run will cost',
-    body: 'This chip sums the worst-case USD cost of all AI nodes on the canvas. Zapier, n8n, and Make hide this until the bill arrives.',
+    body: 'This chip sums the worst-case USD cost of all AI nodes on the canvas.',
     selector: '[data-testid="cost-estimate-widget"]',
     preferredSide: 'top',
   },

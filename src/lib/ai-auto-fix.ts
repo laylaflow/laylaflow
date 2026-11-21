@@ -1,14 +1,11 @@
 /**
  * Auto-Diagnostic Flow Correction — AI fallback for unknown mismatches.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those offer AI-assisted remediation for misconfigured
- * nodes. Commit add4d4e added deterministic auto-fix for the 80% case
- * (event → string, object → array, etc.). This module handles the 20%
- * complex case by asking the existing /api/v1/ai/workflows/generate
- * endpoint to design a 3-node bridge workflow (trigger + intermediary +
- * target), then extracting just the intermediary node and wiring it
- * into the user's actual workflow.
+ * Commit add4d4e added deterministic auto-fix for the 80% case (event →
+ * string, object → array, etc.). This module handles the 20% complex case
+ * by asking the existing /api/v1/ai/workflows/generate endpoint to design a
+ * 3-node bridge workflow (trigger + intermediary + target), then extracting
+ * just the intermediary node and wiring it into the user's actual workflow.
  *
  * Strictly additive: a new file. No existing code is modified. The AI
  * call reuses the existing generate endpoint (no new endpoint, no schema

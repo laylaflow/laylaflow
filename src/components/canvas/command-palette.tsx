@@ -3,12 +3,6 @@
 /**
  * Canvas ⌘K command palette.
  *
- * Differentiator vs n8n / Make / Zapier: a single fuzzy keyboard-driven surface
- * that knows about the live workflow — add any node, jump to any node, run/save
- * the workflow, toggle panels — without leaving the keyboard. n8n has a node
- * search box only; Make has nothing comparable on the canvas; Zapier hides
- * every action behind a sidebar.
- *
  * The palette is a presentation component: callers build the command list and
  * pass it in. This keeps the canvas-editor's local undo/redo/layout closures
  * in scope while letting the palette stay stateless and testable.

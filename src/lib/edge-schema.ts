@@ -1,12 +1,10 @@
 /**
  * Edge Schema Preview — JSON schema derivation from upstream node + handle.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those surface the data shape on the canvas. Users have
- * to run the workflow and inspect the output to find out what fields
- * exist. LaylaFlow now lets users hover an edge to see the JSON schema
- * of the upstream node's output in a popover — closing the gap between
- * Commit 7 (typed ports) and Commit 14 (inline editor).
+ * Users have to run the workflow and inspect the output to find out what
+ * fields exist. LaylaFlow now lets users hover an edge to see the JSON
+ * schema of the upstream node's output in a popover — closing the gap
+ * between Commit 7 (typed ports) and Commit 14 (inline editor).
  *
  * Strictly additive: a new file. No existing code is modified. The
  * schema is derived entirely from the upstream node's type + the

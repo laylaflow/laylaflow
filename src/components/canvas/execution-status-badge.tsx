@@ -3,13 +3,10 @@
 /**
  * On-canvas execution status badge.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: every one of those confines per-node debugging to a side panel or
- * a separate "execution details" page. LaylaFlow overlays the per-node
- * status (success / error / running / skipped / waiting / pending / timeout)
- * directly on the canvas node, so you can see at a glance which branch of
- * the workflow failed, which is still running, and which was skipped —
- * without leaving the editor.
+ * LaylaFlow overlays the per-node status (success / error / running /
+ * skipped / waiting / pending / timeout) directly on the canvas node, so
+ * you can see at a glance which branch of the workflow failed, which is
+ * still running, and which was skipped — without leaving the editor.
  *
  * The badge reads the store's `nodeExecutions[selectedExecutionId]` map
  * and looks up the latest entry for this node. No backend changes are

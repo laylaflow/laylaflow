@@ -103,7 +103,7 @@ describe('findFreeNodePosition', () => {
   })
 })
 
-describe('n8n style connecting', () => {
+describe('quick-add connecting', () => {
   it('only triggers lack an input port, matching the connection rules', () => {
     for (const type of ['trigger', 'webhook_trigger', 'manual_trigger']) expect(isTriggerNodeType(type)).toBe(true)
     for (const type of ['http_request', 'condition', 'delay', 'ai_completion']) expect(isTriggerNodeType(type)).toBe(false)

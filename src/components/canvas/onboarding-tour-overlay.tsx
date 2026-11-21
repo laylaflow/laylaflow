@@ -3,11 +3,9 @@
 /**
  * Onboarding Tour overlay — spotlight + tooltip + next/skip.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces
- * / Retool: none of those have a guided tour. Most users abandon
- * automation platforms because building complex data mappings feels
- * like programming. A 90-second tour that shows the magical bits
- * converts trial users who'd otherwise bounce.
+ * Most users abandon automation platforms because building complex data
+ * mappings feels like programming. A 90-second tour that shows the magical
+ * bits converts trial users who'd otherwise bounce.
  *
  * Strictly additive: a sibling overlay that reads the tour steps from
  * src/lib/onboarding-tour.ts, shows a spotlight on the current step's

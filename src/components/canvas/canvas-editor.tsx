@@ -864,11 +864,10 @@ function CanvasArea() {
     [setSelectedNode]
   )
 
-  // Double-click a node to expand its configuration inline on the canvas —
-  // the Zapier killer (Commit 14). Strictly additive: the existing right
-  // sidebar still works unchanged; this adds an alternative in-context
-  // path. The inline editor itself reads from a dedicated store and
-  // mounts the existing PropertyPanel, so there is zero UI duplication.
+  // Strictly additive: the existing right sidebar still works unchanged;
+  // this adds an alternative in-context path. The inline editor itself
+  // reads from a dedicated store and mounts the existing PropertyPanel, so
+  // there is zero UI duplication.
   const expandInline = useInlineExpansionStore(s => s.expand)
   const onNodeDoubleClick = useCallback(
     (_: React.MouseEvent, node: Node) => {

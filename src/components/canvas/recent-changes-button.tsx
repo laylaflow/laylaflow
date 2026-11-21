@@ -4,11 +4,9 @@
  * "Recent changes" button — diffs the current working canvas against
  * the last saved version and shows a summary popup.
  *
- * Differentiator vs n8n / Make / Zapier: none of them show "what
- * changed since my last save" on the canvas. LaylaFlow already has
- * the visual PR review (Commit 4335d6c) for comparing two versions;
- * this button makes the same diff available to solo users without
- * needing to open the review toolbar.
+ * LaylaFlow already has the visual PR review (Commit 4335d6c) for comparing
+ * two versions; this button makes the same diff available to solo users
+ * without needing to open the review toolbar.
  *
  * Strictly additive: a new component. Reuses the existing
  * computeWorkflowDiff from src/lib/workflow-diff.ts (Commit 8).

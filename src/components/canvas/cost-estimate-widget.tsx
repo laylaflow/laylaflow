@@ -3,12 +3,9 @@
 /**
  * Workflow Cost Estimate widget — floating chip on the canvas toolbar.
  *
- * Differentiator vs Zapier / Make / n8n / Workato / Tray / ActivePieces /
- * Retool: Zapier's "Tasks" pricing is famously unpredictable. None of
- * the 7 competitors show a per-run cost total on the editor before you
- * save. LaylaFlow already shows per-node AI cost chips (Commit ed24d82);
- * this widget sums them into a single "$/run: $X.XXXX" total so users
- * see the worst-case cost of running the whole workflow at a glance.
+ * LaylaFlow already shows per-node AI cost chips (Commit
+ * ed24d82); this widget sums them into a single "$/run: $X.XXXX" total so
+ * users see the worst-case cost of running the whole workflow at a glance.
  *
  * Strictly additive: a sibling overlay that reads workflowDefinition
  * from the existing app store and computes the estimate via the pure

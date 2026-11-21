@@ -1,14 +1,10 @@
 /**
  * Typed ports — schema-aware mismatch detection for canvas edges.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: n8n and Make are loosely typed (everything is "data"); Zapier
- * hides types behind "Formatter" steps; Workato has typed input/output but
- * no on-canvas mismatch indication; Tray and ActivePieces have no type
- * surface; Retool types only at the SQL layer. LaylaFlow now keeps a
- * typed port registry per (node-type, handle), computes a per-edge
- * compatibility verdict, and the overlay component renders a red chip on
- * every incompatible edge with a tooltip explaining the mismatch.
+ * LaylaFlow now keeps a typed port registry per (node-type, handle),
+ * computes a per-edge compatibility verdict, and the overlay component
+ * renders a red chip on every incompatible edge with a tooltip explaining
+ * the mismatch.
  *
  * This module is pure logic — no React. The overlay component lives in
  * typed-edges-overlay.tsx and reads from this registry.

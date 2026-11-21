@@ -3,8 +3,6 @@
 /**
  * Typed-edges overlay — schema mismatch chips on canvas edges.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of them flag type mismatches on the canvas edge itself.
  * LaylaFlow now walks every edge, computes a per-edge type verdict using
  * the typed-ports registry, and renders a small red badge on every
  * incompatible edge with a tooltip explaining the mismatch ("Expected

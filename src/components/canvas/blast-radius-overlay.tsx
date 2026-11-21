@@ -3,11 +3,9 @@
 /**
  * Blast radius overlay for the canvas.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of them let you ask "what happens if this node fails?"
- * without actually triggering a run. This overlay reads the small
- * dedicated blast-radius store and renders a tinted rectangle over every
- * impacted node, so the user sees the failure blast radius at a glance.
+ * This overlay reads the small dedicated blast-radius store and renders a
+ * tinted rectangle over every impacted node, so the user sees the failure
+ * blast radius at a glance.
  *
  * Strictly additive: this component is rendered alongside the canvas as a
  * sibling; it does not modify React Flow's internal node rendering. The

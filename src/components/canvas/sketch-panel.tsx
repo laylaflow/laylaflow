@@ -3,13 +3,11 @@
 /**
  * Sketch-to-workflow AI authoring panel.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: every one of those treats AI as a node (an "AI step" inside an
- * existing workflow). None of them let you *author the workflow itself*
- * from a plain-language sketch. LaylaFlow already had a top-bar "AI Draft"
- * button that pops a window.prompt; this panel upgrades that into a
- * proper side panel where users can iterate on the sketch, see the
- * generated workflow preview, and accept it onto the canvas.
+ * None of them let you *author the workflow itself* from a plain-language
+ * sketch. LaylaFlow already had a top-bar "AI Draft" button that pops a
+ * window.prompt; this panel upgrades that into a proper side panel where
+ * users can iterate on the sketch, see the generated workflow preview, and
+ * accept it onto the canvas.
  *
  * Strictly additive: a new floating panel that calls the existing
  * /api/v1/ai/workflows/generate endpoint and the existing

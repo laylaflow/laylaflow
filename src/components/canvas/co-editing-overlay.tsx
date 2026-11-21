@@ -3,14 +3,11 @@
 /**
  * Live co-editing overlay for the canvas — Figma-style.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: Workato and Tray have minimal multi-user, but no canvas-level
- * presence; n8n, Make, Zapier, ActivePieces and Retool have no canvas
- * co-editing at all. LaylaFlow already had realtime node-position
- * broadcasting and a presence sync via the `useCanvasSocket` hook (used
- * inside the canvas editor for moving nodes together). This overlay
- * surfaces the *human* side of that realtime channel: avatars in a
- * presence chip, and live cursor dots on the canvas with the user's name.
+ * LaylaFlow already had realtime node-position broadcasting and a presence
+ * sync via the `useCanvasSocket` hook (used inside the canvas editor for
+ * moving nodes together). This overlay surfaces the *human* side of that
+ * realtime channel: avatars in a presence chip, and live cursor dots on the
+ * canvas with the user's name.
  *
  * Strictly additive: this component opens its own Supabase Realtime
  * channel using the existing `useCanvasSocket` hook (re-instantiated).

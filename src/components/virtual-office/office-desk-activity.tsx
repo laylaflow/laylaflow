@@ -8,10 +8,8 @@
  * line. Each desk gets its own line — Alice's desk shows Alice's events,
  * Bob's desk shows Bob's. No global ticker.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those have a spatial team surface at all. Combined
- * with the desk workflow health overlay (Commit 9), this turns each
- * desk into a mini-dashboard: chip + sparkline = health, activity line
+ * Combined with the desk workflow health overlay (Commit 9), this turns
+ * each desk into a mini-dashboard: chip + sparkline = health, activity line
  * = what just happened.
  *
  * Strictly additive: a self-contained child component the existing

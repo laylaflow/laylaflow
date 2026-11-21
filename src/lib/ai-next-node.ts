@@ -1,13 +1,11 @@
 /**
  * AI-driven Next-Node Suggestions.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: Commit 8874af1 added static next-node suggestions — the same
- * 3 options for every webhook_trigger. This module makes them
- * context-aware: it looks at the whole workflow so far (the selected
- * node + its upstream chain) and asks the existing
- * /api/v1/ai/workflows/generate endpoint to suggest the next 1-3
- * nodes based on what's already there.
+ * Commit 8874af1 added static next-node suggestions — the same 3 options
+ * for every webhook_trigger. This module makes them context-aware: it looks
+ * at the whole workflow so far (the selected node + its upstream chain) and
+ * asks the existing /api/v1/ai/workflows/generate endpoint to suggest the
+ * next 1-3 nodes based on what's already there.
  *
  * Strictly additive: a new file. No existing code is modified. The AI
  * call reuses the existing generate endpoint with a constrained prompt

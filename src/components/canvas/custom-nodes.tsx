@@ -238,7 +238,7 @@ export const ADD_NEXT_EVENT = 'laylaflow:add-next'
 /** `at` is where a dragged connection was let go, so the new step lands there instead of beside the source. */
 export interface AddNextDetail { nodeId: string; handleId: string; at?: { x: number; y: number } }
 
-/** n8n style "+" on an output port that has nothing connected yet. */
+/** Quick-add "+" on an output port that has nothing connected yet. */
 function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleId: string; top?: string; far?: boolean }) {
   const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
   if (connections.length > 0) return null
@@ -373,8 +373,6 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
   const isMerge = type === 'merge'
   // AI nodes surface a worst-case $/run cost chip on the canvas itself.
-  // No other workflow editor (n8n, Make, Zapier, Workato, Tray, ActivePieces,
-  // Retool) shows AI cost on the editor surface — they all surface it post-run.
   const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query'
   // The cost chip must price the model the step really uses, which is the plugged-in Chat Model when there is one.
   const definitionForCost = useAppStore(state => (type === 'ai_agent' ? state.workflowDefinition : undefined))

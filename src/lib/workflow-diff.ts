@@ -1,12 +1,9 @@
 /**
  * Workflow diff — visual PR review for the canvas.
  *
- * Differentiator vs Workato / n8n / Make / Zapier / Tray / ActivePieces /
- * Retool: Workato has workflow versioning but no visual diff; n8n has
- * version history but no diff view; the others don't have either. This
- * module compares two WorkflowDefinitions (base = the version a reviewer
- * is comparing against, head = the current working copy) and returns a
- * per-node + per-edge diff:
+ * This module compares two WorkflowDefinitions (base = the version a
+ * reviewer is comparing against, head = the current working copy) and
+ * returns a per-node + per-edge diff:
  *
  *   added     — in head, not in base            → green
  *   removed   — in base, not in head            → red, dashed

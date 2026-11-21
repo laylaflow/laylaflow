@@ -3,12 +3,9 @@
 /**
  * Workflow Doctor modal — the results panel + AI fallback.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces
- * / Retool: none of those scan your workflow for problems and present
- * a fixable checklist. LaylaFlow now does. One click → the Doctor
- * composes the existing validators (DAG, typed-ports, cost estimate)
- * into a single checklist, then optionally asks the AI for a deeper
- * review.
+ * LaylaFlow now does. One click → the Doctor composes the existing
+ * validators (DAG, typed-ports, cost estimate) into a single checklist,
+ * then optionally asks the AI for a deeper review.
  *
  * Strictly additive: a new file. No existing code is modified. The
  * modal reads workflowDefinition from the existing app store, runs the

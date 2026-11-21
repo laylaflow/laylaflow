@@ -150,8 +150,7 @@ production-readiness items were implemented as part of Phase 4:
 ### Canvas and Office expansion (39 commits)
 
 LaylaFlow's canvas and Virtual Office have been expanded with 29
-differentiating features that no competitor (n8n, Make, Zapier,
-Workato, Tray, ActivePieces, Retool) has:
+additional features:
 
 - ⌘K command palette, per-node AI $/run cost, on-canvas execution
   status, failure simulator, sketch-to-workflow AI, Figma-style

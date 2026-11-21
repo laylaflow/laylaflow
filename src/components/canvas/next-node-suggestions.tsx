@@ -3,12 +3,10 @@
 /**
  * Smart Next-Node Suggestions — inline popover on the selected node.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those offer contextual next-node suggestions. Users
- * have to scan the full node palette every time they finish a node.
+ * Users have to scan the full node palette every time they finish a node.
  * LaylaFlow now shows 2-3 ranked suggestions next to the selected node;
- * click (or press Tab on the focused suggestion) to accept. Pure
- * client-side, no AI calls.
+ * click (or press Tab on the focused suggestion) to accept. Pure client-
+ * side, no AI calls.
  *
  * Strictly additive: a sibling overlay that reads selectedNodeId from
  * the existing app store, computes suggestions via the static rules in

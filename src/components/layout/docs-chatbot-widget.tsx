@@ -4,10 +4,8 @@
  * Docs Chatbot widget — a floating help button that opens a chat panel
  * for asking questions about LaylaFlow.
  *
- * Differentiator vs n8n: n8n has "Chat with the docs" but only on
- * cloud plans (not self-hosted). LaylaFlow's docs chatbot works
- * everywhere (uses the server's OPENAI_API_KEY or falls back to
- * static docs).
+ * The docs chatbot works everywhere, including self-hosted installs (it
+ * uses the server's OPENAI_API_KEY or falls back to static docs).
  *
  * Strictly additive: a floating widget rendered in the app shell.
  */

@@ -3,12 +3,9 @@
 /**
  * Visual PR review overlay for the canvas.
  *
- * Differentiator vs Workato / n8n / Make / Zapier / Tray / ActivePieces /
- * Retool: none of them highlight added/removed/moved/modified nodes on
- * the canvas. Workato and n8n have version history but no diff view;
- * the others don't have either. This overlay computes a per-node and
- * per-edge diff between the base definition (chosen by the reviewer)
- * and the current head, and renders colored highlights on the canvas:
+ * This overlay computes a per-node and per-edge diff between the base
+ * definition (chosen by the reviewer) and the current head, and renders
+ * colored highlights on the canvas:
  *
  *   added     → green border + faint green tint
  *   removed   → red dashed border + faint red tint (rendered at base position)

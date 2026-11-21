@@ -134,7 +134,6 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     },
   },
 
-  // ── 14 more templates (Commit 22) — covering common Zapier/Make patterns ──
 
   {
     id: 'stripe-payment-alert',

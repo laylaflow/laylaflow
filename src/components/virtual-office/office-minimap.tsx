@@ -3,13 +3,11 @@
 /**
  * Office mini-map — corner zoom-out for large offices.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those have a spatial team surface at all. The Virtual
- * Office is already unique; this commit makes it usable at scale — when
- * the office has 12+ desks, a small overview appears in the bottom-right
- * corner showing every desk as a dot, color-coded by workflow health
- * (active/running/failed/inactive/unassigned). Hovering a dot reveals the
- * member name.
+ * The Virtual Office is already unique; this commit makes it usable at
+ * scale — when the office has 12+ desks, a small overview appears in the
+ * bottom-right corner showing every desk as a dot, color-coded by workflow
+ * health (active/running/failed/inactive/unassigned). Hovering a dot
+ * reveals the member name.
  *
  * Strictly additive: a sibling overlay the existing virtual-office-page
  * renders at the end of its <main>. No existing UI is modified; the

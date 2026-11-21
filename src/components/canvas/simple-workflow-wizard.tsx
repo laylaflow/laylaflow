@@ -4,10 +4,8 @@
  * Simple Workflow Wizard — a 3-step modal for non-technical users
  * who just need a simple "When X happens, do Y" automation.
  *
- * Differentiator vs n8n: n8n requires a canvas + nodes even for simple
- * A→B connections. Zapier/IFTTT have a guided wizard. LaylaFlow now
- * has both — the full canvas for power users, and this wizard for
- * simple needs.
+ * LaylaFlow now has both — the full canvas for power users, and this wizard
+ * for simple needs.
  *
  * Strictly additive: a new component. Opens from a "Simple mode"
  * button on the dashboard.

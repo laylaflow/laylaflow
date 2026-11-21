@@ -3,9 +3,7 @@
 /**
  * Edge Schema Preview overlay — hover an edge to see its JSON schema.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those surface the data shape on the canvas. Users
- * have to run the workflow and inspect the output to find out what
+ * Users have to run the workflow and inspect the output to find out what
  * fields exist. LaylaFlow now lets users hover an edge to see the JSON
  * schema of the upstream node's output in a popover.
  *

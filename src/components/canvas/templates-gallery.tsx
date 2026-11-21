@@ -3,12 +3,9 @@
 /**
  * Workflow Templates Gallery — modal.
  *
- * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: n8n has very limited templates; Zapier hides theirs behind
- * signup; Make has none on the canvas; ActivePieces has a few. None
- * offer a templates gallery directly on the editor. LaylaFlow now lets
- * users open a gallery of pre-built workflow templates and insert one
- * in one click — the fastest path from signup to a running workflow.
+ * None offer a templates gallery directly on the editor. LaylaFlow now lets
+ * users open a gallery of pre-built workflow templates and insert one in
+ * one click — the fastest path from signup to a running workflow.
  *
  * Strictly additive: a new file. No existing code is modified. The
  * modal is a centered dialog (like the existing ⌘K command palette)

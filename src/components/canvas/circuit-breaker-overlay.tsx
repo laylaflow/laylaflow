@@ -4,9 +4,8 @@
  * Circuit breaker overlay — shows a ⚡ badge on nodes whose
  * integration has tripped the circuit breaker (OPEN or HALF_OPEN).
  *
- * Differentiator vs Make / n8n: "error handling complexity — users
- * can't see when retries are exhausted." LaylaFlow now surfaces the
- * circuit breaker state directly on the canvas.
+ * "error handling complexity — users can't see when retries are exhausted."
+ * LaylaFlow now surfaces the circuit breaker state directly on the canvas.
  *
  * Strictly additive: a sibling overlay. Reads from a new
  * /api/v1/circuit-breakers endpoint (polls every 15s) and renders a

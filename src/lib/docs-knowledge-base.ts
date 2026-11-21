@@ -44,9 +44,7 @@ Or browse 40+ premium templates by clicking "Templates" in the toolbar.`,
 - Fuzzy-search any node type and add it instantly
 - Jump to any node on the canvas
 - Run editor actions (undo, redo, auto-layout, fit view)
-- Toggle panels (node palette, execution logs)
-
-This is unique to LaylaFlow — n8n, Make, and Zapier have no equivalent.`,
+- Toggle panels (node palette, execution logs)`,
   },
   {
     id: 'inline-editor',
@@ -54,7 +52,7 @@ This is unique to LaylaFlow — n8n, Make, and Zapier have no equivalent.`,
     category: 'canvas',
     content: `Double-click any node on the canvas to open its configuration inline — no sidebar context-switching. The inline editor shows the same fields as the right-side property panel, positioned next to the node.
 
-Press Escape or click outside to close. This is unique to LaylaFlow — n8n and Zapier require switching to a sidebar to configure nodes.`,
+Press Escape or click outside to close.`,
   },
   {
     id: 'typed-ports',
@@ -65,9 +63,7 @@ Press Escape or click outside to close. This is unique to LaylaFlow — n8n and 
 Click the chip to open the Auto-Fix modal:
 - Auto-Fix (Recommended): inserts a transform node to bridge the type gap
 - Ask AI: uses AI to suggest a context-aware bridge node
-- Manual Fix: opens the field mapper
-
-Type checking is unique to LaylaFlow — n8n, Make, and Zapier have no type validation on the canvas.`,
+- Manual Fix: opens the field mapper`,
   },
   {
     id: 'cost-overlay',
@@ -88,9 +84,7 @@ This is unique to LaylaFlow — no competitor shows per-run AI cost on the edito
 - ✗ red = error
 - ● amber = running (pulsing)
 - ⊘ slate = skipped
-- ⏱ orange = timeout
-
-This is unique to LaylaFlow — n8n, Make, and Zapier show status in a side panel, not on the canvas.`,
+- ⏱ orange = timeout`,
   },
   {
     id: 'failure-simulator',
@@ -148,9 +142,7 @@ Co-editing uses Supabase Realtime channels. No competitor has canvas-level co-ed
     category: 'canvas',
     content: `Click on a node to see its comments panel (bottom-right). Add comments, resolve them, or delete them. A 💬 badge appears on nodes with open comments.
 
-Comments are scoped to the workflow and support threading (replies). Resolved comments are hidden from the badge count.
-
-No competitor (n8n, Make, Zapier, Workato) supports per-node comments on the canvas.`,
+Comments are scoped to the workflow and support threading (replies). Resolved comments are hidden from the badge count.`,
   },
   {
     id: 'n8n-import',
@@ -184,7 +176,7 @@ Click a template card to insert it onto the canvas. Edit the placeholder fields 
 - Pro ($20/mo): 10,000 executions, 2M AI tokens, 50 workflows, 25 members, all features
 - Enterprise ($200/mo): unlimited everything, priority support, SSO
 
-Billing is per-execution (not per-task like Zapier). The cost widget on the canvas shows the worst-case $/run before you save.
+Billing is per-execution (not per task). The cost widget on the canvas shows the worst-case $/run before you save.
 
 Payment via Paystack (NGN, USD, mobile money, bank transfer).`,
   },
@@ -266,9 +258,7 @@ Common issues:
 Common mismatches:
 - webhook event → iterator (event is an object, iterator needs an array) → insert an iterator
 - AI response → Slack message (ai_response is an object, Slack needs a string) → insert a mapper to extract .text
-- HTTP response → set_variable (object → any) → usually compatible, no fix needed
-
-Type checking is LaylaFlow-exclusive — n8n and Make don't detect mismatches until runtime.`,
+- HTTP response → set_variable (object → any) → usually compatible, no fix needed`,
   },
 ]
 
