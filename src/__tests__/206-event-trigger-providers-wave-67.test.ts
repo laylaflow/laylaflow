@@ -529,9 +529,7 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     const baseline = await EVENT_TRIGGER_PROVIDERS.coda!.poll(ctx, { docId: 'doc-1', tableId: 'table-1' }, null)
     expect(baseline.events).toEqual([])
     const result = await EVENT_TRIGGER_PROVIDERS.coda!.poll(ctx, { docId: 'doc-1', tableId: 'table-1' }, baseline.nextCursor)
-    if (result.events.length > 0) {
-      expect(result.events[0].id).toBe('i-row-3')
-    }
+    expect(result.events.map(event => event.id)).toEqual(['i-row-3'])
   })
 
   it('Supabase: rejects loopback project URLs before making an outbound request', async () => {
