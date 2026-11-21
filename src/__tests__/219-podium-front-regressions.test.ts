@@ -91,6 +91,37 @@ describe('Podium v4 response and pagination regressions', () => {
     expect(second.searchParams.has('locationUid')).toBe(false)
     expect(second.searchParams.has('order')).toBe(false)
   })
+  it('sends messages using the Podium v4 top-level body schema', async () => {
+    let requestBody: Record<string, unknown> = {}
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requestBody = JSON.parse(String(init?.body))
+      return new Response(JSON.stringify({ data: { uid: 'message-1' }, metadata: {} }), { status: 200 })
+    }) as typeof fetch
+
+    const result = await podiumConnector.operations.send_message.execute(ctx(), {
+      location_uid: 'location-1',
+      channel_type: 'email',
+      channel_identifier: 'ada@example.com',
+      contact_name: 'Ada',
+      sender_name: 'LaylaFlow',
+      subject: 'Welcome',
+      body: 'Hello Ada',
+      set_open_inbox: true,
+    })
+
+    expect(result.error).toBeUndefined()
+    expect(requestBody).toEqual({
+      body: 'Hello Ada',
+      channel: { type: 'email', identifier: 'ada@example.com' },
+      locationUid: 'location-1',
+      contactName: 'Ada',
+      senderName: 'LaylaFlow',
+      subject: 'Welcome',
+      setOpenInbox: true,
+    })
+    expect(requestBody.conversation).toBeUndefined()
+  })
+
 })
 
 describe('Front contact handle API regressions', () => {
