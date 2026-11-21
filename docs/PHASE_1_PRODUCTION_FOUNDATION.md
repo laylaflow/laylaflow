@@ -9,7 +9,7 @@ The CI workflow runs production contract verification, lint, TypeScript, focused
 The browser E2E gate is separate from disposable database tests. The runtime-integration CI job runs the application and worker against local Supabase and Redis, bootstraps two temporary authenticated users, and exercises workflow execution, duplicate idempotency, persisted shared office state, Realtime presence/broadcast, and two isolated browser sessions. It uses generated per-run credentials and local service keys only. Do not create a Supabase account/project or configure hosted staging credentials during the phases. Hosted deployment secrets are a post-phase setup task.
 
 - The Phase 1 `runtime-integration` job generates temporary local E2E accounts and obtains `E2E_BASE_URL`, `E2E_SUPABASE_URL`, `E2E_SUPABASE_ANON_KEY`, and the service-role key from the disposable local stack. No repository secrets or hosted credentials are required for this job.
-- `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_SECOND_EMAIL`, `E2E_SECOND_PASSWORD`, `E2E_SUPABASE_URL`, and `E2E_SUPABASE_ANON_KEY` in the optional `quality` job refer to a hosted staging deployment and are intentionally unset during Phases 1–5. Configure them only after all five phases and the user's FlowPilot Supabase setup.
+- `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_SECOND_EMAIL`, `E2E_SECOND_PASSWORD`, `E2E_SUPABASE_URL`, and `E2E_SUPABASE_ANON_KEY` in the optional `quality` job refer to a hosted staging deployment and are intentionally unset during Phases 1–5. Configure them only after all five phases and the user's LaylaFlow Supabase setup.
 
 The E2E run creates a temporary workflow, executes it, checks duplicate idempotency-key convergence and payload-conflict rejection, authenticates both members, verifies private Realtime presence and the same `desk-updated` broadcast used by the application, verifies cross-user persisted desk updates, and restores the second member's original desk position. The separate Playwright browser run signs in as both users in isolated browser contexts, opens the actual Virtual Office UI in both sessions, waits for both Realtime subscriptions, changes the second user's presence to busy and back to online, and asserts that the first browser renders both live status transitions. It also creates a workflow through the dashboard, adds nodes from the real palette, exercises copy/paste and undo/redo, runs auto-layout, saves the workflow, reloads the app, reopens the workflow, and checks that the edited node graph is restored.
 
@@ -118,10 +118,10 @@ Phase 1 local monitoring verification uses a controlled local HTTP health endpoi
 
 ## Post-phase Supabase and deployment setup
 
-No FlowPilot Supabase account/project has been created. The user explicitly requires all five development phases to be completed before creating the Supabase account/project. Do not restore, provision, connect, migrate, or use a remote Supabase project during Phases 1–5. The earlier connected Supabase project was not authorized as FlowPilot infrastructure and must not be treated as staging or production. No remote migrations have been applied as part of FlowPilot development.
+No LaylaFlow Supabase account/project has been created. The user explicitly requires all five development phases to be completed before creating the Supabase account/project. Do not restore, provision, connect, migrate, or use a remote Supabase project during Phases 1–5. The earlier connected Supabase project was not authorized as LaylaFlow infrastructure and must not be treated as staging or production. No remote migrations have been applied as part of LaylaFlow development.
 
 Required sequence after all five phases are complete:
-1. User creates the FlowPilot Supabase account/project.
+1. User creates the LaylaFlow Supabase account/project.
 2. Verify the project identity and region, configure secrets securely, and prepare a backup/restore strategy.
 3. Review all accumulated migrations in order; run a dry-run against a fresh disposable database and inspect destructive operations.
 4. Apply migrations to the newly created project only with explicit user authorization.
@@ -376,7 +376,7 @@ Hosted Supabase provisioning, remote migrations, hosted staging/production smoke
 - [x] Pricing lookup now signals scope_required if active region/tier/rate-type profiles exist but required provider metadata is missing, even if a default/null-scope profile also exists. This prevents silently selecting a default rate for an unknown billing context.
 - [x] Explicit standard/default provider tiers can still use the standard catalog when no exact organization profile exists; region-specific or negotiated tiers require an exact organization profile.
 - [x] Disposable SQL coverage now tests a default profile alongside a regional/processing-tier override and verifies missing metadata does not fall back to the default profile.
-- Remaining metadata limitation: where a provider does not return region/tier/rate type, a trusted server-side request configuration must supply it. FlowPilot must not infer billing region from model names or arbitrary provider URLs. Real provider response and invoice validation remains pending.
+- Remaining metadata limitation: where a provider does not return region/tier/rate type, a trusted server-side request configuration must supply it. LaylaFlow must not infer billing region from model names or arbitrary provider URLs. Real provider response and invoice validation remains pending.
 
 ### 2026-11-07 — Anthropic Analytics Cost snapshot finalization
 
