@@ -48,7 +48,7 @@ export function parseSmartsheetRowsResponse(
     candidates.push({ id, numericId, row })
   }
   // Oldest first.
-  candidates.sort((a, b) => a.numericId - b.numericId)
+  candidates.sort((a, b) => Number(a.row.rowNumber || 0) - Number(b.row.rowNumber || 0))
   const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
