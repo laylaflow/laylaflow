@@ -64,41 +64,87 @@ const freshdeskTicketsConnector: ConnectorDefinition = {
   operations: {
     list_tickets: {
       name: 'List Tickets',
-      description: 'List Freshdesk tickets (optionally filtered)',
+      description: 'List Freshdesk tickets; use the search endpoint for status, priority, and advanced filter expressions',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = freshdeskToken(ctx)
         if (!token) return { data: null, error: 'A Freshdesk API key is required' }
         const subdomain = freshdeskSubdomain(ctx, input)
         const host = freshdeskHost(subdomain)
         if (typeof host !== 'string') return { data: null, error: host.error }
+
+        const page = input.page === undefined ? 1 : Number(input.page)
+        if (!Number.isInteger(page) || page < 1) return { data: null, error: 'page must be a positive integer' }
         const limit = clampPageSize(input.per_page ?? input.limit ?? 30, { fallback: 30, max: 100 })
-        const params = new URLSearchParams({ per_page: String(limit) })
-        if (input.page) params.set('page', String(input.page))
-        if (input.company_id) params.set('company_id', String(input.company_id))
-        if (input.requester_id) params.set('requester_id', String(input.requester_id))
-        if (input.email) params.set('email', String(input.email))
         const filterParts: string[] = []
+
         if (input.status !== undefined) {
           const status = Number(input.status)
           if (!Number.isInteger(status) || status < 2 || status > 5) return { data: null, error: 'status must be one of Freshdesk ticket status codes 2–5' }
-          filterParts.push(`status:${status}`)
+          filterParts.push('status:' + status)
         }
         if (input.priority !== undefined) {
           const priority = Number(input.priority)
           if (!Number.isInteger(priority) || priority < 1 || priority > 4) return { data: null, error: 'priority must be 1–4' }
-          filterParts.push(`priority:${priority}`)
+          filterParts.push('priority:' + priority)
         }
         if (input.filter_query !== undefined) {
           const filterQuery = String(input.filter_query).trim().replace(/^"|"$/g, '')
-          if (!filterQuery || filterQuery.length > 512 || /[\\r\\n]/.test(filterQuery)) return { data: null, error: 'filter_query must be a non-empty Freshdesk filter expression of at most 512 characters' }
-          filterParts.push(`(${filterQuery})`)
+          if (!filterQuery || filterQuery.length > 512 || /[\r\n"]/.test(filterQuery)) {
+            return { data: null, error: 'filter_query must be a valid Freshdesk filter expression of at most 512 characters without line breaks or double quotes' }
+          }
+          filterParts.push('(' + filterQuery + ')')
         }
-        if (filterParts.length > 0) params.set('filter', `"${filterParts.join(' AND ')}"`)
-        if (input.order_by) params.set('order_by', String(input.order_by))
-        if (input.order_type === 'asc' || input.order_type === 'desc') params.set('order_type', input.order_type)
-        if (Array.isArray(input.include)) params.set('include', (input.include as string[]).join(','))
+
+        const searchMode = filterParts.length > 0
+        if (searchMode) {
+          if (page > 10) return { data: null, error: 'Freshdesk ticket search supports pages 1–10' }
+          if (input.company_id || input.requester_id || input.email) {
+            return { data: null, error: 'company_id, requester_id, and email are list filters; use filter_query for fields supported by Freshdesk ticket search' }
+          }
+          if (input.order_by || input.order_type || input.include) {
+            return { data: null, error: 'order_by, order_type, and include are not supported by the Freshdesk ticket search endpoint' }
+          }
+        } else if (page > 300) {
+          return { data: null, error: 'Freshdesk ticket listing supports pages 1–300' }
+        }
+
+        const params = new URLSearchParams()
+        let path: string
+        if (searchMode) {
+          const query = filterParts.join(' AND ')
+          if (query.length > 512) return { data: null, error: 'combined Freshdesk search query exceeds 512 characters' }
+          params.set('query', '"' + query + '"')
+          params.set('page', String(page))
+          path = '/api/v2/search/tickets'
+        } else {
+          params.set('per_page', String(limit))
+          params.set('page', String(page))
+          if (input.company_id) params.set('company_id', String(input.company_id))
+          if (input.requester_id) params.set('requester_id', String(input.requester_id))
+          if (input.email) params.set('email', String(input.email))
+          if (input.order_by) {
+            const orderBy = String(input.order_by)
+            if (!['created_at', 'due_by', 'updated_at', 'status'].includes(orderBy)) {
+              return { data: null, error: 'order_by must be created_at, due_by, updated_at, or status' }
+            }
+            params.set('order_by', orderBy)
+          }
+          if (input.order_type !== undefined) {
+            if (input.order_type !== 'asc' && input.order_type !== 'desc') return { data: null, error: 'order_type must be asc or desc' }
+            params.set('order_type', input.order_type)
+          }
+          if (Array.isArray(input.include)) {
+            const includes = input.include.map(value => String(value))
+            if (includes.some(value => !['stats', 'requester', 'company', 'description'].includes(value))) {
+              return { data: null, error: 'include supports stats, requester, company, and description' }
+            }
+            params.set('include', includes.join(','))
+          }
+          path = '/api/v2/tickets'
+        }
+
         try {
-          const response = await fetchWithoutRedirects(`${host}/api/v2/tickets?${params.toString()}`, {
+          const response = await fetchWithoutRedirects(host + path + '?' + params.toString(), {
             method: 'GET',
             headers: freshdeskHeaders(freshdeskAuth(token)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -107,8 +153,14 @@ const freshdeskTicketsConnector: ConnectorDefinition = {
           if (!response.ok) {
             return { data, error: freshdeskError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
-          const arr = Array.isArray(data) ? data : (data as Record<string, unknown>).tickets || []
-          return { data: { tickets: arr } }
+          if (searchMode) {
+            const root = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : {}
+            const results = Array.isArray(root.results) ? root.results : []
+            const total = typeof root.total === 'number' ? root.total : null
+            return { data: { tickets: results, total, page, nextPage: results.length === 30 && page < 10 ? page + 1 : null } }
+          }
+          const arr = Array.isArray(data) ? data : data && typeof data === 'object' && Array.isArray((data as Record<string, unknown>).tickets) ? (data as Record<string, unknown>).tickets as unknown[] : []
+          return { data: { tickets: arr, page, nextPage: arr.length === limit && page < 300 ? page + 1 : null } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Freshdesk request failed' }
         }
