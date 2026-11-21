@@ -8,7 +8,7 @@
  * directly under each desk card.
  *
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those have a spatial team surface at all. FlowPilot's
+ * Retool: none of those have a spatial team surface at all. LaylaFlow's
  * Virtual Office is already unique; this commit makes it a per-desk
  * mini-dashboard — chip + sparkline (Commit 9) tells you the workflow's
  * *health*; this activity line tells you *what just happened* on it.

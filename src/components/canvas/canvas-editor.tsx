@@ -781,7 +781,7 @@ function CanvasArea() {
   const pasteSelection = useCallback(async () => {
     let copied = clipboard.current
     // Support copying between browser tabs/windows when the clipboard contains a
-    // FlowPilot graph. Invalid or unrelated clipboard text is ignored safely.
+    // LaylaFlow graph. Invalid or unrelated clipboard text is ignored safely.
     if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
       try {
         const external = parseCanvasClipboard(await navigator.clipboard.readText())
@@ -1012,7 +1012,7 @@ function CanvasArea() {
           perform: () => {
             const config = resolveCanvasDropConfig(JSON.stringify({ type: nt.type }))
             if (!config) {
-              toast.error('Node could not be added', { description: 'Choose a supported node from the FlowPilot node library.' })
+              toast.error('Node could not be added', { description: 'Choose a supported node from the LaylaFlow node library.' })
               return
             }
             const pane = document.querySelector('.react-flow')?.getBoundingClientRect()
@@ -1130,7 +1130,7 @@ function CanvasArea() {
       const dataStr = event.dataTransfer.getData('application/reactflow')
       const config = resolveCanvasDropConfig(dataStr)
       if (!config) {
-        toast.error('Node could not be added', { description: 'Choose a supported node from the FlowPilot node library.' })
+        toast.error('Node could not be added', { description: 'Choose a supported node from the LaylaFlow node library.' })
         return
       }
 

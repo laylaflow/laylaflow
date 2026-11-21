@@ -5,7 +5,7 @@
  * the last saved version and shows a summary popup.
  *
  * Differentiator vs n8n / Make / Zapier: none of them show "what
- * changed since my last save" on the canvas. FlowPilot already has
+ * changed since my last save" on the canvas. LaylaFlow already has
  * the visual PR review (Commit 4335d6c) for comparing two versions;
  * this button makes the same diff available to solo users without
  * needing to open the review toolbar.

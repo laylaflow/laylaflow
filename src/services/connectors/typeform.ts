@@ -7,7 +7,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Typeform workflow connector — lets a FlowPilot workflow read submitted
+ * Typeform workflow connector — lets a LaylaFlow workflow read submitted
  * Typeform responses (used in #73 — AI resume screener triggered by a
  * Typeform job-application form).
  *

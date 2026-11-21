@@ -3,7 +3,7 @@
  * contract tests.
  *
  * The signing contract is the load-bearing guarantee: a subscriber must be
- * able to verify FlowPilot event deliveries with the same helper FlowPilot
+ * able to verify LaylaFlow event deliveries with the same helper LaylaFlow
  * ships for verifying inbound webhooks
  * (verifyLaylaFlowTimestampedHmac).
  */

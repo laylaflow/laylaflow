@@ -193,7 +193,7 @@ export function formatWebhookAlertMessage(params: {
     : 'never fired'
 
   return [
-    `📡 *FlowPilot webhook is stale*`,
+    `📡 *LaylaFlow webhook is stale*`,
     `*Workflow:* ${params.workflowName}`,
     `*Webhook path:* \`${params.webhookPath}\``,
     `*Status:* ${status}`,

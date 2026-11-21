@@ -3,7 +3,7 @@
  *
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
  * Retool: none of those scan your workflow for problems and present a
- * fixable checklist. FlowPilot now does. One click → the Doctor composes
+ * fixable checklist. LaylaFlow now does. One click → the Doctor composes
  * the existing validators (DAG from src/services/dag-validator.ts,
  * typed-ports from Commit c49c213, cost estimate from Commit a1c903f)
  * into a single checklist, then optionally asks the existing
@@ -125,7 +125,7 @@ export function runDoctorChecks(definition: WorkflowDefinition): DoctorFinding[]
       id: 'cost-unpriced',
       severity: 'warning',
       title: 'Unpriced AI model',
-      description: `${cost.aiNodeCount} AI node${cost.aiNodeCount === 1 ? '' : 's'} on this canvas, but at least one uses a model not in the FlowPilot pricing catalog. The total $/run is unknown.`,
+      description: `${cost.aiNodeCount} AI node${cost.aiNodeCount === 1 ? '' : 's'} on this canvas, but at least one uses a model not in the LaylaFlow pricing catalog. The total $/run is unknown.`,
       category: 'cost',
     })
   } else if (cost.totalUsd !== null && cost.totalUsd > 0.05) {

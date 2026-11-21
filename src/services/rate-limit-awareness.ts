@@ -68,7 +68,7 @@ export function getConnectorRateLimit(connectorKey: string): ConnectorRateLimit 
   return CONNECTOR_RATE_LIMITS.find(r => r.connectorKey === connectorKey) ?? null
 }
 
-/** Map a FlowPilot node type to its connector key. */
+/** Map a LaylaFlow node type to its connector key. */
 export function nodeTypeToConnectorKey(nodeType: string): string | null {
   return NODE_TYPE_TO_CONNECTOR[nodeType] ?? null
 }

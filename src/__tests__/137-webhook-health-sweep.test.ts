@@ -73,7 +73,7 @@ describe('formatWebhookAlertMessage', () => {
     expect(msg).toContain('1234')
   })
 
-  it('starts with the satellite emoji + FlowPilot header', () => {
+  it('starts with the satellite emoji + LaylaFlow header', () => {
     const msg = formatWebhookAlertMessage({
       webhookPath: '/test',
       workflowName: 'Test',
@@ -82,7 +82,7 @@ describe('formatWebhookAlertMessage', () => {
       thresholdHours: 24,
     })
     expect(msg.startsWith('📡')).toBe(true)
-    expect(msg).toContain('FlowPilot webhook is stale')
+    expect(msg).toContain('LaylaFlow webhook is stale')
   })
 
   it('includes a warning about upstream service changes', () => {

@@ -42,6 +42,6 @@ describe('Stripe webhook endpoint reconciliation', () => {
     expect(ui).toContain('Check Stripe')
     expect(ui).toContain('Configuration drift detected')
     expect(ui).toContain('Stripe endpoint missing')
-    expect(ui).toContain('Stripe configuration matches FlowPilot')
+    expect(ui).toContain('Stripe configuration matches LaylaFlow')
   })
 })

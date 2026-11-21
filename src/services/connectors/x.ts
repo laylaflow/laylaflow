@@ -6,7 +6,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * X (Twitter) workflow connector — lets a FlowPilot workflow post tweets,
+ * X (Twitter) workflow connector — lets a LaylaFlow workflow post tweets,
  * search for mentions, and read tweets (used in #16 — content repurposer
  * to X, and #21 — brand mention alert).
  *

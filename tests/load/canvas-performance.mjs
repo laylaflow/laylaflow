@@ -5,7 +5,7 @@
  * Run with:
  *   node tests/load/canvas-performance.mjs
  *
- * Requires a running FlowPilot instance and a valid auth token.
+ * Requires a running LaylaFlow instance and a valid auth token.
  *
  * Strictly additive: standalone file in tests/load/. No codebase changes.
  */

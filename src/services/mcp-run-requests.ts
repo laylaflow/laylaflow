@@ -2,7 +2,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { hashMcpArguments } from '@/services/mcp-server-registry'
 
 /**
- * Approval gate for runs started over FlowPilot's own MCP endpoint. A token with
+ * Approval gate for runs started over LaylaFlow's own MCP endpoint. A token with
  * mcp_runs_need_approval holds each run_workflow call as a request until an owner or admin
  * approves it. The request freezes the workflow id and the exact input (and their SHA-256).
  */

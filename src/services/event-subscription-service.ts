@@ -1,7 +1,7 @@
 /**
  * Native webhook subscriptions — service layer.
  *
- * A subscription is an org-owned HTTPS endpoint that receives FlowPilot
+ * A subscription is an org-owned HTTPS endpoint that receives LaylaFlow
  * platform events. This module owns the resource lifecycle: create (with
  * plan limits and a generated signing secret shown exactly once), update,
  * secret rotation, resume after auto-pause, delete, the delivery ledger and
@@ -475,7 +475,7 @@ export async function sendTestEvent(
     data: {
       subscriptionId,
       sentAt: new Date().toISOString(),
-      message: 'This is a FlowPilot test delivery. Verify it with your signing secret.',
+      message: 'This is a LaylaFlow test delivery. Verify it with your signing secret.',
     },
   }
 

@@ -40,7 +40,7 @@ async function githubRequest(
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
       'Content-Type': 'application/json',
-      'User-Agent': 'FlowPilot',
+      'User-Agent': 'LaylaFlow',
       'X-GitHub-Api-Version': API_VERSION,
     },
     ...(body ? { body: JSON.stringify(body) } : {}),

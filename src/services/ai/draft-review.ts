@@ -7,7 +7,7 @@
  * questions need precise answers, and generic per-node-type warnings are not
  * enough:
  *
- *   1. What does each node do outside FlowPilot?  → classifyNodeSideEffect
+ *   1. What does each node do outside LaylaFlow?  → classifyNodeSideEffect
  *      (src/services/workflow-side-effects.ts, the canonical classifier).
  *   2. Which credentials does the draft need, and does this project
  *      actually have them?  → analyzeCredentialGaps below: per node, the

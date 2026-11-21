@@ -8,7 +8,7 @@ import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * Facebook Lead Ads workflow connector (via Meta Graph API) — lets a
- * FlowPilot workflow read leads captured by Facebook lead-form ads (used
+ * LaylaFlow workflow read leads captured by Facebook lead-form ads (used
  * in #2 — Facebook/Instagram Lead Ad to CRM & Sales Rep Alert).
  *
  * Auth: a Meta Graph API access token (Bearer) plus a Page id. The customer

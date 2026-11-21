@@ -6,7 +6,7 @@
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
  * Retool: none of those offer contextual next-node suggestions. Users
  * have to scan the full node palette every time they finish a node.
- * FlowPilot now shows 2-3 ranked suggestions next to the selected node;
+ * LaylaFlow now shows 2-3 ranked suggestions next to the selected node;
  * click (or press Tab on the focused suggestion) to accept. Pure
  * client-side, no AI calls.
  *

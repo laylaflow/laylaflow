@@ -1,7 +1,7 @@
 /**
  * n8n importer — pure conversion tests.
  *
- * Confirms the converter correctly maps n8n nodes to FlowPilot nodes,
+ * Confirms the converter correctly maps n8n nodes to LaylaFlow nodes,
  * builds edges from n8n's name-based connections, handles unknown
  * types, inserts a trigger when missing, and produces valid warnings.
  */
@@ -148,7 +148,7 @@ describe('importN8nWorkflow', () => {
     expect(ai?.data.maxTokens).toBe(500)
   })
 
-  it('uses n8n node names as FlowPilot labels', () => {
+  it('uses n8n node names as LaylaFlow labels', () => {
     const n8n: N8nWorkflow = {
       nodes: [
         { id: 'w', name: 'My Custom Webhook Name', type: 'n8n-nodes-base.webhook', position: [0, 0], parameters: {} },
@@ -180,14 +180,14 @@ describe('importN8nWorkflow', () => {
     expect(result.edgeCount).toBe(0)
   })
 
-  it('produces valid FlowPilot node ids (uuid format)', () => {
+  it('produces valid LaylaFlow node ids (uuid format)', () => {
     const result = importN8nWorkflow(n8nWebhook())
     for (const node of result.definition.nodes) {
       expect(node.id).toMatch(/^node-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
     }
   })
 
-  it('produces valid FlowPilot edge ids', () => {
+  it('produces valid LaylaFlow edge ids', () => {
     const result = importN8nWorkflow(n8nWebhook())
     for (const edge of result.definition.edges) {
       expect(edge.id).toMatch(/^e-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)

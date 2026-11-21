@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { MfaStep } from '@/components/auth/mfa-step'
 import { describeAuthLinkError, parseAuthLinkHash } from '@/lib/auth-link-params'
 
-/** Where a magic link or "Sign in with Google/GitHub" lands. Trades the link's tokens for a FlowPilot session. */
+/** Where a magic link or "Sign in with Google/GitHub" lands. Trades the link's tokens for a LaylaFlow session. */
 export function AuthCallback() {
   const [error, setError] = useState<string | null>(null)
   const [ticket, setTicket] = useState<string | null>(null)

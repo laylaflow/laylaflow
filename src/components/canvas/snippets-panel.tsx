@@ -45,7 +45,7 @@ export function SnippetsPanel({ open, onOpenChange }: { open: boolean; onOpenCha
     // The API only accepts step types this build knows; say so clearly before it rejects with a validation error.
     const unknownTypes = findUnknownSnippetNodeTypes(clip.nodes)
     if (unknownTypes.length) {
-      toast.error('Some selected steps cannot be saved as a snippet', { description: `Step types this FlowPilot build does not know: ${unknownTypes.join(', ')}. Remove or replace those steps and try again.`, duration: 9000 })
+      toast.error('Some selected steps cannot be saved as a snippet', { description: `Step types this LaylaFlow build does not know: ${unknownTypes.join(', ')}. Remove or replace those steps and try again.`, duration: 9000 })
       return
     }
     setBusy('save')
@@ -69,7 +69,7 @@ export function SnippetsPanel({ open, onOpenChange }: { open: boolean; onOpenCha
       if (!response.success || !response.data) throw new Error(!response.success ? response.error : 'Snippet not found')
       // Compatibility check against the stored payload: a saved snippet can outlive a step type.
       const unknownTypes = findUnknownSnippetNodeTypes(response.data.nodes)
-      if (unknownTypes.length) toast.warning('Some steps in this snippet are not available', { description: `Step types this FlowPilot build does not know: ${unknownTypes.join(', ')}. Those steps will not run; remove or replace them after inserting.`, duration: 9000 })
+      if (unknownTypes.length) toast.warning('Some steps in this snippet are not available', { description: `Step types this LaylaFlow build does not know: ${unknownTypes.join(', ')}. Those steps will not run; remove or replace them after inserting.`, duration: 9000 })
       const pane = document.querySelector('.react-flow')?.getBoundingClientRect()
       const centre = screenToFlowPosition(pane ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 } : { x: window.innerWidth / 2, y: window.innerHeight / 2 })
       const current = useAppStore.getState().workflowDefinition

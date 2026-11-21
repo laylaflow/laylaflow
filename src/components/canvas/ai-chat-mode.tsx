@@ -87,7 +87,7 @@ export function AiChatMode({ open, onClose, projectId, workflowId, onDraft }: {
         const warnings = data.configurationWarnings ?? []
         const review = data.reviewRequired ?? []
         let summary = `I drafted a workflow with ${data.definition.nodes.length} steps and ${data.definition.edges.length} connections.`
-        if (review.length > 0) summary += `\n\nThese steps change things outside FlowPilot:\n${review.map(r => `• ${r.label}`).join('\n')}`
+        if (review.length > 0) summary += `\n\nThese steps change things outside LaylaFlow:\n${review.map(r => `• ${r.label}`).join('\n')}`
         if (warnings.length > 0) summary += `\n\nStill to set up:\n${warnings.slice(0, 5).map(w => `• ${w}`).join('\n')}`
         summary += '\n\nTell me what to change, or review it on the canvas. Nothing is applied until you confirm there.'
         setMessages(prev => [...prev, {

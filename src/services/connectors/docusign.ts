@@ -206,7 +206,7 @@ const docusignConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'DocuSign OAuth access token is required' }
         const envelopeId = String(input.envelope_id || '')
         if (!envelopeId) return { data: null, error: 'envelope_id is required' }
-        const reason = String(input.voided_reason || 'Voided by FlowPilot workflow')
+        const reason = String(input.voided_reason || 'Voided by LaylaFlow workflow')
         const resolved = await resolveBase(ctx)
         if ('error' in resolved) return { data: null, error: resolved.error }
         const { base, accountId } = resolved

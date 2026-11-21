@@ -3,7 +3,7 @@
  *
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
  * Retool: none of them let you ask "what happens if this node fails?" without
- * actually triggering a run. FlowPilot lets you pick a node, mark it as
+ * actually triggering a run. LaylaFlow lets you pick a node, mark it as
  * simulated-failed, and the canvas highlights every downstream node that
  * will be affected — accounting for nodes with retry/compensation that can
  * absorb the failure locally.

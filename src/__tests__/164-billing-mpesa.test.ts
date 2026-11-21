@@ -187,7 +187,7 @@ describe('initiateStkPush and queryStkStatus (injected fetch)', () => {
     const result = await initiateStkPush({
       amount: 2600,
       phone: '254712345678',
-      accountReference: 'FlowPilot pro',
+      accountReference: 'LaylaFlow pro',
       transactionDesc: 'desc',
       callbackUrl: 'https://app.example/api/v1/billing/mpesa/callback',
     }, fakeFetch)

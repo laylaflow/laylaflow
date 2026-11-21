@@ -76,7 +76,7 @@ describe('formatAlertMessage', () => {
     expect(msg).toContain('unknown time')
   })
 
-  it('starts with the warning emoji + FlowPilot header', () => {
+  it('starts with the warning emoji + LaylaFlow header', () => {
     const msg = formatAlertMessage({
       workflowName: 'Test',
       executionId: 'exec-1',
@@ -85,7 +85,7 @@ describe('formatAlertMessage', () => {
       finishedAt: '2026-01-01T12:00:00Z',
     })
     expect(msg.startsWith('⚠️')).toBe(true)
-    expect(msg).toContain('FlowPilot workflow failed')
+    expect(msg).toContain('LaylaFlow workflow failed')
   })
 
   it('includes all 5 fields (workflow, status, error, time, execution ID)', () => {

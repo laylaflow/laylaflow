@@ -44,7 +44,7 @@ export const { GET, POST } = createHandlers({
       let operation = ''
       let input: Record<string, unknown> = {}
       if (conversation.channel === 'sms') { operation='send_sms'; input={ to:String(contact?.phone||''), from:String(authData.from_number||authData.from||''), body:parsed.data.content } }
-      if (conversation.channel === 'email') { operation='send_email'; input={ to:String(contact?.email||''), from:String(authData.from_email||authData.from||''), subject:'FlowPilot message', text:parsed.data.content } }
+      if (conversation.channel === 'email') { operation='send_email'; input={ to:String(contact?.email||''), from:String(authData.from_email||authData.from||''), subject:'LaylaFlow message', text:parsed.data.content } }
       if (!input.to) { await supabaseAdmin.from(TABLES.conversation_messages).update({status:'failed',error_code:'CONTACT_DESTINATION_MISSING'}).eq('id',messageId); return badRequest('Contact is missing a destination address for this channel') }
       const connectorAuth = { type: credential.auth_type as AuthType, accessToken: typeof authData.access_token==='string'?authData.access_token:undefined, apiKey: typeof authData.apiKey==='string'?authData.apiKey:(typeof authData.api_key==='string'?authData.api_key:undefined), username: typeof authData.username==='string'?authData.username:undefined, password: typeof authData.password==='string'?authData.password:undefined }
       const result = await executeOperation(credential.integration_id, operation, { auth:connectorAuth, env:{} }, input)

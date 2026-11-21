@@ -198,7 +198,7 @@ export function formatAlertMessage(params: {
     ? new Date(params.finishedAt).toISOString()
     : 'unknown time'
   return [
-    `⚠️ *FlowPilot workflow failed*`,
+    `⚠️ *LaylaFlow workflow failed*`,
     `*Workflow:* ${params.workflowName}`,
     `*Status:* ${params.status}`,
     `*Error:* ${params.errorMessage}`,

@@ -255,7 +255,7 @@ export default function AgentPlaygroundPage() {
 
   const executeApprovedProposal = async (proposal: AgentProposal) => {
     if (reviewingProposalId) return
-    if (!window.confirm(`Execute once: ${proposal.title}? If the provider outcome is ambiguous, FlowPilot will not retry automatically.`)) return
+    if (!window.confirm(`Execute once: ${proposal.title}? If the provider outcome is ambiguous, LaylaFlow will not retry automatically.`)) return
     setReviewingProposalId(proposal.id)
     try {
       const response = await api.post<{ executionStatus: string; message: string }>(`/api/v1/ai/agent/proposals/${encodeURIComponent(proposal.id)}/execute`, { payloadSha256: proposal.payload_sha256 })
@@ -301,7 +301,7 @@ export default function AgentPlaygroundPage() {
           setRefusal({
             code: node.lastErrorCode || node.state.toUpperCase(),
             message: node.state === 'provider_outcome_unknown'
-              ? 'The provider may have processed the request. FlowPilot fenced this run and will not replay it automatically.'
+              ? 'The provider may have processed the request. LaylaFlow fenced this run and will not replay it automatically.'
               : node.state === 'cancelled' ? 'The durable execution tree was cancelled.' : 'The durable agent run failed.',
           })
           setDurableRunId(null)

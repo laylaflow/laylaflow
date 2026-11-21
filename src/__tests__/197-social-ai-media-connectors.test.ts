@@ -84,7 +84,7 @@ describe('reddit connector operations', () => {
       if (call.url.includes('access_token')) return { status: 200, json: { access_token: 'R-BEARER', expires_in: 3600 } }
       return { status: 200, json: { data: { children: [{ data: { id: 't3_1', title: 'test' } }] } } }
     })
-    const r = await redditConnector.operations.search_reddit.execute(ctx({ ...REDDIT_AUTH, type: 'basic_auth' } as Record<string, unknown>), { query: 'FlowPilot', limit: 50 })
+    const r = await redditConnector.operations.search_reddit.execute(ctx({ ...REDDIT_AUTH, type: 'basic_auth' } as Record<string, unknown>), { query: 'LaylaFlow', limit: 50 })
     expect(r.error).toBeUndefined()
     expect(captured[0]?.url).toBe('https://www.reddit.com/api/v1/access_token')
     expect(captured[0]?.headers['Authorization']).toMatch(/^Basic /)
@@ -122,20 +122,20 @@ describe('x connector operations', () => {
   it('post_tweet sends a POST to /2/tweets with the Bearer token and the text in the body', async () => {
     const captured: Call[] = []
     stubFetch(call => { captured.push(call); return { status: 201, json: { id: 't1', text: 'Hello' } } })
-    const r = await xConnector.operations.post_tweet.execute(ctx({ accessToken: 'X-TOKEN', type: 'bearer_token' } as Record<string, unknown>), { text: 'Hello from FlowPilot' })
+    const r = await xConnector.operations.post_tweet.execute(ctx({ accessToken: 'X-TOKEN', type: 'bearer_token' } as Record<string, unknown>), { text: 'Hello from LaylaFlow' })
     expect(r.error).toBeUndefined()
     expect(captured[0]?.url).toBe('https://api.x.com/2/tweets')
     expect(captured[0]?.method).toBe('POST')
     expect(captured[0]?.headers['Authorization']).toBe('Bearer X-TOKEN')
-    expect(JSON.parse(captured[0]?.body || '{}').text).toBe('Hello from FlowPilot')
+    expect(JSON.parse(captured[0]?.body || '{}').text).toBe('Hello from LaylaFlow')
   })
 
   it('search_recent clamps max_results to 100 and forwards the query', async () => {
     const captured: Call[] = []
     stubFetch(call => { captured.push(call); return { status: 200, json: { data: [{ id: 't1' }], meta: {} } } })
-    await xConnector.operations.search_recent.execute(ctx({ accessToken: 'X-TOKEN', type: 'bearer_token' } as Record<string, unknown>), { query: 'FlowPilot', max_results: 9999 })
+    await xConnector.operations.search_recent.execute(ctx({ accessToken: 'X-TOKEN', type: 'bearer_token' } as Record<string, unknown>), { query: 'LaylaFlow', max_results: 9999 })
     expect(captured[0]?.url).toContain('max_results=100')
-    expect(captured[0]?.url).toContain('query=FlowPilot')
+    expect(captured[0]?.url).toContain('query=LaylaFlow')
   })
 
   it('get_user by username sends a GET to /2/users/by/username/<name>', async () => {
@@ -279,10 +279,10 @@ describe('youtube connector operations', () => {
   it('search_videos uses a stored access token directly (no refresh) and sends a GET to the Data API v3', async () => {
     const captured: Call[] = []
     stubFetch(call => { captured.push(call); return { status: 200, json: { items: [{ id: { videoId: 'v1' } }], pageInfo: { totalResults: 1 } } } })
-    const r = await youtubeConnector.operations.search_videos.execute(ctx({ accessToken: 'YT-TOKEN', type: 'oauth2' } as Record<string, unknown>), { query: 'FlowPilot', max_results: 50 })
+    const r = await youtubeConnector.operations.search_videos.execute(ctx({ accessToken: 'YT-TOKEN', type: 'oauth2' } as Record<string, unknown>), { query: 'LaylaFlow', max_results: 50 })
     expect(r.error).toBeUndefined()
     expect(captured[0]?.url).toContain('youtube/v3/search')
-    expect(captured[0]?.url).toContain('q=FlowPilot')
+    expect(captured[0]?.url).toContain('q=LaylaFlow')
     expect(captured[0]?.url).toContain('maxResults=50')
     expect(captured[0]?.url).toContain('access_token=YT-TOKEN')
     expect((r.data as Record<string, unknown>).videos).toEqual([{ id: { videoId: 'v1' } }])

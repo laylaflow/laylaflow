@@ -229,7 +229,7 @@ export default function DashboardPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <CardTitle className="text-base">Get your first automation running</CardTitle>
-                  <p className="mt-1 text-sm text-slate-500">Follow these steps to connect FlowPilot to a real workflow.</p>
+                  <p className="mt-1 text-sm text-slate-500">Follow these steps to connect LaylaFlow to a real workflow.</p>
                 </div>
                 <Badge variant="outline">{onboardingSteps.filter((step) => step.done).length} of {onboardingSteps.length} complete</Badge>
               </div>

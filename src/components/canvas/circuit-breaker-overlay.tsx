@@ -5,7 +5,7 @@
  * integration has tripped the circuit breaker (OPEN or HALF_OPEN).
  *
  * Differentiator vs Make / n8n: "error handling complexity — users
- * can't see when retries are exhausted." FlowPilot now surfaces the
+ * can't see when retries are exhausted." LaylaFlow now surfaces the
  * circuit breaker state directly on the canvas.
  *
  * Strictly additive: a sibling overlay. Reads from a new
@@ -33,7 +33,7 @@ interface CircuitBreakersResponse {
   total: number
 }
 
-/** Map FlowPilot node types to integration keys the circuit
+/** Map LaylaFlow node types to integration keys the circuit
  *  breaker uses. */
 const NODE_TYPE_TO_INTEGRATION: Record<string, string> = {
   slack_message: 'slack',

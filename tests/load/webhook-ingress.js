@@ -1,7 +1,7 @@
 /**
  * k6 load test — webhook ingress throughput.
  *
- * Tests the FlowPilot webhook ingress endpoint's ability to handle
+ * Tests the LaylaFlow webhook ingress endpoint's ability to handle
  * concurrent incoming webhooks (the heaviest write path — each webhook
  * may trigger a workflow execution).
  *

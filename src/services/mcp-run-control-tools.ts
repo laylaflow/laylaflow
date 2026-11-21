@@ -145,7 +145,7 @@ export function createRetryExecutionTool(deps: RunControlDeps = defaultRunContro
       if (execution.status !== 'failed') throw new McpToolError('Only failed executions can be retried')
       let unsafe: boolean
       try { unsafe = await deps.hasUnsafeRetryNode(execution.id) } catch { throw new McpToolError('Could not check whether this run is safe to retry') }
-      if (unsafe) throw new McpToolError('Retry is blocked because a previous step may already have performed an external side effect. Check the outcome in FlowPilot first.')
+      if (unsafe) throw new McpToolError('Retry is blocked because a previous step may already have performed an external side effect. Check the outcome in LaylaFlow first.')
       return deps.run({ workflowId: execution.workflowId, triggerData: execution.triggerData, idempotencyKey: args.idempotencyKey }, ctx)
     },
   }

@@ -140,7 +140,7 @@ export const githubEventTriggerProvider: EventTriggerProvider = {
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: 'application/vnd.github.v3+json',
-          'User-Agent': 'FlowPilot',
+          'User-Agent': 'LaylaFlow',
         },
         signal: ctx.signal ?? AbortSignal.timeout(20_000),
       })

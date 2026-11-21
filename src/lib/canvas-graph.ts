@@ -89,7 +89,7 @@ export function validateCanvasConnection(
     (edge.targetHandle || null) === (targetHandle || null)
   )
   if (duplicate) return 'That connection already exists.'
-  if (reaches(definition, target, source)) return 'This connection would create a cycle. FlowPilot workflows must be acyclic.'
+  if (reaches(definition, target, source)) return 'This connection would create a cycle. LaylaFlow workflows must be acyclic.'
   return null
 }
 

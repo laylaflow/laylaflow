@@ -1,6 +1,6 @@
-# FlowPilot Load Tests
+# LaylaFlow Load Tests
 
-k6 load test scripts for the FlowPilot API. These prove the platform
+k6 load test scripts for the LaylaFlow API. These prove the platform
 handles real traffic before you deploy to production.
 
 ## Prerequisites

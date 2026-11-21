@@ -20,7 +20,7 @@ function jiraErrorMessage(data: unknown): string {
 }
 
 /**
- * Jira Cloud workflow connector — lets a FlowPilot workflow create and read
+ * Jira Cloud workflow connector — lets a LaylaFlow workflow create and read
  * Jira issues (used in #67 — bug report to Jira ticket creator with duplicate
  * check, and #108 — court hearing & statutory filing deadline countdown).
  *

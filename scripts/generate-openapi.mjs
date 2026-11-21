@@ -78,7 +78,7 @@ for (const file of uniqueRoutes) {
 const tags = [...new Set(Object.values(paths).flatMap((operations) => Object.values(operations).map((operation) => operation.tags[0])))].sort()
 const spec = {
   openapi: '3.0.3',
-  info: { title: 'FlowPilot API', version: '1.1.0', description: 'Generated from implemented Next.js route handlers. Generic request/response schemas are used where route-specific schemas have not yet been declared; inspect operation validation for exact fields.' },
+  info: { title: 'LaylaFlow API', version: '1.1.0', description: 'Generated from implemented Next.js route handlers. Generic request/response schemas are used where route-specific schemas have not yet been declared; inspect operation validation for exact fields.' },
   servers: [{ url: '/' }], tags: tags.map((name) => ({ name })), paths: Object.fromEntries(Object.entries(paths).sort(([a], [b]) => a.localeCompare(b))),
   components: {
     securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },

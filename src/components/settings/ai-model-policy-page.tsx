@@ -102,7 +102,7 @@ export default function AiModelPolicyPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Verified model capability catalog</CardTitle>
-          <CardDescription>Provider specifications are separated from capabilities supported by FlowPilot’s current adapter. Metadata version: {metadataVersion || "unavailable"}.</CardDescription>
+          <CardDescription>Provider specifications are separated from capabilities supported by LaylaFlow’s current adapter. Metadata version: {metadataVersion || "unavailable"}.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {sorted.map(model => {
@@ -111,7 +111,7 @@ export default function AiModelPolicyPage() {
               <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-sm font-medium">{key}</span><span className="text-xs capitalize text-muted-foreground">{model.availability || "unknown"} · {model.metadataVerified ? "verified metadata" : "unverified metadata"}</span></div>
               <p className="mt-1 text-xs text-muted-foreground">Context {formatTokens(model.contextWindowTokens)} tokens · maximum output {formatTokens(model.maxOutputTokens)} tokens</p>
               <div className="mt-2 flex flex-wrap gap-1.5"><span className="text-xs text-muted-foreground">Provider:</span>{(model.providerCapabilities || []).map(capability => <span key={capability} className="rounded bg-slate-100 px-2 py-0.5 text-xs">{capability}</span>)}</div>
-              <div className="mt-1 flex flex-wrap gap-1.5"><span className="text-xs text-muted-foreground">FlowPilot:</span>{(model.flowPilotCapabilities || []).map(capability => <span key={capability} className="rounded bg-indigo-50 px-2 py-0.5 text-xs text-indigo-800">{capability}</span>)}{!(model.flowPilotCapabilities || []).length && <span className="text-xs text-amber-700">No verified adapter capabilities</span>}</div>
+              <div className="mt-1 flex flex-wrap gap-1.5"><span className="text-xs text-muted-foreground">LaylaFlow:</span>{(model.flowPilotCapabilities || []).map(capability => <span key={capability} className="rounded bg-indigo-50 px-2 py-0.5 text-xs text-indigo-800">{capability}</span>)}{!(model.flowPilotCapabilities || []).length && <span className="text-xs text-amber-700">No verified adapter capabilities</span>}</div>
               {model.adapterNote && <p className="mt-2 text-xs text-amber-700">{model.adapterNote}</p>}
               {model.sourceUrl && <a className="mt-2 inline-block text-xs text-indigo-700 underline" href={model.sourceUrl} target="_blank" rel="noreferrer">Provider model specification</a>}
             </div>
@@ -120,7 +120,7 @@ export default function AiModelPolicyPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Enforced per-task constraints</CardTitle><CardDescription>These server-side limits are applied before model calls. Agent runs require tool calling supported by the active FlowPilot adapter, not just advertised by the provider.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-base">Enforced per-task constraints</CardTitle><CardDescription>These server-side limits are applied before model calls. Agent runs require tool calling supported by the active LaylaFlow adapter, not just advertised by the provider.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           {taskProfiles.map(task => <div key={task.task} className="rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium text-sm">{task.label}</span><span className="text-xs text-muted-foreground">{task.task}</span></div>
@@ -154,7 +154,7 @@ export default function AiModelPolicyPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Automatic fallback (agent runs)</CardTitle>
-          <CardDescription>Fallbacks must be priced, globally allowed, and support agent tool calling through the active FlowPilot adapter.</CardDescription>
+          <CardDescription>Fallbacks must be priced, globally allowed, and support agent tool calling through the active LaylaFlow adapter.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex items-center justify-between gap-4">

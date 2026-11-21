@@ -117,7 +117,7 @@ describe('n8n style connecting', () => {
     expect(nodes).toContain('!isTriggerNodeType(type) && <Handle')
     expect(nodes).toContain('useNodeConnections({ id: nodeId, handleType')
   })
-  it('connections use the FlowPilot gradient edge with hover insert and remove', () => {
+  it('connections use the LaylaFlow gradient edge with hover insert and remove', () => {
     const editor = fs.readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
     expect(editor).toContain("type: 'flow'")
     expect(editor).toContain('edgeTypes={flowEdgeTypes}')

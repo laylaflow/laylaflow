@@ -7,7 +7,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Instagram workflow connector (via Meta Graph API) — lets a FlowPilot
+ * Instagram workflow connector (via Meta Graph API) — lets a LaylaFlow
  * workflow read Instagram media and post comments (used in #17 — Instagram
  * comment keyword to automated DM funnel, and #28 — UGC hashtag collector).
  *

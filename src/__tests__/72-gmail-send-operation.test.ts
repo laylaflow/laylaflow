@@ -18,14 +18,14 @@ describe('Gmail send_email operation', () => {
       cc: 'copy@example.com',
       bcc: ['hidden@example.com'],
       subject: 'Welcome – café',
-      body: 'Hello from FlowPilot 👋',
+      body: 'Hello from LaylaFlow 👋',
     })
     const mime = decodeRaw(raw)
     expect(mime).toContain('To: person@example.com')
     expect(mime).toContain('Cc: copy@example.com')
     expect(mime).toContain('Bcc: hidden@example.com')
     expect(mime).toContain('Subject: =?UTF-8?B?')
-    expect(mime).toContain(Buffer.from('Hello from FlowPilot 👋', 'utf8').toString('base64'))
+    expect(mime).toContain(Buffer.from('Hello from LaylaFlow 👋', 'utf8').toString('base64'))
   })
 
   it('rejects malformed recipients and header injection', () => {

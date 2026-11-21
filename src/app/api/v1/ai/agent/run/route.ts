@@ -415,7 +415,7 @@ const handlers = createHandlers({
       logger.warn({ runId, userId: ctx.userId, projectId: typeof projectId === 'string' ? projectId : undefined, toolCount: serverTools.length, attempts: routeError?.attempts.length, error: sanitizeErrorMessage(err instanceof Error ? err.message : 'Unknown error') }, 'AI agent run failed')
       if (budgetRefused) return forbidden(budgetMessage(lastBudget))
       if (routeError?.attempts.some(attempt => attempt.code === 'PROVIDER_OUTCOME_UNKNOWN')) {
-        return NextResponse.json({ success: false, error: 'The provider may have processed this request, but FlowPilot did not receive its response. Check provider usage before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN' }, { status: 504 })
+        return NextResponse.json({ success: false, error: 'The provider may have processed this request, but LaylaFlow did not receive its response. Check provider usage before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN' }, { status: 504 })
       }
       if (err instanceof AiModelPolicyRefusedError) {
         return NextResponse.json({ success: false, error: `${err.message} The run was stopped before its next model call.`, code: err.code }, { status: err.status })

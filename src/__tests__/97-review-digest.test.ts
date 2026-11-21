@@ -5,7 +5,7 @@ const claim = (over: Partial<DigestClaim> = {}): DigestClaim => ({ org_id: 'o1',
 function deps(claims: DigestClaim[], over: Partial<DigestDeps> = {}) {
   const log = { claimed: 0, released: [] as DigestClaim[], sent: [] as Array<{ to: string; subject: string; text: string; html: string }> }
   const d: DigestDeps = {
-    apiKey: 'key', from: 'FlowPilot <noreply@example.com>', appUrl: 'https://app.example.com/',
+    apiKey: 'key', from: 'LaylaFlow <noreply@example.com>', appUrl: 'https://app.example.com/',
     async claim() { log.claimed++; return claims },
     async release(c) { log.released.push(c) },
     async send(email) { log.sent.push(email); return true },

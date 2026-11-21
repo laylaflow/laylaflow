@@ -65,7 +65,7 @@ describe('Telegram managed bot webhook', () => {
   })
 
   test('resolves the stable Telegram bot ID before managing its single webhook', async () => {
-    globalThis.fetch = (async () => telegramResponse({ id: 987654321, is_bot: true, first_name: 'FlowPilot Bot' })) as unknown as typeof fetch
+    globalThis.fetch = (async () => telegramResponse({ id: 987654321, is_bot: true, first_name: 'LaylaFlow Bot' })) as unknown as typeof fetch
     await expect(getTelegramBotIdentity(BOT_TOKEN)).resolves.toMatchObject({ id: 987654321 })
   })
 

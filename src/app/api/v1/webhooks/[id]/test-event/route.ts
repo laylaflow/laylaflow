@@ -20,8 +20,8 @@ function buildTestDelivery(provider: Provider, eventType: string, secret: string
           ? {
             update_id: Date.now(),
             [eventType]: eventType === 'callback_query'
-              ? { id: `test_${unique}`, from: { id: 1, is_bot: false, first_name: 'LaylaFlow Test' }, data: 'laylaflow_test', message: { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'FlowPilot test event' } }
-              : { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'FlowPilot test event', from: { id: 1, is_bot: false, first_name: 'LaylaFlow Test' }, test: true },
+              ? { id: `test_${unique}`, from: { id: 1, is_bot: false, first_name: 'LaylaFlow Test' }, data: 'laylaflow_test', message: { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'LaylaFlow test event' } }
+              : { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'LaylaFlow test event', from: { id: 1, is_bot: false, first_name: 'LaylaFlow Test' }, test: true },
           }
           : { id: `test_${unique}`, type: eventType, test: true, event_id: unique, data: { message: 'LaylaFlow webhook test event' } }
   const body = JSON.stringify(payload)

@@ -656,7 +656,7 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
               value={whatsappBody}
               onChange={e => update({ body: e.target.value })}
               className="text-xs min-h-[80px]"
-              placeholder="Hello from FlowPilot!"
+              placeholder="Hello from LaylaFlow!"
             />
           </FieldWrapper>
         </>

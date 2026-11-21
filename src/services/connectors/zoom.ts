@@ -7,7 +7,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Zoom workflow connector — lets a FlowPilot workflow create meetings, list
+ * Zoom workflow connector — lets a LaylaFlow workflow create meetings, list
  * past meetings, and get a meeting's recording on the customer's Zoom
  * account (used in #142 — Zoom/Meet call recording → action items, and #122
  * — live cohort class link broadcaster).

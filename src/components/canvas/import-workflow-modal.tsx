@@ -2,7 +2,7 @@
 
 /**
  * Import workflow modal — paste n8n JSON or upload a file, preview
- * the converted FlowPilot workflow, and apply to canvas or save.
+ * the converted LaylaFlow workflow, and apply to canvas or save.
  *
  * Strictly additive: a sibling overlay. Opens from a new "Import"
  * button in the canvas toolbar.
@@ -110,7 +110,7 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           <p className="text-xs text-slate-500">
-            Paste your n8n workflow JSON below (export from n8n → ⋮ → Download). FlowPilot will
+            Paste your n8n workflow JSON below (export from n8n → ⋮ → Download). LaylaFlow will
             convert the nodes, connections, and parameters to its own format.
           </p>
 

@@ -8,7 +8,7 @@
  * (active / running / failed / inactive / invalid / unassigned).
  *
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those have a spatial team surface at all. FlowPilot's
+ * Retool: none of those have a spatial team surface at all. LaylaFlow's
  * Virtual Office is already unique; this overlay turns it from a roster
  * into a live team-pipeline dashboard — you glance at the floor and see
  * which workflows are healthy, which are failing, who is active.

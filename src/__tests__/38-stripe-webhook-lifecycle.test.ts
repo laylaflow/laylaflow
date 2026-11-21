@@ -24,7 +24,7 @@ describe('Stripe-managed webhook lifecycle', () => {
     expect(service).toContain('Stripe API request failed (')
   })
 
-  test('deleting a FlowPilot Stripe trigger removes the remote endpoint first', () => {
+  test('deleting a LaylaFlow Stripe trigger removes the remote endpoint first', () => {
     const route = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/route.ts'), 'utf8')
     expect(route).toContain('deleteStripeWebhookEndpoint')
     expect(route).toContain('Stripe could not remove the remote endpoint')

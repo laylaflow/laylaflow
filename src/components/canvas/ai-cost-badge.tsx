@@ -44,7 +44,7 @@ export function AiCostBadge({ nodeType, data, className }: AiCostBadgeProps) {
       case 'priced':
         return `Worst-case AI cost per run, assuming maxTokens output. Actual runs may cost less. Catalog: ${result.pricingVersion}`
       case 'unpriced_model':
-        return `This model is not in the FlowPilot pricing catalog. Runs will be recorded as unpriced.`
+        return `This model is not in the LaylaFlow pricing catalog. Runs will be recorded as unpriced.`
       case 'usage_incomplete':
         return `Cannot estimate cost from the current node configuration. Set a model and maxTokens.`
     }

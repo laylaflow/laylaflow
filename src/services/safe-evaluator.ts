@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// Safe Expression Evaluator for FlowPilot Code & Condition Nodes
+// Safe Expression Evaluator for LaylaFlow Code & Condition Nodes
 // ═══════════════════════════════════════════════════════════════════════════
 // NO eval(), NO new Function(), NO dynamic code execution.
 // Proper tokenizer + recursive-descent parser+evaluator.

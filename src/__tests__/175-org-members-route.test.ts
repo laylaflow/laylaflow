@@ -198,7 +198,7 @@ describe('POST /api/v1/organizations/members (invite)', () => {
     expect(body.data.user_id).toBeNull()
   })
 
-  test('admin inviting an existing FlowPilot user activates them through the bound RPC and sends no email', async () => {
+  test('admin inviting an existing LaylaFlow user activates them through the bound RPC and sends no email', async () => {
     const token = await signIn('admin')
     const target = seedOtherMember('member', 'invited', 'exists@example.com')
     // Make an existing profile for the target email (a signed-up user).

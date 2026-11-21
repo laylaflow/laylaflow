@@ -7,10 +7,10 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Flutterwave workflow connector — lets a FlowPilot workflow act on a
+ * Flutterwave workflow connector — lets a LaylaFlow workflow act on a
  * customer's Flutterwave account (verify a payment, fetch a customer,
  * initiate a refund, etc.). Distinct from the platform billing service
- * in src/services/billing-flutterwave.ts which handles FlowPilot's own
+ * in src/services/billing-flutterwave.ts which handles LaylaFlow's own
  * subscription billing.
  *
  * Auth: the Flutterwave Secret Key (Bearer). The customer stores it as

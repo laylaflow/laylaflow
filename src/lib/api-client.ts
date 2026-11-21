@@ -1,5 +1,5 @@
 /**
- * Typed API client for FlowPilot backend.
+ * Typed API client for LaylaFlow backend.
  * All calls go through this layer so auth, error handling, and base URL
  * are centralised in one place.
  */

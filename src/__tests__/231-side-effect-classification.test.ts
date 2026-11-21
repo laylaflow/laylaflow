@@ -2,7 +2,7 @@
  * Side-effect classification conformance (Track 3, increment 1).
  *
  * The classifier in src/services/workflow-side-effects.ts is the single
- * source of truth for "what does this node do outside FlowPilot". These
+ * source of truth for "what does this node do outside LaylaFlow". These
  * tests pin it to the live registries so drift fails CI at the commit that
  * caused it:
  *   - every workflow-capable node type has a deliberate classification

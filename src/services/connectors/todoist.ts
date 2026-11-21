@@ -6,7 +6,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Todoist workflow connector — lets a FlowPilot workflow create and manage
+ * Todoist workflow connector — lets a LaylaFlow workflow create and manage
  * Todoist tasks (used in #137 — WhatsApp voice note to categorized to-do
  * list, and #150 — daily habit & goal check-in accountability bot).
  *

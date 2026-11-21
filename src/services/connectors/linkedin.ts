@@ -7,7 +7,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * LinkedIn workflow connector — lets a FlowPilot workflow post to a user's
+ * LinkedIn workflow connector — lets a LaylaFlow workflow post to a user's
  * LinkedIn feed and read profile data (used in #7 — LinkedIn connection
  * request to personalized icebreaker draft, and #16 — content repurposer
  * to LinkedIn).

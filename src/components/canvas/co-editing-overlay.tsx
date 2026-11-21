@@ -6,7 +6,7 @@
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
  * Retool: Workato and Tray have minimal multi-user, but no canvas-level
  * presence; n8n, Make, Zapier, ActivePieces and Retool have no canvas
- * co-editing at all. FlowPilot already had realtime node-position
+ * co-editing at all. LaylaFlow already had realtime node-position
  * broadcasting and a presence sync via the `useCanvasSocket` hook (used
  * inside the canvas editor for moving nodes together). This overlay
  * surfaces the *human* side of that realtime channel: avatars in a

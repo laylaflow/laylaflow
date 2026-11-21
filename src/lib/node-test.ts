@@ -1,7 +1,7 @@
 /**
  * Test one node on its own, and pin its output.
  *
- * Only steps that cannot change anything outside FlowPilot are testable here:
+ * Only steps that cannot change anything outside LaylaFlow are testable here:
  * pure transforms, routing steps, and HTTP reads (GET/HEAD) with no saved
  * credential. Everything else (AI, messages, email, credentials, delays,
  * approvals, sub-workflows, MCP tools, custom connectors) needs the full run.

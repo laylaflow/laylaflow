@@ -186,7 +186,7 @@ describe('whatsapp_message node executor', () => {
     })
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
-      node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hello from FlowPilot', credentialId: 'cred-1' } },
+      node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hello from LaylaFlow', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
     } as never)
     expect(result.error).toBeUndefined()
@@ -197,7 +197,7 @@ describe('whatsapp_message node executor', () => {
       sent: true,
       to: '+15551234567',
       from: '+15557654321',
-      body: 'Hello from FlowPilot',
+      body: 'Hello from LaylaFlow',
     })
     expect(capturedUrl).toBe('https://api.twilio.com/2010-04-01/Accounts/ACxxx/Messages.json')
     expect(capturedBody).toContain('To=whatsapp%3A%2B15551234567')

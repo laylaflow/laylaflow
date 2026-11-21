@@ -103,7 +103,7 @@ export function NodePalette({ className }: NodePaletteProps) {
     // Re-resolve against the catalog exactly like a drop does.
     const config = resolveCanvasDropConfig(JSON.stringify({ type: nodeConfig.type }))
     if (!config) {
-      toast.error('Node could not be added', { description: 'Choose a supported node from the FlowPilot node library.' })
+      toast.error('Node could not be added', { description: 'Choose a supported node from the LaylaFlow node library.' })
       return
     }
     const pane = document.querySelector('.react-flow')?.getBoundingClientRect()

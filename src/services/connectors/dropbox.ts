@@ -7,7 +7,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Dropbox workflow connector — lets a FlowPilot workflow upload files to
+ * Dropbox workflow connector — lets a LaylaFlow workflow upload files to
  * and list files in the customer's Dropbox (used in #140 — email
  * attachment auto-sorter to Google Drive/Dropbox).
  *
@@ -34,7 +34,7 @@ const dropboxConnector: ConnectorDefinition = {
         const token = await refreshDropboxToken(ctx)
         if (typeof token !== 'string') return token
         const path = String(input.path || '')
-        if (!path) return { data: null, error: 'path (the Dropbox destination path, e.g. /FlowPilot/invoice.pdf) is required' }
+        if (!path) return { data: null, error: 'path (the Dropbox destination path, e.g. /LaylaFlow/invoice.pdf) is required' }
         const content = input.content
         if (content === undefined || content === null) return { data: null, error: 'content (the file content as a string, buffer, or Blob) is required' }
 

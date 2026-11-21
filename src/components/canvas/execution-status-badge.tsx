@@ -5,7 +5,7 @@
  *
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
  * Retool: every one of those confines per-node debugging to a side panel or
- * a separate "execution details" page. FlowPilot overlays the per-node
+ * a separate "execution details" page. LaylaFlow overlays the per-node
  * status (success / error / running / skipped / waiting / pending / timeout)
  * directly on the canvas node, so you can see at a glance which branch of
  * the workflow failed, which is still running, and which was skipped —
@@ -13,7 +13,7 @@
  *
  * The badge reads the store's `nodeExecutions[selectedExecutionId]` map
  * and looks up the latest entry for this node. No backend changes are
- * needed: FlowPilot already records per-node executions and exposes them
+ * needed: LaylaFlow already records per-node executions and exposes them
  * via `fetchNodeExecutions`.
  */
 

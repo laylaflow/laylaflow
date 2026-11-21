@@ -60,8 +60,8 @@ const handlers = createHandlers({
       const push = await initiateStkPush({
         amount,
         phone,
-        accountReference: `FlowPilot ${plan}`,
-        transactionDesc: `FlowPilot ${plan} plan (${ctx.orgId.slice(0, 8)})`,
+        accountReference: `LaylaFlow ${plan}`,
+        transactionDesc: `LaylaFlow ${plan} plan (${ctx.orgId.slice(0, 8)})`,
         callbackUrl,
       })
 

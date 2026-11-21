@@ -19,7 +19,7 @@
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 
-/** The feature flags FlowPilot knows about. Only flags something actually checks belong here. */
+/** The feature flags LaylaFlow knows about. Only flags something actually checks belong here. */
 export const FEATURE_FLAGS = {
   /** Emergency kill switch: when false, no new workflow runs start for the organization (manual, webhook, form, schedule, API, MCP). Runs already in progress finish. */
   executionEnabled: 'execution_enabled',

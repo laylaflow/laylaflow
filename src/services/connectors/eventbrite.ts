@@ -7,7 +7,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Eventbrite workflow connector — lets a FlowPilot workflow read events and
+ * Eventbrite workflow connector — lets a LaylaFlow workflow read events and
  * ticket buyers (used in #30 — Eventbrite/Luma ticket buyer to VIP nurture
  * flow).
  *

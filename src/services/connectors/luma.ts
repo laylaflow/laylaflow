@@ -7,7 +7,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Luma workflow connector — lets a FlowPilot workflow read events and guests
+ * Luma workflow connector — lets a LaylaFlow workflow read events and guests
  * (used in #30 — Eventbrite/Luma ticket buyer to VIP nurture flow).
  *
  * Auth: an API key (Bearer, header `x-luma-api-key`). The customer generates

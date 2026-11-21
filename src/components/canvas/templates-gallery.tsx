@@ -6,7 +6,7 @@
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
  * Retool: n8n has very limited templates; Zapier hides theirs behind
  * signup; Make has none on the canvas; ActivePieces has a few. None
- * offer a templates gallery directly on the editor. FlowPilot now lets
+ * offer a templates gallery directly on the editor. LaylaFlow now lets
  * users open a gallery of pre-built workflow templates and insert one
  * in one click — the fastest path from signup to a running workflow.
  *

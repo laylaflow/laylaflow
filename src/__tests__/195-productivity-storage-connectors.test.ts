@@ -119,7 +119,7 @@ describe('dropbox connector OAuth2 flow', () => {
       if (call.url.includes('oauth2/token')) return { status: 200, json: { access_token: 'DBX-BEARER', expires_in: 14400 } }
       return { status: 200, json: { entries: [{ name: 'invoice.pdf' }], has_more: false } }
     })
-    await dropboxConnector.operations.list_folder.execute(ctx({ ...DROPBOX_AUTH, type: 'oauth2' } as Record<string, unknown>), { path: '/FlowPilot' })
+    await dropboxConnector.operations.list_folder.execute(ctx({ ...DROPBOX_AUTH, type: 'oauth2' } as Record<string, unknown>), { path: '/LaylaFlow' })
     expect(captured[0]?.url).toBe('https://api.dropboxapi.com/oauth2/token')
     expect(captured[0]?.body).toContain('grant_type=refresh_token')
     expect(captured[0]?.body).toContain('client_id=DBX-CLIENT')
@@ -143,12 +143,12 @@ describe('dropbox connector operations', () => {
     stubFetch(call => {
       captured.push(call)
       if (call.url.includes('oauth2/token')) return { status: 200, json: { access_token: 'DBX-BEARER', expires_in: 14400 } }
-      return { status: 200, json: { name: 'invoice.pdf', path_display: '/FlowPilot/invoice.pdf', id: 'id1' } }
+      return { status: 200, json: { name: 'invoice.pdf', path_display: '/LaylaFlow/invoice.pdf', id: 'id1' } }
     })
-    const r = await dropboxConnector.operations.upload_file.execute(ctx({ ...DROPBOX_AUTH, type: 'oauth2' } as Record<string, unknown>), { path: '/FlowPilot/invoice.pdf', content: 'invoice content here' })
+    const r = await dropboxConnector.operations.upload_file.execute(ctx({ ...DROPBOX_AUTH, type: 'oauth2' } as Record<string, unknown>), { path: '/LaylaFlow/invoice.pdf', content: 'invoice content here' })
     expect(r.error).toBeUndefined()
     expect(captured[1]?.url).toBe('https://content.dropboxapi.com/2/files/upload')
-    expect(captured[1]?.headers['Dropbox-API-Arg']).toContain('"path":"/FlowPilot/invoice.pdf"')
+    expect(captured[1]?.headers['Dropbox-API-Arg']).toContain('"path":"/LaylaFlow/invoice.pdf"')
     expect(captured[1]?.headers['Dropbox-API-Arg']).toContain('"mode":"overwrite"')
     expect(captured[1]?.headers['Content-Type']).toBe('application/octet-stream')
     expect(captured[1]?.body).toBe('invoice content here')
@@ -157,7 +157,7 @@ describe('dropbox connector operations', () => {
   it('upload_file requires path and content', async () => {
     stubFetch(() => ({ status: 200, json: { access_token: 'DBX-BEARER', expires_in: 14400 } }))
     const r1 = await dropboxConnector.operations.upload_file.execute(ctx({ ...DROPBOX_AUTH, type: 'oauth2' } as Record<string, unknown>), { content: 'x' })
-    expect(r1.error).toBe('path (the Dropbox destination path, e.g. /FlowPilot/invoice.pdf) is required')
+    expect(r1.error).toBe('path (the Dropbox destination path, e.g. /LaylaFlow/invoice.pdf) is required')
     const r2 = await dropboxConnector.operations.upload_file.execute(ctx({ ...DROPBOX_AUTH, type: 'oauth2' } as Record<string, unknown>), { path: '/x' })
     expect(r2.error).toBe('content (the file content as a string, buffer, or Blob) is required')
   })

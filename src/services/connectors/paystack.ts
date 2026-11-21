@@ -7,11 +7,11 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Paystack workflow connector — lets a FlowPilot workflow act on a customer's
+ * Paystack workflow connector — lets a LaylaFlow workflow act on a customer's
  * Paystack account (verify a payment, fetch a customer, refund a charge, etc.)
  * using the customer's own Paystack secret key. Distinct from the platform
  * billing service in src/services/billing-paystack.ts which uses the
- * operator's PAYSTACK_SECRET_KEY to bill for FlowPilot subscriptions.
+ * operator's PAYSTACK_SECRET_KEY to bill for LaylaFlow subscriptions.
  *
  * Auth: the Paystack Secret Key (Bearer). The customer stores it as the
  * connector credential (api_key auth type). API:

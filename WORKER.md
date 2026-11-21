@@ -21,7 +21,7 @@ The repo ships a single multi-stage `Dockerfile` and a `docker-compose.yml` for 
 Build:
 
 ```bash
-docker build -t flowpilot:local .
+docker build -t laylaflow:local .
 ```
 
 The build uses Bun for install and build (matching `bun run build` in `package.json`), then copies `.next/standalone/` (which already contains `server.js`, `worker.js`, static assets and `public/`) into a slim non-root Node.js runtime image. Bun is installed in the runtime image only so the worker command can run under the same runtime it was bundled for.
@@ -32,12 +32,12 @@ Run the two commands:
 # Web (Next.js standalone server on :3000)
 docker run --rm -p 3000:3000 --env-file .env \
   -e REDIS_URL=redis://host.docker.internal:6379 \
-  flowpilot:local node server.js
+  laylaflow:local node server.js
 
 # Worker (BullMQ execution worker; no public port)
 docker run --rm --env-file .env \
   -e REDIS_URL=redis://host.docker.internal:6379 \
-  flowpilot:local bun worker.js
+  laylaflow:local bun worker.js
 ```
 
 `HEALTHCHECK` is wired to `GET /api/v1/health` (the cacheable, unauthenticated health endpoint). The public `/api/v1/status` endpoint is reserved for status-page use; the container health check does not consume that budget.

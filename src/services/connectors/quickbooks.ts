@@ -7,7 +7,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * QuickBooks Online workflow connector — lets a FlowPilot workflow read and
+ * QuickBooks Online workflow connector — lets a LaylaFlow workflow read and
  * write accounting data on the customer's QuickBooks company (invoices,
  * customers, payments). The customer stores their own QuickBooks app
  * credentials (client_id, client_secret, refresh_token, realm_id) in the

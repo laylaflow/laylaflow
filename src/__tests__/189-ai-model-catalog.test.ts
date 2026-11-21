@@ -12,7 +12,7 @@ import { describeRouteRefusal, planModelRoute } from '@/services/ai-routing'
 import { estimateWorkflowAiNodeTokenEstimate } from '@/services/ai-budget'
 
 describe('verified model capability catalog', () => {
-  test('distinguishes provider capabilities from capabilities supported by FlowPilot adapters', () => {
+  test('distinguishes provider capabilities from capabilities supported by LaylaFlow adapters', () => {
     const astra = getAiModelMetadata('openai', 'gpt-6-astra')
     expect(astra).toMatchObject({ contextWindowTokens: 1_050_000, maxOutputTokens: 128_000, metadataVerified: true })
     expect(astra.providerCapabilities).toContain('tools')

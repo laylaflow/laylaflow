@@ -6,7 +6,7 @@
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
  * Retool: every one of those treats AI as a node (an "AI step" inside an
  * existing workflow). None of them let you *author the workflow itself*
- * from a plain-language sketch. FlowPilot already had a top-bar "AI Draft"
+ * from a plain-language sketch. LaylaFlow already had a top-bar "AI Draft"
  * button that pops a window.prompt; this panel upgrades that into a
  * proper side panel where users can iterate on the sketch, see the
  * generated workflow preview, and accept it onto the canvas.
@@ -125,7 +125,7 @@ export function SketchPanel({ open, onClose }: SketchPanelProps) {
       {/* Body */}
       <div className="flex-1 overflow-auto px-3 py-3 flex flex-col gap-3">
         <p className="text-[10px] text-slate-500">
-          Describe the workflow you want in plain language. FlowPilot&apos;s AI will generate a draft
+          Describe the workflow you want in plain language. LaylaFlow&apos;s AI will generate a draft
           you can review and accept onto the canvas. No external actions are executed automatically.
         </p>
 

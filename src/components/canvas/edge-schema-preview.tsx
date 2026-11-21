@@ -6,7 +6,7 @@
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
  * Retool: none of those surface the data shape on the canvas. Users
  * have to run the workflow and inspect the output to find out what
- * fields exist. FlowPilot now lets users hover an edge to see the JSON
+ * fields exist. LaylaFlow now lets users hover an edge to see the JSON
  * schema of the upstream node's output in a popover.
  *
  * Strictly additive: a sibling overlay that reads workflowDefinition

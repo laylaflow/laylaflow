@@ -20,7 +20,7 @@ function googleErrorMessage(data: unknown): string {
 }
 
 /**
- * Google Forms workflow connector — lets a FlowPilot workflow list Google
+ * Google Forms workflow connector — lets a LaylaFlow workflow list Google
  * Forms and read submitted responses (used in #73 — AI resume screener
  * triggered by a Google Forms job-application form).
  *

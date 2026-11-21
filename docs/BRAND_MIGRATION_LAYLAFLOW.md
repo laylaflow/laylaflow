@@ -26,3 +26,7 @@ The source edits have been committed to `main` through GitHub. The repository re
 - The Prometheus endpoint publishes new `laylaflow_*` process and scrape metrics while retaining the previous `flowpilot_*` series for existing dashboards.
 - The health monitor prefers a LaylaFlow state file but continues using an existing legacy state file until the operator explicitly changes its location.
 - MCP client identity and worker log identity use LaylaFlow. Workflow export format and execution idempotency keys remain stable for import and replay compatibility.
+
+## Full text rename (2026-11-21)
+
+All remaining customer-facing and developer-facing prose that said "FlowPilot" now says "LaylaFlow" across source, scripts, docs, tests, Docker and Caddy files. Kept on purpose: `FlowPilotClient`, `FlowPilotApiError` and `FlowPilotClientOptions` SDK aliases, persisted identifiers (`__flowpilot_*`, encryption AAD strings, catalog versions, export and backup formats), legacy `x-flowpilot-*` headers, `flowpilot_*` metric series, the `flowpilot-ai-local` Supabase project id, migrations and `docs/history`. The local Docker image tag is now `laylaflow:local`.

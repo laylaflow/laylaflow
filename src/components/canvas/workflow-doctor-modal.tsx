@@ -5,7 +5,7 @@
  *
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces
  * / Retool: none of those scan your workflow for problems and present
- * a fixable checklist. FlowPilot now does. One click → the Doctor
+ * a fixable checklist. LaylaFlow now does. One click → the Doctor
  * composes the existing validators (DAG, typed-ports, cost estimate)
  * into a single checklist, then optionally asks the AI for a deeper
  * review.

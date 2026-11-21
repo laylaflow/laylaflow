@@ -8,7 +8,7 @@ import { recordProbeFailure } from './probe-diagnostics'
 
 /**
  * YouTube workflow connector (via Google/YouTube Data API v3) — lets a
- * FlowPilot workflow search YouTube and read video details (used in #16 —
+ * LaylaFlow workflow search YouTube and read video details (used in #16 —
  * YouTube video to LinkedIn, X, and blog post repurposer).
  *
  * Auth: reuses the existing Google OAuth2 access token (the same one Gmail

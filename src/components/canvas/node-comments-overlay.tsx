@@ -6,7 +6,7 @@
  *
  * Differentiator vs n8n / Make / Zapier / Workato / Tray /
  * ActivePieces / Retool: none of those support per-node comments on
- * the canvas. FlowPilot now does — Google Docs / Linear style.
+ * the canvas. LaylaFlow now does — Google Docs / Linear style.
  *
  * Strictly additive: a sibling overlay. Polls
  * /api/v1/workflows/[id]/comments every 30s for open comment counts

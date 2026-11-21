@@ -7,7 +7,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Calendly workflow connector — lets a FlowPilot workflow read event types,
+ * Calendly workflow connector — lets a LaylaFlow workflow read event types,
  * list and create one-off meetings, and cancel scheduled events on the
  * customer's Calendly account.
  *
@@ -140,7 +140,7 @@ const calendlyConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Calendly personal access token is required' }
         const uri = String(input.uri || input.event_uri || '')
         if (!uri) return { data: null, error: 'uri (the full event URI) is required' }
-        const body: Record<string, unknown> = { reason: String(input.reason || 'Cancelled by FlowPilot workflow') }
+        const body: Record<string, unknown> = { reason: String(input.reason || 'Cancelled by LaylaFlow workflow') }
 
         try {
           const response = await fetchWithoutRedirects(`${uri.replace(/\/+$/, '')}/cancellation`, {

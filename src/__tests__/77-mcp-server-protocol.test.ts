@@ -133,7 +133,7 @@ describe('MCP tools/call behaviour', () => {
   })
 })
 
-describe('FlowPilot MCP tools input validation', () => {
+describe('LaylaFlow MCP tools input validation', () => {
   test('list_workflows rejects out-of-range and unknown arguments before touching the database', async () => {
     const ctx = ctxFor(['workflows:read'])
     await expect(listWorkflowsTool.run({ limit: 999 }, ctx)).rejects.toBeInstanceOf(McpToolError)

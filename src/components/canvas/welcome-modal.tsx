@@ -6,7 +6,7 @@
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
  * Retool: when a user creates a new workflow, every one of those drops
  * them on a blank canvas and makes them figure out what to do next.
- * FlowPilot now presents a clean two-button choice: "Start from
+ * LaylaFlow now presents a clean two-button choice: "Start from
  * scratch" (blank canvas) or "Browse templates" (opens the existing
  * TemplatesGallery from Commit 7cd9c98). Premium feel — big buttons,
  * subtle gradient, violet accent on the templates option.

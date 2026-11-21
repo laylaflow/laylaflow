@@ -105,7 +105,7 @@ export function pasteWarnings(clipboard: CanvasClipboard, target: WorkflowDefini
   return { missingReferences, connectionSteps }
 }
 
-/** Parse only bounded FlowPilot canvas clipboard payloads; never trust pasted IDs or endpoints. */
+/** Parse only bounded LaylaFlow canvas clipboard payloads; never trust pasted IDs or endpoints. */
 export function parseCanvasClipboard(raw: string): CanvasClipboard | null {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 1_000_000) return null
   try {

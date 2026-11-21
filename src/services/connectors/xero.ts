@@ -29,7 +29,7 @@ function xeroErrorMessage(data: unknown): string {
 }
 
 /**
- * Xero workflow connector — lets a FlowPilot workflow read and write
+ * Xero workflow connector — lets a LaylaFlow workflow read and write
  * accounting data on the customer's Xero tenant (invoices, contacts,
  * payments, accounts). The customer stores their own Xero app credentials
  * (client_id, client_secret, refresh_token, tenant_id) in the connector

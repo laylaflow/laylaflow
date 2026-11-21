@@ -8,7 +8,7 @@ import { resolveWebhookEventType } from '@/services/webhook-event-type'
 const ROOT = process.cwd()
 
 describe('provider webhook signatures', () => {
-  test('FlowPilot HMAC validates the exact body and rejects malformed signatures', () => {
+  test('LaylaFlow HMAC validates the exact body and rejects malformed signatures', () => {
     const body = '{"hello":"world"}'
     const signature = crypto.createHmac('sha256', 'secret').update(body).digest('hex')
     expect(verifyLaylaFlowHmac('secret', body, signature)).toBe(true)

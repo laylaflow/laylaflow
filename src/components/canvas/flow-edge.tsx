@@ -14,7 +14,7 @@ export const INSERT_ON_EDGE_EVENT = 'flowpilot:insert-on-edge'
 export interface InsertOnEdgeDetail { edgeId: string }
 
 /**
- * FlowPilot's connection line. A smooth curve that fades from the colour of the
+ * LaylaFlow's connection line. A smooth curve that fades from the colour of the
  * node it leaves to the colour of the node it enters, with a soft glow, a small
  * chevron into the target port and, on hover or selection, flowing dots plus
  * "insert a step" and "remove" buttons at its midpoint.

@@ -961,7 +961,7 @@ export default function ExecutionDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 text-sm">
-              <p className="text-amber-900">An external action may have succeeded even though FlowPilot did not receive a definitive response. Verify the provider's own records before making a final decision. Recording a decision does not resume or replay this workflow.</p>
+              <p className="text-amber-900">An external action may have succeeded even though LaylaFlow did not receive a definitive response. Verify the provider's own records before making a final decision. Recording a decision does not resume or replay this workflow.</p>
               {reconciliationError && <p role="alert" className="text-rose-700">{reconciliationError}</p>}
               {ambiguousActions.map((action) => {
                 const finalized = ['confirmed_succeeded', 'confirmed_not_performed'].includes(action.reconciliationStatus)
@@ -1006,7 +1006,7 @@ export default function ExecutionDetailPage() {
                   <div className="rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs text-slate-700">
                     <span className="font-semibold">Retry assessment: </span>
                     {diagnosis.safeToRetry === true ? 'The model considers a retry potentially safe.' : 'The model does not recommend retrying based on the supplied evidence.'}
-                    {' '}This is not an execution permission. FlowPilot’s runtime side-effect, reconciliation and retry guards remain authoritative.
+                    {' '}This is not an execution permission. LaylaFlow’s runtime side-effect, reconciliation and retry guards remain authoritative.
                   </div>
                   {Array.isArray(diagnosis.findings) && diagnosis.findings.length > 0 && (
                     <div>

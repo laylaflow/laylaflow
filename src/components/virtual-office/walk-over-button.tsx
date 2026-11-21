@@ -4,7 +4,7 @@
  * "Walk Over" Co-editing Shortcut — the Join their workflow button.
  *
  * Differentiator vs n8n / Make / Zapier / Workato / Tray / ActivePieces /
- * Retool: none of those have a spatial team surface at all. FlowPilot's
+ * Retool: none of those have a spatial team surface at all. LaylaFlow's
  * Virtual Office is already unique (Commit ff7d6f3 health, dad6289
  * activity, b0ef9de mini-map). This commit closes the loop: click
  * another person's desk → "Join their workflow" → opens their assigned

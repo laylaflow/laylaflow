@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Back from a magic link or "Sign in with Google/GitHub": the browser holds Supabase tokens from the link.
-    // Trade the refresh token for a fresh session so the browser gets FlowPilot's own HttpOnly cookie. The
+    // Trade the refresh token for a fresh session so the browser gets LaylaFlow's own HttpOnly cookie. The
     // refresh token is validated by Supabase itself, and the access token in the link is never trusted.
     if (action === 'exchange-session') {
       const refreshToken = typeof body.refreshToken === 'string' ? body.refreshToken.trim() : ''

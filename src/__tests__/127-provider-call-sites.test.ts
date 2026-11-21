@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-// Inventory of every place FlowPilot can send a request to a model provider (Phase 3, 3.1: "identify any bypasses").
+// Inventory of every place LaylaFlow can send a request to a model provider (Phase 3, 3.1: "identify any bypasses").
 // If this test fails because a NEW file or caller appeared, that is the point: review it for the model-policy gate
 // and the budget reservation, then add it to the lists below (and to the table in docs/PHASE_3_ADVANCED_AI.md).
 

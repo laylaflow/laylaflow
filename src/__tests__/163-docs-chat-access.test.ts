@@ -127,7 +127,7 @@ describe('POST /api/v1/docs/chat', () => {
   })
 })
 
-test('the Ask FlowPilot AI button is mounted for signed-in pages (not on the canvas, where it would cover the toolbars)', async () => {
+test('the Ask LaylaFlow AI button is mounted for signed-in pages (not on the canvas, where it would cover the toolbars)', async () => {
   const shell = await Bun.file('src/components/layout/app-shell.tsx').text()
   expect(shell).toContain("import('./docs-chatbot-widget')")
   expect(shell.match(/<DocsChatbotWidget \/>/g)?.length).toBe(1)

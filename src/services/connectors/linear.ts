@@ -23,7 +23,7 @@ function linearErrorMessage(data: unknown): string {
 }
 
 /**
- * Linear workflow connector — lets a FlowPilot workflow create and read
+ * Linear workflow connector — lets a LaylaFlow workflow create and read
  * Linear issues (used in #67 — bug report to issue tracker, and #82 — contract
  * & probation period expiry reminder).
  *

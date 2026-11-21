@@ -110,7 +110,7 @@ export default function ForgotPasswordPage() {
             <Zap className="size-7 text-white" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            FlowPilot
+            LaylaFlow
           </h1>
         </motion.div>
 

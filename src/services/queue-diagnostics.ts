@@ -60,7 +60,7 @@ export const QUEUE_DIAGNOSTICS_ROW_SCAN_LIMIT = 500
  */
 export const QUEUE_DIAGNOSTICS_APPROACHING_FRACTION = 0.5
 
-/** The statuses FlowPilot assigns to executions today (src/lib/types.ts). */
+/** The statuses LaylaFlow assigns to executions today (src/lib/types.ts). */
 const KNOWN_STATUSES: readonly ExecutionStatus[] = [
   'pending',
   'running',

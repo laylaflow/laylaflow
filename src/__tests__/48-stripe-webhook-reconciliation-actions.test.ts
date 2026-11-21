@@ -23,7 +23,7 @@ describe('Explicit Stripe webhook reconciliation actions', () => {
     expect(route).toContain('url: expectedUrl')
   })
 
-  test('import updates only FlowPilot status and event filters with project scoping', () => {
+  test('import updates only LaylaFlow status and event filters with project scoping', () => {
     const route = fs.readFileSync(path.join(ROOT, 'src/app/api/v1/webhooks/[id]/sync/route.ts'), 'utf8')
     expect(route).toContain('.update({ is_active: localActive, event_types: localEvents })')
     expect(route).toContain(".eq('id', params.id).eq('project_id', String(webhook.project_id))")
@@ -34,7 +34,7 @@ describe('Explicit Stripe webhook reconciliation actions', () => {
   test('restore requires confirmation and is exposed only for an existing drifted endpoint', () => {
     const ui = fs.readFileSync(path.join(ROOT, 'src/components/webhooks/webhooks-page.tsx'), 'utf8')
     expect(ui).toContain('Import Stripe settings')
-    expect(ui).toContain('Restore FlowPilot settings')
+    expect(ui).toContain('Restore LaylaFlow settings')
     expect(ui).toContain('window.confirm(\'Overwrite the Stripe endpoint status')
     expect(ui).toContain("stripeSyncByWebhook[webhook.id]?.drift && !stripeSyncByWebhook[webhook.id]?.remoteMissing")
     expect(ui).toContain("{ action }")

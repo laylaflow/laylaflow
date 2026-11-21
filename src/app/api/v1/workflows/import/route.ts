@@ -11,7 +11,7 @@ import { requestLogger } from '@/lib/logger'
  * POST /api/v1/workflows/import
  *
  * Imports a workflow from n8n JSON format. Accepts the raw n8n export
- * JSON and returns a FlowPilot WorkflowDefinition + warnings.
+ * JSON and returns a LaylaFlow WorkflowDefinition + warnings.
  *
  * Body:
  *   { format: "n8n", workflow: { ...n8n JSON... } }

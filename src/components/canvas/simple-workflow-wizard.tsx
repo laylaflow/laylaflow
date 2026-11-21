@@ -5,7 +5,7 @@
  * who just need a simple "When X happens, do Y" automation.
  *
  * Differentiator vs n8n: n8n requires a canvas + nodes even for simple
- * A→B connections. Zapier/IFTTT have a guided wizard. FlowPilot now
+ * A→B connections. Zapier/IFTTT have a guided wizard. LaylaFlow now
  * has both — the full canvas for power users, and this wizard for
  * simple needs.
  *
@@ -224,7 +224,7 @@ export function SimpleWorkflowWizard({ open, onClose }: { open: boolean; onClose
                       <label className="text-[10px] text-slate-500">Channel</label>
                       <input type="text" value={String(actionConfig.channel ?? '')} onChange={e => setActionConfig({ ...actionConfig, channel: e.target.value })} placeholder="#general" className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs" />
                       <label className="text-[10px] text-slate-500">Message</label>
-                      <textarea value={String(actionConfig.text ?? '')} onChange={e => setActionConfig({ ...actionConfig, text: e.target.value })} placeholder="Hello from FlowPilot!" rows={2} className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs" />
+                      <textarea value={String(actionConfig.text ?? '')} onChange={e => setActionConfig({ ...actionConfig, text: e.target.value })} placeholder="Hello from LaylaFlow!" rows={2} className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs" />
                     </div>
                   )}
                   {actionType === 'whatsapp_message' && (
@@ -234,7 +234,7 @@ export function SimpleWorkflowWizard({ open, onClose }: { open: boolean; onClose
                       <label className="text-[10px] text-slate-500">From (your Twilio WhatsApp sender)</label>
                       <input type="text" value={String(actionConfig.from ?? '')} onChange={e => setActionConfig({ ...actionConfig, from: e.target.value })} placeholder="+15557654321" className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs" />
                       <label className="text-[10px] text-slate-500">Message</label>
-                      <textarea value={String(actionConfig.body ?? '')} onChange={e => setActionConfig({ ...actionConfig, body: e.target.value })} placeholder="Hello from FlowPilot!" rows={2} className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs" />
+                      <textarea value={String(actionConfig.body ?? '')} onChange={e => setActionConfig({ ...actionConfig, body: e.target.value })} placeholder="Hello from LaylaFlow!" rows={2} className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs" />
                     </div>
                   )}
                   {actionType === 'gmail_send' && (

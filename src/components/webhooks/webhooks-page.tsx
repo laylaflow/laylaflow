@@ -237,9 +237,9 @@ export default function WebhooksPage() {
           ? { ...row, is_active: result.data!.local!.isActive, event_types: result.data!.local!.eventTypes }
           : row))
       }
-      if (result.data.remoteMissing) toast.warning('Stripe endpoint is missing; the FlowPilot record was preserved')
+      if (result.data.remoteMissing) toast.warning('Stripe endpoint is missing; the LaylaFlow record was preserved')
       else if (result.data.drift) toast.warning(`Stripe configuration differs: ${result.data.differences.join(', ')}`)
-      else toast.success(action === 'import' ? 'Stripe settings imported into FlowPilot' : action === 'restore' ? 'FlowPilot settings restored in Stripe' : 'Stripe endpoint is synchronized')
+      else toast.success(action === 'import' ? 'Stripe settings imported into LaylaFlow' : action === 'restore' ? 'LaylaFlow settings restored in Stripe' : 'Stripe endpoint is synchronized')
     } catch (error) {
       toast.error(getError(error))
     } finally {
@@ -255,7 +255,7 @@ export default function WebhooksPage() {
       setTelegramSyncByWebhook((current) => ({ ...current, [webhook.id]: result.data! }))
       if (result.data.remoteMissing) toast.warning('Telegram bot webhook is not configured.')
       else if (result.data.drift) toast.warning(`Telegram webhook differences: ${result.data.differences.join(', ')}`)
-      else toast.success(action === 'restore' ? 'Telegram webhook settings were restored' : 'Telegram webhook settings match FlowPilot')
+      else toast.success(action === 'restore' ? 'Telegram webhook settings were restored' : 'Telegram webhook settings match LaylaFlow')
     } catch (error) {
       toast.error(getError(error))
     } finally {
@@ -274,7 +274,7 @@ export default function WebhooksPage() {
       }
       if (result.data.remoteMissing) toast.warning('GitHub repository hook is still missing.')
       else if (result.data.drift) toast.warning(`GitHub hook differences: ${result.data.differences.join(', ')}`)
-      else toast.success(action === 'restore' ? 'GitHub hook settings were restored' : 'GitHub hook settings match FlowPilot')
+      else toast.success(action === 'restore' ? 'GitHub hook settings were restored' : 'GitHub hook settings match LaylaFlow')
     } catch (error) {
       toast.error(getError(error))
     } finally {
@@ -295,7 +295,7 @@ export default function WebhooksPage() {
       }
       if (result.data.remoteMissing) toast.warning('One or more Shopify subscriptions are still missing.')
       else if (result.data.drift) toast.warning(`Shopify subscription differences: ${result.data.differences.join(', ')}`)
-      else toast.success(action === 'restore' ? 'Missing Shopify subscriptions were restored' : 'All Shopify subscriptions match FlowPilot')
+      else toast.success(action === 'restore' ? 'Missing Shopify subscriptions were restored' : 'All Shopify subscriptions match LaylaFlow')
     } catch (error) {
       toast.error(getError(error))
     } finally {
@@ -425,7 +425,7 @@ export default function WebhooksPage() {
                     <option value="">Choose a saved Stripe API-key credential</option>
                     {stripeCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
                   </select>
-                  <span className="block text-xs font-normal text-slate-500">FlowPilot uses this project-scoped encrypted credential to register and remove the endpoint in Stripe. Add one under Integrations → Credentials if none is listed.</span>
+                  <span className="block text-xs font-normal text-slate-500">LaylaFlow uses this project-scoped encrypted credential to register and remove the endpoint in Stripe. Add one under Integrations → Credentials if none is listed.</span>
                 </label>}
                 {provider === 'shopify' && <label className="space-y-1.5 text-sm font-medium md:col-span-2">Shopify Admin API credential
                   <select value={shopifyCredentialId} onChange={(event) => setShopifyCredentialId(event.target.value)} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
@@ -454,7 +454,7 @@ export default function WebhooksPage() {
                     <option value="">Choose a saved Telegram bot API-key credential</option>
                     {telegramCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
                   </select>
-                  <span className="block text-xs font-normal text-slate-500">Telegram supports one webhook URL per bot and cannot use getUpdates long polling at the same time. FlowPilot will not silently replace an existing external webhook.</span>
+                  <span className="block text-xs font-normal text-slate-500">Telegram supports one webhook URL per bot and cannot use getUpdates long polling at the same time. LaylaFlow will not silently replace an existing external webhook.</span>
                 </label>}
                 <label className="space-y-1.5 text-sm font-medium">Provider signature
                   <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
@@ -468,13 +468,13 @@ export default function WebhooksPage() {
                 {provider !== 'generic' && provider !== 'telegram' && <>
                   <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : 'Shopify app client secret'}
                     <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder="Enter the secret configured in the provider" maxLength={500} required />
-                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify app configuration (the app client secret)'}. FlowPilot encrypts it and never displays it again.</span>
+                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify app configuration (the app client secret)'}. LaylaFlow encrypts it and never displays it again.</span>
                   </label>
                 </>}
-                {provider === 'telegram' && <p className="text-xs text-slate-500 md:col-span-2">FlowPilot generates a random Telegram secret token, stores it encrypted, and configures it with the bot automatically.</p>}
+                {provider === 'telegram' && <p className="text-xs text-slate-500 md:col-span-2">LaylaFlow generates a random Telegram secret token, stores it encrypted, and configures it with the bot automatically.</p>}
                 <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'shopify' ? 'Shopify topics (required)' : provider === 'github' ? 'GitHub events (required)' : provider === 'telegram' ? 'Telegram update types (required)' : 'Allowed event types (optional)'}
                   <Input value={eventTypesInput} onChange={(event) => setEventTypesInput(event.target.value)} placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed' : provider === 'github' ? 'push, pull_request' : provider === 'shopify' ? 'orders/create, products/update' : provider === 'telegram' ? 'message, callback_query' : 'invoice.created, customer.updated'} maxLength={5000} />
-                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. {provider === 'shopify' ? 'Select up to 20 explicit Shopify topics. Each is registered individually through the Admin GraphQL API; wildcard subscriptions are not supported.' : provider === 'github' ? 'Select up to 20 GitHub events such as push, pull_request, or issues. Wildcard subscriptions are not supported.' : provider === 'telegram' ? 'Select up to 20 Telegram update types such as message, callback_query, or my_chat_member.' : 'Leave blank to accept all events.'} GitHub uses `X-GitHub-Event` and Shopify uses `X-Shopify-Topic` as provider metadata; neither header is covered by the body HMAC, so FlowPilot does not use them as a local security filter. Selected GitHub events and Shopify topics are enforced by the provider subscriptions and can be checked for drift below. Stripe uses the signed payload's top-level `type` field.</span>
+                  <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. {provider === 'shopify' ? 'Select up to 20 explicit Shopify topics. Each is registered individually through the Admin GraphQL API; wildcard subscriptions are not supported.' : provider === 'github' ? 'Select up to 20 GitHub events such as push, pull_request, or issues. Wildcard subscriptions are not supported.' : provider === 'telegram' ? 'Select up to 20 Telegram update types such as message, callback_query, or my_chat_member.' : 'Leave blank to accept all events.'} GitHub uses `X-GitHub-Event` and Shopify uses `X-Shopify-Topic` as provider metadata; neither header is covered by the body HMAC, so LaylaFlow does not use them as a local security filter. Selected GitHub events and Shopify topics are enforced by the provider subscriptions and can be checked for drift below. Stripe uses the signed payload's top-level `type` field.</span>
                 </label>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
@@ -501,10 +501,10 @@ export default function WebhooksPage() {
               <div className="flex flex-col gap-2 sm:flex-row"><Input readOnly value={lastCreated.secret} aria-label="Webhook signing secret" /><Button variant="outline" onClick={() => void copy(lastCreated.secret!, 'Signing secret')}><Copy className="mr-2 size-4" /> Copy secret</Button></div>
               <p className="text-xs text-emerald-800">Recommended: send the current Unix time in seconds in `x-webhook-timestamp`, compute HMAC-SHA256 over `{'{timestamp}'}.{'{exact request body}'}`, and send the hex digest in `x-webhook-signature`. Requests older than 5 minutes are rejected, which blocks replays. Legacy senders may still sign the body alone, but those requests never expire.</p>
             </div>}
-            {lastCreated.provider === 'stripe' && <p className="text-sm text-emerald-900">FlowPilot registered this endpoint in your Stripe account and securely stored the signing secret returned by Stripe. Events are verified using Stripe’s `stripe-signature` header.</p>}
-            {lastCreated.provider === 'github' && <p className="text-sm text-emerald-900">FlowPilot registered the GitHub repository hook with the selected events and encrypted secret. GitHub signatures are verified from `X-Hub-Signature-256`.</p>}
-            {lastCreated.provider === 'telegram' && <p className="text-sm text-emerald-900">FlowPilot registered the bot webhook with the selected update types. Telegram sends the configured secret token in `X-Telegram-Bot-Api-Secret-Token`, which FlowPilot verifies before processing updates.</p>}
-            {lastCreated.provider === 'shopify' && <p className="text-sm text-emerald-900">FlowPilot registered the selected topics directly in your Shopify store. The Shopify app client secret is stored encrypted and used to verify `X-Shopify-Hmac-Sha256` deliveries. Ensure the app has the required access scope for each selected topic.</p>}
+            {lastCreated.provider === 'stripe' && <p className="text-sm text-emerald-900">LaylaFlow registered this endpoint in your Stripe account and securely stored the signing secret returned by Stripe. Events are verified using Stripe’s `stripe-signature` header.</p>}
+            {lastCreated.provider === 'github' && <p className="text-sm text-emerald-900">LaylaFlow registered the GitHub repository hook with the selected events and encrypted secret. GitHub signatures are verified from `X-Hub-Signature-256`.</p>}
+            {lastCreated.provider === 'telegram' && <p className="text-sm text-emerald-900">LaylaFlow registered the bot webhook with the selected update types. Telegram sends the configured secret token in `X-Telegram-Bot-Api-Secret-Token`, which LaylaFlow verifies before processing updates.</p>}
+            {lastCreated.provider === 'shopify' && <p className="text-sm text-emerald-900">LaylaFlow registered the selected topics directly in your Shopify store. The Shopify app client secret is stored encrypted and used to verify `X-Shopify-Hmac-Sha256` deliveries. Ensure the app has the required access scope for each selected topic.</p>}
             <Button variant="ghost" size="sm" onClick={() => setLastCreated(null)}>Dismiss</Button>
           </CardContent>
         </Card>
@@ -547,19 +547,19 @@ export default function WebhooksPage() {
                   <div className="flex shrink-0 flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => void copy(endpoint, 'Endpoint URL')}><Copy className="mr-1.5 size-3.5" /> URL</Button>
                     {canManage && !isExternalProvider && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void regenerateSecret(webhook)}><RefreshCw className="mr-1.5 size-3.5" /> Rotate secret</Button>}
-                    {canManage && isExternalProvider && providerType !== 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={async () => { const nextSecret = window.prompt(providerType === 'github' ? 'Enter the new GitHub webhook secret. FlowPilot will update the managed repository hook and encrypted local secret.' : providerType === 'telegram' ? 'Enter a new Telegram secret token. FlowPilot will update the bot webhook and encrypted local secret.' : 'Enter the new Shopify app client secret after rotating it in the Shopify app configuration.'); if (nextSecret === null) return; if (!nextSecret.trim()) { toast.error('Signing secret cannot be empty'); return } setActionId(webhook.id); try { const result = await api.patch(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}`, { signingSecret: nextSecret }); if (!result.success) throw new Error('Could not update provider signing secret'); toast.success(`${providerLabel} signing secret updated`); } catch (error) { toast.error(getError(error)) } finally { setActionId(null) } }}><ShieldCheck className="mr-1.5 size-3.5" /> Update secret</Button>}
+                    {canManage && isExternalProvider && providerType !== 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={async () => { const nextSecret = window.prompt(providerType === 'github' ? 'Enter the new GitHub webhook secret. LaylaFlow will update the managed repository hook and encrypted local secret.' : providerType === 'telegram' ? 'Enter a new Telegram secret token. LaylaFlow will update the bot webhook and encrypted local secret.' : 'Enter the new Shopify app client secret after rotating it in the Shopify app configuration.'); if (nextSecret === null) return; if (!nextSecret.trim()) { toast.error('Signing secret cannot be empty'); return } setActionId(webhook.id); try { const result = await api.patch(`/api/v1/webhooks/${encodeURIComponent(webhook.id)}`, { signingSecret: nextSecret }); if (!result.success) throw new Error('Could not update provider signing secret'); toast.success(`${providerLabel} signing secret updated`); } catch (error) { toast.error(getError(error)) } finally { setActionId(null) } }}><ShieldCheck className="mr-1.5 size-3.5" /> Update secret</Button>}
                     {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { const value = window.prompt('Comma-separated Stripe event types. Leave blank to receive all events.', (webhook.event_types || []).join(', ')); if (value === null) return; void updateStripeEndpoint(webhook, { eventTypes: value.split(',').map((item) => item.trim()).filter(Boolean) }, 'Stripe event subscription updated') }}>Edit events</Button>}
                     {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void updateStripeEndpoint(webhook, { isActive: !webhook.is_active }, webhook.is_active ? 'Stripe endpoint paused' : 'Stripe endpoint resumed')}>{webhook.is_active ? 'Pause' : 'Resume'}</Button>}
                     {canManage && providerType === 'stripe' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncStripeEndpoint(webhook)}><RefreshCw className={`mr-1.5 size-3.5 ${actionId === webhook.id ? 'animate-spin' : ''}`} /> Check Stripe</Button>}
                     {canManage && providerType === 'github' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncGitHubEndpoint(webhook)}><RefreshCw className={`mr-1.5 size-3.5 ${actionId === webhook.id ? 'animate-spin' : ''}`} /> Check GitHub</Button>}
                     {canManage && providerType === 'telegram' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncTelegramEndpoint(webhook)}><RefreshCw className={`mr-1.5 size-3.5 ${actionId === webhook.id ? 'animate-spin' : ''}`} /> Check Telegram</Button>}
-                    {canManage && providerType === 'telegram' && telegramSyncByWebhook[webhook.id]?.drift && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Restore this Telegram bot webhook to the FlowPilot destination, update types, and stored secret token? Pending updates will be preserved.')) void syncTelegramEndpoint(webhook, 'restore') }}>Restore Telegram webhook</Button>}
-                    {canManage && providerType === 'github' && githubSyncByWebhook[webhook.id]?.drift && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Restore the GitHub repository hook to the FlowPilot events, URL, active state, and stored secret?')) void syncGitHubEndpoint(webhook, 'restore') }}>Restore GitHub settings</Button>}
+                    {canManage && providerType === 'telegram' && telegramSyncByWebhook[webhook.id]?.drift && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Restore this Telegram bot webhook to the LaylaFlow destination, update types, and stored secret token? Pending updates will be preserved.')) void syncTelegramEndpoint(webhook, 'restore') }}>Restore Telegram webhook</Button>}
+                    {canManage && providerType === 'github' && githubSyncByWebhook[webhook.id]?.drift && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Restore the GitHub repository hook to the LaylaFlow events, URL, active state, and stored secret?')) void syncGitHubEndpoint(webhook, 'restore') }}>Restore GitHub settings</Button>}
                     {canManage && providerType === 'shopify' && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncShopifyEndpoint(webhook)}><RefreshCw className={`mr-1.5 size-3.5 ${actionId === webhook.id ? 'animate-spin' : ''}`} /> Check Shopify</Button>}
                     {canManage && providerType === 'shopify' && shopifySyncByWebhook[webhook.id]?.remoteMissing && <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Recreate the Shopify subscriptions that Shopify removed? Fix endpoint delivery errors first; Shopify may remove them again after repeated failed deliveries. Existing subscriptions will be preserved.')) void syncShopifyEndpoint(webhook, 'restore') }}>Restore missing topics</Button>}
                     {canManage && providerType === 'stripe' && stripeSyncByWebhook[webhook.id]?.drift && !stripeSyncByWebhook[webhook.id]?.remoteMissing && <>
                       <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => void syncStripeEndpoint(webhook, 'import')}>Import Stripe settings</Button>
-                      <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Overwrite the Stripe endpoint status, event subscriptions, and destination URL with the current FlowPilot configuration?')) void syncStripeEndpoint(webhook, 'restore') }}>Restore FlowPilot settings</Button>
+                      <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Overwrite the Stripe endpoint status, event subscriptions, and destination URL with the current LaylaFlow configuration?')) void syncStripeEndpoint(webhook, 'restore') }}>Restore LaylaFlow settings</Button>
                     </>}
                     {canManage && <Button size="sm" variant="destructive" disabled={actionId === webhook.id} onClick={() => void deleteWebhook(webhook)}><Trash2 className="mr-1.5 size-3.5" /> Delete</Button>}
                     {canManage && <Button size="sm" variant="outline" disabled={testingWebhookId === webhook.id || !webhook.is_active} onClick={() => void sendTestEvent(webhook)}>
@@ -568,25 +568,25 @@ export default function WebhooksPage() {
                     <Button size="sm" variant="ghost" onClick={() => { const next = expandedWebhookId === webhook.id ? null : webhook.id; setExpandedWebhookId(next); if (next) void loadDeliveries(next) }}>Delivery history</Button>
                   </div>
                   {providerType === 'telegram' && telegramSyncByWebhook[webhook.id] && <div className="rounded-md border bg-slate-50 p-3 text-xs">
-                    <p className="font-semibold text-slate-800">{telegramSyncByWebhook[webhook.id].remoteMissing ? 'Telegram webhook not configured' : telegramSyncByWebhook[webhook.id].drift ? 'Telegram webhook drift detected' : 'Telegram webhook matches FlowPilot'}</p>
+                    <p className="font-semibold text-slate-800">{telegramSyncByWebhook[webhook.id].remoteMissing ? 'Telegram webhook not configured' : telegramSyncByWebhook[webhook.id].drift ? 'Telegram webhook drift detected' : 'Telegram webhook matches LaylaFlow'}</p>
                     <p className="mt-1 text-slate-600">{telegramSyncByWebhook[webhook.id].message || telegramSyncByWebhook[webhook.id].differences.join(', ')}</p>
                     {telegramSyncByWebhook[webhook.id].remote && <p className="mt-1 break-all text-slate-500">Remote: {telegramSyncByWebhook[webhook.id].remote!.destinationUrl || 'not set'} · {telegramSyncByWebhook[webhook.id].remote!.pendingUpdateCount} pending updates · last error {telegramSyncByWebhook[webhook.id].remote!.lastErrorDate ? new Date(telegramSyncByWebhook[webhook.id].remote!.lastErrorDate! * 1000).toLocaleString() : 'none'} · {telegramSyncByWebhook[webhook.id].remote!.allowedUpdates.join(', ')}</p>}
                     {telegramSyncByWebhook[webhook.id].checkedAt && <p className="mt-1 text-slate-400">Checked {new Date(telegramSyncByWebhook[webhook.id].checkedAt!).toLocaleString()}</p>}
                   </div>}
                   {providerType === 'github' && githubSyncByWebhook[webhook.id] && <div className="rounded-md border bg-slate-50 p-3 text-xs">
-                    <p className="font-semibold text-slate-800">{githubSyncByWebhook[webhook.id].remoteMissing ? 'GitHub repository hook missing' : githubSyncByWebhook[webhook.id].drift ? 'GitHub hook drift detected' : 'GitHub hook matches FlowPilot'}</p>
+                    <p className="font-semibold text-slate-800">{githubSyncByWebhook[webhook.id].remoteMissing ? 'GitHub repository hook missing' : githubSyncByWebhook[webhook.id].drift ? 'GitHub hook drift detected' : 'GitHub hook matches LaylaFlow'}</p>
                     <p className="mt-1 text-slate-600">{githubSyncByWebhook[webhook.id].message || githubSyncByWebhook[webhook.id].differences.join(', ')}</p>
                     {githubSyncByWebhook[webhook.id].remote && <p className="mt-1 break-all text-slate-500">Remote: #{githubSyncByWebhook[webhook.id].remote!.id} · {githubSyncByWebhook[webhook.id].remote!.isActive ? 'active' : 'inactive'} · {githubSyncByWebhook[webhook.id].remote!.eventTypes.join(', ')} · {githubSyncByWebhook[webhook.id].remote!.destinationUrl}</p>}
                     {githubSyncByWebhook[webhook.id].checkedAt && <p className="mt-1 text-slate-400">Checked {new Date(githubSyncByWebhook[webhook.id].checkedAt!).toLocaleString()}</p>}
                   </div>}
                   {providerType === 'shopify' && shopifySyncByWebhook[webhook.id] && <div className="rounded-md border bg-slate-50 p-3 text-xs">
-                    <p className="font-semibold text-slate-800">{shopifySyncByWebhook[webhook.id].remoteMissing ? 'Shopify subscription missing' : shopifySyncByWebhook[webhook.id].drift ? 'Shopify subscription drift detected' : 'Shopify subscriptions match FlowPilot'}</p>
+                    <p className="font-semibold text-slate-800">{shopifySyncByWebhook[webhook.id].remoteMissing ? 'Shopify subscription missing' : shopifySyncByWebhook[webhook.id].drift ? 'Shopify subscription drift detected' : 'Shopify subscriptions match LaylaFlow'}</p>
                     <p className="mt-1 text-slate-600">{shopifySyncByWebhook[webhook.id].message || shopifySyncByWebhook[webhook.id].differences.join(', ')}</p>
                     {shopifySyncByWebhook[webhook.id].remote && <p className="mt-1 break-all text-slate-500">Remote subscriptions: {shopifySyncByWebhook[webhook.id].remote!.filter(Boolean).map((item) => item!.topic).join(', ')}</p>}
                     {shopifySyncByWebhook[webhook.id].checkedAt && <p className="mt-1 text-slate-400">Checked {new Date(shopifySyncByWebhook[webhook.id].checkedAt!).toLocaleString()}</p>}
                   </div>}
                   {providerType === 'stripe' && stripeSyncByWebhook[webhook.id] && <div className="rounded-md border bg-slate-50 p-3 text-xs">
-                    <p className="font-semibold text-slate-800">{stripeSyncByWebhook[webhook.id].remoteMissing ? 'Stripe endpoint missing' : stripeSyncByWebhook[webhook.id].drift ? 'Configuration drift detected' : 'Stripe configuration matches FlowPilot'}</p>
+                    <p className="font-semibold text-slate-800">{stripeSyncByWebhook[webhook.id].remoteMissing ? 'Stripe endpoint missing' : stripeSyncByWebhook[webhook.id].drift ? 'Configuration drift detected' : 'Stripe configuration matches LaylaFlow'}</p>
                     <p className="mt-1 text-slate-600">{stripeSyncByWebhook[webhook.id].remoteMissing ? stripeSyncByWebhook[webhook.id].message : stripeSyncByWebhook[webhook.id].differences.length ? `Differences: ${stripeSyncByWebhook[webhook.id].differences.join(', ')}` : 'Provider status, subscribed events, and destination URL match.'}</p>
                     {stripeSyncByWebhook[webhook.id].remote && <p className="mt-1 break-all text-slate-500">Stripe: {stripeSyncByWebhook[webhook.id].remote!.status} · {stripeSyncByWebhook[webhook.id].remote!.eventTypes.includes('*') ? 'all events' : stripeSyncByWebhook[webhook.id].remote!.eventTypes.join(', ')} · {stripeSyncByWebhook[webhook.id].remote!.destinationUrl}</p>}
                     {stripeSyncByWebhook[webhook.id].checkedAt && <p className="mt-1 text-slate-400">Checked {new Date(stripeSyncByWebhook[webhook.id].checkedAt!).toLocaleString()}</p>}
@@ -649,7 +649,7 @@ export default function WebhooksPage() {
                           <Button size="sm" variant="outline" disabled={retryingExecutionId === delivery.execution_id} onClick={() => { if (delivery.execution_id) void retryDelivery(webhook.id, delivery.execution_id) }}>
                             {retryingExecutionId === delivery.execution_id ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 size-3.5" />} Retry workflow
                           </Button>
-                          <p className="mt-1 text-slate-400">Retries from the original workflow snapshot. FlowPilot blocks retries that could repeat completed or ambiguous external side effects.</p>
+                          <p className="mt-1 text-slate-400">Retries from the original workflow snapshot. LaylaFlow blocks retries that could repeat completed or ambiguous external side effects.</p>
                         </div>}
                       </div>)}</div>}
                   <p className="mt-2 text-xs text-slate-400">Showing up to 50 idempotency-ledger records. Execution progress and output remain available in Executions.</p>

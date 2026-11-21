@@ -1,10 +1,10 @@
-/** Contract tests for FlowPilot's Flight Path canvas connector identity. */
+/** Contract tests for LaylaFlow's Flight Path canvas connector identity. */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
 const read = (path: string) => readFileSync(path, 'utf8')
 
-describe('FlowPilot Flight Path connectors', () => {
+describe('LaylaFlow Flight Path connectors', () => {
   test('uses a shared identity palette and rounded lane geometry', () => {
     const tokens = read('src/lib/connector-style.ts')
     const edge = read('src/components/canvas/flow-edge.tsx')

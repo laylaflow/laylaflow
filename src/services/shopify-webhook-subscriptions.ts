@@ -159,7 +159,7 @@ export async function getShopifyWebhookSubscription(
   return subscription
 }
 
-/** Delete all topic subscriptions associated with one FlowPilot endpoint. */
+/** Delete all topic subscriptions associated with one LaylaFlow endpoint. */
 export async function deleteShopifyWebhookSubscription(
   accessToken: string,
   shopDomain: string,

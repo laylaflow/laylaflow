@@ -10,7 +10,7 @@ import {
   normalizeMcpServerUrl, toPublicMcpServer, validateMcpAuthShape,
 } from '@/services/mcp-server-registry'
 
-// Registry of external MCP servers that this organization lets FlowPilot call.
+// Registry of external MCP servers that this organization lets LaylaFlow call.
 // Session-only: the path is not mapped to any API token scope, so service
 // tokens are denied by default. Reads never include the stored credential.
 export const { GET, POST } = createHandlers({

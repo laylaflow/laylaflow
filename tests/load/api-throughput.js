@@ -1,7 +1,7 @@
 /**
  * k6 load test — API throughput baseline.
  *
- * Tests the FlowPilot API's ability to handle concurrent requests:
+ * Tests the LaylaFlow API's ability to handle concurrent requests:
  *  - Health endpoint (lightest — just returns status)
  *  - Workflow list endpoint (medium — requires auth + DB read)
  *  - Workflow execute endpoint (heaviest — starts an execution)

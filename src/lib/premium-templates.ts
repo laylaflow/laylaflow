@@ -1040,7 +1040,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
     description: 'Social mention webhook (from Reddit search or X search) → AI classifies the mention as positive, negative, or neutral and assesses urgency → you approve → alerts your team in Slack with the classification and link.',
     category: 'Marketing',
     premium: true,
-    sampleInput: { source: 'reddit', text: 'Has anyone tried FlowPilot? The automation features look really good for our team.', url: 'https://reddit.com/r/productivity/comments/abc123', author: 'u/jane_doe' },
+    sampleInput: { source: 'reddit', text: 'Has anyone tried LaylaFlow? The automation features look really good for our team.', url: 'https://reddit.com/r/productivity/comments/abc123', author: 'u/jane_doe' },
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, { label: 'Social mention webhook', method: 'POST', path: 'brand-mention' }),
@@ -2781,7 +2781,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   // your ledger sheet with no human ping, while anything unrecognized is
   // placed on hold until the finance director approves (a rejection keeps
   // the payout on hold, and the approval record itself is that audit
-  // trail). FlowPilot never touches the funds — the release happens in your
+  // trail). LaylaFlow never touches the funds — the release happens in your
   // banking system; this workflow gates and records the decision.
   {
     id: 'transfer-whitelist-gate',
@@ -2797,8 +2797,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('cond', 'condition', 500, 100, { label: 'Recipient on the whitelist?', condition: '($["whitelist"].records || []).some(r => String(r.account || r.value) === String($["webhook"].trigger.to_account || \'\')) || String($["webhook"].trigger.preapproved) === \'true\'' }),
         sheetAppend('ledger', 750, 0, 'Log the auto-cleared payout to your ledger', 'Transfer ledger!A:F', ['{{ webhook.trigger.payout_id }}', '{{ webhook.trigger.vendor }}', '{{ webhook.trigger.to_account }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', 'Auto-cleared on whitelist', '{{ webhook.trigger.declared_by }}']),
         n('approve', 'human_approval', 750, 400, { label: 'Finance director decision — approve or block', message: 'UNRECOGNIZED PAYOUT ON HOLD:\n\n{{ webhook.trigger.payout_id }} — {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}\nTo: {{ webhook.trigger.vendor }} ({{ webhook.trigger.to_account }}, {{ webhook.trigger.to_bank }})\nDeclared by: {{ webhook.trigger.declared_by }}\n\nApproving releases the payout in your banking system and writes the audit row + Slack notice. Rejecting keeps the payout on hold; the approval record itself is the audit trail.', expiresInMinutes: 60 }),
-        n('slack', 'slack_message', 1000, 400, { label: 'Post the release notice in #finance-ops', channel: '{{ webhook.trigger.finance_slack }}', text: 'PAYOUT APPROVED: {{ webhook.trigger.payout_id }} — {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} to {{ webhook.trigger.vendor }} ({{ webhook.trigger.to_account }}) released by the finance director via FlowPilot approval.', credentialId: '' }),
-        sheetAppend('audit', 1000, 600, 'Write the audit row', 'Transfer ledger!A:F', ['{{ webhook.trigger.payout_id }}', '{{ webhook.trigger.vendor }}', '{{ webhook.trigger.to_account }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', 'Director approved via FlowPilot', '{{ webhook.trigger.declared_by }}']),
+        n('slack', 'slack_message', 1000, 400, { label: 'Post the release notice in #finance-ops', channel: '{{ webhook.trigger.finance_slack }}', text: 'PAYOUT APPROVED: {{ webhook.trigger.payout_id }} — {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} to {{ webhook.trigger.vendor }} ({{ webhook.trigger.to_account }}) released by the finance director via LaylaFlow approval.', credentialId: '' }),
+        sheetAppend('audit', 1000, 600, 'Write the audit row', 'Transfer ledger!A:F', ['{{ webhook.trigger.payout_id }}', '{{ webhook.trigger.vendor }}', '{{ webhook.trigger.to_account }}', '{{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', 'Director approved via LaylaFlow', '{{ webhook.trigger.declared_by }}']),
       ],
       edges: [
         e('e1', 'webhook', 'whitelist'),

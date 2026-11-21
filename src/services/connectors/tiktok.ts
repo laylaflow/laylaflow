@@ -33,7 +33,7 @@ function getPath(obj: unknown, ...keys: string[]): unknown {
 
 /**
  * TikTok workflow connector (via TikTok Business API / Display API) — lets
- * a FlowPilot workflow list a user's TikTok videos and get video info (used
+ * a LaylaFlow workflow list a user's TikTok videos and get video info (used
  * in #18 — TikTok/Reels trend & hashtag daily digest).
  *
  * Auth: an OAuth2 access token (Bearer) plus the user's open_id. The
