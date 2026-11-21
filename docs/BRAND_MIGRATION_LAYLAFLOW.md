@@ -5,7 +5,7 @@ The public product brand is **LaylaFlow**. The existing automation platform, wor
 ## Migration rules
 
 - Use LaylaFlow in customer-facing UI, page metadata, emails, documentation, examples, and new developer-facing surfaces.
-- Keep the existing GitHub repository slug `jyinka66/flowpilot-automation` until a separately planned repository rename is approved; changing it can affect links and integrations.
+- The GitHub repository has been renamed to `jyinka66/laylaflow`. Update any external integrations, deployment sources, badges, and bookmarks that still use the former repository URL; GitHub may redirect ordinary repository links, but external integrations should be checked explicitly.
 - Keep the existing SDK module path and exported names as deprecated compatibility aliases. The canonical `src/sdk/laylaflow-client.ts` entry point now exports the LaylaFlow names.
 - The server environment loader maps the configured `LAYLAFLOW_*` AI, sandbox and test settings to the existing runtime variable names. LaylaFlow-prefixed values take precedence; legacy `FLOWPILOT_*` values remain accepted as fallbacks. This alias layer is source-committed but still requires CI verification before deployment.
 - Preserve persisted identifiers such as `__flowpilot_*` execution-context keys, database migration history, idempotency keys, browser storage keys, audit records, and existing Prometheus metric names unless a versioned compatibility migration is implemented.
@@ -18,7 +18,7 @@ Before pointing production traffic at `https://laylaflow.com`, configure the dom
 
 ## Verification status
 
-The source edits have been committed to `main` through GitHub. The latest CI run targeted the current source commit but all three jobs terminated before a runner was assigned (`runner_id: 0`, zero steps). This is an infrastructure/workflow-start failure, not evidence that source checks passed or failed. Dependency-installed TypeScript, lint, unit/integration tests, production build, live Railway deployment, and live Supabase migration remain unverified. Restore GitHub Actions runner availability/account capacity and rerun before treating the rebrand as complete.
+The source edits have been committed to `main` through GitHub. The repository rename to `jyinka66/laylaflow` is complete. The latest CI run targeted the current source commit but all three jobs terminated before a runner was assigned (`runner_id: 0`, zero steps). This is an infrastructure/workflow-start failure, not evidence that source checks passed or failed. Dependency-installed TypeScript, lint, unit/integration tests, production build, live Railway deployment, and live Supabase migration remain unverified. Restore GitHub Actions runner availability/account capacity and rerun before treating the rebrand as complete.
 
 
 ## Additional runtime compatibility
