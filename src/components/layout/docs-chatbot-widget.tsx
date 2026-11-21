@@ -22,7 +22,7 @@ interface ChatResponse {
 }
 
 const SUGGESTED_QUESTIONS = [
-  'How do I import a workflow from n8n?',
+  'How do I import a workflow from another workflow tool?',
   'How does the type checking work?',
   'How do I pin data for testing?',
   'What are the billing plans?',

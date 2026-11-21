@@ -71,7 +71,7 @@ const ask = (question: string, token?: string, ip = '203.0.113.9') => POST(new N
 
 describe('POST /api/v1/docs/chat', () => {
   test('an anonymous visitor gets the help article and never reaches the AI provider or the budget', async () => {
-    const res = await ask('How do I import a workflow from n8n?', undefined, '203.0.113.10')
+    const res = await ask('How do I import a workflow from another workflow tool?', undefined, '203.0.113.10')
     const body = await res.json()
     expect(res.status).toBe(200)
     expect(body.aiPowered).toBe(false)
@@ -81,16 +81,16 @@ describe('POST /api/v1/docs/chat', () => {
   })
 
   test('a bad or API-token credential is treated as anonymous, not as an error and not as signed in', async () => {
-    const res = await ask('How do I import a workflow from n8n?', 'not-a-real-token', '203.0.113.11')
+    const res = await ask('How do I import a workflow from another workflow tool?', 'not-a-real-token', '203.0.113.11')
     expect((await res.json()).aiPowered).toBe(false)
-    const apiToken = await ask('How do I import a workflow from n8n?', 'lf_live_doesnotexist', '203.0.113.12')
+    const apiToken = await ask('How do I import a workflow from another workflow tool?', 'lf_live_doesnotexist', '203.0.113.12')
     expect((await apiToken.json()).aiPowered).toBe(false)
     expect(providerCalls).toBe(0)
   })
 
   test('a signed-in person gets an AI answer, reserved and settled against their organization', async () => {
     const { token } = await signIn()
-    const res = await ask('How do I import a workflow from n8n?', token)
+    const res = await ask('How do I import a workflow from another workflow tool?', token)
     const body = await res.json()
     expect(body.aiPowered).toBe(true)
     expect(body.answer).toContain('Import button')
@@ -104,7 +104,7 @@ describe('POST /api/v1/docs/chat', () => {
   test('when the organization is out of AI budget the person gets the help article and the provider is not called', async () => {
     const { token } = await signIn()
     budgetAllowed = false
-    const body = await (await ask('How do I import a workflow from n8n?', token)).json()
+    const body = await (await ask('How do I import a workflow from another workflow tool?', token)).json()
     expect(body.aiPowered).toBe(false)
     expect(body.answer.length).toBeGreaterThan(20)
     expect(typeof body.notice).toBe('string')

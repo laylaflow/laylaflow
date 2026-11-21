@@ -116,7 +116,7 @@ Suggested fix: removing the pin button with finding 5 clears the first one. The 
 - Nothing was run against real services (Google, Slack, Gmail, GitHub, Zendesk, Freshdesk, Help Scout, Paystack, AI providers). Everything passes against fakes only.
 - Migrations 0094 to 0099 have not been applied to any database.
 - Pages and components were checked for being mounted, not for how they look or behave in a browser.
-- The n8n importer is mounted and its route is behind `createHandlers`; its conversion logic was not reviewed line by line.
+- The external workflow importer is mounted and its route is behind `createHandlers`; its conversion logic was not reviewed line by line.
 
 ## Suggested order
 

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { createHandlers, badRequest, ok } from '@/lib/api-handler'
-import { importN8nWorkflow, MAX_IMPORT_NODES, MAX_IMPORT_NODE_DATA_BYTES, type N8nWorkflow } from '@/lib/n8n-importer'
+import { importExternalWorkflow, MAX_IMPORT_NODES, MAX_IMPORT_NODE_DATA_BYTES, type ExternalWorkflow } from '@/lib/external-workflow-importer'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { WorkflowDefinitionSchema } from '@/lib/validations'
 import { validateWorkflowDAG } from '@/services/dag-validator'
@@ -10,11 +10,11 @@ import { requestLogger } from '@/lib/logger'
 /**
  * POST /api/v1/workflows/import
  *
- * Imports a workflow from n8n JSON format. Accepts the raw n8n export
+ * Imports a workflow from another tool's JSON export format. Accepts the raw export
  * JSON and returns a LaylaFlow WorkflowDefinition + warnings.
  *
  * Body:
- *   { format: "n8n", workflow: { ...n8n JSON... } }
+ *   { format: "workflow_json", workflow: { ...exported JSON... } }
  *
  * Optionally, if `save: true` and `projectId` + `name` are provided,
  * the imported workflow is also saved to the database through the
@@ -22,7 +22,7 @@ import { requestLogger } from '@/lib/logger'
  * POST /api/v1/workflows), so the workflow and its first version row
  * are written in one transaction.
  *
- * Untrusted n8n payloads are hard-capped (node count, node-data bytes,
+ * Untrusted import payloads are hard-capped (node count, node-data bytes,
  * overall request bytes) before conversion.
  */
 
@@ -30,7 +30,7 @@ import { requestLogger } from '@/lib/logger'
 // other conversion failure returns a generic refusal.
 function importerErrorToClient(error: unknown): string {
   const message = error instanceof Error ? error.message : ''
-  return message.startsWith('n8n workflow') ? message : 'Invalid n8n workflow: could not be converted.'
+  return message.startsWith('Imported workflow') ? message : 'Invalid imported workflow: could not be converted.'
 }
 
 const handlers = createHandlers({
@@ -48,28 +48,28 @@ const handlers = createHandlers({
     }
 
     const format = typeof body.format === 'string' ? body.format : ''
-    if (format !== 'n8n') {
-      return badRequest('Currently only "n8n" format is supported for import.')
+    if (format !== 'workflow_json') {
+      return badRequest('Currently only "workflow_json" format is supported for import.')
     }
 
-    const workflow = body.workflow as N8nWorkflow | undefined
+    const workflow = body.workflow as ExternalWorkflow | undefined
     if (!workflow || typeof workflow !== 'object' || !Array.isArray(workflow.nodes)) {
-      return badRequest('Invalid n8n workflow: missing nodes array.')
+      return badRequest('Invalid imported workflow: missing nodes array.')
     }
 
     // Enforce the importer's caps before calling it so the rejection happens
     // without doing any conversion work.
     if (workflow.nodes.length > MAX_IMPORT_NODES) {
-      return badRequest(`n8n workflow exceeds the ${MAX_IMPORT_NODES}-node import limit (${workflow.nodes.length} nodes).`)
+      return badRequest(`Imported workflow exceeds the ${MAX_IMPORT_NODES}-node import limit (${workflow.nodes.length} nodes).`)
     }
     if (Buffer.byteLength(JSON.stringify(workflow.nodes), 'utf8') > MAX_IMPORT_NODE_DATA_BYTES) {
-      return badRequest('n8n workflow node data exceeds the 2 MB import limit.')
+      return badRequest('Imported workflow node data exceeds the 2 MB import limit.')
     }
 
     // Convert.
     let result
     try {
-      result = importN8nWorkflow(workflow)
+      result = importExternalWorkflow(workflow)
     } catch (error) {
       return badRequest(importerErrorToClient(error))
     }
@@ -106,7 +106,7 @@ const handlers = createHandlers({
         p_workflow_id: id,
         p_project_id: projectId,
         p_name: name,
-        p_description: `Imported from n8n. ${result.warnings.length} warning(s).`,
+        p_description: `Imported from another workflow tool. ${result.warnings.length} warning(s).`,
         p_definition: parsed.data,
         p_is_valid: dag.isValid,
         p_validation_errors: dag.errors,
@@ -119,7 +119,7 @@ const handlers = createHandlers({
         return badRequest('Could not save the imported workflow.')
       }
 
-      log.info({ workflowId: id, nodeCount: result.nodeCount }, 'Imported n8n workflow')
+      log.info({ workflowId: id, nodeCount: result.nodeCount }, 'Imported external workflow')
       return ok({
         workflowId: id,
         definition: result.definition,
@@ -129,7 +129,7 @@ const handlers = createHandlers({
       })
     }
 
-    log.info({ nodeCount: result.nodeCount }, 'Converted n8n workflow (not saved)')
+    log.info({ nodeCount: result.nodeCount }, 'Converted external workflow (not saved)')
     return ok({
       definition: result.definition,
       warnings: result.warnings,

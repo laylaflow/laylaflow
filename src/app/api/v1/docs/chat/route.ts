@@ -19,10 +19,10 @@ import logger from '@/lib/logger'
  * Strictly additive: a new route. No existing route is modified.
  *
  * Body:
- *   { question: "How do I import a workflow from n8n?" }
+ *   { question: "How do I import a workflow from another workflow tool?" }
  *
  * Returns:
- *   { answer: "...", sources: ["n8n-import", "getting-started"] }
+ *   { answer: "...", sources: ["workflow-import", "getting-started"] }
  *
  * Who gets what:
  *   - Anyone: the best matching help article from the built-in docs. No AI, no cost.

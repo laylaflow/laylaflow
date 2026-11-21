@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Import workflow modal — paste n8n JSON or upload a file, preview
+ * Import workflow modal — paste exported JSON or upload a file, preview
  * the converted LaylaFlow workflow, and apply to canvas or save.
  *
  * Strictly additive: a sibling overlay. Opens from a new "Import"
@@ -40,11 +40,11 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
     setResult(null)
     setMigrationReport(null)
     try {
-      // Parse the n8n JSON.
-      const n8nWorkflow = JSON.parse(jsonText)
+      // Parse the exported JSON.
+      const externalWorkflow = JSON.parse(jsonText)
       const res = await api.post<ImportResult>('/api/v1/workflows/import', {
-        format: 'n8n',
-        workflow: n8nWorkflow,
+        format: 'workflow_json',
+        workflow: externalWorkflow,
       })
       if (res.success && res.data) {
         setResult(res.data)
@@ -96,11 +96,11 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
     setImporting(true)
     try {
       const res = await api.post<ImportResult>('/api/v1/workflows/import', {
-        format: 'n8n',
+        format: 'workflow_json',
         workflow: JSON.parse(jsonText),
         save: true,
         projectId: selectedProjectId,
-        name: 'Imported from n8n',
+        name: 'Imported workflow',
       })
       if (res.success && res.data) {
         toast.success('Workflow imported and saved', { description: `${res.data.nodeCount} nodes` })
@@ -137,7 +137,7 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           <p className="text-xs text-slate-500">
-            Paste your n8n workflow JSON below (export from n8n → ⋮ → Download). LaylaFlow will
+            Paste a workflow exported as JSON from another workflow tool below. LaylaFlow will
             convert the nodes, connections, and parameters to its own format.
           </p>
 
@@ -163,7 +163,7 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
               className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-700 disabled:opacity-50 transition-colors"
             >
               {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-              {importing ? 'Importing…' : 'Convert from n8n'}
+              {importing ? 'Importing…' : 'Convert workflow'}
             </button>
             <button
               type="button"

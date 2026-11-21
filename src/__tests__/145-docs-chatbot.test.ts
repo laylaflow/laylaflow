@@ -39,10 +39,10 @@ describe('LAYLAFLOW_DOCS', () => {
     expect(gs!.content).toContain('workflow')
   })
 
-  it('includes an n8n import entry', () => {
-    const imp = LAYLAFLOW_DOCS.find(d => d.id === 'n8n-import')
+  it('includes a workflow import entry', () => {
+    const imp = LAYLAFLOW_DOCS.find(d => d.id === 'workflow-import')
     expect(imp).toBeDefined()
-    expect(imp!.content).toContain('n8n')
+    expect(imp!.content).toContain('another workflow tool')
   })
 
   it('includes a data-pinning entry', () => {
@@ -67,11 +67,11 @@ describe('getDocsAsContext', () => {
 })
 
 describe('searchDocs', () => {
-  it('returns relevant results for "import n8n"', () => {
-    const results = searchDocs('import n8n')
+  it('returns relevant results for "import workflow"', () => {
+    const results = searchDocs('import workflow')
     expect(results.length).toBeGreaterThan(0)
     const ids = results.map(r => r.id)
-    expect(ids).toContain('n8n-import')
+    expect(ids).toContain('workflow-import')
   })
 
   it('returns relevant results for "type checking"', () => {

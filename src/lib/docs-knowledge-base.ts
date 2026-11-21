@@ -145,11 +145,11 @@ Co-editing uses Supabase Realtime channels. No competitor has canvas-level co-ed
 Comments are scoped to the workflow and support threading (replies). Resolved comments are hidden from the badge count.`,
   },
   {
-    id: 'n8n-import',
-    title: 'Import from n8n',
+    id: 'workflow-import',
+    title: 'Import from another workflow tool',
     category: 'getting-started',
-    content: `Click the "Import" button (bottom of canvas) to open the import modal. Paste your n8n workflow JSON (export from n8n → ⋮ → Download). LaylaFlow converts:
-- 20+ n8n node types to LaylaFlow node types
+    content: `Click the "Import" button (bottom of canvas) to open the import modal. Paste a workflow exported as JSON from another workflow tool. LaylaFlow converts:
+- 20+ common node types to LaylaFlow node types
 - Positions from [x,y] arrays to {x,y} objects
 - Name-based connections to id-based edges
 - Parameters to LaylaFlow data fields
@@ -207,7 +207,7 @@ Key endpoints:
 - GET/api/v1/billing/usage — current plan + usage
 - GET/POST /api/v1/feature-flags — the per-org execution kill switch (execution_enabled); owners and admins can switch running workflows off
 - GET /api/v1/metrics — Prometheus scrape endpoint
-- POST /api/v1/workflows/import — import from n8n JSON
+- POST /api/v1/workflows/import — import from another tool's JSON export
 
 Authentication: Bearer token (API Tokens page) or session cookie.
 
