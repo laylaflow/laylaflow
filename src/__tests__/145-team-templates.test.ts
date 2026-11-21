@@ -114,7 +114,7 @@ const world = (role: string, extra: Row[] = []) => {
     profiles: [{ id: 'u1', org_id: 'org-a', email: 'u1@example.com' }],
     organization_members: [{ id: 'm1', org_id: 'org-a', user_id: 'u1', role, status: 'active', email: 'u1@example.com' }],
     workflow_templates: [
-      { id: 'tpl-a', org_id: 'org-a', name: 'Mine', is_public: false },
+      { id: 'tpl-a', org_id: 'org-a', name: 'Mine', is_public: false, definition: { nodes: [node('legacy-read', 'integration_action', { integration: 'hubspot', operation: 'get_contact', credential_id: 'old-secret' })], edges: [] } },
       { id: 'tpl-b', org_id: 'org-b', name: 'Theirs', is_public: false },
       { id: 'pub', org_id: null, name: 'Public', is_public: true },
       ...extra,
@@ -169,6 +169,8 @@ describe('team template routes', () => {
     const r = await call('GET', '/api/v1/templates?scope=org&limit=100')
     expect(r.status).toBe(200)
     expect(r.body.data.data.map((x: Row) => x.id)).toEqual(['tpl-a'])
+    expect(r.body.data.data[0].definition.nodes[0].data.credential_id).toBe('')
+    expect(JSON.stringify(r.body.data)).not.toContain('old-secret')
   })
   test('delete removes only an own template; others get 404', async () => {
     const t = world('owner')
