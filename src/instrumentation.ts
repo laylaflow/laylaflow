@@ -9,6 +9,10 @@ import { credentialCache } from './services/credential-cache'
  */
 export async function register() {
   requireValidEnv()
-  process.on('SIGTERM', () => credentialCache.shutdown())
-  process.on('SIGINT', () => credentialCache.shutdown())
+  // Guard process.on for Edge runtime compatibility — Edge does not support
+  // process.on (SIGTERM/SIGINT). These handlers only run in the Node.js server.
+  if (typeof process !== 'undefined' && typeof process.on === 'function') {
+    process.on('SIGTERM', () => credentialCache.shutdown())
+    process.on('SIGINT', () => credentialCache.shutdown())
+  }
 }

@@ -253,7 +253,7 @@ export async function executeAgentOrchestrationLease(lease: AgentOrchestrationLe
         await assertModelStillAllowed({
           orgId: lease.orgId, provider: snapshot.provider, model: snapshot.model,
           estimatedInputTokens: Math.max(1, Math.ceil((
-            snapshot.messages.reduce((sum, message) => sum + message.content.length, 0) +
+            snapshot.messages.reduce((sum: number, message: { content: string }) => sum + message.content.length, 0) +
             (refreshed.authorization.memoryContext ? JSON.stringify(refreshed.authorization.memoryContext).length : 0) +
             toolSchemaChars
           ) / 3)),
