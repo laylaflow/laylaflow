@@ -458,14 +458,14 @@ const TOKEN = '22222222-2222-2222-2222-222222222222'
 interface PollerHarness {
   tables: Record<string, FakeRow[]>
   executions: { triggerIdempotencyKey?: string; triggeredBy?: string; requireActive?: boolean; eventIds: string[] }
-  providerCalls: Array<{ ctx: { auth: { accessToken?: string }; signal?: AbortSignal }; config: unknown; cursor: unknown }>
+  providerCalls: Array<{ ctx: { auth: Record<string, unknown>; signal?: AbortSignal }; config: unknown; cursor: unknown }>
   providers: EventTriggerProviderMap
   startExecutionFn: (params: Record<string, unknown>) => Promise<string>
   setProviderResult: (result: EventTriggerPollResult | Error) => void
   seedTrigger: (overrides: Partial<FakeRow>) => void
 }
 
-function installPollerHarness(options: { credentialProjectId?: string; credentialIntegration?: string; workflowIsActive?: boolean; workflowIsValid?: boolean; orgPlan?: string; featureEnabled?: boolean; executionsThisMonth?: number } = {}): PollerHarness {
+function installPollerHarness(options: { credentialProjectId?: string; credentialIntegration?: string; credentialData?: Record<string, unknown>; workflowIsActive?: boolean; workflowIsValid?: boolean; orgPlan?: string; featureEnabled?: boolean; executionsThisMonth?: number } = {}): PollerHarness {
   const providerCalls: PollerHarness['providerCalls'] = []
   let providerResult: EventTriggerPollResult | Error = { events: [], nextCursor: { at: 1, ids: [] } }
   const executions: PollerHarness['executions'] = { eventIds: [] }
@@ -494,7 +494,7 @@ function installPollerHarness(options: { credentialProjectId?: string; credentia
   const tables = installFakeDb({
     [TABLES.credentials]: [{
       id: 'cred-1', project_id: options.credentialProjectId ?? PROJECT, integration_id: options.credentialIntegration ?? 'gmail',
-      encrypted_data: encryptCredential({ access_token: 'test-token-123', refresh_token: 'rt-1', expires_at: Date.now() + 3_600_000 }), auth_type: 'oauth2', is_valid: true,
+      encrypted_data: encryptCredential({ access_token: 'test-token-123', refresh_token: 'rt-1', expires_at: Date.now() + 3_600_000, ...(options.credentialData ?? {}) }), auth_type: 'oauth2', is_valid: true,
     }],
     [TABLES.executions]: executionRows,
     [TABLES.organizations]: [{
@@ -550,6 +550,34 @@ describe('event trigger poller', () => {
   let harness: PollerHarness
   beforeEach(() => { harness = installPollerHarness() })
   afterEach(() => { restoreAllFakes() })
+
+  it('forwards whitelisted provider credential metadata to the polling provider', async () => {
+    harness = installPollerHarness({
+      credentialData: {
+        api_key: 'provider-api-key',
+        apiId: 'aircall-api-id',
+        api_token: 'aircall-api-token',
+        site_id: 'customer-io-site',
+        store_hash: 'bc-store-hash',
+        clientId: 'bc-client-id',
+        site: 'https://example.supabase.co',
+        service_role: 'supabase-service-role',
+      },
+    })
+    harness.setProviderResult({ events: [], nextCursor: { at: 1, ids: [] } })
+    await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
+
+    const auth = harness.providerCalls[0].ctx.auth
+    expect(auth.apiKey).toBe('provider-api-key')
+    expect(auth.apiId).toBe('aircall-api-id')
+    expect(auth.api_token).toBe('aircall-api-token')
+    expect(auth.site_id).toBe('customer-io-site')
+    expect(auth.store_hash).toBe('bc-store-hash')
+    expect(auth.clientId).toBe('bc-client-id')
+    expect(auth.site).toBe('https://example.supabase.co')
+    expect(auth.service_role).toBe('supabase-service-role')
+    expect(auth.accessToken).toBe('test-token-123')
+  })
 
   it('the baseline poll fires nothing and records the cursor at now', async () => {
     harness.setProviderResult({ events: [], nextCursor: { at: 1700000000000, ids: [] } })
