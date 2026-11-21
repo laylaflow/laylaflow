@@ -9,7 +9,7 @@ import { recordProbeFailure } from './probe-diagnostics'
 /**
  * Linear Projects connector — complements the core linear connector with a
  * focused project surface (list, get, create, update, plus project updates).
- * Auth is a Linear Personal API Key (sent verbatim in Authorization) or OAuth Bearer token; every operation is a GraphQL
+ * Auth is a Linear Personal API Key sent verbatim in the Authorization header; every operation is a GraphQL
  * query or mutation against the single https://api.linear.app/graphql endpoint.
  * API: https://developers.linear.app/docs/graphql/
  */
@@ -127,13 +127,14 @@ const linearProjectsConnector: ConnectorDefinition = {
         const variables: Record<string, unknown> = { projectId }
         if (input.name) variables.name = String(input.name)
         if (input.description !== undefined) variables.description = String(input.description)
-        if (input.project_state_id) variables.stateId = String(input.project_state_id)
+        const statusId = String(input.project_status_id || input.project_state_id || '').trim()
+        if (statusId) variables.statusId = statusId
         if (input.start_date) variables.startDate = String(input.start_date)
         if (input.target_date) variables.targetDate = String(input.target_date)
         if (input.lead_id) variables.leadId = String(input.lead_id)
         if (input.priority !== undefined) { const priority = linearPriority(input.priority); if (priority === null) return { data: null, error: 'priority must be 0–4 or none, urgent, high, medium, low' }; variables.priority = priority }
-        if (Object.keys(variables).length <= 1) return { data: null, error: 'at least one updatable field is required (name, description, project_state_id, start_date, target_date, lead_id, priority)' }
-        const mutation = `mutation UpdateProject($projectId: String!, $name: String, $description: String, $stateId: String, $startDate: Date, $targetDate: Date, $leadId: String, $priority: Int) { projectUpdate(id: $projectId, input: { name: $name, description: $description, stateId: $stateId, startDate: $startDate, targetDate: $targetDate, leadId: $leadId, priority: $priority }) { success project { id name description status { name } teams { nodes { id key name } } progress updatedAt } } }`
+        if (Object.keys(variables).length <= 1) return { data: null, error: 'at least one updatable field is required (name, description, project_status_id, start_date, target_date, lead_id, priority)' }
+        const mutation = `mutation UpdateProject($projectId: String!, $name: String, $description: String, $statusId: String, $startDate: TimelessDate, $targetDate: TimelessDate, $leadId: String, $priority: Int) { projectUpdate(id: $projectId, input: { name: $name, description: $description, statusId: $statusId, startDate: $startDate, targetDate: $targetDate, leadId: $leadId, priority: $priority }) { success project { id name description status { name } teams { nodes { id key name } } progress updatedAt } } }`
         return linearGraphQL(ctx, mutation, variables)
       },
     },
