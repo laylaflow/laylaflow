@@ -64,23 +64,38 @@ export const segmentEventTriggerProvider: EventTriggerProvider = {
       ? cursor as SegmentCursor
       : { seenIds: [] }
 
-    const response = await fetchWithoutRedirects(
-      `${SEGMENT_BASE}/sources/${encodeURIComponent(sourceId)}/connected-destinations?pagination=pagination.count=100`,
-      {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.segment.v1+json' },
-        signal: ctx.signal ?? AbortSignal.timeout(20_000),
-      },
-    )
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('Segment', response, body, { notFoundIsPermanent: true })
+    const allDestinations: Record<string, unknown>[] = []
+    let pageCursor = ''
+    for (let page = 0; page < 20; page++) {
+      const query = new URLSearchParams({ 'pagination.count': '100' })
+      if (pageCursor) query.set('pagination.cursor', pageCursor)
+      const response = await fetchWithoutRedirects(
+        `${SEGMENT_BASE}/sources/${encodeURIComponent(sourceId)}/connected-destinations?${query.toString()}`,
+        {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.segment.v1+json' },
+          signal: ctx.signal ?? AbortSignal.timeout(20_000),
+        },
+      )
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('Segment', response, body, { notFoundIsPermanent: true })
+      const root = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+      const envelope = root.data && typeof root.data === 'object' && !Array.isArray(root.data) ? root.data as Record<string, unknown> : root
+      const destinations = Array.isArray(envelope.destinations) ? envelope.destinations as Record<string, unknown>[] : []
+      allDestinations.push(...destinations)
+      const pagination = envelope.pagination && typeof envelope.pagination === 'object' ? envelope.pagination as Record<string, unknown> : {}
+      pageCursor = typeof pagination.next === 'string' ? pagination.next : ''
+      if (!pageCursor) break
+      if (page === 19) throw new EventTriggerPollError('server', 'Segment destination snapshot exceeds the bounded pagination window; retrying without advancing the cursor')
+    }
 
+    const snapshot = { data: { destinations: allDestinations } }
     if (baseline) {
-      const { seenIds } = parseSegmentDestinationsResponse(body, { seenIds: [] }, Number.POSITIVE_INFINITY)
+      const { seenIds } = parseSegmentDestinationsResponse(snapshot, { seenIds: [] }, Number.POSITIVE_INFINITY)
       return { events: [], nextCursor: { seenIds } }
     }
 
-    const { events, seenIds } = parseSegmentDestinationsResponse(body, parsed)
+    const { events, seenIds } = parseSegmentDestinationsResponse(snapshot, parsed)
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { seenIds }
     return { events, nextCursor }
   },
