@@ -81,7 +81,7 @@ describe('MCP tool call approvals', () => {
 type Row = Record<string, any>
 describe('approval routes refuse service API tokens (real handlers)', () => {
   test('call, list and decide return 403 for a fully scoped token', async () => {
-    const token = `fp_live_${'approvals'.padEnd(44, 'x')}`
+    const token = `lf_live_${'approvals'.padEnd(44, 'x')}`
     const tables: Record<string, Row[]> = {
       api_tokens: [{ id: 'tok-1', org_id: 'org-a', user_id: 'u1', scopes: ['mcp:access', 'mcp:execute', 'workflows:write', 'credentials:write', 'integrations:write', 'webhooks:write'], token_hash: createHash('sha256').update(token).digest('hex'), expires_at: null, revoked_at: null }],
       organization_members: [{ org_id: 'org-a', user_id: 'u1', status: 'active', role: 'owner', email: 'a@example.com' }],
