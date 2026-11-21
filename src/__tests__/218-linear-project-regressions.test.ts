@@ -66,17 +66,17 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
       priority: 2,
     })
     expect(requests[0]?.query).toContain('$teamIds: [String!]!')
-    expect(request?.query).toContain('$startDate: TimelessDate')
-    expect(request?.query).toContain('$targetDate: TimelessDate')
-    expect(request?.query).toContain('$priority: Int')
+    expect(requests[0]?.query).toContain('$startDate: TimelessDate')
+    expect(requests[0]?.query).toContain('$targetDate: TimelessDate')
+    expect(requests[0]?.query).toContain('$priority: Int')
     expect(requests[0]?.query).not.toContain('stateId')
-    expect(request?.query).toContain('status { name }')
+    expect(requests[0]?.query).toContain('status { name }')
   })
 
   it('updates projects using statusId and integer priority rather than stale GraphQL types', async () => {
-    let request: { query: string; variables: Record<string, unknown> } | null = null
+    const requests: Array<{ query: string; variables: Record<string, unknown> }> = []
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      request = JSON.parse(String(init?.body))
+      requests.push(JSON.parse(String(init?.body)))
       return new Response(JSON.stringify({ data: { projectUpdate: { success: true, project: { id: 'project-1' } } } }), { status: 200 })
     }) as typeof fetch
 
@@ -87,12 +87,12 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
     })
 
     expect(result.error).toBeUndefined()
-    expect(request?.variables).toEqual({ projectId: 'project-1', statusId: 'status-2', priority: 1 })
-    expect(request?.query).toContain('$statusId: String')
-    expect(request?.query).toContain('$priority: Int')
-    expect(request?.query).toContain('statusId: $statusId')
-    expect(request?.query).not.toContain('ProjectPriority')
-    expect(request?.query).not.toContain('stateId')
+    expect(requests[0]?.variables).toEqual({ projectId: 'project-1', statusId: 'status-2', priority: 1 })
+    expect(requests[0]?.query).toContain('$statusId: String')
+    expect(requests[0]?.query).toContain('$priority: Int')
+    expect(requests[0]?.query).toContain('statusId: $statusId')
+    expect(requests[0]?.query).not.toContain('ProjectPriority')
+    expect(requests[0]?.query).not.toContain('stateId')
   })
 
   it('rejects unsupported priorities before issuing GraphQL mutations', async () => {
@@ -131,8 +131,8 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
       health: 'offTrack',
     })
     expect(valid.error).toBeUndefined()
-    expect(request?.variables).toEqual({ projectId: 'project-1', body: 'Status update', health: 'offTrack' })
-    expect(request?.query).toContain('ProjectUpdateHealthType')
-    expect(request?.query).not.toContain('updateName')
+    expect(requests[0]?.variables).toEqual({ projectId: 'project-1', body: 'Status update', health: 'offTrack' })
+    expect(requests[0]?.query).toContain('ProjectUpdateHealthType')
+    expect(requests[0]?.query).not.toContain('updateName')
   })
 })
