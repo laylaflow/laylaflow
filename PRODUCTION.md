@@ -190,3 +190,8 @@ Apply `supabase/migrations/0124_agent_action_proposal_revocation.sql` after migr
 ### Webhook delivery identity ledger
 
 Migration `0138_webhook_delivery_identity_ledger.sql` adds a SHA-256 fingerprint of the authenticated idempotency identity to each reserved delivery. The raw idempotency key remains server-side in the existing ledger; the API exposes only the fingerprint. GitHub `X-GitHub-Delivery` and Shopify `X-Shopify-Webhook-Id` may be retained as informational provider metadata, explicitly marked untrusted, and are never used for deduplication. Delivery history scopes both original executions and retry executions to the webhook's project. Retries remain execution records linked to the original execution through `replay_of`; they do not create a second provider delivery row.
+
+
+### Webhook retry lineage
+
+Delivery history walks the project-scoped `executions.replay_of` graph from each original webhook execution, so retries of retries remain attached to the same original provider delivery in the workspace. Traversal is cycle-protected and bounded to 20 levels / 500 descendants per response; truncated history is explicitly indicated. Retry creation remains idempotent on `(replay_of, retry_request_key)`, with the database unique index resolving concurrent duplicate submissions to the first durable retry execution.
