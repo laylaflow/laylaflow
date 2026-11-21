@@ -587,11 +587,21 @@ async function executeInline(
       const response = await fetchWithoutRedirects('https://slack.com/api/chat.postMessage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ channel: input.channel, text: input.text, blocks: input.blocks }),
+        body: JSON.stringify({
+          channel: input.channel,
+          text: input.text,
+          blocks: input.blocks,
+          // Reply in a thread when the message timestamp of the parent is given.
+          ...(typeof input.thread_ts === 'string' && input.thread_ts.trim() ? { thread_ts: input.thread_ts.trim() } : {}),
+          ...(input.reply_broadcast === true ? { reply_broadcast: true } : {}),
+        }),
         signal: ctx.signal ?? AbortSignal.timeout(15000),
       })
       const data = await readBoundedJson(response) as Record<string, unknown>
-      if (!data.ok) return { data: null, error: 'Slack API error', code: 'SLACK_API_ERROR', retryable: response.status === 429 || response.status >= 500 }
+      if (!data.ok) {
+        const reason = typeof data.error === 'string' ? data.error : ''
+        return { data: null, error: reason ? `Slack API error: ${reason}` : 'Slack API error', code: 'SLACK_API_ERROR', retryable: response.status === 429 || response.status >= 500 || reason === 'ratelimited' }
+      }
       return { data: { messageId: data.ts, channelId: data.channel, sent: true } }
     }
 

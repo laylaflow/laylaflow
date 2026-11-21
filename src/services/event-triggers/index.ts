@@ -13,6 +13,7 @@ import { githubEventTriggerProvider } from './providers/github'
 import { SHEETS_RANGE_DEFAULT } from './providers/google-sheets'
 import { telegramEventTriggerProvider } from './providers/telegram'
 import { discordEventTriggerProvider } from './providers/discord'
+import { slackEventTriggerProvider, isSlackChannelId } from './providers/slack'
 import { sentryEventTriggerProvider } from './providers/sentry'
 import { mondayEventTriggerProvider } from './providers/monday'
 import { mixpanelEventTriggerProvider } from './providers/mixpanel'
@@ -77,6 +78,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   github: githubEventTriggerProvider,
   telegram: telegramEventTriggerProvider,
   discord: discordEventTriggerProvider,
+  slack: slackEventTriggerProvider,
   sentry: sentryEventTriggerProvider,
   monday: mondayEventTriggerProvider,
   mixpanel: mixpanelEventTriggerProvider,
@@ -203,6 +205,12 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     if (typeof channelId !== 'string' || !SNOWFLAKE_PATTERN.test(channelId.trim())) {
       warnings.push('Discord trigger needs a valid channelId (17-20 digit snowflake).')
     }
+    return warnings
+  }
+
+  if (integration === 'slack') {
+    if (!isSlackChannelId(data.channelId)) warnings.push('Slack trigger needs a channel ID such as C0123456789 (invite the bot to the channel first).')
+    if (data.includeBots !== undefined && typeof data.includeBots !== 'boolean') warnings.push('Slack includeBots must be true or false.')
     return warnings
   }
 
@@ -516,6 +524,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'github') return { repo: '', labels: '' }
   if (integration === 'telegram') return { chatIds: '' }
   if (integration === 'discord') return { channelId: '' }
+  if (integration === 'slack') return { channelId: '', includeBots: false }
   if (integration === 'sentry') return { organizationSlug: '', project: '' }
   if (integration === 'monday') return { boardId: '' }
   if (integration === 'mixpanel') return { events: '', distinctId: '' }

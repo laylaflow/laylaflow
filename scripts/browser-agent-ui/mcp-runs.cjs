@@ -76,7 +76,7 @@ main('mcp-runs', async ({ check }) => {
       await page.context().close()
     }
     {
-      const { page, s } = await open(browser, 'member', { items: [run('m')] })
+      const { page } = await open(browser, 'member', { items: [run('m')] })
       await page.waitForTimeout(1500)
       check('a member has no Approvals entry to open, so no way to reach the card', await page.getByRole('button', { name: /^Approvals/ }).count() === 0)
       await page.context().close()

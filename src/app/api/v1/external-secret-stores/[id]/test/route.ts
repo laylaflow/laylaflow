@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole, verifyOrgAccess } from '@/lib/api-handler'
+import { createHandlers, ok, notFound, requireOrgRole, verifyOrgAccess } from '@/lib/api-handler'
 import { safeSingle } from '@/lib/safe-single'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { testExternalSecretStoreConnection, type ExternalSecretStore } from '@/services/external-secret-stores'

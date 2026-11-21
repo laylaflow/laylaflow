@@ -330,3 +330,18 @@ describe('computeWorkflowPrDiff — summary', () => {
     expect(diff.summary).toContain('approval gate(s) added')
   })
 })
+
+describe('redactParameterValue masks secrets that have no known prefix', () => {
+  it('masks header and config secrets by key name and bearer text, but keeps credential ids and token counts', async () => {
+    const { redactParameterValue } = await import('@/services/workflow-pr-diff')
+    const headers = redactParameterValue({ Authorization: 'Bearer abc123def', 'X-Api-Key': 'plainkey987', nested: { password: 'hunter2hunter2', botToken: 'tok-1234567', note: 'visible' } })!
+    expect(headers).not.toContain('abc123def')
+    expect(headers).not.toContain('plainkey987')
+    expect(headers).not.toContain('hunter2')
+    expect(headers).not.toContain('tok-1234567')
+    expect(headers).toContain('visible')
+    expect(redactParameterValue('Authorization: Bearer abc123def')).not.toContain('abc123def')
+    expect(redactParameterValue('curl -H "Bearer zzzzzzzzzz" https://x')).not.toContain('zzzzzzzzzz')
+    expect(redactParameterValue({ credentialId: 'cred_123', maxTokens: 1000 })).toBe('{"credentialId":"cred_123","maxTokens":1000}')
+  })
+})

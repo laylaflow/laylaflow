@@ -116,7 +116,6 @@ export const openaiCompletionExecutor: NodeExecutor = {
       // up to selfHealRetries times with the validation errors fed
       // back as a follow-up user turn. Bounded by resolveSelfHealRetries
       // so the editor cannot configure an unbounded loop.
-      // eslint-disable-next-line no-constant-condition
       while (true) {
         attempts++
         const { response, data } = await callOpenAI(messages)

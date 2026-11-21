@@ -48,11 +48,11 @@ const SECRET_VALUE = /(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[ba
 /** Field names that never appear in the diff (cosmetic / internal). */
 const DIFF_HIDDEN_FIELDS = new Set(['label', 'note'])
 
-/** Field names whose values are replaced with '[REDACTED]' if they match a secret pattern. */
-const DIFF_REDACTED_IF_SECRET_FIELDS = new Set([
-  'systemPrompt', 'userMessage', 'prompt', 'code', 'value', 'expression',
-  'headers', 'body', 'data', 'config',
-])
+/** Object keys whose values are always replaced, whatever they look like (header and config secrets have no fixed prefix). */
+const SECRET_KEY_NAME = /(authorization|api[-_]?key|secret|password|passwd|token$|credential(?!_?id)|private[-_]?key|cookie|signature)/i
+/** An HTTP-style credential inside plain text: "Authorization: Bearer abc", "Bearer abc", "Basic abc". */
+const BEARER_TEXT = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/g
+const AUTH_HEADER_TEXT = /(authorization|x-api-key|api[-_]?key)\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?\S+/gi
 
 export interface NodeParameterDelta {
   /** The node id this parameter belongs to. */
@@ -153,12 +153,15 @@ export function redactParameterValue(value: unknown): string | null {
   if (value === null || value === undefined) return null
   let serialized: string
   try {
-    serialized = typeof value === 'string' ? value : JSON.stringify(value)
+    // Mask values under secret-looking key names before serializing, at any depth.
+    serialized = typeof value === 'string'
+      ? value
+      : JSON.stringify(value, (key, inner) => (key && SECRET_KEY_NAME.test(key) && inner !== null && typeof inner !== 'object' ? '[REDACTED]' : inner))
   } catch {
     return '[non-serializable]'
   }
   // Strip secret patterns. Replace each match with '[REDACTED]'.
-  serialized = serialized.replace(SECRET_VALUE, '[REDACTED]')
+  serialized = serialized.replace(SECRET_VALUE, '[REDACTED]').replace(AUTH_HEADER_TEXT, '$1: [REDACTED]').replace(BEARER_TEXT, '$1 [REDACTED]')
   if (serialized.length > 500) {
     return serialized.slice(0, 500) + '…(truncated)'
   }
