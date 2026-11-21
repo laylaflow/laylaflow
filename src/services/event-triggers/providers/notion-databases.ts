@@ -5,8 +5,8 @@
 // for the cursor window). We use the page id (uuid string) as the cursor.
 // The database_id comes from the trigger config.
 //
-// Baseline (cursor null): cursor at '', nothing fires, no API call — a
-// new trigger never replays the database's existing pages.
+// Baseline (cursor null): read one bounded page, save its newest record ID,
+// and emit nothing. The next poll therefore sees only records after creation.
 //
 // Payload: page id, url, title, parent id, created_time, last_edited_time.
 // Never carries the Notion integration token.
