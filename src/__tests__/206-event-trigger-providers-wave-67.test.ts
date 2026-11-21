@@ -77,11 +77,13 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
 
   it('Webflow: parses collection items and recursively redacts nested field secrets', () => {
     const body = { items: [
-      { _id: 'item_2', name: 'Blog Post B', slug: 'blog-post-b', fieldData: { name: 'Post B', slug: 'post-b' } },
+      { id: 'item_2', createdOn: '2024-01-02T00:00:00Z', lastUpdated: '2024-01-02T00:00:00Z', isArchived: false, isDraft: false, fieldData: { name: 'Post B', slug: 'post-b' } },
       {
-        _id: 'item_1',
-        name: 'Blog Post A',
-        slug: 'blog-post-a',
+        id: 'item_1',
+        createdOn: '2024-01-01T00:00:00Z',
+        lastUpdated: '2024-01-01T00:00:00Z',
+        isArchived: false,
+        isDraft: false,
         fieldData: {
           name: 'Post A',
           slug: 'post-a',
