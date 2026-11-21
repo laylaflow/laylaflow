@@ -62,6 +62,7 @@ export function TemplateSetupDialog({ open, onClose }: { open: boolean; onClose:
   const needsKey = new Set(items.find(i => i.kind === 'ai_key')?.nodeIds ?? [])
   const providers = [...new Set(definition.nodes.filter(n => needsKey.has(n.id)).map(n => String(n.data.provider || 'openai')))]
   const toolApps = [...new Set(definition.nodes.filter(n => n.type === 'tool' && items.some(i => i.kind === 'tool' && i.nodeIds.includes(n.id))).map(n => readToolIntegration(n.data)).filter(Boolean))]
+  const integrationApps = [...new Set(definition.nodes.filter(n => n.type === 'integration_action' && items.some(i => i.kind === 'integration' && i.nodeIds.includes(n.id))).map(n => String(n.data.integration || '').trim()).filter(Boolean))]
   const toolsWithoutApp = definition.nodes.some(n => n.type === 'tool' && items.some(i => i.kind === 'tool' && i.nodeIds.includes(n.id)) && !readToolIntegration(n.data))
   const anyOptions = (integration: string) => mine.filter(c => c.integrationId.toLowerCase().includes(integration)).map(c => ({ id: c.id, name: c.name, note: c.isValid ? undefined : 'needs attention' }))
   const sheetSteps = definition.nodes.filter(n => n.type === 'spreadsheet')
@@ -108,6 +109,16 @@ export function TemplateSetupDialog({ open, onClose }: { open: boolean; onClose:
                 emptyHint={`No ${APP_NAMES[app] || app} connection in this project. Add one under Credentials first.`} />
             ))}
             {toolsWithoutApp && <p className="text-[11px] text-slate-400">A Tool with no app chosen is set up in the Tool itself.</p>}
+            {kinds.has('integration') && integrationApps.map(app => (
+              <CredentialPick key={app} label={`${APP_NAMES[app] || app.replace(/_/g, ' ')} connection`} testId={`setup-integration-${app}`}
+                value={values.integrationCredentialIds?.[app] || ''} options={anyOptions(app)}
+                onChange={id => set({ integrationCredentialIds: { ...values.integrationCredentialIds, [app]: id } })}
+                emptyHint={`No ${APP_NAMES[app] || app.replace(/_/g, ' ')} connection in this project. Add one under Credentials first.`} />
+            ))}
+            {kinds.has('whatsapp') && <CredentialPick label="Twilio (WhatsApp) connection" testId="setup-whatsapp" value={values.whatsappCredentialId || ''}
+              options={[...options('twilio', 'basic_auth'), ...options('twilio', 'api_key')]}
+              onChange={id => set({ whatsappCredentialId: id })}
+              emptyHint="No Twilio connection in this project. Add an Account SID and Auth Token under Credentials first." />}
             {kinds.has('slack') && <CredentialPick label="Slack connection" testId="setup-slack" value={values.slackCredentialId || ''} options={options('slack', 'oauth2')} onChange={id => set({ slackCredentialId: id })} emptyHint="No Slack connection in this project. Add one under Credentials first." />}
             {kinds.has('zendesk') && (
               <>
