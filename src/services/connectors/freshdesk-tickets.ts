@@ -78,7 +78,7 @@ const freshdeskTicketsConnector: ConnectorDefinition = {
         if (input.requester_id) params.set('requester_id', String(input.requester_id))
         if (input.email) params.set('email', String(input.email))
         if (input.status !== undefined) { const status = Number(input.status); if (!Number.isInteger(status) || status < 2 || status > 5) return { data: null, error: 'status must be one of Freshdesk ticket status codes 2–5' }; params.set('status', String(status)) }
-        if (input.priority) params.set('priority', String(input.priority))
+        if (input.priority !== undefined) { const priority = Number(input.priority); if (!Number.isInteger(priority) || priority < 1 || priority > 4) return { data: null, error: 'priority must be 1–4' }; params.set('priority', String(priority)) }
         if (input.order_by) params.set('order_by', String(input.order_by))
         if (Array.isArray(input.include)) params.set('include', (input.include as string[]).join(','))
         try {
@@ -141,13 +141,14 @@ const freshdeskTicketsConnector: ConnectorDefinition = {
         const email = String(input.email || '')
         const requesterId = String(input.requester_id || '')
         if (!email && !requesterId) return { data: null, error: 'email or requester_id is required to identify the requester' }
+        if (requesterId && (!Number.isSafeInteger(Number(requesterId)) || Number(requesterId) < 1)) return { data: null, error: 'requester_id must be a positive integer' }
         const body: Record<string, unknown> = { subject, description }
         if (email) body.email = email
         if (requesterId) body.requester_id = Number(requesterId)
         if (input.name) body.name = String(input.name)
         if (input.phone) body.phone = String(input.phone)
-        if (input.priority !== undefined) body.priority = Number(input.priority)
-        if (input.status !== undefined) body.status = Number(input.status)
+        if (input.priority !== undefined) { const priority = Number(input.priority); if (!Number.isInteger(priority) || priority < 1 || priority > 4) return { data: null, error: 'priority must be 1–4' }; body.priority = priority }
+        if (input.status !== undefined) { const status = Number(input.status); if (!Number.isInteger(status) || status < 2 || status > 5) return { data: null, error: 'status must be 2–5' }; body.status = status }
         if (input.group_id) body.group_id = Number(input.group_id)
         if (input.responder_id) body.responder_id = Number(input.responder_id)
         if (input.type) body.type = String(input.type)
