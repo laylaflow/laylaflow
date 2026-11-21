@@ -377,7 +377,7 @@ describe('POST /api/v1/api-tokens — api_token.created', () => {
     expect(res.status).toBe(201)
     const body = await res.json()
     const rawToken = body.data.token as string
-    expect(rawToken.startsWith('fp_live_')).toBe(true)
+    expect(rawToken.startsWith('lf_live_')).toBe(true)
     // One structured row; no coarse api_route row.
     const rows = auditRows()
     expect(rows.length).toBe(1)
@@ -392,7 +392,7 @@ describe('POST /api/v1/api-tokens — api_token.created', () => {
     expect(rows[0].resource_id ?? null).toBe(null)
     // The raw token must never appear in the audit trail.
     expect(JSON.stringify(rows[0])).not.toContain(rawToken)
-    expect(JSON.stringify(rows[0])).not.toContain('fp_live_')
+    expect(JSON.stringify(rows[0])).not.toContain('lf_live_')
   })
 })
 
