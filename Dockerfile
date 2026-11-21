@@ -78,7 +78,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates unzip \
  && curl -fsSL -o /tmp/bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-linux-x64.zip" \
  && curl -fsSL -o /tmp/SHASUMS256.txt "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/SHASUMS256.txt" \
- && grep "  bun-linux-x64.zip$" /tmp/SHASUMS256.txt | sha256sum -c - \
+ && grep "  bun-linux-x64.zip$" /tmp/SHASUMS256.txt | sed "s#  bun-linux-x64.zip$#  /tmp/bun.zip#" | sha256sum -c - \
  && unzip -q /tmp/bun.zip -d /tmp/bun \
  && mkdir -p "${BUN_INSTALL}/bin" \
  && install -m 0755 /tmp/bun/bun-linux-x64/bun "${BUN_INSTALL}/bin/bun" \
