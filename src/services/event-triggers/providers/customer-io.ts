@@ -53,6 +53,8 @@ export function parseCustomerIoEventsResponse(
     if (!entry || typeof entry !== 'object') continue
     const id = typeof entry.id === 'number' ? String(entry.id) : typeof entry.id === 'string' ? entry.id : ''
     if (!id) continue
+    seen.add(id)
+
     candidates.push({ id, entry })
   }
 
