@@ -24,6 +24,13 @@ function linearHeaders(token: string): Record<string, string> {
 }
 
 /** Pull the first Linear GraphQL error message out of the {errors:[{message}]} shape. */
+function linearPriority(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 4) return value
+  const priorities: Record<string, number> = { no_priority: 0, none: 0, urgent: 1, high: 2, medium: 3, low: 4 }
+  const key = String(value ?? '').trim().toLowerCase()
+  return Object.prototype.hasOwnProperty.call(priorities, key) ? priorities[key] : null
+}
+
 function linearErrorMessage(data: unknown): string {
   if (!data || typeof data !== 'object') return ''
   const root = data as Record<string, unknown>
@@ -103,8 +110,8 @@ const linearProjectsConnector: ConnectorDefinition = {
         if (input.start_date) variables.startDate = String(input.start_date)
         if (input.target_date) variables.targetDate = String(input.target_date)
         if (input.lead_id) variables.leadId = String(input.lead_id)
-        if (input.priority !== undefined) { const priority = String(input.priority).toLowerCase(); if (!['no_priority', 'low', 'medium', 'high', 'urgent'].includes(priority)) return { data: null, error: 'priority must be no_priority, low, medium, high, or urgent' }; variables.priority = priority }
-        const mutation = `mutation CreateProject($teamId: String!, $name: String!, $description: String, $stateId: String, $startDate: Date, $targetDate: Date, $leadId: String, $priority: ProjectPriority) { projectCreate(input: { teamId: $teamId, name: $name, description: $description, stateId: $stateId, startDate: $startDate, targetDate: $targetDate, leadId: $leadId, priority: $priority }) { success project { id name description state { name } team { id key name } progress createdAt updatedAt } } }`
+        if (input.priority !== undefined) { const priority = linearPriority(input.priority); if (priority === null) return { data: null, error: 'priority must be 0–4 or none, urgent, high, medium, low' }; variables.priority = priority }
+        const mutation = `mutation CreateProject($teamId: String!, $name: String!, $description: String, $stateId: String, $startDate: Date, $targetDate: Date, $leadId: String, $priority: Int) { projectCreate(input: { teamId: $teamId, name: $name, description: $description, stateId: $stateId, startDate: $startDate, targetDate: $targetDate, leadId: $leadId, priority: $priority }) { success project { id name description state { name } team { id key name } progress createdAt updatedAt } } }`
         return linearGraphQL(ctx, mutation, variables)
       },
     },
