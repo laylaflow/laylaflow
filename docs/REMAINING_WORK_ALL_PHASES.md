@@ -2,11 +2,23 @@
 
 **Repository:** `jyinka66/laylaflow`  
 **Working branch:** `main` (direct commits only)  
-**Status date:** 2026-11-18  
+**Status date:** 2026-11-21  
 **Implementation-status update commit:** `ed3ec1ca3518d1ab4a5230d0ba103e170145fceb`  
 **Latest inspected product-code checkpoint:** `0090485c0eab88f38c9ca1018918e6b7ca52c750` (Flight Path connector tests and implementation read-back)
 
 This is the master remaining-work register. It distinguishes implemented foundations from work not yet started or not yet proven. It is deliberately scoped to the five previously requested LaylaFlow AI expansion phases. It is not authorization to replace existing subsystems or add unrelated product features.
+
+## Phase 1 database verification — 2026-11-21
+
+- [x] Repository inventory: 138 Supabase migration files through version 0139; no duplicate numeric migration prefixes.
+- [x] SQL regression inventory: all 51 files in supabase/tests are registered exactly once in scripts/test-disposable-db.mjs.
+- [x] Added SQL-level coverage for migrations 0137–0139: MFA recovery-code persistence/access rules, authenticated webhook-delivery identity constraints, and endpoint/project-scoped delivery lifecycle reconciliation.
+- [x] Canonical disposable DB runner now applies the complete migration directory via supabase db reset --local, runs the complete SQL test list, execution-lease concurrency, and the isolated SQL-CI fixture suite.
+- [x] GitHub Actions database-integration now invokes that canonical runner instead of maintaining a second hand-written subset of SQL tests.
+- [x] Added a manual Docker Cloud migration verification workflow using the Docker Sandboxes SDK and Shell kit. It verifies Docker Engine/Compose, transfers a source archive with secrets and local env files excluded, installs Supabase CLI v2.122.1 and PostgreSQL client tools, and executes the canonical disposable DB runner. Sandbox fallback expiry is one hour with delete-on-timeout.
+- Changed files: the three new supabase/tests/0137_*, 0138_*, 0139_* SQL files; scripts/test-disposable-db.mjs; scripts/run-docker-cloud-migrations.mjs; .github/workflows/ci.yml; .github/workflows/docker-cloud-migrations.yml.
+- Current evidence: GitHub source read-back succeeded and the migration-test inventory comparison found 51/51 SQL tests registered, with no missing, stale, or duplicate entries. The actual Docker Cloud run is pending: add repository Actions secrets DOCKER_ID and DOCKER_PAT (PAT scope sandbox:use), then manually dispatch the workflow. Compute is billed while the sandbox runs; the workflow offers small or medium size.
+- No migration was applied to any hosted database. No SQL test, concurrency test, or runtime/browser gate is claimed as passed. Phase 1 remains open until the Docker Cloud execution and the separate application runtime checks produce real results.
 
 ## P2 continuation — queue operations workspace (2026-11-19)\n\n- [x] Added an operator-facing queue/worker health panel inside the existing Execution History workspace. It uses the existing organization-scoped `GET /api/v1/executions/queue-diagnostics` endpoint and existing paginated `GET /api/v1/executions/dead-letters` endpoint; no new queue, worker, API or persistence subsystem was introduced.\n- [x] UI shows exact pending/running/dead-letter totals, deferred jobs, stale heartbeat counts, republish pressure and dead-letter reason/timestamps. Bounded oldest-500 detail scans are explicitly labelled as sampled while exact counts remain exact.\n- [x] Diagnostics and dead-letter requests fail independently; a failure in one does not hide the other. Stale in-flight responses are ignored when the selected project changes or the component unmounts. Dead-letter rows open the existing execution detail workflow; no unsafe automatic retry was added.\n- Changed files: `src/components/executions/queue-operations-panel.tsx` (new), `src/components/executions/execution-history-page.tsx`, `src/__tests__/180-queue-operations-panel.test.ts` (new).\n- Commits: `d8475fc971ee1cde829918e7a01fb44703311b25`, `0a073f49f212d7cc78f7008829ccbffb7e206970`, `942eb7cfe752a212400a9307a9df99ea38b371cf`.\n- Verification: all three changed files were fetched back from `main` and source-level wiring checks passed. Six UI contract tests were authored; they have not been executed. No CI runner, build, browser, local/disposable database, hosted Supabase, migration, or deployment was run.\n- Remaining limitation: runtime and browser verification are still required. This is one P2 implementation slice, not completion of work packages 2.4/2.7 or the P2 phase.\n\n### P2 scheduling continuation — cron parser correctness and scan efficiency (2026-11-19)
 
