@@ -12,9 +12,9 @@ import logger from '@/lib/logger'
 /**
  * POST /api/v1/docs/chat
  *
- * AI chatbot that answers questions about FlowPilot's features, API,
+ * AI chatbot that answers questions about LaylaFlow's features, API,
  * and troubleshooting. Uses the existing AI orchestrator with a system
- * prompt that includes FlowPilot's built-in documentation.
+ * prompt that includes LaylaFlow's built-in documentation.
  *
  * Strictly additive: a new route. No existing route is modified.
  *
@@ -32,13 +32,13 @@ import logger from '@/lib/logger'
  * Anonymous requests are limited to 10 a minute per address, which only protects the search.
  */
 
-const SYSTEM_PROMPT = `You are FlowPilot's AI documentation assistant. You answer questions about FlowPilot's features, API, and troubleshooting based on the documentation below.
+const SYSTEM_PROMPT = `You are LaylaFlow's AI documentation assistant. You answer questions about LaylaFlow's features, API, and troubleshooting based on the documentation below.
 
-If the question is about a feature FlowPilot doesn't have, say so honestly. Don't invent features.
+If the question is about a feature LaylaFlow doesn't have, say so honestly. Don't invent features.
 
 Keep answers concise (2-4 sentences) and actionable. If the user asks "how do I...", give step-by-step instructions.
 
-Here is FlowPilot's documentation:
+Here is LaylaFlow's documentation:
 
 `
 
