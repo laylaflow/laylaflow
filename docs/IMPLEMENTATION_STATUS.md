@@ -1777,3 +1777,15 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Push-triggered workflow runs `44914211104` (CI matrix) and `44914211175` (image workflow) both failed before runner allocation. Their jobs report `runner_id: 0` and zero steps; no test, typecheck, build, image build, or integration command executed.
 - The earlier CI run `44914103901` was retried and reproduced the same zero-step runner failure on attempt 2.
 - Current source and test changes are committed to `main`. Runtime verification and deployment remain blocked; no hosted Supabase project or migration was touched.
+
+
+## Repository checkpoint — 2026-11-21 (recent Wave 6/7 polling-provider audit)
+
+- Reviewed the recent Wave 6/7 provider commits on `main` (GitHub commit metadata attributes these commits to `jyinka66`; the metadata does not independently identify Z.ai as the authoring tool).
+- Fixed a deterministic Webflow regression in `src/__tests__/206-event-trigger-providers-wave-67.test.ts`: the fixture had no `fieldData` while asserting a nested `fieldData` payload. The fixture now uses the actual Webflow CMS v2 shape (`id`, `createdOn`, `lastUpdated`, `isArchived`, `isDraft`, `fieldData`) and proves recursive removal of a nested `api_key`.
+- Added a Segment baseline pagination regression test. It verifies that the Public API `pagination.next` cursor is followed across all pages before storing the full `seenIds` snapshot; this prevents existing destinations on later pages from being mistaken for newly connected destinations.
+- Cross-checked Segment cursor pagination and Close event-log cursor/filter behavior against their current API documentation. Segment uses the documented `pagination.count` / `pagination.cursor` request and `pagination.next` response; Close retains its supported `object_type=lead`, `action=created`, first-page `date_updated__gte`, and cursor-only subsequent pages.
+- Fixed Customer.io polling for EU workspaces by honoring the credential's whitelisted `region=eu` value and using `https://api-eu.customer.io`. Fixed the empty-baseline race by capturing `start_time` before the first request, so an audit entry created while that request is in flight is not skipped. Added a delayed-response regression test for both behaviors.
+- Source/test commits: `fabcb522` (Webflow redaction fixture), `74737581` (Webflow CMS v2 fields), `493d6548` (Segment baseline pagination), `bae04063` (Customer.io EU and baseline watermark), and `1961e196` (Customer.io regression test).
+- Verification: GitHub source read-back confirms the updated provider and test files. GitHub Actions runs for these recent commits continue to fail before any job step starts: runner ID is `0`, runner name is empty, and `steps=[]` for quality, database integration, runtime integration, and image jobs. This is runner provisioning failure, not a test result. Bun tests, TypeScript, lint, build, integration tests, and deployment remain unverified.
+- No hosted Supabase project or remote migration was touched.
