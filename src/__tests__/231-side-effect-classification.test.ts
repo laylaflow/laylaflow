@@ -237,7 +237,8 @@ describe('approval guarding', () => {
 describe('canonical WRITE_PREFIXES single source', () => {
   it('is the shared mutation list — the integration_action executor imports it', () => {
     const executorSource = readFileSync(join(process.cwd(), 'src/services/node-executors/integration-action.ts'), 'utf8')
-    expect(executorSource).toContain("import { WRITE_PREFIXES } from '@/services/workflow-side-effects'")
+    expect(executorSource).toContain("from '@/lib/write-operations'")
+    expect(executorSource).not.toContain("@/services/workflow-side-effects")
     // The executor must not carry its own copy any more.
     expect(executorSource).not.toMatch(/const WRITE_PREFIXES/)
   })

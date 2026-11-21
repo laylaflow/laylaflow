@@ -142,6 +142,8 @@ describe('integration_action executor config validation', () => {
     expect(result.error).toBeDefined()
     // The credential belongs to shopify, not linear — the scope check rejects it
     expect(result.error?.code).not.toBe('INTEGRATION_ACTION_CONFIG')
+    expect(result.error?.retryable).toBe(false)
+    expect(providerCalls.length).toBe(0)
   })
 
   test('credential of another project → provider error, no successful call', async () => {
@@ -151,6 +153,24 @@ describe('integration_action executor config validation', () => {
     expect(result.error).toBeDefined()
     // The project scope check rejects it
     expect(result.error?.code).not.toBe('INTEGRATION_ACTION_CONFIG')
+    expect(result.error?.retryable).toBe(false)
+    expect(providerCalls.length).toBe(0)
+  })
+
+  test('credential of another organization → refused, no provider call', async () => {
+    store('linear', 'api_key', { api_key: 'lin_key' })
+    const input = makeInput('linear', 'list_teams')
+    const result = await executor.execute({ ...input, orgId: 'org-b' })
+    expect(result.error).toBeDefined()
+    expect(providerCalls.length).toBe(0)
+  })
+
+  test('an expired/invalid credential is refused (requireValid)', async () => {
+    store('linear', 'api_key', { api_key: 'lin_key' })
+    tables.credentials[0].is_valid = false
+    const result = await executor.execute(makeInput('linear', 'list_teams'))
+    expect(result.error).toBeDefined()
+    expect(providerCalls.length).toBe(0)
   })
 
   test('missing required input → INTEGRATION_ACTION_MISSING_INPUT, no provider call', async () => {
@@ -214,6 +234,7 @@ describe('integration_action mutation checks', () => {
     store('shopify', 'api_key', { api_key: 'shpat_xxx', shop: 'acme.myshopify.com' })
     const result = await executor.execute(makeInput('linear', 'list_teams'))
     expect(result.error).toBeDefined()
+    expect(providerCalls.length).toBe(0)
     // The error is a credential mismatch, not a successful call
     expect(providerCalls.some(c => c.url.includes('api.linear.app'))).toBe(false)
   })

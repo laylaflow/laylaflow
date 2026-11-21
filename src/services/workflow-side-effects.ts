@@ -35,6 +35,7 @@
 
 import { listConnectors } from './connectors/registry'
 import { list as listNodeExecutors } from './node-executor-registry'
+import { WRITE_PREFIXES, isWriteOperationKey } from '@/lib/write-operations'
 
 export type SideEffectEffect = 'none' | 'external_read' | 'external_write' | 'external_transfer'
 
@@ -70,19 +71,9 @@ export interface MinimalWorkflowNode {
   data: Record<string, unknown>
 }
 
-/**
- * Operation-key prefixes that mutate provider state. Canonical list — the
- * integration_action executor imports this (single source; previously the
- * prefixes lived only in the executor and other layers re-guessed them).
- */
-export const WRITE_PREFIXES: readonly string[] = [
-  'create_', 'update_', 'delete_', 'send_', 'post_', 'add_',
-  'complete_', 'upload_', 'charge_', 'refund_', 'pay_', 'transfer_',
-] as const
-
-export function isWriteOperationKey(operationKey: string): boolean {
-  return WRITE_PREFIXES.some(prefix => operationKey.startsWith(prefix))
-}
+// WRITE_PREFIXES / isWriteOperationKey live in a leaf module so the executor can import them
+// without pulling in the executor registry (that import formed a cycle).
+export { WRITE_PREFIXES, isWriteOperationKey }
 
 /** Read-shaped operation keys (bring data in; never mutate provider state). */
 const READ_PREFIXES = ['get_', 'list_', 'search_', 'fetch_', 'download_', 'find_'] as const
