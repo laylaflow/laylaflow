@@ -27,6 +27,7 @@ jobs:
       DOCKER_ID: ${{ secrets.DOCKER_ID }}
       DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
       DOCKER_SANDBOX_SIZE: ${{ inputs.compute_size }}
+      DOCKER_SDK_DIR: ${{ runner.temp }}/docker-sandboxes-sdk
     steps:
       - name: Check out LaylaFlow
         uses: actions/checkout@v4
@@ -35,6 +36,6 @@ jobs:
         with:
           node-version: 22
       - name: Install pinned Docker Sandboxes SDK
-        run: npm install --no-save --package-lock=false @docker/sandboxes@0.53.0
+        run: npm install --prefix "$RUNNER_TEMP/docker-sandboxes-sdk" --no-save --package-lock=false --no-audit --no-fund @docker/sandboxes@0.53.0
       - name: Run disposable migration and SQL regression suite in Docker Cloud
         run: node scripts/run-docker-cloud-migrations.mjs
