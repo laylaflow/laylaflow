@@ -83,14 +83,37 @@ export const outreachEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${OUTREACH_BASE}/api/v2/prospects?page[size]=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}&sort=-createdAt`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.api+json' },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('Outreach', response, body, { notFoundIsPermanent: true })
-    const { events } = parseOutreachProspectsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    const allProspects: Record<string, unknown>[] = []
+    let nextUrl = `${OUTREACH_BASE}/api/v2/prospects?page%5Bsize%5D=1000&count=false&sort=-createdAt`
+    let foundCursor = !lastId
+    for (let page = 0; page < (baseline ? 1 : 20) && nextUrl; page++) {
+      const parsedUrl = new URL(nextUrl)
+      if (parsedUrl.origin !== OUTREACH_BASE || parsedUrl.pathname !== '/api/v2/prospects') {
+        throw new EventTriggerPollError('server', 'Outreach returned an unexpected pagination URL')
+      }
+      const response = await fetchWithoutRedirects(parsedUrl.toString(), {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.api+json' },
+        signal: ctx.signal ?? AbortSignal.timeout(20_000),
+      })
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('Outreach', response, body, { notFoundIsPermanent: true })
+      const root = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+      const data = Array.isArray(root.data) ? root.data as Record<string, unknown>[] : []
+      allProspects.push(...data)
+      if (lastId && data.some(item => item && String(item.id) === lastId)) {
+        foundCursor = true
+        break
+      }
+      const links = root.links && typeof root.links === 'object' ? root.links as Record<string, unknown> : {}
+      nextUrl = typeof links.next === 'string' ? links.next : ''
+      if (baseline) break
+    }
+
+    if (!baseline && lastId && !foundCursor && nextUrl) {
+      throw new EventTriggerPollError('server', 'Outreach prospect backlog exceeds the bounded pagination window; retrying without advancing the cursor')
+    }
+    const { events } = parseOutreachProspectsResponse({ data: allProspects }, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
     if (baseline) {
       return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
     }
