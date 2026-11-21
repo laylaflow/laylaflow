@@ -175,7 +175,7 @@ async function verifyToken(token: string): Promise<AuthContext> {
 }
 
 async function verifyApiToken(rawToken: string): Promise<AuthContext> {
-  if (!/^fp_live_[A-Za-z0-9_-]{40,}$/.test(rawToken)) throw new Error('Invalid API token')
+  if (!/^lf_live_[A-Za-z0-9_-]{40,}$/.test(rawToken)) throw new Error('Invalid API token')
   const tokenHash = createHash('sha256').update(rawToken).digest('hex')
   const { data: tokenRow, error: tokenError } = await safeSingle<Record<string, unknown>>(
     supabaseAdmin.from(TABLES.api_tokens)
@@ -207,7 +207,7 @@ async function extractAuthContext(req: NextRequest): Promise<AuthContext> {
   const authHeader = req.headers.get('authorization')
   if (!authHeader?.startsWith('Bearer ')) throw new Error('Missing or invalid authorization header')
   const token = authHeader.slice(7)
-  if (token.startsWith('fp_live_')) return verifyApiToken(token)
+  if (token.startsWith('lf_live_')) return verifyApiToken(token)
   return verifyToken(token)
 }
 
