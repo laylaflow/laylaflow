@@ -1660,3 +1660,25 @@ for (const relative of [
 }
 if (!read('scripts/test-disposable-db.mjs').includes('supabase/tests/0126_agent_orchestration_parent_join.sql')) throw new Error('Durable orchestration SQL contract is not registered in the disposable database suite')
 console.log('Phase 3 durable parent/child orchestration source and regression guards passed')
+
+
+// Webhook delivery ledger identity (v63): authenticated identity is fingerprinted,
+// provider transport IDs are diagnostic-only, and history is project-scoped.
+const deliveryIdentityMigrationV63 = read('supabase/migrations/0133_webhook_delivery_identity_ledger.sql')
+const deliveryIdentityHandlerV63 = read('src/services/webhook-handler.ts')
+const deliveryIdentityRouteV63 = read('src/app/api/v1/webhooks/[id]/deliveries/route.ts')
+const deliveryIdentityUiV63 = read('src/components/webhooks/webhooks-page.tsx')
+const deliveryIdentityTestsV63 = read('src/__tests__/63-webhook-delivery-identity-ledger.test.ts')
+for (const marker of ['delivery_identity_hash text', 'provider_delivery_id text', "provider_delivery_id_trust in ('untrusted')", 'enable row level security', 'revoke all on public.webhook_deliveries']) {
+  if (!deliveryIdentityMigrationV63.includes(marker)) throw new Error(`Webhook delivery identity migration is missing ${marker}`)
+}
+for (const marker of ["crypto.createHash('sha256').update(idempotencyKey).digest('hex')", "headers.get('x-github-delivery')", "headers.get('x-shopify-webhook-id')", "provider_delivery_id_trust: 'untrusted'"]) {
+  if (!deliveryIdentityHandlerV63.includes(marker)) throw new Error(`Webhook delivery identity handler is missing ${marker}`)
+}
+if (!deliveryIdentityHandlerV63.includes('const idempotencyKey = payloadDeliveryKey') || deliveryIdentityHandlerV63.includes("const idempotencyKey = headers.get('x-github-delivery')") || deliveryIdentityHandlerV63.includes("const idempotencyKey = headers.get('x-shopify-webhook-id')")) throw new Error('Unsigned provider delivery headers must never determine replay identity')
+if (!deliveryIdentityRouteV63.includes(".eq('project_id', String(webhook.project_id))") || !deliveryIdentityRouteV63.includes('delivery_identity_hash')) throw new Error('Webhook delivery history is not project-scoped or identity-aware')
+for (const marker of ['Authenticated identity SHA-256', 'Provider delivery header (unverified)']) {
+  if (!deliveryIdentityUiV63.includes(marker)) throw new Error(`Webhook delivery UI is missing ${marker}`)
+}
+if (!deliveryIdentityTestsV63.includes('marks transport IDs untrusted') || !deliveryIdentityTestsV63.includes('delivery history is project-scoped')) throw new Error('Webhook delivery identity regression coverage is incomplete')
+console.log('Webhook authenticated delivery identity and ledger isolation invariants passed')
