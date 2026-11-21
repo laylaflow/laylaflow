@@ -721,7 +721,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   // real side effect.
   const repairWorkflowId = await createActiveWorkflow(`E2E AI Ops Repair ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'read-http', type: 'http_request', position: { x: 300, y: 0 }, data: {
         method: 'GET', url: 'https://example.com/health', maxRetries: 2, timeout: 30000,
       } },
@@ -835,7 +835,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   // at the transactional apply boundary after a concurrent workflow edit.
   const staleWorkflowId = await createActiveWorkflow(`E2E AI Ops Stale Repair ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'read-http', type: 'http_request', position: { x: 300, y: 0 }, data: {
         method: 'GET', url: 'https://example.com/health', maxRetries: 2, timeout: 30000,
       } },
@@ -911,7 +911,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   }
 
   const providerErrorWorkflowId = await createActiveWorkflow(`provider-error Phase 1 diagnostic fixture ${Date.now()}`, {
-    nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} }],
+    nodes: [{ id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }],
     edges: [],
     variables: [],
   })
@@ -962,7 +962,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
 
   const aiNodeWorkflowId = await createActiveWorkflow(`E2E AI Node Budget ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'ai-node', type: 'ai_agent', position: { x: 300, y: 0 }, data: {
         provider: 'local',
         model: 'phase1-instrumented-model',
@@ -1073,7 +1073,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   // should reject it before it can issue a second provider request.
   const unsafeRetryWorkflowId = await createActiveWorkflow(`E2E Unsafe AI Retry Guard ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'billable-ai', type: 'openai_completion', position: { x: 300, y: 0 }, data: {
         model: 'gpt-4o-mini', prompt: 'successful provider call before safe retry guard', maxTokens: 32, temperature: 0,
       } },
@@ -1117,7 +1117,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   // after accepting the request, so the caller cannot infer zero usage.
   const timeoutAiWorkflowId = await createActiveWorkflow(`E2E AI Provider Timeout ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'slow-ai', type: 'openai_completion', position: { x: 300, y: 0 }, data: {
         model: 'gpt-4o-mini', prompt: 'slow-provider timeout verification', maxTokens: 32, temperature: 0,
       } },
@@ -1156,7 +1156,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
 
   const cancellationAiWorkflowId = await createActiveWorkflow(`E2E AI Provider Cancellation ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'slow-ai-cancel', type: 'openai_completion', position: { x: 300, y: 0 }, data: {
         model: 'gpt-4o-mini', prompt: 'slow-provider cancellation verification', maxTokens: 32, temperature: 0,
       } },
@@ -1196,7 +1196,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
 
   const completionNodeWorkflowId = await createActiveWorkflow(`E2E OpenAI Completion Node ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'completion', type: 'openai_completion', position: { x: 300, y: 0 }, data: {
         model: 'gpt-4o-mini', prompt: 'Verify the OpenAI completion workflow node budget.', maxTokens: 32, temperature: 0,
       } },
@@ -1235,7 +1235,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
 
   const ragNodeWorkflowId = await createActiveWorkflow(`E2E RAG Workflow Node ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'rag-node', type: 'rag_query', position: { x: 300, y: 0 }, data: {
         query: 'A local fixture used to verify knowledge-base embedding budgets and provider request attribution.',
         topK: 5,
@@ -1277,7 +1277,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
 
   const failingCompletionWorkflowId = await createActiveWorkflow(`E2E OpenAI Completion Failure ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'completion-failure', type: 'openai_completion', position: { x: 300, y: 0 }, data: {
         model: 'gpt-4o-mini', prompt: 'provider-error', maxTokens: 32, temperature: 0,
       } },
@@ -1315,7 +1315,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
 
   const failingRagWorkflowId = await createActiveWorkflow(`E2E RAG Node Failure ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'rag-failure', type: 'rag_query', position: { x: 300, y: 0 }, data: {
         query: 'provider-error', topK: 5, minScore: 0, model: 'gpt-4o-mini',
       } },
@@ -1353,7 +1353,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
 
   const failingAiNodeWorkflowId = await createActiveWorkflow(`E2E AI Node Provider Failure ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'ai-node-failure', type: 'ai_agent', position: { x: 300, y: 0 }, data: {
         provider: 'local', model: 'phase1-instrumented-model', userMessage: 'provider-error', maxTokens: 32, temperature: 0,
       } },
@@ -1502,7 +1502,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   }
   const customAiWorkflowId = await createActiveWorkflow(`E2E Custom Connector AI Budget ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'custom-ai', type: 'custom_connector', position: { x: 300, y: 0 }, data: {
         connectorId: customConnectorId,
         operation: 'chat_completion',
@@ -1543,7 +1543,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
 
   const failingCustomAiWorkflowId = await createActiveWorkflow(`E2E Custom Connector AI Failure ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'custom-ai-failure', type: 'custom_connector', position: { x: 300, y: 0 }, data: {
         connectorId: customConnectorId,
         operation: 'chat_completion',
@@ -1804,7 +1804,7 @@ try {
   if (fetched?.data?.id !== workflowId) throw new Error('Workflow read-after-write failed')
 
   const validDefinition = {
-    nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} }],
+    nodes: [{ id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }],
     edges: [],
     variables: [],
   }
@@ -1853,7 +1853,7 @@ try {
 
   const branchWorkflowId = await createActiveWorkflow(`E2E Branch Checkpoint ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'condition', type: 'condition', position: { x: 300, y: 0 }, data: { condition: 'true' } },
       { id: 'selected', type: 'formula', position: { x: 600, y: -100 }, data: { expression: '1 + 1' } },
       { id: 'not-selected', type: 'formula', position: { x: 600, y: 100 }, data: { expression: '(' } },
@@ -1945,7 +1945,7 @@ try {
   // blocked by the retry policy.
   const failedRetryWorkflowId = await createActiveWorkflow(`E2E Failed Pure Node Retry ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'broken-formula', type: 'formula', position: { x: 300, y: 0 }, data: { expression: '(' } },
     ],
     edges: [{ id: 'trigger-broken-formula', source: 'trigger', target: 'broken-formula' }],
@@ -1988,13 +1988,13 @@ try {
   if (retriedStatus !== 'failed') throw new Error('Failed pure-node retry did not preserve its deterministic failure outcome')
 
   const triggerOnly = () => ({
-    nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} }],
+    nodes: [{ id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }],
     edges: [],
     variables: [],
   })
   const callsChild = childId => ({
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'child', type: 'sub_workflow', position: { x: 300, y: 0 }, data: { workflowId: childId } },
     ],
     edges: [{ id: 'trigger-child', source: 'trigger', target: 'child' }],
@@ -2011,7 +2011,7 @@ try {
   // are executing concurrently, rather than merely completing eventually.
   const depth3 = await createActiveWorkflow(`E2E Nested Depth 3 ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 12 } },
     ],
     edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
@@ -2136,7 +2136,7 @@ try {
   // context through the parent's persisted sub-workflow node output.
   const failingChild = await createActiveWorkflow(`E2E Nested Failure Child ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'formula', type: 'formula', position: { x: 300, y: 0 }, data: { expression: '(' } },
     ],
     edges: [{ id: 'trigger-formula', source: 'trigger', target: 'formula' }],
@@ -2194,7 +2194,7 @@ try {
     // persisted child execution, not only the parent polling loop.
     const slowChild = await createActiveWorkflow(`E2E Nested Slow Child ${Date.now()}`, {
       nodes: [
-        { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+        { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
         { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 30 } },
       ],
       edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
@@ -2249,7 +2249,7 @@ try {
     // the child's terminal cancellation rather than wait forever or succeed.
     const directlyCancelledChildWorkflow = await createActiveWorkflow(`E2E Directly Cancelled Child ${Date.now()}`, {
       nodes: [
-        { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+        { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
         { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 30 } },
       ],
       edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
@@ -2349,7 +2349,7 @@ try {
     if (!Number.isSafeInteger(oldWorkerPid) || oldWorkerPid <= 0) throw new Error('Runtime worker PID file is invalid')
     const restartChild = await createActiveWorkflow(`E2E Restart Child ${Date.now()}`, {
       nodes: [
-        { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: {} },
+        { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
         { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 60 } },
       ],
       edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
