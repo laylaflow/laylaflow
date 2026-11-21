@@ -4,8 +4,8 @@
 // bare array. We use the event id (uuid string) as the cursor; the
 // project_id comes from the trigger config.
 //
-// Baseline (cursor null): cursor at '', nothing fires, no API call — a
-// new trigger never replays the project's existing events.
+// Baseline (cursor null): read one bounded page, save its newest record ID,
+// and emit nothing. The next poll therefore sees only records after creation.
 //
 // Payload: event id, event, distinctId, timestamp. Never carries the
 // PostHog personal API key.
