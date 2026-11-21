@@ -45,6 +45,12 @@ const EXECUTOR_ENFORCEMENT: Array<{ nodeType: string; file: string; integrationI
 ]
 
 describe('credential requirement contract', () => {
+  it('offers only exact connector matches in the canvas credential selector', () => {
+    const source = readSource('src/components/canvas/property-panel.tsx')
+    expect(source).toContain('allowed.includes(credential.integrationId.toLowerCase())')
+    expect(source).not.toContain('credential.integrationId.toLowerCase().includes(value)')
+  })
+
   it('has an entry for every executor-enforced integration node', () => {
     const missing = EXECUTOR_ENFORCEMENT.filter(entry => !NODE_CREDENTIAL_REQUIREMENTS[entry.nodeType])
     expect(missing.map(entry => entry.nodeType)).toEqual([])
