@@ -137,7 +137,7 @@ const mondayUpdatesConnector: ConnectorDefinition = {
     try {
       const response = await fetchWithoutRedirects(MONDAY_GRAPHQL, {
         method: 'POST',
-        headers: mondayHeaders(token),
+        headers: mondayHeaders(ctx, token),
         body: JSON.stringify({ query: 'query { me { id name } }' }),
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
