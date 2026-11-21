@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 
 type WorkflowOption = { id: string; name: string; isActive: boolean; isValid: boolean }
 type CredentialOption = { id: string; name: string }
-type WebhookDelivery = { execution_id: string; status: string; created_at: string; updated_at: string; execution_status?: string; execution_finished_at?: string | null; retry_execution_id?: string | null; retry_status?: string | null }
+type WebhookDelivery = { execution_id: string; status: string; created_at: string; updated_at: string; delivery_identity_hash?: string | null; provider_delivery_id?: string | null; provider_delivery_id_trust?: 'untrusted' | null; execution_status?: string; execution_finished_at?: string | null; retry_execution_id?: string | null; retry_status?: string | null }
 type WebhookRecord = {
   id: string
   project_id: string
@@ -535,6 +535,10 @@ export default function WebhooksPage() {
                           <span className="text-slate-500">{new Date(delivery.created_at).toLocaleString()}</span>
                           <Badge variant={delivery.execution_status === 'failed' ? 'destructive' : delivery.execution_status === 'completed' ? 'default' : 'secondary'}>{delivery.execution_status || delivery.status}</Badge>
                         </div>
+                        {(delivery.delivery_identity_hash || delivery.provider_delivery_id) && <div className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-2 text-slate-500">
+                          {delivery.delivery_identity_hash && <span>Authenticated identity SHA-256: <span className="font-mono">{delivery.delivery_identity_hash.slice(0, 16)}…</span></span>}
+                          {delivery.provider_delivery_id && <span>Provider delivery header (unverified): <span className="font-mono">{delivery.provider_delivery_id}</span></span>}
+                        </div>}
                         {delivery.retry_execution_id && <div className="flex flex-wrap items-center gap-2 border-t pt-2 text-slate-500">
                           <span>Retry: <span className="font-mono">{delivery.retry_execution_id}</span></span>
                           <Badge variant={delivery.retry_status === 'failed' ? 'destructive' : delivery.retry_status === 'completed' ? 'default' : 'secondary'}>{delivery.retry_status || 'pending'}</Badge>
