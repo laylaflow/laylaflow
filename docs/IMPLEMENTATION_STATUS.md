@@ -1664,3 +1664,12 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - Delivery history now scopes both source executions and retry executions to the webhook's project. Retries continue to use `replay_of`, so the retry is shown beneath the original delivery rather than appearing as a new provider delivery.
 - Webhook Triggers displays the authenticated identity fingerprint and labels any provider transport ID as unverified.
 - Added regression coverage in `63-webhook-delivery-identity-ledger.test.ts` and a production static-verifier block. Source changes were read back; tests, TypeScript, PostgreSQL/RLS, build, browser E2E, provider integrations, and deployment have not been run. Supabase remains inactive; migration 0133 is unapplied.
+
+
+## Repository checkpoint — 2026-11-21 (complete webhook retry lineage)
+
+- Fixed the delivery-history blind spot where only a direct retry was shown. Nested retries now remain discoverable from the original provider delivery through the full `replay_of` ancestry graph.
+- The history API traverses descendants using project-scoped queries, protects against cycles, and bounds traversal to 20 levels and 500 retry executions per response. It marks truncated results.
+- The Webhook Triggers UI renders retry depth, execution ID, timestamp, and status beneath the original provider delivery.
+- Existing unique retry-request index and execution-engine conflict handling continue to deduplicate concurrent requests using the same retry key.
+- Added `64-webhook-retry-lineage.test.ts` and production verifier coverage. Tests, TypeScript, build, database/RLS, browser E2E, and deployment have not been executed.
