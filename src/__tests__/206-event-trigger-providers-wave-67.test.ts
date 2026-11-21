@@ -150,7 +150,7 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
   it('Coda: parses two new rows', () => {
     const body = { items: [
       { id: 'row_1', name: 'Task A', createdAt: '2024-01-01T00:00:00Z', values: { 'c-name': 'Task A', 'c-api_key': 'should-not-leak' } },
-      { id: 'row_2', name: 'Task B', createdOn: '2024-01-02T00:00:00+0000', values: { 'c-name': 'Task B' } },
+      { id: 'row_2', name: 'Task B', createdAt: '2024-01-02T00:00:00Z', values: { 'c-name': 'Task B' } },
     ] }
     const { events } = parseCodaRowsResponse(body, { lastId: '' })
     expect(events.length).toBe(2)
@@ -205,7 +205,7 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
   it('GetResponse: parses two new contacts', () => {
     const body = [
       { contactId: 'c_2', email: 'b@example.com', name: 'Bob', createdOn: '2024-01-02T00:00:00+0000' },
-      { contactId: 'c_1', email: 'a@example.com', name: 'Alice', createdAt: '2024-01-01T00:00:00Z' },
+      { contactId: 'c_1', email: 'a@example.com', name: 'Alice', createdOn: '2024-01-01T00:00:00+0000' },
     ]
     const { events } = parseGetResponseContactsResponse(body, { lastId: '' })
     expect(events.length).toBe(2)
@@ -523,7 +523,7 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
         return new Response(JSON.stringify({ items: [], nextSyncToken: 'sync-1' }), { status: 200, headers: { 'content-type': 'application/json' } })
       }
       expect(url.searchParams.get('syncToken')).toBe('sync-1')
-      return new Response(JSON.stringify({ items: [{ id: 'i-row-3', name: 'Task C', createdOn: '2024-01-03T00:00:00+0000', values: { 'c-title': 'Task C' } }], nextSyncToken: 'sync-2' }), { status: 200, headers: { 'content-type': 'application/json' } })
+      return new Response(JSON.stringify({ items: [{ id: 'i-row-3', name: 'Task C', createdAt: '2024-01-03T00:00:00Z', values: { 'c-title': 'Task C' } }], nextSyncToken: 'sync-2' }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ accessToken: 'coda-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.coda!.poll(ctx, { docId: 'doc-1', tableId: 'table-1' }, null)
