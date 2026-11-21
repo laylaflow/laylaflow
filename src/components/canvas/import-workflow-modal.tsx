@@ -11,8 +11,10 @@
 import { useState, useCallback } from 'react'
 import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
-import { Upload, X, FileJson, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
+import { Upload, X, FileJson, AlertTriangle, CheckCircle2, Loader2, ClipboardList } from 'lucide-react'
 import { toast } from 'sonner'
+import { N8nMigrationReportView } from '@/components/canvas/n8n-migration-report'
+import type { N8nMigrationReport } from '@/services/n8n-migration'
 
 interface ImportResult {
   definition: unknown
@@ -25,6 +27,8 @@ interface ImportResult {
 export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [jsonText, setJsonText] = useState('')
   const [result, setResult] = useState<ImportResult | null>(null)
+  const [migrationReport, setMigrationReport] = useState<N8nMigrationReport | null>(null)
+  const [migrating, setMigrating] = useState(false)
   const [importing, setImporting] = useState(false)
   const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
   const selectedProjectId = useAppStore(s => s.selectedProjectId)
@@ -34,6 +38,7 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
     if (!jsonText.trim()) return
     setImporting(true)
     setResult(null)
+    setMigrationReport(null)
     try {
       // Parse the n8n JSON.
       const n8nWorkflow = JSON.parse(jsonText)
@@ -51,6 +56,28 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
       toast.error('Invalid JSON', { description: err instanceof Error ? err.message : 'Could not parse the pasted JSON.' })
     }
     setImporting(false)
+  }, [jsonText])
+
+  const handleMigrationReport = useCallback(async () => {
+    if (!jsonText.trim()) return
+    setMigrating(true)
+    setMigrationReport(null)
+    try {
+      const n8nWorkflow = JSON.parse(jsonText)
+      const res = await api.post<N8nMigrationReport>('/api/v1/workflows/migrations/n8n', {
+        format: 'n8n',
+        workflow: n8nWorkflow,
+      })
+      if (res.success && res.data) {
+        setMigrationReport(res.data)
+        if (!res.data.cutover.ready) toast.warning('Migration has blockers', { description: `${res.data.cutover.blockers.length} blocker(s) found` })
+      } else {
+        toast.error('Migration report failed', { description: res.success ? undefined : res.error })
+      }
+    } catch (err) {
+      toast.error('Invalid JSON', { description: err instanceof Error ? err.message : 'Could not parse the pasted JSON.' })
+    }
+    setMigrating(false)
   }, [jsonText])
 
   const handleApplyToCanvas = useCallback(() => {
@@ -128,7 +155,7 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
           </div>
 
           {/* Import button */}
-          <div className="flex justify-center">
+          <div className="flex justify-center gap-2">
             <button
               type="button"
               onClick={() => void handleImport()}
@@ -138,7 +165,19 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
               {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
               {importing ? 'Importing…' : 'Convert from n8n'}
             </button>
+            <button
+              type="button"
+              onClick={() => void handleMigrationReport()}
+              disabled={migrating || importing || !jsonText.trim()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300 px-4 py-2 text-xs font-medium text-violet-700 hover:bg-violet-50 disabled:opacity-50 transition-colors"
+            >
+              {migrating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ClipboardList className="h-3.5 w-3.5" />}
+              {migrating ? 'Analyzing…' : 'Migration report'}
+            </button>
           </div>
+
+          {/* Migration report (independent of conversion) */}
+          {migrationReport && <N8nMigrationReportView report={migrationReport} />}
 
           {/* Result */}
           {result && (
