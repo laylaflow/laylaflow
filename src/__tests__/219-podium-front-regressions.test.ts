@@ -22,7 +22,7 @@ describe('Podium v4 response and pagination regressions', () => {
         data: [{ uid: 'contact-1', name: 'Ada' }],
         metadata: { nextCursor: 'cursor-2', version: '2021.04.01' },
       }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await podiumConnector.operations.list_contacts.execute(ctx(), { limit: 10 })
 
@@ -39,7 +39,7 @@ describe('Podium v4 response and pagination regressions', () => {
     globalThis.fetch = (async () => new Response(JSON.stringify({
       data: { uid: 'contact-1', name: 'Ada' },
       metadata: { version: '2021.04.01' },
-    }), { status: 200 })) as typeof fetch
+    }), { status: 200 })) as unknown as typeof fetch
 
     const result = await podiumConnector.operations.get_contact.execute(ctx(), { email: 'ada@example.com' })
 
@@ -52,7 +52,7 @@ describe('Podium v4 response and pagination regressions', () => {
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       requestBody = JSON.parse(String(init?.body))
       return new Response(JSON.stringify({ data: { uid: 'contact-1', name: 'Ada' }, metadata: {} }), { status: 202 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await podiumConnector.operations.create_contact.execute(ctx(), {
       name: 'Ada',
@@ -69,7 +69,7 @@ describe('Podium v4 response and pagination regressions', () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       urls.push(String(input))
       return new Response(JSON.stringify({ data: [], metadata: { nextCursor: null } }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     await podiumConnector.operations.list_conversations.execute(ctx(), {
       since: '2026-11-20T00:00:00Z',
@@ -96,7 +96,7 @@ describe('Podium v4 response and pagination regressions', () => {
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       requestBody = JSON.parse(String(init?.body))
       return new Response(JSON.stringify({ data: { uid: 'message-1' }, metadata: {} }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await podiumConnector.operations.send_message.execute(ctx(), {
       location_uid: 'location-1',
@@ -134,7 +134,7 @@ describe('Front contact handle API regressions', () => {
       requestMethod = String(init?.method)
       requestBody = JSON.parse(String(init?.body))
       return new Response(null, { status: 204 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await frontConnector.operations.add_contact_handle.execute(
       ctx(),
@@ -153,7 +153,7 @@ describe('Front contact handle API regressions', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response(null, { status: 204 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await frontConnector.operations.add_contact_handle.execute(
       ctx(),
@@ -169,7 +169,7 @@ describe('Front contact handle API regressions', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await frontConnector.operations.update_contact.execute(
       ctx(),
