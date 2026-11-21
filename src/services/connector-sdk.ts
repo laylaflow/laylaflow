@@ -2051,7 +2051,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     ],
     triggers: [],
     inputFields: [
-      { name: 'host', type: 'select', label: 'Region', options: [{ label: 'US (us.posthog.com)', value: 'https://us.posthog.com' }, { label: 'EU (eu.posthog.com)', value: 'https://eu.posthog.com' }] },
+      { name: 'host', type: 'select', label: 'Region', options: ['https://us.posthog.com', 'https://eu.posthog.com'] },
       { name: 'project_id', type: 'string', label: 'Project ID', description: 'Numeric project id from the PostHog project settings URL' },
       { name: 'project_token', type: 'string', label: 'Project Token', description: 'Used only for capture_event ingestion' },
     ],
