@@ -32,8 +32,8 @@ export function buildDigestEmail(claim: Pick<DigestClaim, 'email' | 'item_count'
   const count = Number.isFinite(raw) ? Math.max(1, Math.min(9999, Math.floor(raw))) : 1
   const noun = count === 1 ? 'item is' : 'items are'
   const link = appUrl.replace(/\/+$/, '')
-  const text = `${count} ${noun} waiting for your review in FlowPilot.\n\nOpen FlowPilot to review: ${link}\n\nYou can turn these emails off on the Approvals page.`
-  const html = `<p>${count} ${noun} waiting for your review in FlowPilot.</p><p><a href="${link}">Open FlowPilot</a></p><p style="color:#64748b;font-size:12px">You can turn these emails off on the Approvals page.</p>`
+  const text = `${count} ${noun} waiting for your review in LaylaFlow.\n\nOpen LaylaFlow to review: ${link}\n\nYou can turn these emails off on the Approvals page.`
+  const html = `<p>${count} ${noun} waiting for your review in LaylaFlow.</p><p><a href="${link}">Open LaylaFlow</a></p><p style="color:#64748b;font-size:12px">You can turn these emails off on the Approvals page.</p>`
   return { to: claim.email, subject: `${count} ${noun} waiting for your review`, text, html }
 }
 
