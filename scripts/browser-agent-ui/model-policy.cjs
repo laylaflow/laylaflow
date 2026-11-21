@@ -3,9 +3,9 @@ const { chromium } = require('playwright')
 const { BASE, ok, install, makeState, main } = require('./lib.cjs')
 
 const MODELS = [
-  { provider: 'openai', model: 'gpt-4o-mini', inputUsdPerMillion: 0.15, outputUsdPerMillion: 0.6, contextWindowTokens: 128000, maxOutputTokens: 16384, providerCapabilities: ['chat', 'tools', 'vision', 'structured_output'], flowPilotCapabilities: ['chat', 'tools', 'vision', 'structured_output'], availability: 'deprecated', metadataVerified: true, sourceUrl: 'https://developers.openai.com/api/docs/models/gpt-4o-mini', adapterNote: null },
-  { provider: 'openai', model: 'gpt-6-astra', inputUsdPerMillion: 1, outputUsdPerMillion: 8, contextWindowTokens: 1050000, maxOutputTokens: 128000, providerCapabilities: ['chat', 'tools', 'vision', 'structured_output', 'reasoning'], flowPilotCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'], availability: 'active', metadataVerified: true, sourceUrl: 'https://developers.openai.com/api/docs/models/gpt-6-astra', adapterNote: 'Provider tool calling requires the Responses API; FlowPilot currently uses Chat Completions for agents.' },
-  { provider: 'anthropic', model: 'claude-sonnet-5-5', inputUsdPerMillion: 3, outputUsdPerMillion: 15, contextWindowTokens: 1000000, maxOutputTokens: 128000, providerCapabilities: ['chat', 'tools', 'vision'], flowPilotCapabilities: ['chat', 'tools', 'vision'], availability: 'active', metadataVerified: true, sourceUrl: 'https://platform.claude.com/docs/en/models/sonnet-5-5/overview', adapterNote: null },
+  { provider: 'openai', model: 'gpt-4o-mini', inputUsdPerMillion: 0.15, outputUsdPerMillion: 0.6, contextWindowTokens: 128000, maxOutputTokens: 16384, providerCapabilities: ['chat', 'tools', 'vision', 'structured_output'], laylaFlowCapabilities: ['chat', 'tools', 'vision', 'structured_output'], availability: 'deprecated', metadataVerified: true, sourceUrl: 'https://developers.openai.com/api/docs/models/gpt-4o-mini', adapterNote: null },
+  { provider: 'openai', model: 'gpt-6-astra', inputUsdPerMillion: 1, outputUsdPerMillion: 8, contextWindowTokens: 1050000, maxOutputTokens: 128000, providerCapabilities: ['chat', 'tools', 'vision', 'structured_output', 'reasoning'], laylaFlowCapabilities: ['chat', 'vision', 'structured_output', 'reasoning'], availability: 'active', metadataVerified: true, sourceUrl: 'https://developers.openai.com/api/docs/models/gpt-6-astra', adapterNote: 'Provider tool calling requires the Responses API; LaylaFlow currently uses Chat Completions for agents.' },
+  { provider: 'anthropic', model: 'claude-sonnet-5-5', inputUsdPerMillion: 3, outputUsdPerMillion: 15, contextWindowTokens: 1000000, maxOutputTokens: 128000, providerCapabilities: ['chat', 'tools', 'vision'], laylaFlowCapabilities: ['chat', 'tools', 'vision'], availability: 'active', metadataVerified: true, sourceUrl: 'https://platform.claude.com/docs/en/models/sonnet-5-5/overview', adapterNote: null },
 ]
 const EMBEDDINGS = [
   { provider: 'openai', model: 'text-embedding-3-small', maxInputTokens: 8192, dimensions: 1536, knowledgeBaseCompatible: true, metadataVerified: true },
@@ -13,7 +13,7 @@ const EMBEDDINGS = [
   { provider: 'openai', model: 'text-embedding-ada-002', maxInputTokens: 8192, dimensions: 1536, knowledgeBaseCompatible: true, metadataVerified: true },
 ]
 const TASKS = [
-  { task: 'agent', label: 'Agent runs', requiredCapabilities: ['chat', 'tools'], maxInputTokens: 120000, maxOutputTokens: 16000, description: 'Requires tool calling supported by FlowPilot’s current provider adapter.' },
+  { task: 'agent', label: 'Agent runs', requiredCapabilities: ['chat', 'tools'], maxInputTokens: 120000, maxOutputTokens: 16000, description: 'Requires tool calling supported by LaylaFlow’s current provider adapter.' },
   { task: 'workflow', label: 'Workflow AI nodes', requiredCapabilities: ['chat'], maxInputTokens: 64000, maxOutputTokens: 8192, description: 'Single model call inside a workflow execution.' },
   { task: 'rag', label: 'RAG answers', requiredCapabilities: ['chat'], maxInputTokens: 32000, maxOutputTokens: 4096, description: 'Retrieval context and the user query share this input budget.' },
   { task: 'workflow_generation', label: 'Workflow generation and explanation', requiredCapabilities: ['chat'], maxInputTokens: 64000, maxOutputTokens: 8192, description: 'Generated workflow definitions and explanations.' },
@@ -31,7 +31,7 @@ async function open(browser, role) {
   await install(page, makeState({ role }))
   await page.route('**/api/v1/ai/model-policy', async route => {
     const request = route.request()
-    if (request.method() === 'GET') return route.fulfill(ok({ policy: s.policy, catalog: { version: 'pricing-v1', metadataVersion: 'flowpilot-model-capabilities-2026-11-19-v1', models: MODELS, embeddingModels: EMBEDDINGS, tasks: TASKS } }))
+    if (request.method() === 'GET') return route.fulfill(ok({ policy: s.policy, catalog: { version: 'pricing-v1', metadataVersion: 'laylaflow-model-capabilities-2026-11-19-v1', models: MODELS, embeddingModels: EMBEDDINGS, tasks: TASKS } }))
     if (request.method() === 'PUT') { const body = JSON.parse(request.postData() || '{}'); s.puts.push(body); s.policy = body; return route.fulfill(ok({ policy: body })) }
     if (request.method() === 'DELETE') { s.deletes++; s.policy = null; return route.fulfill(ok({ deleted: true })) }
     return route.fulfill({ status: 405, body: '' })
@@ -48,7 +48,7 @@ main('model-policy', async ({ check }) => {
     const { ctx, page, s, errors } = await open(browser, 'owner')
     await page.getByText('Verified model capability catalog').waitFor()
     check('model catalog shows verified context and output limits', await page.getByText('Context 1,050,000 tokens · maximum output 128,000 tokens').count() === 1)
-    check('provider capability is not confused with FlowPilot adapter capability', await page.getByText(/Responses API; FlowPilot currently uses Chat Completions/).count() === 1)
+    check('provider capability is not confused with LaylaFlow adapter capability', await page.getByText(/Responses API; LaylaFlow currently uses Chat Completions/).count() === 1)
     check('per-task limits are visible and agent task requires tools', await page.getByText('Enforced per-task constraints').isVisible() && await page.getByText(/Required: chat, tools · Input cap: 120,000 · Output cap: 16,000 tokens/).isVisible())
     check('incompatible legacy fallback is warned and removed from editable selection', await page.getByText('Incompatible saved fallbacks').isVisible())
     check('embedding model with 3,072 dimensions is explicitly marked incompatible', await page.getByText(/3,072 dimensions · not compatible with current vector index/).isVisible())
@@ -69,7 +69,7 @@ main('model-policy', async ({ check }) => {
     const errors = []; page.on('pageerror', error => errors.push(error.message))
     let policyReads = 0
     await install(page, makeState({ role: 'member' }))
-    await page.route('**/api/v1/ai/model-policy', async route => { policyReads++; return route.fulfill(ok({ policy: null, catalog: { models: MODELS, embeddingModels: EMBEDDINGS, tasks: TASKS, metadataVersion: 'flowpilot-model-capabilities-2026-11-19-v1' } })) })
+    await page.route('**/api/v1/ai/model-policy', async route => { policyReads++; return route.fulfill(ok({ policy: null, catalog: { models: MODELS, embeddingModels: EMBEDDINGS, tasks: TASKS, metadataVersion: 'laylaflow-model-capabilities-2026-11-19-v1' } })) })
     await page.goto(BASE + '/app', { waitUntil: 'domcontentloaded' })
     check('non-reviewer cannot see the organization Model Policy navigation item', await page.getByRole('button', { name: /Model Policy/ }).count() === 0)
     check('non-reviewer cannot fetch or mutate model policy', policyReads === 0)

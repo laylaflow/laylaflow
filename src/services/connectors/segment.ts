@@ -180,7 +180,7 @@ const segmentConnector: ConnectorDefinition = {
       const response = await fetchWithoutRedirects(`${SEGMENT_BASE}/identify`, {
         method: 'POST',
         headers: { Authorization: auth, 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ userId: 'flowpilot_connection_test' }),
+        body: JSON.stringify({ userId: 'laylaflow_connection_test' }),
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
       return response.ok || response.status === 202

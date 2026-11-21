@@ -33,7 +33,7 @@ import logger from '@/lib/logger'
 const GITHUB_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/
 const GITHUB_BRANCH = /^[A-Za-z0-9._/-]{1,200}$/
 const GITHUB_API = 'https://api.github.com'
-const USER_AGENT = 'FlowPilot-GitSync'
+const USER_AGENT = 'LaylaFlow-GitSync'
 
 // ─── Caps ────────────────────────────────────────────────────────────────────
 
@@ -347,7 +347,7 @@ export async function exportWorkflowsToGit(params: {
       path: gitSyncFilePath(ctx.connection.directory, String(row.name)),
       content: buildWorkflowExportFile(
         { id: String(row.id), name: String(row.name), description: (row.description as string | null) ?? null, version: Number(row.version ?? 1), definition: row.definition },
-        { instance: params.appUrl || process.env.NEXT_PUBLIC_APP_URL || 'flowpilot', exportedBy: params.userId },
+        { instance: params.appUrl || process.env.NEXT_PUBLIC_APP_URL || 'laylaflow', exportedBy: params.userId },
       ),
     }))
 
@@ -356,7 +356,7 @@ export async function exportWorkflowsToGit(params: {
     // A rename produces a new slug; delete the old file in the same commit.
     const orphanPaths = [...existingPaths].filter(path => !exportedPaths.has(path)).slice(0, GIT_SYNC_MAX_FILES_PER_IMPORT)
 
-    const commitSha = await commitFiles(ctx, files, orphanPaths, `flowpilot: export ${files.length} workflow${files.length === 1 ? '' : 's'} (${new Date().toISOString().slice(0, 10)})`)
+    const commitSha = await commitFiles(ctx, files, orphanPaths, `laylaflow: export ${files.length} workflow${files.length === 1 ? '' : 's'} (${new Date().toISOString().slice(0, 10)})`)
 
     await recordRun(params.orgId, params.userId, {
       connectionId: params.connectionId,

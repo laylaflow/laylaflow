@@ -33,7 +33,7 @@ export function DataPrivacyCard() {
       const url = URL.createObjectURL(await res.blob())
       const a = document.createElement('a')
       a.href = url
-      a.download = `flowpilot-data-export-${new Date().toISOString().slice(0, 10)}.json`
+      a.download = `laylaflow-data-export-${new Date().toISOString().slice(0, 10)}.json`
       a.click()
       URL.revokeObjectURL(url)
     } catch {

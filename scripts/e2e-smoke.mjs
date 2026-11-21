@@ -60,7 +60,7 @@ async function login(userEmail, userPassword) {
 async function bootstrapLocalUsers() {
   const registration = await request('/api/auth', {
     method: 'POST',
-    body: JSON.stringify({ action: 'register', email, password, orgName: `FlowPilot Local E2E ${Date.now()}` }),
+    body: JSON.stringify({ action: 'register', email, password, orgName: `LaylaFlow Local E2E ${Date.now()}` }),
   })
   if (!registration?.data?.user?.id) throw new Error('Local E2E owner registration did not create an authenticated user')
 

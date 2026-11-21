@@ -101,7 +101,7 @@ const cloudinaryConnector: ConnectorDefinition = {
         // require a signature we cannot compute without exposing the secret
         // in the browser. This connector performs SIGNED uploads from the
         // server, which is the standard pattern for server-side automation.
-        const boundary = '----flowpilot-cloudinary-' + Math.random().toString(16).slice(2)
+        const boundary = '----laylaflow-cloudinary-' + Math.random().toString(16).slice(2)
         const parts: string[] = []
         // file part — Cloudinary accepts either raw bytes or a remote URL as
         // the "file" form field value. For a text-safe upload we send the raw

@@ -236,7 +236,7 @@ const safeEvaluatorSource = fs.readFileSync(path.join(root, 'src/services/safe-e
 for (const required of ['MAX_CALLBACK_ITERATIONS', 'MAX_EVALUATION_STEPS', 'Expression evaluation exceeds the maximum execution budget']) if (!safeEvaluatorSource.includes(required)) throw new Error(`Safe evaluator execution budget missing: ${required}`)
 
 const startSource = fs.readFileSync(path.join(root, '.zscripts/start.sh'), 'utf8')
-if (!startSource.includes('FLOWPILOT_HOSTNAME:-127.0.0.1')) throw new Error('Web process must bind localhost by default behind Caddy')
+if (!startSource.includes('LAYLAFLOW_HOSTNAME:-${FLOWPILOT_HOSTNAME:-127.0.0.1}}')) throw new Error('Web process must bind localhost by default behind Caddy')
 const breakerSource = fs.readFileSync(path.join(root, 'src/services/circuit-breaker.ts'), 'utf8')
 if (!breakerSource.includes('halfOpenProbes >= this.config.halfOpenMaxProbes')) throw new Error('Circuit breaker half-open probe limit is missing')
 
@@ -480,7 +480,7 @@ if (orgMutationProjectionV13.includes('.select(),')) throw new Error('Organizati
 console.log('Final release invariants passed.')
 
 
-// FlowPilot AI draft, request-boundary, and connector-origin regression guards.
+// LaylaFlow AI draft, request-boundary, and connector-origin regression guards.
 const customConnectorRoute = read('src/app/api/v1/custom-connectors/[id]/execute/route.ts')
 if (!customConnectorRoute.includes("from '@/lib/api-handler'") || customConnectorRoute.includes("from '@/services/url-safety'")) throw new Error('Custom connector route must use the canonical URL safety module path')
 if (!customConnectorRoute.includes("redirect:'manual'") && !customConnectorRoute.includes("redirect: 'manual'")) throw new Error('Custom connector route must not follow authenticated redirects')
@@ -772,7 +772,7 @@ if (!telegramWebhookMigration.includes('telegram_credential_id') || !telegramWeb
 const telegramIdentityMigration = read('supabase/migrations/0132_telegram_unique_bot_identity.sql')
 if (!telegramIdentityMigration.includes('telegram_bot_id') || !telegramIdentityMigration.includes('unique index')) throw new Error('Telegram bot identity uniqueness migration is incomplete')
 const telegramWebhookUi = read('src/components/webhooks/webhooks-page.tsx')
-if (!telegramWebhookUi.includes('Telegram bot credential') || !telegramWebhookUi.includes('Check Telegram') || !telegramWebhookUi.includes('Restore Telegram webhook') || !telegramWebhookUi.includes('FlowPilot generates a random Telegram secret token')) {
+if (!telegramWebhookUi.includes('Telegram bot credential') || !telegramWebhookUi.includes('Check Telegram') || !telegramWebhookUi.includes('Restore Telegram webhook') || !telegramWebhookUi.includes('LaylaFlow generates a random Telegram secret token')) {
   throw new Error('Webhook Triggers workspace must expose Telegram bot webhook management')
 }
 console.log('Telegram managed webhook lifecycle invariants passed.')
