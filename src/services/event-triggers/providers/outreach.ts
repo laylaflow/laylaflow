@@ -15,7 +15,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
 
 const OUTREACH_BASE = 'https://api.outreach.io'
 const MAX_NAME_CHARS = 200
@@ -28,24 +28,24 @@ export interface OutreachCursor {
 export function parseOutreachProspectsResponse(
   body: unknown,
   cursor: OutreachCursor,
+  limit = EVENT_TRIGGER_MAX_EVENTS_PER_POLL,
 ): { events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] } {
   const data = (body && typeof body === 'object' ? (body as Record<string, unknown>).data : null) as Record<string, unknown>[] | null
   if (!Array.isArray(data)) return { events: [] }
-  const seen = new Set<string>([cursor.lastId])
+  const seen = new Set<string>()
   const candidates: { id: string; numericId: number; prospect: Record<string, unknown> }[] = []
   for (const raw of data) {
     if (!raw || typeof raw !== 'object') continue
     const prospect = raw as Record<string, unknown>
     const id = typeof prospect.id === 'string' ? prospect.id : (typeof prospect.id === 'number' ? String(prospect.id) : '')
     if (!id || seen.has(id)) continue
-    if (cursor.lastId && id === cursor.lastId) continue
     const numericId = Number(id)
     if (!Number.isFinite(numericId)) continue
     candidates.push({ id, numericId, prospect })
   }
   // Oldest first.
   candidates.sort((a, b) => a.numericId - b.numericId)
-  const batch = candidates.slice(0, EVENT_TRIGGER_MAX_EVENTS_PER_POLL)
+  const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
     const prospect = candidate.prospect
@@ -76,10 +76,7 @@ export const outreachEventTriggerProvider: EventTriggerProvider = {
     const token = String(ctx.auth.accessToken || ctx.auth.apiKey || '')
     if (!token) throw new EventTriggerPollError('auth', 'Outreach credential has no OAuth access token', 401)
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
+    const baseline = cursor === null || cursor === undefined
 
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
@@ -91,7 +88,10 @@ export const outreachEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('Outreach', response, body, { notFoundIsPermanent: true })
-    const { events } = parseOutreachProspectsResponse(body, { lastId })
+    const { events } = parseOutreachProspectsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    if (baseline) {
+      return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
+    }
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
   },
