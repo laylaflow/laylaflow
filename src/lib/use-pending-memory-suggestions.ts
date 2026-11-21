@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api-client'
 
 /** Fired by the Agent Memory page after an approval or deletion so the badge updates at once, not on the next poll. */
-export const MEMORY_PENDING_CHANGED_EVENT = 'flowpilot:memory-pending-changed'
+export const MEMORY_PENDING_CHANGED_EVENT = 'laylaflow:memory-pending-changed'
 const POLL_MS = 60_000
 
 /** Defensive parse: anything unexpected shows no badge instead of breaking the sidebar. */

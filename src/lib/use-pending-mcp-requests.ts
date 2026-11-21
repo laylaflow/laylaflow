@@ -5,7 +5,7 @@ import { api } from '@/lib/api-client'
 import { parsePendingMcpRequests, type PendingMcpRequests } from '@/lib/mcp-tool-rows'
 
 /** Fired by the MCP Servers page after a decision so the badge updates at once, not on the next poll. */
-export const MCP_PENDING_CHANGED_EVENT = 'flowpilot:mcp-pending-changed'
+export const MCP_PENDING_CHANGED_EVENT = 'laylaflow:mcp-pending-changed'
 const POLL_MS = 60_000
 const EMPTY: PendingMcpRequests = { count: 0, items: [], soleReviewer: null }
 

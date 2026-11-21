@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api-client'
 
-export const MCP_RUNS_CHANGED_EVENT = 'flowpilot:mcp-runs-changed'
+export const MCP_RUNS_CHANGED_EVENT = 'laylaflow:mcp-runs-changed'
 const POLL_MS = 60_000
 
 export interface PendingMcpRun {
