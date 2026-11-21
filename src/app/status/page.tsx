@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { SitePage } from '@/components/site/site-chrome'
 import { getHealth, type HealthCheck } from '@/lib/health'
 import { SITE } from '@/lib/site-config'
+import { latestUpdate, loadIncidents, type Incident } from '@/lib/status-incidents'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,46 @@ const BANNER = {
   unhealthy: { text: 'We are having a problem', box: 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100' },
 } as const
 
+const STATUS_LABEL: Record<string, string> = {
+  investigating: 'Investigating', identified: 'Identified', monitoring: 'Monitoring', resolved: 'Resolved',
+  scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed',
+}
+
+function IncidentCard({ incident }: { incident: Incident }) {
+  const last = latestUpdate(incident)
+  return (
+    <li className="px-4 py-4" data-testid="incident">
+      <div className="flex items-start justify-between gap-4">
+        <p className="font-medium">{incident.title}</p>
+        <span className="shrink-0 text-sm text-slate-500">{STATUS_LABEL[last.status]}</span>
+      </div>
+      <ol className="mt-2 space-y-2 border-l border-slate-200 pl-4 dark:border-slate-800">
+        {[...incident.updates].reverse().map(u => (
+          <li key={u.at + u.status} className="text-sm">
+            <span className="font-medium">{STATUS_LABEL[u.status]}</span>
+            <span className="text-slate-500"> · {new Date(u.at).toUTCString()}</span>
+            <p className="mt-0.5 text-slate-700 dark:text-slate-300">{u.message}</p>
+          </li>
+        ))}
+      </ol>
+    </li>
+  )
+}
+
+function IncidentSection({ title, items, tone }: { title: string; items: Incident[]; tone?: string }) {
+  if (items.length === 0) return null
+  return (
+    <section className="mt-8">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <ul className={`mt-3 divide-y divide-slate-200 rounded-lg border dark:divide-slate-800 ${tone ?? 'border-slate-200 dark:border-slate-800'}`}>
+        {items.map(i => <IncidentCard key={i.id} incident={i} />)}
+      </ul>
+    </section>
+  )
+}
+
 export default async function StatusPage() {
+  const { active, upcoming, past } = loadIncidents()
   let overall: keyof typeof BANNER = 'unhealthy'
   let checks: Record<string, HealthCheck> = {}
   let checkedAt = new Date().toISOString()
@@ -40,7 +80,11 @@ export default async function StatusPage() {
   } catch {
     // If the check itself cannot run, say so rather than claim everything is fine.
   }
-  const banner = BANNER[overall]
+  // A posted incident outranks a green health check: the checks cannot see every kind of problem.
+  const hasActiveIssue = active.some(i => i.impact !== 'maintenance')
+  const banner = overall === 'healthy' && hasActiveIssue
+    ? { ...BANNER.degraded, text: 'We are working on an incident' }
+    : BANNER[overall]
   return (
     <SitePage>
       <section className="mx-auto max-w-2xl px-4 py-16">
@@ -60,7 +104,17 @@ export default async function StatusPage() {
             )
           })}
         </ul>
-        <p className="mt-4 text-sm text-slate-500">Checked {new Date(checkedAt).toUTCString()}. This page shows the current state only; it does not keep a history yet.</p>
+        <p className="mt-4 text-sm text-slate-500">Checked {new Date(checkedAt).toUTCString()}.</p>
+        <IncidentSection title="Active incidents" items={active} tone="border-amber-300 dark:border-amber-700" />
+        <IncidentSection title="Upcoming maintenance" items={upcoming} />
+        <IncidentSection title="Past incidents (last 90 days)" items={past} />
+        {active.length === 0 && upcoming.length === 0 && past.length === 0 && (
+          <p className="mt-8 text-sm text-slate-500">No incidents have been reported.</p>
+        )}
+        <p className="mt-8 text-sm text-slate-500">
+          Seeing something that this page does not show?{' '}
+          <a className="underline" href={`mailto:${SITE.contactEmail}?subject=${encodeURIComponent(`${SITE.name} problem report`)}&body=${encodeURIComponent('What happened:\n\nWhat you expected:\n\nTime (with timezone):\n\nWorkflow or run ID, if you have one:\n')}`}>Report a problem</a>.
+        </p>
       </section>
     </SitePage>
   )
