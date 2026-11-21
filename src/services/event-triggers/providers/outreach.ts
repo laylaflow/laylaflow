@@ -1,16 +1,11 @@
 // Outreach "new prospect" event trigger provider.
 //
-// GET /api/v2/prospects?page[size]=N&sort=-createdAt returns prospects
-// newest-first (Outreach is a JSON:API service; the response is
-// `{ data: [{ id, type, attributes, relationships }] }`). We use the
-// prospect id (numeric string, sortable) as the cursor.
+// Uses the v2 JSON:API prospects endpoint with createdAt descending order.
+// Follow the API's next link until the previous prospect cursor is reached,
+// preserving the provider's ordering and preventing backlog loss.
 //
-// Baseline (cursor null): cursor at "now", nothing fires, no API call — a
-// new trigger never replays the workspace's existing prospects.
-//
-// Payload: prospect id, first/last name, email addresses, company name,
-// created at. Never carries the Outreach OAuth token.
-
+// The first poll snapshots the newest page and stores its latest prospect id
+// without emitting historical prospects. Payloads never include OAuth tokens.
 import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
