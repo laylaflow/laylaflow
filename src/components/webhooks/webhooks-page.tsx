@@ -28,6 +28,7 @@ type WebhookRecord = {
   github_repo?: string | null
   telegram_credential_id?: string | null
   telegram_bot_id?: number | null
+  workflow?: { name?: string; is_active?: boolean; is_valid?: boolean } | null
   is_active: boolean
   trigger_count: number
   last_triggered_at: string | null
@@ -477,17 +478,24 @@ export default function WebhooksPage() {
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" /> Configured endpoints <Badge variant="secondary">{webhooks.length}</Badge></CardTitle></CardHeader>
         <CardContent className="p-0">
           {loading ? <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500"><Loader2 className="size-4 animate-spin" /> Loading endpoints…</div>
-            : webhooks.length === 0 ? <div className="p-10 text-center"><Webhook className="mx-auto size-8 text-slate-300" /><p className="mt-3 font-medium text-slate-700">No webhook endpoints yet</p><p className="mt-1 text-sm text-slate-500">Create generic, Stripe, GitHub, or Shopify endpoints to start workflows from signed events. Stripe, Shopify, and GitHub endpoints are registered automatically when you create them.</p></div>
+            : webhooks.length === 0 ? <div className="p-10 text-center"><Webhook className="mx-auto size-8 text-slate-300" /><p className="mt-3 font-medium text-slate-700">No webhook endpoints yet</p><p className="mt-1 text-sm text-slate-500">Create generic, Stripe, GitHub, Shopify, or Telegram endpoints to start workflows from signed events. Stripe, Shopify, and GitHub endpoints are registered automatically when you create them.</p></div>
               : <div className="divide-y">{webhooks.map((webhook) => {
                 const endpoint = `${typeof window === 'undefined' ? '' : window.location.origin}/api/webhooks/${encodeURIComponent(webhook.path)}`
                 const providerType = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')
-                const providerLabel = providerType === 'stripe' ? 'Stripe' : providerType === 'github' ? 'GitHub' : providerType === 'shopify' ? 'Shopify' : 'Generic HMAC'
-                const isExternalProvider = ['stripe', 'github', 'shopify'].includes(providerType)
+                const providerLabel = providerType === 'stripe' ? 'Stripe' : providerType === 'github' ? 'GitHub' : providerType === 'shopify' ? 'Shopify' : providerType === 'telegram' ? 'Telegram' : 'Generic HMAC'
+                const isExternalProvider = ['stripe', 'github', 'shopify', 'telegram'].includes(providerType)
+                const workflowHealth = webhook.workflow || workflows.find((workflow) => workflow.id === webhook.workflow_id)
                 return <div key={webhook.id} className="contents">
                 <div className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-900">{webhook.path}</span><Badge variant={isExternalProvider ? 'default' : 'secondary'}>{providerLabel}</Badge><Badge variant={webhook.is_active ? 'outline' : 'destructive'}>{webhook.is_active ? 'Active' : 'Inactive'}</Badge></div>
-                    <p className="truncate text-xs text-slate-500">Workflow: {workflows.find((workflow) => workflow.id === webhook.workflow_id)?.name || webhook.workflow_id}</p>
+                    <p className="truncate text-xs text-slate-500">Workflow: {workflowHealth?.name || webhook.workflow_id}</p>
+                    {workflowHealth && (!workflowHealth.is_active || !workflowHealth.is_valid) && <div role="alert" className="max-w-2xl rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                      <span className="font-semibold">Workflow cannot accept webhook deliveries.</span>{' '}
+                      {!workflowHealth.is_active ? 'The workflow is inactive. ' : ''}
+                      {!workflowHealth.is_valid ? 'The workflow definition is invalid. ' : ''}
+                      Incoming requests are rejected until the workflow is activated and valid.
+                    </div>}
                     <p className="break-all text-xs text-slate-500">{endpoint}</p>
                     {(webhook.event_types || []).length > 0 && <p className="text-xs text-slate-500">Events: {(webhook.event_types || []).join(', ')}</p>}
                     {providerType === 'shopify' && <p className="text-xs text-slate-500">{webhook.shopify_subscription_ids ? `Managed Shopify subscriptions: ${webhook.shopify_subscription_ids.split(',').filter(Boolean).length}` : 'Shopify subscription metadata unavailable'}</p>}
