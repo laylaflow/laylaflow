@@ -2,12 +2,14 @@ import { execFileSync } from 'node:child_process'
 import { readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
-const sdkRequire = createRequire(join(process.env.DOCKER_SDK_DIR || process.cwd(), 'package.json'))
-const sdkEntry = sdkRequire.resolve('@docker/sandboxes')
-const { pat, Sandboxes } = await import(pathToFileURL(sdkEntry).href)
+const sdkRoot = join(process.env.DOCKER_SDK_DIR || process.cwd(), 'node_modules', '@docker', 'sandboxes')
+const sdkPackage = JSON.parse(await readFile(join(sdkRoot, 'package.json'), 'utf8'))
+const sdkExport = sdkPackage.exports?.['.']
+const sdkEntry = typeof sdkExport === 'string' ? sdkExport : sdkExport?.import ?? sdkExport?.default ?? sdkPackage.module ?? sdkPackage.main
+if (!sdkEntry) throw new Error('Could not resolve the installed @docker/sandboxes SDK entry point.')
+const { pat, Sandboxes } = await import(pathToFileURL(join(sdkRoot, sdkEntry)).href)
 
 const dockerId = process.env.DOCKER_ID
 const dockerPat = process.env.DOCKER_PAT
