@@ -7,7 +7,7 @@ const read = (relative: string) => fs.readFileSync(path.join(ROOT, relative), 'u
 
 describe('webhook delivery identity ledger', () => {
   test('schema stores a one-way authenticated identity fingerprint and marks transport IDs untrusted', () => {
-    const migration = read('supabase/migrations/0133_webhook_delivery_identity_ledger.sql')
+    const migration = read('supabase/migrations/0138_webhook_delivery_identity_ledger.sql')
     expect(migration).toContain('delivery_identity_hash text')
     expect(migration).toContain('provider_delivery_id text')
     expect(migration).toContain("provider_delivery_id_trust in ('untrusted')")
