@@ -2,9 +2,9 @@ do $$
 declare
   org text := 'org_remove_test';
   org2 text := 'org_remove_other';
-  owner_id uuid := '00000000-0000-0000-0000-0000000000c1';
-  member_id uuid := '00000000-0000-0000-0000-0000000000c2';
-  other_id uuid := '00000000-0000-0000-0000-0000000000c3';
+  owner_id uuid := gen_random_uuid();
+  member_id uuid := gen_random_uuid();
+  other_id uuid := gen_random_uuid();
   r record;
   n integer;
 begin
