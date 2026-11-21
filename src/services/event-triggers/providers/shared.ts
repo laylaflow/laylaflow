@@ -96,7 +96,7 @@ export function getBaselineCursorId(
   let maxDigits = ''
   let maxId = ''
   for (const id of ids) {
-    if (!/^\\d+$/.test(id)) continue
+    if (!/^\d+$/.test(id)) continue
     const digits = id.replace(/^0+(?=\d)/, '')
     if (digits.length > maxDigits.length || (digits.length === maxDigits.length && digits > maxDigits)) {
       maxDigits = digits
