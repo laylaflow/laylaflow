@@ -26,7 +26,7 @@ describe('Monday.com GraphQL authentication and ID regressions', () => {
       authorization = headers.get('authorization') || ''
       apiVersion = headers.get('api-version') || ''
       return new Response(JSON.stringify({ data: { boards: [] } }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await mondayConnector.operations.list_boards.execute(apiKeyContext(), { limit: 10 })
 
@@ -40,7 +40,7 @@ describe('Monday.com GraphQL authentication and ID regressions', () => {
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       authorization = new Headers(init?.headers).get('authorization') || ''
       return new Response(JSON.stringify({ data: { boards: [] } }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     await mondayConnector.operations.list_boards.execute(oauthContext(), { limit: 10 })
 
@@ -52,7 +52,7 @@ describe('Monday.com GraphQL authentication and ID regressions', () => {
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       requests.push(JSON.parse(String(init?.body)))
       return new Response(JSON.stringify({ data: { boards: [] } }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const boardId = '9876543210987654321'
     const result = await mondayConnector.operations.list_items.execute(apiKeyContext(), { board_id: boardId, limit: 20 })
@@ -69,7 +69,7 @@ describe('Monday.com GraphQL authentication and ID regressions', () => {
       authorization = new Headers(init?.headers).get('authorization') || ''
       request = JSON.parse(String(init?.body))
       return new Response(JSON.stringify({ data: { create_update: { id: 'update-1' } } }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await mondayUpdatesConnector.operations.create_update.execute(
       apiKeyContext(),
@@ -88,7 +88,7 @@ describe('Monday.com GraphQL authentication and ID regressions', () => {
   it('does not report a successful connection when GraphQL returns an error payload with HTTP 200', async () => {
     globalThis.fetch = (async () => new Response(JSON.stringify({
       errors: [{ message: 'Invalid token' }],
-    }), { status: 200 })) as typeof fetch
+    }), { status: 200 })) as unknown as typeof fetch
 
     expect(await mondayConnector.testConnection(apiKeyContext())).toBe(false)
   })
