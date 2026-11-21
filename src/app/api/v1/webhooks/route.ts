@@ -42,8 +42,26 @@ const handlers = createHandlers({
       return serverError('Failed to fetch webhooks')
     }
 
-    log.info({ page, pageSize, total: count }, 'Fetched webhooks')
-    return ok(paginatedResponse(data || [], page, pageSize, count ?? 0))
+    const webhookRows = data || []
+    const workflowIds = [...new Set(webhookRows.map((row) => String(row.workflow_id)).filter(Boolean))]
+    const { data: workflowRows, error: workflowError } = workflowIds.length
+      ? await supabaseAdmin.from(TABLES.workflows)
+        .select('id, project_id, name, is_active, is_valid')
+        .in('id', workflowIds)
+        .in('project_id', projectIds)
+      : { data: [], error: null }
+    if (workflowError) {
+      log.error({ error: workflowError }, 'Failed to load webhook workflow health')
+      return serverError('Failed to load webhook workflow status')
+    }
+    const workflowById = new Map((workflowRows || []).map((workflow) => [String(workflow.id), workflow]))
+    const enrichedRows = webhookRows.map((webhook) => ({
+      ...webhook,
+      workflow: workflowById.get(String(webhook.workflow_id)) || null,
+    }))
+
+    log.info({ page, pageSize, total: count }, 'Fetched webhooks with workflow health')
+    return ok(paginatedResponse(enrichedRows, page, pageSize, count ?? 0))
   },
 
   async POST(req, ctx, _params) {
