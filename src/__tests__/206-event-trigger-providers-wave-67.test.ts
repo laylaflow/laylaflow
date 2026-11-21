@@ -391,6 +391,33 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     expect(result.events.map(event => event.id)).toEqual(['evt_3'])
   })
 
+  it('Close CRM: paginates older events without repeating the date filter', async () => {
+    const recent = new Date(Date.now() - 1_000).toISOString()
+    const old = new Date(Date.now() - 10 * 60_000).toISOString()
+    let calls = 0
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      calls++
+      if (calls === 1) {
+        expect(url.searchParams.has('date_updated__gte')).toBe(true)
+        return new Response(JSON.stringify({
+          data: [{ id: 'evt_recent', action: 'created', object_type: 'lead', object_id: 'lead_recent', date_updated: recent }],
+          cursor_next: 'older-page',
+        }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      expect(url.searchParams.get('_cursor')).toBe('older-page')
+      expect(url.searchParams.has('date_updated__gte')).toBe(false)
+      return new Response(JSON.stringify({
+        data: [{ id: 'evt_old', action: 'created', object_type: 'lead', object_id: 'lead_old', date_updated: old }],
+        cursor_next: null,
+      }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof fetch
+    const cursor = { watermark: new Date().toISOString(), seen: [] }
+    const result = await EVENT_TRIGGER_PROVIDERS.close_crm!.poll(makeCtx({ apiKey: 'close-api-key' }), {}, cursor)
+    expect(result.events.map(event => event.id)).toEqual(['evt_recent'])
+    expect(calls).toBe(2)
+  })
+
   it('Outreach: baseline snapshots existing prospects and emits later additions', async () => {
     let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
