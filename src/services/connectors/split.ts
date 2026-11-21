@@ -193,28 +193,33 @@ const splitConnector: ConnectorDefinition = {
     },
     update_split: {
       name: 'Update Split Definition',
-      description: 'Update a feature flag definition in one environment using validated JSON Patch operations. Writes data — put a Human Approval step before this.',
+      description: 'Apply JSON Patch operations to a feature flag definition in one environment. Writes data — use a Human Approval step when required.',
       async execute(ctx, input) {
         const token = splitToken(ctx)
         if (!token) return { data: null, error: 'Split Admin API key is required' }
         const workspaceId = splitWorkspaceId(ctx, input)
         const name = String(input.name || input.split_name || '').trim()
         const environment = String(input.environment_id || input.environment_name || '').trim()
-        const patch = parseSplitDefinitionPatch(input.patch)
+        const patch = Array.isArray(input.patch) ? input.patch : []
         if (!workspaceId) return { data: null, error: 'workspace_id is required (credential field or input)' }
         if (!name) return { data: null, error: 'name (feature flag name) is required' }
         if (!environment) return { data: null, error: 'environment_id or environment_name is required' }
-        if (!patch) return { data: null, error: 'patch must be a non-empty JSON Patch array using supported definition paths' }
-
-        const params = new URLSearchParams()
-        if (typeof input.title === 'string' && input.title.trim()) params.set('title', input.title.trim())
-        if (typeof input.comment === 'string' && input.comment.trim()) params.set('comment', input.comment.trim())
-        const query = params.size > 0 ? `?${params.toString()}` : ''
+        if (patch.length === 0 || patch.length > 50 || patch.some((item) => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return true
+          const operation = item as Record<string, unknown>
+          return !['add', 'replace', 'remove'].includes(String(operation.op)) ||
+            typeof operation.path !== 'string' ||
+            !operation.path.startsWith('/') ||
+            operation.path.includes('__proto__') ||
+            (operation.op !== 'remove' && !('value' in operation))
+        })) {
+          return { data: null, error: 'patch must contain 1–50 valid JSON Patch add, replace, or remove operations' }
+        }
         try {
           const { response, data } = await splitRequest(
             ctx,
             token,
-            `${SPLIT_BASE}/splits/ws/${encodeURIComponent(workspaceId)}/${encodeURIComponent(name)}/environments/${encodeURIComponent(environment)}${query}`,
+            `${SPLIT_BASE}/splits/ws/${encodeURIComponent(workspaceId)}/${encodeURIComponent(name)}/environments/${encodeURIComponent(environment)}`,
             { method: 'PATCH', body: JSON.stringify(patch) },
           )
           if (!response.ok) return splitFailure(response, data)
@@ -225,8 +230,8 @@ const splitConnector: ConnectorDefinition = {
       },
     },
     kill_split: {
-      name: 'Kill Split in Environment',
-      description: 'Kill a feature flag in one environment. Writes data — put a Human Approval step before this.',
+      name: 'Submit Kill Change Request',
+      description: 'Submit a feature flag kill request for approval in one environment. Writes data — use a Human Approval step when required.',
       async execute(ctx, input) {
         const token = splitToken(ctx)
         if (!token) return { data: null, error: 'Split Admin API key is required' }
@@ -236,17 +241,23 @@ const splitConnector: ConnectorDefinition = {
         if (!workspaceId) return { data: null, error: 'workspace_id is required (credential field or input)' }
         if (!name) return { data: null, error: 'name (feature flag name) is required' }
         if (!environment) return { data: null, error: 'environment_id or environment_name is required' }
-        const body: Record<string, unknown> = {}
-        if (typeof input.comment === 'string' && input.comment.trim()) body.comment = input.comment.trim()
+        const body = {
+          split: { name },
+          operationType: 'KILL',
+          title: String(input.title || `Kill ${name}`),
+          comment: typeof input.comment === 'string' ? input.comment : '',
+          approvers: Array.isArray(input.approvers) ? input.approvers.filter((value): value is string => typeof value === 'string' && value.trim().length > 0) : [],
+        }
         try {
           const { response, data } = await splitRequest(
             ctx,
             token,
-            `${SPLIT_BASE}/splits/ws/${encodeURIComponent(workspaceId)}/${encodeURIComponent(name)}/environments/${encodeURIComponent(environment)}/kill`,
-            { method: 'PUT', body: JSON.stringify(body) },
+            `${SPLIT_BASE}/changeRequests/ws/${encodeURIComponent(workspaceId)}/environments/${encodeURIComponent(environment)}`,
+            { method: 'POST', body: JSON.stringify(body) },
           )
           if (!response.ok) return splitFailure(response, data)
-          return { data: { killed: true, split: name, environment, result: data } }
+          const root = data && typeof data === 'object' ? data as Record<string, unknown> : {}
+          return { data: { changeRequestId: root.id || null, status: root.status || null, operationType: 'KILL', split: name, environment, changeRequest: data } }
         } catch (error) {
           return { data: null, error: error instanceof Error ? error.message : 'Split request failed' }
         }
