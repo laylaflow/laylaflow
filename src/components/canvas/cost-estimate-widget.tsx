@@ -6,7 +6,7 @@
  * Differentiator vs Zapier / Make / n8n / Workato / Tray / ActivePieces /
  * Retool: Zapier's "Tasks" pricing is famously unpredictable. None of
  * the 7 competitors show a per-run cost total on the editor before you
- * save. FlowPilot already shows per-node AI cost chips (Commit ed24d82);
+ * save. LaylaFlow already shows per-node AI cost chips (Commit ed24d82);
  * this widget sums them into a single "$/run: $X.XXXX" total so users
  * see the worst-case cost of running the whole workflow at a glance.
  *
@@ -67,7 +67,7 @@ export function CostEstimateWidget() {
   }
   if (estimate.hasUnpriced) {
     tooltipLines.push('')
-    tooltipLines.push('Some AI nodes use models not in the FlowPilot pricing catalog.')
+    tooltipLines.push('Some AI nodes use models not in the LaylaFlow pricing catalog.')
   }
   const tooltip = tooltipLines.join('\n')
 
