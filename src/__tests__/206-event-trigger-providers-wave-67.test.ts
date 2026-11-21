@@ -70,7 +70,7 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
       { id: 'dest_2', name: 'Amplitude', enabled: true },
       { id: 'dest_1', name: 'Customer.io', enabled: true },
     ], pagination: { current: 'MA==', totalEntries: 2 } } }
-    const { events } = parseSegmentDestinationsResponse(body, { lastId: '' })
+    const { events } = parseSegmentDestinationsResponse(body, { seenIds: [] })
     expect(events.length).toBe(2)
     expect(events[0].id).toBe('dest_1')
   })
@@ -338,7 +338,7 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     const ctx = makeCtx({ accessToken: 'segment-token' })
     const baseline = await EVENT_TRIGGER_PROVIDERS.segment!.poll(ctx, { sourceId: 'src_123' }, null)
     expect(baseline.events).toEqual([])
-    expect(baseline.nextCursor).toEqual({ lastId: 'dest_2' })
+    expect(baseline.nextCursor).toEqual({ seenIds: ['dest_2'] })
     const result = await EVENT_TRIGGER_PROVIDERS.segment!.poll(ctx, { sourceId: 'src_123' }, baseline.nextCursor)
     expect(result.events.map(event => event.id)).toEqual(['dest_3'])
   })
