@@ -15,7 +15,7 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
-import { throwForProviderStatus } from './shared'
+import { selectEventsAfterCursor, throwForProviderStatus } from './shared'
 
 const BIGCOMMERCE_BASE = 'https://api.bigcommerce.com'
 const MAX_TOTAL_LEN = 100
@@ -32,23 +32,23 @@ function bigcommerceStoreHash(ctx: { auth: Record<string, unknown> }): string {
 export function parseBigCommerceOrdersResponse(
   body: unknown,
   cursor: BigCommerceCursor,
+  limit = EVENT_TRIGGER_MAX_EVENTS_PER_POLL,
 ): { events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] } {
   const rows = Array.isArray(body) ? (body as Record<string, unknown>[]) : []
-  const seen = new Set<string>([cursor.lastId])
+  const seen = new Set<string>()
   const candidates: { id: string; numericId: number; order: Record<string, unknown> }[] = []
   for (const raw of rows) {
     if (!raw || typeof raw !== 'object') continue
     const order = raw as Record<string, unknown>
     const id = typeof order.id === 'number' ? String(order.id) : (typeof order.id === 'string' && /^\d+$/.test(order.id) ? order.id : '')
     if (!id || seen.has(id)) continue
-    if (cursor.lastId && id === cursor.lastId) continue
     const numericId = Number(id)
     if (!Number.isFinite(numericId)) continue
     candidates.push({ id, numericId, order })
   }
   // Oldest first.
   candidates.sort((a, b) => a.numericId - b.numericId)
-  const batch = candidates.slice(0, EVENT_TRIGGER_MAX_EVENTS_PER_POLL)
+  const batch = selectEventsAfterCursor(candidates, cursor.lastId, limit)
   const events: { id: string; payload: Record<string, unknown>; cursor: unknown }[] = []
   for (const candidate of batch) {
     const order = candidate.order
@@ -83,10 +83,7 @@ export const bigcommerceEventTriggerProvider: EventTriggerProvider = {
     const storeHash = bigcommerceStoreHash(ctx)
     if (!storeHash) throw new EventTriggerPollError('permanent', 'BigCommerce trigger needs the store_hash on the credential')
 
-    // Baseline: cursor at "now", nothing fires, nothing is fetched.
-    if (cursor === null || cursor === undefined) {
-      return { events: [], nextCursor: { lastId: '' } }
-    }
+    const baseline = cursor === null || cursor === undefined
 
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
@@ -98,7 +95,10 @@ export const bigcommerceEventTriggerProvider: EventTriggerProvider = {
     })
     const body = await readBoundedJson<unknown>(response)
     throwForProviderStatus('BigCommerce', response, body, { notFoundIsPermanent: true })
-    const { events } = parseBigCommerceOrdersResponse(body, { lastId })
+    const { events } = parseBigCommerceOrdersResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    if (baseline) {
+      return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
+    }
     const nextCursor = events.length > 0 ? events[events.length - 1].cursor : { lastId }
     return { events, nextCursor }
   },
