@@ -104,7 +104,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: 'sketch',
     title: 'Describe a workflow in plain English',
-    body: 'Open the Sketch panel to describe the workflow you want in plain language; FlowPilot\'s AI will draft it for you.',
+    body: 'Open the Sketch panel to describe the workflow you want in plain language; LaylaFlow\'s AI will draft it for you.',
     selector: 'button[title*="Sketch a workflow"]',
     preferredSide: 'bottom',
   },
@@ -118,14 +118,14 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: 'next-node-suggestions',
     title: 'Smart next-node suggestions',
-    body: 'Select a node and FlowPilot will rank the 2-3 most likely next nodes inline. Click to add + auto-wire.',
+    body: 'Select a node and LaylaFlow will rank the 2-3 most likely next nodes inline. Click to add + auto-wire.',
     selector: '.react-flow__node',
     preferredSide: 'right',
   },
   {
     id: 'typed-edges',
     title: 'Type mismatches flagged on the edge',
-    body: 'Wire incompatible nodes and FlowPilot flags the edge in red. Click the chip to Auto-Fix or open the field mapper.',
+    body: 'Wire incompatible nodes and LaylaFlow flags the edge in red. Click the chip to Auto-Fix or open the field mapper.',
     selector: '.react-flow__edge',
     preferredSide: 'top',
   },
