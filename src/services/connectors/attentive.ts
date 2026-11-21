@@ -120,6 +120,9 @@ const attentiveConnector: ConnectorDefinition = {
           return { data: null, error: 'user must include phone, email, clientUserId, or customIdentifiers' }
         }
         const properties = isRecord(input.properties) ? input.properties : {}
+        if (Object.keys(properties).some(key => [`"`, '{', '}', '[', ']', '\\', '|'].some(character => key.includes(character)))) {
+          return { data: null, error: 'properties contains a key with characters not supported by Attentive Custom Events' }
+        }
         const body: Record<string, unknown> = { type, user, properties }
         if (input.external_event_id) body.externalEventId = String(input.external_event_id)
         if (input.occurred_at) body.occurredAt = String(input.occurred_at)
