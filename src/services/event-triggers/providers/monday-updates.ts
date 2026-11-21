@@ -78,7 +78,7 @@ export const mondayUpdatesEventTriggerProvider: EventTriggerProvider = {
 
     const baseline = cursor === null || cursor === undefined
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
-    let lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
+    const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const query = `query { updates(limit: ${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}) { id body created_at creator { id name } } }`
     const response = await fetchWithoutRedirects(MONDAY_BASE, {
