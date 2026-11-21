@@ -233,7 +233,7 @@ const notionDatabasesConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Notion access token or API key is required' }
         const pageId = String(input.page_id || '')
         if (!pageId) return { data: null, error: 'page_id is required' }
-        const archived = input.archived === undefined ? true : Boolean(input.archived)
+        const archived = input.in_trash !== undefined ? Boolean(input.in_trash) : input.archived === undefined ? true : Boolean(input.archived)
         try {
           const response = await fetchWithoutRedirects(`${NOTION_BASE}/pages/${encodeURIComponent(pageId)}`, {
             method: 'PATCH',
