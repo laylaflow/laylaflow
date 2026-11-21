@@ -44,6 +44,8 @@ export function parseSmartsheetRowsResponse(
     if (!id || seen.has(id)) continue
     const numericId = Number(id)
     if (!Number.isFinite(numericId)) continue
+    seen.add(id)
+
     candidates.push({ id, numericId, row })
   }
   // Oldest first.
