@@ -1659,7 +1659,7 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 
 ## Repository checkpoint — 2026-11-21 (webhook delivery identity ledger)
 
-- Added migration `0133_webhook_delivery_identity_ledger.sql`: each reserved provider delivery can store a SHA-256 fingerprint of its authenticated idempotency identity. The fingerprint is distinct from the raw reservation key.
+- Added migration `0138_webhook_delivery_identity_ledger.sql`: each reserved provider delivery can store a SHA-256 fingerprint of its authenticated idempotency identity. The fingerprint is distinct from the raw reservation key.
 - GitHub `X-GitHub-Delivery` and Shopify `X-Shopify-Webhook-Id` are stored separately as diagnostic-only metadata and marked `untrusted`. They remain excluded from idempotency and replay decisions.
 - Delivery history now scopes both source executions and retry executions to the webhook's project. Retries continue to use `replay_of`, so the retry is shown beneath the original delivery rather than appearing as a new provider delivery.
 - Webhook Triggers displays the authenticated identity fingerprint and labels any provider transport ID as unverified.
