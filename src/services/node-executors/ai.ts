@@ -9,7 +9,16 @@ import { safeFetch } from '@/lib/safe-fetch'
 import { runRAGPipeline } from '@/services/ai-orchestrator'
 import { readBoundedJson } from '@/services/http-utils'
 import { platformCredentialsAllowed, providerRequestIds } from './shared'
+import {
+  extractAndValidateJson,
+  buildSelfHealUserMessage,
+  isValidJsonSchemaShape,
+  resolveSelfHealRetries,
+} from '@/services/ai-llm-guardrails'
 import type { NodeExecutor } from './types'
+
+/** Max self-heal retries the openai_completion executor will perform. */
+const OPENAI_COMPLETION_SELF_HEAL_MAX = 3
 
 export const openaiCompletionExecutor: NodeExecutor = {
   type: 'openai_completion',
@@ -39,6 +48,25 @@ export const openaiCompletionExecutor: NodeExecutor = {
       }
     }
 
+    // Gap #4 item 2: structured JSON output validation + self-healing
+    // retries. Toggles are read off node.data so the editor can expose
+    // them per-node, and the debug-replay surface can patch them on a
+    // past AI step. `enforceJsonSchema` defaults to off so existing
+    // workflows keep returning raw text; opting in turns on schema
+    // validation + bounded retries.
+    const enforceJsonSchema = node.data.enforceJsonSchema === true
+    const jsonSchema = enforceJsonSchema ? node.data.jsonSchema : undefined
+    if (enforceJsonSchema && !isValidJsonSchemaShape(jsonSchema)) {
+      return {
+        output: { text: '', usage: {} },
+        error: { message: 'enforceJsonSchema is on but jsonSchema is missing or malformed. Provide a JSON Schema object with at least a `type` or a composition keyword.', code: 'INVALID_JSON_SCHEMA', retryable: false },
+        durationMs: 0,
+      }
+    }
+    const selfHealRetries = enforceJsonSchema
+      ? Math.min(OPENAI_COMPLETION_SELF_HEAL_MAX, resolveSelfHealRetries(node.data.selfHealRetries))
+      : 0
+
     const start = Date.now()
     try {
       const configuredLocalUrl = process.env.LAYLAFLOW_LOCAL_AI_BASE_URL
@@ -47,41 +75,130 @@ export const openaiCompletionExecutor: NodeExecutor = {
         ? `${localBase.origin}${localBase.pathname.replace(/\/+$/, '')}/chat/completions`
         : 'https://api.openai.com/v1/chat/completions'
       assertSafeOutboundUrl(endpoint, { allowPrivate: Boolean(localBase), allowHttp: Boolean(localBase) })
+
+      // The first user turn is the resolved prompt. When JSON-schema
+      // enforcement is on, instruct the model up-front to return only
+      // a JSON object matching the schema; the self-heal retry path
+      // appends a follow-up user turn with the validation errors.
+      const initialMessages: Array<{ role: 'user' | 'assistant'; content: string }> = enforceJsonSchema
+        ? [{ role: 'user', content: `${resolvedPrompt}\n\nReturn ONLY a valid JSON object matching this schema. Do not include markdown fences, prose, or commentary.\n\nSchema:\n${JSON.stringify(jsonSchema)}` }]
+        : [{ role: 'user', content: resolvedPrompt }]
+
       // safeFetch resolves the endpoint host once, validates every DNS answer and connects to
       // that exact IP (DNS-rebinding closed). The assert above is kept as defense in depth.
-      const response = await safeFetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: String(model),
-          messages: [{ role: 'user', content: resolvedPrompt }],
-          max_tokens: Number(maxTokens),
-          temperature: Number(temperature),
-        }),
-        signal: signal ?? AbortSignal.timeout(300000),
-        redirect: 'manual',
-      }, { allowPrivate: Boolean(localBase), allowHttp: Boolean(localBase) })
-      if (response.status >= 300 && response.status < 400) throw new Error('OpenAI redirects are not followed for authenticated requests')
-      const data = await readBoundedJson(response)
-      if (!response.ok) {
-        const error = data.error as Record<string, unknown> | undefined
-        return {
-          output: {},
-          error: {
-            message: typeof error?.message === 'string' ? error.message : `OpenAI API request failed with status ${response.status}`,
-            code: 'OPENAI_API_ERROR',
-            retryable: response.status >= 500 || response.status === 429,
+      const callOpenAI = async (messages: Array<{ role: 'user' | 'assistant'; content: string }>) => {
+        const response = await safeFetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
           },
-          durationMs: Date.now() - start,
-        }
+          body: JSON.stringify({
+            model: String(model),
+            messages,
+            max_tokens: Number(maxTokens),
+            temperature: Number(temperature),
+          }),
+          signal: signal ?? AbortSignal.timeout(300000),
+          redirect: 'manual',
+        }, { allowPrivate: Boolean(localBase), allowHttp: Boolean(localBase) })
+        if (response.status >= 300 && response.status < 400) throw new Error('OpenAI redirects are not followed for authenticated requests')
+        const data = await readBoundedJson(response)
+        return { response, data }
       }
-      const choice = (data.choices as unknown[])?.[0] as Record<string, unknown> | undefined
-      const message = choice?.message as Record<string, unknown> | undefined
+
+      let lastData: Record<string, unknown> = {}
+      let lastResponse: Response | undefined
+      let modelText = ''
+      const messages = [...initialMessages]
+      let attempts = 0
+      // Self-heal loop: try, validate, and if validation fails, retry
+      // up to selfHealRetries times with the validation errors fed
+      // back as a follow-up user turn. Bounded by resolveSelfHealRetries
+      // so the editor cannot configure an unbounded loop.
+      // eslint-disable-next-line no-constant-condition
+      while (true) {
+        attempts++
+        const { response, data } = await callOpenAI(messages)
+        lastResponse = response
+        lastData = data as Record<string, unknown>
+        if (!response.ok) {
+          const error = (data as Record<string, unknown>).error as Record<string, unknown> | undefined
+          return {
+            output: {},
+            error: {
+              message: typeof error?.message === 'string' ? error.message : `OpenAI API request failed with status ${response.status}`,
+              code: 'OPENAI_API_ERROR',
+              retryable: response.status >= 500 || response.status === 429,
+            },
+            durationMs: Date.now() - start,
+          }
+        }
+        const choice = (data as Record<string, unknown>).choices as unknown[] | undefined
+        const message = (choice?.[0] as Record<string, unknown> | undefined)?.message as Record<string, unknown> | undefined
+        modelText = String(message?.content || '')
+        if (!enforceJsonSchema) break
+        const result = extractAndValidateJson(modelText, jsonSchema)
+        if (!result.parseFailed && result.validationErrors.length === 0) {
+          // Validation passed: return text + parsed JSON. `selfHealed`
+          // lets the UI surface whether a retry was needed.
+          return {
+            output: {
+              text: modelText,
+              json: result.value,
+              provider: 'openai',
+              allowServerPricingScopeFallback,
+              trustedPricingRegion,
+              trustedPricingTier,
+              trustedPricingRateType,
+              usage: { ...(((data as Record<string, unknown>).usage as Record<string, unknown>) || {}), providerRequestIds: providerRequestIds(data, response) },
+              jsonSchemaEnforced: true,
+              selfHealAttempts: attempts,
+              selfHealed: attempts > 1,
+            },
+            durationMs: Date.now() - start,
+          }
+        }
+        if (attempts > selfHealRetries) {
+          // Out of retries: return the raw text plus the validation
+          // errors so the user can see what went wrong. The node
+          // result is marked as a schema-validation failure so the
+          // workflow can branch on it via the `error` field.
+          return {
+            output: {
+              text: modelText,
+              json: null,
+              provider: 'openai',
+              allowServerPricingScopeFallback,
+              trustedPricingRegion,
+              trustedPricingTier,
+              trustedPricingRateType,
+              usage: { ...(((data as Record<string, unknown>).usage as Record<string, unknown>) || {}), providerRequestIds: providerRequestIds(data, response) },
+              jsonSchemaEnforced: true,
+              selfHealAttempts: attempts,
+              selfHealed: false,
+              jsonSchemaErrors: result.parseFailed ? [{ path: '$', message: 'Model did not return parseable JSON' }] : result.validationErrors,
+            },
+            error: {
+              message: result.parseFailed
+                ? 'Model did not return parseable JSON after self-healing retries'
+                : 'Model output failed JSON schema validation after self-healing retries',
+              code: 'JSON_SCHEMA_VALIDATION_FAILED',
+              retryable: false,
+            },
+            durationMs: Date.now() - start,
+          }
+        }
+        // Self-heal: append the model's previous turn and a corrective
+        // user turn with the validation errors. The messages array is
+        // scoped to this attempt set; the original system prompt is
+        // not re-sent (the executor never had one).
+        messages.push({ role: 'assistant', content: modelText })
+        messages.push({ role: 'user', content: buildSelfHealUserMessage(modelText, result.parseFailed ? [{ path: '$', message: 'Model did not return parseable JSON' }] : result.validationErrors) })
+      }
+      // Non-schema-enforcing path: return the raw text.
       return {
-        output: { text: message?.content || '', provider: 'openai', allowServerPricingScopeFallback, trustedPricingRegion, trustedPricingTier, trustedPricingRateType, usage: { ...((data.usage as Record<string, unknown>) || {}), providerRequestIds: providerRequestIds(data, response) } },
+        output: { text: modelText, provider: 'openai', allowServerPricingScopeFallback, trustedPricingRegion, trustedPricingTier, trustedPricingRateType, usage: { ...((lastData.usage as Record<string, unknown>) || {}), providerRequestIds: providerRequestIds(lastData, lastResponse) } },
         durationMs: Date.now() - start,
       }
     } catch (err) {

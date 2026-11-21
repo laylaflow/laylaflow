@@ -656,6 +656,13 @@ const DEBUG_REPLAY_ALLOWED_DATA_KEYS = new Set([
   'tools',
   'toolChoice',
   'maxIterations',
+  // AI guardrails (Gap #4 item 2): structured JSON output validation +
+  // self-healing retries. Patchable on a debug replay so users can
+  // iterate on the schema and retry budget without re-saving the
+  // workflow.
+  'enforceJsonSchema',
+  'jsonSchema',
+  'selfHealRetries',
   // RAG query tuning
   'query',
   'topK',
