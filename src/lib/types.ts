@@ -16,6 +16,7 @@ export type AppPage =
   | 'api-tokens'
   | 'mcp-servers'
   | 'ai-governance'
+  | 'workflow-governance'
   | 'agent-memory'
   | 'ai-model-policy'
   | 'agent-tool-policy'
