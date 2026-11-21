@@ -1655,3 +1655,12 @@ The shared connector helper now detects intervening canvas nodes by projecting t
 - The Webhook Triggers UI and `PRODUCTION.md` now explain this trust boundary. Regression coverage checks that mismatched GitHub/Shopify event headers do not discard valid signed payloads and that generic authenticated event filters still work.
 - Commits on `main`: `10342630` (handler trust boundary), `f03d01cb` (workspace guidance), `f596692a` and `2d8f239f` (provider event-header tests), `1ac03fd5` (production documentation), `a42663b8` (audit finding), `3a68fcef` (production verifier), `c272ed6e` and `a305a86a` (static contract), `1320ee5a` and `142f72e6` (generic filter regression).
 - Tests have been authored but not executed. TypeScript, build, runtime provider integrations, and deployment remain unverified. Supabase remains inactive and untouched.
+
+
+## Repository checkpoint — 2026-11-21 (webhook delivery identity ledger)
+
+- Added migration `0133_webhook_delivery_identity_ledger.sql`: each reserved provider delivery can store a SHA-256 fingerprint of its authenticated idempotency identity. The fingerprint is distinct from the raw reservation key.
+- GitHub `X-GitHub-Delivery` and Shopify `X-Shopify-Webhook-Id` are stored separately as diagnostic-only metadata and marked `untrusted`. They remain excluded from idempotency and replay decisions.
+- Delivery history now scopes both source executions and retry executions to the webhook's project. Retries continue to use `replay_of`, so the retry is shown beneath the original delivery rather than appearing as a new provider delivery.
+- Webhook Triggers displays the authenticated identity fingerprint and labels any provider transport ID as unverified.
+- Added regression coverage in `63-webhook-delivery-identity-ledger.test.ts` and a production static-verifier block. Source changes were read back; tests, TypeScript, PostgreSQL/RLS, build, browser E2E, provider integrations, and deployment have not been run. Supabase remains inactive; migration 0133 is unapplied.
