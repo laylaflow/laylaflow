@@ -50,9 +50,9 @@ export function parseFreshdeskTicketsResponse(
       ? String(ticket.id)
       : (typeof ticket.id === 'string' ? ticket.id : '')
     if (!id || seen.has(id)) continue
-    if (cursor.lastId && id === cursor.lastId) continue
     const numericId = Number(id)
     if (!Number.isFinite(numericId)) continue
+    if (cursor.lastId && numericId <= Number(cursor.lastId)) continue
     candidates.push({ id, numericId, ticket })
   }
   // Oldest first — Freshdesk ticket ids are monotonic numerics.
