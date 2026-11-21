@@ -87,6 +87,12 @@ const handlers = createHandlers({
       .order('created_at', { ascending: false })
       .limit(100)
     if (sourceExecutionsError) return serverError('Failed to inspect webhook execution ledger integrity')
+    const sourceExecutionIds = (sourceExecutions || []).map((execution) => String(execution.id))
+    const { data: sourceLedgerRows, error: sourceLedgerError } = sourceExecutionIds.length
+      ? await supabaseAdmin.from('webhook_deliveries').select('execution_id')
+        .eq('webhook_id', webhookId).in('execution_id', sourceExecutionIds)
+      : { data: [], error: null }
+    if (sourceLedgerError) return serverError('Failed to verify webhook execution ledger links')
 
     const now = Date.now()
     const issues: Array<{ id: string; type: string; severity: 'warning' | 'critical'; message: string; age_minutes: number; safe_to_reconcile: boolean }> = []
@@ -150,11 +156,17 @@ const handlers = createHandlers({
 
     // Reverse integrity: source-tagged original webhook executions must have a
     // matching delivery row. Never synthesize an idempotency key or requeue one.
-    const ledgerExecutionIds = new Set(executionIds)
+    const ledgerExecutionIds = new Set([
+      ...executionIds,
+      ...(sourceLedgerRows || []).map((row) => String(row.execution_id)),
+    ])
     for (const execution of sourceExecutions || []) {
       const id = String(execution.id)
       if (ledgerExecutionIds.has(id)) continue
       const ageMs = Math.max(0, now - Date.parse(String(execution.created_at)))
+      // A source execution can briefly precede delivery attachment. Only report
+      // the reverse-ledger gap after the same two-minute reservation recovery window.
+      if (ageMs < STALE_RESERVATION_MS) continue
       issues.push({
         id,
         type: 'missing_delivery_record',
