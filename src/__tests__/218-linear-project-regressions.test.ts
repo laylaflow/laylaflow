@@ -19,7 +19,7 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       authorization = new Headers(init?.headers).get('authorization') || ''
       return new Response(JSON.stringify({ data: { projects: { nodes: [] } } }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await linearProjectsConnector.operations.list_projects.execute(ctx(), { limit: 10 })
 
@@ -32,7 +32,7 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       authorization = new Headers(init?.headers).get('authorization') || ''
       return new Response(JSON.stringify({ data: { teams: { nodes: [] } } }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await linearConnector.operations.list_teams.execute(ctx(), {})
 
@@ -45,7 +45,7 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       requests.push(JSON.parse(String(init?.body)))
       return new Response(JSON.stringify({ data: { projectCreate: { success: true, project: { id: 'project-1' } } } }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await linearProjectsConnector.operations.create_project.execute(ctx(), {
       team_id: 'team-1',
@@ -78,7 +78,7 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       requests.push(JSON.parse(String(init?.body)))
       return new Response(JSON.stringify({ data: { projectUpdate: { success: true, project: { id: 'project-1' } } } }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await linearProjectsConnector.operations.update_project.execute(ctx(), {
       project_id: 'project-1',
@@ -100,7 +100,7 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await linearProjectsConnector.operations.update_project.execute(ctx(), {
       project_id: 'project-1',
@@ -116,7 +116,7 @@ describe('Linear authentication and project GraphQL schema regressions', () => {
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       request = JSON.parse(String(init?.body))
       return new Response(JSON.stringify({ data: { projectUpdateCreate: { success: true, projectUpdate: { id: 'update-1' } } } }), { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const invalid = await linearProjectsConnector.operations.create_project_update.execute(ctx(), {
       project_id: 'project-1',
