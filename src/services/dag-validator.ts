@@ -240,7 +240,8 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
   }
 
   // Trigger nodes (type === 'trigger') must have no incoming edges
-  const triggerNodes = nodes.filter(n => n.type === 'trigger' || n.type === 'webhook_trigger' || n.type === 'manual_trigger')
+  const isTriggerType = (type: string) => type === 'trigger' || type === 'webhook_trigger' || type === 'manual_trigger' || type === 'schedule_trigger' || type === 'event_trigger'
+  const triggerNodes = nodes.filter(n => isTriggerType(n.type))
   const targetsOfEdges = new Set(edges.map(e => e.target))
 
   for (const trigger of triggerNodes) {
@@ -254,7 +255,7 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
   }
 
   // Every non-trigger node must have at least one incoming edge
-  const nonTriggerNodes = nodes.filter(n => n.type !== 'trigger' && n.type !== 'webhook_trigger' && n.type !== 'manual_trigger')
+  const nonTriggerNodes = nodes.filter(n => !isTriggerType(n.type))
   for (const node of nonTriggerNodes) {
     if (!targetsOfEdges.has(node.id)) {
       errors.push(`Node '${node.id}' (${node.type}) has no incoming edges and is unreachable`)

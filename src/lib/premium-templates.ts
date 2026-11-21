@@ -5,7 +5,7 @@
  * (src/app/api/v1/builtin-templates/[id]/route.ts). Test 143 enforces this.
  */
 
-import { n, e, labelIn, aiLabel, aiSays, aiJson, sheetRead, sheetAppend, type WorkflowTemplate } from '@/lib/template-helpers'
+import { n, e, labelIn, aiLabel, aiJson, sheetRead, sheetAppend, type WorkflowTemplate } from '@/lib/template-helpers'
 
 export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   // ── Batch B (Commit 24) — 5 engineering/finance premium templates ────
@@ -67,13 +67,13 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'cloud-budget-guardrail',
     name: 'Cloud LLM cost spike alert',
-    description: 'Daily run → reads your LLM usage sheet (date, provider, cost) → AI compares the latest day to the recent average → a spike over 20% goes through an approval, then alerts Slack and is logged in your Cost alerts sheet. The AI does the arithmetic, so spot-check the first few runs.',
+    description: 'Scheduled daily run (off until you enable it) → reads your LLM usage sheet (date, provider, cost) → AI compares the latest day to the recent average → a spike over 20% goes through an approval, then alerts Slack and is logged in your Cost alerts sheet. The AI does the arithmetic, so spot-check the first few runs.',
     category: 'DevOps',
     sampleInput: {},
     premium: true,
     definition: {
       nodes: [
-        n('start', 'manual_trigger', 0, 100, { label: 'Daily cost check' }),
+        n('start', 'schedule_trigger', 0, 100, { label: 'Daily cost check', cron: '0 8 * * *', timezone: 'UTC', enabled: false }),
         sheetRead('usage', 250, 100, 'Read your LLM usage', 'LLM usage!A1:F400', 400),
         n('ai', 'ai_agent', 500, 100, { label: 'Compute cost velocity', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You watch LLM spend for an engineering team. EDIT THESE INSTRUCTIONS to match your sheet.\n\n- The rows are daily usage with a date, a provider and a cost in USD. Treat the most recent date in the data as today.\n- today_usd is the total cost across all providers on that date.\n- average_usd is the average daily total across the 7 dates before it (or all earlier dates if there are fewer).\n- percent_change is (today_usd - average_usd) / average_usd * 100, rounded to one decimal. Use 0 if average_usd is 0.\n- Add up carefully. Use only the rows given.\n\nReply with ONLY JSON, no other text: {"today_usd": number, "average_usd": number, "percent_change": number}', userMessage: 'Usage rows (from the spreadsheet):\n{{ usage.records }}', maxTokens: 150, temperature: 0, credentialId: '' }),
         n('parse', 'mapper', 750, 100, { label: 'Read the numbers', input: aiJson('ai'), mapping: '{"today_usd": "today_usd", "average_usd": "average_usd", "percent_change": "percent_change"}' }),
@@ -226,13 +226,13 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'churn-warning-account-health',
     name: 'Churn warning & account health monitor',
-    description: 'Daily run → reads your Account usage and Payment failures sheets → AI flags the accounts at high risk of churning → you approve → alerts your account managers in Slack and adds the summary to your Churn watch sheet (your task list). One run covers all accounts in the sheets.',
+    description: 'Scheduled daily run (off until you enable it) → reads your Account usage and Payment failures sheets → AI flags the accounts at high risk of churning → you approve → alerts your account managers in Slack and adds the summary to your Churn watch sheet (your task list). One run covers all accounts in the sheets.',
     category: 'Sales',
     sampleInput: {},
     premium: true,
     definition: {
       nodes: [
-        n('start', 'manual_trigger', 0, 100, { label: 'Daily account check' }),
+        n('start', 'schedule_trigger', 0, 100, { label: 'Daily account check', cron: '0 8 * * *', timezone: 'UTC', enabled: false }),
         sheetRead('usage', 250, 0, 'Read account usage', 'Account usage!A1:H500', 500),
         sheetRead('payments', 250, 200, 'Read payment failures', 'Payment failures!A1:E500', 500),
         n('ai', 'ai_agent', 500, 100, { label: 'Generate account risk scores', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You monitor customer accounts for churn risk. EDIT THESE INSTRUCTIONS to match your product and what counts as healthy.\n\n- Read each account\'s product usage and payment failures from the sheets.\n- An account is high risk when usage dropped sharply, the main features are no longer used, or it has repeated payment failures.\n- List only the high risk accounts, each with the account name and one short reason taken from the data. Do not guess.\n- summary is two or three plain sentences for the account managers, or "No high-risk accounts." if there are none.\n\nReply with ONLY JSON, no other text: {"high_risk": [{"account": string, "reason": string}], "summary": string}', userMessage: 'Product usage (from the spreadsheet):\n{{ usage.records }}\n\nPayment failures (from the spreadsheet):\n{{ payments.records }}', maxTokens: 600, temperature: 0.2, credentialId: '' }),
@@ -299,13 +299,13 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'seo-competitor-intelligence',
     name: 'SEO & competitor intelligence monitor',
-    description: 'Weekly run → fetches up to three competitor pages (you enter the page addresses) → reads last week\'s notes from your Competitor log sheet → AI summarizes pricing, features and messaging and what changed → you approve → emails the report and adds this week\'s summary to the log.',
+    description: 'Scheduled weekly run (off until you enable it) → fetches up to three competitor pages (you enter the page addresses) → reads last week\'s notes from your Competitor log sheet → AI summarizes pricing, features and messaging and what changed → you approve → emails the report and adds this week\'s summary to the log.',
     category: 'Marketing',
     sampleInput: {},
     premium: true,
     definition: {
       nodes: [
-        n('start', 'manual_trigger', 0, 100, { label: 'Weekly competitor scan' }),
+        n('start', 'schedule_trigger', 0, 100, { label: 'Weekly competitor scan', cron: '0 8 * * 1', timezone: 'UTC', enabled: false }),
         n('scrape-a', 'http_request', 250, 0, { label: 'Fetch competitor A page', method: 'GET', url: '', headers: {}, body: '' }),
         n('scrape-b', 'http_request', 250, 100, { label: 'Fetch competitor B page', method: 'GET', url: '', headers: {}, body: '' }),
         n('scrape-c', 'http_request', 250, 200, { label: 'Fetch competitor C page', method: 'GET', url: '', headers: {}, body: '' }),
@@ -481,7 +481,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
     premium: true,
     definition: {
       nodes: [
-        n('start', 'manual_trigger', 0, 100, { label: 'Daily review digest' }),
+        n('start', 'schedule_trigger', 0, 100, { label: 'Daily review digest', cron: '0 8 * * *', timezone: 'UTC', enabled: false }),
         sheetRead('reviews', 250, 100, 'Read your reviews', 'Reviews!A1:F500', 200),
         n('ai', 'ai_agent', 500, 100, { label: 'Summarize sentiment + issues', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You summarize product reviews for a store team. EDIT THESE INSTRUCTIONS to match what your team needs.\n\n- Give overall sentiment in one line.\n- List the top 3 issues customers mention, most common first.\n- Point out any 1-star review that needs a reply, with the reviewer and product if given.\n- 6 bullets at most. Use only what is in the reviews.\n- If there are no reviews, reply exactly: No new reviews.', userMessage: 'Reviews (from the spreadsheet):\n{{ reviews.records }}', maxTokens: 300, temperature: 0.2, credentialId: '' }),
         n('approval', 'human_approval', 750, 100, { label: 'Approve digest', message: 'Approve posting this review digest to Slack and emailing the store manager?\n\n{{ ai.response }}', expiresInMinutes: 1440 }),
@@ -501,13 +501,13 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'low-inventory-alert',
     name: 'Low-inventory prediction alert',
-    description: 'Daily run → reads your Inventory sheet (SKU, stock, recent sales) → AI predicts which SKUs run out within 7 days → if any are critical, you approve, then the buyer is alerted in Slack and it is logged in your Stock alerts sheet. The AI does the arithmetic, so spot-check the first runs.',
+    description: 'Scheduled daily run (off until you enable it) → reads your Inventory sheet (SKU, stock, recent sales) → AI predicts which SKUs run out within 7 days → if any are critical, you approve, then the buyer is alerted in Slack and it is logged in your Stock alerts sheet. The AI does the arithmetic, so spot-check the first runs.',
     category: 'E-commerce',
     sampleInput: {},
     premium: true,
     definition: {
       nodes: [
-        n('start', 'manual_trigger', 0, 100, { label: 'Daily inventory check' }),
+        n('start', 'schedule_trigger', 0, 100, { label: 'Daily inventory check', cron: '0 7 * * *', timezone: 'UTC', enabled: false }),
         sheetRead('inventory', 250, 100, 'Read your inventory', 'Inventory!A1:H1000', 1000),
         n('ai', 'ai_agent', 500, 100, { label: 'Predict 7-day stockout risk', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You forecast stockouts for an online store. EDIT THESE INSTRUCTIONS to match your sheet columns and lead times.\n\n- Each row is a SKU with its current stock and its recent sales. Work out units per day from the sales columns.\n- days_until_out is current stock divided by units per day, rounded down. critical means 7 days or fewer. warning means 8 to 14 days.\n- Skip SKUs with no sales. Use only the rows given and calculate carefully.\n- summary is one or two plain sentences naming the critical SKUs and how many days they have left, or "No critical stockouts." if there are none.\n\nReply with ONLY JSON, no other text: {"critical_skus": [{"sku": string, "days_until_out": number, "current_stock": number}], "warning_skus": [{"sku": string, "days_until_out": number, "current_stock": number}], "summary": string}', userMessage: 'Inventory rows (from the spreadsheet):\n{{ inventory.records }}', maxTokens: 700, temperature: 0, credentialId: '' }),
         n('parse', 'mapper', 750, 100, { label: 'Read the forecast', input: aiJson('ai'), mapping: '{"summary": "summary"}' }),

@@ -6,10 +6,14 @@ import { parseSpreadsheetId } from '@/lib/spreadsheet-id'
 
 const SHEET = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abc'
 const template = (id: string) => WORKFLOW_TEMPLATES.find(t => t.id === id)!
+// Every app the built-in templates use, each with a connection, so a newly added connector template needs no edit here.
+const allIntegrations: Record<string, string> = Object.fromEntries(
+  WORKFLOW_TEMPLATES.flatMap(t => t.definition.nodes).filter(n => n.type === 'integration_action').map(n => [String(n.data.integration), 'cred-' + String(n.data.integration)]),
+)
 const all: SetupValues = {
   aiCredentials: { openai: 'ai1', anthropic: 'ai2', gemini: 'ai3' },
   toolCredentials: { github: 'gh1', google_sheets: 'sh1', notion: 'nt1' },
-  slackCredentialId: 'sl1', whatsappCredentialId: 'wa1', integrationCredentialIds: { shopify: 'sh1', linear: 'li1', jira: 'jr1', paystack: 'pk1' }, gmailCredentialId: 'gm1', sheetsCredentialId: 'sh1', githubCredentialId: 'gh1', calendarCredentialId: 'ca1', zendeskCredentialId: 'zd1', zendeskSubdomain: 'acme.zendesk.com',
+  slackCredentialId: 'sl1', whatsappCredentialId: 'wa1', integrationCredentialIds: allIntegrations, gmailCredentialId: 'gm1', sheetsCredentialId: 'sh1', githubCredentialId: 'gh1', calendarCredentialId: 'ca1', zendeskCredentialId: 'zd1', zendeskSubdomain: 'acme.zendesk.com',
   spreadsheet: `https://docs.google.com/spreadsheets/d/${SHEET}/edit`, recipient: 'boss@example.com',
 }
 

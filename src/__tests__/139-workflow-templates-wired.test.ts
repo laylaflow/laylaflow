@@ -344,7 +344,7 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
   const replies = scenario.ai || {}
   // Plugged-in Chat Models, Memories and Tools are never run; a run sees them folded into their step.
   const { nodes, edges } = foldAttachments(t.definition)
-  const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger')!
+  const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger' || n.type === 'schedule_trigger')!
   let context: Record<string, unknown> = { triggerData: scenario.input || t.sampleInput || {} }
   const active = new Set<string>([trigger.id])
   const visited = new Set<string>()
@@ -377,7 +377,7 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
     visited.add(id)
     done.add(id)
     let output: Record<string, unknown> = {}
-    const pure = ['webhook_trigger', 'manual_trigger', 'condition', 'router', 'set_variable', 'iterator', 'mapper', 'aggregator'].includes(node.type)
+    const pure = ['webhook_trigger', 'manual_trigger', 'schedule_trigger', 'condition', 'router', 'set_variable', 'iterator', 'mapper', 'aggregator'].includes(node.type)
     if (pure) {
       const result = await get(node.type)!.execute({ node: { id, type: node.type, data }, context })
       if (result.error) errors.push(`${id}: ${result.error.message}`)

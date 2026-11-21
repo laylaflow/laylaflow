@@ -73,7 +73,7 @@ describe('WORKFLOW_TEMPLATES — static catalog', () => {
   })
 
   it('every template includes a trigger (so the workflow can actually start)', () => {
-    const TRIGGER_TYPES = new Set(['trigger', 'manual_trigger', 'webhook_trigger'])
+    const TRIGGER_TYPES = new Set(['trigger', 'manual_trigger', 'webhook_trigger', 'schedule_trigger', 'event_trigger'])
     for (const t of WORKFLOW_TEMPLATES) {
       const hasTrigger = t.definition.nodes.some(n => TRIGGER_TYPES.has(n.type))
       expect(hasTrigger).toBe(true)

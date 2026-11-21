@@ -74,12 +74,12 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "cloud-budget-guardrail",
     "name": "Cloud LLM cost spike alert",
-    "description": "Daily run → reads your LLM usage sheet (date, provider, cost) → AI compares the latest day to the recent average → a spike over 20% goes through an approval, then alerts Slack and is logged in your Cost alerts sheet. The AI does the arithmetic, so spot-check the first few runs.",
+    "description": "Scheduled daily run (off until you enable it) → reads your LLM usage sheet (date, provider, cost) → AI compares the latest day to the recent average → a spike over 20% goes through an approval, then alerts Slack and is logged in your Cost alerts sheet. The AI does the arithmetic, so spot-check the first few runs.",
     "category": "DevOps",
     "nodeCount": 8,
     "edgeCount": 7,
     "nodeTypes": [
-      "manual_trigger",
+      "schedule_trigger",
       "spreadsheet",
       "ai_agent",
       "mapper",
@@ -178,12 +178,12 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "churn-warning-account-health",
     "name": "Churn warning & account health monitor",
-    "description": "Daily run → reads your Account usage and Payment failures sheets → AI flags the accounts at high risk of churning → you approve → alerts your account managers in Slack and adds the summary to your Churn watch sheet (your task list). One run covers all accounts in the sheets.",
+    "description": "Scheduled daily run (off until you enable it) → reads your Account usage and Payment failures sheets → AI flags the accounts at high risk of churning → you approve → alerts your account managers in Slack and adds the summary to your Churn watch sheet (your task list). One run covers all accounts in the sheets.",
     "category": "Sales",
     "nodeCount": 9,
     "edgeCount": 9,
     "nodeTypes": [
-      "manual_trigger",
+      "schedule_trigger",
       "spreadsheet",
       "spreadsheet",
       "ai_agent",
@@ -219,12 +219,12 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "seo-competitor-intelligence",
     "name": "SEO & competitor intelligence monitor",
-    "description": "Weekly run → fetches up to three competitor pages (you enter the page addresses) → reads last week's notes from your Competitor log sheet → AI summarizes pricing, features and messaging and what changed → you approve → emails the report and adds this week's summary to the log.",
+    "description": "Scheduled weekly run (off until you enable it) → fetches up to three competitor pages (you enter the page addresses) → reads last week's notes from your Competitor log sheet → AI summarizes pricing, features and messaging and what changed → you approve → emails the report and adds this week's summary to the log.",
     "category": "Marketing",
     "nodeCount": 9,
     "edgeCount": 10,
     "nodeTypes": [
-      "manual_trigger",
+      "schedule_trigger",
       "http_request",
       "http_request",
       "http_request",
@@ -331,7 +331,7 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
     "nodeCount": 6,
     "edgeCount": 5,
     "nodeTypes": [
-      "manual_trigger",
+      "schedule_trigger",
       "spreadsheet",
       "ai_agent",
       "human_approval",
@@ -349,12 +349,12 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "low-inventory-alert",
     "name": "Low-inventory prediction alert",
-    "description": "Daily run → reads your Inventory sheet (SKU, stock, recent sales) → AI predicts which SKUs run out within 7 days → if any are critical, you approve, then the buyer is alerted in Slack and it is logged in your Stock alerts sheet. The AI does the arithmetic, so spot-check the first runs.",
+    "description": "Scheduled daily run (off until you enable it) → reads your Inventory sheet (SKU, stock, recent sales) → AI predicts which SKUs run out within 7 days → if any are critical, you approve, then the buyer is alerted in Slack and it is logged in your Stock alerts sheet. The AI does the arithmetic, so spot-check the first runs.",
     "category": "E-commerce",
     "nodeCount": 8,
     "edgeCount": 7,
     "nodeTypes": [
-      "manual_trigger",
+      "schedule_trigger",
       "spreadsheet",
       "ai_agent",
       "mapper",
