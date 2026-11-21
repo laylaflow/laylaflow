@@ -72,13 +72,11 @@ const linearProjectsConnector: ConnectorDefinition = {
       description: 'List Linear projects (optionally filtered by team)',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const first = clampPageSize(input.first ?? input.limit ?? 50, { fallback: 50, max: 50 })
-        const filter = input.team_id
-          ? `{ team: { id: { eq: "${String(input.team_id).replace(/["\\]/g, '')}" } } }`
-          : input.filter ? String(input.filter) : ''
-        const query = filter
-          ? `query { projects(filter: ${filter}, first: ${first}) { nodes { id name description state { name } team { id key name } progress createdAt updatedAt } } }`
-          : `query { projects(first: ${first}) { nodes { id name description state { name } team { id key name } progress createdAt updatedAt } } }`
-        return linearGraphQL(ctx, query)
+        const teamId = String(input.team_id || '').trim()
+        const query = teamId
+          ? `query ListProjects($first: Int!, $teamId: String!) { projects(filter: { team: { id: { eq: $teamId } } }, first: $first) { nodes { id name description state { name } team { id key name } progress createdAt updatedAt } } }`
+          : `query ListProjects($first: Int!) { projects(first: $first) { nodes { id name description state { name } team { id key name } progress createdAt updatedAt } } }`
+        return linearGraphQL(ctx, query, teamId ? { first, teamId } : { first })
       },
     },
     get_project: {
@@ -87,8 +85,8 @@ const linearProjectsConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const projectId = String(input.project_id || input.id || '')
         if (!projectId) return { data: null, error: 'project_id is required' }
-        const query = `query { project(id: "${projectId.replace(/["\\]/g, '')}") { id name description state { name } team { id key name } progress startDate targetDate createdAt updatedAt } }`
-        return linearGraphQL(ctx, query)
+        const query = `query GetProject($projectId: String!) { project(id: $projectId) { id name description state { name } team { id key name } progress startDate targetDate createdAt updatedAt } }`
+        return linearGraphQL(ctx, query, { projectId })
       },
     },
     create_project: {
@@ -105,7 +103,7 @@ const linearProjectsConnector: ConnectorDefinition = {
         if (input.start_date) variables.startDate = String(input.start_date)
         if (input.target_date) variables.targetDate = String(input.target_date)
         if (input.lead_id) variables.leadId = String(input.lead_id)
-        if (input.priority !== undefined) variables.priority = Number(input.priority)
+        if (input.priority !== undefined) { const priority = String(input.priority).toLowerCase(); if (!['no_priority', 'low', 'medium', 'high', 'urgent'].includes(priority)) return { data: null, error: 'priority must be no_priority, low, medium, high, or urgent' }; variables.priority = priority }
         const mutation = `mutation CreateProject($teamId: String!, $name: String!, $description: String, $stateId: String, $startDate: Date, $targetDate: Date, $leadId: String, $priority: ProjectPriority) { projectCreate(input: { teamId: $teamId, name: $name, description: $description, stateId: $stateId, startDate: $startDate, targetDate: $targetDate, leadId: $leadId, priority: $priority }) { success project { id name description state { name } team { id key name } progress createdAt updatedAt } } }`
         return linearGraphQL(ctx, mutation, variables)
       },
@@ -136,8 +134,8 @@ const linearProjectsConnector: ConnectorDefinition = {
         const projectId = String(input.project_id || input.id || '')
         if (!projectId) return { data: null, error: 'project_id is required' }
         const first = clampPageSize(input.first ?? input.limit ?? 25, { fallback: 25, max: 50 })
-        const query = `query { project(id: "${projectId.replace(/["\\]/g, '')}") { id name projectUpdates(first: ${first}) { nodes { id body user { name email } createdAt updatedAt } } } }`
-        return linearGraphQL(ctx, query)
+        const query = `query ProjectUpdates($projectId: String!, $first: Int!) { project(id: $projectId) { id name projectUpdates(first: $first) { nodes { id body user { name email } createdAt updatedAt } } } }`
+        return linearGraphQL(ctx, query, { projectId, first })
       },
     },
     create_project_update: {
@@ -149,8 +147,7 @@ const linearProjectsConnector: ConnectorDefinition = {
         const body = String(input.body || '')
         if (!body) return { data: null, error: 'body (update text) is required' }
         const variables: Record<string, unknown> = { projectId, body: String(body) }
-        if (input.health) variables.health = String(input.health)
-        if (input.update_name) variables.updateName = String(input.update_name)
+        if (input.health) { const health = String(input.health); if (!['onTrack', 'atRisk', 'offTrack', 'completed', 'paused'].includes(health)) return { data: null, error: 'health must be onTrack, atRisk, offTrack, completed, or paused' }; variables.health = health }
         const mutation = `mutation CreateProjectUpdate($projectId: String!, $body: String!, $health: ProjectUpdateHealth, $updateName: String) { projectUpdateCreate(input: { projectId: $projectId, body: $body, health: $health, updateName: $updateName }) { success projectUpdate { id body user { name email } createdAt updatedAt } } }`
         return linearGraphQL(ctx, mutation, variables)
       },
