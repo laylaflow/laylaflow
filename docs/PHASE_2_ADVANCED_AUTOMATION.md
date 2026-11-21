@@ -1,7 +1,7 @@
 # Phase 2 — Advanced automation expansion
 
 **Status:** Implementation active at the owner's direction; formal exit gate remains open. Phase 1 certification is still open, and this continuation does not claim that Phase 1 or Phase 2 is accepted.  
-**Scope:** Extend the existing FlowPilot automation engine. Do not create another workflow engine, scheduler, queue, worker pool, or integration framework.
+**Scope:** Extend the existing LaylaFlow automation engine. Do not create another workflow engine, scheduler, queue, worker pool, or integration framework.
 
 ## Existing foundations to preserve
 
