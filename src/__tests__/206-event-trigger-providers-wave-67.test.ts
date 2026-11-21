@@ -345,13 +345,13 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
   it('Webflow: baseline snapshots existing collection items and emits later additions', async () => {
     let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      expect(String(input)).toContain('/collections/col_123/items')
+      expect(String(input)).toContain('/v2/collections/col_123/items')
       calls++
       const items = calls === 1
-        ? [{ _id: 'item_2', name: 'Existing', slug: 'existing' }]
+        ? [{ id: 'item_2', fieldData: { name: 'Existing', slug: 'existing' }, createdOn: '2024-01-02' }]
         : [
-          { _id: 'item_3', name: 'Blog Post C', slug: 'blog-post-c' },
-          { _id: 'item_2', name: 'Existing', slug: 'existing' },
+          { id: 'item_3', fieldData: { name: 'Blog Post C', slug: 'blog-post-c' }, createdOn: '2024-01-03' },
+          { id: 'item_2', fieldData: { name: 'Existing', slug: 'existing' }, createdOn: '2024-01-02' },
         ]
       return new Response(JSON.stringify({ items }), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
