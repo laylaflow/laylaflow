@@ -1,11 +1,11 @@
 /**
- * AI Docs Chatbot knowledge base — FlowPilot's built-in documentation
+ * AI Docs Chatbot knowledge base — LaylaFlow's built-in documentation
  * embedded as a static knowledge base for the AI docs chatbot.
  *
  * Strictly additive: a new file. No existing code is modified.
  *
  * The knowledge base is a static array of documents (title + content)
- * that describe FlowPilot's features, API, and troubleshooting. The
+ * that describe LaylaFlow's features, API, and troubleshooting. The
  * AI docs chatbot endpoint uses this as the system prompt context.
  *
  * No vector database needed — the knowledge base is small enough
@@ -23,9 +23,9 @@ export interface DocEntry {
 export const FLOWPILOT_DOCS: DocEntry[] = [
   {
     id: 'getting-started',
-    title: 'Getting Started with FlowPilot',
+    title: 'Getting Started with LaylaFlow',
     category: 'getting-started',
-    content: `FlowPilot is a multi-tenant, AI-native workflow automation platform. To get started:
+    content: `LaylaFlow is a multi-tenant, AI-native workflow automation platform. To get started:
 1. Create a project, then create a workflow inside it.
 2. Drag nodes from the left palette onto the canvas, or use the Simple Workflow Wizard (click "Simple" in the toolbar).
 3. Connect nodes by dragging from one node's output handle to another's input handle.
@@ -46,7 +46,7 @@ Or browse 40+ premium templates by clicking "Templates" in the toolbar.`,
 - Run editor actions (undo, redo, auto-layout, fit view)
 - Toggle panels (node palette, execution logs)
 
-This is unique to FlowPilot — n8n, Make, and Zapier have no equivalent.`,
+This is unique to LaylaFlow — n8n, Make, and Zapier have no equivalent.`,
   },
   {
     id: 'inline-editor',
@@ -54,20 +54,20 @@ This is unique to FlowPilot — n8n, Make, and Zapier have no equivalent.`,
     category: 'canvas',
     content: `Double-click any node on the canvas to open its configuration inline — no sidebar context-switching. The inline editor shows the same fields as the right-side property panel, positioned next to the node.
 
-Press Escape or click outside to close. This is unique to FlowPilot — n8n and Zapier require switching to a sidebar to configure nodes.`,
+Press Escape or click outside to close. This is unique to LaylaFlow — n8n and Zapier require switching to a sidebar to configure nodes.`,
   },
   {
     id: 'typed-ports',
     title: 'Typed Ports and Type Mismatch Detection',
     category: 'canvas',
-    content: `FlowPilot checks types on every edge. When you connect incompatible nodes (e.g., a webhook that emits an event to an iterator that expects an array), a red "Mismatch" chip appears on the edge.
+    content: `LaylaFlow checks types on every edge. When you connect incompatible nodes (e.g., a webhook that emits an event to an iterator that expects an array), a red "Mismatch" chip appears on the edge.
 
 Click the chip to open the Auto-Fix modal:
 - Auto-Fix (Recommended): inserts a transform node to bridge the type gap
 - Ask AI: uses AI to suggest a context-aware bridge node
 - Manual Fix: opens the field mapper
 
-Type checking is unique to FlowPilot — n8n, Make, and Zapier have no type validation on the canvas.`,
+Type checking is unique to LaylaFlow — n8n, Make, and Zapier have no type validation on the canvas.`,
   },
   {
     id: 'cost-overlay',
@@ -75,9 +75,9 @@ Type checking is unique to FlowPilot — n8n, Make, and Zapier have no type vali
     category: 'canvas',
     content: `Every AI node on the canvas shows a small cost badge with the worst-case USD per run. The bottom-left of the canvas shows the total workflow cost.
 
-Cost is computed from FlowPilot's integer-micro-USD pricing catalog (the same catalog the billing system uses). Unknown models show "unpriced" — we never invent a number.
+Cost is computed from LaylaFlow's integer-micro-USD pricing catalog (the same catalog the billing system uses). Unknown models show "unpriced" — we never invent a number.
 
-This is unique to FlowPilot — no competitor shows per-run AI cost on the editor surface.`,
+This is unique to LaylaFlow — no competitor shows per-run AI cost on the editor surface.`,
   },
   {
     id: 'execution-status',
@@ -90,7 +90,7 @@ This is unique to FlowPilot — no competitor shows per-run AI cost on the edito
 - ⊘ slate = skipped
 - ⏱ orange = timeout
 
-This is unique to FlowPilot — n8n, Make, and Zapier show status in a side panel, not on the canvas.`,
+This is unique to LaylaFlow — n8n, Make, and Zapier show status in a side panel, not on the canvas.`,
   },
   {
     id: 'failure-simulator',
@@ -126,7 +126,7 @@ No competitor has a workflow scanner like this.`,
     id: 'sketch-to-workflow',
     title: 'Sketch-to-Workflow AI Authoring',
     category: 'canvas',
-    content: `Click the "Sketch" button (top-right) to open a panel where you describe your workflow in plain English. FlowPilot's AI generates a complete workflow draft that you can review and apply to the canvas.
+    content: `Click the "Sketch" button (top-right) to open a panel where you describe your workflow in plain English. LaylaFlow's AI generates a complete workflow draft that you can review and apply to the canvas.
 
 Example: "When a Stripe payment over $1000 succeeds, post in #oncall and create a Jira ticket"
 
@@ -156,11 +156,11 @@ No competitor (n8n, Make, Zapier, Workato) supports per-node comments on the can
     id: 'n8n-import',
     title: 'Import from n8n',
     category: 'getting-started',
-    content: `Click the "Import" button (bottom of canvas) to open the import modal. Paste your n8n workflow JSON (export from n8n → ⋮ → Download). FlowPilot converts:
-- 20+ n8n node types to FlowPilot node types
+    content: `Click the "Import" button (bottom of canvas) to open the import modal. Paste your n8n workflow JSON (export from n8n → ⋮ → Download). LaylaFlow converts:
+- 20+ n8n node types to LaylaFlow node types
 - Positions from [x,y] arrays to {x,y} objects
 - Name-based connections to id-based edges
-- Parameters to FlowPilot data fields
+- Parameters to LaylaFlow data fields
 - IF node branches to true/false handles
 
 Unknown node types are mapped to HTTP Request with a warning. A manual trigger is auto-inserted if none found. Click "Apply to canvas" or "Save as new workflow".`,
@@ -179,7 +179,7 @@ Click a template card to insert it onto the canvas. Edit the placeholder fields 
     id: 'billing',
     title: 'Billing and Plans',
     category: 'billing',
-    content: `FlowPilot offers three plans:
+    content: `LaylaFlow offers three plans:
 - Free: 100 executions/month, 50K AI tokens, 3 active workflows, 5 members
 - Pro ($20/mo): 10,000 executions, 2M AI tokens, 50 workflows, 25 members, all features
 - Enterprise ($200/mo): unlimited everything, priority support, SSO
@@ -192,7 +192,7 @@ Payment via Paystack (NGN, USD, mobile money, bank transfer).`,
     id: 'sso',
     title: 'SSO and Authentication',
     category: 'security',
-    content: `FlowPilot supports:
+    content: `LaylaFlow supports:
 - Email/password login
 - Magic link (passwordless) — enter your email, click the link
 - OAuth: Google, GitHub, Microsoft, GitLab, Bitbucket
@@ -205,7 +205,7 @@ Enterprise SSO (SAML/OIDC) is available via Supabase's built-in SAML support.`,
     id: 'api-reference',
     title: 'API Reference',
     category: 'api',
-    content: `FlowPilot's REST API is at /api/v1. The OpenAPI spec is served at /api/v1/docs.
+    content: `LaylaFlow's REST API is at /api/v1. The OpenAPI spec is served at /api/v1/docs.
 
 Key endpoints:
 - GET/POST /api/v1/workflows — list/create workflows
@@ -232,7 +232,7 @@ Rate limits: 20 executions/min per user, 5 AI requests/min, configurable via env
 4. Run the Workflow Doctor to scan for structural issues
 5. Use the Failure Simulator to test what happens if a node fails
 
-FlowPilot automatically sends a Slack alert when a workflow fails (if Slack credentials are configured). The alert includes the workflow name, error message, and execution ID.
+LaylaFlow automatically sends a Slack alert when a workflow fails (if Slack credentials are configured). The alert includes the workflow name, error message, and execution ID.
 
 Check the circuit breaker badge (⚡) on nodes — if a connector has tripped the breaker, all requests are failing fast. Wait for the breaker to reset (30s default) or fix the upstream issue.`,
   },
@@ -268,7 +268,7 @@ Common mismatches:
 - AI response → Slack message (ai_response is an object, Slack needs a string) → insert a mapper to extract .text
 - HTTP response → set_variable (object → any) → usually compatible, no fix needed
 
-Type checking is FlowPilot-exclusive — n8n and Make don't detect mismatches until runtime.`,
+Type checking is LaylaFlow-exclusive — n8n and Make don't detect mismatches until runtime.`,
   },
 ]
 
