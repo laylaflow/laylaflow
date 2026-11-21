@@ -300,6 +300,23 @@ describe('Wave 6/7 event-trigger providers poll end-to-end with a fake fetch', (
     expect(result.events.map(event => event.id)).toEqual(['sub_3'])
   })
 
+  it('Stripe Billing: follows starting_after pages when the cursor falls outside the first page', async () => {
+    const requestedCursors: Array<string | null> = []
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input))
+      requestedCursors.push(url.searchParams.get('starting_after'))
+      if (!url.searchParams.has('starting_after')) {
+        const data = Array.from({ length: 100 }, (_, index) => ({ id: `sub_${500 - index}`, status: 'active', customer: 'cus', created: 1700000500 - index }))
+        return new Response(JSON.stringify({ data, has_more: true }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      expect(url.searchParams.get('starting_after')).toBe('sub_401')
+      return new Response(JSON.stringify({ data: [{ id: 'sub_400', status: 'active', customer: 'cus', created: 1700000400 }], has_more: false }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof fetch
+    const result = await EVENT_TRIGGER_PROVIDERS.stripe_billing!.poll(makeCtx({ accessToken: 'sk_test_123' }), {}, { lastId: 'sub_400' })
+    expect(requestedCursors).toEqual([null, 'sub_401'])
+    expect(result.events.map(event => event.id)).toEqual(Array.from({ length: 25 }, (_, index) => `sub_${401 + index}`))
+  })
+
   it('BigCommerce: baseline snapshots existing orders and resumes by numeric id', async () => {
     let calls = 0
     globalThis.fetch = (async (input: RequestInfo | URL) => {
