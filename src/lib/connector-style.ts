@@ -1,4 +1,4 @@
-/** FlowPilot Flight Path connector identity. */
+/** LaylaFlow Flight Path connector identity. */
 export const CONNECTOR_FROM = '#4f46e5'
 export const CONNECTOR_TO = '#14b8a6'
 export const CONNECTOR_FAILED = '#e11d48'
