@@ -104,7 +104,6 @@ describe('Wave 6/7 parsers against recorded fixtures', () => {
       name: 'Post A',
       slug: 'post-a',
       settings: { visible: true },
-      credentials: { displayName: 'Public integration' },
     })
   })
 
