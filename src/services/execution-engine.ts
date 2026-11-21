@@ -188,6 +188,8 @@ export async function startExecution(params: {
   retryRequestKey?: string
   scheduleRunKey?: string
   triggerIdempotencyKey?: string
+  /** Source webhook endpoint for provider-triggered executions; persisted for ledger reconciliation. */
+  sourceWebhookId?: string
   /** Parent worker lease required to fence nested child creation against cancellation. */
   parentWorkerLeaseId?: string
 }): Promise<string> {
@@ -295,6 +297,7 @@ export async function startExecution(params: {
     ...(params.replayOf ? { replay_of: params.replayOf } : {}),
     ...(params.retryRequestKey ? { retry_request_key: params.retryRequestKey } : {}),
     ...(params.scheduleRunKey ? { schedule_run_key: params.scheduleRunKey } : {}),
+    ...(params.sourceWebhookId ? { source_webhook_id: params.sourceWebhookId } : {}),
     ...(triggerIdempotencyKey ? { trigger_idempotency_key: triggerIdempotencyKey, trigger_request_hash: triggerRequestHash } : {}),
     // Sub-workflow linkage remains queryable after trigger_data is sealed.
     ...(isRecord(safeTriggerData) && safeTriggerData.parentExecutionId != null ? { parent_execution_id: String(safeTriggerData.parentExecutionId) } : {}),
