@@ -82,6 +82,8 @@ jobs:
         run: bun run test:monitor-health
       - name: bun test
         if: always()
+        env:
+          CREDENTIAL_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         run: bun test --max-concurrency 1
       - name: bun run build
         if: always()
