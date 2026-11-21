@@ -7,7 +7,7 @@ import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 
 /**
- * Reddit workflow connector — lets a FlowPilot workflow monitor brand
+ * Reddit workflow connector — lets a LaylaFlow workflow monitor brand
  * mentions on Reddit (used in #21 — brand mention alert across Reddit, X,
  * and News).
  *
@@ -35,7 +35,7 @@ const redditConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects(`https://oauth.reddit.com/search?${params.toString()}`, {
             method: 'GET',
-            headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'FlowPilot/1.0', Accept: 'application/json' },
+            headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'LaylaFlow/1.0', Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
@@ -60,7 +60,7 @@ const redditConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects(`https://oauth.reddit.com/r/${encodeURIComponent(subreddit)}/${String(input.sort || 'hot')}?${params.toString()}`, {
             method: 'GET',
-            headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'FlowPilot/1.0', Accept: 'application/json' },
+            headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'LaylaFlow/1.0', Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
@@ -83,7 +83,7 @@ const redditConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects(`https://oauth.reddit.com/comments/${encodeURIComponent(postId)}?limit=1`, {
             method: 'GET',
-            headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'FlowPilot/1.0', Accept: 'application/json' },
+            headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'LaylaFlow/1.0', Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
@@ -121,7 +121,7 @@ async function refreshRedditToken(ctx: ConnectorContext): Promise<string | Conne
       headers: {
         Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
         'Content-Type': 'application/x-www-form-urlencoded',
-        'User-Agent': 'FlowPilot/1.0',
+        'User-Agent': 'LaylaFlow/1.0',
       },
       body: new URLSearchParams({ grant_type: 'password', username, password }).toString(),
       signal: ctx.signal ?? AbortSignal.timeout(15000),
