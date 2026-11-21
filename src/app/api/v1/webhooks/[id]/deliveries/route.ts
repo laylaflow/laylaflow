@@ -24,7 +24,7 @@ const handlers = createHandlers({
     // Retry executions can themselves be retried. Walk the replay_of graph
     // from each original provider execution so the ledger presents the entire
     // lineage, not only the first retry. Every query remains project-scoped.
-    const retryByOriginalId = new Map<string, Array<{ id: string; status: string | null; created_at: string }>>()
+    const retryByOriginalId = new Map<string, Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string }>>()
     let frontier = executionIds
     const visited = new Set(executionIds)
     let retryCount = 0
@@ -49,6 +49,7 @@ const handlers = createHandlers({
           id: retryId,
           status: retry.status == null ? null : String(retry.status),
           created_at: String(retry.created_at),
+          parent_execution_id: originalId,
         }
         retryByOriginalId.set(originalId, [...(retryByOriginalId.get(originalId) || []), entry])
         nextFrontier.push(retryId)
@@ -61,11 +62,22 @@ const handlers = createHandlers({
     }
     if (frontier.length > 0) retryChainTruncated = true
     const enriched = (data || []).map((delivery) => {
-      const retryChain = [...(retryByOriginalId.get(String(delivery.execution_id)) || [])]
+      const rootId = String(delivery.execution_id)
+      const retryChain: Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string; depth: number }> = []
+      const seen = new Set<string>([rootId])
+      const appendDescendants = (parentId: string, depth: number) => {
+        for (const retry of retryByOriginalId.get(parentId) || []) {
+          if (seen.has(retry.id)) continue
+          seen.add(retry.id)
+          retryChain.push({ ...retry, depth })
+          appendDescendants(retry.id, depth + 1)
+        }
+      }
+      appendDescendants(rootId, 1)
       return {
         ...delivery,
-        execution_status: executionById.get(String(delivery.execution_id))?.status ?? 'unknown',
-        execution_finished_at: executionById.get(String(delivery.execution_id))?.finished_at ?? null,
+        execution_status: executionById.get(rootId)?.status ?? 'unknown',
+        execution_finished_at: executionById.get(rootId)?.finished_at ?? null,
         retry_chain: retryChain,
         retry_chain_truncated: retryChainTruncated,
         // Keep the previous one-retry fields for older workspace clients.
