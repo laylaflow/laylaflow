@@ -4,10 +4,22 @@ export function resolveWebhookEventType(
   payload: unknown,
   headers: Headers,
 ): string | null {
-  // Header-based event types (most reliable)
+  // These headers are not covered by the provider body HMAC. Their managed
+  // subscriptions enforce event selection, so ingress never treats them as a
+  // locally authenticated filter boundary.
   if (provider === 'github') return headers.get('x-github-event')?.trim() || null
   if (provider === 'shopify') return headers.get('x-shopify-topic')?.trim() || null
-  if (provider === 'bigcommerce') return headers.get('x-bc-event-type')?.trim() || null
+
+  // BigCommerce's event-type header is also outside the signed body. Resolve
+  // only from the HMAC-authenticated payload to prevent header spoofing.
+  if (provider === 'bigcommerce') {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null
+    const body = payload as Record<string, unknown>
+    for (const candidate of [body.scope, body.event_type, body.type]) {
+      if (typeof candidate === 'string' && candidate.trim()) return candidate.trim()
+    }
+    return null
+  }
 
   // Telegram: derive from the update object's type key
   if (provider === 'telegram' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
@@ -15,15 +27,15 @@ export function resolveWebhookEventType(
     return Object.keys(update).find((key) => key !== 'update_id' && /^[a-z][a-z0-9_]*$/.test(key)) || null
   }
 
-  // Payload-based event types (type field in the body)
+  // Payload-based event types (type field in the signed body)
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
     const body = payload as Record<string, unknown>
-    // Stripe, Calendly, PayPal, Razorpay, Klaviyo all use `type` or `event_type`
+    // Stripe, Calendly, PayPal, Razorpay, Klaviyo, Twilio, Intercom and Webflow
     const type = body.type
     if (typeof type === 'string' && type.trim()) return type.trim()
     const eventType = body.event_type
     if (typeof eventType === 'string' && eventType.trim()) return eventType.trim()
-    // Typeform: the payload has a `form_response` key
+    // Typeform: the payload has a form_response key
     if ('form_response' in body) return 'form_response'
   }
   return null
