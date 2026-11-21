@@ -33,6 +33,43 @@ const handlers = createHandlers({
       : { data: [], error: null }
     if (executionsError) return serverError('Failed to load workflow execution status')
     const executionById = new Map((executions || []).map((execution) => [String(execution.id), execution]))
+    // Preserve the full nested retry history for each original provider delivery.
+    const retryByParentId = new Map<string, Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string }>>()
+    let frontier = executionIds
+    const visited = new Set(executionIds)
+    let retryCount = 0
+    let retryChainTruncated = false
+    for (let depth = 0; frontier.length > 0 && depth < 20 && retryCount < 500; depth += 1) {
+      const nextFrontier: string[] = []
+      for (let offset = 0; offset < frontier.length && retryCount < 500; offset += 50) {
+        const parentBatch = frontier.slice(offset, offset + 50)
+        const { data: retryRows, error: retriesError } = await supabaseAdmin
+          .from(TABLES.executions)
+          .select('id, replay_of, status, created_at')
+          .eq('project_id', String(webhook.project_id))
+          .in('replay_of', parentBatch)
+          .order('created_at', { ascending: true })
+          .limit(Math.min(500 - retryCount, 500))
+        if (retriesError) return serverError('Failed to load webhook retry lineage')
+        for (const retry of retryRows || []) {
+          const retryId = String(retry.id)
+          const parentId = String(retry.replay_of)
+          if (visited.has(retryId)) continue
+          visited.add(retryId)
+          retryCount += 1
+          retryByParentId.set(parentId, [...(retryByParentId.get(parentId) || []), {
+            id: retryId,
+            status: retry.status == null ? null : String(retry.status),
+            created_at: String(retry.created_at),
+            parent_execution_id: parentId,
+          }])
+          nextFrontier.push(retryId)
+          if (retryCount >= 500) { retryChainTruncated = true; break }
+        }
+      }
+      frontier = nextFrontier
+    }
+    if (frontier.length > 0) retryChainTruncated = true
 
     // Source endpoint identity makes the reverse integrity check deterministic:
     // webhook executions without a delivery ledger row can now be surfaced.
@@ -82,16 +119,27 @@ const handlers = createHandlers({
         counts.issues += 1
         issues.push({ id: rootId || `reservation:${delivery.created_at}`, type: issue.type, severity: issue.severity, message: issue.message, age_minutes: ageMinutes, safe_to_reconcile: issue.safe })
       }
+      const retryChain: Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string; depth: number }> = []
+      const retrySeen = new Set<string>(rootId ? [rootId] : [])
+      const appendRetryDescendants = (parentId: string, depth: number) => {
+        for (const retry of retryByParentId.get(parentId) || []) {
+          if (retrySeen.has(retry.id)) continue
+          retrySeen.add(retry.id)
+          retryChain.push({ ...retry, depth })
+          appendRetryDescendants(retry.id, depth + 1)
+        }
+      }
+      if (rootId) appendRetryDescendants(rootId, 1)
       return {
         ...delivery,
         execution_status: execution?.status ?? (rootId ? 'missing' : null),
         execution_finished_at: execution?.finished_at ?? null,
         lifecycle,
         lifecycle_issue: issue?.type ?? null,
-        retry_chain: [],
-        retry_chain_truncated: false,
-        retry_execution_id: null,
-        retry_status: null,
+        retry_chain: retryChain,
+        retry_chain_truncated: retryChainTruncated,
+        retry_execution_id: retryChain[0]?.id ?? null,
+        retry_status: retryChain[0]?.status ?? null,
       }
     })
 
