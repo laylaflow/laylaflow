@@ -537,7 +537,7 @@ export default function WebhooksPage() {
                         </div>
                         {(delivery.delivery_identity_hash || delivery.provider_delivery_id) && <div className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-2 text-slate-500">
                           {delivery.delivery_identity_hash && <span>Authenticated identity SHA-256: <span className="font-mono">{delivery.delivery_identity_hash.slice(0, 16)}…</span></span>}
-                          {delivery.provider_delivery_id && <span>Provider delivery header (unverified): <span className="font-mono">{delivery.provider_delivery_id}</span></span>}
+                          {delivery.provider_delivery_id && delivery.provider_delivery_id_trust === 'untrusted' && <span>Provider delivery header (unverified): <span className="font-mono">{delivery.provider_delivery_id}</span></span>}
                         </div>}
                         {delivery.retry_execution_id && <div className="flex flex-wrap items-center gap-2 border-t pt-2 text-slate-500">
                           <span>Retry: <span className="font-mono">{delivery.retry_execution_id}</span></span>
