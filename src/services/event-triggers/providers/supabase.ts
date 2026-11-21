@@ -118,15 +118,34 @@ export const supabaseEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const requestUrl = new URL(`/rest/v1/${encodeURIComponent(table)}?select=*&order=created_at.desc&limit=50`, siteUrl).toString()
-    const response = await safeFetch(requestUrl, {
-      method: 'GET',
-      headers: { apikey: apiKey, Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('Supabase', response, body, { notFoundIsPermanent: true })
-    const { events } = parseSupabaseRowsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
+    const allRows: Record<string, unknown>[] = []
+    let offset = 0
+    let foundCursor = !lastId
+    let lastPageWasFull = false
+    for (let page = 0; page < (baseline ? 1 : 20); page++) {
+      const requestUrl = new URL(`/rest/v1/${encodeURIComponent(table)}?select=*&order=created_at.desc&limit=1000&offset=${offset}`, siteUrl).toString()
+      const response = await safeFetch(requestUrl, {
+        method: 'GET',
+        headers: { apikey: apiKey, Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+        signal: ctx.signal ?? AbortSignal.timeout(20_000),
+      })
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('Supabase', response, body, { notFoundIsPermanent: true })
+      const rows = Array.isArray(body) ? body as Record<string, unknown>[] : []
+      allRows.push(...rows)
+      if (lastId && rows.some(row => row && String(row.id) === lastId)) {
+        foundCursor = true
+        break
+      }
+      lastPageWasFull = rows.length >= 1000
+      if (baseline || !lastPageWasFull) break
+      offset += 1000
+    }
+
+    if (!baseline && lastId && !foundCursor && lastPageWasFull) {
+      throw new EventTriggerPollError('server', 'Supabase row backlog exceeds the bounded pagination window; retrying without advancing the cursor')
+    }
+    const { events } = parseSupabaseRowsResponse(allRows, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
     if (baseline) {
       return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
     }
