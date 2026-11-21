@@ -1,12 +1,11 @@
 // Smartsheet "new row" event trigger provider.
 //
-// GET /2.0/sheets/{sheet_id}/rows?pageSize=N&page=1 returns rows newest-
-// first (Smartsheet's default sort is by row number desc). We use the row
-// id (numeric, sortable) as the cursor. The sheet_id comes from the
-// trigger config.
+// GET /2.0/sheets/{sheet_id}/rows is row-order ascending and paginated.
+// New rows are appended to the bottom, so inspect the final page (using
+// totalPages) rather than page 1. Row ids are numeric and monotonic.
 //
-// Baseline (cursor null): cursor at "now", nothing fires, no API call — a
-// new trigger never replays the sheet's existing rows.
+// The first poll snapshots the newest row on the final page without emitting
+// historical rows.
 //
 // Payload: row id, row number, created at, modified at, columns snapshot.
 // Never carries the Smartsheet access token.
@@ -86,13 +85,26 @@ export const smartsheetEventTriggerProvider: EventTriggerProvider = {
     const parsed = typeof cursor === 'object' && cursor !== null ? (cursor as { lastId?: unknown }) : {}
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
-    const response = await fetchWithoutRedirects(`${SMARTSHEET_BASE}/sheets/${encodeURIComponent(sheetId)}/rows?pageSize=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}&page=1`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      signal: ctx.signal ?? AbortSignal.timeout(20_000),
-    })
-    const body = await readBoundedJson<unknown>(response)
-    throwForProviderStatus('Smartsheet', response, body, { notFoundIsPermanent: true })
+    const requestPage = async (page: number): Promise<{ response: Response; body: unknown }> => {
+      const response = await fetchWithoutRedirects(
+        `${SMARTSHEET_BASE}/sheets/${encodeURIComponent(sheetId)}/rows?pageSize=100&page=${page}`,
+        {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+          signal: ctx.signal ?? AbortSignal.timeout(20_000),
+        },
+      )
+      const body = await readBoundedJson<unknown>(response)
+      throwForProviderStatus('Smartsheet', response, body, { notFoundIsPermanent: true })
+      return { response, body }
+    }
+
+    const firstPage = await requestPage(1)
+    const firstRoot = firstPage.body && typeof firstPage.body === 'object' ? firstPage.body as Record<string, unknown> : {}
+    const totalPages = typeof firstRoot.totalPages === 'number' && Number.isFinite(firstRoot.totalPages)
+      ? Math.max(1, Math.floor(firstRoot.totalPages))
+      : 1
+    const { body } = totalPages > 1 ? await requestPage(totalPages) : firstPage
     const { events } = parseSmartsheetRowsResponse(body, { lastId }, baseline ? Number.POSITIVE_INFINITY : undefined)
     if (baseline) {
       return { events: [], nextCursor: events.length > 0 ? events[events.length - 1].cursor : { lastId } }
