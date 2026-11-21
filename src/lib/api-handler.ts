@@ -256,6 +256,7 @@ export async function verifyOrgAccess(
     // only in event_subscriptions.secret_encrypted and delivery payloads stay
     // out of the authorization gate entirely.
     [TABLES.event_subscriptions]: 'id, org_id, project_id, name, endpoint_url, event_types, secret_version, status, consecutive_failures, paused_at, paused_reason, last_delivery_at, created_at, updated_at',
+    [TABLES.workflow_governance_policies]: 'id, org_id, project_id, name, description, rules, enabled, created_by, created_at, updated_at',
     [TABLES.event_deliveries]: 'id, subscription_id, org_id, event_type, event_id, status, attempt, max_attempts, next_attempt_at, last_response_status, last_error, delivered_at, created_at, updated_at',
     [TABLES.environments]: 'id, project_id, name, key, is_secret, created_at, updated_at',
     [TABLES.executions]: 'id, workflow_id, project_id, workflow_version, workflow_definition, timeout_ms, triggered_by, trigger_data, status, context, current_node_id, finished_at, started_at, duration_ms, replay_of, created_by, error, created_at',
@@ -288,12 +289,14 @@ export async function verifyOrgAccess(
     return data
   }
 
-  // Tables that carry org_id directly (event_subscriptions, event_deliveries).
+  // Tables that carry org_id directly (event_subscriptions, event_deliveries,
+  // workflow_governance_policies).
   // The equality is the whole tenant check — no join needed, and an id that
   // belongs to another org simply matches nothing.
   const orgIdScopedTables: TableName[] = [
     TABLES.event_subscriptions,
     TABLES.event_deliveries,
+    TABLES.workflow_governance_policies,
   ]
   if (orgIdScopedTables.includes(table)) {
     const selector = scopedSelectors[table]!

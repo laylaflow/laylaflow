@@ -38,6 +38,7 @@ export const TABLES = {
   workflow_snippets: 'workflow_snippets',
   workflow_schedules: 'workflow_schedules',
   workflow_event_triggers: 'workflow_event_triggers',
+  workflow_governance_policies: 'workflow_governance_policies',
   human_approvals: 'human_approvals',
   execution_ai_incidents: 'execution_ai_incidents',
   execution_ai_incident_events: 'execution_ai_incident_events',
