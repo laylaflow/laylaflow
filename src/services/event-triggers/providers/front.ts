@@ -3,8 +3,8 @@
 // GET /api/v1/conversations returns conversations newest-first. We use the
 // conversation id (string) as the cursor.
 //
-// Baseline (cursor null): cursor at '', nothing fires, no API call — a
-// new trigger never replays the inbox's existing conversations.
+// Baseline (cursor null): read one bounded page, save its newest record ID,
+// and emit nothing. The next poll therefore sees only records after creation.
 //
 // Payload: conversation id, status, subject, createdAt, updatedAt. Never
 // carries the Front API token.
