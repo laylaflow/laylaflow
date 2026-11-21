@@ -1,4 +1,4 @@
-# FlowPilot AI — Phase 1 Completion Report
+# LaylaFlow AI — Phase 1 Completion Report
 
 **Report date:** 2026-11-09  
 **Branch:** `main`  

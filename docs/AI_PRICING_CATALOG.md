@@ -1,4 +1,4 @@
-# FlowPilot AI pricing catalog
+# LaylaFlow AI pricing catalog
 
 - **Catalog version:** `flowpilot-usd-standard-2026-11-07-v5`
 - **Reviewed:** 2026-11-07
@@ -178,7 +178,7 @@ The budget reservation ledger now has separate durable fields for 30-minute and 
 - [x] Pricing lookup now signals scope_required if active region/tier/rate-type profiles exist but required provider metadata is missing, even if a default/null-scope profile also exists. This prevents silently selecting a default rate for an unknown billing context.
 - [x] Explicit standard/default provider tiers can still use the standard catalog when no exact organization profile exists; region-specific or negotiated tiers require an exact organization profile.
 - [x] Disposable SQL coverage now tests a default profile alongside a regional/processing-tier override and verifies missing metadata does not fall back to the default profile.
-- Remaining metadata limitation: where a provider does not return region/tier/rate type, a trusted server-side request configuration must supply it. FlowPilot must not infer billing region from model names or arbitrary provider URLs. Real provider response and invoice validation remains pending.
+- Remaining metadata limitation: where a provider does not return region/tier/rate type, a trusted server-side request configuration must supply it. LaylaFlow must not infer billing region from model names or arbitrary provider URLs. Real provider response and invoice validation remains pending.
 
 ### 2026-11-07 — Anthropic Analytics Cost snapshot finalization
 

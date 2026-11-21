@@ -2,14 +2,14 @@
 
 ## What this feature proves
 
-FlowPilot keeps **per-run standard-rate estimates** in `ai_budget_reservations` and **actual provider invoice line amounts** in `ai_provider_invoice_lines`. The dashboard compares them by provider and billing period, and separately reports exact request-level matches, unallocated invoice charges, matched run estimates, and estimates that remain unmatched. Request IDs are captured from supported provider responses and stored on the existing budget reservation. No request ID is inferred from model, timestamp, or token counts.
+LaylaFlow keeps **per-run standard-rate estimates** in `ai_budget_reservations` and **actual provider invoice line amounts** in `ai_provider_invoice_lines`. The dashboard compares them by provider and billing period, and separately reports exact request-level matches, unallocated invoice charges, matched run estimates, and estimates that remain unmatched. Request IDs are captured from supported provider responses and stored on the existing budget reservation. No request ID is inferred from model, timestamp, or token counts.
 
 The actual figure is the amount from the normalized invoice line, stored in integer USD micro-dollars. Negative amounts are allowed for provider credits/adjustments. Only USD is accepted so the application does not silently invent an exchange rate.
 
 ## Import procedure
 
 1. Export the provider's billing/usage invoice for the period you want to reconcile.
-2. Filter it to AI/API usage charges that should be compared to FlowPilot's AI ledger. Include applicable AI cache, batch/priority processing, negotiated pricing, third-party hosting markups, and credits when those amounts are present in the invoice export. Do not include unrelated cloud services or taxes unless your finance team deliberately treats them as part of AI spend.
+2. Filter it to AI/API usage charges that should be compared to LaylaFlow's AI ledger. Include applicable AI cache, batch/priority processing, negotiated pricing, third-party hosting markups, and credits when those amounts are present in the invoice export. Do not include unrelated cloud services or taxes unless your finance team deliberately treats them as part of AI spend.
 3. Download the CSV template from **Settings → AI Governance → Provider invoice reconciliation**.
 4. Normalize the provider export to the template columns below. Provider exports differ, so the normalization is explicit rather than relying on fragile assumptions about every provider's CSV schema.
 5. Upload the normalized CSV. The server validates the entire file before import; an invalid row rejects the whole file. Imports are idempotent on `(organization, provider, invoice_id, line_item_id)`.
@@ -61,7 +61,7 @@ The extended columns are stored as immutable invoice facts and participate in du
 
 For a monthly cost breakdown intended to reconcile to API consumption charges, use the OpenAI Platform Usage dashboard's **Cost data** export, grouped by **Line item**, with **Projects = All**, **CSV**, the invoice service-period boundaries in **UTC**, and a **1 day** interval. Include every billed organization/project and organization-level costs. The Activity export is useful for usage dimensions such as model, batch, and service tier, but the Cost data export is the source for billed cost amounts. OpenAI documents that detailed monthly API costs for Enterprise invoices issued from April 1, 2026 are obtained through this export flow.
 
-The OpenAI organization Costs API returns daily aggregate buckets and optional grouping fields such as line item, project, API key, and API source. These are aggregate cost facts, not request-level invoice rows. Unless a provider-native record contains an exact request ID that maps uniquely to a FlowPilot reservation, leave request_id empty; the amount must remain unallocated rather than being apportioned across runs. When the export spans multiple organizations, reconcile each organization separately and include organization-level charges.
+The OpenAI organization Costs API returns daily aggregate buckets and optional grouping fields such as line item, project, API key, and API source. These are aggregate cost facts, not request-level invoice rows. Unless a provider-native record contains an exact request ID that maps uniquely to a LaylaFlow reservation, leave request_id empty; the amount must remain unallocated rather than being apportioned across runs. When the export spans multiple organizations, reconcile each organization separately and include organization-level charges.
 
 Official references:
 - https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
@@ -69,7 +69,7 @@ Official references:
 
 ### Anthropic organization cost reports
 
-Anthropic's organization Cost API provides daily USD cost breakdowns, with grouping such as workspace or description. Description grouping can include model and inference geography. The Cost API excludes Priority Tier costs; those must be tracked through the usage endpoint instead. Treat these organization/day aggregates as provider cost facts, not per-request invoice charges. Do not assign request IDs or split aggregate amounts among FlowPilot runs without a provider-supported request-level mapping.
+Anthropic's organization Cost API provides daily USD cost breakdowns, with grouping such as workspace or description. Description grouping can include model and inference geography. The Cost API excludes Priority Tier costs; those must be tracked through the usage endpoint instead. Treat these organization/day aggregates as provider cost facts, not per-request invoice charges. Do not assign request IDs or split aggregate amounts among LaylaFlow runs without a provider-supported request-level mapping.
 
 Official reference:
 - https://platform.claude.com/docs/en/manage-claude/usage-cost-api
@@ -92,9 +92,9 @@ Provider-native export mapping is not yet automatic: the current importer accept
 
 ## Provider export limitations that affect request matching
 
-OpenAI's organization Costs API and monthly Cost data export are aggregated by daily time bucket and dimensions such as line item, project, API key, and API source; the documented cost result does not include an individual provider request ID. These rows can validate actual billed/consumed totals at the aggregate line-item level, but they cannot be truthfully attributed to a specific FlowPilot run. Such rows must remain unallocated at request level rather than being assigned by timestamp, model, or token-count guesswork. OpenAI's Activity export is usage-oriented and can be grouped by model, batch, project, user, API key, or service tier, but it is not a substitute for the billed Cost export.
+OpenAI's organization Costs API and monthly Cost data export are aggregated by daily time bucket and dimensions such as line item, project, API key, and API source; the documented cost result does not include an individual provider request ID. These rows can validate actual billed/consumed totals at the aggregate line-item level, but they cannot be truthfully attributed to a specific LaylaFlow run. Such rows must remain unallocated at request level rather than being assigned by timestamp, model, or token-count guesswork. OpenAI's Activity export is usage-oriented and can be grouped by model, batch, project, user, API key, or service tier, but it is not a substitute for the billed Cost export.
 
-Anthropic's Console exports may provide model/user/request-count aggregates and gross/net spend, but aggregated reports likewise do not establish an exact provider request ID for every line. Exact per-run matching is only possible when the supplied provider export contains a stable request identifier that can be joined to a stored FlowPilot provider request ID. Otherwise reconcile at provider/period/line-item level and disclose the unallocated amount.
+Anthropic's Console exports may provide model/user/request-count aggregates and gross/net spend, but aggregated reports likewise do not establish an exact provider request ID for every line. Exact per-run matching is only possible when the supplied provider export contains a stable request identifier that can be joined to a stored LaylaFlow provider request ID. Otherwise reconcile at provider/period/line-item level and disclose the unallocated amount.
 
 Official references: [OpenAI monthly usage and cost exports](https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard), [OpenAI organization Costs API](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs), [Anthropic spend reports](https://support.claude.com/en/articles/12883420-view-usage-analytics-for-team-and-enterprise-plans).
 
@@ -192,7 +192,7 @@ Official references: [OpenAI monthly usage and cost exports](https://help.openai
 - [x] Pricing lookup now signals scope_required if active region/tier/rate-type profiles exist but required provider metadata is missing, even if a default/null-scope profile also exists. This prevents silently selecting a default rate for an unknown billing context.
 - [x] Explicit standard/default provider tiers can still use the standard catalog when no exact organization profile exists; region-specific or negotiated tiers require an exact organization profile.
 - [x] Disposable SQL coverage now tests a default profile alongside a regional/processing-tier override and verifies missing metadata does not fall back to the default profile.
-- Remaining metadata limitation: where a provider does not return region/tier/rate type, a trusted server-side request configuration must supply it. FlowPilot must not infer billing region from model names or arbitrary provider URLs. Real provider response and invoice validation remains pending.
+- Remaining metadata limitation: where a provider does not return region/tier/rate type, a trusted server-side request configuration must supply it. LaylaFlow must not infer billing region from model names or arbitrary provider URLs. Real provider response and invoice validation remains pending.
 
 ### 2026-11-07 — Anthropic Analytics Cost snapshot finalization
 

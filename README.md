@@ -198,7 +198,7 @@ Authorization uses the live `organization_members` row for the user's organizati
 
 ## License
 
-LaylaFlow is proprietary software. The source in this repository is published under the [FlowPilot Public Source License](LICENSE) for viewing, inspecting and evaluating only.
+LaylaFlow is proprietary software. The source in this repository is published under the [LaylaFlow Public Source License](LICENSE) for viewing, inspecting and evaluating only.
 
 You may **view** the code here on GitHub. You may **not** download, clone, copy, modify, redistribute or — above all — **run** it, in whole or in part, for any purpose, without a separate written license. Forks made through GitHub's interface exist for viewing only. Contributions are accepted under the license's contribution clause: by opening a pull request you grant the copyright holder full rights to the contribution.
 
