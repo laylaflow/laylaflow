@@ -195,3 +195,12 @@ Migration `0138_webhook_delivery_identity_ledger.sql` adds a SHA-256 fingerprint
 ### Webhook retry lineage
 
 Delivery history walks the project-scoped `executions.replay_of` graph from each original webhook execution, so retries of retries remain attached to the same original provider delivery in the workspace. Traversal is cycle-protected and bounded to 20 levels / 500 descendants per response, with parent IDs queried in batches of 50; truncated history is explicitly indicated. Retry creation remains idempotent on `(replay_of, retry_request_key)`, with the database unique index resolving concurrent duplicate submissions to the first durable retry execution.
+
+
+## Webhook delivery lifecycle reconciliation
+
+Original provider-triggered executions now persist their source webhook endpoint ID (migration 0139), allowing the Webhook Triggers workspace to inspect both directions of the delivery ledger: reservations without durable executions and original webhook executions without matching delivery rows. Delivery status is classified from the execution state as accepted/queued, running, completed, failed, or ambiguous. Stale unattached reservations, stale queued executions, missing execution rows, and ledger/status disagreements are surfaced with age and severity.
+
+The owner/admin reconciliation action is deliberately narrow and endpoint/project-scoped. It advances only attached `pending` reservations whose execution still exists in the same project. It does not synthesize missing delivery identities, release reservations with uncertain ownership, or republish stale queued executions: a queue publish may already have happened and the workflow may have started side effects. Every explicit repair emits `webhook_delivery.reconciled`. The pre-existing background reservation reconciler remains unchanged.
+
+The reverse scan is bounded to the newest 100 source-tagged original executions, while the delivery history remains bounded to 50 rows. Executions created before migration 0139 have no source endpoint ID and therefore cannot participate in the reverse missing-ledger check.
