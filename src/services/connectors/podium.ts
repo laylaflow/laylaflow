@@ -278,18 +278,18 @@ const podiumConnector: ConnectorDefinition = {
     },
     send_message: {
       name: 'Send Message',
-      description: 'Send a Podium message to an email or phone channel. Writes data — put a Human Approval step before this.',
+      description: 'Send a message through Podium to an email or phone channel. Writes data — put a Human Approval step before this.',
       async execute(ctx, input) {
         const token = podiumToken(ctx)
         if (!token) return { data: null, error: 'Podium OAuth access token is required' }
-        const bodyText = String(input.body || input.message || '').trim()
-        const locationUid = podiumIdentifier(input, 'location_uid', 'location_id')
-        const channelType = String(input.channel_type || '').trim().toLowerCase()
-        const channelIdentifier = String(input.channel_identifier || input.phone_number || input.email || '').trim()
-        if (!bodyText) return { data: null, error: 'body is required' }
-        if (!locationUid) return { data: null, error: 'location_uid is required' }
-        if (!['email', 'phone'].includes(channelType)) return { data: null, error: 'channel_type must be email or phone' }
-        if (!channelIdentifier) return { data: null, error: 'channel_identifier is required' }
+        const locationUid = String(input.location_uid || '').trim()
+        const bodyText = String(input.body || '')
+        const channelType = String(input.channel_type || 'email')
+        const channelIdentifier = String(input.channel_identifier || '').trim()
+        if (!locationUid || !bodyText || !channelIdentifier) return { data: null, error: 'location_uid, body, and channel_identifier are required' }
+        if (channelType !== 'email' && channelType !== 'phone') return { data: null, error: 'channel_type must be email or phone' }
+        if (channelType === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(channelIdentifier)) return { data: null, error: 'channel_identifier must be a valid email address for email channels' }
+        if (channelType === 'phone' && !/^\+[1-9]\d{1,14}$/.test(channelIdentifier)) return { data: null, error: 'channel_identifier must use E.164 format for phone channels' }
         const payload: Record<string, unknown> = {
           body: bodyText,
           channel: { type: channelType, identifier: channelIdentifier },
