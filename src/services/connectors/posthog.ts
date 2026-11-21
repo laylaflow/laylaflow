@@ -21,6 +21,12 @@ function posthogBase(ctx: ConnectorContext): string {
   return host === 'https://eu.posthog.com' ? host : POSTHOG_BASE
 }
 
+function posthogIngestionBase(ctx: ConnectorContext): string {
+  return posthogBase(ctx) === 'https://eu.posthog.com'
+    ? 'https://eu.i.posthog.com'
+    : 'https://us.i.posthog.com'
+}
+
 function posthogToken(ctx: ConnectorContext): string {
   return String(ctx.auth.apiKey || ctx.auth.accessToken || '')
 }
@@ -63,9 +69,12 @@ const posthogConnector: ConnectorDefinition = {
         const distinctId = String(input.distinct_id || '').trim()
         if (!projectToken) return { data: null, error: 'PostHog project_token is required for event ingestion' }
         if (!event || !distinctId) return { data: null, error: 'event and distinct_id are required' }
-        const properties = input.properties && typeof input.properties === 'object' && !Array.isArray(input.properties) ? input.properties : {}
+        if (input.properties !== undefined && (!input.properties || typeof input.properties !== 'object' || Array.isArray(input.properties))) {
+          return { data: null, error: 'properties must be a JSON object when provided' }
+        }
+        const properties = input.properties || {}
         try {
-          const response = await fetchWithoutRedirects(`${posthogBase(ctx)}/capture/`, {
+          const response = await fetchWithoutRedirects(`${posthogIngestionBase(ctx)}/i/v0/e/`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ api_key: projectToken, event, distinct_id: distinctId, properties }),
@@ -83,12 +92,14 @@ const posthogConnector: ConnectorDefinition = {
       name: 'Run HogQL Query',
       description: 'Run a read-only HogQL query against a PostHog project.',
       async execute(ctx, input) {
+        const token = posthogToken(ctx)
+        if (!token) return { data: null, error: 'PostHog personal API key is required' }
         const query = String(input.query || '').trim()
         if (!query) return { data: null, error: 'query is required' }
         try {
           const response = await fetchWithoutRedirects(posthogProjectUrl(ctx, input, '/query/'), {
             method: 'POST',
-            headers: posthogHeaders(posthogToken(ctx), true),
+            headers: posthogHeaders(token, true),
             body: JSON.stringify({ query: { kind: 'HogQLQuery', query } }),
             signal: ctx.signal ?? AbortSignal.timeout(30_000),
           })
@@ -230,7 +241,13 @@ const posthogConnector: ConnectorDefinition = {
         if (!projectId) return { data: null, error: 'project_id is required (credential field or input)' }
         const key = String(input.key || '')
         if (!key) return { data: null, error: 'key (feature flag key) is required' }
-        const rollout = input.rollout_percentage === undefined ? 100 : Math.min(100, Math.max(0, Number(input.rollout_percentage)))
+        const rollout = input.rollout_percentage === undefined ? 100 : Number(input.rollout_percentage)
+        if (!Number.isFinite(rollout) || rollout < 0 || rollout > 100) {
+          return { data: null, error: 'rollout_percentage must be a number between 0 and 100' }
+        }
+        if (input.filters !== undefined && (!input.filters || typeof input.filters !== 'object' || Array.isArray(input.filters))) {
+          return { data: null, error: 'filters must be a JSON object when provided' }
+        }
         const filters = input.filters && typeof input.filters === 'object' && !Array.isArray(input.filters)
           ? input.filters
           : { groups: [{ properties: [], rollout_percentage: rollout }] }
@@ -321,11 +338,13 @@ const posthogConnector: ConnectorDefinition = {
       name: 'Get Insight',
       description: 'Retrieve a saved PostHog insight by id.',
       async execute(ctx, input) {
+        const token = posthogToken(ctx)
+        if (!token) return { data: null, error: 'PostHog personal API key is required' }
         const id = String(input.insight_id || input.id || '').trim()
         if (!id) return { data: null, error: 'insight_id is required' }
         try {
           const response = await fetchWithoutRedirects(posthogProjectUrl(ctx, input, `/insights/${encodeURIComponent(id)}/`), {
-            headers: posthogHeaders(posthogToken(ctx)),
+            headers: posthogHeaders(token),
             signal: ctx.signal ?? AbortSignal.timeout(30_000),
           })
           const data = await readBoundedJson(response)
