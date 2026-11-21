@@ -944,7 +944,7 @@ for (const required of ['public.api_tokens', 'token_hash text NOT NULL UNIQUE', 
   if (!apiTokenMigration.includes(required)) throw new Error(`Service API token migration is missing ${required}`)
 }
 const apiTokenAuth = read('src/lib/api-handler.ts')
-for (const required of ['function verifyApiToken', "createHash('sha256')", "startsWith('fp_live_')", "eq('status', 'active')", 'requiredApiTokenScope', 'tokenHasScope']) {
+for (const required of ['function verifyApiToken', "createHash('sha256')", "startsWith('lf_live_')", "eq('status', 'active')", 'requiredApiTokenScope', 'tokenHasScope']) {
   if (!apiTokenAuth.includes(required)) throw new Error(`Service API token authentication is missing ${required}`)
 }
 const apiTokenManagement = read('src/app/api/v1/api-tokens/route.ts')
