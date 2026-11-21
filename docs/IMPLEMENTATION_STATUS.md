@@ -1759,3 +1759,12 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - GitHub and Shopify retain their documented managed-subscription behavior: their unsigned transport event headers are not used as local authorization/filter boundaries.
 - Commits on `main`: `4ca8842d` (signed-payload resolver), `522d04f7` (test payload), `45961606` (forged-header regression).
 - Verification remains source read-back only. Automated tests, TypeScript, lint, build, runtime integration, browser E2E, CI runner execution, and deployment remain unexecuted; no hosted Supabase project or migration was touched.
+
+
+## Repository checkpoint — 2026-11-21 (CI runner retry result)
+
+- Inspected push-triggered GitHub Actions run `44914103901` for source commit `45961606b7b823a2de69c78d21779571f00187cc`.
+- All three required jobs (`quality`, `database-integration`, and `runtime-integration`) failed before executing any step. GitHub reported `runner_id: 0`, an empty runner name, and `steps: []` for each job. Workflow log retrieval returned no log artifact.
+- Retried the failed jobs once. Attempt 2 reproduced the same runner-allocation failure with zero steps; this is not a test/build result and does not establish whether the source passes.
+- Release-readiness remained skipped. No TypeScript, lint, test, build, database, browser E2E, or deployment command ran in GitHub Actions.
+- The implementation remains committed to `main`; verification is blocked by runner provisioning. No hosted Supabase project or migration was touched.
