@@ -39,6 +39,7 @@ function makeDb(tables: Record<string, Row[]>) {
       select(_c?: string, o?: { count?: string; head?: boolean }) { if (o?.count) countMode = true; if (o?.head) head = true; return b },
       eq(f: string, v: unknown) { filters.push(r => r[f] === v); return b },
       in(f: string, v: unknown[]) { filters.push(r => v.includes(r[f])); return b },
+      order() { return b },
       gte(f: string, v: string) { filters.push(r => String(r[f]) >= v); return b },
       update(p: Row) { patch = p; return b },
       maybeSingle() { const r = run(); return Promise.resolve({ ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data }) },
@@ -80,7 +81,7 @@ describe('active workflow limit', () => {
     expect((await checkActiveWorkflowLimit('o1')).allowed).toBe(true)
   })
   it('a lapsed Pro organization is limited like Free', async () => {
-    world({ plan: 'pro', subscription_status: 'cancelled', current_period_end: new Date(Date.now() - 86_400_000).toISOString() }, 10)
+    world({ plan: 'pro', subscription_status: 'cancelled', current_period_end: new Date(Date.now() - 10 * 86_400_000).toISOString() }, 10)
     expect((await checkActiveWorkflowLimit('o1')).allowed).toBe(false)
   })
 })

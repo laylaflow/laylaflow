@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { NextRequest } from 'next/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { supabaseAdmin } from '@/lib/db'
-import { checkPlanLimit, getEffectivePlan, resolveEffectivePlan } from '@/lib/plan-limits'
+import { checkPlanLimit, getEffectivePlan, resolveEffectivePlan, resolveGrace, GRACE_DAYS, restorePlanPausedWorkflows } from '@/lib/plan-limits'
 import { WORKFLOW_TEMPLATES } from '@/lib/workflow-templates'
 import { canUseTemplate } from '@/lib/template-plans'
 
@@ -44,6 +44,7 @@ function makeDb(tables: Record<string, Row[]>) {
       update(p: Row) { patch = p; return b },
       maybeSingle() { const r = run(); return Promise.resolve({ ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data }) },
       single() { return b.maybeSingle() },
+      order() { return b },
       then(res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) { return Promise.resolve(run()).then(res, rej) },
     }
     return b
@@ -53,6 +54,7 @@ function makeDb(tables: Record<string, Row[]>) {
 const DAY = 86_400_000
 const future = () => new Date(Date.now() + 5 * DAY).toISOString()
 const past = () => new Date(Date.now() - 5 * DAY).toISOString()
+const longPast = () => new Date(Date.now() - 10 * DAY).toISOString()
 
 describe('resolveEffectivePlan', () => {
   const plan = (subscriptionStatus: any, currentPeriodEnd: string | null) => resolveEffectivePlan({ plan: 'pro', subscriptionStatus, currentPeriodEnd })
@@ -60,15 +62,20 @@ describe('resolveEffectivePlan', () => {
     expect(plan(null, null)).toBe('pro')
     expect(plan('active', null)).toBe('pro')
   })
-  it('keeps a cancelled or past-due plan until the paid period ends, then Free', () => {
+  it('keeps a cancelled or past-due plan through the paid period and the grace window, then Free', () => {
     expect(plan('cancelled', future())).toBe('pro')
-    expect(plan('cancelled', past())).toBe('free')
+    expect(plan('cancelled', past())).toBe('pro')
+    expect(plan('cancelled', longPast())).toBe('free')
     expect(plan('past_due', future())).toBe('pro')
-    expect(plan('past_due', past())).toBe('free')
+    expect(plan('past_due', past())).toBe('pro')
+    expect(plan('past_due', longPast())).toBe('free')
+    expect(plan('expired', past())).toBe('pro')
+    expect(plan('expired', longPast())).toBe('free')
+    expect(plan('expired', null)).toBe('free')
     expect(plan('cancelled', null)).toBe('free')
     expect(plan('cancelled', 'not a date')).toBe('free')
   })
-  it('expired or an unknown status is Free', () => {
+  it('expired with a period end still ahead, or an unknown status, is Free', () => {
     expect(plan('expired', future())).toBe('free')
     expect(plan('weird', future())).toBe('free')
   })
@@ -80,7 +87,7 @@ describe('resolveEffectivePlan', () => {
 describe('getEffectivePlan', () => {
   it('writes a lapsed plan back to Free, and leaves other organizations alone', async () => {
     const orgs: Row[] = [
-      { id: 'lapsed', plan: 'pro', subscription_status: 'cancelled', current_period_end: past() },
+      { id: 'lapsed', plan: 'pro', subscription_status: 'cancelled', current_period_end: longPast() },
       { id: 'paid', plan: 'pro', subscription_status: 'cancelled', current_period_end: future() },
       { id: 'hand', plan: 'pro', subscription_status: null, current_period_end: null },
     ]
@@ -104,7 +111,7 @@ describe('run limit follows the effective plan', () => {
   it('Free is stopped at its monthly cap and a lapsed Pro organization drops to it', async () => {
     world({ plan: 'free', subscription_status: null }, 100)
     expect((await checkPlanLimit('o1')).allowed).toBe(false)
-    world({ plan: 'pro', subscription_status: 'cancelled', current_period_end: past() }, 100)
+    world({ plan: 'pro', subscription_status: 'cancelled', current_period_end: longPast() }, 100)
     const r = await checkPlanLimit('o1')
     expect(r.allowed).toBe(false)
     expect(r.plan).toBe('free')
@@ -143,11 +150,66 @@ describe('premium template gate uses the effective plan', () => {
     expect((await call('template', 'owner', { plan: 'pro', subscription_status: null }, locked.id)).status).toBe(200)
   })
   it('a Pro organization whose cancelled plan has run out is locked again', async () => {
-    const r = await call('template', 'owner', { plan: 'pro', subscription_status: 'cancelled', current_period_end: past() }, locked.id)
+    const r = await call('template', 'owner', { plan: 'pro', subscription_status: 'cancelled', current_period_end: longPast() }, locked.id)
     expect(r.status).toBe(403)
     expect(r.body.code).toBe('UPGRADE_REQUIRED')
   })
   it('a cancelled plan still inside its paid period keeps access', async () => {
     expect((await call('template', 'owner', { plan: 'pro', subscription_status: 'cancelled', current_period_end: future() }, locked.id)).status).toBe(200)
+  })
+})
+
+describe('grace window', () => {
+  const at = (daysAgo: number, hours = 0) => new Date(Date.now() - daysAgo * DAY - hours * 3_600_000).toISOString()
+  const g = (end: string | null, status: any = 'cancelled') => resolveGrace({ subscriptionStatus: status, currentPeriodEnd: end })
+  it('is seven days and starts when the paid period ends', () => {
+    expect(GRACE_DAYS).toBe(7)
+    expect(g(future()).inGrace).toBe(false)
+    expect(g(at(0, 1)).inGrace).toBe(true)
+    expect(g(at(6.5)).inGrace).toBe(true)
+    expect(g(at(7.5)).inGrace).toBe(false)
+    expect(g(null).inGrace).toBe(false)
+    expect(g(at(1), 'active').inGrace).toBe(false)
+  })
+  it('reports days left and the day 0, 3 and 6 reminder stages', () => {
+    expect(g(at(0, 1)).reminderStage).toBe(0)
+    expect(g(at(1.5)).reminderStage).toBe(null)
+    expect(g(at(3.2)).reminderStage).toBe(3)
+    expect(g(at(6.2)).reminderStage).toBe(6)
+    expect(g(at(6.2)).daysLeft).toBe(1)
+    expect(g(at(0, 1)).daysLeft).toBe(7)
+  })
+})
+
+describe('downgrade pauses, never deletes, and an upgrade restores', () => {
+  const wf = (n: number, extra: Row = {}) => Array.from({ length: n }, (_, i) => ({ id: `w${i}`, project_id: 'p1', is_active: true, is_valid: true, paused_by_plan: false, ...extra }))
+  it('pauses workflows above the Free limit once grace has ended', async () => {
+    const workflows = wf(5)
+    const orgs: Row[] = [{ id: 'o1', plan: 'pro', subscription_status: 'cancelled', current_period_end: longPast() }]
+    ;(supabaseAdmin as any).from = makeDb({ organizations: orgs, projects: [{ id: 'p1', org_id: 'o1' }], workflows })
+    expect((await getEffectivePlan('o1')).plan).toBe('free')
+    expect(workflows).toHaveLength(5)
+    expect(workflows.filter(w => w.is_active)).toHaveLength(3)
+    expect(workflows.filter(w => w.paused_by_plan)).toHaveLength(2)
+  })
+  it('touches nothing during grace', async () => {
+    const workflows = wf(5)
+    const orgs: Row[] = [{ id: 'o1', plan: 'pro', subscription_status: 'past_due', current_period_end: past() }]
+    ;(supabaseAdmin as any).from = makeDb({ organizations: orgs, projects: [{ id: 'p1', org_id: 'o1' }], workflows })
+    const r = await getEffectivePlan('o1')
+    expect(r.plan).toBe('pro')
+    expect(r.grace.inGrace).toBe(true)
+    expect(workflows.every(w => w.is_active)).toBe(true)
+  })
+  it('restores only plan-paused workflows after an upgrade, never ones the user turned off', async () => {
+    const workflows = [
+      { id: 'a', project_id: 'p1', is_active: false, is_valid: true, paused_by_plan: true },
+      { id: 'b', project_id: 'p1', is_active: false, is_valid: true, paused_by_plan: false },
+      { id: 'c', project_id: 'p1', is_active: true, is_valid: true, paused_by_plan: false },
+    ]
+    ;(supabaseAdmin as any).from = makeDb({ projects: [{ id: 'p1', org_id: 'o1' }], workflows })
+    expect(await restorePlanPausedWorkflows('o1', 'pro')).toBe(1)
+    expect(workflows.map(w => w.is_active)).toEqual([true, false, true])
+    expect(workflows[0].paused_by_plan).toBe(false)
   })
 })

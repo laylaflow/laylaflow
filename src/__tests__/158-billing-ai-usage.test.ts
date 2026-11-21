@@ -38,6 +38,7 @@ function makeDb(tables: Record<string, Row[]>) {
       select(_c?: string, o?: { count?: string; head?: boolean }) { if (o?.count) countMode = true; if (o?.head) head = true; return b },
       eq(f: string, v: unknown) { filters.push(r => r[f] === v); return b },
       in(f: string, v: unknown[]) { filters.push(r => v.includes(r[f])); return b },
+      order() { return b },
       gte(f: string, v: string) { filters.push(r => String(r[f]) >= v); return b },
       update(p: Row) { patch = p; return b },
       maybeSingle() { const r = run(); return Promise.resolve({ ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data }) },
@@ -81,7 +82,7 @@ describe('billing usage endpoint', () => {
     expect(thrown.body.data.usage.aiTokensThisMonth).toBeNull()
   })
   it('uses the effective plan, so a lapsed Pro organization shows the Free cap', async () => {
-    const r = await usage({ plan: 'pro', subscription_status: 'cancelled', current_period_end: new Date(Date.now() - 86_400_000).toISOString() }, () => ({ data: 1, error: null }))
+    const r = await usage({ plan: 'pro', subscription_status: 'cancelled', current_period_end: new Date(Date.now() - 10 * 86_400_000).toISOString() }, () => ({ data: 1, error: null }))
     expect(r.body.data.plan).toBe('free')
     expect(r.body.data.usage.maxAiTokensPerMonth).toBe(50_000)
   })

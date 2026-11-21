@@ -21,6 +21,7 @@ interface BillingUsage {
   subscriptionStatus: 'active' | 'cancelled' | 'expired' | 'past_due' | null
   currentPeriodEnd: string | null
   planCode: string | null
+  grace?: { inGrace: boolean; graceEndsAt: string | null; daysLeft: number | null; reminderStage: 0 | 3 | 6 | null }
   usage: {
     executionsThisMonth: number
     /** Null when usage could not be read. */
@@ -107,6 +108,18 @@ export default function BillingPage() {
         <CreditCard className="h-5 w-5 text-violet-600" />
         <h1 className="text-lg font-semibold text-slate-800">Billing</h1>
       </div>
+
+      {billing.grace?.inGrace && (
+        <div role="alert" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="font-semibold">
+            Your {billing.plan} plan has ended. {billing.grace.daysLeft === 1 ? 'Last day' : `${billing.grace.daysLeft} days left`} of grace.
+          </p>
+          <p className="mt-1 text-xs">
+            Everything keeps working until {billing.grace.graceEndsAt ? new Date(billing.grace.graceEndsAt).toLocaleDateString() : 'the grace period ends'}.
+            After that the organisation moves to Free. Nothing is deleted: workflows above the Free limit are paused and come back when you upgrade.
+          </p>
+        </div>
+      )}
 
       {/* Current plan card */}
       <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">

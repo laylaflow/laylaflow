@@ -12,7 +12,7 @@ import { getEffectivePlan, countExecutionsThisMonth, getAiTokensThisMonth, PLAN_
 
 const handlers = createHandlers({
   async GET(_req, ctx) {
-    const { plan, state: billingState } = await getEffectivePlan(ctx.orgId)
+    const { plan, state: billingState, grace } = await getEffectivePlan(ctx.orgId)
     const executionsThisMonth = await countExecutionsThisMonth(ctx.orgId)
     const aiTokensThisMonth = await getAiTokensThisMonth(ctx.orgId)
     const limit = PLAN_LIMITS[plan]
@@ -22,6 +22,7 @@ const handlers = createHandlers({
       subscriptionStatus: billingState.subscriptionStatus,
       currentPeriodEnd: billingState.currentPeriodEnd,
       planCode: billingState.planCode,
+      grace,
       usage: {
         executionsThisMonth,
         aiTokensThisMonth,

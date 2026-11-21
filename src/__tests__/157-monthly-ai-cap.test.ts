@@ -49,7 +49,7 @@ describe('monthly AI token cap', () => {
   it('a hand-set Pro organization gets Pro\'s 2,000,000; a lapsed one drops to Free; Enterprise has no cap and no lookup', async () => {
     setup({ plan: 'pro', subscription_status: null }, 1_000_000)
     expect((await reserveAiRunBudget('o1', 'r', 5_000)).allowed).toBe(true)
-    setup({ plan: 'pro', subscription_status: 'cancelled', current_period_end: new Date(Date.now() - DAY).toISOString() }, 49_000)
+    setup({ plan: 'pro', subscription_status: 'cancelled', current_period_end: new Date(Date.now() - 10 * DAY).toISOString() }, 49_000)
     expect((await reserveAiRunBudget('o1', 'r', 5_000)).reason).toBe('monthly_plan')
     const calls = setup({ plan: 'enterprise', subscription_status: null }, 999_999_999)
     expect((await reserveAiRunBudget('o1', 'r', 5_000)).allowed).toBe(true)

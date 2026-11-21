@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { restorePlanPausedWorkflows } from '@/lib/plan-limits'
 import { verifyWebhookSignature, verifyTransaction, assessPaystackPayment, type PaystackWebhookEvent } from '@/services/billing-paystack'
 import { readRawBodyWithLimit } from '@/services/http-utils'
 import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
@@ -110,6 +111,7 @@ export async function POST(req: NextRequest) {
           .eq('id', assessment.orgId)
         // A failed save must not be answered with success, or Paystack would not retry and a paid plan would be lost.
         if (error) throw error
+        await restorePlanPausedWorkflows(assessment.orgId, assessment.plan as 'pro' | 'enterprise')
         break
       }
 
@@ -132,6 +134,7 @@ export async function POST(req: NextRequest) {
           })
           .eq('id', orgId)
         if (error) throw error
+        await restorePlanPausedWorkflows(orgId, plan as 'pro' | 'enterprise')
         break
       }
 

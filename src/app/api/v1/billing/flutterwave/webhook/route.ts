@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { restorePlanPausedWorkflows } from '@/lib/plan-limits'
 import { verifyWebhookHash, isSuccessfulCharge, verifyTransactionByReference, assessFlutterwavePayment, type FlutterwaveWebhookEvent } from '@/services/billing-flutterwave'
 import { readRawBodyWithLimit } from '@/services/http-utils'
 import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
@@ -91,6 +92,7 @@ export async function POST(req: Request) {
     // A failed save must not be answered with success, or Flutterwave would
     // not retry and a paid plan would be lost.
     if (error) throw error
+    await restorePlanPausedWorkflows(assessment.orgId, assessment.plan as 'pro' | 'enterprise')
   } catch (error) {
     logger.error({ error, event: payload.event }, 'Flutterwave webhook: handler error')
     // Release the replay record, or Flutterwave's retry would be answered as a duplicate and never processed.

@@ -69,40 +69,161 @@ export async function getOrgBillingState(orgId: string): Promise<OrgBillingState
   }
 }
 
+/** Days a lapsed paid organization keeps its plan after the paid period ends, before it drops to Free. */
+export const GRACE_DAYS = 7
+const DAY_MS = 86_400_000
+
+export interface GraceState {
+  /** True from the end of the paid period until the grace window closes. */
+  inGrace: boolean
+  graceEndsAt: string | null
+  /** Whole days left in the window (rounded up), or null when not in grace. */
+  daysLeft: number | null
+  /** Reminder milestone for the current day of the window: 0, 3 or 6 days after the period ended. Null between milestones. */
+  reminderStage: 0 | 3 | 6 | null
+}
+
+const NO_GRACE: GraceState = { inGrace: false, graceEndsAt: null, daysLeft: null, reminderStage: null }
+
+/** The paid period end of a lapsed subscription, or NaN when it is unknown. */
+function lapsedPeriodEnd(state: Pick<OrgBillingState, 'subscriptionStatus' | 'currentPeriodEnd'>): number {
+  const status = state.subscriptionStatus
+  if (status !== 'cancelled' && status !== 'past_due' && status !== 'expired') return NaN
+  return state.currentPeriodEnd ? Date.parse(state.currentPeriodEnd) : NaN
+}
+
+export function resolveGrace(state: Pick<OrgBillingState, 'subscriptionStatus' | 'currentPeriodEnd'>, now: Date = new Date()): GraceState {
+  const end = lapsedPeriodEnd(state)
+  if (!Number.isFinite(end) || end > now.getTime()) return NO_GRACE
+  const graceEnd = end + GRACE_DAYS * DAY_MS
+  if (graceEnd <= now.getTime()) return NO_GRACE
+  const dayIndex = Math.floor((now.getTime() - end) / DAY_MS)
+  return {
+    inGrace: true,
+    graceEndsAt: new Date(graceEnd).toISOString(),
+    daysLeft: Math.max(1, Math.ceil((graceEnd - now.getTime()) / DAY_MS)),
+    reminderStage: dayIndex === 0 ? 0 : dayIndex === 3 ? 3 : dayIndex === 6 ? 6 : null,
+  }
+}
+
 /**
  * The plan an organization actually gets right now.
- *  - No subscription record (never paid through Paystack, or the plan was set by hand): the stored plan is honored.
+ *  - No subscription record (never paid, or the plan was set by hand): the stored plan is honored.
  *  - Active: the stored plan.
- *  - Cancelled or past due: the stored plan until the paid period ends, then Free.
- *  - Expired, or a status we do not know: Free.
+ *  - Cancelled, past due or expired: the stored plan until the paid period ends, then for a further
+ *    GRACE_DAYS days of grace, then Free. Without a known period end a lapsed subscription is Free.
+ *  - A status we do not know: Free.
  */
 export function resolveEffectivePlan(state: Pick<OrgBillingState, 'plan' | 'subscriptionStatus' | 'currentPeriodEnd'>, now: Date = new Date()): PlanTier {
   const status = state.subscriptionStatus
   if (status === null || status === undefined || status === 'active') return state.plan
-  if (status === 'cancelled' || status === 'past_due') {
-    const end = state.currentPeriodEnd ? Date.parse(state.currentPeriodEnd) : NaN
-    return Number.isFinite(end) && end > now.getTime() ? state.plan : 'free'
-  }
-  return 'free'
+  const end = lapsedPeriodEnd(state)
+  if (!Number.isFinite(end)) return 'free'
+  // An expired subscription whose recorded period end is still ahead is inconsistent data; it gets no plan.
+  if (status === 'expired' && end > now.getTime()) return 'free'
+  return end + GRACE_DAYS * DAY_MS > now.getTime() ? state.plan : 'free'
 }
 
 /** Statuses where a lapsed plan is written back to Free, so every screen that reads `plan` agrees. */
 const LAPSED_STATUSES = ['cancelled', 'past_due', 'expired']
 
+async function orgProjectIds(orgId: string): Promise<string[]> {
+  const { data, error } = await supabaseAdmin.from(TABLES.projects).select('id').eq('org_id', orgId)
+  if (error || !data?.length) return []
+  return data.map(p => String((p as { id: unknown }).id))
+}
+
 /**
- * The organization's billing state and the plan it effectively has. When the paid period of a cancelled,
- * past-due or expired organization has ended, its stored plan is set to Free, so the template gate and the
- * Upgrade page (which read the stored plan) match the run limits. There is no scheduled job for this: it
- * happens the first time anything asks.
+ * Downgrade to Free never deletes anything. Workflows beyond the Free active limit are switched off and
+ * marked as paused by the plan, newest-edited kept on, so they can be switched back on after an upgrade.
  */
-export async function getEffectivePlan(orgId: string): Promise<{ plan: PlanTier; state: OrgBillingState }> {
+export async function pauseExcessForFree(orgId: string): Promise<number> {
+  const max = PLAN_LIMITS.free.maxActiveWorkflows
+  if (max === null) return 0
+  const projectIds = await orgProjectIds(orgId)
+  if (!projectIds.length) return 0
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.workflows)
+    .select('id')
+    .in('project_id', projectIds)
+    .eq('is_active', true)
+    .order('updated_at', { ascending: false })
+  if (error || !data || data.length <= max) return 0
+  const excess = data.slice(max).map(w => String((w as { id: unknown }).id))
+  const { error: updateError } = await supabaseAdmin
+    .from(TABLES.workflows)
+    .update({ is_active: false, paused_by_plan: true })
+    .in('id', excess)
+  if (updateError) {
+    logger.warn({ orgId, error: updateError }, 'Could not pause workflows above the Free limit')
+    return 0
+  }
+  return excess.length
+}
+
+/** After a paid plan is granted, switch back on the workflows the plan had paused, up to the new plan's limit. */
+export async function restorePlanPausedWorkflows(orgId: string, plan: PlanTier): Promise<number> {
+  try {
+    const max = PLAN_LIMITS[plan].maxActiveWorkflows
+    const projectIds = await orgProjectIds(orgId)
+    if (!projectIds.length) return 0
+    const { data: paused, error } = await supabaseAdmin
+      .from(TABLES.workflows)
+      .select('id')
+      .in('project_id', projectIds)
+      .eq('paused_by_plan', true)
+      .eq('is_active', false)
+      .eq('is_valid', true)
+      .order('updated_at', { ascending: false })
+    if (error || !paused?.length) return 0
+    let room = paused.length
+    if (max !== null) {
+      const { count } = await supabaseAdmin
+        .from(TABLES.workflows)
+        .select('id', { count: 'exact', head: true })
+        .in('project_id', projectIds)
+        .eq('is_active', true)
+      room = Math.max(0, max - (count ?? 0))
+    }
+    const ids = paused.slice(0, room).map(w => String((w as { id: unknown }).id))
+    if (!ids.length) return 0
+    const { error: updateError } = await supabaseAdmin
+      .from(TABLES.workflows)
+      .update({ is_active: true, paused_by_plan: false })
+      .in('id', ids)
+    if (updateError) {
+      logger.warn({ orgId, error: updateError }, 'Could not restore plan-paused workflows')
+      return 0
+    }
+    return ids.length
+  } catch (error) {
+    logger.warn({ orgId, error }, 'Restoring plan-paused workflows failed')
+    return 0
+  }
+}
+
+/**
+ * The organization's billing state, the plan it effectively has, and its grace window. When the paid period
+ * and the grace window of a cancelled, past-due or expired organization have both ended, its stored plan is
+ * set to Free and workflows above the Free limit are paused (never deleted). There is no scheduled job for
+ * this: it happens the first time anything asks.
+ */
+export async function getEffectivePlan(orgId: string): Promise<{ plan: PlanTier; state: OrgBillingState; grace: GraceState }> {
   const state = await getOrgBillingState(orgId)
   const plan = resolveEffectivePlan(state)
+  const grace = resolveGrace(state)
   if (plan === 'free' && state.plan !== 'free' && state.subscriptionStatus && LAPSED_STATUSES.includes(state.subscriptionStatus)) {
     const { error } = await supabaseAdmin.from(TABLES.organizations).update({ plan: 'free' }).eq('id', orgId)
     if (error) logger.warn({ orgId, error }, 'Could not write the lapsed plan back to Free')
+    else {
+      try {
+        await pauseExcessForFree(orgId)
+      } catch (pauseError) {
+        logger.warn({ orgId, error: pauseError }, 'Pausing workflows above the Free limit failed')
+      }
+    }
   }
-  return { plan, state }
+  return { plan, state, grace }
 }
 
 /**

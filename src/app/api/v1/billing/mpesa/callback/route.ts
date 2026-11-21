@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { restorePlanPausedWorkflows } from '@/lib/plan-limits'
 import { parseStkCallback, queryStkStatus as defaultQueryStkStatus } from '@/services/billing-mpesa'
 import { readRawBodyWithLimit } from '@/services/http-utils'
 import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
@@ -105,6 +106,7 @@ export async function POST(req: Request) {
       })
       .eq('id', String(issued.org_id))
     if (orgError) throw orgError
+    await restorePlanPausedWorkflows(String(issued.org_id), String(issued.plan) as 'pro' | 'enterprise')
 
     const { error: ledgerError } = await supabaseAdmin
       .from('mpesa_stk_requests')
