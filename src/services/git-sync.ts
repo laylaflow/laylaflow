@@ -4,7 +4,7 @@
  * Production-honest scope: GitHub over the REST v3 Git Data API with a
  * Personal Access Token stored in the credential vault (encrypted at rest).
  * The repo is the interchange medium: an org's valid workflows are exported
- * as portable `flowpilot-workflow` v1 JSON files (the exact format produced
+ * as portable `flowpilot-workflow` v1 compatibility-format JSON files (the exact format produced
  * by the per-workflow export route) into one atomic commit, and files pulled
  * from the repo are validated through the same schema + DAG pipeline as the
  * API import path before anything touches the database.

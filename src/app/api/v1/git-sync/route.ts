@@ -54,12 +54,12 @@ const handlers = createHandlers({
     const repoOwner = typeof body.repoOwner === 'string' ? body.repoOwner.trim() : ''
     const repoName = typeof body.repoName === 'string' ? body.repoName.trim() : ''
     const branch = typeof body.branch === 'string' && body.branch.trim() ? body.branch.trim() : 'main'
-    const directory = typeof body.directory === 'string' && body.directory.trim() ? body.directory.trim() : 'flowpilot-workflows'
+    const directory = typeof body.directory === 'string' && body.directory.trim() ? body.directory.trim() : 'laylaflow-workflows'
     const credentialId = typeof body.credentialId === 'string' ? body.credentialId.trim() : ''
 
     const target = validateGitSyncTarget({ repoOwner, repoName, branch, directory })
     if (!target.ok) return badRequest(target.error)
-    if (!credentialId) return badRequest('credentialId is required: pick the GitHub credential whose token FlowPilot should use')
+    if (!credentialId) return badRequest('credentialId is required: pick the GitHub credential whose token LaylaFlow should use')
 
     // The credential must exist, be a GitHub credential, and belong to this org
     // (credential rows are project-scoped; project → org resolves the scope).

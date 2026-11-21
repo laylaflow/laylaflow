@@ -5,7 +5,7 @@ import logger from '@/lib/logger'
 import { writeAuditLog } from '@/services/audit-log'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { handleMcpMessage, isMcpOriginAllowed, JSON_RPC_ERRORS } from '@/services/mcp-protocol'
-import { FLOWPILOT_MCP_TOOLS } from '@/services/mcp-tools'
+import { LAYLAFLOW_MCP_TOOLS } from '@/services/mcp-tools'
 import { checkRateLimit } from '@/services/rate-limiter'
 
 const MCP_SERVER_VERSION = '1.0.0'

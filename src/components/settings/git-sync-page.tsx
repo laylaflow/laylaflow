@@ -79,7 +79,7 @@ export default function GitSyncPage() {
   const [repoOwner, setRepoOwner] = useState('')
   const [repoName, setRepoName] = useState('')
   const [branch, setBranch] = useState('main')
-  const [directory, setDirectory] = useState('flowpilot-workflows')
+  const [directory, setDirectory] = useState('laylaflow-workflows')
   const [credentialId, setCredentialId] = useState('')
 
   const [plan, setPlan] = useState<PlanResponse | null>(null)
@@ -192,7 +192,7 @@ export default function GitSyncPage() {
     try {
       unwrap(await api.delete<{ deleted: boolean }>('/api/v1/git-sync'))
       setConnection(null)
-      setRepoOwner(''); setRepoName(''); setBranch('main'); setDirectory('flowpilot-workflows'); setCredentialId('')
+      setRepoOwner(''); setRepoName(''); setBranch('main'); setDirectory('laylaflow-workflows'); setCredentialId('')
       toast.success('Git Sync connection removed (audit history kept)')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not remove the connection')
@@ -297,7 +297,7 @@ export default function GitSyncPage() {
         <CardHeader>
           <CardTitle>Promote</CardTitle>
           <CardDescription>
-            Export writes every valid workflow to <code className="text-xs">{directory || 'flowpilot-workflows'}/</code> in one commit and removes renamed or deleted workflow files from the same commit. Import validates each file through the same pipeline as API imports before anything is saved.
+            Export writes every valid workflow to <code className="text-xs">{directory || 'laylaflow-workflows'}/</code> in one commit and removes renamed or deleted workflow files from the same commit. Import validates each file through the same pipeline as API imports before anything is saved.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
