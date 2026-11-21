@@ -185,8 +185,8 @@ const freshdeskTicketsConnector: ConnectorDefinition = {
         const body: Record<string, unknown> = {}
         if (input.subject !== undefined) body.subject = String(input.subject)
         if (input.description !== undefined) body.description = String(input.description)
-        if (input.priority !== undefined) body.priority = Number(input.priority)
-        if (input.status !== undefined) body.status = Number(input.status)
+        if (input.priority !== undefined) { const priority = Number(input.priority); if (!Number.isInteger(priority) || priority < 1 || priority > 4) return { data: null, error: 'priority must be 1–4' }; body.priority = priority }
+        if (input.status !== undefined) { const status = Number(input.status); if (!Number.isInteger(status) || status < 2 || status > 5) return { data: null, error: 'status must be 2–5' }; body.status = status }
         if (input.responder_id !== undefined) body.responder_id = Number(input.responder_id)
         if (input.group_id !== undefined) body.group_id = Number(input.group_id)
         if (input.type !== undefined) body.type = String(input.type)
