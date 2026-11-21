@@ -51,7 +51,7 @@ const handlers = createHandlers({
         })
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to update remote Stripe webhook endpoint')
-        return serverError('Stripe could not update the remote endpoint; FlowPilot settings were not changed')
+        return serverError('Stripe could not update the remote endpoint; LaylaFlow settings were not changed')
       }
       const updates: Record<string, unknown> = {}
       if (normalizedEventTypes) updates.event_types = normalizedEventTypes
@@ -60,7 +60,7 @@ const handlers = createHandlers({
         .eq('id', id).eq('project_id', String(resource.project_id)).select('id').maybeSingle()
       if (error || !persisted) {
         // Stripe is the source of truth for delivery. If our local write fails,
-        // compensate remotely so the provider and FlowPilot do not silently diverge.
+        // compensate remotely so the provider and LaylaFlow do not silently diverge.
         try {
           await updateStripeWebhookEndpoint(stripeApiKey, String(resource.stripe_endpoint_id), {
             eventTypes: Array.isArray(resource.event_types)
@@ -70,10 +70,10 @@ const handlers = createHandlers({
           })
         } catch (rollbackError) {
           logger.error({ rollbackError, webhookId: id }, 'Failed to roll back Stripe endpoint after local persistence failure')
-          return serverError('Stripe was updated, but FlowPilot could not save the change and automatic rollback failed. Reconcile this endpoint in Stripe.')
+          return serverError('Stripe was updated, but LaylaFlow could not save the change and automatic rollback failed. Reconcile this endpoint in Stripe.')
         }
         logger.error({ error, webhookId: id }, 'Stripe endpoint update was rolled back after local persistence failed')
-        return serverError('FlowPilot could not save the endpoint settings; Stripe was rolled back to the previous configuration')
+        return serverError('LaylaFlow could not save the endpoint settings; Stripe was rolled back to the previous configuration')
       }
       return ok({ updated: true })
     }
@@ -118,7 +118,7 @@ const handlers = createHandlers({
         await createTelegramWebhookSubscription(token, expectedUrl, signingSecret, eventTypes)
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to rotate remote Telegram webhook secret token')
-        return serverError('Telegram could not update the bot webhook secret token; FlowPilot settings were not changed')
+        return serverError('Telegram could not update the bot webhook secret token; LaylaFlow settings were not changed')
       }
       const { data: persisted, error } = await supabaseAdmin.from(TABLES.webhooks).update({
         secret: null,
@@ -129,9 +129,9 @@ const handlers = createHandlers({
           await createTelegramWebhookSubscription(token, expectedUrl, previousSecret, eventTypes)
         } catch (rollbackError) {
           logger.error({ rollbackError, webhookId: id }, 'Failed to restore Telegram secret token after local persistence failure')
-          return serverError('Telegram accepted the new secret token, but FlowPilot could not save it and rollback failed. Reconcile the bot webhook manually.')
+          return serverError('Telegram accepted the new secret token, but LaylaFlow could not save it and rollback failed. Reconcile the bot webhook manually.')
         }
-        return serverError('FlowPilot could not save the new Telegram secret token; the bot webhook was rolled back')
+        return serverError('LaylaFlow could not save the new Telegram secret token; the bot webhook was rolled back')
       }
       return ok({ updated: true })
     }
@@ -177,7 +177,7 @@ const handlers = createHandlers({
         await updateGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id), { secret: signingSecret, url: expectedUrl })
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to rotate remote GitHub webhook secret')
-        return serverError('GitHub could not update the repository hook secret; FlowPilot settings were not changed')
+        return serverError('GitHub could not update the repository hook secret; LaylaFlow settings were not changed')
       }
       const { data: persisted, error } = await supabaseAdmin.from(TABLES.webhooks).update({
         secret: null,
@@ -188,9 +188,9 @@ const handlers = createHandlers({
           await updateGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id), { secret: previousSecret, url: expectedUrl })
         } catch (rollbackError) {
           logger.error({ rollbackError, webhookId: id }, 'Failed to restore GitHub webhook secret after local persistence failure')
-          return serverError('GitHub accepted the new secret, but FlowPilot could not save it and rollback failed. Reconcile the hook secret manually.')
+          return serverError('GitHub accepted the new secret, but LaylaFlow could not save it and rollback failed. Reconcile the hook secret manually.')
         }
-        return serverError('FlowPilot could not save the new secret; GitHub was rolled back to the previous secret')
+        return serverError('LaylaFlow could not save the new secret; GitHub was rolled back to the previous secret')
       }
       return ok({ updated: true })
     }
@@ -231,7 +231,7 @@ const handlers = createHandlers({
         await deleteStripeWebhookEndpoint(apiKey, String(resource.stripe_endpoint_id))
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to remove remote Stripe webhook endpoint')
-        return serverError('Stripe could not remove the remote endpoint; the FlowPilot record was preserved')
+        return serverError('Stripe could not remove the remote endpoint; the LaylaFlow record was preserved')
       }
     }
 
@@ -252,12 +252,12 @@ const handlers = createHandlers({
         const expectedUrl = new URL(`/api/webhooks/${encodeURIComponent(String(resource.path))}`, appUrl).toString()
         const remote = await getTelegramWebhookSubscription(token)
         if (remote.url && remote.url !== expectedUrl) {
-          return serverError('Telegram webhook URL was changed outside FlowPilot. Check or restore the bot webhook before deleting this endpoint.')
+          return serverError('Telegram webhook URL was changed outside LaylaFlow. Check or restore the bot webhook before deleting this endpoint.')
         }
         if (remote.url === expectedUrl) await deleteTelegramWebhookSubscription(token)
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to remove Telegram bot webhook')
-        return serverError('Telegram could not remove the remote webhook; the FlowPilot record was preserved')
+        return serverError('Telegram could not remove the remote webhook; the LaylaFlow record was preserved')
       }
     }
 
@@ -282,7 +282,7 @@ const handlers = createHandlers({
         await deleteGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id))
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to remove GitHub repository hook')
-        return serverError('GitHub could not remove the remote hook; the FlowPilot record was preserved')
+        return serverError('GitHub could not remove the remote hook; the LaylaFlow record was preserved')
       }
     }
 
@@ -304,7 +304,7 @@ const handlers = createHandlers({
         await deleteShopifyWebhookSubscription(apiToken, shopDomain, String(resource.shopify_subscription_ids))
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to remove Shopify webhook subscriptions')
-        return serverError('Shopify could not remove the remote subscriptions; the FlowPilot record was preserved')
+        return serverError('Shopify could not remove the remote subscriptions; the LaylaFlow record was preserved')
       }
     }
 
