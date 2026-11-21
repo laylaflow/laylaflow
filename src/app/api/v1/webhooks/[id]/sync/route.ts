@@ -34,7 +34,7 @@ const handlers = createHandlers({
     if (!['check', 'import', 'restore'].includes(action)) return badRequest('action must be check, import, or restore')
 
     if (provider === 'telegram') {
-      if (action === 'import') return badRequest('Telegram webhook settings cannot be imported; the FlowPilot endpoint is canonical')
+      if (action === 'import') return badRequest('Telegram webhook settings cannot be imported; the LaylaFlow endpoint is canonical')
       const credentialId = String(webhook.telegram_credential_id || '')
       if (!credentialId) return serverError('Telegram bot credential metadata is missing')
       const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
@@ -63,7 +63,7 @@ const handlers = createHandlers({
         const eventTypes = Array.isArray(webhook.event_types)
           ? webhook.event_types.filter((value): value is string => typeof value === 'string')
           : []
-        if (!eventTypes.length || eventTypes.length > 20) return serverError('FlowPilot Telegram update metadata is invalid')
+        if (!eventTypes.length || eventTypes.length > 20) return serverError('LaylaFlow Telegram update metadata is invalid')
         let remote = await getTelegramWebhookSubscription(token)
         let restored = false
         const differences: string[] = []
@@ -104,10 +104,10 @@ const handlers = createHandlers({
           message: remoteMissing
             ? 'The Telegram bot has no active webhook URL. Restore the webhook after confirming the bot token.'
             : finalDifferences.length
-              ? 'Telegram webhook settings differ from FlowPilot.'
+              ? 'Telegram webhook settings differ from LaylaFlow.'
               : restored
                 ? 'Telegram webhook settings were restored and verified.'
-                : 'Telegram webhook settings match FlowPilot.',
+                : 'Telegram webhook settings match LaylaFlow.',
         })
       } catch (error) {
         logger.error({ error, webhookId: params.id, action }, 'Telegram webhook reconciliation failed')
@@ -118,7 +118,7 @@ const handlers = createHandlers({
     }
 
     if (provider === 'github') {
-      if (action === 'import') return badRequest('GitHub hook settings cannot be imported; the FlowPilot configuration is canonical')
+      if (action === 'import') return badRequest('GitHub hook settings cannot be imported; the LaylaFlow configuration is canonical')
       const credentialId = String(webhook.github_credential_id || '')
       const owner = String(webhook.github_owner || '')
       const repo = String(webhook.github_repo || '')
@@ -156,7 +156,7 @@ const handlers = createHandlers({
         const eventTypes = Array.isArray(webhook.event_types)
           ? webhook.event_types.filter((value): value is string => typeof value === 'string')
           : []
-        if (!eventTypes.length || eventTypes.length > 20) return serverError('FlowPilot GitHub event metadata is invalid')
+        if (!eventTypes.length || eventTypes.length > 20) return serverError('LaylaFlow GitHub event metadata is invalid')
         const localActive = webhook.is_active === true
         let remote = hookId > 0 ? await getGitHubWebhookSubscription(token, owner, repo, hookId) : null
         let restored = false
@@ -171,7 +171,7 @@ const handlers = createHandlers({
               try { await deleteGitHubWebhookSubscription(token, owner, repo, created.id) } catch (rollbackError) {
                 logger.error({ rollbackError, webhookId: params.id, hookId: created.id }, 'Failed to roll back recreated GitHub hook after persistence failure')
               }
-              return serverError('GitHub recreated the hook, but FlowPilot could not save its ID. Retry reconciliation after reviewing GitHub.')
+              return serverError('GitHub recreated the hook, but LaylaFlow could not save its ID. Retry reconciliation after reviewing GitHub.')
             }
             restored = true
             remote = await getGitHubWebhookSubscription(token, owner, repo, created.id)
@@ -219,10 +219,10 @@ const handlers = createHandlers({
           message: remoteMissing
             ? 'The GitHub repository hook is missing. Restore it after confirming the repository and token permissions.'
             : differences.length
-              ? 'GitHub hook settings differ from FlowPilot.'
+              ? 'GitHub hook settings differ from LaylaFlow.'
               : restored
                 ? 'GitHub hook settings were restored and verified.'
-                : 'GitHub hook settings match FlowPilot.',
+                : 'GitHub hook settings match LaylaFlow.',
         })
       } catch (error) {
         logger.error({ error, webhookId: params.id, action }, 'GitHub webhook reconciliation failed')
@@ -233,7 +233,7 @@ const handlers = createHandlers({
     }
 
     if (provider === 'shopify') {
-      if (action === 'import') return badRequest('Shopify subscription state cannot be imported; the FlowPilot topic list is canonical')
+      if (action === 'import') return badRequest('Shopify subscription state cannot be imported; the LaylaFlow topic list is canonical')
       const credentialId = String(webhook.shopify_credential_id || '')
       if (!credentialId) return serverError('Shopify subscription credential metadata is missing')
       const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
@@ -254,7 +254,7 @@ const handlers = createHandlers({
         const eventTypes = Array.isArray(webhook.event_types)
           ? webhook.event_types.filter((value): value is string => typeof value === 'string')
           : []
-        if (!eventTypes.length || eventTypes.length > 20) return serverError('FlowPilot Shopify topic metadata is invalid')
+        if (!eventTypes.length || eventTypes.length > 20) return serverError('LaylaFlow Shopify topic metadata is invalid')
         const subscriptionIds = String(webhook.shopify_subscription_ids || '').split(',').map((value) => value.trim()).filter(Boolean)
         if (subscriptionIds.length > eventTypes.length) return serverError('Shopify subscription metadata contains more IDs than configured topics; reconcile manually before restoring')
         let metadataCountMismatch = subscriptionIds.length !== eventTypes.length
@@ -295,7 +295,7 @@ const handlers = createHandlers({
             try { await deleteShopifyWebhookSubscription(accessToken, shopDomain, created.id) } catch (rollbackError) {
               logger.error({ rollbackError, webhookId: params.id }, 'Failed to roll back Shopify subscriptions after local persistence failure')
             }
-            return serverError('Shopify recreated the missing subscriptions, but FlowPilot could not save their IDs. Retry reconciliation after reviewing Shopify.')
+            return serverError('Shopify recreated the missing subscriptions, but LaylaFlow could not save their IDs. Retry reconciliation after reviewing Shopify.')
           }
           remote = await readRemote()
         }
@@ -340,7 +340,7 @@ const handlers = createHandlers({
               ? 'Shopify subscriptions exist but some topic or destination settings differ. Review the provider configuration.'
               : restoredCount > 0
                 ? 'Missing Shopify subscriptions were recreated and verified.'
-                : 'All Shopify subscriptions exist and match the FlowPilot topics and destination.',
+                : 'All Shopify subscriptions exist and match the LaylaFlow topics and destination.',
         })
       } catch (error) {
         logger.error({ error, webhookId: params.id, action }, 'Shopify subscription reconciliation failed')
@@ -386,7 +386,7 @@ const handlers = createHandlers({
           differences: ['endpoint_missing_in_stripe'],
           message: action === 'restore'
             ? 'The endpoint was deleted in Stripe. Recreate the managed endpoint to restore delivery; its signing secret cannot be recovered.'
-            : 'This endpoint no longer exists in Stripe. The FlowPilot record was preserved.',
+            : 'This endpoint no longer exists in Stripe. The LaylaFlow record was preserved.',
         })
       }
 
@@ -403,8 +403,8 @@ const handlers = createHandlers({
           .eq('id', params.id).eq('project_id', String(webhook.project_id))
           .select('id').maybeSingle()
         if (error || !persisted) {
-          logger.error({ error, webhookId: params.id }, 'Failed to import Stripe endpoint settings into FlowPilot')
-          return serverError('Stripe was read successfully, but FlowPilot could not save the imported settings')
+          logger.error({ error, webhookId: params.id }, 'Failed to import Stripe endpoint settings into LaylaFlow')
+          return serverError('Stripe was read successfully, but LaylaFlow could not save the imported settings')
         }
       } else if (action === 'restore') {
         await updateStripeWebhookEndpoint(apiKey, endpointId, {
@@ -424,7 +424,7 @@ const handlers = createHandlers({
           action, remoteMissing: true, drift: true,
           local: { isActive: localActive, eventTypes: localEvents, destinationUrl: expectedUrl },
           remote: null, differences: ['endpoint_missing_in_stripe'],
-          message: 'The Stripe endpoint disappeared during reconciliation. The FlowPilot record was preserved.',
+          message: 'The Stripe endpoint disappeared during reconciliation. The LaylaFlow record was preserved.',
         })
       }
 
@@ -454,9 +454,9 @@ const handlers = createHandlers({
         differences,
         checkedAt: new Date().toISOString(),
         message: action === 'import'
-          ? 'Stripe status and event subscriptions were imported. Destination URL remains controlled by the FlowPilot endpoint path.'
+          ? 'Stripe status and event subscriptions were imported. Destination URL remains controlled by the LaylaFlow endpoint path.'
           : action === 'restore'
-            ? (differences.length ? 'Stripe was updated, but some differences remain. Review the endpoint in Stripe.' : 'FlowPilot configuration was restored in Stripe.')
+            ? (differences.length ? 'Stripe was updated, but some differences remain. Review the endpoint in Stripe.' : 'LaylaFlow configuration was restored in Stripe.')
             : undefined,
       })
     } catch (error) {
