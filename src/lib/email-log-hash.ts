@@ -6,8 +6,8 @@ import crypto from 'node:crypto'
  * delete my data?" (hash the address they give) but is not readable. Stored in the existing `user_email`
  * column as `sha256:<hex>`; an empty address stays empty.
  */
-export function hashEmailForLog(email: string | null | undefined): string {
-  const normalized = (email ?? '').trim().toLowerCase()
+export function hashEmailForLog(email: unknown): string {
+  const normalized = (typeof email === 'string' ? email : '').trim().toLowerCase()
   if (!normalized) return ''
   return `sha256:${crypto.createHash('sha256').update(normalized).digest('hex')}`
 }
