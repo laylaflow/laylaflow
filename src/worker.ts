@@ -1,4 +1,4 @@
-import { requireValidEnv } from '@/lib/env'
+import { requireValidEnv, redisUrlProblem } from '@/lib/env'
 import { startExecutionWorker, stopExecutionWorker } from '@/services/execution-worker'
 import { startStuckExecutionCleanup, stopStuckExecutionCleanup } from '@/services/stuck-execution-cleanup'
 import { startAgentMemorySweep, stopAgentMemorySweep } from '@/services/agent-memory-sweep'
@@ -18,6 +18,9 @@ import { reportError } from '@/lib/error-reporter'
 import logger from '@/lib/logger'
 
 requireValidEnv()
+// The worker is useless without its queue, so it refuses to start on a malformed REDIS_URL (the web server does not).
+const redisProblem = redisUrlProblem()
+if (redisProblem) throw new Error(redisProblem)
 await startExecutionWorker()
 startStuckExecutionCleanup()
 startAgentMemorySweep()
