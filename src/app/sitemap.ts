@@ -2,6 +2,6 @@ import type { MetadataRoute } from 'next'
 import { SITE } from '@/lib/site-config'
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const pages: Array<[string, number]> = [['/', 1], ['/pricing', 0.8], ['/templates', 0.7], ['/legal/terms', 0.3], ['/legal/privacy', 0.3], ['/legal/cookies', 0.3], ['/status', 0.2]]
+  const pages: Array<[string, number]> = [['/', 1], ['/pricing', 0.8], ['/templates', 0.7], ['/legal/terms', 0.3], ['/legal/privacy', 0.3], ['/legal/cookies', 0.3], ['/security', 0.5], ['/status', 0.2]]
   return pages.map(([path, priority]) => ({ url: `${SITE.url}${path}`, priority }))
 }
