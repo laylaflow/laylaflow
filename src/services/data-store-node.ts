@@ -13,6 +13,7 @@
  * Strictly additive: a new module registered in node-executor-registry.ts.
  */
 
+import { checkDataStoreWritable } from '@/lib/plan-limits'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node-executors/types'
 import {
   resolveStore,
@@ -113,6 +114,8 @@ export const dataStoreExecutor: NodeExecutor = {
       const value = data.value
       const valueCheck = validateRowValue(value)
       if (!valueCheck.ok) return fail(`Data store: ${valueCheck.reason}`, 'VALUE_INVALID')
+      const writable = await checkDataStoreWritable(orgId, store.id)
+      if (!writable.allowed) return fail(writable.reason ?? 'This data store is read only on your plan', 'STORE_READ_ONLY')
       const result = await upsertStoreRow(store.id, keyCheck.key, valueCheck.json)
       if (!result.ok) {
         return fail(result.error?.message || 'Failed to write the data store', result.error?.code ?? 'STORE_WRITE_FAILED', result.error?.code === 'STORE_READ_FAILED')
@@ -141,6 +144,8 @@ export const dataStoreExecutor: NodeExecutor = {
     const next = base + amount
     const valueCheck = validateRowValue(next)
     if (!valueCheck.ok) return fail(`Data store: ${valueCheck.reason}`, 'VALUE_INVALID')
+    const writable = await checkDataStoreWritable(orgId, store.id)
+    if (!writable.allowed) return fail(writable.reason ?? 'This data store is read only on your plan', 'STORE_READ_ONLY')
     const result = await upsertStoreRow(store.id, keyCheck.key, valueCheck.json)
     if (!result.ok) {
       return fail(result.error?.message || 'Failed to write the data store', result.error?.code ?? 'STORE_WRITE_FAILED', result.error?.code === 'STORE_READ_FAILED')

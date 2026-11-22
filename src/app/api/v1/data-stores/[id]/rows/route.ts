@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { createHandlers, ok, notFound, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, notFound, badRequest, forbidden, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { checkDataStoreWritable } from '@/lib/plan-limits'
 import {
   upsertStoreRow,
   deleteStoreRows,
@@ -51,6 +52,9 @@ const handlers = createHandlers({
       .maybeSingle()
     if (storeError) return serverError('Failed to read the data store')
     if (!store) return notFound('Data store not found')
+
+    const writable = await checkDataStoreWritable(ctx.orgId, String(store.id))
+    if (!writable.allowed) return forbidden(writable.reason ?? 'This data store is read only on your plan')
 
     let body: Record<string, unknown>
     try {

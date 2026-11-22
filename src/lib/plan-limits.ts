@@ -161,8 +161,83 @@ export async function pauseExcessForFree(orgId: string): Promise<number> {
   return excess.length
 }
 
+/** The reason stored on an event subscription that the plan paused, so it is told apart from a failure pause. */
+export const PLAN_PAUSE_REASON = 'plan_limit'
+
+/**
+ * Downgrade to Free pauses event subscriptions above the Free limit and never deletes them. The oldest
+ * subscriptions stay active. Paused ones keep their endpoint, secret and history and can be switched back on
+ * after an upgrade. Failures are logged and never block the caller.
+ */
+export async function pauseExcessSubscriptionsForFree(orgId: string): Promise<number> {
+  try {
+    const max = PLAN_LIMITS.free.maxWebhookSubscriptions
+    if (max === null) return 0
+    const { data, error } = await supabaseAdmin
+      .from(TABLES.event_subscriptions)
+      .select('id')
+      .eq('org_id', orgId)
+      .eq('status', 'active')
+      .order('created_at', { ascending: true })
+    if (error || !data || data.length <= max) return 0
+    const excess = data.slice(max).map(s => String((s as { id: unknown }).id))
+    const { error: updateError } = await supabaseAdmin
+      .from(TABLES.event_subscriptions)
+      .update({ status: 'paused', paused_at: new Date().toISOString(), paused_reason: PLAN_PAUSE_REASON })
+      .in('id', excess)
+    if (updateError) {
+      logger.warn({ orgId, error: updateError }, 'Could not pause event subscriptions above the Free limit')
+      return 0
+    }
+    return excess.length
+  } catch (error) {
+    logger.warn({ orgId, error }, 'Pausing event subscriptions above the Free limit failed')
+    return 0
+  }
+}
+
+/** After a paid plan is granted, switch back on the subscriptions the plan had paused, up to the plan's limit. */
+export async function restorePlanPausedSubscriptions(orgId: string, plan: PlanTier): Promise<number> {
+  try {
+    const max = PLAN_LIMITS[plan].maxWebhookSubscriptions
+    const { data: paused, error } = await supabaseAdmin
+      .from(TABLES.event_subscriptions)
+      .select('id')
+      .eq('org_id', orgId)
+      .eq('status', 'paused')
+      .eq('paused_reason', PLAN_PAUSE_REASON)
+      .order('created_at', { ascending: true })
+    if (error || !paused?.length) return 0
+    let room = paused.length
+    if (max !== null) {
+      const { count } = await supabaseAdmin
+        .from(TABLES.event_subscriptions)
+        .select('id', { count: 'exact', head: true })
+        .eq('org_id', orgId)
+        .eq('status', 'active')
+      room = Math.max(0, max - (count ?? 0))
+    }
+    const ids = paused.slice(0, room).map(s => String((s as { id: unknown }).id))
+    if (!ids.length) return 0
+    const { error: updateError } = await supabaseAdmin
+      .from(TABLES.event_subscriptions)
+      .update({ status: 'active', paused_at: null, paused_reason: null, consecutive_failures: 0 })
+      .in('id', ids)
+    if (updateError) {
+      logger.warn({ orgId, error: updateError }, 'Could not restore plan-paused event subscriptions')
+      return 0
+    }
+    return ids.length
+  } catch (error) {
+    logger.warn({ orgId, error }, 'Restoring plan-paused event subscriptions failed')
+    return 0
+  }
+}
+
 /** After a paid plan is granted, switch back on the workflows the plan had paused, up to the new plan's limit. */
 export async function restorePlanPausedWorkflows(orgId: string, plan: PlanTier): Promise<number> {
+  // Subscriptions the plan paused come back with the workflows, so every billing webhook restores both.
+  await restorePlanPausedSubscriptions(orgId, plan)
   try {
     const max = PLAN_LIMITS[plan].maxActiveWorkflows
     const projectIds = await orgProjectIds(orgId)
@@ -221,6 +296,7 @@ export async function getEffectivePlan(orgId: string): Promise<{ plan: PlanTier;
       } catch (pauseError) {
         logger.warn({ orgId, error: pauseError }, 'Pausing workflows above the Free limit failed')
       }
+      await pauseExcessSubscriptionsForFree(orgId)
     }
   }
   return { plan, state, grace }
@@ -332,6 +408,70 @@ export async function checkDataStoreLimit(orgId: string): Promise<DataStoreCheck
   if (error || count === null) return { allowed: true, plan, count: 0, max }
   if (count >= max) {
     return { allowed: false, plan, count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} data stores. Delete one, or upgrade to create more.` }
+  }
+  return { allowed: true, plan, count, max }
+}
+
+export interface MemberCheck { allowed: boolean; plan: PlanTier; count: number; max: number | null; reason?: string }
+
+/**
+ * Cap on members per organization, counting people who joined and people with a pending invitation.
+ * Over the cap after a downgrade nobody loses access. Only new invitations are refused.
+ */
+export async function checkMemberLimit(orgId: string): Promise<MemberCheck> {
+  const { plan } = await getEffectivePlan(orgId)
+  const max = PLAN_LIMITS[plan].maxMembers
+  if (max === null) return { allowed: true, plan, count: 0, max }
+  const { count, error } = await supabaseAdmin
+    .from(TABLES.organization_members)
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', orgId)
+    .in('status', ['active', 'invited'])
+  if (error || count === null) return { allowed: true, plan, count: 0, max }
+  if (count >= max) {
+    return { allowed: false, plan, count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} members. Remove someone, or upgrade to invite more.` }
+  }
+  return { allowed: true, plan, count, max }
+}
+
+export interface DataStoreWriteCheck { allowed: boolean; reason?: string }
+
+/**
+ * After a downgrade the oldest stores up to the plan's limit stay writable. Any other store is read only:
+ * its data stays readable and rows can still be deleted, but new writes are refused until an upgrade.
+ */
+export async function checkDataStoreWritable(orgId: string, storeId: string): Promise<DataStoreWriteCheck> {
+  const { plan } = await getEffectivePlan(orgId)
+  const max = PLAN_LIMITS[plan].maxDataStores
+  if (max === null) return { allowed: true }
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.data_stores)
+    .select('id')
+    .eq('org_id', orgId)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+  if (error || !data) return { allowed: true }
+  const position = data.findIndex(s => String((s as { id: unknown }).id) === storeId)
+  if (position >= max) {
+    return { allowed: false, reason: `This data store is read only on the ${plan === 'free' ? 'Free' : plan} plan, which allows ${max} writable data stores. Upgrade to write to it again.` }
+  }
+  return { allowed: true }
+}
+
+/** Whether an event subscription may be switched on: the org must have room among its active subscriptions. */
+export async function checkSubscriptionCanResume(orgId: string, subscriptionId: string): Promise<WebhookSubscriptionCheck> {
+  const { plan } = await getEffectivePlan(orgId)
+  const max = PLAN_LIMITS[plan].maxWebhookSubscriptions
+  if (max === null) return { allowed: true, plan, count: 0, max }
+  const { count, error } = await supabaseAdmin
+    .from(TABLES.event_subscriptions)
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', orgId)
+    .eq('status', 'active')
+    .neq('id', subscriptionId)
+  if (error || count === null) return { allowed: true, plan, count: 0, max }
+  if (count >= max) {
+    return { allowed: false, plan, count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} active event subscriptions. Turn one off, or upgrade to turn on more.` }
   }
   return { allowed: true, plan, count, max }
 }

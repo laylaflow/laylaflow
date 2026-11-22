@@ -7,6 +7,7 @@
  * All operations are scoped to the authenticated user's org (via JWT).
  */
 import { createHandlers, ok, badRequest, notFound, forbidden, serviceUnavailable, parsePagination, paginatedResponse, safeSingle } from '@/lib/api-handler'
+import { checkMemberLimit } from '@/lib/plan-limits'
 import { getOrgMembersPage, inviteMember, updateUserRole, removeMember } from '@/lib/supabase-service'
 import { writeDomainAuditEvent, AUDIT_ACTIONS, AUDIT_RESOURCES } from '@/services/audit-domain-events'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -64,6 +65,9 @@ const handlers = createHandlers({
       log.warn({ role: ctx.role }, 'Non-admin attempted to invite member')
       return forbidden('Only owners and admins can invite members')
     }
+
+    const memberLimit = await checkMemberLimit(ctx.orgId)
+    if (!memberLimit.allowed) return forbidden(memberLimit.reason ?? 'Your plan does not allow more members')
 
     try {
       const member = await inviteMember(ctx.orgId, email, role, ctx.userId)

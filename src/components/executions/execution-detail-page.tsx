@@ -30,6 +30,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { api, ApiClientError } from '@/lib/api-client'
+import { RunEvalCard } from '@/components/executions/run-eval-card'
 
 // ---- Status Config ----
 
@@ -988,6 +989,9 @@ export default function ExecutionDetailPage() {
             </CardContent>
           </Card>
         )}
+
+        {/* Run evaluation (Play 3): additive evidence card over GET /executions/[id]/eval. */}
+        {!isRunning && selectedExecutionId && <RunEvalCard executionId={selectedExecutionId} />}
 
         {(diagnosisError || diagnosis) && (
           <Card className="mb-6 border-violet-200 bg-violet-50/60">

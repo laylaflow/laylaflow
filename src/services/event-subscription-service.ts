@@ -18,7 +18,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { safeSingle } from '@/lib/api-handler'
 import { assertSafeOutboundUrl, UnsafeUrlError } from '@/lib/url-safety'
 import { encryptCredential, decryptCredentialAsync } from './credential-vault'
-import { checkWebhookSubscriptionLimit } from '@/lib/plan-limits'
+import { checkSubscriptionCanResume, checkWebhookSubscriptionLimit } from '@/lib/plan-limits'
 import { isSubscribableEventType, SUBSCRIPTION_TEST_EVENT_TYPE } from './event-catalog'
 import { enqueue } from './queue-manager'
 
@@ -249,6 +249,8 @@ export async function updateSubscription(
     }
     patch.status = updates.status
     if (updates.status === 'active') {
+      const room = await checkSubscriptionCanResume(orgId, id)
+      if (!room.allowed) return { ok: false, status: 400, message: room.reason ?? 'Your plan does not allow another active subscription' }
       // Resuming clears the failure streak so auto-pause does not re-trigger
       // on an old count.
       patch.consecutive_failures = 0

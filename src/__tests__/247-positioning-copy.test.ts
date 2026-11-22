@@ -1,0 +1,29 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { GRACE_DAYS } from '@/lib/plan-limits'
+import { STARTER_TEMPLATES } from '@/lib/starter-templates'
+
+const read = (p: string) => readFileSync(p, 'utf8')
+
+describe('landing and pricing copy', () => {
+  test('pricing grace period text matches the billing code', () => {
+    expect(read('src/app/pricing/page.tsx')).toContain(`${GRACE_DAYS} day grace period`)
+  })
+  test('the landing example is a real starter template with an approval step', () => {
+    const t = STARTER_TEMPLATES.find(x => x.name === 'Webhook → Slack alert')
+    expect(t).toBeDefined()
+    expect(JSON.stringify(t)).toContain('human_approval')
+    expect(read('src/app/page.tsx')).toContain('Webhook to Slack alert')
+  })
+  test('landing links to security, pricing and templates', () => {
+    const page = read('src/app/page.tsx')
+    for (const href of ['/security', '/pricing', '/templates']) expect(page).toContain(`href: '${href}'`)
+  })
+  test('does not name competitors and uses no dashes as punctuation', () => {
+    for (const f of ['src/app/page.tsx', 'src/app/pricing/page.tsx']) {
+      const s = read(f)
+      expect(s).not.toMatch(/\bn8n\b|\bZapier\b|\bMake\.com\b/i)
+      expect(s).not.toMatch(/—|–/)
+    }
+  })
+})

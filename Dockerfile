@@ -25,6 +25,24 @@ RUN bun install --frozen-lockfile
 
 COPY . .
 
+# NEXT_PUBLIC_* values are INLINED into the browser bundle by `next build`, so they must exist at build
+# time (a variable set only at runtime is too late). Railway and `docker compose` pass service variables
+# in as build args for every ARG declared here. Public values only: never put a secret in an ARG.
+ARG NEXT_PUBLIC_SUPABASE_URL
+ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
+ARG NEXT_PUBLIC_APP_URL
+ARG NEXT_PUBLIC_COMPANY_NAME
+ARG NEXT_PUBLIC_SUPPORT_EMAIL
+ARG NEXT_PUBLIC_UPGRADE_URL
+ARG NEXT_PUBLIC_BILLING_PERIOD_LABEL
+ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL \
+    NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY \
+    NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL \
+    NEXT_PUBLIC_COMPANY_NAME=$NEXT_PUBLIC_COMPANY_NAME \
+    NEXT_PUBLIC_SUPPORT_EMAIL=$NEXT_PUBLIC_SUPPORT_EMAIL \
+    NEXT_PUBLIC_UPGRADE_URL=$NEXT_PUBLIC_UPGRADE_URL \
+    NEXT_PUBLIC_BILLING_PERIOD_LABEL=$NEXT_PUBLIC_BILLING_PERIOD_LABEL
+
 # The Next CLI resolves its Node shebang here; this avoids Bun's unsupported
 # CommonJS wrapper path while retaining Bun for the worker bundle.
 RUN bun run build
@@ -35,19 +53,27 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV BUN_INSTALL=/usr/local/bun
 ENV PATH=/usr/local/bun/bin:$PATH
+# Listen on every interface. Without this the standalone server binds only to the container's own
+# hostname (the platform sets HOSTNAME to the container id), so health checks and the proxy cannot reach it.
+ENV HOSTNAME=0.0.0.0
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 1001 laylaflow \
+ && useradd --system --uid 1001 --gid laylaflow --home-dir /app --shell /usr/sbin/nologin laylaflow
 
 COPY --from=bun-base /usr/local/bun/bin/bun /usr/local/bun/bin/bun
-COPY --from=build /app/.next/standalone ./
-COPY --from=build /app/.next/static ./.next/static
-COPY --from=build /app/public ./public
+COPY --from=build --chown=laylaflow:laylaflow /app/.next/standalone ./
+COPY --from=build --chown=laylaflow:laylaflow /app/.next/static ./.next/static
+COPY --from=build --chown=laylaflow:laylaflow /app/public ./public
+
+# Run as an unprivileged user: a bug or a hostile workflow step must not get root in the container.
+USER laylaflow
 
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:3000/api/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD sh -c 'curl -fsS "http://127.0.0.1:${PORT:-3000}/api/v1/live" || exit 1'
 
 CMD ["node", "server.js"]
