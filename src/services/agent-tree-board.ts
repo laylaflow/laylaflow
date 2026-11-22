@@ -122,19 +122,23 @@ export async function getAgentTree(rootRunId: string, orgId: string): Promise<Ag
   // (child_run_id, parent_run_id, depth). A run tree can be up to
   // depth 2 (root → child → grandchild), so we load depth 1 and 2
   // children and build the tree from the parent_run_id edges.
-  const { data: delegationRows, error: delegationError } = await supabaseAdmin
+  // Load the delegation tree in two steps:
+  //   1. Depth-1 children whose parent_run_id is the root.
+  //   2. Depth-2 children whose parent_run_id is one of the depth-1 children.
+  // This avoids the PostgREST `.or()` subquery syntax (which is NOT
+  // supported for nested subselects) and avoids string-interpolating
+  // orgId into a filter (which would be a SQL injection risk even
+  // though orgId is server-controlled).
+  const { data: depth1Data, error: depth1Error } = await supabaseAdmin
     .from(TABLES.agent_delegation_runs)
     .select('child_run_id, parent_run_id, depth, status, tool_calls, total_tokens, started_at, finished_at')
     .eq('org_id', orgId)
-    .or(`parent_run_id.eq.${rootRunId},parent_run_id.in.(select child_run_id from agent_delegation_runs where org_id eq '${orgId}' and parent_run_id eq '${rootRunId}')`)
-  if (delegationError) {
-    logger.error({ rootRunId, orgId, error: delegationError }, 'Failed to load agent delegation tree')
+    .eq('parent_run_id', rootRunId)
+  if (depth1Error) {
+    logger.error({ rootRunId, orgId, error: depth1Error }, 'Failed to load agent delegation tree (depth 1)')
     return null
   }
-  // The nested .in.(select...) subquery may not be supported by the
-  // PostgREST filter; fall back to a two-step load: depth-1 children,
-  // then depth-2 children whose parent is one of the depth-1 children.
-  const depth1Rows = (delegationRows || []).filter((r: Record<string, unknown>) => Number(r.depth) === 1)
+  const depth1Rows = (depth1Data || []) as Record<string, unknown>[]
   const depth1ChildIds = depth1Rows.map((r: Record<string, unknown>) => String(r.child_run_id))
   let depth2Rows: Record<string, unknown>[] = []
   if (depth1ChildIds.length > 0) {

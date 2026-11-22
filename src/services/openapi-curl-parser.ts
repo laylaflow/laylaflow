@@ -169,7 +169,7 @@ export function parseOpenApiSpec(spec: string): ParseResult {
       if (operations.length >= MAX_OPERATIONS) { truncated = true; break }
       const opName = String(op.summary || op.operationId || `${method} ${path}`).slice(0, 120)
       const opKey = slugify(String(op.operationId || `${method}-${path}`)).slice(0, 80)
-      const inputSchema = extractOpenApiInputSchema(op, isSwagger2)
+      const inputSchema = extractOpenApiInputSchema(op, isSwagger2, spec_obj)
       operations.push({
         key: opKey || `op${operations.length + 1}`,
         name: opName,
@@ -224,7 +224,7 @@ function resolveOpenApiAuthType(spec: Record<string, unknown>, isSwagger2: boole
   return 'none'
 }
 
-function extractOpenApiInputSchema(op: Record<string, unknown>, isSwagger2: boolean): Record<string, string> {
+function extractOpenApiInputSchema(op: Record<string, unknown>, isSwagger2: boolean, fullSpec: Record<string, unknown>): Record<string, string> {
   const inputSchema: Record<string, string> = {}
   // Path parameters.
   const parameters = Array.isArray(op.parameters) ? op.parameters : []
@@ -243,7 +243,12 @@ function extractOpenApiInputSchema(op: Record<string, unknown>, isSwagger2: bool
     if (body) {
       const content = body.content as Record<string, unknown> | undefined
       const json = content?.['application/json'] as Record<string, unknown> | undefined
-      const schema = json?.schema as Record<string, unknown> | undefined
+      let schema = json?.schema as Record<string, unknown> | undefined
+      // Resolve $ref — a $ref points to a path like
+      // '#/components/schemas/Item'. Walk the full spec to find the
+      // referenced schema, then use its properties. Bound the depth
+      // at 5 to prevent infinite loops on circular $refs.
+      schema = resolveRef(schema, fullSpec, 0, 5)
       if (schema) {
         const props = schema.properties as Record<string, unknown> | undefined
         if (props && typeof props === 'object') {
@@ -260,7 +265,8 @@ function extractOpenApiInputSchema(op: Record<string, unknown>, isSwagger2: bool
     for (const param of parameters) {
       const p = param as Record<string, unknown>
       if (String(p?.in) === 'body') {
-        const schema = p?.schema as Record<string, unknown> | undefined
+        let schema = p?.schema as Record<string, unknown> | undefined
+        schema = resolveRef(schema, fullSpec, 0, 5)
         const props = schema?.properties as Record<string, unknown> | undefined
         if (props && typeof props === 'object') {
           for (const [name, prop] of Object.entries(props)) {
@@ -272,6 +278,36 @@ function extractOpenApiInputSchema(op: Record<string, unknown>, isSwagger2: bool
     }
   }
   return inputSchema
+}
+
+/**
+ * Resolve a $ref pointer inside the OpenAPI spec. A $ref like
+ * '#/components/schemas/Item' walks the spec to find the referenced
+ * schema object. Returns the resolved schema, or the original if no
+ * $ref is present. Bounded depth prevents infinite loops on circular
+ * $refs (common in real-world specs).
+ */
+function resolveRef(schema: Record<string, unknown> | undefined, fullSpec: Record<string, unknown>, depth: number, maxDepth: number): Record<string, unknown> | undefined {
+  if (!schema || depth > maxDepth) return schema
+  const ref = typeof schema.$ref === 'string' ? schema.$ref : null
+  if (!ref) return schema
+  // Only support local refs (starting with '#/').
+  if (!ref.startsWith('#/')) return schema
+  // Walk the spec: '#/components/schemas/Item' → ['components', 'schemas', 'Item']
+  const parts = ref.slice(2).split('/')
+  let current: unknown = fullSpec
+  for (const part of parts) {
+    if (current && typeof current === 'object' && !Array.isArray(current)) {
+      current = (current as Record<string, unknown>)[part]
+    } else {
+      return schema // ref not found, return original
+    }
+  }
+  if (current && typeof current === 'object' && !Array.isArray(current)) {
+    // Recurse in case the resolved schema itself has a $ref (bounded by maxDepth).
+    return resolveRef(current as Record<string, unknown>, fullSpec, depth + 1, maxDepth)
+  }
+  return schema
 }
 
 function mapOpenApiType(type: string): string {

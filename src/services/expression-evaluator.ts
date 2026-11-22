@@ -314,28 +314,39 @@ export function buildExpressionHelpers(): Record<string, unknown> {
 
 /**
  * Luxon-style date format subset.
- * Supports: yyyy, yy, MM, M, dd, d, HH, H, mm, m, ss, s, SSS, S, A, Z, ZZ, ZZZZ.
+ * Supports: yyyy, yy, MM, M, dd, d, HH, H, mm, m, ss, s, SSS, S, A.
+ *
+ * Note on timezone tokens (Z, ZZ): JavaScript's Date object does NOT
+ * preserve the timezone offset of the input string — `new Date('2026-01-15T10:30:00+05:00')`
+ * stores the absolute UTC time internally and `getTimezoneOffset()`
+ * returns the LOCAL machine's offset (always 0 in the UTC sandbox),
+ * not the input's offset. So formatting a +05:00 date with the Z
+ * token would always produce 'Z', which is wrong. Rather than
+ * silently producing wrong output, the Z/ZZ tokens are NOT supported
+ * — the user should call `$.now()` or `$.date(value)` for an ISO
+ * timestamp with the correct offset, or use the A (epoch millis)
+ * token for a timezone-independent value. All date components use
+ * the UTC getters (getUTCFullYear, getUTCMonth, etc.) so the output
+ * is consistent regardless of the server's local timezone.
  */
 function applyLuxonFormat(d: Date, format: string): string {
   const pad = (n: number, len: number) => String(n).padStart(len, '0')
   const replacements: Record<string, string> = {
-    yyyy: String(d.getFullYear()),
-    yy: String(d.getFullYear()).slice(-2),
-    MM: pad(d.getMonth() + 1, 2),
-    M: String(d.getMonth() + 1),
-    dd: pad(d.getDate(), 2),
-    d: String(d.getDate()),
-    HH: pad(d.getHours(), 2),
-    H: String(d.getHours()),
-    mm: pad(d.getMinutes(), 2),
-    m: String(d.getMinutes()),
-    ss: pad(d.getSeconds(), 2),
-    s: String(d.getSeconds()),
-    SSS: pad(d.getMilliseconds(), 3),
-    S: String(Math.trunc(d.getMilliseconds() / 100)),
+    yyyy: String(d.getUTCFullYear()),
+    yy: String(d.getUTCFullYear()).slice(-2),
+    MM: pad(d.getUTCMonth() + 1, 2),
+    M: String(d.getUTCMonth() + 1),
+    dd: pad(d.getUTCDate(), 2),
+    d: String(d.getUTCDate()),
+    HH: pad(d.getUTCHours(), 2),
+    H: String(d.getUTCHours()),
+    mm: pad(d.getUTCMinutes(), 2),
+    m: String(d.getUTCMinutes()),
+    ss: pad(d.getUTCSeconds(), 2),
+    s: String(d.getUTCSeconds()),
+    SSS: pad(d.getUTCMilliseconds(), 3),
+    S: String(Math.trunc(d.getUTCMilliseconds() / 100)),
     A: String(d.getTime()),
-    Z: d.getTimezoneOffset() === 0 ? 'Z' : `${d.getTimezoneOffset() <= 0 ? '+' : '-'}${pad(Math.abs(d.getTimezoneOffset()) / 60, 2)}:${pad(Math.abs(d.getTimezoneOffset()) % 60, 2)}`,
-    ZZ: d.getTimezoneOffset() === 0 ? 'Z' : `${d.getTimezoneOffset() <= 0 ? '+' : '-'}${pad(Math.abs(d.getTimezoneOffset()) / 60, 2)}${pad(Math.abs(d.getTimezoneOffset()) % 60, 2)}`,
   }
   // Sort by length descending so yyyy is replaced before yy, etc.
   const tokens = Object.keys(replacements).sort((a, b) => b.length - a.length)

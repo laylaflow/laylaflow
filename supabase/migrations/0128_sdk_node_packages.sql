@@ -116,3 +116,41 @@ create trigger sdk_node_packages_set_updated_at
 -- published rows to authenticated users.
 revoke all on public.sdk_node_packages from public, anon;
 grant select on public.sdk_node_packages to authenticated;
+
+-- Atomic install-count increment. The service layer calls this on
+-- every install; it must be atomic to avoid lost updates under
+-- concurrent installs. SECURITY DEFINER so the service role (which
+-- bypasses RLS) can update the install_count column without the
+-- caller needing write privileges on the table.
+create or replace function public.increment_sdk_node_package_install_count(
+  p_package_id text
+) returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.sdk_node_packages
+  set install_count = install_count + 1
+  where id = p_package_id and status = 'published';
+end;
+$$;
+
+revoke all on function public.increment_sdk_node_package_install_count(text) from public, anon, authenticated;
+grant execute on function public.increment_sdk_node_package_install_count(text) to service_role;
+
+-- Create the Supabase Storage bucket for SDK tarballs. The bucket is
+-- private (only the service role can read/write); the application
+-- layer uploads tarballs here and the engine downloads them at
+-- workflow execution time. The bucket name must match the
+-- 'sdk-node-packages' string used in the route's
+-- supabaseAdmin.storage.from('sdk-node-packages') call.
+insert into storage.buckets (id, name, public)
+values ('sdk-node-packages', 'sdk-node-packages', false)
+on conflict (id) do nothing;
+
+-- Grant the service role full access to the bucket.
+create policy sdk_node_packages_storage_service_role on storage.objects
+  for all
+  using (bucket_id = 'sdk-node-packages')
+  with check (bucket_id = 'sdk-node-packages');

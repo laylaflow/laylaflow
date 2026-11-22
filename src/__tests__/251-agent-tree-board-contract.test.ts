@@ -40,7 +40,9 @@ describe('agent-tree-board service — source contract', () => {
   it('getAgentTree loads the delegation tree from agent_delegation_runs (depth 1 and 2)', () => {
     const src = source()
     expect(src).toContain("from(TABLES.agent_delegation_runs)")
-    expect(src).toContain("Number(r.depth) === 1")
+    // Depth-1 children are loaded by filtering parent_run_id eq rootRunId.
+    expect(src).toContain(".eq('parent_run_id', rootRunId)")
+    // Depth-2 children are loaded by filtering parent_run_id in depth1ChildIds.
     expect(src).toContain("in('parent_run_id', depth1ChildIds)")
   })
 
