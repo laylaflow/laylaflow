@@ -32,6 +32,13 @@ function proPrice(): string {
   return PAYSTACK_CURRENCY === 'USD' ? `$${major}` : `${major} ${PAYSTACK_CURRENCY}`
 }
 
+const FAQ = [
+  { q: 'What happens if I stop paying?', a: 'Your organisation has a 7 day grace period. After that it moves to the Free plan. Workflows above the Free limit are paused, never deleted, and they switch back on when you upgrade again.' },
+  { q: 'Who is a plan for?', a: 'A plan applies to an organisation, so a team shares one. Individuals can use the Free plan on their own.' },
+  { q: 'Do I need a card to start?', a: 'No. The Free plan needs no card.' },
+  { q: 'Where is my data kept safe?', a: 'Read how we protect credentials and workflow data on the security page.', href: '/security', link: 'Security' },
+]
+
 export default function PricingPage() {
   const plans = [
     { name: 'Free', price: '$0', note: 'No card needed', limits: PLAN_LIMITS.free, cta: 'Start free', href: '/app', featured: false },
@@ -57,6 +64,17 @@ export default function PricingPage() {
           ))}
         </div>
         <p className="mt-8 text-center text-sm text-slate-500">Pay by card, or with Flutterwave and M-Pesa where available. Prices are in US dollars unless the checkout shows another currency.</p>
+        <div className="mx-auto mt-16 max-w-3xl" data-testid="pricing-faq">
+          <h2 className="text-2xl font-semibold tracking-tight">Common questions</h2>
+          <dl className="mt-6 space-y-6">
+            {FAQ.map(f => (
+              <div key={f.q}>
+                <dt className="font-medium">{f.q}</dt>
+                <dd className="mt-1 text-slate-600 dark:text-slate-300">{f.a}{f.href && <> <Link href={f.href} className="underline">{f.link}</Link>.</>}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </section>
     </SitePage>
   )

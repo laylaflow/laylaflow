@@ -22,6 +22,15 @@ const FEATURES = [
   { title: 'See what happened', body: 'Every run keeps a step by step record with inputs, outputs and errors, so a failure is something you can read, not guess at.' },
 ]
 
+const WHY = [
+  { title: 'AI that asks before it acts', body: 'Put a Human Approval step in front of anything that sends, posts or changes data. The run waits for a person.' },
+  { title: 'Security you can read about', body: 'Credentials are encrypted, two-factor sign-in is available and teams get an audit trail. We also list what we do not claim yet.', href: '/security', link: 'Read the security page' },
+  { title: 'A fair way to start and to stop', body: 'Start on the free plan with no card. If a paid plan ends, you get a grace period, and extra workflows are paused, never deleted.', href: '/pricing', link: 'See pricing' },
+  { title: 'Set up in plain words', body: 'Describe the job and review the workflow the assistant drafts, or start from a template and change what you need.', href: '/templates', link: 'Browse templates' },
+]
+
+const EXAMPLE = ['A webhook arrives', 'The message is formatted', 'A person approves it', 'It is posted to Slack']
+
 const AUDIENCES = [
   { who: 'For individuals', points: ['Free plan, no card needed to start.', 'Start from a ready-made template and change what you need.', 'Describe what you want in plain words and review the workflow the assistant drafts.'] },
   { who: 'For teams', points: ['Projects and members, with roles, so work stays organised.', 'Credentials are stored encrypted and chosen per workflow, never pasted into steps.', 'Approvals, run history and an audit trail for work that needs a paper trail.'] },
@@ -47,6 +56,30 @@ export default function LandingPage() {
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link href="/app" className="rounded-md bg-emerald-600 px-6 py-3 font-medium text-white hover:bg-emerald-700">Start free</Link>
           <Link href="/templates" className="rounded-md border border-slate-300 px-6 py-3 font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-900">Browse {templateCount} templates</Link>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-4 pb-20">
+        <h2 className="text-center text-3xl font-semibold tracking-tight">Why people choose {SITE.name}</h2>
+        <div className="mt-10 grid gap-8 sm:grid-cols-2">
+          {WHY.map(w => (
+            <div key={w.title}>
+              <h3 className="font-semibold">{w.title}</h3>
+              <p className="mt-2 text-slate-600 dark:text-slate-300">{w.body}</p>
+              {w.href && <Link href={w.href} className="mt-2 inline-block text-sm font-medium text-emerald-700 underline dark:text-emerald-400">{w.link}</Link>}
+            </div>
+          ))}
+        </div>
+        <div className="mx-auto mt-12 max-w-3xl rounded-xl border border-slate-200 p-6 dark:border-slate-800" data-testid="landing-example">
+          <p className="text-sm font-medium text-slate-500">A real starter template: Webhook to Slack alert</p>
+          <ol className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+            {EXAMPLE.map((step, i) => (
+              <li key={step} className="flex items-center gap-3 sm:flex-1">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-semibold text-white">{i + 1}</span>
+                <span className="text-sm">{step}</span>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
