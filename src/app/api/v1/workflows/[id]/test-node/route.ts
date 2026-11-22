@@ -7,6 +7,8 @@ import { checkRateLimit } from '@/services/rate-limiter'
 import { redactSensitive, sanitizeErrorMessage } from '@/lib/redaction'
 import { parseNodeTestRequest, testBlockReason, withoutPinned } from '@/lib/node-test'
 import { readBoundedRequestJson } from '@/services/http-utils'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { getRawWebhookCaptureSnapshot } from '@/services/webhook-capture'
 
 const TEST_TIMEOUT_MS = 15_000
 
@@ -14,6 +16,13 @@ const TEST_TIMEOUT_MS = 15_000
  * Run ONE node against stand-in upstream data. Stateless: nothing is saved and
  * no execution record is created. Only steps with no outside effect are
  * accepted (see testBlockReason), and no credentials are supplied.
+ *
+ * When the request body's `triggerData` is empty AND the workflow has a
+ * webhook trigger, the route automatically uses the most recent captured
+ * webhook payload (from webhook_capture_snapshots) as the trigger data.
+ * This closes the "pin webhook outputs" gap: the user no longer has to
+ * re-trigger the webhook to test a downstream node — the most recent
+ * real payload is used automatically.
  */
 const handlers = createHandlers({
   async POST(req, ctx, params) {
@@ -36,7 +45,50 @@ const handlers = createHandlers({
     const blocked = testBlockReason(node)
     if (blocked) return badRequest(blocked)
 
-    let context: Record<string, unknown> = { triggerData }
+    // Auto-fill triggerData from the most recent captured webhook
+    // payload when the caller did not supply one. The caller may pass
+    // an empty object {} for triggerData (the parseNodeTestRequest
+    // validator accepts that); we treat empty as "use the captured
+    // snapshot if the workflow has a webhook trigger". This is the
+    // server-side pinning: the user triggers the webhook once, the
+    // handler captures the payload, and the test-node panel reuses
+    // it for every downstream test without re-triggering.
+    let effectiveTriggerData = triggerData
+    let triggerSource: 'caller' | 'webhook-capture' | 'none' = 'caller'
+    const hasCallerTriggerData = Object.keys(triggerData).length > 0
+    if (!hasCallerTriggerData) {
+      // Look up whether this workflow has a webhook trigger. The
+      // workflow's definition holds the nodes; a webhook_trigger node
+      // type indicates the workflow is webhook-triggered.
+      const definition = workflow.definition as { nodes?: Array<{ type: string; id?: string }> } | null
+      const hasWebhookTrigger = Array.isArray(definition?.nodes)
+        && definition!.nodes.some(n => n.type === 'webhook_trigger')
+      if (hasWebhookTrigger) {
+        // Find the webhook row for this workflow and load its capture.
+        const { data: webhookRow } = await supabaseAdmin
+          .from(TABLES.webhooks)
+          .select('id')
+          .eq('workflow_id', String(params.id))
+          .eq('is_active', true)
+          .limit(1)
+          .maybeSingle()
+        if (webhookRow) {
+          const captured = await getRawWebhookCaptureSnapshot(String((webhookRow as Record<string, unknown>).id))
+          if (captured && Object.keys(captured).length > 0) {
+            effectiveTriggerData = captured
+            triggerSource = 'webhook-capture'
+          } else {
+            triggerSource = 'none'
+          }
+        } else {
+          triggerSource = 'none'
+        }
+      } else {
+        triggerSource = 'none'
+      }
+    }
+
+    let context: Record<string, unknown> = { triggerData: effectiveTriggerData }
     for (const [id, output] of Object.entries(outputs)) context = mergeWorkflowNodeOutput(context, id, output)
 
     // The engine resolves {{ }} templates in a node's settings before running it; do the same.
@@ -54,6 +106,7 @@ const handlers = createHandlers({
     const result = await executeNode(resolved, runContext, undefined, TEST_TIMEOUT_MS)
     return ok({
       ...(loop ? { note: 'Tested with the first item only.' } : {}),
+      ...(triggerSource === 'webhook-capture' ? { triggerSource: 'webhook-capture', note: 'Used the most recent captured webhook payload as trigger data.' } : {}),
       status: result.error ? 'error' : 'success',
       output: redactSensitive(result.output),
       error: result.error ? { message: sanitizeErrorMessage(result.error.message), code: result.error.code } : null,

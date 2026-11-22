@@ -10,6 +10,7 @@ import { decryptCredentialAsync, encryptCredential } from './credential-vault'
 import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken, verifyCalendlyWebhookSignature, verifyTypeformWebhookSignature, verifyTwilioWebhookSignature, verifyTwilioWebhookSignatureWithBody, verifyRazorpayWebhookSignature, verifyBigCommerceWebhookSignature, verifyMailchimpWebhookSignature, verifyKlaviyoWebhookSignature, verifyIntercomWebhookSignature, verifyWebflowWebhookSignature } from './webhook-signatures'
 import { resolveWebhookEventType } from './webhook-event-type'
 import { encodeSensitiveField } from './data-encryption'
+import { captureWebhookSnapshot } from './webhook-capture'
 
 function parseUrlEncodedWebhookBody(rawBody: string): Record<string, unknown> {
   const result: Record<string, unknown> = {}
@@ -554,6 +555,35 @@ export async function handleIncomingWebhook(
     if (counterError) {
       logger.error({ err: counterError, webhookId: webhook.id, executionId }, 'Failed to update webhook delivery counter')
       return { success: true, message: 'Webhook queued; delivery counter update failed', executionId, statusCode: 202 }
+    }
+
+    // Capture the webhook payload into webhook_capture_snapshots so the
+    // test-node panel can use it as a pinned sample for testing downstream
+    // nodes without re-triggering the webhook. The capture is best-effort:
+    // a failure is logged and swallowed so it cannot break the webhook
+    // delivery itself. The capture runs AFTER the execution is queued and
+    // the counter is incremented, so a capture failure does not lose any
+    // delivery state. The org_id is looked up from the project (the
+    // webhook → workflow → project → org chain is the tenant boundary).
+    try {
+      const { data: projectRow } = await safeSingle(
+        supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', projectId),
+      )
+      const orgId = String((projectRow as Record<string, unknown> | null)?.org_id || '')
+      if (orgId) {
+        await captureWebhookSnapshot({
+          webhookId: String(webhook.id),
+          workflowId,
+          projectId,
+          orgId,
+          triggerData: safeBody,
+          requestMethod: 'POST',
+          requestContentType: String(headers.get('content-type') || ''),
+          captureSource: 'auto',
+        })
+      }
+    } catch (captureError) {
+      logger.warn({ captureError, webhookId: webhook.id, executionId }, 'Webhook capture snapshot failed (non-blocking)')
     }
 
     return {

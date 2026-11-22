@@ -90,6 +90,10 @@ describe('test-node route safety order', () => {
     expect(access).toBeLessThan(block)
     expect(block).toBeLessThan(exec)
     expect(src).toContain('executeNode(resolved, runContext, undefined,')
-    expect(src).not.toMatch(/supabaseAdmin|startExecution/)
+    // The route must not start a real execution. supabaseAdmin is now
+    // allowed (used only for the webhook-capture auto-fill lookup),
+    // but startExecution is still forbidden — the test-node route is
+    // stateless and never creates an execution row.
+    expect(src).not.toMatch(/startExecution/)
   })
 })

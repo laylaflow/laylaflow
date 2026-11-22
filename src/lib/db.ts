@@ -14,6 +14,7 @@ export const TABLES = {
   external_secret_stores: 'external_secret_stores',
   knowledge_base: 'knowledge_base',
   webhooks: 'webhooks',
+  webhook_capture_snapshots: 'webhook_capture_snapshots',
   event_subscriptions: 'event_subscriptions',
   event_deliveries: 'event_deliveries',
   environments: 'environments',
