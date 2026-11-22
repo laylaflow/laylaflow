@@ -34,6 +34,12 @@ export function validateEnv(): { valid: boolean; missing: string[] } {
     if (process.env.NODE_ENV === 'production' && !/^https:\/\/[^\s]+$/.test(process.env.NEXT_PUBLIC_APP_URL || '')) {
       missing.push('NEXT_PUBLIC_APP_URL(https URL)')
     }
+    const redisUrl = process.env.REDIS_URL
+    if (redisUrl) {
+      let ok = false
+      try { ok = ['redis:', 'rediss:'].includes(new URL(redisUrl).protocol) } catch { ok = false }
+      if (!ok) missing.push('REDIS_URL(must look like redis://default:PASSWORD@HOST:PORT)')
+    }
     if (missing.length === 0) _validated = true
   }
 
@@ -52,6 +58,11 @@ export function requireValidEnv(): void {
       `Set these in your .env.local or deployment environment before starting the server.`,
     )
   }
+}
+
+/** Test-only: forget a cached successful validation so a test can change the environment. */
+export function _resetEnvValidationForTesting(): void {
+  _validated = false
 }
 
 export { envSpecs }
