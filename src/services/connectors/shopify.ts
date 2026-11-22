@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { vendorHost } from './host-safety'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
@@ -270,12 +271,13 @@ function shopifyAuth(ctx: ConnectorContext): { token: string; shop: string } {
   return { token, shop }
 }
 
+/**
+ * Bare "acme" or "acme.myshopify.com" (optionally with https:// and a trailing slash) -> the
+ * myshopify.com host. Anything else ('' returned) would let the credential's shop field choose
+ * which host receives the Admin API token, so it is rejected, not forwarded.
+ */
 function normalizeShop(shop: string): string {
-  if (!shop) return ''
-  let s = shop.trim().toLowerCase()
-  s = s.replace(/^https?:\/\//, '').replace(/\/+$/, '')
-  if (!s.includes('.')) s = `${s}.myshopify.com`
-  return s
+  return vendorHost(shop, '.myshopify.com')
 }
 
 export default shopifyConnector

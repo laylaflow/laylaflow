@@ -117,9 +117,11 @@ describe('GDPR erasure — safety guarantees', () => {
       'oauth_states',
       'organization_members',
       'profiles', // anonymized, not deleted
-      'audit_logs',
       'review_notification_state',
     ]
+    // audit_logs is hash-chained: its rows are kept and only the personal columns outside the
+    // hash are scrubbed (see 180-account-deletion.test.ts), so it is not in the deleted list.
+    expect(tablesDeletedByErasure).not.toContain('audit_logs')
     const orgScopedTablesKept = [
       'workflows',
       'executions',

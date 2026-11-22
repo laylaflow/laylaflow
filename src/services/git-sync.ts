@@ -625,12 +625,18 @@ export async function planImportFromGit(params: { orgId: string; connectionId: s
         continue
       }
       const dag = validateWorkflowDAG(parsedFile.file.definition, { allowIncompleteConfig: false })
-      const { data: existing } = await supabaseAdmin
-        .from(TABLES.workflows)
-        .select('id, name, project_id')
-        .eq('name', parsedFile.file.name)
-        .limit(1)
-      const existingInOrg = (existing ?? []).find(row => projectIdsList.includes(String(row.project_id)))
+      // Scope the lookup to this org's projects in the query itself; filtering after `.limit(1)` could
+      // miss the org's workflow when another org has one with the same name.
+      let existingInOrg: { id: unknown } | undefined
+      if (projectIdsList.length > 0) {
+        const { data: existing } = await supabaseAdmin
+          .from(TABLES.workflows)
+          .select('id, name, project_id')
+          .eq('name', parsedFile.file.name)
+          .in('project_id', projectIdsList)
+          .limit(1)
+        existingInOrg = (existing ?? [])[0]
+      }
       entries.push({
         path: file.path,
         name: parsedFile.file.name,

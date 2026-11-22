@@ -58,6 +58,10 @@ async function nodePinnedFetch(
 
   const headers = new Headers(init.headers)
   if (body && !headers.has('content-length')) headers.set('content-length', String(body.byteLength))
+  // node:https defaults Host to options.host, which here is the pinned IP. Virtual-hosted APIs
+  // behind CDNs and gateways route on Host, so send the ORIGINAL host (same as the Bun branch,
+  // which always overwrites it; a caller-supplied Host must not redirect the request elsewhere).
+  headers.set('host', url.host)
   const headerObj: Record<string, string> = {}
   headers.forEach((value, key) => {
     headerObj[key] = value

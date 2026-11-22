@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { createHandlers, badRequest, ok } from '@/lib/api-handler'
+import { createHandlers, badRequest, ok, requireOrgRole } from '@/lib/api-handler'
 import { importExternalWorkflow, MAX_IMPORT_NODES, MAX_IMPORT_NODE_DATA_BYTES, type ExternalWorkflow } from '@/lib/external-workflow-importer'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { WorkflowDefinitionSchema } from '@/lib/validations'
@@ -45,6 +45,13 @@ const handlers = createHandlers({
       body = await readBoundedRequestJson(req, 4 * 1024 * 1024)
     } catch {
       return badRequest('Invalid or oversized JSON body')
+    }
+
+    // Saving creates a workflow, which POST /api/v1/workflows restricts to owners and admins.
+    // The import path must not be a way around that; converting without saving stays open to members.
+    if (body.save === true) {
+      const denied = requireOrgRole(ctx, ['owner', 'admin'])
+      if (denied) return denied
     }
 
     const format = typeof body.format === 'string' ? body.format : ''

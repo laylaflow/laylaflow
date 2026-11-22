@@ -196,15 +196,24 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
     logger.warn({ error }, 'GDPR erasure: could not anonymize profile')
   }
 
-  // Try to delete audit logs for this user.
+  // audit_logs is a tamper-evident log: every row's entry_hash covers the previous row's hash
+  // plus org_id, user_id, action, resource_type, resource_id and created_at, so DELETING a
+  // user's rows makes verifyAuditChain fail for every later entry of the organisation. The rows
+  // are therefore kept. Only the columns outside the hash carry personal data (ip_address,
+  // user_agent, and metadata, which can hold names and emails); those are scrubbed. user_id is
+  // part of the hash and stays: once the sign-in account is deleted below it points at no one
+  // (migration 0126 removes the foreign key that would otherwise null it and break the chain).
   try {
-    const result = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from('audit_logs')
-      .delete()
+      .update({ ip_address: null, user_agent: null, metadata: {} })
       .eq('user_id', userId)
-    deleted['audit_logs'] = result.count ?? 0
-  } catch {
-    deleted['audit_logs'] = 0
+      .select('id')
+    if (error) throw error
+    deleted['audit_logs_scrubbed'] = data?.length ?? 0
+  } catch (error) {
+    logger.warn({ error }, 'GDPR erasure: could not scrub audit log personal data')
+    deleted['audit_logs_scrubbed'] = 0
   }
 
   // Try to delete review notification state.

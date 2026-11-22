@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp as resolveClientIp } from '@/lib/client-ip'
 import logger from '@/lib/logger'
 import { handleIncomingWebhook } from '@/services/webhook-handler'
-import { checkIpRateLimit } from '@/services/rate-limiter'
+import { checkIpRateLimit, checkRateLimit } from '@/services/rate-limiter'
+import { rateLimitSubject, UNRESOLVED_CLIENT_CEILING_PER_MIN } from '@/lib/rate-limit-subject'
 
 // AUDIT-006 fix: this endpoint is intentionally unauthenticated (it's the
 // public ingress for third-party webhooks), which means it previously had
@@ -49,7 +50,14 @@ export async function POST(req: NextRequest) {
     const ip = getClientIp(req)
     let rateLimit
     try {
-      rateLimit = await checkIpRateLimit(ip)
+      // Resolved address: the per-IP limit, unchanged. Unresolved: one bucket per webhook path
+      // (not one for every provider's deliveries combined), under a ceiling across all paths.
+      const webhookPath = new URL(req.url).pathname.replace(/^\/api\/webhooks\/?/, '').replace(/\/$/, '')
+      const subject = rateLimitSubject(req.headers, webhookPath)
+      rateLimit = await checkIpRateLimit(subject.key)
+      if (rateLimit.allowed && subject.unresolved) {
+        rateLimit = await checkRateLimit('rl:ip:unresolved-ceiling', UNRESOLVED_CLIENT_CEILING_PER_MIN * 4, 60000)
+      }
     } catch (err) {
       logger.error({ err }, 'Webhook rate limiter unavailable')
       return NextResponse.json({ success: false, message: 'Webhook service temporarily unavailable' }, { status: 503 })

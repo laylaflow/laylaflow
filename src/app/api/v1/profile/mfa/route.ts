@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { createHandlers, ok, badRequest, serverError } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, serverError, rateLimited, serviceUnavailable } from '@/lib/api-handler'
 import { requestLogger } from '@/lib/logger'
+import { checkRateLimit } from '@/services/rate-limiter'
 import { setRefreshCookie, sessionPayload } from '@/lib/auth-session'
 import {
   clearRecoveryCodes, enrollTotp, invalidateMfaCache, recoveryCodesRemaining, removeAllFactors,
@@ -42,8 +43,19 @@ const handlers = createHandlers({
     try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
     const token = bearer(req)
 
+    // Confirm/disable/new-recovery-codes check 6-digit codes, so they get the same budget as the
+    // sign-in step (`rl:mfa:<user>` in /api/auth). Fail closed if the limiter is down.
     try {
-      const factors = await verifiedFactorIds(ctx.userId)
+      const limit = await checkRateLimit(`rl:mfa:${ctx.userId}`, 6, 60_000)
+      if (!limit.allowed) return rateLimited(Math.ceil((limit.resetAt - Date.now()) / 1000))
+    } catch (error) {
+      log.error({ error }, 'Two-factor rate limiter unavailable')
+      return serviceUnavailable('Two-factor service temporarily unavailable')
+    }
+
+    try {
+      // Fresh read: this decision gates enabling/disabling, so it must not rely on another replica's cache.
+      const factors = await verifiedFactorIds(ctx.userId, { fresh: true })
       const enabled = factors.length > 0
 
       if (body.action === 'enroll') {

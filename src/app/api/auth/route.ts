@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp as resolveClientIp } from '@/lib/client-ip'
+import { rateLimitSubject, UNRESOLVED_CLIENT_CEILING_PER_MIN } from '@/lib/rate-limit-subject'
 import logger from '@/lib/logger'
 import { signInWithEmail, signUp } from '@/lib/supabase-service'
 import { supabase, supabaseAdmin } from '@/lib/db'
@@ -56,7 +57,17 @@ export async function POST(req: NextRequest) {
       const ip = getClientIp(req)
       let rateLimit
       try {
-        rateLimit = await checkAuthRateLimit(ip)
+        // With a resolvable client address this is exactly the per-IP limit. Without one, the
+        // bucket is narrowed to the account (or MFA ticket) being attacked instead of one shared
+        // 'unknown' bucket, and a ceiling across all such callers keeps rotation from bypassing it.
+        const identifier = typeof body.ticket === 'string' && (action === 'mfa-verify' || action === 'mfa-recover')
+          ? body.ticket
+          : typeof body.email === 'string' ? body.email : null
+        const subject = rateLimitSubject(req.headers, identifier)
+        rateLimit = await checkAuthRateLimit(subject.key)
+        if (rateLimit.allowed && subject.unresolved) {
+          rateLimit = await checkRateLimit('rl:auth:unresolved-ceiling', UNRESOLVED_CLIENT_CEILING_PER_MIN, 60000)
+        }
       } catch (err) {
         logger.error({ err }, 'Auth rate limiter unavailable')
         return serviceUnavailable('Authentication service temporarily unavailable')

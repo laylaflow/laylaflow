@@ -12,6 +12,7 @@ import { supabaseAdmin } from '@/lib/db'
 import { encryptCredential } from '@/services/credential-vault'
 import { executeIntegrationOperation } from '@/services/integration-manager'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
+import { setPublicHostFetchForTest } from '@/services/connectors/http-client'
 import { createIntegrationActionExecutor } from '@/services/node-executors/integration-action'
 import type { NodeExecutorInput, NodeExecutorOutput } from '@/services/node-executors/types'
 import { createFakeDb, type Row, type Tables } from './session-route-fixture'
@@ -205,11 +206,15 @@ afterAll(() => {
   ;(supabaseAdmin as unknown as Record<string, unknown>).from = original.from
   ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = original.rpc
   globalThis.fetch = original.fetch
+  setPublicHostFetchForTest(null)
 })
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
   Object.assign(tables, { credentials: [] })
   providerCalls = []
+  // WooCommerce talks to a customer-chosen host through the DNS-pinned transport; route it to
+  // the same fake fetch so no test touches DNS (the https/public-host rules still apply).
+  setPublicHostFetchForTest((url, init) => globalThis.fetch(url, init))
 })
 
 const FUTURE_EXPIRES_AT = String(Date.now() + 365 * 24 * 3600 * 1000) // 1 year in the future

@@ -4,6 +4,7 @@ import { safeSingle } from '@/lib/safe-single'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { encryptCredential } from '@/services/credential-vault'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
+import { validateConnectorHostFields } from '@/services/connectors/host-safety'
 import { validateInput, CreateCredentialSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
 
@@ -154,6 +155,10 @@ const handlers = createHandlers({
       if (['openai', 'anthropic', 'gemini'].includes(integrationId) && 'base_url' in credentialData) {
         return badRequest('Custom AI base URLs are not supported for managed credentials')
       }
+      // Host-like fields (shop, site, account, dc, subdomain, store URL) become part of the request
+      // URL that carries this credential, so a value that points elsewhere is refused at save time.
+      const hostFieldError = validateConnectorHostFields(integrationId, credentialData)
+      if (hostFieldError) return badRequest(hostFieldError)
       const requiredFields: Record<string, string[]> = {
         api_key: ['apiKey', 'api_key'],
         bearer_token: ['token', 'access_token'],

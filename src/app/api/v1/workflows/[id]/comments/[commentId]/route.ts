@@ -1,5 +1,5 @@
-import { createHandlers, ok, badRequest, notFound, verifyOrgAccess } from '@/lib/api-handler'
-import { updateComment, deleteComment } from '@/services/node-comments-service'
+import { createHandlers, ok, badRequest, notFound, forbidden, verifyOrgAccess } from '@/lib/api-handler'
+import { getComment, updateComment, deleteComment } from '@/services/node-comments-service'
 import { TABLES } from '@/lib/db'
 import { requestLogger } from '@/lib/logger'
 
@@ -38,6 +38,15 @@ const handlers = createHandlers({
       return badRequest('Provide at least one of: body, status')
     }
 
+    const comment = await getComment(workflowId, commentId)
+    if (!comment) return notFound('Comment not found')
+    // Text edits belong to the author or an org admin; resolving/reopening stays open to members.
+    const isAuthor = comment.authorId === ctx.userId
+    const isOrgAdmin = ctx.role === 'owner' || ctx.role === 'admin'
+    if (updates.body !== undefined && !isAuthor && !isOrgAdmin) {
+      return forbidden('Only the author or an organization admin can edit this comment')
+    }
+
     const success = await updateComment(commentId, updates, workflowId)
     if (!success) return badRequest('Could not update comment')
 
@@ -52,6 +61,14 @@ const handlers = createHandlers({
 
     const workflow = await verifyOrgAccess(TABLES.workflows, workflowId, ctx.orgId)
     if (!workflow) return notFound('Workflow not found')
+
+    const comment = await getComment(workflowId, commentId)
+    if (!comment) return notFound('Comment not found')
+    const isAuthor = comment.authorId === ctx.userId
+    const isOrgAdmin = ctx.role === 'owner' || ctx.role === 'admin'
+    if (!isAuthor && !isOrgAdmin) {
+      return forbidden('Only the author or an organization admin can delete this comment')
+    }
 
     const success = await deleteComment(commentId, workflowId)
     if (!success) return badRequest('Could not delete comment')

@@ -1,5 +1,5 @@
 import { createHandlers, ok, badRequest, notFound } from '@/lib/api-handler'
-import { getComments, createComment } from '@/services/node-comments-service'
+import { getComments, getComment, createComment } from '@/services/node-comments-service'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { requestLogger } from '@/lib/logger'
 
@@ -78,6 +78,11 @@ const handlers = createHandlers({
 
     if (!project || project.org_id !== ctx.orgId) {
       return notFound('Workflow not found')
+    }
+
+    // A reply must attach to a comment of THIS workflow, never to another workflow's or tenant's.
+    if (parentId && !(await getComment(workflowId, parentId))) {
+      return badRequest('Parent comment not found on this workflow')
     }
 
     // Fetch the user's display name.

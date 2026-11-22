@@ -1,3 +1,4 @@
+import { hashEmailForLog } from '@/lib/email-log-hash'
 import { createHandlers, serverError } from '@/lib/api-handler'
 import { exportUserData } from '@/services/gdpr-service'
 import { supabaseAdmin } from '@/lib/db'
@@ -27,7 +28,7 @@ const handlers = createHandlers({
       try {
         await supabaseAdmin.from('gdpr_erasure_log').insert({
           user_id: ctx.userId,
-          user_email: data.profile?.email ?? '',
+          user_email: hashEmailForLog(data.profile?.email),
           deleted_tables: {},
           anonymized: false,
         })

@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { vendorHost } from './host-safety'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
@@ -232,10 +233,9 @@ function jiraAuth(ctx: ConnectorContext): { auth: string; site: string } {
   const token = String(ctx.auth.password || ctx.auth.apiKey || '')
   if (!email || !token) return { auth: '', site: '' }
   const auth = Buffer.from(`${email}:${token}`).toString('base64')
-  let site = String((ctx.auth as Record<string, unknown>).site || '')
-  site = site.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '').toLowerCase()
-  if (!site) return { auth, site: '' }
-  if (!site.includes('.')) site = `${site}.atlassian.net`
+  // "acme" or "acme.atlassian.net" only: the host receives the Basic-auth header, so it must
+  // stay under atlassian.net (vendorHost rejects IPs, other domains, ports, paths and userinfo).
+  const site = vendorHost((ctx.auth as Record<string, unknown>).site || '', '.atlassian.net')
   return { auth, site }
 }
 

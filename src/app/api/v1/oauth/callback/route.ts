@@ -22,17 +22,17 @@ export async function GET(request: NextRequest) {
   const error = url.searchParams.get('error')
 
   if (error) {
-    return redirectWithError('OAuth authorization failed')
+    return redirectWithError(url, 'OAuth authorization failed')
   }
 
   if (!code || !state) {
-    return redirectWithError('Missing code or state parameter')
+    return redirectWithError(url, 'Missing code or state parameter')
   }
 
   // The approval must come from the browser that started the flow. Checked before the
   // state is consumed so a forged or cross-browser callback cannot burn a valid attempt.
   if (!oauthStateMatchesCookie(request.cookies.get(OAUTH_STATE_COOKIE)?.value, state)) {
-    return redirectWithError('This authorization was not started in this browser. Please start the connection again.')
+    return redirectWithError(url, 'This authorization was not started in this browser. Please start the connection again.')
   }
 
   // Atomically consume the state. This both enforces expiry and prevents a
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
   const { data: consumedStates, error: stateError } = await supabaseAdmin.rpc('consume_oauth_state', { p_state: state })
   const oauthState = Array.isArray(consumedStates) ? consumedStates[0] : consumedStates
   if (stateError || !oauthState) {
-    return redirectWithError('Invalid or expired OAuth state. Please try again.')
+    return redirectWithError(url, 'Invalid or expired OAuth state. Please try again.')
   }
 
   const integrationKey = String(oauthState.integration_key || '')
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
     .eq('org_id', orgId)
     .eq('status', 'active')
     .maybeSingle()
-  if (!membership) return redirectWithError('Your organization access is no longer active.')
+  if (!membership) return redirectWithError(url, 'Your organization access is no longer active.')
 
   const { data: project } = await supabaseAdmin
     .from(TABLES.projects)
@@ -66,11 +66,11 @@ export async function GET(request: NextRequest) {
     .eq('id', projectId)
     .eq('org_id', orgId)
     .maybeSingle()
-  if (!project) return redirectWithError('The selected project is no longer available.')
+  if (!project) return redirectWithError(url, 'The selected project is no longer available.')
 
   const provider = getOAuthProvider(integrationKey)
   if (!provider) {
-    return redirectWithError('OAuth provider is not configured')
+    return redirectWithError(url, 'OAuth provider is not configured')
   }
 
   const redirectUri = `${process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || ''}/api/v1/oauth/callback`
@@ -110,18 +110,23 @@ export async function GET(request: NextRequest) {
 
     if (insertError) {
       logger.error({ err: insertError }, 'Failed to save OAuth credential')
-      return redirectWithError('Failed to save connection. Please try again.')
+      return redirectWithError(url, 'Failed to save connection. Please try again.')
     }
 
     // Redirect to frontend credentials page with success
-    const frontendUrl = process.env.NEXT_PUBLIC_APP_URL || ''
+    const frontendUrl = appBase(url)
     return clearStateCookie(NextResponse.redirect(
       `${frontendUrl}/app?oauth=success&integration=${integrationKey}&credential_id=${credentialId}`,
     ))
   } catch (err) {
     logger.error({ err }, 'OAuth token exchange failed')
-    return redirectWithError('OAuth token exchange failed')
+    return redirectWithError(url, 'OAuth token exchange failed')
   }
+}
+
+/** Public app origin; falls back to this request's origin (as mcp-oauth/callback does) so an unset env var never yields a relative redirect that NextResponse.redirect rejects. */
+function appBase(requestUrl: URL): string {
+  return (process.env.NEXT_PUBLIC_APP_URL || requestUrl.origin).replace(/\/+$/, '')
 }
 
 function clearStateCookie(response: NextResponse): NextResponse {
@@ -129,8 +134,8 @@ function clearStateCookie(response: NextResponse): NextResponse {
   return response
 }
 
-function redirectWithError(error: string) {
-  const frontendUrl = process.env.NEXT_PUBLIC_APP_URL || ''
+function redirectWithError(requestUrl: URL, error: string) {
+  const frontendUrl = appBase(requestUrl)
   return clearStateCookie(NextResponse.redirect(
     `${frontendUrl}/app?oauth=error&message=${encodeURIComponent(error)}`,
   ))

@@ -12,7 +12,8 @@
 // Payload: order id, status, total, currency, customer id, customer email,
 // payment method, date_created. Never carries consumer_key/secret.
 
-import { fetchWithoutRedirects } from '@/services/connectors/http-client'
+import { fetchToPublicHost } from '@/services/connectors/http-client'
+import { publicHttpsBaseUrl } from '@/services/connectors/host-safety'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
@@ -27,9 +28,9 @@ export interface WooCommerceCursor {
 }
 
 function woocommerceBase(ctx: { auth: Record<string, unknown> }): string {
-  const shop = String((ctx.auth as Record<string, unknown>).shop || (ctx.auth as Record<string, unknown>).site || '')
-  if (!shop) return ''
-  return `${shop.replace(/\/+$/, '')}/wp-json/wc/v3`
+  // Customer-chosen host: https-only, public hosts only, polled through the DNS-pinned transport.
+  const store = publicHttpsBaseUrl((ctx.auth as Record<string, unknown>).shop || (ctx.auth as Record<string, unknown>).site || '')
+  return store ? `${store}/wp-json/wc/v3` : ''
 }
 
 /** Parse an orders-list response against the cursor. Exported for tests. */
@@ -96,7 +97,7 @@ export const woocommerceEventTriggerProvider: EventTriggerProvider = {
 
     const rows: Record<string, unknown>[] = []
     for (let page = 1; page <= MAX_PAGES; page++) {
-      const response = await fetchWithoutRedirects(`${base}/orders?per_page=${SCAN_PAGE_SIZE}&orderby=date&order=desc&page=${page}`, {
+      const response = await fetchToPublicHost(`${base}/orders?per_page=${SCAN_PAGE_SIZE}&orderby=date&order=desc&page=${page}`, {
         method: 'GET',
         headers: { Authorization: 'Basic ' + Buffer.from(`${key}:${secret}`).toString('base64'), Accept: 'application/json' },
         signal: ctx.signal ?? AbortSignal.timeout(20_000),

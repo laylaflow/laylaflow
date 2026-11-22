@@ -49,6 +49,18 @@ export async function getComments(
   return data.map(rowToComment)
 }
 
+/** Fetch one comment of a workflow (scoped: a comment id from another workflow returns null). */
+export async function getComment(workflowId: string, commentId: string): Promise<NodeComment | null> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLE)
+    .select('*')
+    .eq('id', commentId)
+    .eq('workflow_id', workflowId)
+    .maybeSingle()
+  if (error || !data) return null
+  return rowToComment(data)
+}
+
 /** Create a new comment on a node. */
 export async function createComment(params: {
   workflowId: string

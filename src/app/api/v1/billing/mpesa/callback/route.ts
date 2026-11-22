@@ -88,27 +88,22 @@ export async function POST(req: Request) {
   }
 
   if (!paid) {
+    // Only a still-pending request may be marked failed; a settled one is never overwritten.
     await supabaseAdmin
       .from('mpesa_stk_requests')
       .update({ status: parsed.resultCode === 0 ? 'failed' : `failed:${parsed.resultCode}`, updated_at: new Date().toISOString() })
       .eq('id', String(issued.id))
+      .eq('status', 'pending')
     logger.info({ checkoutRequestId: parsed.checkoutRequestId.slice(0, 12) }, 'M-Pesa callback: not paid per Daraja status query')
     return NextResponse.json({ success: true })
   }
 
   try {
-    const { error: orgError } = await supabaseAdmin
-      .from(TABLES.organizations)
-      .update({
-        plan: String(issued.plan),
-        subscription_status: 'active',
-        current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-      })
-      .eq('id', String(issued.org_id))
-    if (orgError) throw orgError
-    await restorePlanPausedWorkflows(String(issued.org_id), String(issued.plan) as 'pro' | 'enterprise')
-
-    const { error: ledgerError } = await supabaseAdmin
+    // Claim the payment exactly once. The body hash only dedupes byte-identical deliveries; the
+    // same paid CheckoutRequestID re-sent with different whitespace gets a new hash and would
+    // otherwise extend the period again on every delivery. Of any number of concurrent or
+    // repeated deliveries, only one flips the row from 'pending' and may activate the plan.
+    const { data: claimed, error: claimError } = await supabaseAdmin
       .from('mpesa_stk_requests')
       .update({
         status: 'succeeded',
@@ -117,7 +112,39 @@ export async function POST(req: Request) {
       })
       .eq('id', String(issued.id))
       .eq('status', 'pending')
-    if (ledgerError) throw ledgerError
+      .select('id')
+      .maybeSingle()
+    if (claimError) throw claimError
+    if (!claimed) {
+      logger.info({ checkoutRequestId: parsed.checkoutRequestId.slice(0, 12) }, 'M-Pesa callback: payment already processed, subscription not extended again')
+      return NextResponse.json({ success: true, duplicate: true }, { status: 200 })
+    }
+
+    const { error: orgError } = await supabaseAdmin
+      .from(TABLES.organizations)
+      .update({
+        plan: String(issued.plan),
+        subscription_status: 'active',
+        current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      })
+      .eq('id', String(issued.org_id))
+    let activationError: unknown = orgError
+    if (!activationError) {
+      try {
+        await restorePlanPausedWorkflows(String(issued.org_id), String(issued.plan) as 'pro' | 'enterprise')
+      } catch (restoreError) {
+        activationError = restoreError
+      }
+    }
+    if (activationError) {
+      // Hand the claim back so Daraja's retry can try again (the period end is absolute, so a retry is idempotent).
+      await supabaseAdmin
+        .from('mpesa_stk_requests')
+        .update({ status: 'pending', updated_at: new Date().toISOString() })
+        .eq('id', String(issued.id))
+        .eq('status', 'succeeded')
+      throw activationError
+    }
   } catch (error) {
     logger.error({ err: error }, 'M-Pesa callback: handler error')
     // Release the replay record, or Daraja's retry would be answered as a

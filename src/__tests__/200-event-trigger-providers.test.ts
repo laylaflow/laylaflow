@@ -10,7 +10,7 @@
 //    a broken one.
 // 4. For a subset, runs the provider end-to-end through a fake fetch and the
 //    real poller's ConnectorContext — same path production uses.
-import { describe, expect, it, afterEach } from 'bun:test'
+import { describe, expect, it, afterEach, beforeEach } from 'bun:test'
 import { EVENT_TRIGGER_PROVIDERS, validateEventTriggerConfig } from '@/services/event-triggers'
 import { isEventTriggerIntegration, INTEGRATION_EVENTS } from '@/services/event-triggers/types'
 import { parseTelegramUpdatesResponse } from '@/services/event-triggers/providers/telegram'
@@ -24,6 +24,7 @@ import { parseLinearIssuesResponse } from '@/services/event-triggers/providers/l
 import { parseJiraIssuesResponse } from '@/services/event-triggers/providers/jira'
 import { parseAsanaTasksResponse } from '@/services/event-triggers/providers/asana'
 import type { ConnectorContext } from '@/services/connectors/types'
+import { setPublicHostFetchForTest } from '@/services/connectors/http-client'
 
 // ── Provider registration ──────────────────────────────────────────────
 
@@ -299,7 +300,10 @@ describe('event-trigger config validators for the new providers', () => {
 
 describe('event-trigger providers poll end-to-end with a fake fetch', () => {
   const originalFetch = globalThis.fetch
-  afterEach(() => { globalThis.fetch = originalFetch })
+  // WooCommerce polls a customer-chosen host through the DNS-pinned transport; point it at the
+  // fake fetch so the test never touches DNS.
+  beforeEach(() => { setPublicHostFetchForTest((url, init) => globalThis.fetch(url, init)) })
+  afterEach(() => { globalThis.fetch = originalFetch; setPublicHostFetchForTest(null) })
 
   function makeCtx(auth: Record<string, unknown>): ConnectorContext {
     return {

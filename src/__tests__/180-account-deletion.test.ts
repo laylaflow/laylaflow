@@ -77,6 +77,27 @@ describe('account deletion', () => {
     expect(tables.organizations).toHaveLength(1)
   })
 
+  test('erasure keeps the hash-chained audit rows and scrubs only the columns outside the hash', async () => {
+    addOrg('o1'); addMember('o1', 'u1', 'owner'); addMember('o1', 'u2', 'owner')
+    const hashed = { org_id: 'o1', action: 'workflow.update', resource_type: 'workflow', resource_id: 'w1', created_at: '2026-01-01T00:00:00.000Z' }
+    tables.audit_logs.push(
+      { id: 'a1', ...hashed, user_id: 'u1', prev_hash: 'GENESIS', entry_hash: 'h1', ip_address: '203.0.113.9', user_agent: 'Mozilla', metadata: { email: 'u1@example.com' } },
+      { id: 'a2', ...hashed, user_id: 'u2', prev_hash: 'h1', entry_hash: 'h2', ip_address: '198.51.100.7', user_agent: 'curl', metadata: { note: 'x' } },
+    )
+    expect((await call(ROUTE.POST, 'POST', 'u1', { confirm: 'DELETE' })).status).toBe(200)
+
+    // Nothing was deleted, so the chain links (prev_hash -> entry_hash) are intact.
+    expect(tables.audit_logs.map(r => [r.id, r.prev_hash, r.entry_hash])).toEqual([['a1', 'GENESIS', 'h1'], ['a2', 'h1', 'h2']])
+    // The hashed columns are untouched, including user_id.
+    expect(tables.audit_logs[0]).toMatchObject({ ...hashed, user_id: 'u1' })
+    // Personal data outside the hash is gone from the erased user's rows only.
+    expect(tables.audit_logs[0]).toMatchObject({ ip_address: null, user_agent: null, metadata: {} })
+    expect(tables.audit_logs[1]).toMatchObject({ ip_address: '198.51.100.7', user_agent: 'curl', metadata: { note: 'x' } })
+    // And the erasure record says scrubbed, not deleted.
+    expect(tables.gdpr_erasure_log[0].deleted_tables).toMatchObject({ audit_logs_scrubbed: 1 })
+    expect(tables.gdpr_erasure_log[0].deleted_tables).not.toHaveProperty('audit_logs')
+  })
+
   test('without the typed confirmation nothing happens', async () => {
     addOrg('o1'); addMember('o1', 'u1', 'owner')
     expect((await call(ROUTE.POST, 'POST', 'u1', { confirm: 'yes' })).status).toBe(400)

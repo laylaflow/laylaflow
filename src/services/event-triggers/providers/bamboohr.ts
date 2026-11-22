@@ -11,6 +11,7 @@
 // Never carries the BambooHR API key or subdomain.
 
 import { fetchWithoutRedirects } from '@/services/connectors/http-client'
+import { vendorSubdomain } from '@/services/connectors/host-safety'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
@@ -23,7 +24,8 @@ export interface BambooHRCursor {
 }
 
 function bamboohrBase(ctx: { auth: Record<string, unknown> }): string {
-  const subdomain = String((ctx.auth as Record<string, unknown>).site || (ctx.auth as Record<string, unknown>).subdomain || '')
+  // The subdomain is spliced into the URL path, so it must be a single DNS label (no '/', '..', '?', '#').
+  const subdomain = vendorSubdomain((ctx.auth as Record<string, unknown>).site || (ctx.auth as Record<string, unknown>).subdomain || '')
   return subdomain ? `https://api.bamboohr.com/api/gateway.php/${subdomain}/v1` : ''
 }
 
