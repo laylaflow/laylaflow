@@ -197,15 +197,22 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
   {
     key: 'google_calendar',
     name: 'Google Calendar',
-    description: 'Create calendar events and invite people',
+    description: 'Create, read, update and delete calendar events, check free/busy time, and trigger on new or changed events',
     category: 'communication',
     logoUrl: '/integrations/google-calendar.svg',
     isPremium: false,
     authTypes: ['oauth2'],
     operations: [
       { key: 'create_event', name: 'Create Event', description: 'Create an event', inputs: [{ name: 'summary', type: 'string', label: 'Title', required: true }, { name: 'start', type: 'string', label: 'Start (ISO 8601 with offset)', required: true }, { name: 'end', type: 'string', label: 'End (ISO 8601 with offset)', required: true }, { name: 'attendees', type: 'array', label: 'Attendee emails' }], outputs: { eventId: 'string', url: 'string' } },
+      { key: 'list_events', name: 'List Events', description: 'List events on a calendar', inputs: [{ name: 'calendar_id', type: 'string', label: 'Calendar ID (default primary)' }, { name: 'time_min', type: 'string', label: 'From (ISO 8601 with offset)' }, { name: 'time_max', type: 'string', label: 'Until (ISO 8601 with offset)' }, { name: 'query', type: 'string', label: 'Search text' }, { name: 'max_results', type: 'number', label: 'Max results (up to 250)' }, { name: 'page_token', type: 'string', label: 'Page token' }], outputs: { events: 'array', hasMore: 'boolean', nextPageToken: 'string' } },
+      { key: 'get_event', name: 'Get Event', description: 'Read one event by its ID', inputs: [{ name: 'calendar_id', type: 'string', label: 'Calendar ID (default primary)' }, { name: 'event_id', type: 'string', label: 'Event ID', required: true }], outputs: { id: 'string', summary: 'string', start: 'string', end: 'string', attendees: 'array', url: 'string' } },
+      { key: 'update_event', name: 'Update Event', description: 'Change fields of an existing event', inputs: [{ name: 'calendar_id', type: 'string', label: 'Calendar ID (default primary)' }, { name: 'event_id', type: 'string', label: 'Event ID', required: true }, { name: 'summary', type: 'string', label: 'Title' }, { name: 'start', type: 'string', label: 'Start (ISO 8601 with offset)' }, { name: 'end', type: 'string', label: 'End (ISO 8601 with offset)' }, { name: 'description', type: 'string', label: 'Description' }, { name: 'location', type: 'string', label: 'Location' }, { name: 'attendees', type: 'array', label: 'Attendee emails (replaces the guest list)' }], outputs: { id: 'string', url: 'string', updatedFields: 'array' } },
+      { key: 'delete_event', name: 'Delete Event', description: 'Delete an event', inputs: [{ name: 'calendar_id', type: 'string', label: 'Calendar ID (default primary)' }, { name: 'event_id', type: 'string', label: 'Event ID', required: true }], outputs: { eventId: 'string', deleted: 'boolean' } },
+      { key: 'free_busy', name: 'Check Free/Busy', description: 'Busy time ranges of one or more calendars', inputs: [{ name: 'time_min', type: 'string', label: 'From (ISO 8601 with offset)', required: true }, { name: 'time_max', type: 'string', label: 'Until (ISO 8601 with offset)', required: true }, { name: 'calendar_ids', type: 'array', label: 'Calendar IDs (default primary)' }], outputs: { calendars: 'array', isFree: 'boolean' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_event', name: 'New or Updated Event', description: 'Triggered when an event is created or changed on the watched calendar', outputs: { id: 'string', summary: 'string', start: 'string', end: 'string', status: 'string', isNew: 'boolean', cancelled: 'boolean', attendees: 'array', url: 'string' } },
+    ],
     inputFields: [],
   },
   {

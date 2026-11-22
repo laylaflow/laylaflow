@@ -439,6 +439,7 @@ const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'telegram', label: 'Telegram Bot — new message', event: 'new_message', defaultConfig: { chatIds: '' } },
   { id: 'discord', label: 'Discord — new channel message', event: 'new_message', defaultConfig: { channelId: '' } },
   { id: 'slack', label: 'Slack — new channel message', event: 'new_message', defaultConfig: { channelId: '', includeBots: false } },
+  { id: 'google_calendar', label: 'Google Calendar — new or updated event', event: 'new_event', defaultConfig: { calendarId: 'primary', includeCancelled: false } },
   { id: 'sentry', label: 'Sentry — new unresolved issue', event: 'new_unresolved_issue', defaultConfig: { organizationSlug: '', project: '' } },
   { id: 'monday', label: 'Monday.com — new board item', event: 'new_item', defaultConfig: { boardId: '' } },
   { id: 'mixpanel', label: 'Mixpanel — new event', event: 'new_event', defaultConfig: { events: '', distinctId: '' } },

@@ -21,6 +21,7 @@ export type EventTriggerIntegration =
   | 'telegram'
   | 'discord'
   | 'slack'
+  | 'google_calendar'
   | 'sentry'
   | 'monday'
   | 'mixpanel'
@@ -166,6 +167,7 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'telegram',
   'discord',
   'slack',
+  'google_calendar',
   'sentry',
   'monday',
   'mixpanel',
@@ -255,6 +257,7 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   telegram: 'new_message',
   discord: 'new_message',
   slack: 'new_message',
+  google_calendar: 'new_event',
   sentry: 'new_unresolved_issue',
   monday: 'new_item',
   mixpanel: 'new_event',

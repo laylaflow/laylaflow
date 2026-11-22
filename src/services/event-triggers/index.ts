@@ -14,6 +14,8 @@ import { SHEETS_RANGE_DEFAULT } from './providers/google-sheets'
 import { telegramEventTriggerProvider } from './providers/telegram'
 import { discordEventTriggerProvider } from './providers/discord'
 import { slackEventTriggerProvider, isSlackChannelId } from './providers/slack'
+import { googleCalendarEventTriggerProvider } from './providers/google-calendar'
+import { isCalendarId } from '@/services/google-calendar-event'
 import { sentryEventTriggerProvider } from './providers/sentry'
 import { mondayEventTriggerProvider } from './providers/monday'
 import { mixpanelEventTriggerProvider } from './providers/mixpanel'
@@ -79,6 +81,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   telegram: telegramEventTriggerProvider,
   discord: discordEventTriggerProvider,
   slack: slackEventTriggerProvider,
+  google_calendar: googleCalendarEventTriggerProvider,
   sentry: sentryEventTriggerProvider,
   monday: mondayEventTriggerProvider,
   mixpanel: mixpanelEventTriggerProvider,
@@ -211,6 +214,12 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
   if (integration === 'slack') {
     if (!isSlackChannelId(data.channelId)) warnings.push('Slack trigger needs a channel ID such as C0123456789 (invite the bot to the channel first).')
     if (data.includeBots !== undefined && typeof data.includeBots !== 'boolean') warnings.push('Slack includeBots must be true or false.')
+    return warnings
+  }
+
+  if (integration === 'google_calendar') {
+    if (data.calendarId !== undefined && data.calendarId !== '' && !isCalendarId(data.calendarId)) warnings.push('Google Calendar calendarId must be "primary" or a calendar ID such as name@group.calendar.google.com.')
+    if (data.includeCancelled !== undefined && typeof data.includeCancelled !== 'boolean') warnings.push('Google Calendar includeCancelled must be true or false.')
     return warnings
   }
 
@@ -525,6 +534,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'telegram') return { chatIds: '' }
   if (integration === 'discord') return { channelId: '' }
   if (integration === 'slack') return { channelId: '', includeBots: false }
+  if (integration === 'google_calendar') return { calendarId: 'primary', includeCancelled: false }
   if (integration === 'sentry') return { organizationSlug: '', project: '' }
   if (integration === 'monday') return { boardId: '' }
   if (integration === 'mixpanel') return { events: '', distinctId: '' }
