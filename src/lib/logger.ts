@@ -9,6 +9,19 @@ import pino from 'pino'
 
 const SENSITIVE_KEY_PATTERN = /password|secret|token|api[_-]?key|apikey|private[_-]?key|access[_-]?token|refresh[_-]?token|credential|authorization|cookie/i
 
+// Log viewers that show only the message line hide the structured fields, so a failure logged as
+// ({ error }, 'X failed') reads as just "X failed". Put the error's own code and message in the line.
+export function errorSuffix(first: unknown): string {
+  if (!first || typeof first !== 'object') return ''
+  const rec = first as Record<string, unknown>
+  const err = (rec.error ?? rec.err) as unknown
+  if (!err || typeof err !== 'object') return ''
+  const e = err as { message?: unknown; code?: unknown }
+  const parts = [e.code, e.message].filter((v): v is string => typeof v === 'string' && v.length > 0)
+  if (parts.length === 0) return ''
+  return ` (${parts.join(': ').replace(/\s+/g, ' ').slice(0, 300)})`
+}
+
 export function maskSensitive(obj: unknown, depth = 0): unknown {
   if (depth > 10) return '[max depth reached]'
   if (obj === null || obj === undefined) return obj
@@ -53,6 +66,8 @@ const logger = pino({
   hooks: {
     logMethod(inputArgs, method, _level) {
       if (inputArgs.length >= 1 && typeof inputArgs[0] === 'object' && inputArgs[0] !== null) {
+        const suffix = typeof inputArgs[1] === 'string' ? errorSuffix(inputArgs[0]) : ''
+        if (suffix) (inputArgs as unknown[])[1] = `${inputArgs[1]}${suffix}`
         inputArgs[0] = maskSensitive(inputArgs[0])
       }
       return method.apply(this, inputArgs)
