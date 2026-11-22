@@ -376,7 +376,7 @@ for (const required of ['p_actor_user_id uuid', 'only owner may grant owner role
 }
 const invitationService = fs.readFileSync(path.join(root, 'src/lib/supabase-service.ts'), 'utf8')
 if (!invitationService.includes("rpc('create_organization_invitation_within_limit'")) throw new Error('Invitation creation must use the actor-bound database function through the member-limit wrapper')
-if (!fs.readFileSync(path.join(root, 'supabase/migrations/0145_member_limit_atomic.sql'), 'utf8').includes('public.create_organization_invitation(p_org_id, p_actor_user_id, p_email, p_role)')) throw new Error('The member-limit wrapper must call the actor-bound invitation function')
+if (!fs.readFileSync(path.join(root, 'supabase/migrations/0148_member_limit_atomic.sql'), 'utf8').includes('public.create_organization_invitation(p_org_id, p_actor_user_id, p_email, p_role)')) throw new Error('The member-limit wrapper must call the actor-bound invitation function')
 const projectDeleteSource = fs.readFileSync(path.join(root, 'src/app/api/v1/projects/[id]/route.ts'), 'utf8')
 if (!projectDeleteSource.includes("requireOrgRole(ctx, ['owner', 'admin'])")) throw new Error('Project deletion must be restricted to owners/admins')
 const workflowRollbackSource = fs.readFileSync(path.join(root, 'src/app/api/v1/workflows/[id]/rollback/route.ts'), 'utf8')

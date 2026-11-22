@@ -182,7 +182,7 @@ describe('atomic member cap', () => {
     expect(svc).toContain("rpc('activate_existing_organization_member_within_limit'")
     expect(svc.match(/p_max_members: maxMembers/g)?.length).toBe(2)
     expect(readFileSync('src/app/api/v1/organizations/members/route.ts', 'utf8')).toContain('memberLimit.max')
-    const sql = readFileSync('supabase/migrations/0145_member_limit_atomic.sql', 'utf8')
+    const sql = readFileSync('supabase/migrations/0148_member_limit_atomic.sql', 'utf8')
     expect(sql).toContain('pg_advisory_xact_lock')
     expect(sql).toContain("raise exception 'Member limit reached'")
   })

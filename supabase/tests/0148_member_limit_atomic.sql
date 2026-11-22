@@ -1,4 +1,4 @@
--- Member cap wrappers (migration 0145): seats are counted inside the call, suspended members hold no seat,
+-- Member cap wrappers (migration 0148): seats are counted inside the call, suspended members hold no seat,
 -- requests that add no seat are never refused, and the wrappers are service_role only.
 
 do $$
