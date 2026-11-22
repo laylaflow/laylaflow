@@ -45,7 +45,7 @@ beforeAll(async () => {
       if (name === 'remove_organization_member') return removeResult
       if (name === 'set_organization_member_status') return statusResult
       if (name === 'refresh_organization_invitation') return refreshResult
-      if (name === 'create_organization_invitation') {
+      if (name === 'create_organization_invitation_within_limit') {
         const row = {
           id: `member-invited-${++counter}`,
           org_id: args.p_org_id,

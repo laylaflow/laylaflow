@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { supabaseAdmin } from '@/lib/db'
 import {
-  PLAN_PAUSE_REASON, checkDataStoreWritable, checkMemberLimit, checkSubscriptionCanResume,
+  PLAN_PAUSE_REASON, clearPlanPauseFlag, checkDataStoreWritable, checkMemberLimit, checkSubscriptionCanResume,
   getEffectivePlan, pauseExcessSubscriptionsForFree, restorePlanPausedSubscriptions, restorePlanPausedWorkflows,
 } from '@/lib/plan-limits'
 
@@ -18,7 +18,7 @@ function makeDb(tables: Record<string, Row[]>) {
     const run = () => {
       let hit = (tables[table] ?? []).filter(r => filters.every(f => f(r)))
       for (const [f, asc] of [...orders].reverse()) hit = [...hit].sort((a, b) => (a[f] < b[f] ? -1 : a[f] > b[f] ? 1 : 0) * (asc ? 1 : -1))
-      if (patch) { for (const r of hit) Object.assign(r, patch); return { data: null, error: null } }
+      if (patch) { for (const r of hit) Object.assign(r, patch); return { data: hit, error: null } }
       return { data: head ? null : hit, error: null, ...(countMode ? { count: hit.length } : {}) }
     }
     const b: any = {
@@ -148,5 +148,47 @@ describe('wiring', () => {
     const { readFileSync } = await import('node:fs')
     expect(readFileSync('src/app/api/v1/organizations/members/route.ts', 'utf8')).toContain('checkMemberLimit')
     expect(readFileSync('src/services/event-subscription-service.ts', 'utf8')).toContain('checkSubscriptionCanResume')
+  })
+})
+
+describe('plan pause flag on a workflow a person changes', () => {
+  const wf = (id: string, over: Row = {}): Row => ({ id, project_id: 'p1', is_active: false, is_valid: true, paused_by_plan: true, updated_at: '2026-01-01', ...over })
+  it('clears the flag so an upgrade does not switch back on a workflow the person turned off', async () => {
+    const workflows = [wf('a'), wf('b')]
+    ;(supabaseAdmin as any).from = makeDb({ projects: [{ id: 'p1', org_id: 'o1' }], workflows, event_subscriptions: [] })
+    // The person switched "a" on, then off again. Their last action clears the flag.
+    expect(await clearPlanPauseFlag('a')).toBe(true)
+    expect(workflows[0].paused_by_plan).toBe(false)
+    expect(await restorePlanPausedWorkflows('o1', 'pro')).toBe(1)
+    expect(workflows.map(w => w.is_active)).toEqual([false, true])
+  })
+  it('does nothing for a workflow the plan did not pause', async () => {
+    const workflows = [wf('a', { paused_by_plan: false })]
+    ;(supabaseAdmin as any).from = makeDb({ workflows })
+    expect(await clearPlanPauseFlag('a')).toBe(false)
+  })
+  it('both workflow update paths clear it when the active state is sent', async () => {
+    const { readFileSync } = await import('node:fs')
+    const route = readFileSync('src/app/api/v1/workflows/[id]/route.ts', 'utf8')
+    expect(route.match(/clearPlanPauseFlag\(id\)/g)?.length).toBe(2)
+  })
+})
+
+describe('atomic member cap', () => {
+  it('invitations go through the database wrappers with the plan cap', async () => {
+    const { readFileSync } = await import('node:fs')
+    const svc = readFileSync('src/lib/supabase-service.ts', 'utf8')
+    expect(svc).toContain("rpc('create_organization_invitation_within_limit'")
+    expect(svc).toContain("rpc('activate_existing_organization_member_within_limit'")
+    expect(svc.match(/p_max_members: maxMembers/g)?.length).toBe(2)
+    expect(readFileSync('src/app/api/v1/organizations/members/route.ts', 'utf8')).toContain('memberLimit.max')
+    const sql = readFileSync('supabase/migrations/0145_member_limit_atomic.sql', 'utf8')
+    expect(sql).toContain('pg_advisory_xact_lock')
+    expect(sql).toContain("raise exception 'Member limit reached'")
+  })
+  it('the openapi inventory lists the liveness probe as public', async () => {
+    const { readFileSync } = await import('node:fs')
+    const doc = JSON.parse(readFileSync('src/app/api/v1/docs/openapi.generated.json', 'utf8'))
+    expect(doc.paths['/api/v1/live'].get.security).toEqual([])
   })
 })

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { checkActiveWorkflowLimit } from '@/lib/plan-limits'
+import { checkActiveWorkflowLimit, clearPlanPauseFlag } from '@/lib/plan-limits'
 import { createHandlers, serverError, ok, notFound, badRequest, verifyOrgAccess, requireOrgRole, serviceUnavailable, type AuthContext } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, UpdateWorkflowSchema, WorkflowDefinitionSchema } from '@/lib/validations'
@@ -356,6 +356,7 @@ const handlers = createHandlers({
         })
       }
 
+      if (result.data.isActive !== undefined) await clearPlanPauseFlag(id)
       log.info({ id }, 'Workflow revision updated atomically')
       return ok(data)
     }
@@ -405,6 +406,7 @@ const handlers = createHandlers({
       })
     }
 
+    if (result.data.isActive !== undefined) await clearPlanPauseFlag(id)
     log.info({ id }, 'Workflow metadata updated atomically')
     return ok(data)
   },

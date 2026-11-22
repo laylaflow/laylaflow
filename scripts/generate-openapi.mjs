@@ -33,7 +33,7 @@ for (const file of uniqueRoutes) {
   paths[route] ||= {}
   for (const method of methodsAllowed.filter((m) => methods.has(m))) {
     const operationId = `${method.toLowerCase()}_${route.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').replace(/[{}]/g, '')}`
-    const publicRoute = route === '/api/v1/health' || route === '/api/v1/status' || route === '/api/auth' || route === '/api/v1/oauth/callback' || route.startsWith('/api/webhooks/')
+    const publicRoute = route === '/api/v1/health' || route === '/api/v1/live' || route === '/api/v1/status' || route === '/api/auth' || route === '/api/v1/oauth/callback' || route.startsWith('/api/webhooks/')
     const operation = {
       tags: [tag], summary: `${method} ${route}`, operationId,
       security: publicRoute ? [] : [{ bearerAuth: [] }],
