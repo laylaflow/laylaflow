@@ -33,7 +33,7 @@ function proPrice(): string {
 }
 
 const FAQ = [
-  { q: 'What happens if I stop paying?', a: 'Your organisation has a 7 day grace period. After that it moves to the Free plan. Workflows above the Free limit are paused, never deleted, and they switch back on when you upgrade again.' },
+  { q: 'What happens if I stop paying?', a: 'Your organisation has a 7 day grace period. After that it moves to the Free plan. Nothing is deleted. Workflows and event subscriptions above the Free limit are paused and switch back on when you upgrade. Extra data stores become read only. Everyone keeps their access, but you cannot invite more members until you are back under the limit.' },
   { q: 'Who is a plan for?', a: 'A plan applies to an organisation, so a team shares one. Individuals can use the Free plan on their own.' },
   { q: 'Do I need a card to start?', a: 'No. The Free plan needs no card.' },
   { q: 'Where is my data kept safe?', a: 'Read how we protect credentials and workflow data on the security page.', href: '/security', link: 'Security' },
