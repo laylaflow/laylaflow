@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **120** · Operations: **664** · Polling-trigger integrations: **64**
+Integrations: **120** · Operations: **668** · Polling-trigger integrations: **65**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -33,7 +33,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | RingCentral (`ringcentral`) | communication | bearer_token | 6 (6/0) | new_call | — | yes |  |
 | Twilio (`twilio`) | communication | api_key, basic_auth | 4 (4/0) | — | incoming_sms | yes |  |
 | Twilio Voice (`twilio_voice`) | communication | basic_auth | 6 (6/0) | — | — | yes |  |
-| Zendesk (`zendesk`) | communication | basic_auth, api_key | 2 (2/0) | — | — | yes |  |
+| Zendesk (`zendesk`) | communication | basic_auth, api_key | 6 (6/0) | new_ticket | — | yes |  |
 | Zoom (`zoom`) | communication | oauth2 | 5 (5/0) | — | — | yes |  |
 | Close CRM (`close_crm`) | crm | api_key | 8 (8/0) | new_lead | — | yes |  |
 | Copper CRM (`copper_crm`) | crm | basic_auth | 8 (8/0) | — | — | yes |  |

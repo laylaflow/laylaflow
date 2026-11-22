@@ -15,6 +15,7 @@ import { telegramEventTriggerProvider } from './providers/telegram'
 import { discordEventTriggerProvider } from './providers/discord'
 import { slackEventTriggerProvider, isSlackChannelId } from './providers/slack'
 import { googleCalendarEventTriggerProvider } from './providers/google-calendar'
+import { zendeskEventTriggerProvider, isZendeskSubdomain } from './providers/zendesk'
 import { isCalendarId } from '@/services/google-calendar-event'
 import { sentryEventTriggerProvider } from './providers/sentry'
 import { mondayEventTriggerProvider } from './providers/monday'
@@ -82,6 +83,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   discord: discordEventTriggerProvider,
   slack: slackEventTriggerProvider,
   google_calendar: googleCalendarEventTriggerProvider,
+  zendesk: zendeskEventTriggerProvider,
   sentry: sentryEventTriggerProvider,
   monday: mondayEventTriggerProvider,
   mixpanel: mixpanelEventTriggerProvider,
@@ -214,6 +216,11 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
   if (integration === 'slack') {
     if (!isSlackChannelId(data.channelId)) warnings.push('Slack trigger needs a channel ID such as C0123456789 (invite the bot to the channel first).')
     if (data.includeBots !== undefined && typeof data.includeBots !== 'boolean') warnings.push('Slack includeBots must be true or false.')
+    return warnings
+  }
+
+  if (integration === 'zendesk') {
+    if (!isZendeskSubdomain(data.subdomain)) warnings.push('Zendesk trigger needs your subdomain, for example "acme" for acme.zendesk.com.')
     return warnings
   }
 
@@ -535,6 +542,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'discord') return { channelId: '' }
   if (integration === 'slack') return { channelId: '', includeBots: false }
   if (integration === 'google_calendar') return { calendarId: 'primary', includeCancelled: false }
+  if (integration === 'zendesk') return { subdomain: '' }
   if (integration === 'sentry') return { organizationSlug: '', project: '' }
   if (integration === 'monday') return { boardId: '' }
   if (integration === 'mixpanel') return { events: '', distinctId: '' }

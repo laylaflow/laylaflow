@@ -22,6 +22,7 @@ export type EventTriggerIntegration =
   | 'discord'
   | 'slack'
   | 'google_calendar'
+  | 'zendesk'
   | 'sentry'
   | 'monday'
   | 'mixpanel'
@@ -96,6 +97,7 @@ export type EventTriggerEvent =
   | 'new_subscriber'
   | 'new_profile'
   | 'new_conversation'
+  | 'new_ticket'
   | 'new_file'
   | 'new_todo'
   | 'new_candidate'
@@ -168,6 +170,7 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'discord',
   'slack',
   'google_calendar',
+  'zendesk',
   'sentry',
   'monday',
   'mixpanel',
@@ -236,7 +239,7 @@ export function isEventTriggerIntegration(value: unknown): value is EventTrigger
 const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
   'new_email', 'new_row', 'new_issue', 'new_message', 'new_unresolved_issue',
   'new_item', 'new_event', 'new_deal', 'new_order', 'new_task', 'new_page',
-  'new_card', 'new_subscriber', 'new_profile', 'new_conversation', 'new_file',
+  'new_card', 'new_subscriber', 'new_profile', 'new_conversation', 'new_ticket', 'new_file',
   'new_todo', 'new_candidate', 'new_employee', 'new_invitee',
   'new_envelope', 'new_merge_request', 'new_deployment', 'new_transfer',
   'new_report_row', 'new_transaction', 'new_bounce',
@@ -258,6 +261,7 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   discord: 'new_message',
   slack: 'new_message',
   google_calendar: 'new_event',
+  zendesk: 'new_ticket',
   sentry: 'new_unresolved_issue',
   monday: 'new_item',
   mixpanel: 'new_event',
