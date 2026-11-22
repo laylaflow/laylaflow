@@ -20,6 +20,7 @@ export const TABLES = {
   environments: 'environments',
   oauth_states: 'oauth_states',
   custom_connectors: 'custom_connectors',
+  sdk_node_packages: 'sdk_node_packages',
   mcp_servers: 'mcp_servers',
   mcp_server_tool_grants: 'mcp_server_tool_grants',
   mcp_tool_call_requests: 'mcp_tool_call_requests',
