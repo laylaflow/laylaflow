@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **120** · Operations: **659** · Polling-trigger integrations: **64**
+Integrations: **120** · Operations: **664** · Polling-trigger integrations: **64**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -26,7 +26,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Freshdesk (`freshdesk`) | communication | api_key | 2 (2/0) | — | — | yes |  |
 | Freshdesk Tickets (`freshdesk_tickets`) | communication | api_key | 7 (7/0) | new_event | — | yes |  |
 | Front (`front`) | communication | api_key, bearer_token | 8 (8/0) | new_conversation | — | yes |  |
-| Gmail (`gmail`) | communication | oauth2 | 2 (2/0) | new_email | — | yes |  |
+| Gmail (`gmail`) | communication | oauth2 | 7 (7/0) | new_email | — | yes |  |
 | Google Calendar (`google_calendar`) | communication | oauth2 | 6 (6/0) | new_event | — | yes |  |
 | Help Scout (`helpscout`) | communication | basic_auth | 2 (2/0) | — | — | yes |  |
 | Microsoft Outlook (`outlook`) | communication | oauth2 | 5 (5/0) | — | — | yes |  |

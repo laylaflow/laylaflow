@@ -46,7 +46,7 @@ export function getOAuthProviders(): Record<string, OAuthProviderConfig> {
         tokenUrl: 'https://oauth2.googleapis.com/token',
         clientId: env('GOOGLE_CLIENT_ID'),
         clientSecret: env('GOOGLE_CLIENT_SECRET'),
-        scopes: ['https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/userinfo.email'],
+        scopes: ['https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.modify', 'https://www.googleapis.com/auth/userinfo.email'],
         extraParams: { access_type: 'offline', prompt: 'consent' },
       },
     },
