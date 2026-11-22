@@ -25,6 +25,8 @@ import { type WorkflowNode, type WorkflowEdge, type NodeType } from '@/lib/types
 import { CanvasConnectionLine } from './connection-line'
 import { MobileToolsMenu } from './mobile-tools-menu'
 import { ExplainDialog, GeneratePromptDialog, ReplaceDraftDialog, RestoreVersionDialog, type ExplainResult, type DraftReview } from './topbar-dialogs'
+import { PublishChecklistDialog } from './publish-checklist-dialog'
+import { publishChecklistRequestPayload, type ReviewResponse } from '@/services/publish-checklist-view'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './flow-edge'
@@ -274,6 +276,13 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
   const currentWorkflow = workflows.find((item) => item.id === selectedWorkflowId)
   const isActive = currentWorkflow?.isActive ?? false
   const [isTogglingActive, setIsTogglingActive] = useState(false)
+  // Publish checklist (Play 3): intercepts the inactive→active publish moment
+  // with the deterministic review the server already provides. Cancelling
+  // persists nothing; confirming continues into the same gated update path.
+  const [checklistOpen, setChecklistOpen] = useState(false)
+  const [checklistReview, setChecklistReview] = useState<ReviewResponse | null>(null)
+  const [checklistLoading, setChecklistLoading] = useState(false)
+  const [checklistError, setChecklistError] = useState('')
 
   // Unsaved edits must reach the server before the server decides whether the
   // workflow is valid, active or runnable. A failed save aborts the action and
@@ -298,12 +307,60 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
     setIsTogglingActive(true)
     try {
       if (!(await ensureSaved())) return
+      // Publish moment: an inactive → active flip shows the checklist first.
+      // The server re-checks everything at publish; this only surfaces it.
+      if (nextActive && !(currentWorkflow?.isActive ?? false)) {
+        setChecklistError('')
+        setChecklistReview(null)
+        setChecklistLoading(true)
+        setChecklistOpen(true)
+        try {
+          const built = publishChecklistRequestPayload({
+            projectId: selectedProjectId || '',
+            workflowId: selectedWorkflowId,
+            definition: useAppStore.getState().workflowDefinition,
+          })
+          if (!built.ok) {
+            setChecklistError(built.error)
+            return
+          }
+          const response = await api.post<ReviewResponse>('/api/v1/ai/workflows/review', built.payload)
+          if (!response.success) {
+            setChecklistError(response.error || 'The publish review could not be loaded.')
+            return
+          }
+          if (!response.data) {
+            setChecklistError('The publish review returned no result.')
+            return
+          }
+          setChecklistReview(response.data)
+        } catch (error) {
+          setChecklistError(error instanceof Error ? error.message : 'The publish review could not be loaded.')
+        } finally {
+          setChecklistLoading(false)
+        }
+        return
+      }
       const ok = await updateWorkflow(selectedWorkflowId, { isActive: nextActive })
       if (ok) toast.success(nextActive ? 'Workflow activated' : 'Workflow deactivated')
     } finally {
       setIsTogglingActive(false)
     }
-  }, [selectedWorkflowId, isTogglingActive, ensureSaved, updateWorkflow])
+  }, [selectedWorkflowId, isTogglingActive, ensureSaved, updateWorkflow, currentWorkflow, selectedProjectId])
+
+  const handleChecklistConfirm = useCallback(async () => {
+    if (!selectedWorkflowId) return
+    setChecklistOpen(false)
+    setIsTogglingActive(true)
+    try {
+      const ok = await updateWorkflow(selectedWorkflowId, { isActive: true })
+      if (ok) toast.success('Workflow activated', {
+        description: 'Runs of this workflow are evaluated on their detail page — approvals, guardrails and AI cost.',
+      })
+    } finally {
+      setIsTogglingActive(false)
+    }
+  }, [selectedWorkflowId, updateWorkflow])
 
   const handleRun = useCallback(async () => {
     if (!selectedWorkflowId) {
@@ -594,6 +651,14 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
           }
           setRestoreVersion(null)
         }}
+      />
+      <PublishChecklistDialog
+        open={checklistOpen}
+        review={checklistReview}
+        loading={checklistLoading}
+        error={checklistError}
+        onCancel={() => setChecklistOpen(false)}
+        onConfirm={() => { void handleChecklistConfirm() }}
       />
     </header>
   )
