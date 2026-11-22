@@ -39,6 +39,11 @@ describe('erasure log email', () => {
     expect(h).not.toContain('alice')
     expect(hashEmailForLog(undefined)).toBe('')
   })
+  test('the audit-log fallback in the erase route never carries the plaintext address either', () => {
+    const r = src('src/app/api/v1/profile/erase/route.ts')
+    expect(r).not.toMatch(/user_email: userEmail/)
+    expect(r).not.toMatch(/userId: ctx\.userId, userEmail/)
+  })
   test('routes use it', () => {
     expect(src('src/app/api/v1/profile/erase/route.ts')).toContain('hashEmailForLog(userEmail)')
     expect(src('src/app/api/v1/profile/export/route.ts')).toContain('hashEmailForLog(')
@@ -56,6 +61,14 @@ describe('session and route hardening (source contracts)', () => {
     const r = src('src/app/api/v1/profile/mfa/route.ts')
     expect(r).toContain('rl:mfa:${ctx.userId}')
     expect(r).toContain('{ fresh: true }')
+  })
+  test('comment edit/delete is limited to the author or an org admin', () => {
+    const r = src('src/app/api/v1/workflows/[id]/comments/[commentId]/route.ts')
+    expect(r).toContain('Only the author or an organization admin can edit this comment')
+    expect(r).toContain('Only the author or an organization admin can delete this comment')
+  })
+  test('every Caddy body limit, including the commented domain block, is 4MB', () => {
+    expect(src('Caddyfile')).not.toContain('max_size 2MB')
   })
   test('git-sync scopes the existing-workflow lookup in the query', () => {
     expect(src('src/services/git-sync.ts')).toContain(".in('project_id', projectIdsList)")

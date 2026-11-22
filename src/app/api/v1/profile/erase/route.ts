@@ -92,10 +92,10 @@ const handlers = createHandlers({
             action: 'gdpr_erasure_log_write_failed',
             resource_type: 'gdpr_erasure_log',
             resource_id: ctx.userId,
-            metadata: { user_email: userEmail, deleted_tables: result.deleted, anonymized: result.anonymized },
+            metadata: { user_email: hashEmailForLog(userEmail), deleted_tables: result.deleted, anonymized: result.anonymized },
           })
         } catch (auditFallbackError) {
-          log.error({ error: auditFallbackError, userId: ctx.userId, userEmail, deleted: result.deleted }, 'GDPR erasure completed but neither compliance log could be written')
+          log.error({ error: auditFallbackError, userId: ctx.userId, deleted: result.deleted }, 'GDPR erasure completed but neither compliance log could be written')
         }
       }
 

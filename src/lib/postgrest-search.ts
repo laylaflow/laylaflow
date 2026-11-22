@@ -5,6 +5,10 @@
  * `x%,metadata.not.is.null` would add conditions of the caller's choosing.
  * Also drops the LIKE wildcards so a term cannot turn into a pattern scan.
  * Returns '' when nothing searchable remains; callers skip the filter then.
+ *
+ * Keeps `.`, `@`, `+` and `-` so email/phone search still works (contacts). The marketplace uses the
+ * stricter allowlist `sanitizeMarketplaceSearchTerm` (services/marketplace-trust.ts) for its own
+ * identifier-style search; both strip every character that is filter syntax.
  */
 export const SEARCH_TERM_MAX_LENGTH = 100
 

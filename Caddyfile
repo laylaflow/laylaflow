@@ -55,7 +55,7 @@
 #
 # {$LAYLAFLOW_DOMAIN} {
 #     request_body {
-#         max_size 2MB
+#         max_size 4MB
 #     }
 #
 #     header {
