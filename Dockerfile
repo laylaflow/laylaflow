@@ -59,12 +59,17 @@ ENV HOSTNAME=0.0.0.0
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 1001 laylaflow \
+ && useradd --system --uid 1001 --gid laylaflow --home-dir /app --shell /usr/sbin/nologin laylaflow
 
 COPY --from=bun-base /usr/local/bun/bin/bun /usr/local/bun/bin/bun
-COPY --from=build /app/.next/standalone ./
-COPY --from=build /app/.next/static ./.next/static
-COPY --from=build /app/public ./public
+COPY --from=build --chown=laylaflow:laylaflow /app/.next/standalone ./
+COPY --from=build --chown=laylaflow:laylaflow /app/.next/static ./.next/static
+COPY --from=build --chown=laylaflow:laylaflow /app/public ./public
+
+# Run as an unprivileged user: a bug or a hostile workflow step must not get root in the container.
+USER laylaflow
 
 EXPOSE 3000
 

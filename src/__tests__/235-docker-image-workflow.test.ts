@@ -56,6 +56,11 @@ describe('Dockerfile runtime contract', () => {
       expect(buildPart).toContain(`${name}=$${name}`)
     }
   })
+  test('the app runs as an unprivileged user and owns the files it copies', () => {
+    expect(runtime).toMatch(/^USER laylaflow$/m)
+    expect(runtime).toContain('--chown=laylaflow:laylaflow /app/.next/standalone')
+    expect(runtime.indexOf('USER laylaflow')).toBeLessThan(runtime.indexOf('CMD ['))
+  })
   test('no secret is passed as a build argument', () => {
     expect(dockerfile).not.toMatch(/ARG\s+(SUPABASE_SERVICE_ROLE_KEY|CREDENTIAL_ENCRYPTION_KEY|REDIS_PASSWORD|JWT_SECRET)/)
   })
