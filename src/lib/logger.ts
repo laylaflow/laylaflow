@@ -27,9 +27,15 @@ export function maskSensitive(obj: unknown, depth = 0): unknown {
   return result
 }
 
+// The pretty printer is a dev-only package. A bundled or minimal production image does not ship it, and
+// asking pino for a missing transport crashes the process at start-up, so fall back to plain JSON.
+const prettyAvailable = (() => {
+  try { require.resolve('pino-pretty'); return true } catch { return false }
+})()
+
 const logger = pino({
   level: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
-  ...(process.env.NODE_ENV !== 'production'
+  ...(process.env.NODE_ENV !== 'production' && prettyAvailable
     ? {
         transport: {
           target: 'pino-pretty',

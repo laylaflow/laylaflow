@@ -65,3 +65,19 @@ describe('Dockerfile runtime contract', () => {
     expect(dockerfile).not.toMatch(/ARG\s+(SUPABASE_SERVICE_ROLE_KEY|CREDENTIAL_ENCRYPTION_KEY|REDIS_PASSWORD|JWT_SECRET)/)
   })
 })
+
+describe('worker bundle environment', () => {
+  test('the worker is bundled with NODE_ENV fixed to production, so it never asks for the dev-only pretty printer', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }
+    const build = pkg.scripts.build
+    expect(build).toContain('bun build src/worker.ts')
+    expect(build).toContain('process.env.NODE_ENV=')
+    expect(build).toContain('production')
+  })
+  test('the logger falls back to JSON when pino-pretty is not installed', () => {
+    const logger = readFileSync('src/lib/logger.ts', 'utf8')
+    expect(logger).toContain("require.resolve('pino-pretty')")
+    expect(logger).toMatch(/prettyAvailable/)
+  })
+})
+
