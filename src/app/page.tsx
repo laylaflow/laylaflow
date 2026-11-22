@@ -125,7 +125,7 @@ export default function LandingPage() {
 
       <section className="mx-auto max-w-3xl px-4 py-20 text-center">
         <h2 className="text-3xl font-semibold tracking-tight">Start on the free plan</h2>
-        <p className="mt-4 text-slate-600 dark:text-slate-300">Build your first workflow today. Move to Pro when you need more runs, more AI and more people.</p>
+        <p className="mt-4 text-slate-600 dark:text-slate-300">Build your first workflow today. Move to Pro when you need more runs, more AI and more people. A run is one workflow run, however many steps it has, so a long workflow never costs more than a short one.</p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link href="/app" className="rounded-md bg-emerald-600 px-6 py-3 font-medium text-white hover:bg-emerald-700">Create your account</Link>
           <Link href="/pricing" className="rounded-md border border-slate-300 px-6 py-3 font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-900">See pricing</Link>

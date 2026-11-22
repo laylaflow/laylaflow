@@ -33,6 +33,7 @@ function proPrice(): string {
 }
 
 const FAQ = [
+  { q: 'What counts as a run?', a: 'One run is one time a workflow runs, from start to finish. It does not matter how many steps the workflow has, because steps are never counted. A replay of a past run, or a workflow that your workflow starts, counts as its own run.' },
   { q: 'What happens if I stop paying?', a: 'Your organisation has a 7 day grace period. After that it moves to the Free plan. Nothing is deleted. Workflows and event subscriptions above the Free limit are paused and switch back on when you upgrade. Extra data stores become read only. Everyone keeps their access, but you cannot invite more members until you are back under the limit.' },
   { q: 'Who is a plan for?', a: 'A plan applies to an organisation, so a team shares one. Individuals can use the Free plan on their own.' },
   { q: 'Do I need a card to start?', a: 'No. The Free plan needs no card.' },

@@ -27,3 +27,16 @@ describe('landing and pricing copy', () => {
     }
   })
 })
+
+describe('run pricing copy', () => {
+  test('landing and pricing say that a run is one workflow run and steps are not counted', () => {
+    expect(read('src/app/page.tsx')).toContain('A run is one workflow run, however many steps it has')
+    expect(read('src/app/pricing/page.tsx')).toContain('steps are never counted')
+  })
+  test('the claim matches the code: runs are counted as execution rows, never as steps', () => {
+    const src = read('src/lib/plan-limits.ts')
+    const fn = src.slice(src.indexOf('export async function countExecutionsThisMonth'), src.indexOf('export async function checkPlanLimit('))
+    expect(fn).toContain('TABLES.executions')
+    expect(fn).not.toMatch(/node_executions|execution_steps|TABLES\.execution_nodes/)
+  })
+})
