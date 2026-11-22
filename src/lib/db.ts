@@ -34,6 +34,7 @@ export const TABLES = {
   git_sync_runs: 'git_sync_runs',
   ai_model_policies: 'ai_model_policies',
   agent_memories: 'agent_memories',
+  agent_runs: 'agent_runs',
   ai_agent_settings: 'ai_agent_settings',
   agent_delegation_runs: 'agent_delegation_runs',
   agent_board_tasks: 'agent_board_tasks',
