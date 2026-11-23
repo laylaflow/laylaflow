@@ -67,6 +67,15 @@ const handlers = createHandlers({
       return badRequest('This Telegram bot credential manages a webhook endpoint. Delete that endpoint before removing the credential.')
     }
 
+    const { count: linkedPayPalWebhooks, error: linkedPayPalError } = await supabaseAdmin
+      .from(TABLES.webhooks)
+      .select('id', { count: 'exact', head: true })
+      .eq('paypal_credential_id', id)
+    if (linkedPayPalError) return serverError('Could not verify whether this credential manages PayPal webhooks')
+    if ((linkedPayPalWebhooks ?? 0) > 0) {
+      return badRequest('This PayPal app credential manages webhook endpoints. Delete those endpoints before removing the credential.')
+    }
+
     const { error } = await supabaseAdmin.from(TABLES.credentials).delete()
       .eq('id', id)
       .eq('project_id', resource.project_id as string)
