@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import crypto from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { handleIncomingWebhook } from '@/services/webhook-handler'
-import { verifyBigCommerceWebhookSignature, verifyLaylaFlowTimestampedHmac } from '@/services/webhook-signatures'
+import { verifyLaylaFlowTimestampedHmac } from '@/services/webhook-signatures'
 import { createFakeSupabaseFrom, type FakeRow } from './supabase-mock'
 
 const secret = 'b'.repeat(64)
