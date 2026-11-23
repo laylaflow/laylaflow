@@ -52,7 +52,7 @@ async function lookupWebhookEndpoint(path: string) {
   const { data, error } = await safeSingle(
     supabaseAdmin
       .from(TABLES.webhooks)
-      .select('id, project_id, workflow_id, is_active, secret, secret_encrypted, integration_id, signature_type, event_types, paypal_webhook_id, paypal_credential_id')
+      .select('id, project_id, workflow_id, is_active, secret, secret_encrypted, integration_id, signature_type, event_types, paypal_webhook_id, paypal_credential_id, paypal_sandbox')
       .eq('path', path)
       .eq('is_active', true),
   )
@@ -125,7 +125,7 @@ export async function handleIncomingWebhook(
       }
       try {
         const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
-        isValid = await verifyPayPalWebhookDelivery({ body, headers, webhookId, credentialData })
+        isValid = await verifyPayPalWebhookDelivery({ body, headers, webhookId, credentialData: { ...credentialData, sandbox: webhook.paypal_sandbox === true } })
       } catch (error) {
         logger.error({ error, webhookId: webhook.id }, 'PayPal remote signature verification failed')
         return { success: false, message: 'PayPal signature verification temporarily unavailable', statusCode: 503 }
