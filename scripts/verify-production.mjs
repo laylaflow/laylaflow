@@ -1733,7 +1733,7 @@ const monthlyAiBudgetTestV66 = read('supabase/tests/0150_atomic_monthly_ai_budge
 for (const marker of ['pg_advisory_xact_lock', 'get_ai_month_usage', 'reserve_ai_run_budget_with_attribution', 'monthly_limit_reached', 'status = \'completed\'']) {
   if (!monthlyAiBudgetMigrationV66.includes(marker)) throw new Error(`Atomic monthly AI budget migration is missing ${marker}`)
 }
-for (const marker of ["rpc('reserve_ai_run_budget_with_monthly_cap'", 'p_monthly_limit: monthly.max', 'p_month_start: monthStart', 'row.monthly_limit_reached === true']) {
+for (const marker of ["rpc('reserve_ai_run_budget_with_monthly_cap'", 'p_monthly_limit: monthlyLimit', 'p_month_start: monthStart', 'row.monthly_limit_reached === true']) {
   if (!monthlyAiBudgetServiceV66.includes(marker)) throw new Error(`Monthly AI reservation is missing ${marker}`)
 }
 for (const marker of ['monthly_limit_reached', 'monthly-denied request unexpectedly created a reservation', 'has_function_privilege']) {
