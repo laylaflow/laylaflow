@@ -2350,6 +2350,8 @@ const CONNECTOR_CREDENTIAL_FIELDS: Record<string, InputField[]> = {
   freshdesk_extra: [{ name: 'baseUrl', type: 'string', label: 'Freshdesk instance base URL', required: true }],
   woocommerce_extra: [{ name: 'baseUrl', type: 'string', label: 'WooCommerce store URL', required: true }],
   wufoo: [{ name: 'subdomain', type: 'string', label: 'Wufoo subdomain', required: true }],
+  datadog: [{ name: 'appKey', type: 'string', label: 'Datadog application key', required: true }],
+  crisp: [{ name: 'tier', type: 'select', label: 'Crisp token tier', options: ['website', 'plugin'] }],
 }
 function runtimeAuthTypes(key: string): string[] {
   if (NO_AUTH_CONNECTORS.has(key)) return ['none']
