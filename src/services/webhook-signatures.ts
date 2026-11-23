@@ -176,7 +176,7 @@ export function verifyMailchimpWebhookSignature(
   const parts = signatureHeader.split(',').map((part) => part.trim())
   const timestampText = parts.find((part) => part.startsWith('t='))?.slice(2)
   const signatures = parts.filter((part) => part.startsWith('v1=')).map((part) => part.slice(3))
-  if (!timestampText || signatures.length === 0 || !/^\\d{1,12}$/.test(timestampText)) return false
+  if (!timestampText || signatures.length === 0 || !/^\d{1,12}$/.test(timestampText)) return false
   const timestamp = Number(timestampText)
   if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return false
   if (Math.abs(nowMs - timestamp * 1000) > STRIPE_SIGNATURE_TOLERANCE_MS) return false
