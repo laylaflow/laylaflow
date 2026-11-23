@@ -4,7 +4,7 @@ import { publicHttpsBaseUrl } from './connectors/host-safety'
 import crypto from 'node:crypto'
 import { decryptCredentialAsync, isTokenExpiringSoon, encryptCredential } from './credential-vault'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { loadIntegrationManifest } from './connector-sdk'
+import { loadIntegrationManifest, normalizeIntegrationOperationInput } from './connector-sdk'
 import { safeSingle } from '@/lib/safe-single'
 import { executeOperation, testConnection } from './connectors/registry'
 import type { ConnectorContext } from './connectors/types'
@@ -267,11 +267,9 @@ export async function executeIntegrationOperation(
   }
 
   const submittedInput = input || {}
-  const isObjectRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
-  if (opDef.runtimeInputMode === 'payload' && !isObjectRecord(submittedInput.payload)) {
-    return { data: null, error: 'Operation input must be a valid JSON object', code: 'INVALID_INPUT', retryable: false }
-  }
-  const inputRecord = opDef.runtimeInputMode === 'payload' ? submittedInput.payload as Record<string, unknown> : submittedInput
+  const normalizedInput = normalizeIntegrationOperationInput(opDef, submittedInput)
+  if (!normalizedInput.ok) return { data: null, error: normalizedInput.error, code: 'INVALID_INPUT', retryable: false }
+  const inputRecord = normalizedInput.input
   if (inputRecord.baseUrl !== undefined) {
     const safeBaseUrl = publicHttpsBaseUrl(inputRecord.baseUrl)
     if (!safeBaseUrl) return { data: null, error: 'baseUrl must be a public https:// URL', code: 'INVALID_CONNECTOR_BASE_URL', retryable: false }
