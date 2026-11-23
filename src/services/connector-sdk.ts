@@ -2336,6 +2336,8 @@ const CONNECTOR_CREDENTIAL_FIELDS: Record<string, InputField[]> = {
   magento: [{ name: 'baseUrl', type: 'string', label: 'Magento store base URL', required: true, placeholder: 'https://store.example.com' }],
   marketo: [{ name: 'baseUrl', type: 'string', label: 'Marketo instance base URL', required: true }],
   insightly: [{ name: 'baseUrl', type: 'string', label: 'Insightly instance base URL', required: true }],
+  capsule_crm: [{ name: 'baseUrl', type: 'string', label: 'Capsule CRM instance base URL', required: true }],
+  supabase_extra: [{ name: 'baseUrl', type: 'string', label: 'Supabase project URL', required: true }],
   jenkins: [{ name: 'baseUrl', type: 'string', label: 'Jenkins base URL', required: true }],
   chargebee: [{ name: 'baseUrl', type: 'string', label: 'Chargebee site base URL', required: true }],
   chargify: [{ name: 'baseUrl', type: 'string', label: 'Chargify site base URL', required: true }],
@@ -2349,8 +2351,6 @@ const CONNECTOR_CREDENTIAL_FIELDS: Record<string, InputField[]> = {
   woocommerce_extra: [{ name: 'baseUrl', type: 'string', label: 'WooCommerce store URL', required: true }],
   wufoo: [{ name: 'subdomain', type: 'string', label: 'Wufoo subdomain', required: true }],
 }
-const MANUAL_OAUTH_CONNECTORS = new Set(['quickbooks', 'xero', 'zoom', 'dropbox'])
-
 function runtimeAuthTypes(key: string): string[] {
   if (NO_AUTH_CONNECTORS.has(key)) return ['none']
   if (BASIC_AUTH_CONNECTORS.has(key)) return ['basic_auth']
