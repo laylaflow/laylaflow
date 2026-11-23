@@ -1723,3 +1723,18 @@ for (const marker of ['Delivery lifecycle', 'Reconcile safe reservations', 'manu
 }
 if (!webhookLifecycleTestV65.includes('missing_delivery_record') || !webhookLifecycleTestV65.includes('only attached reservations')) throw new Error('Webhook lifecycle regression coverage is incomplete')
 console.log('Webhook delivery lifecycle diagnostics and safe-reconciliation invariants passed')
+ 
+// Webhook reconciliation privilege minimization (v66): the service-role-only
+// RPC runs as invoker because service_role already owns the required grants.
+const webhookReconcileSecurityMigrationV66 = read('supabase/migrations/0150_webhook_reconciliation_invoker_security.sql')
+const webhookReconcileSecuritySqlTestV66 = read('supabase/tests/0150_webhook_reconciliation_invoker_security.sql')
+const webhookReconcileSecurityTestV66 = read('src/__tests__/66-webhook-reconciliation-invoker-security.test.ts')
+for (const marker of ['SECURITY INVOKER', 'SET search_path = pg_catalog, public, pg_temp', 'FROM PUBLIC, anon, authenticated', 'TO service_role']) {
+  if (!webhookReconcileSecurityMigrationV66.includes(marker)) throw new Error(`Webhook reconciliation security migration is missing ${marker}`)
+}
+for (const marker of ['IF v_is_definer', 'search_path=pg_catalog, public, pg_temp', "has_function_privilege('anon'", "has_function_privilege('authenticated'", "has_function_privilege('service_role'", "has_table_privilege('service_role'"]) {
+  if (!webhookReconcileSecuritySqlTestV66.includes(marker)) throw new Error(`Webhook reconciliation SQL security test is missing ${marker}`)
+}
+if (!webhookReconcileSecurityTestV66.includes('webhook reconciliation invoker security')) throw new Error('Webhook reconciliation invoker security regression test is missing')
+console.log('Webhook reconciliation invoker security invariants passed')
+
