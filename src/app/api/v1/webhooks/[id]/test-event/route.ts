@@ -74,7 +74,14 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
                             ? { type: eventType, event_type: eventType, triggerType: eventType, payload: { id: unique, siteId: 'laylaflow-test', test: true } }
                             : { id: `test_${unique}`, type: eventType, test: true, event_id: unique, data: { message: 'LaylaFlow webhook test event' } }
 
-  const body = provider === 'twilio'
+  const body = provider === 'mailchimp'
+    ? new URLSearchParams({
+      type: eventType,
+      fired_at: new Date(now * 1000).toISOString(),
+      'data[id]': unique,
+      'data[email]': 'test@example.invalid',
+    }).toString()
+    : provider === 'twilio'
     ? new URLSearchParams({
       EventType: eventType,
       MessageSid: `SM${unique.replaceAll('-', '')}`,
@@ -85,7 +92,7 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
     }).toString()
     : JSON.stringify(payload)
   const headers = new Headers({
-    'content-type': provider === 'twilio' ? 'application/x-www-form-urlencoded' : 'application/json',
+    'content-type': provider === 'twilio' || provider === 'mailchimp' ? 'application/x-www-form-urlencoded' : 'application/json',
     'user-agent': 'LaylaFlow-Webhook-Test/1.0',
     host: 'laylaflow.test',
     'x-forwarded-proto': 'https',
@@ -121,7 +128,7 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
     headers.set('x-bc-webhook-signature', hmac(secret, body))
     headers.set('x-bc-event-type', eventType)
   } else if (provider === 'mailchimp') {
-    headers.set('x-mailchimp-signature', hmac(secret, body, 'base64'))
+    headers.set('x-mailchimp-signature', `t=${now},v1=${hmac(secret, `${now}.${body}`)}`)
   } else if (provider === 'klaviyo') {
     headers.set('klaviyo-signature', hmac(secret, body, 'base64'))
   } else if (provider === 'intercom') {
