@@ -20,9 +20,9 @@ describe('shared health check', () => {
 })
 
 describe('status page', () => {
-  test('is in the sitemap and linked from the footer', () => {
+  test('is in the sitemap and is not linked from the footer', () => {
     expect(sitemap().some(e => e.url.endsWith('/status'))).toBe(true)
-    expect(readFileSync('src/components/site/site-chrome.tsx', 'utf8')).toContain('href="/status"')
+    expect(readFileSync('src/components/site/site-chrome.tsx', 'utf8')).not.toContain('href="/status"')
   })
   test('never prints raw check errors or latency, only friendly names and states', () => {
     const page = readFileSync('src/app/status/page.tsx', 'utf8')

@@ -15,9 +15,9 @@ describe('landing and pricing copy', () => {
     expect(JSON.stringify(t)).toContain('human_approval')
     expect(read('src/app/page.tsx')).toContain('Webhook to Slack alert')
   })
-  test('landing links to security, pricing and templates', () => {
+  test('landing links to security and pricing', () => {
     const page = read('src/app/page.tsx')
-    for (const href of ['/security', '/pricing', '/templates']) expect(page).toContain(`href: '${href}'`)
+    for (const href of ['/security', '/pricing']) expect(page).toContain(`href: '${href}'`)
   })
   test('does not name competitors and uses no dashes as punctuation', () => {
     for (const f of ['src/app/page.tsx', 'src/app/pricing/page.tsx']) {

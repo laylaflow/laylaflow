@@ -2,8 +2,6 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { OpenAppIfSignedIn } from '@/components/site/open-app-redirect'
 import { SitePage } from '@/components/site/site-chrome'
-import { PREMIUM_CATALOG } from '@/lib/template-catalog'
-import { STARTER_TEMPLATES } from '@/lib/starter-templates'
 import { SITE } from '@/lib/site-config'
 
 export const metadata: Metadata = {
@@ -27,7 +25,7 @@ const WHY = [
   { title: 'AI that asks before it acts', body: 'Put a Human Approval step in front of anything that sends, posts or changes data. The run waits for a person.' },
   { title: 'Security, written down plainly', body: 'Credentials are encrypted, two-factor sign-in is available and teams get an audit trail. We also list what we do not claim yet.', href: '/security', link: 'Read the security page' },
   { title: 'Start free, stop any time', body: 'Start on the free plan with no card. If a paid plan ends, you get a grace period, and extra workflows are paused, never deleted.', href: '/pricing', link: 'See pricing' },
-  { title: 'Set up in plain words', body: 'Describe the job and review the workflow the assistant drafts, or start from a template and change what you need.', href: '/templates', link: 'Browse templates' },
+  { title: 'Set up in plain words', body: 'Describe the job and review the workflow the assistant drafts, or start from a template and change what you need.' },
 ]
 
 const EXAMPLE = ['A webhook arrives', 'The message is formatted', 'A person approves it', 'It is posted to Slack']
@@ -44,7 +42,6 @@ const STEPS = [
 ]
 
 export default function LandingPage() {
-  const templateCount = STARTER_TEMPLATES.length + PREMIUM_CATALOG.length
   return (
     <SitePage>
       <OpenAppIfSignedIn />
@@ -56,7 +53,6 @@ export default function LandingPage() {
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link href="/app" className="rounded-md bg-emerald-600 px-6 py-3 font-medium text-white hover:bg-emerald-700">Start free</Link>
-          <Link href="/templates" className="rounded-md border border-slate-300 px-6 py-3 font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-900">Browse {templateCount} templates</Link>
         </div>
       </section>
 

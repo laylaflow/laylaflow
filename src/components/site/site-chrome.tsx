@@ -38,7 +38,6 @@ export function SiteFooter() {
           <Link href="/legal/cookies" className="hover:text-slate-900 dark:hover:text-white">Cookies</Link>
           <Link href="/security" className="hover:text-slate-900 dark:hover:text-white">Security</Link>
           <Link href="/changelog" className="hover:text-slate-900 dark:hover:text-white">Changelog</Link>
-          <Link href="/status" className="hover:text-slate-900 dark:hover:text-white">Status</Link>
         </nav>
       </div>
     </footer>
