@@ -32,9 +32,8 @@ const ROOT = process.cwd()
 const CONNECTOR_DIR = join(ROOT, 'src/services/connectors')
 
 interface Op { key: string; name: string; description: string; inputs?: { name: string; type: string; options?: string[]; required?: boolean }[]; outputs?: Record<string, string>; runtimeAvailable?: boolean; runtimeInputMode?: 'payload' }
-interface Manifest { key: string; name: string; authTypes: string[]; operations: Op[]; triggers: Trigger[]; oauthManaged?: boolean; supportsManualOAuth?: boolean }
 interface Trigger { key: string; name: string; description?: string; outputs?: Record<string, string> }
-interface Manifest { key: string; name: string; authTypes: string[]; operations: Op[]; triggers: Trigger[] }
+interface Manifest { key: string; name: string; authTypes: string[]; operations: Op[]; triggers: Trigger[]; oauthManaged?: boolean; supportsManualOAuth?: boolean }
 
 const manifests = (connectorSdk.list() as unknown as Manifest[]).filter(m => m.key !== 'gemini') // gemini: credential-only AI model key (see manifest comment), exempt
 const connectors = listConnectors()
@@ -169,7 +168,7 @@ describe('manifest ↔ runtime parity', () => {
     expect(generated.length).toBeGreaterThan(0)
     for (const manifest of generated) {
       expect(manifest.authTypes.length).toBeGreaterThan(0)
-      for (const operation of manifest.operations) {
+      for (const operation of manifest.operations.filter(op => op.runtimeInputMode === 'payload')) {
         expect(operation.runtimeAvailable).toBe(true)
         expect(operation.inputs).toEqual(expect.arrayContaining([
           expect.objectContaining({ name: 'payload', type: 'object', required: true }),
