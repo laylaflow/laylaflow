@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -39,7 +39,7 @@ const freshdesk_extraConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Freshdesk Extra base URL is required' }
         const url = `${baseUrl}/api/v2/tickets`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: freshdesk_extra_headers(freshdesk_extra_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -60,7 +60,7 @@ const freshdesk_extraConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Freshdesk Extra base URL is required' }
         const url = `${baseUrl}/api/v2/tickets/${String(input.ticket_id)}`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: freshdesk_extra_headers(freshdesk_extra_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -81,7 +81,7 @@ const freshdesk_extraConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Freshdesk Extra base URL is required' }
         const url = `${baseUrl}/api/v2/agents`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: freshdesk_extra_headers(freshdesk_extra_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
