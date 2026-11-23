@@ -62,6 +62,15 @@ describe('bring-your-own-app OAuth credentials reach their connector', () => {
   })
 })
 
+describe('Twilio combined API-key authentication', () => {
+  test('list_messages accepts the same Account SID:Auth Token credential as send_sms', async () => {
+    store('twilio', 'api_key', { apiKey: 'AC-test-account:twilio-auth-token' })
+    const result = await run('twilio', 'list_messages', {})
+    expect(result.error).toBeUndefined()
+    expect(calls.some(call => call.url.includes('/2010-04-01/Accounts/AC-test-account/Messages.json'))).toBe(true)
+  })
+})
+
 describe('Plaid client-credential authentication', () => {
   test('Plaid connects with its client ID and secret without a dummy API key', async () => {
     store('plaid', 'api_key', { clientId: 'plaid-client-id', clientSecret: 'plaid-client-secret', environment: 'sandbox' })
