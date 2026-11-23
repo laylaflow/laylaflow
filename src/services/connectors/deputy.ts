@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -39,7 +39,7 @@ const deputyConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Deputy base URL is required' }
         const url = `${baseUrl}/api/v1/employees`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: deputy_headers(deputy_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -60,7 +60,7 @@ const deputyConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Deputy base URL is required' }
         const url = `${baseUrl}/api/v1/employees/${String(input.employee_id)}`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: deputy_headers(deputy_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -81,7 +81,7 @@ const deputyConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Deputy base URL is required' }
         const url = `${baseUrl}/api/v1/timesheets`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: deputy_headers(deputy_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
