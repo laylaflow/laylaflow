@@ -42,6 +42,10 @@ describe('handleIncomingWebhook replay protection', () => {
   const reserved = new Map<string, string>()
   let reserveKeys: string[] = []
   let attaches = 0
+  let failFinish = false
+  let finishAttempts = 0
+  let reconciliationAttempts = 0
+  let releases = 0
   const realFrom = (supabaseAdmin as any).from
   const realRpc = (supabaseAdmin as any).rpc
 
@@ -55,6 +59,7 @@ describe('handleIncomingWebhook replay protection', () => {
     }]
     rows[TABLES.executions] = []
     reserved.clear(); reserveKeys = []; attaches = 0
+    failFinish = false; finishAttempts = 0; reconciliationAttempts = 0; releases = 0
     ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rows)
     ;(supabaseAdmin as any).rpc = async (name: string, args: Record<string, string>) => {
       if (name === 'reserve_webhook_delivery') {
@@ -65,6 +70,14 @@ describe('handleIncomingWebhook replay protection', () => {
         return { data: { reserved: true, execution_id: args.p_execution_id }, error: null }
       }
       if (name === 'attach_webhook_delivery') { attaches++; return { data: true, error: null } }
+      if (name === 'finish_webhook_delivery') {
+        finishAttempts++
+        return failFinish
+          ? { data: false, error: { message: 'temporary database failure' } }
+          : { data: true, error: null }
+      }
+      if (name === 'reconcile_webhook_deliveries') { reconciliationAttempts++; return { data: 0, error: null } }
+      if (name === 'release_webhook_delivery') { releases++; return { data: true, error: null } }
       return { data: true, error: null }
     }
   })
@@ -81,6 +94,21 @@ describe('handleIncomingWebhook replay protection', () => {
     const ts = nowSec()
     const result = await handleIncomingWebhook('replay-hook', body, headers(ts, sign(ts)))
     expect(result.statusCode).toBe(200)
+  })
+
+  it('acknowledges a durable delivery when ledger finalization needs recovery', async () => {
+    failFinish = true
+    const ts = nowSec()
+    const result = await handleIncomingWebhook('replay-hook', body, headers(ts, sign(ts)))
+
+    expect(result.statusCode).toBe(202)
+    expect(result.message).toContain('finalization is pending recovery')
+    expect(result.executionId).toBeDefined()
+    expect(reserved.get(`sig:${sign(ts)}`)).toBe(result.executionId)
+    expect(attaches).toBe(1)
+    expect(finishAttempts).toBe(1)
+    expect(reconciliationAttempts).toBe(1)
+    expect(releases).toBe(0)
   })
 
   it('rejects an expired timestamped request with 401', async () => {

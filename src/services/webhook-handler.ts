@@ -524,9 +524,15 @@ export async function handleIncomingWebhook(
           logger.error({ finishError, webhookId: webhook.id, executionId }, 'Failed to finalize webhook delivery reservation; preserving idempotency reservation')
           const { error: reconcileError } = await supabaseAdmin.rpc('reconcile_webhook_deliveries', { p_limit: 100 })
           if (reconcileError) logger.error({ reconcileError, webhookId: webhook.id, executionId }, 'Failed to reconcile webhook delivery reservation')
-          // The execution already exists and the reservation is attached. Never
-          // release this key here: doing so would permit duplicate execution.
-          throw new Error('Webhook delivery accepted but finalization is pending')
+          // The execution is durable and the idempotency reservation is attached.
+          // Acknowledge it so providers do not retry an already-accepted delivery.
+          // The watchdog reconciles the ledger, then pending-execution recovery publishes it.
+          return {
+            success: true,
+            message: 'Webhook accepted; delivery finalization is pending recovery',
+            executionId,
+            statusCode: 202,
+          }
         }
       }
     } catch (error) {
