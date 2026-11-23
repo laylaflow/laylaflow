@@ -259,3 +259,7 @@ BigCommerce HTTPS callbacks use the Standard Webhooks contract: `webhook-id`, `w
 ### Webflow Data API webhook compatibility
 
 Webflow API-created webhooks sign requests with `X-Webflow-Signature` using HMAC-SHA256 over `<x-webflow-timestamp>:<raw-body>`. The timestamp is Unix milliseconds and is limited to a five-minute window. Event filtering uses the signed `triggerType` field; form submission idempotency uses the nested `payload.id` where available. The test-event action now emits the timestamp and signature headers. Dashboard-created legacy webhooks that omit signature headers are intentionally not accepted by this signed-provider mode; use API-created webhooks with a stored signing secret.
+
+### Twilio callbacks without provider resource IDs
+
+Twilio form and JSON callbacks now retain the verified request signature as a fallback delivery identity when a callback has no MessageSid, CallSid, RecordingSid, or other native event ID. This keeps exact signed retries idempotent instead of accepting the signature but silently skipping the delivery ledger. Native SID-plus-status keys remain preferred so distinct message/call/recording state transitions are preserved.
