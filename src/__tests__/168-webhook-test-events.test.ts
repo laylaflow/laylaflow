@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { buildTestDelivery, type WebhookTestProvider } from '@/app/api/v1/webhooks/[id]/test-event/route'
@@ -24,6 +25,7 @@ import { resolveWebhookEventType } from '@/services/webhook-event-type'
 const root = process.cwd()
 const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8')
 const testSecret = 'laylaflow-provider-test-secret'
+const hmac = (secret: string, value: string, digest: 'hex' | 'base64' = 'hex', algorithm: 'sha256' | 'sha1' = 'sha256') => crypto.createHmac(algorithm, secret).update(value).digest(digest)
 
 describe('provider-specific webhook test events', () => {
   test('test-event API is owner/admin scoped and resolves endpoint access before reading its secret', () => {
@@ -61,6 +63,15 @@ describe('provider-specific webhook test events', () => {
     }
   })
 
+  test('Mailchimp callback URL validation responds to GET without executing workflows', () => {
+    const route = read('src/app/api/webhooks/route.ts')
+    expect(route).toContain('export async function GET(req: NextRequest)')
+    expect(route).toContain(".eq('path', path)")
+    expect(route).toContain(".eq('is_active', true)")
+    expect(route).toContain("signatureType !== 'mailchimp'")
+    expect(route).toContain("new NextResponse('OK'")
+  })
+
   test('public ingress reconstructs the externally visible URL including the original query string', () => {
     const route = read('src/app/api/webhooks/route.ts')
     expect(route).toContain("req.headers.get('x-forwarded-proto')")
@@ -77,6 +88,24 @@ describe('provider-specific webhook test events', () => {
     expect(handler).toContain("signatureType === 'webflow'")
     expect(handler).not.toContain("signatureType === 'paypal'")
     expect(route).not.toContain("'paypal'")
+  })
+
+  test('Mailchimp signatures bind the timestamp to the untouched request body', () => {
+    const now = Math.floor(Date.now() / 1000)
+    const body = 'type=subscribe&fired_at=2026-11-23T10%3A00%3A00Z&data%5Bid%5D=abc123'
+    const signature = `t=${now},v1=${hmac(testSecret, `${now}.${body}`)}`
+    expect(verifyMailchimpWebhookSignature(testSecret, body, signature)).toBe(true)
+    expect(verifyMailchimpWebhookSignature(testSecret, body + '&tampered=1', signature)).toBe(false)
+    expect(verifyMailchimpWebhookSignature(testSecret, body, signature, (now - 301) * 1000)).toBe(false)
+    expect(verifyMailchimpWebhookSignature(testSecret, body, `t=${now},v1=not-a-signature`)).toBe(false)
+  })
+
+  test('Mailchimp test deliveries use the native form content type and timestamped signature', () => {
+    const { body, headers } = buildTestDelivery('mailchimp', 'subscribe', testSecret, 'mailchimp-test')
+    expect(headers.get('content-type')).toBe('application/x-www-form-urlencoded')
+    expect(new URLSearchParams(body).get('type')).toBe('subscribe')
+    expect(new URLSearchParams(body).get('data[id]')).toBeTruthy()
+    expect(verifyMailchimpWebhookSignature(testSecret, body, headers.get('x-mailchimp-signature'))).toBe(true)
   })
 
   test('Twilio form signatures include the exact URL and sorted form parameters', () => {
