@@ -1,0 +1,99 @@
+import { fetchWithoutRedirects } from '@/services/connectors/http-client'
+import { readBoundedJson } from '@/services/http-utils'
+
+export interface PayPalWebhookHeaders {
+  transmissionId: string
+  transmissionTime: string
+  certUrl: string
+  authAlgo: string
+  transmissionSig: string
+}
+
+function paypalBase(sandbox: boolean): string {
+  return sandbox ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com'
+}
+
+function readHeaders(headers: Headers): PayPalWebhookHeaders | null {
+  const transmissionId = headers.get('paypal-transmission-id')?.trim() || ''
+  const transmissionTime = headers.get('paypal-transmission-time')?.trim() || ''
+  const certUrl = headers.get('paypal-cert-url')?.trim() || ''
+  const authAlgo = headers.get('paypal-auth-algo')?.trim() || ''
+  const transmissionSig = headers.get('paypal-transmission-sig')?.trim() || ''
+  if (!transmissionId || transmissionId.length > 200 || !transmissionTime || !certUrl || !authAlgo || !transmissionSig) return null
+  if (authAlgo !== 'SHA256withRSA') return null
+  const timestamp = Date.parse(transmissionTime)
+  if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) return null
+  try {
+    const cert = new URL(certUrl)
+    const allowedHosts = new Set(['api.paypal.com', 'api-m.paypal.com', 'api.sandbox.paypal.com', 'api-m.sandbox.paypal.com'])
+    if (cert.protocol !== 'https:' || !allowedHosts.has(cert.hostname) || !cert.pathname.startsWith('/v1/notifications/certs/')) return null
+  } catch {
+    return null
+  }
+  return { transmissionId, transmissionTime, certUrl, authAlgo, transmissionSig }
+}
+
+/**
+ * Verify PayPal's signed transmission through its official verification API.
+ * The certificate URL is allowlisted before it is sent to PayPal; LaylaFlow
+ * never fetches a sender-controlled certificate URL itself.
+ */
+export async function verifyPayPalWebhookDelivery(args: {
+  body: string
+  headers: Headers
+  webhookId: string
+  credentialData: Record<string, unknown>
+}): Promise<boolean> {
+  const header = readHeaders(args.headers)
+  if (!header || !args.webhookId.trim()) return false
+
+  const clientId = String(args.credentialData.clientId || args.credentialData.client_id || args.credentialData.apiKey || '')
+  const clientSecret = String(args.credentialData.clientSecret || args.credentialData.client_secret || '')
+  if (!clientId || !clientSecret) throw new Error('Stored PayPal app credential is missing client ID or client secret')
+
+  let webhookEvent: unknown
+  try {
+    webhookEvent = JSON.parse(args.body)
+  } catch {
+    return false
+  }
+  if (!webhookEvent || typeof webhookEvent !== 'object' || Array.isArray(webhookEvent)) return false
+
+  const base = paypalBase(args.credentialData.sandbox === true || args.credentialData.environment === 'sandbox')
+  const tokenResponse = await fetchWithoutRedirects(`${base}/v1/oauth2/token`, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'),
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    },
+    body: 'grant_type=client_credentials',
+    signal: AbortSignal.timeout(15000),
+  })
+  const tokenData = await readBoundedJson(tokenResponse)
+  if (!tokenResponse.ok || typeof (tokenData as Record<string, unknown>)?.access_token !== 'string') {
+    throw new Error(`PayPal OAuth verification request failed (${tokenResponse.status})`)
+  }
+
+  const verifyResponse = await fetchWithoutRedirects(`${base}/v1/notifications/verify-webhook-signature`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${String((tokenData as Record<string, unknown>).access_token)}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      transmission_id: header.transmissionId,
+      transmission_time: header.transmissionTime,
+      cert_url: header.certUrl,
+      auth_algo: header.authAlgo,
+      transmission_sig: header.transmissionSig,
+      webhook_id: args.webhookId,
+      webhook_event: webhookEvent,
+    }),
+    signal: AbortSignal.timeout(15000),
+  })
+  const verifyData = await readBoundedJson(verifyResponse)
+  if (!verifyResponse.ok) throw new Error(`PayPal signature verification API failed (${verifyResponse.status})`)
+  return (verifyData as Record<string, unknown>)?.verification_status === 'SUCCESS'
+}
