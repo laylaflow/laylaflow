@@ -51,6 +51,17 @@ export async function safeSingle<T = Record<string, unknown>>(
   return result as { data: T | null; error: Error | null }
 }
 
+/**
+ * Organization-scoped lookups distinguish an absent row from a failed query.
+ * A database/network error must propagate to the route error handler rather
+ * than being misreported as a 404 (or, in create flows, a bad project ID).
+ */
+async function readScopedSingle<T = Record<string, unknown>>(query: SingleQuery): Promise<T | null> {
+  const { data, error } = await safeSingle<T>(query)
+  if (error) throw error
+  return data
+}
+
 // ─── JWKS ────────────────────────────────────────────────
 
 const jwkCache = new Map<string, { jwks: ReturnType<typeof createRemoteJWKSet>; url: string }>()
@@ -269,25 +280,22 @@ export async function verifyOrgAccess(
     // The explicit equality prevents accidental cross-organization reads while
     // avoiding an invalid filter against a non-existent column.
     if (id !== orgId) return null
-    const { data } = await safeSingle(
+    return readScopedSingle(
       supabaseAdmin.from(TABLES.organizations).select(scopedSelectors[table] || 'id').eq('id', orgId),
     )
-    return data
   }
 
   if (table === TABLES.organization_members) {
     const selector = scopedSelectors[table] || 'id'
-    const { data } = await safeSingle(
+    return readScopedSingle(
       supabaseAdmin.from(table).select(selector).eq('id', id).eq('org_id', orgId),
     )
-    return data
   }
 
   if (table === TABLES.projects) {
-    const { data } = await safeSingle(
+    return readScopedSingle(
       supabaseAdmin.from(TABLES.projects).select(scopedSelectors[table]!).eq('id', id).eq('org_id', orgId),
     )
-    return data
   }
 
   // Tables that carry org_id directly (event_subscriptions, event_deliveries,
@@ -302,10 +310,9 @@ export async function verifyOrgAccess(
   ]
   if (orgIdScopedTables.includes(table)) {
     const selector = scopedSelectors[table]!
-    const { data } = await safeSingle(
+    return readScopedSingle(
       supabaseAdmin.from(table).select(selector).eq('id', id).eq('org_id', orgId),
     )
-    return data
   }
 
   const projectScopedTables: TableName[] = [
@@ -316,47 +323,43 @@ export async function verifyOrgAccess(
   ]
   if (projectScopedTables.includes(table)) {
     const selector = scopedSelectors[table]!
-    const { data } = await safeSingle(
+    return readScopedSingle(
       supabaseAdmin
         .from(table)
         .select(`${selector}, projects!inner(org_id)`)
         .eq('id', id)
         .eq('projects.org_id', orgId),
     )
-    return data
   }
 
   if (table === TABLES.workflows) {
-    const { data } = await safeSingle(
+    return readScopedSingle(
       supabaseAdmin
         .from(table)
         .select(`${scopedSelectors[table]!}, projects!inner(org_id)`)
         .eq('id', id)
         .eq('projects.org_id', orgId),
     )
-    return data
   }
 
   if (table === TABLES.executions) {
-    const { data } = await safeSingle(
+    return readScopedSingle(
       supabaseAdmin
         .from(TABLES.executions)
         .select(`${scopedSelectors[table]!}, workflows!inner(project_id, projects!inner(org_id))`)
         .eq('id', id)
         .eq('workflows.projects.org_id', orgId),
     )
-    return data
   }
 
   if (table === TABLES.node_executions) {
-    const { data } = await safeSingle(
+    return readScopedSingle(
       supabaseAdmin
         .from(TABLES.node_executions)
         .select('id,execution_id,node_id,node_type,status,input,output,error,started_at,finished_at,duration_ms,retry_count,max_retries,created_at, executions!inner(workflow_id, workflows!inner(project_id, projects!inner(org_id)))')
         .eq('id', id)
         .eq('executions.workflows.projects.org_id', orgId),
     )
-    return data
   }
 
   // Fail closed for every unmapped table. New tables must acquire an explicit
