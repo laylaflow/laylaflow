@@ -89,6 +89,14 @@ export function validateConnectorHostFields(integrationId: string, data: Record<
       return value !== undefined && !publicHttpsBaseUrl(value)
         ? 'shop must be the public https:// URL of your WooCommerce store' : null
     }
+    case 'magento': case 'marketo': case 'insightly': case 'jenkins':
+    case 'chargebee': case 'chargify': case 'mastodon': case 'workday':
+    case 'nocodb': case 'baserow': case 'deputy': case 'mailchimp_extra':
+    case 'freshdesk_extra': case 'woocommerce_extra': {
+      const value = firstFilled(data, ['baseUrl'])
+      return value !== undefined && !publicHttpsBaseUrl(value)
+        ? 'baseUrl must be a public https:// URL (private, local, and credential-bearing URLs are not allowed)' : null
+    }
     default:
       return null
   }
