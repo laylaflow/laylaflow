@@ -1819,3 +1819,13 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Updated the ten provider header comments to describe the actual baseline snapshot behavior (bounded read, newest-ID watermark, zero emitted events); removed the stale claim that no API request occurs.
 - Latest push-triggered CI runs for this fix (`44918365011` and `44918365038`) again failed before runner allocation: all quality/database/runtime jobs and the image job report `runner_id: 0`, zero steps. No source checks ran.
 - The Wave 8 baseline replay fix is committed on `main`; test execution remains blocked by GitHub runner provisioning. No deployment or hosted Supabase operation was performed.
+
+
+## Webhook reconciliation least-privilege hardening — 2026-11-23
+
+- Live migration `0150_webhook_reconciliation_invoker_security.sql` changes `reconcile_webhook_delivery_for_endpoint(text,text,integer)` from `SECURITY DEFINER` to `SECURITY INVOKER`.
+- The function remains service-role-only. Live verification confirms `anon` and `authenticated` cannot execute it, `service_role` can execute it and retains the required SELECT/UPDATE grants, and the function search path is pinned to `pg_catalog, public, pg_temp`.
+- Supabase Security Advisor no longer reports this function; its two remaining authenticated-executable SECURITY DEFINER findings are the previously reviewed `is_org_member` and `match_knowledge_base` functions.
+- Added SQL regression coverage at `supabase/tests/0150_webhook_reconciliation_invoker_security.sql`, Bun source-contract coverage at `src/__tests__/66-webhook-reconciliation-invoker-security.test.ts`, and production verifier assertions.
+- Source commits: `a1bb2d1e` (migration), `6caf0512` (SQL test), `98d4e76c` (Bun test), `7b11fb88` (production verifier), followed by this documentation update.
+- Runtime/Bun tests, TypeScript, full build, and CI have not been run in this environment; the migration itself was applied and verified against the live Supabase project.
