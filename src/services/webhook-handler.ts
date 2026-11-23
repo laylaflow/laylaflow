@@ -192,9 +192,10 @@ export async function handleIncomingWebhook(
       isValid = verifyKlaviyoWebhookSignature(secret, body, klaviyoSig, klaviyoTimestamp)
       verifiedSignature = isValid ? klaviyoSig.toLowerCase() : null
     } else if (signatureType === 'intercom') {
-      const intercomSig = headers.get('x-hub-signature-256')
-      if (!intercomSig) return { success: false, message: 'Missing Intercom signature header (x-hub-signature-256)', statusCode: 401 }
+      const intercomSig = headers.get('x-hub-signature')
+      if (!intercomSig) return { success: false, message: 'Missing Intercom signature header (x-hub-signature)', statusCode: 401 }
       isValid = verifyIntercomWebhookSignature(secret, body, intercomSig)
+      verifiedSignature = isValid ? intercomSig.toLowerCase() : null
     } else if (signatureType === 'webflow') {
       const webflowSig = headers.get('x-webflow-signature')
       if (!webflowSig) return { success: false, message: 'Missing Webflow signature header', statusCode: 401 }
