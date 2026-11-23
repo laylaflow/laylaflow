@@ -9,7 +9,7 @@ const handlers = createHandlers({
     const id = params.id
     const webhook = await verifyOrgAccess(TABLES.webhooks, id, ctx.orgId)
     if (!webhook) return notFound('Webhook not found')
-    if (['stripe', 'github', 'shopify'].includes(String(webhook.signature_type || webhook.integration_id || ''))) {
+    if (['stripe', 'github', 'shopify', 'telegram', 'paypal'].includes(String(webhook.signature_type || webhook.integration_id || ''))) {
       return badRequest('Provider signing secrets are managed by the provider. Rotate the secret in the provider dashboard and update this endpoint configuration.')
     }
 
