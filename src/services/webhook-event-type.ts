@@ -46,6 +46,14 @@ export function resolveWebhookEventType(
       const value = body[field]
       if (typeof value === 'string' && value.trim()) return value.trim()
     }
+    // Inbound SMS/MMS webhooks have a MessageSid but no status or generic
+    // event field; distinguish them from delivery-status callbacks.
+    if (typeof body.MessageSid === 'string' && (typeof body.Body === 'string' || typeof body.From === 'string')) {
+      return 'message.received'
+    }
+    if (typeof body.CallSid === 'string' && String(body.Direction || '').toLowerCase() === 'inbound') {
+      return 'call.incoming'
+    }
   }
 
   // Payload-based event types (type field in the signed body)
