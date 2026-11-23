@@ -183,6 +183,38 @@ describe('handleIncomingWebhook replay protection', () => {
     ])
   })
 
+  it('accepts Mailchimp form callbacks and deduplicates the same contact event', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'mailchimp'
+    rows[TABLES.webhooks][0].event_types = ['subscribe']
+    const timestamp = nowSec()
+    const firedAt = '2026-11-23 10:00:00'
+    const form = new URLSearchParams({
+      type: 'subscribe',
+      fired_at: firedAt,
+      'data[id]': 'contact-123',
+      'data[email]': 'subscriber@example.com',
+      'data[merges][FNAME]': 'Ada',
+    })
+    const rawBody = form.toString()
+    const signature = crypto.createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex')
+    const mailchimpHeaders = () => new Headers({
+      'content-type': 'application/x-www-form-urlencoded',
+      'x-mailchimp-signature': `t=${timestamp},v1=${signature}`,
+    })
+
+    const first = await handleIncomingWebhook('replay-hook', rawBody, mailchimpHeaders())
+    const duplicate = await handleIncomingWebhook('replay-hook', rawBody, mailchimpHeaders())
+    expect(first.statusCode).toBe(200)
+    expect(first.executionId).toBeDefined()
+    expect(duplicate.statusCode).toBe(202)
+    expect(duplicate.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual([
+      `mailchimp:subscribe:${firedAt}:contact-123`,
+      `mailchimp:subscribe:${firedAt}:contact-123`,
+    ])
+    expect(attaches).toBe(1)
+  })
+
   it('does not trust the unsigned GitHub delivery header for replay identity', async () => {
     rows[TABLES.webhooks][0].signature_type = 'github'
     rows[TABLES.webhooks][0].event_types = ['push']
