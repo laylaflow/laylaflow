@@ -238,3 +238,8 @@ Klaviyo system webhook deliveries are JSON batches. Each batch event carries an 
 ### Intercom notification webhook compatibility
 
 Intercom notification webhooks use `X-Hub-Signature: sha1=<hex>`, an HMAC-SHA1 signature over the exact raw JSON body using the app's client secret. Event filtering uses the signed payload's `topic` field, not a guessed generic `type` value. Notification IDs in the signed body are retained as stable delivery identities so Intercom retries converge on the original workflow execution. The test-event action now emits the native `notification_event` structure and signature header.
+
+
+### Webflow Data API webhook compatibility
+
+Webflow API-created webhooks sign requests with `X-Webflow-Signature` using HMAC-SHA256 over `<x-webflow-timestamp>:<raw-body>`. The timestamp is Unix milliseconds and is limited to a five-minute window. Event filtering uses the signed `triggerType` field; form submission idempotency uses the nested `payload.id` where available. The test-event action now emits the timestamp and signature headers. Dashboard-created legacy webhooks that omit signature headers are intentionally not accepted by this signed-provider mode; use API-created webhooks with a stored signing secret.
