@@ -1767,7 +1767,7 @@ const twilioProviderTestV68 = read('src/__tests__/168-webhook-test-events.test.t
 for (const marker of ['requestUrl?: string', 'new URLSearchParams(body)', 'verifyTwilioWebhookSignatureWithBody', 'Unsupported Twilio webhook content type', 'twilio:message:', 'twilio:call:', 'twilio:recording:']) {
   if (!twilioIngressHandlerV68.includes(marker)) throw new Error(`Twilio ingress handler is missing ${marker}`)
 }
-if (!twilioIngressRouteV68.includes('req.url)')) throw new Error('Webhook ingress does not pass the exact request URL to provider verification')
+if (!twilioIngressRouteV68.includes('getExternalRequestUrl(req)') || !twilioIngressRouteV68.includes('incoming.search') || !twilioIngressRouteV68.includes("req.headers.get('x-forwarded-proto')")) throw new Error('Webhook ingress does not pass the externally visible URL, including query, to provider verification')
 for (const marker of ['formParams.entries()', 'key + (grouped.get(key) || []).join(\',\')', 'bodySHA256', 'createHash(\'sha256\')']) {
   if (!twilioSignatureV68.includes(marker)) throw new Error(`Twilio signature verification is missing ${marker}`)
 }
