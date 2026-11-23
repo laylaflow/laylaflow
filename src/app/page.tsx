@@ -56,22 +56,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-xl px-4 pb-20" data-testid="landing-approval-preview">
-        <div className="rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium">Reply to a customer</span>
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-950 dark:text-amber-300">Awaiting review</span>
-          </div>
-          <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Next workflow action</p>
-          <p className="mt-1 rounded bg-slate-50 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">Hi Sarah, thanks for your patience. We have refunded $140 to your card. It can take a few days to show up.</p>
-          <div className="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-            <span className="rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700">Reject</span>
-            <span className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm text-white">Approve</span>
-          </div>
-        </div>
-        <p className="mt-3 text-center text-sm text-slate-500">An example of the approval screen. The AI writes the draft, and a person decides whether it goes out.</p>
-      </section>
-
       <section className="mx-auto max-w-6xl px-4 pb-20">
         <h2 className="text-center text-3xl font-semibold tracking-tight">What you can count on</h2>
         <div className="mt-10 grid gap-8 sm:grid-cols-2">
