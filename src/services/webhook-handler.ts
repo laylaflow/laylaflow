@@ -171,8 +171,10 @@ export async function handleIncomingWebhook(
       const contentType = (headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase()
       if (contentType === 'application/x-www-form-urlencoded') {
         isValid = verifyTwilioWebhookSignature(secret, requestUrl, new URLSearchParams(body), twilioSig)
+        verifiedSignature = isValid ? twilioSig : null
       } else if (contentType === 'application/json') {
         isValid = verifyTwilioWebhookSignatureWithBody(secret, requestUrl, body, twilioSig)
+        verifiedSignature = isValid ? twilioSig : null
       } else {
         return { success: false, message: 'Unsupported Twilio webhook content type', statusCode: 415 }
       }
