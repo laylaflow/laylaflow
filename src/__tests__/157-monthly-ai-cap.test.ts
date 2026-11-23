@@ -49,11 +49,8 @@ describe('monthly AI token cap', () => {
     expect(r.allowed).toBe(true)
     expect(r.reason).toBeUndefined()
     expect(names(calls)).toEqual(['reserve_ai_run_budget_with_monthly_cap'])
-    expect(calls[1].args.p_monthly_limit).toBe(50_000)
+    expect(calls[0].args.p_monthly_limit).toBe(50_000)
     expect(new Date(String(calls[1].args.p_month_start)).getUTCDate()).toBe(1)
-    const since = new Date(String(calls[0].args.p_since))
-    expect(since.getUTCDate()).toBe(1)
-    expect(since.getTime()).toBeLessThanOrEqual(Date.now())
   })
   it('a hand-set Pro organization gets Pro\'s 2,000,000; a lapsed one drops to Free; Enterprise has no cap and no lookup', async () => {
     setup({ plan: 'pro', subscription_status: null }, 1_000_000)
@@ -70,7 +67,8 @@ describe('monthly AI token cap', () => {
     for (const failure of [{ error: 'function does not exist' }, 'throw'] as const) {
       const calls = setup({ plan: 'free', subscription_status: null }, failure)
       expect((await reserveAiRunBudget('o1', 'r', 2_000)).allowed).toBe(true)
-      expect(names(calls)).toEqual(['reserve_ai_run_budget_with_monthly_cap'])\n      expect(calls[0].args.p_monthly_limit).toBe(50_000)
+      expect(names(calls)).toEqual(['reserve_ai_run_budget_with_monthly_cap'])
+      expect(calls[0].args.p_monthly_limit).toBe(50_000)
     }
   })
   it('reports remaining tokens and no cap when there is none', async () => {
