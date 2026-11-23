@@ -191,6 +191,7 @@ export const CreateWebhookSchema = z.object({
   githubRepo: z.string().trim().min(1).max(100).optional(),
   telegramCredentialId: IdSchema.optional(),
   paypalCredentialId: IdSchema.optional(),
+  paypalEnvironment: z.enum(['live', 'sandbox']).default('live'),
   eventTypes: z.array(z.string().trim().min(1).max(200)).max(100).default([]),
 }).superRefine((value, ctx) => {
   if (value.eventTypes.includes('*') && value.eventTypes.length > 1) {
