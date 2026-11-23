@@ -20,7 +20,7 @@ type WebhookRecord = {
   workflow_id: string
   path: string
   integration_id: string | null
-  signature_type?: 'hmac_sha256' | 'stripe' | 'github' | 'shopify' | 'telegram'
+  signature_type?: 'hmac_sha256' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal'
   event_types?: string[]
   shopify_subscription_ids?: string | null
   github_hook_id?: number | null
@@ -28,6 +28,8 @@ type WebhookRecord = {
   github_repo?: string | null
   telegram_credential_id?: string | null
   telegram_bot_id?: number | null
+  paypal_webhook_id?: string | null
+  paypal_credential_id?: string | null
   workflow?: { name?: string; is_active?: boolean; is_valid?: boolean } | null
   is_active: boolean
   trigger_count: number
@@ -66,6 +68,8 @@ export default function WebhooksPage() {
   const [githubRepo, setGithubRepo] = useState('')
   const [telegramCredentials, setTelegramCredentials] = useState<CredentialOption[]>([])
   const [telegramCredentialId, setTelegramCredentialId] = useState('')
+  const [paypalCredentials, setPaypalCredentials] = useState<CredentialOption[]>([])
+  const [paypalCredentialId, setPaypalCredentialId] = useState('')
   const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(null)
   const [deliveriesByWebhook, setDeliveriesByWebhook] = useState<Record<string, WebhookDelivery[]>>({})
   const [lifecycleByWebhook, setLifecycleByWebhook] = useState<Record<string, WebhookLifecycle>>({})
@@ -84,10 +88,10 @@ export default function WebhooksPage() {
   const [actionId, setActionId] = useState<string | null>(null)
   const [path, setPath] = useState('')
   const [workflowId, setWorkflowId] = useState('')
-  const [provider, setProvider] = useState<'generic' | 'stripe' | 'github' | 'shopify' | 'telegram'>('generic')
+  const [provider, setProvider] = useState<'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal'>('generic')
   const [signingSecret, setSigningSecret] = useState('')
   const [eventTypesInput, setEventTypesInput] = useState('')
-  const [lastCreated, setLastCreated] = useState<{ endpoint: string; secret?: string; provider: 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' } | null>(null)
+  const [lastCreated, setLastCreated] = useState<{ endpoint: string; secret?: string; provider: 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal' } | null>(null)
 
   useEffect(() => {
     if (projects.length === 0) void fetchProjects()
@@ -130,6 +134,9 @@ export default function WebhooksPage() {
       setTelegramCredentials(credentialRows
         .filter((row) => row.project_id === projectId && row.integration_id === 'telegram' && row.auth_type === 'api_key')
         .map((row) => ({ id: String(row.id), name: String(row.name || 'Telegram bot credential') })))
+      setPaypalCredentials(credentialRows
+        .filter((row) => row.project_id === projectId && row.integration_id === 'paypal' && row.auth_type === 'api_key')
+        .map((row) => ({ id: String(row.id), name: String(row.name || 'PayPal app credential') })))
       setWorkflows(workflowRows.map((row) => ({
         id: String(row.id),
         name: String(row.name || 'Untitled workflow'),
@@ -165,7 +172,8 @@ export default function WebhooksPage() {
         ...(provider === 'shopify' ? { shopifyCredentialId } : {}),
         ...(provider === 'github' ? { githubCredentialId, githubOwner, githubRepo } : {}),
         ...(provider === 'telegram' ? { telegramCredentialId } : {}),
-        ...(provider !== 'generic' && provider !== 'stripe' && provider !== 'telegram' ? { signingSecret: signingSecret.trim() } : {}),
+        ...(provider === 'paypal' ? { paypalCredentialId } : {}),
+        ...(provider !== 'generic' && provider !== 'stripe' && provider !== 'telegram' && provider !== 'paypal' ? { signingSecret: signingSecret.trim() } : {}),
         eventTypes: eventTypesInput.split(',').map((item) => item.trim()).filter(Boolean),
       })
       if (!result.success || !result.data) throw new Error('Could not create webhook endpoint')
@@ -404,7 +412,7 @@ export default function WebhooksPage() {
             <form onSubmit={createWebhook} className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-1.5 text-sm font-medium">Project
-                  <select value={projectId} onChange={(event) => { setProjectId(event.target.value); setWorkflowId(''); setStripeCredentialId(''); setShopifyCredentialId(''); setGithubCredentialId(''); setGithubOwner(''); setGithubRepo(''); setTelegramCredentialId(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                  <select value={projectId} onChange={(event) => { setProjectId(event.target.value); setWorkflowId(''); setStripeCredentialId(''); setShopifyCredentialId(''); setGithubCredentialId(''); setGithubOwner(''); setGithubRepo(''); setTelegramCredentialId(''); setPaypalCredentialId(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
                     <option value="">Choose a project</option>
                     {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
                   </select>
@@ -434,6 +442,13 @@ export default function WebhooksPage() {
                   </select>
                   <span className="block text-xs font-normal text-slate-500">The credential must contain the Admin API access token and shop domain, with the access scopes required by each selected topic granted in Shopify's app configuration or Dev Dashboard. Shopify checks topic scopes when subscriptions are created.</span>
                 </label>}
+                {provider === 'paypal' && <label className="space-y-1.5 text-sm font-medium md:col-span-2">PayPal app credential
+                  <select value={paypalCredentialId} onChange={(event) => setPaypalCredentialId(event.target.value)} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                    <option value="">Choose a saved PayPal API-key credential</option>
+                    {paypalCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
+                  </select>
+                  <span className="block text-xs font-normal text-slate-500">The saved encrypted credential must contain both PayPal client ID and client secret. Its sandbox setting determines which PayPal environment registers and verifies the webhook. The registered PayPal webhook ID is stored with this endpoint.</span>
+                </label>}
                 {provider === 'github' && <>
                   <label className="space-y-1.5 text-sm font-medium">GitHub token credential
                     <select value={githubCredentialId} onChange={(event) => setGithubCredentialId(event.target.value)} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
@@ -457,23 +472,25 @@ export default function WebhooksPage() {
                   <span className="block text-xs font-normal text-slate-500">Telegram supports one webhook URL per bot and cannot use getUpdates long polling at the same time. LaylaFlow will not silently replace an existing external webhook.</span>
                 </label>}
                 <label className="space-y-1.5 text-sm font-medium">Provider signature
-                  <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
+                  <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
                     <option value="generic">Generic HMAC-SHA256</option>
                     <option value="stripe">Stripe webhook</option>
                     <option value="github">GitHub webhook</option>
                     <option value="shopify">Shopify webhook</option>
                     <option value="telegram">Telegram bot webhook</option>
+                    <option value="paypal">PayPal REST webhook</option>
                   </select>
                 </label>
-                {provider !== 'generic' && provider !== 'telegram' && <>
+                {provider !== 'generic' && provider !== 'telegram' && provider !== 'paypal' && <>
                   <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : 'Shopify app client secret'}
                     <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder="Enter the secret configured in the provider" maxLength={500} required />
                     <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify app configuration (the app client secret)'}. LaylaFlow encrypts it and never displays it again.</span>
                   </label>
                 </>}
                 {provider === 'telegram' && <p className="text-xs text-slate-500 md:col-span-2">LaylaFlow generates a random Telegram secret token, stores it encrypted, and configures it with the bot automatically.</p>}
-                <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'shopify' ? 'Shopify topics (required)' : provider === 'github' ? 'GitHub events (required)' : provider === 'telegram' ? 'Telegram update types (required)' : 'Allowed event types (optional)'}
-                  <Input value={eventTypesInput} onChange={(event) => setEventTypesInput(event.target.value)} placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed' : provider === 'github' ? 'push, pull_request' : provider === 'shopify' ? 'orders/create, products/update' : provider === 'telegram' ? 'message, callback_query' : 'invoice.created, customer.updated'} maxLength={5000} />
+                {provider === 'paypal' && <p className="text-xs text-slate-500 md:col-span-2">PayPal transmissions are verified through PayPal's official verification API using your saved app credential and the webhook ID returned at registration. No shared signing secret is required.</p>}
+                <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'shopify' ? 'Shopify topics (required)' : provider === 'github' ? 'GitHub events (required)' : provider === 'telegram' ? 'Telegram update types (required)' : provider === 'paypal' ? 'PayPal event types (required)' : 'Allowed event types (optional)'}
+                  <Input value={eventTypesInput} onChange={(event) => setEventTypesInput(event.target.value)} placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed' : provider === 'github' ? 'push, pull_request' : provider === 'shopify' ? 'orders/create, products/update' : provider === 'telegram' ? 'message, callback_query' : provider === 'paypal' ? 'PAYMENT.CAPTURE.COMPLETED, CHECKOUT.ORDER.APPROVED' : 'invoice.created, customer.updated'} maxLength={5000} />
                   <span className="block text-xs font-normal text-slate-500">Comma-separated exact event names. {provider === 'shopify' ? 'Select up to 20 explicit Shopify topics. Each is registered individually through the Admin GraphQL API; wildcard subscriptions are not supported.' : provider === 'github' ? 'Select up to 20 GitHub events such as push, pull_request, or issues. Wildcard subscriptions are not supported.' : provider === 'telegram' ? 'Select up to 20 Telegram update types such as message, callback_query, or my_chat_member.' : 'Leave blank to accept all events.'} GitHub uses `X-GitHub-Event` and Shopify uses `X-Shopify-Topic` as provider metadata; neither header is covered by the body HMAC, so LaylaFlow does not use them as a local security filter. Selected GitHub events and Shopify topics are enforced by the provider subscriptions and can be checked for drift below. Stripe uses the signed payload's top-level `type` field.</span>
                 </label>
               </div>
@@ -562,7 +579,7 @@ export default function WebhooksPage() {
                       <Button size="sm" variant="outline" disabled={actionId === webhook.id} onClick={() => { if (window.confirm('Overwrite the Stripe endpoint status, event subscriptions, and destination URL with the current LaylaFlow configuration?')) void syncStripeEndpoint(webhook, 'restore') }}>Restore LaylaFlow settings</Button>
                     </>}
                     {canManage && <Button size="sm" variant="destructive" disabled={actionId === webhook.id} onClick={() => void deleteWebhook(webhook)}><Trash2 className="mr-1.5 size-3.5" /> Delete</Button>}
-                    {canManage && <Button size="sm" variant="outline" disabled={testingWebhookId === webhook.id || !webhook.is_active} onClick={() => void sendTestEvent(webhook)}>
+                    {canManage && providerType !== 'paypal' && <Button size="sm" variant="outline" disabled={testingWebhookId === webhook.id || !webhook.is_active} onClick={() => void sendTestEvent(webhook)}>
                       {testingWebhookId === webhook.id ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <Activity className="mr-1.5 size-3.5" />} Send test event
                     </Button>}
                     <Button size="sm" variant="ghost" onClick={() => { const next = expandedWebhookId === webhook.id ? null : webhook.id; setExpandedWebhookId(next); if (next) void loadDeliveries(next) }}>Delivery history</Button>
