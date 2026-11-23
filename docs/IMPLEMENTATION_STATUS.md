@@ -2,6 +2,14 @@
 
 This document is the working implementation reference for the five requested LaylaFlow AI expansion phases. It records repository facts and verified work; it is not a greenfield specification or permission to add unrelated product features.
 
+## Repository checkpoint — 2026-11-23 (webhook ingress database failure classification)
+
+- [x] Fixed inbound webhook endpoint lookup so a transient PostgREST/database failure returns HTTP 503 with a non-secret operational log instead of being misreported as a permanent 404.
+- [x] Applied the same distinction to the webhook's workflow lookup: a missing workflow remains 404, while a database lookup failure is now 503 and can be retried by the provider.
+- [x] Added a regression test that injects a database connection error during endpoint lookup and asserts the retryable 503 response; existing not-found coverage remains unchanged.
+- Commits directly on `main`: `1a661a996e7e6f4a6d2575139c8c0360083238ed` (service fix), `0e19c5c617befd4014a2397c98dac8190a67c979` (regression test).
+- Verification: GitHub read-back confirms the service and test contents are present on `main`. The test has not been executed; no TypeScript check, build, CI run, migration, or deployment is claimed. Hosted CI remains paused pending the included Actions compute reset.
+
 ## Rules for implementation
 
 - Extend the existing LaylaFlow AI platform. Do not replace working modules or introduce parallel execution, queue, agent, accounting, or canvas engines.
