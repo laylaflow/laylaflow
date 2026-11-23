@@ -16,6 +16,7 @@ import { foldAttachments, isSubNodeType } from '@/lib/sub-nodes'
 /** One run of a template: what its AI steps reply and, optionally, a different input. */
 type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown> }
 const SCENARIOS: Record<string, Scenario[]> = {
+  'outgoing-invoice-approval': [{ ai: { ai: 'Acme Ltd is billed 1200 USD for the November support retainer. Nothing looks unusual.' } }],
   'ai-classify-and-route': [{ ai: { ai: 'urgent' } }, { ai: { ai: 'Normal.' } }, { ai: { ai: 'low' } }],
   'ai-triage-support': [{ ai: { ai: 'URGENT' } }, { ai: { ai: 'normal' } }, { ai: { ai: 'low priority' } }],
   'ai-content-moderation': [{ ai: { ai: 'unsafe' } }, { ai: { ai: 'safe' } }],

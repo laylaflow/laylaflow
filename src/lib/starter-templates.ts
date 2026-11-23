@@ -157,6 +157,27 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     },
   },
   {
+    id: 'outgoing-invoice-approval',
+    name: 'Outgoing invoice: check, approve, then create in QuickBooks',
+    description: 'Your system sends the customer id, a description, an amount and a QuickBooks item id. The AI writes a two sentence check for the person who approves, a person says yes, and only then the invoice is created in QuickBooks. Nothing is created without a yes.',
+    category: 'Finance',
+    sampleInput: { customer_id: '58', customer_name: 'Acme Ltd', description: 'November support retainer', amount: 1200, currency: 'USD', item_id: '1' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Invoice request', method: 'POST', path: 'invoice-request' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Check the invoice', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You prepare a short check for the person who approves outgoing invoices. In two sentences, say who is billed, what for, and the total with its currency. If anything looks unusual or missing, say so. Never change the amount and never add charges.', userMessage: 'Customer: {{ webhook.trigger.customer_name }}\nFor: {{ webhook.trigger.description }}\nAmount: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }}', maxTokens: 150, temperature: 0.2, credentialId: '' }),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve invoice', message: 'Approve creating this invoice in QuickBooks?\n\n{{ webhook.trigger.customer_name }}: {{ webhook.trigger.amount }} {{ webhook.trigger.currency }} for {{ webhook.trigger.description }}\n\nCheck: {{ ai.response }}', expiresInMinutes: 1440 }),
+        n('invoice', 'integration_action', 750, 100, { label: 'Create invoice (QuickBooks)', integration: 'quickbooks', operation: 'create_invoice', credentialId: '', input: { customer_id: '{{ webhook.trigger.customer_id }}', currency: '{{ webhook.trigger.currency }}', line: [{ Amount: '{{ webhook.trigger.amount }}', DetailType: 'SalesItemLineDetail', Description: '{{ webhook.trigger.description }}', SalesItemLineDetail: { ItemRef: { value: '{{ webhook.trigger.item_id }}' } } }], private_note: 'Approved by a person in LaylaFlow' } }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'ai'),
+        e('e2', 'ai', 'approval'),
+        e('e3', 'approval', 'invoice'),
+      ],
+      variables: [],
+    },
+  },
+  {
     id: 'typeform-to-email',
     name: 'Typeform submission → email',
     description: 'Webhook fires on Typeform submission, store the response, send a confirmation email (with approval).',
