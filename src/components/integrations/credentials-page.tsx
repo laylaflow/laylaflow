@@ -85,6 +85,7 @@ const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
 }
 
 const AUTH_TYPE_LABELS: Record<AuthType, string> = {
+  none: 'No authentication',
   oauth2: 'OAuth',
   api_key: 'API Key',
   basic_auth: 'Basic Auth',
@@ -134,18 +135,10 @@ function AddCredentialDialog({
   const [showPassword, setShowPassword] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
 
-  /** Integrations that have a LaylaFlow-level OAuth app configured via
-   *  oauth-providers.ts and use the redirect-based OAuth flow. Integrations
-   *  NOT in this set (QuickBooks, Xero, Zoom, Dropbox) use OAuth2 authType
-   *  but require the user to manually enter their own app credentials
-   *  (clientId, clientSecret, refreshToken) via the inputFields. */
-  const LAYLAFLOW_OAUTH_INTEGRATIONS = new Set([
-    'slack', 'gmail', 'google_sheets', 'google_calendar', 'hubspot', 'notion', 'salesforce', 'github',
-  ])
-
   const selectedIntegration = integrations.find(i => i.key === integrationId)
   const inputFields = selectedIntegration?.inputFields ?? []
-  const hasLaylaFlowOAuth = LAYLAFLOW_OAUTH_INTEGRATIONS.has(integrationId)
+  const hasLaylaFlowOAuth = selectedIntegration?.oauthManaged === true
+  const supportedAuthTypes = (selectedIntegration?.authTypes || []).filter((type): type is AuthType => type in AUTH_TYPE_LABELS)
   /** True when this OAuth2 integration needs manual field entry (no LaylaFlow-level OAuth app). */
   const needsManualOAuthFields = authType === 'oauth2' && !hasLaylaFlowOAuth
 
@@ -244,7 +237,7 @@ function AddCredentialDialog({
           {/* Integration Select */}
           <div className="space-y-2">
             <Label htmlFor="integration">Integration</Label>
-            <Select value={integrationId} onValueChange={(v) => { setIntegrationId(v); setExtraFields({}) }}>
+            <Select value={integrationId} onValueChange={(v) => { setIntegrationId(v); setAuthType(''); setExtraFields({}) }}>
               <SelectTrigger id="integration" className="w-full">
                 <SelectValue placeholder="Select integration" />
               </SelectTrigger>
@@ -280,10 +273,7 @@ function AddCredentialDialog({
                 <SelectValue placeholder="Select auth type" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="oauth2">OAuth</SelectItem>
-                <SelectItem value="api_key">API Key</SelectItem>
-                <SelectItem value="basic_auth">Basic Auth</SelectItem>
-                <SelectItem value="bearer_token">Bearer Token</SelectItem>
+                {supportedAuthTypes.map(type => <SelectItem key={type} value={type}>{AUTH_TYPE_LABELS[type]}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -454,7 +444,7 @@ function AddCredentialDialog({
               QuickBooks clientId/clientSecret/refreshToken/realmId, M-Pesa
               shortcode/passkey). They are stored in the encrypted credential
               data and reach the connector at runtime via ctx.auth. */}
-          {inputFields.length > 0 && (authType === 'api_key' || authType === 'basic_auth' || authType === 'bearer_token' || needsManualOAuthFields) && (
+          {inputFields.length > 0 && (authType === 'none' || authType === 'api_key' || authType === 'basic_auth' || authType === 'bearer_token' || needsManualOAuthFields) && (
             <div className="space-y-3 rounded-md border p-3">
               {inputFields.map((field) => (
                 <div key={field.name} className="space-y-1">
