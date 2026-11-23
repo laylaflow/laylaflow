@@ -129,7 +129,7 @@ export async function POST(req: NextRequest) {
  */
 export async function GET(req: NextRequest) {
   try {
-    const path = new URL(req.url).pathname.replace(/^\\/api\\/webhooks\\/?/, '').replace(/\\/$/, '')
+    const path = new URL(req.url).pathname.replace(/^\/api\/webhooks\/?/, '').replace(/\/$/, '')
     const { data, error } = await safeSingle(
       supabaseAdmin
         .from(TABLES.webhooks)
