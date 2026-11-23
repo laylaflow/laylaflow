@@ -15,6 +15,7 @@ export const TABLES = {
   knowledge_base: 'knowledge_base',
   webhooks: 'webhooks',
   webhook_capture_snapshots: 'webhook_capture_snapshots',
+  virtual_office_agent_desks: 'virtual_office_agent_desks',
   event_subscriptions: 'event_subscriptions',
   event_deliveries: 'event_deliveries',
   environments: 'environments',

@@ -2,6 +2,7 @@ import { createHandlers, forbidden, ok, serverError } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import logger from '@/lib/logger'
 import { ensureVirtualOffice } from '@/lib/virtual-office'
+import { listAgentDesks, type AgentDesk } from '@/services/virtual-office-agent-desks'
 
 type OfficeDeskRow = {
   id: string
@@ -65,7 +66,11 @@ const handlers = createHandlers({
         }
       })
 
-      return ok({ office, desks })
+      // Load agent desks alongside human desks so the UI can render
+      // active AI agent runs on the same grid.
+      const agentDesks = await listAgentDesks(ctx.orgId, office.id)
+
+      return ok({ office, desks, agentDesks })
     } catch (error) {
       logger.error({ error, orgId: ctx.orgId }, 'Failed to load virtual office')
       return serverError('Failed to load virtual office')
