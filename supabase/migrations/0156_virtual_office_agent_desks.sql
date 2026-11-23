@@ -1,4 +1,4 @@
--- 0129_virtual_office_agent_desks.sql
+-- 0156_virtual_office_agent_desks.sql
 -- Virtual Office expansion: agent desks alongside human desks.
 --
 -- Closes the gap from the n8n competitive breakdown: "Multi-Agent
@@ -78,7 +78,7 @@ create index if not exists idx_virtual_office_agent_desks_org
 create index if not exists idx_virtual_office_agent_desks_active
   on public.virtual_office_agent_desks (office_id, status)
   where status = 'active';
-create index if notExists idx_virtual_office_agent_desks_run
+create index if not exists idx_virtual_office_agent_desks_run
   on public.virtual_office_agent_desks (agent_run_id);
 
 drop trigger if exists trg_virtual_office_agent_desks_updated_at on public.virtual_office_agent_desks;
@@ -160,19 +160,22 @@ begin
 
   -- Fall back to a sequential scan if all adjacent cells are taken.
   if not v_placed then
+    -- Separate loop variables: a FOR loop variable that reuses an outer name hides it,
+    -- so v_x and v_y would keep their old values after the loop.
     <<scan>>
-    for v_y in 0..99 loop
-      for v_x in 0..11 loop
+    for s_y in 0..99 loop
+      for s_x in 0..11 loop
         if not exists (
-          select 1 from public.virtual_office_desks where office_id = v_office.id and position_x = v_x and position_y = v_y
+          select 1 from public.virtual_office_desks where office_id = v_office.id and position_x = s_x and position_y = s_y
         ) and not exists (
-          select 1 from public.virtual_office_agent_desks where office_id = v_office.id and position_x = v_x and position_y = v_y
+          select 1 from public.virtual_office_agent_desks where office_id = v_office.id and position_x = s_x and position_y = s_y
         ) then
+          v_x := s_x;
+          v_y := s_y;
           v_placed := true;
           exit scan;
         end if;
       end loop;
-      exit scan when v_placed;
     end loop;
   end if;
 

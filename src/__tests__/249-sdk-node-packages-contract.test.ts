@@ -19,8 +19,8 @@ function readSource(rel: string): string {
   return readFileSync(join(ROOT, rel), 'utf8')
 }
 
-describe('migration 0128_sdk_node_packages.sql', () => {
-  const sql = () => readSource('supabase/migrations/0128_sdk_node_packages.sql')
+describe('migration 0155_sdk_node_packages.sql', () => {
+  const sql = () => readSource('supabase/migrations/0155_sdk_node_packages.sql')
 
   it('creates the sdk_node_packages table with the tenant boundary', () => {
     const src = sql()

@@ -1,4 +1,4 @@
--- 0127_webhook_capture_snapshots.sql
+-- 0154_webhook_capture_snapshots.sql
 -- Webhook capture snapshots — server-side pinning for the live test panel.
 --
 -- Closes Gap #2 item 1 from the n8n competitive breakdown: "Pinning &

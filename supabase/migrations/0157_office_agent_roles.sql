@@ -1,4 +1,4 @@
--- 0130_office_agent_roles.sql
+-- 0157_office_agent_roles.sql
 -- Office Agent Roles — specialized sub-agents with a per-tool
 -- permission matrix (autonomous / ask / forbidden).
 --
@@ -61,7 +61,7 @@ create table if not exists public.office_agent_roles (
   -- Escalation rules: when an agent is blocked or times out.
   escalation_rules jsonb not null default '{}'::jsonb,
   status text not null default 'active' check (status in ('active', 'disabled')),
-  created_by uuid references public.auth.users(id) on delete set null,
+  created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (org_id, name)

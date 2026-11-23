@@ -13,8 +13,8 @@ import { join } from 'node:path'
 const ROOT = process.cwd()
 function readSource(rel: string): string { return readFileSync(join(ROOT, rel), 'utf8') }
 
-describe('migration 0129_virtual_office_agent_desks.sql', () => {
-  const sql = () => readSource('supabase/migrations/0129_virtual_office_agent_desks.sql')
+describe('migration 0156_virtual_office_agent_desks.sql', () => {
+  const sql = () => readSource('supabase/migrations/0156_virtual_office_agent_desks.sql')
 
   it('creates the virtual_office_agent_desks table with the tenant boundary', () => {
     const src = sql()

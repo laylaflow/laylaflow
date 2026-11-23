@@ -15,8 +15,8 @@ function readSource(rel: string): string { return readFileSync(join(ROOT, rel), 
 
 // ─── Migration contract ─────────────────────────────────────────────
 
-describe('migration 0130_office_agent_roles.sql', () => {
-  const sql = () => readSource('supabase/migrations/0130_office_agent_roles.sql')
+describe('migration 0157_office_agent_roles.sql', () => {
+  const sql = () => readSource('supabase/migrations/0157_office_agent_roles.sql')
 
   it('creates the office_agent_roles table with the tenant boundary', () => {
     const src = sql()

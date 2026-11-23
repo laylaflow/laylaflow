@@ -19,8 +19,8 @@ function readSource(rel: string): string {
   return readFileSync(join(ROOT, rel), 'utf8')
 }
 
-describe('migration 0127_webhook_capture_snapshots.sql', () => {
-  const sql = () => readSource('supabase/migrations/0127_webhook_capture_snapshots.sql')
+describe('migration 0154_webhook_capture_snapshots.sql', () => {
+  const sql = () => readSource('supabase/migrations/0154_webhook_capture_snapshots.sql')
 
   it('creates the webhook_capture_snapshots table with the tenant boundary', () => {
     const src = sql()

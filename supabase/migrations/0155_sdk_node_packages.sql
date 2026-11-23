@@ -1,4 +1,4 @@
--- 0128_sdk_node_packages.sql
+-- 0155_sdk_node_packages.sql
 -- Community SDK Node Marketplace — publish and share custom TypeScript
 -- node packages.
 --
@@ -150,7 +150,10 @@ values ('sdk-node-packages', 'sdk-node-packages', false)
 on conflict (id) do nothing;
 
 -- Grant the service role full access to the bucket.
+-- Limited to service_role: a policy without a role list applies to every role,
+-- which would open this private bucket to anonymous and signed-in users.
 create policy sdk_node_packages_storage_service_role on storage.objects
   for all
+  to service_role
   using (bucket_id = 'sdk-node-packages')
   with check (bucket_id = 'sdk-node-packages');
