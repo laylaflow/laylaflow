@@ -112,8 +112,16 @@ export function verifyTwilioWebhookSignature(
   signatureHeader: string | null,
 ): boolean {
   if (!signatureHeader || signatureHeader.length > 512) return false
-  const entries = Array.from(formParams.entries()).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-  const signed = url + entries.map(([key, value]) => key + value).join('')
+  const grouped = new Map<string, string[]>()
+  for (const [key, value] of formParams.entries()) {
+    const values = grouped.get(key) || []
+    values.push(value)
+    grouped.set(key, values)
+  }
+  const signed = url + Array.from(grouped.keys())
+    .sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
+    .map((key) => key + (grouped.get(key) || []).join(','))
+    .join('')
   const expected = crypto.createHmac('sha1', authToken).update(signed).digest()
   return constantTimeEquals(signatureHeader, expected.toString('base64'))
 }
