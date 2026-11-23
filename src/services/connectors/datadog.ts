@@ -77,13 +77,13 @@ const datadogConnector: ConnectorDefinition = {
       name: 'List Downtimes',
       description: 'List scheduled downtimes',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = datadog_token(ctx)
-        if (!token) return { data: null, error: 'Datadog API key is required' }
+        const headers = datadog_headers(ctx)
+        if (!headers) return { data: null, error: 'Datadog API key and application key are required' }
         const url = `${BASE}/downtime`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
-            headers: datadog_headers(token),
+            headers,
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
