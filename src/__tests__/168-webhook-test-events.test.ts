@@ -51,7 +51,7 @@ describe('provider-specific webhook test events', () => {
       { provider: 'bigcommerce', event: 'store/order/created', verify: (body, h) => verifyBigCommerceWebhookSignature(testSecret, body, h.get('x-bc-webhook-signature')) },
       { provider: 'mailchimp', event: 'subscribe', verify: (body, h) => verifyMailchimpWebhookSignature(testSecret, body, h.get('x-mailchimp-signature')) },
       { provider: 'klaviyo', event: 'event:klaviyo.test_event', verify: (body, h) => verifyKlaviyoWebhookSignature(testSecret, body, h.get('klaviyo-signature'), h.get('klaviyo-timestamp')) },
-      { provider: 'intercom', event: 'conversation.created', verify: (body, h) => verifyIntercomWebhookSignature(testSecret, body, h.get('x-hub-signature-256')) },
+      { provider: 'intercom', event: 'conversation.created', verify: (body, h) => verifyIntercomWebhookSignature(testSecret, body, h.get('x-hub-signature')) },
       { provider: 'webflow', event: 'form_submission', verify: (body, h) => verifyWebflowWebhookSignature(testSecret, body, h.get('x-webflow-signature')) },
     ]
 
@@ -88,6 +88,14 @@ describe('provider-specific webhook test events', () => {
     expect(handler).toContain("signatureType === 'webflow'")
     expect(handler).not.toContain("signatureType === 'paypal'")
     expect(route).not.toContain("'paypal'")
+  })
+
+  test('Intercom verifies the SHA-1 X-Hub-Signature header and rejects SHA-256 aliases', () => {
+    const body = JSON.stringify({ type: 'notification_event', id: 'notif-123', topic: 'user.created' })
+    const signature = `sha1=${hmac(testSecret, body, 'hex', 'sha1')}`
+    expect(verifyIntercomWebhookSignature(testSecret, body, signature)).toBe(true)
+    expect(verifyIntercomWebhookSignature(testSecret, body + ' ', signature)).toBe(false)
+    expect(verifyIntercomWebhookSignature(testSecret, body, `sha256=${hmac(testSecret, body)}`)).toBe(false)
   })
 
   test('Klaviyo signatures bind the exact timestamp header to the raw JSON body', () => {
@@ -153,6 +161,7 @@ describe('provider-specific webhook test events', () => {
     expect(resolveWebhookEventType('bigcommerce', {}, bigCommerceHeaders)).toBeNull()
     expect(resolveWebhookEventType('github', {}, githubHeaders)).toBe('push')
     expect(resolveWebhookEventType('shopify', {}, shopifyHeaders)).toBe('orders/create')
+    expect(resolveWebhookEventType('intercom', { type: 'notification_event', topic: 'user.created' }, new Headers())).toBe('user.created')
     expect(resolveWebhookEventType('calendly', { type: 'invitee.created' }, new Headers())).toBe('invitee.created')
     expect(resolveWebhookEventType('typeform', { form_response: {} }, new Headers())).toBe('form_response')
     expect(resolveWebhookEventType('twilio', { type: 'message.received' }, new Headers())).toBe('message.received')
