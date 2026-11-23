@@ -2434,6 +2434,18 @@ for (const m of buildRuntimeManifests()) {
   manifests.set(m.key, m)
 }
 
+export function normalizeIntegrationOperationInput(
+  operation: Pick<OperationDef, 'runtimeInputMode'>,
+  submittedInput: Record<string, unknown>,
+): { ok: true; input: Record<string, unknown> } | { ok: false; error: string } {
+  if (operation.runtimeInputMode !== 'payload') return { ok: true, input: submittedInput }
+  const payload = submittedInput.payload
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { ok: false, error: 'Operation input must be a valid JSON object' }
+  }
+  return { ok: true, input: payload as Record<string, unknown> }
+}
+
 export function loadIntegrationManifest(key: string): IntegrationManifest | null {
   const manifest = manifests.get(key)
   return manifest ? withRuntimeCapabilities(manifest) : null
