@@ -30,7 +30,7 @@ select allowed || '|' || monthly_limit_reached
 from public.reserve_ai_run_budget_with_monthly_cap(
   '${org}','monthly-concurrent-a',60,'ai_operation','openai','gpt-4o-mini',100,'${month_start}'::timestamptz
 );
-\\echo LOCKED
+\echo LOCKED
 select pg_sleep(2);
 commit;
 SQL
