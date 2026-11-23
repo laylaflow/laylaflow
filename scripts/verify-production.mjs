@@ -1753,3 +1753,28 @@ if (!orgMemberSecurityTestV67.includes('organization membership RLS helper harde
 console.log('Organization membership RLS helper search_path invariants passed')
 
 
+
+
+// Twilio ingress compatibility (v68): verify the provider's actual form and
+// JSON signing contracts, pass the exact request URL, and normalize status IDs.
+const twilioIngressHandlerV68 = read('src/services/webhook-handler.ts')
+const twilioIngressRouteV68 = read('src/app/api/webhooks/route.ts')
+const twilioSignatureV68 = read('src/services/webhook-signatures.ts')
+const twilioEventTypeV68 = read('src/services/webhook-event-type.ts')
+const twilioTestRouteV68 = read('src/app/api/v1/webhooks/[id]/test-event/route.ts')
+const twilioIngressTestV68 = read('src/__tests__/62-webhook-replay-protection.test.ts')
+const twilioProviderTestV68 = read('src/__tests__/168-webhook-test-events.test.ts')
+for (const marker of ['requestUrl?: string', 'new URLSearchParams(body)', 'verifyTwilioWebhookSignatureWithBody', 'Unsupported Twilio webhook content type', 'twilio:message:', 'twilio:call:', 'twilio:recording:']) {
+  if (!twilioIngressHandlerV68.includes(marker)) throw new Error(`Twilio ingress handler is missing ${marker}`)
+}
+if (!twilioIngressRouteV68.includes('req.url)')) throw new Error('Webhook ingress does not pass the exact request URL to provider verification')
+for (const marker of ['formParams.entries()', 'key + (grouped.get(key) || []).join(\',\')', 'bodySHA256', 'createHash(\'sha256\')']) {
+  if (!twilioSignatureV68.includes(marker)) throw new Error(`Twilio signature verification is missing ${marker}`)
+}
+for (const marker of ['MessageStatus', 'SmsStatus', 'CallStatus', 'RecordingStatus', 'EventType']) {
+  if (!twilioEventTypeV68.includes(marker)) throw new Error(`Twilio event normalization is missing ${marker}`)
+}
+if (!twilioTestRouteV68.includes("application/x-www-form-urlencoded") || !twilioTestRouteV68.includes('requestUrl')) throw new Error('Twilio test events do not use the native form contract')
+if (!twilioIngressTestV68.includes('accepts Twilio form callbacks') || !twilioIngressTestV68.includes('distinct Twilio message status callbacks')) throw new Error('Twilio ingress replay regression coverage is incomplete')
+if (!twilioProviderTestV68.includes('Twilio form signatures include the exact URL') || !twilioProviderTestV68.includes('Twilio JSON signatures require a matching bodySHA256')) throw new Error('Twilio provider signature contract coverage is incomplete')
+console.log('Twilio form/JSON ingress authentication and event idempotency invariants passed')
