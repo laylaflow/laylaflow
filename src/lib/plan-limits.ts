@@ -522,7 +522,7 @@ export interface AiMonthlyUsage { plan: PlanTier; max: number | null; used: numb
 
 export function startOfThisMonth(): string {
   const now = new Date()
-  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString()
 }
 
 /** AI tokens used or reserved this month, whatever the plan. Null when it cannot be read. */
