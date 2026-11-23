@@ -122,7 +122,6 @@ describe('handleIncomingWebhook replay protection', () => {
     rows[TABLES.webhooks][0].event_types = ['message.received']
     const requestUrl = 'https://hooks.example.test/api/webhooks/replay-hook?tenant=acme'
     const form = new URLSearchParams({
-      EventType: 'message.received',
       MessageSid: 'SM00000000000000000000000000000001',
       From: '+15551234567',
       To: '+15557654321',
