@@ -1829,3 +1829,5 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Added SQL regression coverage at `supabase/tests/0150_webhook_reconciliation_invoker_security.sql`, Bun source-contract coverage at `src/__tests__/66-webhook-reconciliation-invoker-security.test.ts`, and production verifier assertions.
 - Source commits: `a1bb2d1e` (migration), `6caf0512` (SQL test), `98d4e76c` (Bun test), `7b11fb88` (production verifier), followed by this documentation update.
 - Runtime/Bun tests, TypeScript, full build, and CI have not been run in this environment; the migration itself was applied and verified against the live Supabase project.
+
+- Updated the earlier migration 0139 SQL integration test to assert the final invoker mode and pinned search path after migration 0150; this prevents the older regression test from incorrectly demanding `SECURITY DEFINER`. Commit: `d5d67489`.
