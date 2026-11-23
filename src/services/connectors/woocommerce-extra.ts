@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -38,7 +38,7 @@ const woocommerce_extraConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'WooCommerce Extra base URL is required' }
         const url = `${baseUrl}/wp-json/wc/v3/customers`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: woocommerce_extra_headers(woocommerce_extra_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -59,7 +59,7 @@ const woocommerce_extraConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'WooCommerce Extra base URL is required' }
         const url = `${baseUrl}/wp-json/wc/v3/customers/${String(input.customer_id)}`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: woocommerce_extra_headers(woocommerce_extra_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -80,7 +80,7 @@ const woocommerce_extraConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'WooCommerce Extra base URL is required' }
         const url = `${baseUrl}/wp-json/wc/v3/products`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: woocommerce_extra_headers(woocommerce_extra_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
