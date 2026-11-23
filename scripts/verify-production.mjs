@@ -1723,3 +1723,21 @@ for (const marker of ['Delivery lifecycle', 'Reconcile safe reservations', 'manu
 }
 if (!webhookLifecycleTestV65.includes('missing_delivery_record') || !webhookLifecycleTestV65.includes('only attached reservations')) throw new Error('Webhook lifecycle regression coverage is incomplete')
 console.log('Webhook delivery lifecycle diagnostics and safe-reconciliation invariants passed')
+
+
+// Monthly AI plan limits must be serialized with the reservation itself. A
+// read-then-reserve check is not sufficient under concurrent requests.
+const monthlyAiBudgetMigrationV66 = read('supabase/migrations/0150_atomic_monthly_ai_budget.sql')
+const monthlyAiBudgetServiceV66 = read('src/services/ai-budget.ts')
+const monthlyAiBudgetTestV66 = read('supabase/tests/0150_atomic_monthly_ai_budget.sql')
+for (const marker of ['pg_advisory_xact_lock', 'get_ai_month_usage', 'reserve_ai_run_budget_with_attribution', 'monthly_limit_reached', 'status = \'completed\'']) {
+  if (!monthlyAiBudgetMigrationV66.includes(marker)) throw new Error(`Atomic monthly AI budget migration is missing ${marker}`)
+}
+for (const marker of [\"rpc('reserve_ai_run_budget_with_monthly_cap'\", 'p_monthly_limit: monthly.max', 'p_month_start: monthStart', \"row.monthly_limit_reached === true\"]) {
+  if (!monthlyAiBudgetServiceV66.includes(marker)) throw new Error(`Monthly AI reservation is missing ${marker}`)
+}
+for (const marker of ['monthly_limit_reached', 'must be serialized', 'has_function_privilege']) {
+  if (!monthlyAiBudgetTestV66.includes(marker)) throw new Error(`Atomic monthly AI SQL regression test is missing ${marker}`)
+}
+if (!read('scripts/test-disposable-db.mjs').includes('supabase/tests/0150_atomic_monthly_ai_budget.sql')) throw new Error('Atomic monthly AI budget SQL test is not registered in the disposable database suite')
+console.log('Atomic monthly AI budget reservation invariants passed')
