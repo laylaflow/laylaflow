@@ -156,6 +156,7 @@ const handlers = createHandlers({
 
     // Reverse integrity: source-tagged original webhook executions must have a
     // matching delivery row. Never synthesize an idempotency key or requeue one.
+    let sourceMissingDeliveryCount = 0
     const ledgerExecutionIds = new Set([
       ...executionIds,
       ...(sourceLedgerRows || []).map((row) => String(row.execution_id)),
@@ -176,7 +177,7 @@ const handlers = createHandlers({
         safe_to_reconcile: false,
       })
       counts.issues += 1
-      counts.ambiguous += 1
+      sourceMissingDeliveryCount += 1
     }
 
     const response = ok({
@@ -185,6 +186,9 @@ const handlers = createHandlers({
       limit: 50,
       lifecycle: {
         counts,
+        sample_size: enriched.length,
+        total_deliveries: count ?? 0,
+        integrity: { missing_delivery_records: sourceMissingDeliveryCount },
         issues: issues.slice(0, 100),
         checked_at: new Date().toISOString(),
         source_execution_scan_limit: 100,

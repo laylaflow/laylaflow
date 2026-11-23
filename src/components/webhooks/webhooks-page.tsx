@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input'
 type WorkflowOption = { id: string; name: string; isActive: boolean; isValid: boolean }
 type CredentialOption = { id: string; name: string }
 type WebhookDelivery = { execution_id: string | null; status: string; created_at: string; updated_at: string; delivery_identity_hash?: string | null; provider_delivery_id?: string | null; provider_delivery_id_trust?: 'untrusted' | null; execution_status?: string | null; execution_finished_at?: string | null; lifecycle?: string; lifecycle_issue?: string | null; retry_execution_id?: string | null; retry_status?: string | null; retry_chain?: Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string; depth: number }>; retry_chain_truncated?: boolean }
-type WebhookLifecycle = { counts: Record<string, number>; issues: Array<{ id: string; type: string; severity: 'warning' | 'critical'; message: string; age_minutes: number; safe_to_reconcile: boolean }>; checked_at: string; source_execution_scan_limit: number }
+type WebhookLifecycle = { counts: Record<string, number>; sample_size: number; total_deliveries: number; integrity?: { missing_delivery_records: number }; issues: Array<{ id: string; type: string; severity: 'warning' | 'critical'; message: string; age_minutes: number; safe_to_reconcile: boolean }>; checked_at: string; source_execution_scan_limit: number }
 type WebhookRecord = {
   id: string
   project_id: string
@@ -637,6 +637,7 @@ export default function WebhooksPage() {
                       <div>
                         <p className="text-sm font-semibold text-slate-800">Delivery lifecycle</p>
                         <p className="text-xs text-slate-500">Accepted {lifecycleByWebhook[webhook.id].counts.accepted || 0} · Queued {lifecycleByWebhook[webhook.id].counts.queued || 0} · Running {lifecycleByWebhook[webhook.id].counts.running || 0} · Completed {lifecycleByWebhook[webhook.id].counts.completed || 0} · Failed {lifecycleByWebhook[webhook.id].counts.failed || 0} · Ambiguous {lifecycleByWebhook[webhook.id].counts.ambiguous || 0}</p>
+                        <p className="mt-1 text-[11px] text-slate-500">Status counts cover the {lifecycleByWebhook[webhook.id].sample_size} most recent ledger records out of {lifecycleByWebhook[webhook.id].total_deliveries} total. Missing-ledger executions found in the separate integrity scan: {lifecycleByWebhook[webhook.id].integrity?.missing_delivery_records || 0}.</p>
                       </div>
                       {canManage && <Button size="sm" variant="outline" disabled={reconcilingDeliveryId === webhook.id} onClick={() => void reconcileDeliveries(webhook.id)}>
                         {reconcilingDeliveryId === webhook.id ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 size-3.5" />} Reconcile safe reservations

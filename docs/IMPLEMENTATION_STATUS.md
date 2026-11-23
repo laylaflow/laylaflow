@@ -1,5 +1,13 @@
 # LaylaFlow AI implementation status
 
+## Repository checkpoint — 2026-11-23 (webhook lifecycle count accuracy)
+
+- [x] Made delivery status counts explicit about their bounded sample: the API now returns the number of newest ledger rows inspected and the exact total ledger-row count.
+- [x] Separated reverse-integrity findings (original webhook executions missing delivery rows) from the sampled delivery lifecycle buckets. They remain visible as critical issues and have their own count instead of inflating the sample's ambiguous-delivery count.
+- [x] Updated the existing Webhook Triggers workspace to display sample size, exact total history count, and missing-ledger integrity findings alongside the lifecycle breakdown.
+- [x] Added regression assertions for the sample/total contract and for keeping reverse-integrity findings out of the sampled ambiguous bucket.
+- Verification: source-level change and test assertions are committed; Bun tests and browser E2E remain unexecuted. Railway TypeScript/build/deploy verification is required before calling this slice complete.
+
 ## Repository checkpoint — 2026-11-23 (disposable SQL test inventory)
 
 - [x] Compared the full `supabase/tests` directory with the canonical `scripts/test-disposable-db.mjs` list: 57 SQL regression files existed, but only 52 were registered.

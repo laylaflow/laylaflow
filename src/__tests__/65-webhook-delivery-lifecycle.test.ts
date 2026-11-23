@@ -33,12 +33,16 @@ describe('webhook delivery lifecycle reconciliation', () => {
       'source_webhook_id',
       'safe_to_reconcile',
       'source_execution_scan_limit',
+      'sample_size: enriched.length',
+      'total_deliveries: count ?? 0',
+      'missing_delivery_records: sourceMissingDeliveryCount',
       'sourceLedgerRows',
       'ageMs < STALE_RESERVATION_MS',
     ]) expect(route).toContain(marker)
     expect(route).toContain(".eq('project_id', String(webhook.project_id))")
     expect(route).toContain(".eq('source_webhook_id', webhookId)")
     expect(route).toContain(".is('replay_of', null)")
+    expect(route).not.toContain('counts.ambiguous += 1')
   })
 
   test('only attached reservations with an existing same-project execution can be repaired', () => {
@@ -59,6 +63,7 @@ describe('webhook delivery lifecycle reconciliation', () => {
   test('workspace shows lifecycle counts, issues, and safe reconciliation without removing retry history', () => {
     const ui = read('src/components/webhooks/webhooks-page.tsx')
     expect(ui).toContain('Delivery lifecycle')
+    expect(ui).toContain('Status counts cover the {lifecycleByWebhook[webhook.id].sample_size} most recent ledger records')
     expect(ui).toContain('Reconcile safe reservations')
     expect(ui).toContain('manual review required')
     expect(ui).toContain('Stale queued and missing-ledger states are never automatically re-enqueued')
