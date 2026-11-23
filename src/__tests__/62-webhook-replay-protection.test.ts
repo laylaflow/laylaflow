@@ -215,6 +215,55 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(attaches).toBe(1)
   })
 
+  it('validates Klaviyo batch metadata, filters topics, and deduplicates by event IDs', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'klaviyo'
+    rows[TABLES.webhooks][0].event_types = ['event:klaviyo.email_delivered']
+    const webhookId = 'klaviyo-webhook-123'
+    const timestamp = new Date().toUTCString()
+    const rawBody = JSON.stringify({
+      data: [
+        { external_id: 'event-delivered-1', topic: 'event:klaviyo.email_delivered', payload: { data: { type: 'event', id: 'event-delivered-1' } } },
+        { external_id: 'event-open-1', topic: 'event:klaviyo.opened_email', payload: { data: { type: 'event', id: 'event-open-1' } } },
+      ],
+      meta: { klaviyo_webhook_id: webhookId, timestamp, klaviyo_account_id: 'account-1' },
+    })
+    const signature = crypto.createHmac('sha256', secret).update(rawBody).update(timestamp).digest('hex')
+    const klaviyoHeaders = (id = webhookId) => new Headers({
+      'content-type': 'application/json',
+      'klaviyo-signature': signature,
+      'klaviyo-timestamp': timestamp,
+      'klaviyo-webhook-id': id,
+    })
+
+    const first = await handleIncomingWebhook('replay-hook', rawBody, klaviyoHeaders())
+    const duplicate = await handleIncomingWebhook('replay-hook', rawBody, klaviyoHeaders())
+    expect(first.statusCode).toBe(200)
+    expect(duplicate.statusCode).toBe(202)
+    expect(duplicate.executionId).toBe(first.executionId)
+    expect(reserveKeys).toHaveLength(2)
+    expect(reserveKeys[0]).toMatch(/^klaviyo:klaviyo-webhook-123:/)
+    expect(reserveKeys[1]).toBe(reserveKeys[0])
+    expect(attaches).toBe(1)
+  })
+
+  it('rejects Klaviyo webhook ID header mismatches before execution', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'klaviyo'
+    const webhookId = 'klaviyo-webhook-456'
+    const timestamp = new Date().toUTCString()
+    const rawBody = JSON.stringify({
+      data: [{ external_id: 'event-1', topic: 'event:klaviyo.email_delivered', payload: { data: { type: 'event', id: 'event-1' } } }],
+      meta: { klaviyo_webhook_id: webhookId },
+    })
+    const signature = crypto.createHmac('sha256', secret).update(rawBody).update(timestamp).digest('hex')
+    const result = await handleIncomingWebhook('replay-hook', rawBody, new Headers({
+      'klaviyo-signature': signature,
+      'klaviyo-timestamp': timestamp,
+      'klaviyo-webhook-id': 'forged-webhook-id',
+    }))
+    expect(result.statusCode).toBe(401)
+    expect(attaches).toBe(0)
+  })
+
   it('does not trust the unsigned GitHub delivery header for replay identity', async () => {
     rows[TABLES.webhooks][0].signature_type = 'github'
     rows[TABLES.webhooks][0].event_types = ['push']
