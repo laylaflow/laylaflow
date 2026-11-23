@@ -74,9 +74,18 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
                             ? { type: eventType, event_type: eventType, triggerType: eventType, payload: { id: unique, siteId: 'laylaflow-test', test: true } }
                             : { id: `test_${unique}`, type: eventType, test: true, event_id: unique, data: { message: 'LaylaFlow webhook test event' } }
 
-  const body = JSON.stringify(payload)
+  const body = provider === 'twilio'
+    ? new URLSearchParams({
+      EventType: eventType,
+      MessageSid: `SM${unique.replaceAll('-', '')}`,
+      From: '+15551234567',
+      To: '+15557654321',
+      Body: 'LaylaFlow test message',
+      NumMedia: '0',
+    }).toString()
+    : JSON.stringify(payload)
   const headers = new Headers({
-    'content-type': 'application/json',
+    'content-type': provider === 'twilio' ? 'application/x-www-form-urlencoded' : 'application/json',
     'user-agent': 'LaylaFlow-Webhook-Test/1.0',
     host: 'laylaflow.test',
     'x-forwarded-proto': 'https',
@@ -100,7 +109,12 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
     headers.set('typeform-signature', hmac(secret, body, 'base64'))
   } else if (provider === 'twilio') {
     const url = `https://laylaflow.test/api/webhooks/${webhookPath}`
-    headers.set('x-twilio-signature', hmac(secret, url + body, 'base64', 'sha1'))
+    const params = new URLSearchParams(body)
+    const signed = url + Array.from(params.entries())
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+      .map(([key, value]) => key + value)
+      .join('')
+    headers.set('x-twilio-signature', hmac(secret, signed, 'base64', 'sha1'))
   } else if (provider === 'razorpay') {
     headers.set('x-razorpay-signature', hmac(secret, body))
   } else if (provider === 'bigcommerce') {
@@ -167,7 +181,8 @@ const handlers = createHandlers({
     if (!secret) return serverError('Webhook signing secret is not configured')
 
     const { body, headers } = buildTestDelivery(typedProvider, eventType, secret, String(webhook.path))
-    const result = await handleIncomingWebhook(String(webhook.path), body, headers)
+    const requestUrl = `https://laylaflow.test/api/webhooks/${webhook.path}`
+    const result = await handleIncomingWebhook(String(webhook.path), body, headers, requestUrl)
     logger.info({
       webhookId: params.id,
       provider: typedProvider,
