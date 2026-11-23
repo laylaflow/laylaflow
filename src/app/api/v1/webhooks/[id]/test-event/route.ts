@@ -57,7 +57,7 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
           : provider === 'calendly'
             ? { event: eventType, created_at: new Date().toISOString(), created_by: 'https://api.calendly.com/users/laylaflow-test', payload: { uri: `https://api.calendly.com/scheduled_events/test/invitees/${unique}`, test: true } }
             : provider === 'typeform'
-              ? { event_id: unique, form_response: { form_id: 'laylaflow-test', token: unique, submitted_at: new Date().toISOString(), answers: [] } }
+              ? { event_id: unique, event_type: 'form_response', form_response: { form_id: 'laylaflow-test', token: unique, submitted_at: new Date().toISOString(), answers: [] } }
               : provider === 'twilio'
                 ? { type: eventType, event_type: eventType, message_sid: `SM${unique.replaceAll('-', '')}`, test: true, body: 'LaylaFlow test message' }
                 : provider === 'razorpay'
@@ -130,7 +130,7 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
   } else if (provider === 'calendly') {
     headers.set('calendly-webhook-signature', `t=${now},v1=${hmac(secret, `${now}.${body}`)}`)
   } else if (provider === 'typeform') {
-    headers.set('typeform-signature', hmac(secret, body, 'base64'))
+    headers.set('typeform-signature', 'sha256=' + hmac(secret, body, 'base64'))
   } else if (provider === 'twilio') {
     const url = `https://laylaflow.test/api/webhooks/${webhookPath}`
     const params = new URLSearchParams(body)

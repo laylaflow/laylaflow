@@ -1893,6 +1893,13 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
 
 
+## Typeform webhook signature and native payload — 2026-11-23
+
+- Corrected Typeform signature verification to require the documented sha256= prefix before the Base64 HMAC-SHA256 digest; bare Base64 digests are rejected.
+- Updated the Webhook Triggers test-event action to emit the exact Typeform signature header format and the native event_type: form_response payload envelope.
+- Added signature prefix/algorithm/tamper checks and a replay regression test proving the signed event_id deduplicates repeated submissions.
+- Contract reference: [Typeform secure webhooks](https://www.typeform.com/developers/webhooks/secure-your-webhooks/).
+
 ## Calendly webhook retry identity — 2026-11-23
 
 - Confirmed the native invitee webhook envelope uses the signed event field for event normalization and contains the stable invitee resource URI at payload.uri.

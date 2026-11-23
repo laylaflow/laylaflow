@@ -110,6 +110,24 @@ describe('provider-specific webhook test events', () => {
     expect(verifyRazorpayWebhookSignature(testSecret, body, headers.get('x-razorpay-signature'))).toBe(true)
   })
 
+  test('Typeform signatures require the documented sha256-prefixed Base64 digest', () => {
+    const body = JSON.stringify({ event_id: 'response-123', event_type: 'form_response', form_response: { token: 'token-123' } })
+    const digest = hmac(testSecret, body, 'base64')
+    expect(verifyTypeformWebhookSignature(testSecret, body, 'sha256=' + digest)).toBe(true)
+    expect(verifyTypeformWebhookSignature(testSecret, body, digest)).toBe(false)
+    expect(verifyTypeformWebhookSignature(testSecret, body, 'sha256=' + hmac(testSecret, body, 'hex'))).toBe(false)
+    expect(verifyTypeformWebhookSignature(testSecret, body + ' ', 'sha256=' + digest)).toBe(false)
+  })
+
+  test('Typeform test deliveries use the native event_type and signature header', () => {
+    const { body, headers } = buildTestDelivery('typeform', 'form_response', testSecret, 'typeform-test')
+    const payload = JSON.parse(body)
+    expect(payload.event_type).toBe('form_response')
+    expect(payload.event_id).toBeTruthy()
+    expect(headers.get('typeform-signature')).toMatch(/^sha256=/)
+    expect(verifyTypeformWebhookSignature(testSecret, body, headers.get('typeform-signature'))).toBe(true)
+  })
+
   test('BigCommerce test payload uses the native scope and callback envelope', () => {
     const { body } = buildTestDelivery('bigcommerce', 'store/order/created', testSecret, 'bigcommerce-test')
     const payload = JSON.parse(body)

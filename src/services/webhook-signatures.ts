@@ -93,11 +93,13 @@ export function verifyCalendlyWebhookSignature(secret: string, rawBody: string, 
   return signatures.some(s => timingSafeHexEqual(s, expected))
 }
 
-/** Verify Typeform's Typeform-Signature header (HMAC-SHA256, base64). */
+/** Verify Typeform's Typeform-Signature header (sha256=<Base64 HMAC-SHA256>). */
 export function verifyTypeformWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
-  if (!signatureHeader || signatureHeader.length > 512) return false
-  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
-  return constantTimeEquals(signatureHeader, expected.toString('base64'))
+  if (!signatureHeader || signatureHeader.length > 128 || !signatureHeader.startsWith('sha256=')) return false
+  const digest = signatureHeader.slice('sha256='.length)
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(digest)) return false
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('base64')
+  return constantTimeEquals(signatureHeader, 'sha256=' + expected)
 }
 
 /**

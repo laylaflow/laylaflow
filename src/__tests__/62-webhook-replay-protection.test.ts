@@ -183,6 +183,33 @@ describe('handleIncomingWebhook replay protection', () => {
     ])
   })
 
+  it('accepts native Typeform form_response deliveries and deduplicates by signed event_id', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'typeform'
+    rows[TABLES.webhooks][0].event_types = ['form_response']
+    const rawBody = JSON.stringify({
+      event_id: 'typeform-response-123',
+      event_type: 'form_response',
+      form_response: {
+        form_id: 'form-123',
+        token: 'response-token-123',
+        submitted_at: '2026-11-23T10:00:00Z',
+        answers: [],
+      },
+    })
+    const signature = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody).digest('base64')
+    const typeformHeaders = () => new Headers({
+      'content-type': 'application/json',
+      'typeform-signature': signature,
+    })
+    const first = await handleIncomingWebhook('replay-hook', rawBody, typeformHeaders())
+    const duplicate = await handleIncomingWebhook('replay-hook', rawBody, typeformHeaders())
+    expect(first.statusCode).toBe(200)
+    expect(duplicate.statusCode).toBe(202)
+    expect(duplicate.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual(['typeform-response-123', 'typeform-response-123'])
+    expect(attaches).toBe(1)
+  })
+
   it('deduplicates Calendly retries by signed invitee URI despite fresh delivery timestamps', async () => {
     rows[TABLES.webhooks][0].signature_type = 'calendly'
     rows[TABLES.webhooks][0].event_types = ['invitee.created']

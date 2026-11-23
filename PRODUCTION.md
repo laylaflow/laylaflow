@@ -240,6 +240,10 @@ Klaviyo system webhook deliveries are JSON batches. Each batch event carries an 
 Intercom notification webhooks use `X-Hub-Signature: sha1=<hex>`, an HMAC-SHA1 signature over the exact raw JSON body using the app's client secret. Event filtering uses the signed payload's `topic` field, not a guessed generic `type` value. Notification IDs in the signed body are retained as stable delivery identities so Intercom retries converge on the original workflow execution. The test-event action now emits the native `notification_event` structure and signature header.
 
 
+### Typeform webhook signature and payload compatibility
+
+Typeform's Typeform-Signature header is HMAC-SHA256 over the untouched request body, Base64-encoded and prefixed with sha256=. Ingress now requires that exact prefix and encoding and compares the complete value in constant time. Test events emit the native event_type: form_response envelope and the prefixed signature; the signed event_id is the delivery-ledger idempotency key.
+
 ### Calendly invitee webhook retry identity
 
 Calendly's native payload uses the signed event field for its event name and payload.uri for the stable invitee resource identity. The raw request body is signed together with the Unix-seconds timestamp in Calendly-Webhook-Signature. For retries, the timestamp may change, so the timestamped signature is not a stable idempotency key. Ingress now uses event plus payload.uri as the delivery identity, while retaining the verified signature only as a fallback when the provider payload has no stable URI.
