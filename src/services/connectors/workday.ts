@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -41,7 +41,7 @@ const workdayConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Workday base URL is required' }
         const url = `${baseUrl}/ccx/api/wdt/v1/${String(input.tenant)}/workers`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: workday_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -64,7 +64,7 @@ const workdayConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Workday base URL is required' }
         const url = `${baseUrl}/ccx/api/wdt/v1/${String(input.tenant)}/workers/${String(input.worker_id)}`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: workday_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
