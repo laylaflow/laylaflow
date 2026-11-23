@@ -16,6 +16,21 @@ function getClientIp(req: NextRequest): string {
   return resolveClientIp(req.headers)
 }
 
+/**
+ * Rebuild the externally visible URL used by signed providers. Caddy forwards
+ * the original Host and X-Forwarded-Proto; preserve the exact path and query
+ * because Twilio includes both in its request signature.
+ */
+function getExternalRequestUrl(req: NextRequest): string {
+  const incoming = new URL(req.url)
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+  const protocol = forwardedProto === 'https' || forwardedProto === 'http'
+    ? forwardedProto
+    : incoming.protocol.replace(':', '')
+  const host = req.headers.get('host') || incoming.host
+  return `${protocol}://${host}${incoming.pathname}${incoming.search}`
+}
+
 
 const MAX_WEBHOOK_BODY_BYTES = 2 * 1024 * 1024
 
@@ -85,7 +100,7 @@ export async function POST(req: NextRequest) {
       throw err
     }
 
-    const result = await handleIncomingWebhook(path, body, req.headers, req.url)
+    const result = await handleIncomingWebhook(path, body, req.headers, getExternalRequestUrl(req))
 
     return NextResponse.json(
       { success: result.success, message: result.message, executionId: result.executionId },
