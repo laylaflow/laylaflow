@@ -1868,3 +1868,15 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Added signature freshness/tampering, native test event, callback GET, nested form parsing, and retry idempotency regression coverage; extended the production verifier.
 - Contract reference: [Mailchimp Marketing webhook guide](https://mailchimp.com/developer/marketing/api-concepts/webhooks).
 - Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
+
+
+## Klaviyo system webhook compatibility — 2026-11-23
+
+- Replaced the incorrect raw-body Base64 HMAC assumption with Klaviyo's documented HMAC-SHA256/hex contract over the untouched request body followed by the exact `Klaviyo-Timestamp` header value; enforce a five-minute timestamp window.
+- Require both timestamp and signature headers, and verify with a timing-safe hexadecimal comparison.
+- Require the signed body's `meta.klaviyo_webhook_id` to match the `Klaviyo-Webhook-Id` header before processing.
+- Validate the native batched payload structure and apply configured topic allowlists to individual batch entries, preserving matching events when a request contains multiple topics.
+- Derive stable delivery identity from the webhook ID and sorted `external_id`/topic pairs so retries of the same batch do not trigger duplicate executions.
+- Updated the workspace test-event builder to emit the native Klaviyo batch and headers; added signature freshness/tampering, batch metadata, topic normalization, and retry idempotency regression coverage.
+- Contract reference: [Klaviyo system webhook guide](https://developers.klaviyo.com/en/docs/working_with_system_webhooks).
+- Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
