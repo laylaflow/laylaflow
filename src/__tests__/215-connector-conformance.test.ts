@@ -31,7 +31,8 @@ import { INTEGRATION_EVENTS, EVENT_TRIGGER_INTEGRATIONS } from '../services/even
 const ROOT = process.cwd()
 const CONNECTOR_DIR = join(ROOT, 'src/services/connectors')
 
-interface Op { key: string; name: string; description: string; inputs?: { name: string; type: string; options?: string[] }[]; outputs?: Record<string, string>; runtimeAvailable?: boolean }
+interface Op { key: string; name: string; description: string; inputs?: { name: string; type: string; options?: string[]; required?: boolean }[]; outputs?: Record<string, string>; runtimeAvailable?: boolean; runtimeInputMode?: 'payload' }
+interface Manifest { key: string; name: string; authTypes: string[]; operations: Op[]; triggers: Trigger[]; oauthManaged?: boolean; supportsManualOAuth?: boolean }
 interface Trigger { key: string; name: string; description?: string; outputs?: Record<string, string> }
 interface Manifest { key: string; name: string; authTypes: string[]; operations: Op[]; triggers: Trigger[] }
 
